@@ -3,6 +3,7 @@ import {
   env,
   mount,
   nodes,
+  modifiersOf,
   styleOf,
   text,
   useThemeKind,
@@ -11,10 +12,9 @@ import {
 } from "./ui.support";
 import { kitModule } from "./ui-kit.support";
 
-// The iOS snackbar's two forms (AD2-14): with an action the capsule spans the
-// margins and the message takes the room the action leaves; with none the
-// message sizes the capsule, which a message that took `flex: 1` in a capsule
-// with no width of its own drew empty. The tests pin the layout rule.
+// The iOS snackbar (OWN-1, T17): the system's Liquid Glass in a capsule that
+// hugs its words, at most the width between the page's margins, 44 pt tall,
+// its action a label-colour button at the end; never an app-drawn black slab.
 
 const overlays = await kitModule("overlays/index.ts");
 const SnackbarHost = overlays.SnackbarHost as Component;
@@ -28,54 +28,64 @@ const { snackbarSlot } = (await kitModule("overlays/snackbar.ts")) as {
   snackbarSlot: { clear: () => void };
 };
 
-/** The capsule of a drawn host. */
+/** The glass capsule of a drawn host. */
 function capsuleOf(tree: unknown): Node | undefined {
-  return nodes(tree, "View").find(
-    (node: r<Node>) =>
-      styleOf(node).backgroundColor === env.theme.color.accent.fill,
+  return nodes(tree, "HStack").find((node: r<Node>) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "glassEffect"),
   );
 }
 
-test("the iOS plain snackbar keeps the margins and lets its message size the capsule, so the words show (AD2-14)", () => {
+test("the iOS snackbar is one regular-glass capsule that hugs its words, centred, no wider than the page's margins allow, with no fill of its own", () => {
   useThemeKind("ios");
   const host = mount(SnackbarHost, {});
   snackbar.notify("Saved to your memories");
   host.flush();
   expect(text(host.tree)).toContain("Saved to your memories");
   const capsule = capsuleOf(host.tree);
-  expect(styleOf(capsule!)).toMatchObject({
-    marginHorizontal: env.theme.spacing[4],
+  expect(capsule).toBeDefined();
+  const kinds = modifiersOf(capsule!);
+  expect(kinds.find((m) => m.$type === "glassEffect")).toMatchObject({
+    shape: "capsule",
+    glass: { variant: "regular" },
   });
-  expect(styleOf(capsule!).alignSelf).toBeUndefined();
-  // The box around the words shrinks to them; `flex: 1` there took no width at all in a capsule sized by its content.
-  const words = nodes(host.tree, "Text")[0];
-  expect(words?.props.numberOfLines).toBe(2);
-  const boxes = nodes(host.tree, "View").filter((node: r<Node>) =>
-    nodes(node, "Text").includes(words!),
+  // Hugs: the host takes its size from the capsule, which is centred; the widest it goes is the window less the 16 pt margins.
+  const [host1] = nodes(host.tree, "SwiftHost");
+  expect(host1?.props.matchContents).toBe(true);
+  const frame = kinds.find((m) => m.$type === "frame");
+  expect(frame).toMatchObject({
+    minHeight: env.theme.size.hit,
+    maxWidth: env.window.width - 2 * env.theme.spacing[4],
+  });
+  expect(styleOf(nodes(host.tree, "Animated.View")[0]!).alignItems).toBe(
+    "center",
   );
-  expect(boxes.map((box: r<Node>) => styleOf(box).flex)).not.toContain(1);
-  expect(boxes.map((box: r<Node>) => styleOf(box).flexShrink)).toContain(1);
+  // Nothing the app draws behind it: no fill, rim or shadow.
+  expect(
+    kinds.some((m) => m.$type === "background" || m.$type === "shadow"),
+  ).toBe(false);
+  expect(nodes(host.tree, "SwiftButton")).toHaveLength(0);
   snackbarSlot.clear();
   host.unmount();
 });
 
-test("the iOS snackbar with an action spans the margins and its message takes the room the action leaves (AD1-31)", () => {
+test("the iOS snackbar's action is a label-colour button after the words, never an accent fill", () => {
   useThemeKind("ios");
   const host = mount(SnackbarHost, {});
+  const pressed: string[] = [];
   snackbar.notify("Saved to Family memories", {
-    action: { label: "Undo", onPress: () => undefined },
+    action: { label: "Undo", onPress: () => pressed.push("undo") },
   });
   host.flush();
-  const capsule = capsuleOf(host.tree);
-  expect(styleOf(capsule!)).toMatchObject({
-    alignSelf: "stretch",
-    marginHorizontal: env.theme.spacing[4],
-  });
-  const words = nodes(host.tree, "Text")[0];
-  const boxes = nodes(host.tree, "View").filter((node: r<Node>) =>
-    nodes(node, "Text").includes(words!),
-  );
-  expect(boxes.map((box: r<Node>) => styleOf(box).flex)).toContain(1);
+  const [button] = nodes(host.tree, "SwiftButton");
+  expect(button).toBeDefined();
+  expect(text(button)).toBe("Undo");
+  const words = nodes(button, "SwiftText")[0]!;
+  expect(
+    modifiersOf(words).find((m) => m.$type === "foregroundStyle")?.style,
+  ).toBe(env.theme.color.text.primary);
+  expect(modifiersOf(words).some((m) => m.$type === "background")).toBe(false);
+  (button!.props.onPress as () => void)();
+  expect(pressed).toEqual(["undo"]);
   snackbarSlot.clear();
   host.unmount();
 });

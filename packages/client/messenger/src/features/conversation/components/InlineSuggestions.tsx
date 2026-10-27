@@ -4,7 +4,6 @@ import {
   RepliedQuote,
   useBubbleWidth,
 } from "../../../ui";
-import { showMore } from "../../../lib/copy";
 import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
 import type {
   SuggestionOption,
@@ -29,8 +28,9 @@ export type InlineSuggestionsProps = {
  * The inline group of one replyable message in a paid group, read for the
  * group (P3-06): the message and its suggestions as one surface (the kit's
  * `InlineSuggestions`). Both the first suggestion's words and its "into the
- * input" button fill the composer (R3-27); sending stays the composer's. The
- * second opens the reply sheet. While the sheet is up for the message, the
+ * input" glyph fill the composer (R3-27); sending stays the composer's. The
+ * second does the same (OWN-5); the strip's Expand then opens the reply sheet
+ * with every option. While the sheet is up for the message, the
  * sheet has taken it over and the bubble stands alone; collapsing the sheet
  * brings the group back.
  */
@@ -58,9 +58,11 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
       }
       suggestions={options.slice(0, 2)}
       status={slotStatus(view, slot.retry)}
-      onFill={props.onFill}
-      onMore={() => props.replySheet.open(props.target)}
-      moreLabel={showMore("reply suggestions")}
+      onFill={(text: string) => {
+        props.onFill(text);
+        // The strip, with its Expand, is up for this message as soon as a suggestion is in the field (OWN-5).
+        props.replySheet.select(props.target);
+      }}
     />
   );
 }

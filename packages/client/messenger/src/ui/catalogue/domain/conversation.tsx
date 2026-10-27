@@ -262,7 +262,7 @@ export function InlineSuggestionsPage() {
   return (
     <OnConversation>
       <Variants>
-        <Variant name="Two suggestions: the quiet fill button, the second fading">
+        <Variant name="Two suggestions: one Insert glyph on both rows, the second fading">
           <InlineSuggestions
             bubble={bubble}
             shown
@@ -273,8 +273,6 @@ export function InlineSuggestionsPage() {
             ]}
             status={null}
             onFill={NOTHING}
-            onMore={NOTHING}
-            moreLabel="Show more reply suggestions"
           />
         </Variant>
         <Variant name="A real reply first">
@@ -285,8 +283,6 @@ export function InlineSuggestionsPage() {
             suggestions={["Thanks Daniel"]}
             status={null}
             onFill={NOTHING}
-            onMore={NOTHING}
-            moreLabel="Show more reply suggestions"
           />
         </Variant>
         <Variant name="No suggestions yet">
@@ -300,8 +296,6 @@ export function InlineSuggestionsPage() {
               retry: { label: "Try again", onPress: NOTHING },
             }}
             onFill={NOTHING}
-            onMore={NOTHING}
-            moreLabel="Show more reply suggestions"
           />
         </Variant>
       </Variants>

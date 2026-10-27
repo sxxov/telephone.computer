@@ -1,10 +1,24 @@
-import { Pressable, useWindowDimensions, View } from "react-native";
+import {
+  GlassEffectContainer,
+  HStack,
+  Host,
+  RNHostView,
+} from "@expo/ui/swift-ui";
+import { useState, type ReactNode } from "react";
+import {
+  Pressable,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { pressFeedback } from "../../primitives/press";
 import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
+import { COMPOSER } from "../../theme/composer";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
+import { composerGlass } from "./composer/glass";
 
 const { strip } = CONVERSATION;
 
@@ -145,26 +159,52 @@ function Row(props: r<ReplyStripProps>) {
 }
 
 /**
+ * iOS (OWN-2, T16): the strip is the system's Liquid Glass, a rounded
+ * rectangle with the field's corners across the composer's width, its content
+ * React Native's inside the glass. The width the content is laid out at is the
+ * strip's own, read from its layout: a React Native view in a SwiftUI host is
+ * laid out at the width it is given.
+ */
+function GlassStrip(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  const [width, setWidth] = useState(window.width - 2 * theme.spacing[3]);
+  return (
+    <View
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        setWidth(event.nativeEvent.layout.width)
+      }
+    >
+      <Host
+        colorScheme={theme.scheme}
+        matchContents={{ vertical: true }}
+        style={{ alignSelf: "stretch" }}
+      >
+        <GlassEffectContainer spacing={theme.layout.item}>
+          <HStack spacing={0} modifiers={[composerGlass(theme, "field")]}>
+            <RNHostView matchContents={{ vertical: true }}>
+              <View style={{ width }}>{props.children}</View>
+            </RNHostView>
+          </HStack>
+        </GlassEffectContainer>
+      </Host>
+    </View>
+  );
+}
+
+/**
  * The reply's strip (ui.md 3.4), an ordinary row above the composer and the
  * one reply indicator (C137): the reply sheet shrunk back. The Reply glyph, a
  * clone of the message (its sender and two lines), the number of suggestions
  * waiting and a chevron up; tapping it brings the sheet up again. A reply with
  * no sheet shows the same strip without them. The close button at its end
- * ends the reply.
+ * ends the reply. iOS: Liquid Glass in the composer's family; Android: a row
+ * of the field's tonal fill with 16 dp corners (OWN-2).
  */
 export function ReplyStrip(props: r<ReplyStripProps>) {
   const theme = useTheme();
-  // The inset tone of every field, flat on both platforms: no glass, rim or shadow (AD1-1).
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        borderRadius: theme.radius.card,
-        overflow: "hidden",
-        backgroundColor: theme.color.surface.screen.inset,
-      }}
-    >
+  const content = (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Row {...props} />
       </View>
@@ -175,6 +215,18 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
         accessibilityLabel={props.closeLabel}
         onPress={props.onClose}
       />
+    </View>
+  );
+  if (theme.platform === "ios") return <GlassStrip>{content}</GlassStrip>;
+  return (
+    <View
+      style={{
+        borderRadius: COMPOSER.android.stripRadius,
+        overflow: "hidden",
+        backgroundColor: theme.color.surface.screen.inset,
+      }}
+    >
+      {content}
     </View>
   );
 }

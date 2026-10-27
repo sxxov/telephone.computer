@@ -80,6 +80,25 @@ test("opening another message starts fresh; the wand opens the sheet on its Ask 
   ).toEqual({ target: target("b"), expanded: true, ask: false });
 });
 
+test("a suggestion put in the field from the inline group selects the reply's strip, collapsed, for that message (OWN-5)", () => {
+  // From nothing: the strip is up for the message, with its Expand; the sheet is not.
+  const picked = run([{ kind: "select", target: target("a") }]);
+  expect(picked).toEqual({ target: target("a"), expanded: false, ask: false });
+  // Again for the same message: no change, so nothing is drawn again.
+  expect(run([{ kind: "select", target: target("a") }], picked)).toBe(picked);
+  // For another message the strip is that message's; and an open sheet gives way to the strip.
+  const open = run([{ kind: "open", target: target("a"), ask: true }]);
+  expect(run([{ kind: "select", target: target("b") }], open)).toEqual({
+    target: target("b"),
+    expanded: false,
+    ask: false,
+  });
+  expect(run([{ kind: "select", target: target("a") }], open)).toEqual(picked);
+  // The strip's Expand brings the sheet up; closing ends the reply.
+  expect(run([{ kind: "expand" }], picked)).toMatchObject({ expanded: true });
+  expect(run([{ kind: "close" }], picked)).toBe(CLOSED);
+});
+
 test("a scroll that travels 300 points from where the drag began shrinks the sheet; shorter ones and the app's own scrolls do not", () => {
   const calls: string[] = [];
   const handlers = collapseAfterScroll(

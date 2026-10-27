@@ -143,8 +143,6 @@ folderContract(
         suggestions: ["On my way"],
         status: null,
         onFill: noop,
-        onMore: noop,
-        moreLabel: "Show more reply suggestions",
       },
       shows: "On my way",
     },

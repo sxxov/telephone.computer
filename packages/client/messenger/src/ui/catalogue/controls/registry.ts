@@ -12,12 +12,7 @@ import {
 /** The pages of `src/ui/controls`: every component, each variant and state. */
 export const CONTROL_PAGES: readonly CataloguePage[] = [
   entry("button", "Button", ["Button"], ButtonPage),
-  entry(
-    "icon-button",
-    "Icon button",
-    ["IconButton", "SwiftIconButton"],
-    IconButtonPage,
-  ),
+  entry("icon-button", "Icon button", ["IconButton"], IconButtonPage),
   entry("link-text", "Link text", ["LinkText"], LinkTextPage),
   entry("bar-actions", "Bar actions", ["useBarActions"], UseBarActionsPage),
   entry(

@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { IconButton } from "../../../controls/IconButton";
 import { MessageInput } from "../../../fields/MessageInput";
+import { COMPOSER } from "../../../theme/composer";
 import { useTheme } from "../../../theme/useTheme";
 import { attachForm, NOTHING } from "./attach";
 import type { ComposerRowProps } from "./types";
@@ -27,16 +28,23 @@ function Attach(props: r<ComposerRowProps>) {
 }
 
 /**
- * Android: the row is Material's, each piece its own: the Attach button, the
- * field on a tonal capsule with the refine glyph inside it, and Send as the
- * filled icon button. The pieces line up at the bottom as the field grows.
- * The field's corner is half its one-line height, as iOS's glass field is: a
- * capsule at one line, a rounded rectangle beyond it, so its curves never
- * cut the text or the refine glyph (AD0-61).
+ * Android (OWN-2, M3 Expressive, no glass): the row is Material's, each piece
+ * its own. The Attach button is a standard icon button outside the field; the
+ * field is a tonal capsule 56 dp tall at one line whose 28 dp corners stay as
+ * it grows, so it is a rounded rectangle beyond one line and its curves never
+ * cut the text (AD0-61), and it holds its text only (C145: no refine glyph);
+ * Send is the filled icon button once there is something to send, as Google
+ * Messages draws it, and until then a standard one at the disabled tone. The
+ * pieces line up at the bottom as the field grows.
  */
 export function ComposerRowAndroid(props: r<ComposerRowProps>) {
   const theme = useTheme();
-  const { refine } = props;
+  const { fieldHeight, fieldRadius } = COMPOSER.android;
+  const disabled = props.disabled === true;
+  const canSend = !disabled && props.canSend;
+  // One line of the input is a touch target tall; the field's remaining height is shared above and below it.
+  const around = Math.max(0, (fieldHeight - theme.size.hit) / 2);
+  const beside = { height: fieldHeight, justifyContent: "center" } as const;
   return (
     <View
       style={{
@@ -45,13 +53,18 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
         gap: theme.layout.item,
       }}
     >
-      <Attach {...props} />
+      {attachForm(props) === "none" ? null : (
+        <View style={beside}>
+          <Attach {...props} />
+        </View>
+      )}
       <View
         style={{
           flex: 1,
           flexDirection: "row",
           alignItems: "flex-end",
-          borderRadius: theme.radius.messageField,
+          paddingVertical: around,
+          borderRadius: fieldRadius,
           backgroundColor: theme.color.surface.screen.inset,
           overflow: "hidden",
         }}
@@ -61,26 +74,18 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           onChange={props.onChange}
           placeholder={props.placeholder}
           layout={{ flex: "fill" }}
-          beforeAccessory={refine !== undefined}
-          {...(props.disabled === true ? { disabled: true } : {})}
+          {...(disabled ? { disabled: true } : {})}
         />
-        {refine === undefined ? null : (
-          <IconButton
-            icon="wand"
-            emphasis="tertiary"
-            accessibilityLabel={refine.label}
-            onPress={refine.onPress ?? NOTHING}
-            disabled={props.disabled === true || refine.onPress === null}
-          />
-        )}
       </View>
-      <IconButton
-        icon="send"
-        emphasis="primary"
-        accessibilityLabel={props.sendLabel}
-        onPress={props.onSend}
-        disabled={props.disabled === true || !props.canSend}
-      />
+      <View style={beside}>
+        <IconButton
+          icon="send"
+          emphasis={canSend ? "primary" : "tertiary"}
+          accessibilityLabel={props.sendLabel}
+          onPress={props.onSend}
+          disabled={!canSend}
+        />
+      </View>
     </View>
   );
 }

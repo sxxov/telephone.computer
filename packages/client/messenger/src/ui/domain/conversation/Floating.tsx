@@ -8,6 +8,7 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useScrolledBarTone } from "../../screens/barTone";
+import { COMPOSER } from "../../theme/composer";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
@@ -66,6 +67,9 @@ export type ComposerDockProps = {
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   const theme = useTheme();
+  // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height and the scrim's top leave it out.
+  const soft = theme.platform === "ios" && scrollEdgeAvailable();
+  const extent = soft ? COMPOSER.ios.softAbove : 0;
   const behind = {
     position: "absolute",
     left: -float.side,
@@ -74,11 +78,13 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   } as const;
   return (
     <View
-      // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11).
-      {...(props.id === undefined ? {} : { nativeID: props.id })}
+      // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
+      {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
       collapsable={false}
       pointerEvents="box-none"
-      onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
+      onLayout={(event) =>
+        props.onHeight(event.nativeEvent.layout.height - extent)
+      }
       style={{
         position: "absolute",
         left: float.side,
@@ -104,15 +110,24 @@ export function ComposerDock(props: r<ComposerDockProps>) {
           style={[
             behind,
             {
-              top: -float.backdropAbove,
+              top: extent - float.backdropAbove,
               backgroundColor: theme.color.scrim.modal,
             },
           ]}
         />
       )}
-      {theme.platform === "ios" && scrollEdgeAvailable() ? (
+      {soft ? (
         // The timeline fades out under the composer, as under the system's own bars, so no message reads through or beside it (AD1-26).
-        <ScrollEdgeView>{props.children}</ScrollEdgeView>
+        // The container reaches above the glass, so the soft edge does too (OWN-2): the whole composer layer, the strip included.
+        <ScrollEdgeView style={{ paddingTop: extent }}>
+          <View
+            collapsable={false}
+            pointerEvents="box-none"
+            {...(props.id === undefined ? {} : { nativeID: props.id })}
+          >
+            {props.children}
+          </View>
+        </ScrollEdgeView>
       ) : (
         props.children
       )}

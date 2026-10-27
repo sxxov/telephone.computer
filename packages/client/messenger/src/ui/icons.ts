@@ -49,6 +49,8 @@ export const ICONS = {
   // Memories, and Remember this (C137): the cloud the owner chose, the "cloud/thinking-looking icon"; never a
   // sparkle, which the owner removed as decoration (AD0-33).
   memory: { ios: "cloud", android: "cloud" },
+  // The message's memories as a list to open, beside Remember this in the selection bar: a stack of them, so no two actions share the cloud (C145).
+  memories: { ios: "square.stack", android: "stacks" },
   // Refine the draft (the composer's Ask field): a pencil on a line, rewriting text; no sparkle (AD0-33).
   wand: { ios: "pencil.line", android: "edit_note" },
   send: { ios: "arrow.up", android: "send" },

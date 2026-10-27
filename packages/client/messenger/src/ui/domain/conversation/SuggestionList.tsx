@@ -9,7 +9,7 @@ import { useTheme } from "../../theme/useTheme";
 /** One suggestion of the reply sheet: its words, and what it came from under them (a sources chip or menu). */
 export type SuggestionItem = { key: string; text: string; footer?: ReactNode };
 
-import type { SuggestionStatus } from "./suggestionTypes";
+import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
 
 export type SuggestionListProps = {
   items: readonly SuggestionItem[];
@@ -60,8 +60,8 @@ function SuggestionRow(
           <Text textStyle="body">{item.text}</Text>
           {item.footer}
         </View>
-        {/* The Fill arrow of the inline suggestion: its glyph size, weight and tone, not a lighter grey mark (AD3-1). */}
-        <Icon name="insert" size="iconButtonSmall" />
+        {/* The Insert glyph of the inline suggestions, at the same size and tone (OWN-5). */}
+        <Icon {...INSERT_GLYPH} />
       </Pressable>
     </View>
   );

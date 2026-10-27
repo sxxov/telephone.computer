@@ -50,15 +50,12 @@ function noticeProps(notice: r<Notice>, retry: () => void) {
 
 /**
  * The composer's state as the kit's `Composer` takes it (ui.md 3.2): the
- * draft and Send, Attach with what the chat takes, the refine glyph (off
- * while there is nothing to refine for), what is attached and what the person is
- * told. A chat that takes no messages from here has the field and every
+ * draft and Send, Attach with what the chat takes, what is attached and what
+ * the person is told (the field holds only its text: refining is the reply
+ * sheet's Ask field, C145). A chat that takes no messages from here has the field and every
  * button switched off.
  */
-export function composerProps(
-  model: r<ComposerModel>,
-  onRefine: (() => void) | null,
-): DraftComposerProps {
+export function composerProps(model: r<ComposerModel>): DraftComposerProps {
   const attachment = attachmentProps(model);
   return {
     text: model.text,
@@ -76,8 +73,6 @@ export function composerProps(
         if (choice !== null) model.attach(choice);
       },
     },
-    // The wand stays in place, switched off while there is nothing to refine for.
-    refine: { label: "Refine with a prompt", onPress: onRefine },
     ...(attachment === null || attachment === undefined ? {} : { attachment }),
     notices: composerNotices(model).map((notice: r<Notice>) =>
       noticeProps(notice, model.retry),

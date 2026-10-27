@@ -28,6 +28,7 @@ import { warmRoles } from "./ui-glyph.support";
 import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
+import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 
 const SheetOptions = await loadSource(
   "features/conversation/components/SheetOptions.tsx",
@@ -408,18 +409,45 @@ test("the strip shows the sender's name in the secondary tone, cut to a line, ov
   expect(styleOf(lines[1]!).color).not.toEqual(env.theme.color.text.secondary);
 });
 
-test("the strip is an ordinary row, never a sheet: one floating control, with full touch targets and press feedback", () => {
+test("the strip is an ordinary row, never a sheet: iOS Liquid Glass with the field's corners, Android a row of the field's tone; one floating control, with full touch targets and press feedback (OWN-2)", () => {
   const { tree } = strip();
-  // A flat inset row on both platforms (no glass, rim or shadow, AD1-1), nothing drawn as a sheet.
+  // iOS: the system's regular glass in a rounded rectangle across the composer, nothing the app draws behind it (no fill, rim or shadow).
   expect(nodes(tree, "GlassView")).toHaveLength(0);
-  const surface = nodes(tree, "View").find(
+  const [glass] = nodes(tree, "HStack").flatMap((node) =>
+    modifiersOf(node).filter((modifier) => modifier.$type === "glassEffect"),
+  );
+  expect(glass).toMatchObject({
+    shape: "roundedRectangle",
+    cornerRadius: env.theme.radius.messageField,
+    glass: { variant: "regular" },
+  });
+  expect(
+    nodes(tree, "HStack").some((node) =>
+      modifiersOf(node).some((modifier) => modifier.$type === "background"),
+    ),
+  ).toBe(false);
+  // Android: a row of the field's tonal fill with 16 dp corners.
+  onAndroid();
+  useThemeKind("android");
+  const android = draw(ReplyStrip, {
+    name: "Wei Jie",
+    text: "Can someone pick up Ah Ma from the clinic at 11?",
+    count: 3,
+    expand: { onPress: () => undefined, label: "Show" },
+    replyingLabel: "Replying to Wei Jie",
+    onClose: () => undefined,
+    closeLabel: "Cancel reply",
+  });
+  onIos();
+  const surface = nodes(android, "View").find(
     (node) =>
       styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
   expect(styleOf(surface!)).toMatchObject({
-    borderRadius: env.theme.radius.card,
+    borderRadius: COMPOSER.android.stripRadius,
     overflow: "hidden",
   });
+  useThemeKind("ios-glass");
   expect(nodes(tree, "ScrollView")).toHaveLength(0);
   expect(nodes(tree, "GestureDetector")).toHaveLength(0);
   const button = labelled(

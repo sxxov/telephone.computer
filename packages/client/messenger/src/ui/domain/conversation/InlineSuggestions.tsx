@@ -3,12 +3,11 @@ import { Pressable, View } from "react-native";
 import { FadeOut } from "./parts/FadeOut";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
-import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
-import type { SuggestionStatus } from "./suggestionTypes";
+import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
 
 const { group, bubble } = CONVERSATION;
 
@@ -28,16 +27,12 @@ export type InlineSuggestionsProps = {
   width?: number;
   /** The real reply ("Daniel already replied"), first; null when there is none. */
   replied: ReactNode;
-  /** The first two suggestions' words; the second fades out. */
+  /** The first two suggestions' words; the second fades out. Both put their words in the field. */
   suggestions: readonly string[];
   /** In the first suggestion's place while there are none; null shows nothing there. */
   status: SuggestionStatus | null;
   /** Puts a suggestion's words in the message field; it never sends (C104). */
   onFill: (text: string) => void;
-  /** Opens the reply sheet: the faded second suggestion. */
-  onMore: () => void;
-  /** What a screen reader says the faded suggestion does: "Show more reply suggestions". */
-  moreLabel: string;
 };
 
 /**
@@ -67,98 +62,59 @@ function useItemStyle(last: boolean, first = true) {
 }
 
 /**
- * The place at an item's end where its glyph stands: the Fill button's whole
- * touch target, for both items, so the Fill arrow and the chevron below it are
- * centred on one column, and the text never moves when the arrow's native view
- * arrives (AD3-7).
+ * The place at an item's end where its glyph stands: the touch target's width,
+ * for both items, so the Insert glyphs of the two rows are centred on one
+ * column and the text never moves (AD3-7).
  */
 function useGlyphSlot() {
   const theme = useTheme();
   return {
     width: theme.size.hit,
-    height: theme.size.hit,
+    alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
   } as const;
 }
 
-/** What a screen reader says a press on the first suggestion, or its button, does. */
+/** What a screen reader says a press on a suggestion does. */
 const FILL_HINT = "Puts this reply in the message field";
 
 /**
- * The first suggestion: its words, and at its end the quiet "into the input"
- * button (R3-27: a filled secondary IconButton, not the accent, not Send).
- * Both put the suggestion in the message field; sending stays the composer's.
+ * A suggestion, the same row for the first and the second (OWN-5): its words
+ * on one line, truncated (the whole reply is in the field once tapped, and in
+ * the sheet), the Insert glyph at its end, and the whole row one target that
+ * puts the words in the message field; sending stays the composer's (C104).
+ * `faded` dissolves the row's lower part into the group's surface under a
+ * native gradient that starts below the words, at whatever text size (a fixed
+ * cut sliced through its letters, AD0-84; a taller row made the two rows two
+ * heights), with the glyph above the fade, solid.
  */
-function FirstItem(
-  props: r<{ text: string; last: boolean; onFill: (text: string) => void }>,
+function Item(
+  props: r<{
+    text: string;
+    last: boolean;
+    faded: boolean;
+    onFill: (text: string) => void;
+  }>,
 ) {
   const theme = useTheme();
-  const item = useItemStyle(props.last);
+  const item = useItemStyle(props.last, !props.faded);
   const slot = useGlyphSlot();
-  return (
-    <View style={[item, { flexDirection: "row", alignItems: "center" }]}>
-      <View style={{ flex: 1 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={props.text}
-          accessibilityHint={FILL_HINT}
-          onPress={() => props.onFill(props.text)}
-          {...pressFeedback(
-            theme,
-            {
-              minHeight: theme.size.hit,
-              justifyContent: "center",
-              paddingLeft: theme.spacing[3],
-              paddingVertical: group.itemPadV,
-            },
-            { row: true },
-          )}
-        >
-          <Text textStyle="body" lines={3}>
-            {props.text}
-          </Text>
-        </Pressable>
-      </View>
-      <View style={slot}>
-        <IconButton
-          icon="insert"
-          emphasis="secondary"
-          size="small"
-          accessibilityLabel="Put in the message field"
-          onPress={() => props.onFill(props.text)}
-        />
-      </View>
-    </View>
-  );
-}
-
-/**
- * The second suggestion, the same item as the first (C137, AD3-7): its whole
- * first line in the text's own tone at the solid row's height and padding,
- * its lower part dissolving into the group's surface under a native
- * gradient that starts below the words, at whatever text size (a fixed cut
- * sliced through its letters, AD0-84; a taller row to make room for the fade
- * made the two items two heights). It says there is more, and opens the reply
- * sheet; the chevron up at its end is the strip's own, the mark of "brings the
- * sheet up", so the row reads as a control and not as a dead, disabled line
- * (AD1-14). It is the size and tone of the Fill arrow's glyph in the row
- * above, centred in that button's whole touch target, so the two glyphs share
- * one column (AD2-5, AD3-7).
- */
-function FadedItem(
-  props: r<{ text: string; label: string; onMore: () => void }>,
-) {
-  const theme = useTheme();
-  const item = useItemStyle(true, false);
-  const slot = useGlyphSlot();
+  const fadeBox = {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "transparent",
+  } as const;
   return (
     <View style={item}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={props.label}
-        accessibilityHint="Opens the reply sheet"
-        onPress={props.onMore}
+        accessibilityLabel={props.text}
+        accessibilityHint={FILL_HINT}
+        onPress={() => props.onFill(props.text)}
         {...pressFeedback(
           theme,
           {
@@ -175,11 +131,16 @@ function FadedItem(
             {props.text}
           </Text>
         </View>
+        {props.faded && (
+          // Cropped to the row's own corners: the gradient's rectangle left a square notch at the row's lower corner.
+          <View pointerEvents="none" style={[item, fadeBox]}>
+            <FadeOut from={group.fadeFrom} />
+          </View>
+        )}
         <View style={slot}>
-          <Icon name="up" size="iconButtonSmall" />
+          <Icon {...INSERT_GLYPH} />
         </View>
       </Pressable>
-      <FadeOut from={group.fadeFrom} />
     </View>
   );
 }
@@ -228,9 +189,9 @@ function Status(props: r<{ status: SuggestionStatus }>) {
  * The inline group under a message that needs a reply (C137, ui.md 3.2): one
  * surface, the incoming bubble's own raised tone, that holds the message and
  * its suggestions as items of the message list. A real reply comes first;
- * then the first suggestion, whose words and quiet "into the input" button
- * fill the message field, and the second, the same item fading out, which
- * opens the reply sheet. No caption, no sparkle.
+ * then the first suggestion, whose row fills the message field, and the
+ * second, the same row fading out, which does the same: the route to every option is the strip's Expand once a
+ * suggestion is in the field (OWN-5). No caption, no sparkle.
  */
 export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const theme = useTheme();
@@ -271,18 +232,15 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
             <Status status={props.status} />
           )
         ) : (
-          <FirstItem
+          <Item
             text={first}
             last={second === undefined}
+            faded={false}
             onFill={props.onFill}
           />
         )}
         {second !== undefined && (
-          <FadedItem
-            text={second}
-            label={props.moreLabel}
-            onMore={props.onMore}
-          />
+          <Item text={second} last faded onFill={props.onFill} />
         )}
       </View>
     </View>

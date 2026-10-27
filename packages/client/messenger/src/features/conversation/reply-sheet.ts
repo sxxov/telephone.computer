@@ -23,12 +23,27 @@ export type SheetState = {
 /** @public Used by `replySheetState` below and by its unit tests. */
 export type SheetAction =
   | { kind: "open"; target: r<SuggestionTarget>; ask: boolean }
+  | { kind: "select"; target: r<SuggestionTarget> }
   | { kind: "close" }
   | { kind: "collapse" }
   | { kind: "expand" };
 
 /** @public Used by `replySheetState` below and by the sheet's unit tests. */
 export const CLOSED: SheetState = { target: null, expanded: false, ask: false };
+
+/**
+ * A suggestion put in the field from the inline group: the reply is for that
+ * message, and its strip is up (collapsed) with the way to every option.
+ */
+function selected(state: SheetState, target: r<SuggestionTarget>): SheetState {
+  const same = state.target?.targetKey === target.targetKey;
+  if (same && !state.expanded) return state;
+  return {
+    target: same ? state.target : { ...target },
+    expanded: false,
+    ask: false,
+  };
+}
 
 /**
  * The sheet's transitions. Opening is always expanded: for another message it
@@ -52,6 +67,8 @@ export function replySheetState(
         ask: action.ask,
       };
     }
+    case "select":
+      return selected(state, action.target);
     case "close":
       return state.target === null ? state : CLOSED;
     case "collapse":
@@ -90,6 +107,8 @@ export type ReplySheet = {
   readonly state: SheetState;
   /** Opens the sheet for a message; `ask` opens it on its Ask field (the composer's wand). */
   open(target: r<SuggestionTarget>, ask?: boolean): void;
+  /** A suggestion is in the field: the reply's strip is up for the message, collapsed, with Expand. */
+  select(target: r<SuggestionTarget>): void;
   /** Ends the reply's sheet: the strip goes, and the inline group is back. */
   close(): void;
   /** Shrinks the sheet back into its strip, and the inline group is back under the message. */
@@ -108,6 +127,7 @@ export function replySheetActions(chatKey: string): Omit<ReplySheet, "state"> {
     write(chatKey, replySheetState(read(chatKey), action));
   return {
     open: (target, ask = false) => apply({ kind: "open", target, ask }),
+    select: (target) => apply({ kind: "select", target }),
     close: () => apply({ kind: "close" }),
     collapse: () => apply({ kind: "collapse" }),
     expand: () => apply({ kind: "expand" }),
@@ -183,6 +203,8 @@ export type SheetOpener = {
   /** The message the sheet is up for, which floats over it, lifted (DR-17); null while it is down. */
   readonly expandedId: string | null;
   open(target: r<SuggestionTarget>): void;
+  /** A suggestion is put in the field: the strip, with its Expand, is up for that message. */
+  select(target: r<SuggestionTarget>): void;
   /** Shrinks the sheet back: a tap on the floating message. */
   collapse(): void;
 };

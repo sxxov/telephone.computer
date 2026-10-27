@@ -1,6 +1,7 @@
 import { useWindowDimensions, View } from "react-native";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
+import { grow } from "../../theme/glyph";
 import { useTheme } from "../../theme/useTheme";
 import { QuoteFrame } from "./BubbleParts";
 
@@ -15,13 +16,15 @@ export type RepliedQuoteProps = {
  * "Daniel already replied", with the reply as a one-line quote under it: the
  * real reply (an explicit reply link from the connector) that the inline
  * group and the reply sheet show before any suggestion. The header is the
- * state the row exists to tell, so it never loses its verb: at the largest
- * text it takes a second line, with the mark on the first.
+ * state the row exists to tell, so it never loses its verb: when the line is
+ * short of room the name is cut, never "already replied".
  */
 export function RepliedQuote(props: r<RepliedQuoteProps>) {
   const theme = useTheme();
-  // The first line is as tall as the text style says, times the text size the person set: the mark is centred on it.
+  // The first line is as tall as the text is drawn: the style's line height at the size now on the device, which stops growing at the style's cap (`grow`), so the mark is centred on the line the words are on, not on a taller box.
   const { fontScale } = useWindowDimensions();
+  const { lineHeight, maxFontSizeMultiplier } = theme.textStyle.supporting.rn;
+  const first = grow(theme, lineHeight, maxFontSizeMultiplier, fontScale);
   return (
     <View style={{ gap: theme.spacing[1] }}>
       <View
@@ -33,15 +36,20 @@ export function RepliedQuote(props: r<RepliedQuoteProps>) {
       >
         <View
           style={{
-            minHeight: theme.textStyle.supporting.rn.lineHeight * fontScale,
+            minHeight: first,
             justifyContent: "center",
           }}
         >
           <Icon name="reply" size="supporting" tone="accent" />
         </View>
-        <View style={{ flexShrink: 1 }}>
-          <Text textStyle="supporting" strong lines={2}>
-            {`${props.name} already replied`}
+        <View style={{ flexShrink: 1, flexDirection: "row" }}>
+          <View style={{ flexShrink: 1 }}>
+            <Text textStyle="supporting" strong lines={1}>
+              {props.name}
+            </Text>
+          </View>
+          <Text textStyle="supporting" strong lines={1}>
+            {" already replied"}
           </Text>
         </View>
       </View>

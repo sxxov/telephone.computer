@@ -131,11 +131,9 @@ function iosDisabledCircle(
 /**
  * The SwiftUI button of an icon button on iOS: a filled circle in the accent
  * or the quiet fill, or the glyph alone (tertiary) in the secondary grey. It
- * has no host, so a row that shares one glass container with other SwiftUI
- * parts (the composer's) places it itself, as the chip bar places its pills;
- * alone it gets one from `IosIconButton`.
+ * has no host of its own here: alone it gets one from `IosIconButton`.
  */
-export function SwiftIconButton(props: r<{ look: IconLook }>) {
+function SwiftIconButton(props: r<{ look: IconLook }>) {
   const theme = useTheme();
   const { look } = props;
   const ink = iosGlyphInk(theme, look);
@@ -269,7 +267,7 @@ type PressProps = Omit<IconButtonProps, "menu" | "onPress"> & {
 };
 
 /** An icon button's look from its props, resolved once for both platforms' renderers. */
-export function iconLook(props: r<PressProps>): IconLook {
+function iconLook(props: r<PressProps>): IconLook {
   return {
     ...controlLook({ ...props, label: props.accessibilityLabel }),
     icon: props.icon,

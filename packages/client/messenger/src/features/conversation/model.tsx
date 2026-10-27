@@ -18,7 +18,6 @@ import { sheetLift } from "./lift";
 import { useMemoryWindow } from "./memory-window";
 import { sheetMessage } from "./replied";
 import { useReplyUi } from "./reply-flow";
-import { refineTarget } from "./targets";
 import { sheetRoom } from "./use-sheet-drag";
 
 export type ConversationProps = {
@@ -142,7 +141,6 @@ export function useConversation(props: r<ConversationProps>) {
             ownId: account.accountId,
             senders: timeline.senders,
           }),
-    refineFor: refineTarget(timeline.events, replyable, composer.replyTo),
   };
 }
 

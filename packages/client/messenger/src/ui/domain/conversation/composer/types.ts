@@ -30,14 +30,6 @@ type ComposerAttach = {
   onSelect: (key: string) => void;
 };
 
-/** The refine button inside the field. */
-type ComposerRefine = {
-  /** What a screen reader says for the button: "Refine with a prompt". */
-  label: string;
-  /** Opens the refine panel; null while there is nothing to refine for, which leaves the wand switched off. */
-  onPress: (() => void) | null;
-};
-
 export type ComposerProps = {
   text: string;
   onChange: (text: string) => void;
@@ -52,8 +44,6 @@ export type ComposerProps = {
   sendLabel: string;
   /** The Attach button; left out, or with no items while enabled, there is none. */
   attach?: ComposerAttach;
-  /** The refine button; left out, there is none. */
-  refine?: ComposerRefine;
   attachment?: ComposerAttachment;
   /** What the person is told above the row, one callout each. */
   notices?: readonly ComposerNotice[];
@@ -74,5 +64,4 @@ export type ComposerRowProps = Pick<
   | "onSend"
   | "sendLabel"
   | "attach"
-  | "refine"
 >;

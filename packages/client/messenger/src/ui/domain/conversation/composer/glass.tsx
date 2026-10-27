@@ -1,0 +1,107 @@
+import { Button as SwiftButton, Image } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  disabled as disabledModifier,
+  foregroundStyle,
+  frame,
+  glassEffect,
+  type ModifierConfig,
+} from "@expo/ui/swift-ui/modifiers";
+import type { ColorValue } from "react-native";
+import { ICONS } from "../../../icons";
+import { useGlyphBox } from "../../../primitives/iconSize";
+import { standaloneFont } from "../../../symbols";
+import type { Theme } from "../../../theme/theme";
+import { useTheme } from "../../../theme/useTheme";
+import { NOTHING } from "./attach";
+
+/**
+ * The composer's glass on iOS 27 (OWN-2, T16): the system's regular glass in
+ * one of two shapes, the circle of (+) and Send or the field's rounded
+ * rectangle, which keeps its 22 pt corners as the field grows. Nothing is
+ * drawn by the app: no rim, no shadow, no fill. What is tapped is interactive
+ * (the glass answers the touch); Send takes the accent as a tint while it can send.
+ */
+export function composerGlass(
+  theme: r<Theme>,
+  shape: "circle" | "field",
+  options: r<{ interactive?: boolean; tint?: ColorValue }> = {},
+): ModifierConfig {
+  return glassEffect({
+    glass: {
+      variant: "regular",
+      ...(options.interactive === true ? { interactive: true } : {}),
+      ...(options.tint === undefined ? {} : { tint: options.tint }),
+    },
+    shape: shape === "circle" ? "circle" : "roundedRectangle",
+    ...(shape === "field" ? { cornerRadius: theme.radius.messageField } : {}),
+  });
+}
+
+/**
+ * Send: a glass circle in the composer's container. Off, it is plain glass
+ * with the arrow in the tertiary label, so it always reads as a shape in both
+ * looks; on, it is glass tinted with the accent and the arrow in the accent's
+ * ink. The change between them is the system's tint transition.
+ */
+export function GlassSend(
+  props: r<{ label: string; enabled: boolean; onPress: () => void }>,
+) {
+  const theme = useTheme();
+  const glyph = useGlyphBox("iconButton");
+  const side = theme.size.control.iconButton;
+  const { enabled } = props;
+  return (
+    <SwiftButton
+      onPress={props.onPress}
+      modifiers={[
+        buttonStyle("plain"),
+        disabledModifier(!enabled),
+        accessibilityLabel(props.label),
+      ]}
+    >
+      <Image
+        systemName={ICONS.send.ios}
+        modifiers={[
+          standaloneFont(glyph),
+          foregroundStyle(
+            enabled ? theme.color.text.onAccent : theme.color.text.tertiary,
+          ),
+          frame({ width: side, height: side }),
+          composerGlass(theme, "circle", {
+            interactive: enabled,
+            ...(enabled ? { tint: theme.color.accent.fill } : {}),
+          }),
+        ]}
+      />
+    </SwiftButton>
+  );
+}
+
+/** Attach while the chat takes nothing from here: the same glass circle, switched off, its plus in the tertiary label. */
+export function GlassAttachOff(props: r<{ label: string }>) {
+  const theme = useTheme();
+  const glyph = useGlyphBox("iconButton");
+  const side = theme.size.control.iconButton;
+  return (
+    <SwiftButton
+      onPress={NOTHING}
+      modifiers={[
+        buttonStyle("plain"),
+        disabledModifier(true),
+        accessibilityLabel(props.label),
+      ]}
+    >
+      <Image
+        systemName={ICONS.add.ios}
+        modifiers={[
+          standaloneFont(glyph),
+          foregroundStyle(theme.color.text.tertiary),
+          frame({ width: side, height: side }),
+          composerGlass(theme, "circle"),
+        ]}
+      />
+    </SwiftButton>
+  );
+}

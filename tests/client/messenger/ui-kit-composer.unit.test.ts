@@ -16,10 +16,11 @@ import {
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
 import { iosStyleOf, noop } from "./ui-kit.support";
+import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 
 // The kit's Composer (ui-library.md §7.10, ui.md 3.2): attach, the growing
-// field, refine and Send in one row, with the reply's strip, the notices and
-// what is attached above it. The tests pin its rules, not its look.
+// field and Send in one row, with the reply's strip, the notices and
+// what is attached above it. The field holds its text only (C145). The tests pin its rules, not its look.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
 
@@ -37,7 +38,6 @@ const BASE = {
   onSend: noop,
   sendLabel: "Send",
   attach: { label: "Attach", items: ITEMS, onSelect: noop },
-  refine: { label: "Refine with a prompt", onPress: noop },
 };
 
 const IOS: readonly ThemeKind[] = ["ios", "ios-dark"];
@@ -53,7 +53,7 @@ async function drawOn(
   env.system.os = android ? "android" : "ios";
   if (android) {
     await warmRoles(
-      ["add", "send", "wand", "photo", "document", "location", "check"],
+      ["add", "send", "photo", "document", "location", "check"],
       env.theme.color.text.primary,
     );
     await warmRoles(["close", "photo"], env.theme.color.text.primary);
@@ -98,51 +98,84 @@ function controls(tree: unknown): string[] {
     });
 }
 
-test("the row is the Attach menu, the field, the refine glyph and Send, in that order, on both platforms; there is no microphone", async () => {
+test("the row is the Attach menu, the field and Send, in that order, on both platforms; the field holds its text only and there is no microphone (C145)", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
     const names = controls(await drawOn(kind, {}));
     expect({ kind, names }).toEqual({
       kind,
-      names: ["Attach", "Message", "Refine with a prompt", "Send"],
+      names: ["Attach", "Message", "Send"],
     });
     expect(JSON.stringify(names)).not.toMatch(/mic|voice|record/iu);
   }
 });
 
-test("iOS: the row is one SwiftUI host and one container; Send is the prominent button, Attach and the glyph are not prominent, and the field is an opaque inset", async () => {
+test("iOS: the row is one SwiftUI host and one container of Liquid Glass: (+), the field and Send are each a system glass shape, none drawn by the app (OWN-2)", async () => {
   for (const kind of IOS) {
     const tree = await drawOn(kind, { canSend: true });
     expect(nodes(tree, "SwiftHost")).toHaveLength(1);
+    const [container] = nodes(tree, "GlassEffectContainer");
     expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
-    // No React Native glass: the capsule behind the field is the host's own glass.
+    // No React Native glass: the shapes are the host's own system glass.
     expect(nodes(tree, "GlassView")).toHaveLength(0);
-    const styles = nodes(tree, "SwiftButton")
-      .filter((button) => !("label" in button.props))
-      .map((button) => iosStyleOf(button));
-    expect(styles).toEqual(["plain", "prominent"]);
-    // Attach is the system menu on the kit's flat circle, not the system's glass button (AD1-1).
-    expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("plain");
-    // The field is an opaque inset capsule of the host's own, never glass: text scrolled behind it must not read through (AD1-26).
-    const [capsule] = nodes(tree, "HStack").filter((stack) =>
-      modifiersOf(stack).some((modifier) => modifier.$type === "background"),
+    const shapes = shapesOf(tree);
+    // Three shapes, 8 pt apart, in the one container: the circle of (+), the field's rounded rectangle with the 22 pt corners, the circle of Send.
+    expect(shapes.map((shape) => shape.shape)).toEqual([
+      "circle",
+      "roundedRectangle",
+      "circle",
+    ]);
+    expect(shapes[1]?.cornerRadius).toBe(env.theme.radius.messageField);
+    // What is tapped is interactive; Send is tinted with the accent while it can send.
+    expect(shapes.map((shape) => shape.glass.interactive === true)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(shapes[2]?.glass.tint).toBe(env.theme.color.accent.fill);
+    expect(shapes.every((shape) => shape.glass.variant === "regular")).toBe(
+      true,
     );
-    expect(capsule).toBeDefined();
+    // Nothing is flat: no app fill, rim or shadow behind any of them.
     expect(
-      modifiersOf(capsule!).some(
-        (modifier) => modifier.$type === "glassEffect",
+      everyNode(container).some((node: r<Node>) =>
+        modifiersOf(node).some(
+          (modifier) =>
+            modifier.$type === "background" || modifier.$type === "shadow",
+        ),
       ),
     ).toBe(false);
-    expect(modifierOf(capsule!, "background").style).toBe(
-      env.theme.color.surface.screen.inset,
-    );
-    expect(
-      nodes(capsule, "SwiftButton").every(
-        (button) =>
-          iosStyleOf(button) !== "quiet" && iosStyleOf(button) !== "prominent",
-      ),
-    ).toBe(true);
+    // Attach is the system menu on a glass circle, Send the plain button on its glass.
+    expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("plain");
+    // Off, Send is plain glass with the arrow in the tertiary label, so it always reads as a shape.
+    const idle = shapesOf(await drawOn(kind, {}))[2]!.glass;
+    expect(idle.tint).toBeUndefined();
+    expect(idle.interactive).toBeUndefined();
   }
 });
+
+/** A glass effect modifier as the composer draws it. */
+type GlassShape = {
+  shape: string;
+  cornerRadius?: number;
+  glass: { variant: string; interactive?: boolean; tint?: unknown };
+};
+
+/** The glass shapes of a drawn composer's row, in order: the menu trigger's circle (a prop of the menu's label, not a child), the field, Send. */
+function shapesOf(tree: unknown) {
+  const [menu] = nodes(tree, "SwiftMenu");
+  const trigger = (
+    (menu?.props.label as Node | undefined)?.props.circle as
+      { $type: string }[] | undefined
+  )?.filter((modifier) => modifier.$type === "glassEffect");
+  return [
+    ...(trigger ?? []),
+    ...everyNode(nodes(tree, "GlassEffectContainer")[0])
+      .filter((node: r<Node>) =>
+        modifiersOf(node).some((modifier) => modifier.$type === "glassEffect"),
+      )
+      .map((node: r<Node>) => modifierOf(node, "glassEffect")),
+  ] as unknown as GlassShape[];
+}
 
 test("iOS: the field takes its own width, the row's less the buttons beside it and the gaps, so its words wrap at the capsule (DR-09)", async () => {
   const widthOf = async (props: r<Record<string, unknown>>) =>
@@ -154,56 +187,51 @@ test("iOS: the field takes its own width, the row's less the buttons beside it a
     ).width;
   const hit = 44;
   const gap = 8;
-  // Before the row has laid out: the window less the margins it floats in. Attach, the glyph and Send beside the text.
+  // Before the row has laid out: the window less the margins it floats in. Attach and Send beside the text.
   const margins = 24;
   expect(await widthOf({})).toBe(
-    env.window.width - margins - 3 * hit - 2 * gap,
-  );
-  // Without the glyph, or without Attach, the text has that room too.
-  expect(await widthOf({ refine: undefined })).toBe(
     env.window.width - margins - 2 * hit - 2 * gap,
   );
-  expect(await widthOf({ attach: undefined, refine: undefined })).toBe(
+  // Without Attach the text has that room too.
+  expect(await widthOf({ attach: undefined })).toBe(
     env.window.width - margins - hit - gap,
   );
 });
 
-test("Android: Material's pieces in a plain row: the Attach menu, the field on a tonal capsule with the glyph inside it, Send filled", async () => {
+test("Android: Material's pieces in a plain row: the Attach menu, the field on a tonal 56 dp capsule with its text only, Send filled once there is something to send (OWN-2)", async () => {
   for (const kind of ANDROID) {
     const tree = await drawOn(kind, { canSend: true });
     expect(nodes(tree, "SwiftHost")).toHaveLength(0);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     const buttons = nodes(tree, "IconButtonView");
-    expect(buttons.map((button) => button.props.description)).toEqual([
-      "Refine with a prompt",
-      "Send",
-    ]);
-    expect(buttons.map((button) => button.props.variant)).toEqual([
-      "standard",
-      "filled",
-    ]);
+    expect(buttons.map((button) => button.props.description)).toEqual(["Send"]);
+    expect(buttons.map((button) => button.props.variant)).toEqual(["filled"]);
+    // Empty, Send is a standard icon button switched off.
+    const idle = nodes(await drawOn(kind, {}), "IconButtonView");
+    expect(idle.map((button) => button.props.variant)).toEqual(["standard"]);
+    expect(idle[0]?.props.disabled).toBe(true);
     expect(nodes(tree, "MenuButtonView")).toHaveLength(1);
-    // The field and the glyph share the capsule, which is the inset surface.
+    // The field is the inset surface, 56 dp tall at one line with half of that as its corners, kept as it grows, and holds its text only.
     const capsule = nodes(tree, "View").find(
       (view) =>
         styleOf(view).backgroundColor === env.theme.color.surface.screen.inset,
     );
     expect(capsule).toBeDefined();
+    expect(styleOf(capsule!).borderRadius).toBe(COMPOSER.android.fieldRadius);
+    expect(
+      Number(styleOf(capsule!).paddingVertical) * 2 + env.theme.size.hit,
+    ).toBe(COMPOSER.android.fieldHeight);
     expect(nodes(capsule, "TextInput")).toHaveLength(1);
-    expect(nodes(capsule, "ComposeHost")).toHaveLength(1);
+    expect(nodes(capsule, "ComposeHost")).toHaveLength(0);
   }
 });
 
-test("Send is off until there is something to send, and sends only on a tap; typing and the glyph send nothing", async () => {
+test("Send is off until there is something to send, and sends only on a tap; typing sends nothing", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
     const calls: string[] = [];
     const props = {
       onChange: (value: string) => calls.push(`text:${value}`),
       onSend: () => calls.push("send"),
-      refine: {
-        label: "Refine with a prompt",
-        onPress: () => calls.push("refine"),
-      },
     };
     const idle = pressable(await drawOn(kind, props), "Send");
     expect({ kind, disabled: idle.props.disabled }).toEqual({
@@ -216,8 +244,7 @@ test("Send is off until there is something to send, and sends only on a tap; typ
     (nodes(tree, "TextInput")[0]?.props.onChangeText as (v: string) => void)(
       "Ok then",
     );
-    (pressable(tree, "Refine with a prompt").props.onPress as () => void)();
-    expect(calls).toEqual(["text:Ok then", "refine"]);
+    expect(calls).toEqual(["text:Ok then"]);
     (send.props.onPress as () => void)();
     expect(calls.at(-1)).toBe("send");
   }
@@ -255,7 +282,7 @@ test("a composer that is disabled has an uneditable field and every button off, 
       editable: false,
       placeholder: "Sending is not available here",
     });
-    for (const label of ["Attach", "Refine with a prompt", "Send"])
+    for (const label of ["Attach", "Send"])
       expect({
         kind,
         label,
@@ -297,23 +324,20 @@ test("the Attach menu offers what the chat takes, and choosing an item gives bac
   expect(chosen).toEqual(["file"]);
 });
 
-test("the field's words run up to the refine glyph, keeping a small gap, not the field's side padding; with no glyph the padding is the same both sides (AD4-15)", async () => {
+test("the field holds its text only: its words run to the same padding on both sides, with no glyph or button inside it (C145, T18)", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
-    const style = async (props: r<Record<string, unknown>>) =>
-      styleOf(nodes(await drawOn(kind, props), "TextInput")[0]!);
-    const withGlyph = await style({});
-    expect(withGlyph.paddingLeft).toBe(env.theme.spacing[4]);
-    expect(withGlyph.paddingRight).toBe(env.theme.spacing[1]);
-    const bare = await style({ refine: undefined });
-    expect(bare.paddingRight).toBe(env.theme.spacing[4]);
+    const tree = await drawOn(kind, {});
+    const style = styleOf(nodes(tree, "TextInput")[0]!);
+    expect(style.paddingLeft).toBe(env.theme.spacing[4]);
+    expect(style.paddingRight).toBe(env.theme.spacing[4]);
+    expect(controls(tree)).not.toContain("Refine with a prompt");
   }
 });
 
-test("a chat that takes no kind of attachment has no Attach button, and no refine means no glyph", async () => {
+test("a chat that takes no kind of attachment has no Attach button", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
     const bare = await drawOn(kind, {
       attach: { label: "Attach", items: [], onSelect: noop },
-      refine: undefined,
     });
     expect({ kind, names: controls(bare) }).toEqual({
       kind,
@@ -321,7 +345,6 @@ test("a chat that takes no kind of attachment has no Attach button, and no refin
     });
     const noAttach = await drawOn(kind, { attach: undefined });
     expect(controls(noAttach)).not.toContain("Attach");
-    expect(controls(noAttach)).toContain("Refine with a prompt");
   }
 });
 
@@ -413,8 +436,6 @@ test("every visual prop of Composer changes what it draws, on both platforms", a
     { attach: { label: "Add", items: ITEMS, onSelect: noop } },
     { attach: { label: "Attach", items: ITEMS.slice(0, 1), onSelect: noop } },
     { attach: undefined },
-    { refine: { label: "Refine", onPress: noop } },
-    { refine: undefined },
     {
       attachment: {
         label: "Location",

@@ -18,11 +18,6 @@ const ATTACH: NonNullable<ComposerProps["attach"]> = {
   onSelect: NOTHING,
 };
 
-const REFINE: NonNullable<ComposerProps["refine"]> = {
-  label: "Refine with a prompt",
-  onPress: NOTHING,
-};
-
 /** The pieces every variant shares; a variant sets what differs. */
 const BASE: ComposerProps = {
   text: "",
@@ -33,8 +28,8 @@ const BASE: ComposerProps = {
   sendLabel: "Send",
 };
 
-/** The Attach button and the refine glyph, which a variant may do without. */
-const BUTTONS = { attach: ATTACH, refine: REFINE } as const;
+/** The Attach button, which a variant may do without. */
+const BUTTONS = { attach: ATTACH } as const;
 
 /** The reply's strip as the conversation gives it: a stand-in of the same shape, not the strip itself. */
 const STRIP: CalloutProps = {
@@ -119,12 +114,8 @@ export function ComposerPage() {
           canSend
         />
       </Variant>
-      <Variant name="Nothing to refine for: the wand off; nothing to attach: no Attach">
-        <Composer
-          {...BASE}
-          attach={{ ...ATTACH, items: [] }}
-          refine={{ ...REFINE, onPress: null }}
-        />
+      <Variant name="Nothing to attach: no Attach">
+        <Composer {...BASE} attach={{ ...ATTACH, items: [] }} />
       </Variant>
       <Variant name="The chat cannot be written to from here">
         <Composer

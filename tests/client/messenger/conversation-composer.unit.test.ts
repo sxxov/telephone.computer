@@ -82,7 +82,7 @@ async function view(
   env.system.os = kind;
   if (kind === "android") {
     await warmRoles(
-      ["add", "send", "wand", "photo", "document", "location", "check"],
+      ["add", "send", "photo", "document", "location", "check"],
       env.theme.color.text.primary,
     );
     await warmRoles(
@@ -92,7 +92,6 @@ async function view(
   }
   const tree = draw(Composer, {
     model: modelOf(calls, model),
-    onRefine: () => calls.push("refine"),
     strip: null,
     ...props,
   });
@@ -135,18 +134,14 @@ const labels = (tree: unknown): string[] => [
   ...nodes(tree, "TextInput").map((node) =>
     String(node.props.accessibilityLabel),
   ),
-  ...["Refine with a prompt", "Send"].filter((label) => has(tree, label)),
+  ...["Send"].filter((label) => has(tree, label)),
 ];
 
-test("the composer is the Attach menu, the field, the refine wand and Send, on both platforms; there is no microphone", async () => {
+test("the composer is the Attach menu, the field and Send, on both platforms; the field holds its text only and there is no microphone (C145)", async () => {
   for (const kind of KINDS) {
     const { tree } = await view({}, {}, kind);
-    expect(labels(tree)).toEqual([
-      "Attach",
-      "Message",
-      "Refine with a prompt",
-      "Send",
-    ]);
+    expect(labels(tree)).toEqual(["Attach", "Message", "Send"]);
+    expect(has(tree, "Refine with a prompt")).toBe(false);
     expect(JSON.stringify(labels(tree))).not.toMatch(/mic|voice|record/iu);
     expect(nodes(tree, "TextInput")[0]?.props).toMatchObject({
       placeholder: "Message",
@@ -170,24 +165,11 @@ test("Send is disabled until there is something to send, and sends only on a tap
     const ready = await view({ text: "Ok", canSend: true }, {}, kind);
     const send = pressable(ready.tree, "Send");
     expect(send.props.disabled).toBe(false);
-    // Nothing is sent by typing or by the wand.
+    // Nothing is sent by typing.
     call(nodes(ready.tree, "TextInput")[0]!, "onChangeText", "Ok then");
-    call(pressable(ready.tree, "Refine with a prompt"), "onPress");
-    expect(ready.calls).toEqual(["text:Ok then", "refine"]);
+    expect(ready.calls).toEqual(["text:Ok then"]);
     call(send, "onPress");
     expect(ready.calls.at(-1)).toBe("send");
-  }
-});
-
-test("the wand opens the refine panel, and stays in place switched off where there is nothing to refine for", async () => {
-  for (const kind of KINDS) {
-    const { tree, calls } = await view({}, {}, kind);
-    call(pressable(tree, "Refine with a prompt"), "onPress");
-    expect(calls).toEqual(["refine"]);
-    const none = await view({}, { onRefine: null }, kind);
-    expect(pressable(none.tree, "Refine with a prompt").props.disabled).toBe(
-      true,
-    );
   }
 });
 
@@ -198,7 +180,7 @@ test("a chat that cannot be sent to from here has a disabled composer", async ()
       editable: false,
       placeholder: "Sending is not available here",
     });
-    for (const label of ["Attach", "Refine with a prompt", "Send"])
+    for (const label of ["Attach", "Send"])
       expect(pressable(tree, label).props.disabled).toBe(true);
   }
 });
@@ -228,11 +210,7 @@ test("the Attach menu offers only what the chat takes, and a chat that takes non
     const photos = await view({ attachChoices: ["photo"] }, {}, kind);
     expect(menuItems(photos.tree).map((item) => item.label)).toEqual(["Photo"]);
     const none = await view({ attachChoices: [] }, {}, kind);
-    expect(labels(none.tree)).toEqual([
-      "Message",
-      "Refine with a prompt",
-      "Send",
-    ]);
+    expect(labels(none.tree)).toEqual(["Message", "Send"]);
   }
 });
 
@@ -381,7 +359,6 @@ test("the kit is given the model's words: the placeholder, the labels, the menu'
       },
       canSend: true,
     }) as never,
-    () => calls.push("refine"),
   );
   expect(props).toMatchObject({
     placeholder: "Message",
@@ -389,7 +366,6 @@ test("the kit is given the model's words: the placeholder, the labels, the menu'
     canSend: true,
     sendLabel: "Send",
     attach: { label: "Attach" },
-    refine: { label: "Refine with a prompt" },
     attachment: {
       label: "Photo: lunch.jpg",
       icon: "photo",

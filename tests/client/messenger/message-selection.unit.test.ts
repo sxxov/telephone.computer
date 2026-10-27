@@ -48,6 +48,7 @@ const BAR_ICONS = [
   "copy",
   "forwardMessage",
   "memory",
+  "memories",
   "selectText",
   "info",
   "star",
@@ -226,6 +227,16 @@ test("the Memories action opens the message's memories in their bottom sheet, an
   expect(buttonLabels(toolbar(bar().tree, "right"))).not.toContain("Memories");
 });
 
+test("no two actions of the selection bar share a glyph: Remember this keeps the cloud, Memories is a stack of them (C145, T15)", async () => {
+  const { barActions } =
+    await import("../../../packages/client/messenger/src/features/conversation/context-items");
+  const { props } = barProps({ memories: { entries, count: 5 } });
+  const icons = barActions(props.menu as never).map((action) => action.icon);
+  expect(icons).toContain("memory");
+  expect(icons).toContain("memories");
+  expect(new Set(icons).size).toBe(icons.length);
+});
+
 /** The glyphs named Close on the bar's leading side, as Android's bar draws them. */
 const closeGlyphs = (tree: unknown) =>
   nodes(toolbar(tree, "left"), "Box").filter((node) =>
@@ -310,13 +321,7 @@ test("a saved memory is a snackbar with its words and Undo, and Undo takes that 
   const { host, calls } = notice(saved);
   expect(text(host.tree)).toContain("Saved to Family memories");
   // A screen reader hears it when it appears.
-  expect(
-    nodes(host.tree, "View").some(
-      (node) =>
-        node.props.accessibilityRole === "alert" &&
-        node.props.accessibilityLiveRegion === "polite",
-    ),
-  ).toBe(true);
+  expect(env.native.announced).toContain("Saved to Family memories");
   pressed(host, "Undo");
   expect(calls).toEqual(["undo memory-1"]);
   // A chat in no Space saves to the user's own memories.
@@ -414,7 +419,7 @@ test("while the conversation is up the snackbar rests above its composer, and dr
   notice.flush();
   snackbar.notify("Saved");
   host.flush();
-  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  const rest = () => styleOf(nodes(host.tree, "Animated.View")[0]!).bottom;
   expect(rest()).toBe(150);
   notice.unmount();
   host.flush();
@@ -435,7 +440,7 @@ test("a screen opened over the conversation takes the snackbar down to its own b
   notice.flush();
   snackbar.notify("Saved");
   host.flush();
-  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  const rest = () => styleOf(nodes(host.tree, "Animated.View")[0]!).bottom;
   expect(rest()).toBe(150);
   // Another screen opens over the chat: it stays mounted underneath, composer and all.
   env.native.focused = false;

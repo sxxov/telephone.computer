@@ -648,7 +648,7 @@ test("a screen with a bottom bar lifts snackbars above it, and the system's bar 
   host.flush();
   snackbar.notify("Saved");
   host.flush();
-  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  const rest = () => styleOf(nodes(host.tree, "Animated.View")[0]!).bottom;
   // Nothing lifts it: it rests on the system's bottom inset.
   expect(rest()).toBe(env.insets.bottom);
   const lower = snackbar.liftAbove(env.insets.bottom - 10);
@@ -675,7 +675,7 @@ test("snackbars rest above the keyboard, and above a bottom bar that rides on it
     const rest = () =>
       styleOf(
         kind === "ios"
-          ? nodes(host.tree, "View")[0]!
+          ? nodes(host.tree, "Animated.View")[0]!
           : nodes(host.tree, "ComposeHost")[0]!,
       ).bottom;
     expect(rest()).toBe(env.insets.bottom);
@@ -721,14 +721,13 @@ test("the snackbar host draws Material's snackbar on Android and a capsule with 
   });
   host.flush();
   expect(text(host.tree)).toContain("Memory deleted");
-  // A message with an action spans the margins and the action sits at the capsule's far end, set apart from the words (AD1-31).
-  const capsule = nodes(host.tree, "View").find(
-    (node: r<Node>) =>
-      styleOf(node).backgroundColor === env.theme.color.accent.fill,
+  // iOS (OWN-1): the notice is the system's regular glass in a capsule, the action a button at its end in the label colour.
+  const [glass] = nodes(host.tree, "HStack").flatMap((node: r<Node>) =>
+    modifiersOf(node).filter((modifier) => modifier.$type === "glassEffect"),
   );
-  expect(styleOf(capsule!)).toMatchObject({
-    alignSelf: "stretch",
-    marginHorizontal: env.theme.spacing[4],
+  expect(glass).toMatchObject({
+    shape: "capsule",
+    glass: { variant: "regular" },
   });
   const action = nodes(host.tree, "Pressable").find(
     (node: r<Node>) => text(node) === "Undo",

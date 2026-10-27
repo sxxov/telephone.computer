@@ -371,8 +371,6 @@ test("a bubble at the top of an inline group hosted by a native view is the grou
       suggestions: [],
       status: null,
       onFill: () => undefined,
-      onMore: () => undefined,
-      moreLabel: "Show more reply suggestions",
     });
   };
   // Shown: the group and its bubble are the same width, the bubble exactly (not at most), so the time sits on the trailing padding.

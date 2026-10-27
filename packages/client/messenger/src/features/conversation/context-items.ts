@@ -138,7 +138,7 @@ export function barActions(menu: r<MessageMenu>): readonly BarItem[] {
           {
             key: "memories",
             label: MEMORIES,
-            icon: "memory" as const,
+            icon: "memories" as const,
             onPress: menu.onShowMemories,
           },
         ]),

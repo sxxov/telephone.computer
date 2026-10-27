@@ -54,7 +54,6 @@ function stacked(over: r<Record<string, unknown>> = {}) {
       items: [{ key: "photo", label: "Photo", icon: "photo" }],
       onSelect: noop,
     },
-    refine: { label: "Refine with a prompt", onPress: noop },
     strip: createElement("View", { testID: "reply-strip" }),
     notices: [
       {
@@ -74,10 +73,10 @@ function stacked(over: r<Record<string, unknown>> = {}) {
   });
 }
 
-test("the composer's row is one group in one SwiftUI host, its field opaque and flat; the pieces above it draw no glass of their own (AD1-1, AD1-26)", () => {
+test("the composer's row is one group in one SwiftUI host and one container; its three shapes are the system's glass, the pieces above it are their own host (OWN-2, T16)", () => {
   useThemeKind("ios");
   const tree = stacked();
-  // React Native glass is not used, and the row draws none of its own: it is one SwiftUI group.
+  // React Native glass is not used: the row is one SwiftUI group.
   expect(nodes(tree, "GlassContainer")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   const rows = nodes(tree, "GlassEffectContainer").filter(
@@ -85,12 +84,11 @@ test("the composer's row is one group in one SwiftUI host, its field opaque and 
   );
   expect(rows).toHaveLength(1);
   expect(rows[0]?.props.spacing).toBe(8);
-  // The attach button, the field's capsule and Send are inside it, in one row aligned at the bottom.
+  // The attach button's circle (a modifier set on the menu's trigger), the field's rounded rectangle and Send's circle: three glass shapes of one container, in one row aligned at the bottom.
   const [row] = nodes(rows[0], "HStack");
   expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
-  // The field is an opaque inset (AD1-26); Attach and Send are the kit's flat circles (AD1-1).
-  expect(glassIn(rows[0]).length).toBe(0);
-  // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass.
+  expect(glassIn(rows[0]).length).toBe(2);
+  // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass; the strip is its own glass container.
   expect(nodes(tree, "SwiftHost")).toHaveLength(2);
 });
 
@@ -107,8 +105,8 @@ test("no glass is drawn inside other glass, in the composer on either platform",
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const tree = stacked();
-    // The composer draws no glass at all now (AD1-1, AD1-26), so none can sit inside another.
-    expect(glassIn(tree).length).toBe(0);
+    // The row's own shapes sit side by side in their container; none holds another.
+    expect(glassIn(tree).length).toBeGreaterThan(0);
     expect(glassInsideGlass(tree)).toEqual([]);
   }
   useThemeKind("android");

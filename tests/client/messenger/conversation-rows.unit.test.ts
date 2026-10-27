@@ -12,10 +12,7 @@ import {
   replyContext,
 } from "../../../packages/client/messenger/src/features/conversation/replied";
 import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
-import {
-  refineTarget,
-  suggestionTarget,
-} from "../../../packages/client/messenger/src/features/conversation/targets";
+import { suggestionTarget } from "../../../packages/client/messenger/src/features/conversation/targets";
 import {
   IOS_RADII,
   ANDROID_RADII,
@@ -316,7 +313,7 @@ test("the composer's reply bar names the sender of the message being answered", 
   ).toEqual({ name: null, text: null });
 });
 
-test("the wand refines for the message being replied to, else the newest one that needs a reply", () => {
+test("a replyable message is a suggestion target: the key the API names it by, and where it is in the chat", () => {
   const events = [at(1, "ana"), at(2, "ben"), at(3, OWN)];
   const listed = (key: string) => ({
     sourceMessageId: "",
@@ -332,19 +329,6 @@ test("the wand refines for the message being replied to, else the newest one tha
     accountId: "a",
     conversationId: "c",
   } as const;
-  expect(refineTarget(events, replyable, null)).toMatchObject({
-    messageId: "message-2",
-    sequence: "2",
-    targetKey: "b".repeat(64),
-  });
-  expect(
-    refineTarget(events, replyable, { chat, messageId: "message-1" }),
-  ).toMatchObject({ messageId: "message-1" });
-  // A reply to a message that needs no reply falls back to the newest.
-  expect(
-    refineTarget(events, replyable, { chat, messageId: "message-3" }),
-  ).toMatchObject({ messageId: "message-2" });
-  expect(refineTarget(events, new Map(), null)).toBeNull();
   expect(suggestionTarget(events[0]!, listed("c"))).toEqual({
     targetKey: "c".repeat(64),
     messageId: "message-1",

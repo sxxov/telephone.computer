@@ -88,7 +88,7 @@ function Floating(
   }>,
 ) {
   const { model } = props;
-  const { composer, timeline, scope, shown, refineFor, layout, sheet } = model;
+  const { composer, timeline, scope, shown, layout, sheet } = model;
   const drafts = props.chat.drafts;
   // The sheet's Ask field has the keyboard or holds text: the composer's row gives way to it.
   const [asking, setAsking] = useState(false);
@@ -130,11 +130,6 @@ function Floating(
                 />
               )
             }
-            onRefine={
-              refineFor === null
-                ? null
-                : () => model.flow.openSheet(refineFor, true)
-            }
             hideRow={asking && sheet.state.expanded}
           />
         </ComposerDock>
@@ -151,7 +146,7 @@ function Floating(
  * composer floating over it. The memories of the messages on screen are read
  * for the sparkles, and what each message's menu needs of the chat (reactions,
  * stars, the selection on Android). The inline group's faded suggestion, the
- * menus' Reply, a swipe to reply and the composer's wand open the reply sheet
+ * menus' Reply and a swipe to reply open the reply sheet
  * above the composer; a long press opens the message's menu. A scroll of the
  * timeline of about 300 points shrinks the sheet back into its strip.
  * `onSelectionEnd` tells the screen that Android's selection mode, which takes

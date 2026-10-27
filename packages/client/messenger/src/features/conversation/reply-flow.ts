@@ -50,15 +50,16 @@ function useReplyFlow(input: r<FlowInput>): {
   const up = sheet.state.expanded ? sheet.state.target : null;
   const expandedKey = up?.targetKey ?? null;
   const expandedId = up?.messageId ?? null;
-  const { collapse } = sheet;
+  const { collapse, select } = sheet;
   const opener = useMemo(
     () => ({
       expandedKey,
       expandedId,
       open: (target: r<SuggestionTarget>) => openSheet(target),
+      select,
       collapse,
     }),
-    [expandedKey, expandedId, openSheet, collapse],
+    [expandedKey, expandedId, openSheet, select, collapse],
   );
   return { opener, openSheet, reply };
 }

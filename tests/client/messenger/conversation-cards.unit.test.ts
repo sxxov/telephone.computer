@@ -60,7 +60,6 @@ const OPTIONS = [
   "Can't make 11, can someone else go? I can do 12:30",
   "Which clinic ah? Send me the location",
 ];
-const FILL = "Put in the message field";
 
 /** The kit's inline group on a platform, with the Android symbols its icon button takes already drawn. */
 async function group(
@@ -75,14 +74,12 @@ async function group(
     suggestions: OPTIONS.slice(0, 2),
     status: null,
     onFill: (value: string) => calls.push(`fill:${value}`),
-    onMore: () => calls.push("more"),
-    moreLabel: "Show more reply suggestions",
     ...overrides,
   };
   useThemeKind(kind);
   if (kind === "android") {
     onAndroid();
-    await warmRoles(["insert"], env.theme.color.text.primary);
+    await warmRoles(["insert"], env.theme.color.text.secondary);
   } else onIos();
   const tree = draw(InlineSuggestions, props);
   onIos();
@@ -120,74 +117,73 @@ test("while the group is not shown the bubble stands alone at a bubble's width, 
   expect(testIds(tree)).toEqual(["bubble"]);
   expect(nodes(tree, "View")[0]?.props.style).toEqual({ maxWidth: "78%" });
   expect(text(tree)).not.toContain(OPTIONS[0]);
-  expect(labelled(tree, "Show more reply suggestions")).toHaveLength(0);
 });
 
-test("the first suggestion's words and its 'Put in the message field' button both fill the composer, and nothing here sends", async () => {
+test("both suggestions are one row each that fills the composer on a tap, and nothing here sends (OWN-5)", async () => {
   for (const kind of ["ios", "android"] as const) {
     const { tree, calls } = await group({}, kind);
-    const first = labelled(tree, OPTIONS[0]!)[0]!;
-    expect(first.props).toMatchObject({
-      accessibilityRole: "button",
-      accessibilityHint: "Puts this reply in the message field",
-    });
-    call(first, "onPress");
-    const button = pressable(tree, FILL);
-    call(button, "onPress");
+    for (const option of OPTIONS.slice(0, 2)) {
+      const row = labelled(tree, option)[0]!;
+      expect(row.props).toMatchObject({
+        accessibilityRole: "button",
+        accessibilityHint: "Puts this reply in the message field",
+      });
+      call(row, "onPress");
+    }
     expect({ kind, calls }).toEqual({
       kind,
-      calls: [`fill:${OPTIONS[0]}`, `fill:${OPTIONS[0]}`],
+      calls: [`fill:${OPTIONS[0]}`, `fill:${OPTIONS[1]}`],
     });
-    // R3-27: no Send, no accent disc; one quiet button.
+    // R3-27: no Send, no accent disc, and no button of its own at the row's end: the row is the target. The route to every option is the strip's Expand.
     expect(labelled(tree, "Send this reply")).toHaveLength(0);
     expect(glyphs(tree)).not.toContain("send");
-    expect(pressable(tree, FILL).props.disabled).toBe(false);
+    expect(labelled(tree, "Put in the message field")).toHaveLength(0);
+    expect(labelled(tree, "Show more reply suggestions")).toHaveLength(0);
+    expect(nodes(tree, "SwiftButton")).toHaveLength(0);
+    expect(nodes(tree, "IconButtonView")).toHaveLength(0);
   }
 });
 
-test("that button is the kit's icon button: secondary, small, with the insert glyph", async () => {
-  const reference = (kind: "ios" | "android") => {
-    useThemeKind(kind);
-    if (kind === "android") onAndroid();
-    const tree = draw(IconButton, {
-      icon: "insert",
-      emphasis: "secondary",
-      size: "small",
-      accessibilityLabel: FILL,
-      onPress: () => undefined,
-    });
-    onIos();
-    return pressable(tree, FILL).props.native as Node;
-  };
-  const ios = (await group({}, "ios")).tree;
-  const inGroup = pressable(ios, FILL).props.native as Node;
-  expect(inGroup.type).toBe(reference("ios").type);
-  // iOS: the kit's quiet fill (the prominent one is Send's) and the insert glyph.
-  expect(iosStyleOf(inGroup)).toBe("quiet");
-  const kinds = (node: r<Node>) =>
-    modifiersOf(node).map((modifier) => modifier.$type);
-  expect(kinds(inGroup)).toEqual(kinds(reference("ios")));
-  // The small circle, the same as the kit's own small icon button.
-  expect(modifierOf(nodes(inGroup, "SwiftImage")[0]!, "frame")).toEqual(
-    modifierOf(nodes(reference("ios"), "SwiftImage")[0]!, "frame"),
-  );
-  expect(glyphs(inGroup)).toEqual(["insert"]);
-  // Android: Material's tonal icon button, not the filled one that Send is.
-  const android = (await group({}, "android")).tree;
-  const material = pressable(android, FILL).props.native as Node;
-  expect(material.type).toBe("IconButtonView");
-  expect(material.props.variant).toBe("tonal");
-  expect(material.props.size).toBe(reference("android").props.size);
-  expect(material.props.icon).toBe(reference("android").props.icon);
+test("both rows carry the one Insert glyph at the same size, tone and column, smaller than the words and subordinate to them (OWN-5)", async () => {
+  for (const kind of ["ios", "android"] as const) {
+    const { tree } = await group({}, kind);
+    const boxes = nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+    );
+    expect(boxes).toHaveLength(2);
+    const arrows = symbols(tree, "insert");
+    expect(arrows).toHaveLength(2);
+    const [first, second] = arrows;
+    expect(first?.props.size).toBe(second?.props.size);
+    expect(first?.props.tintColor).toBe(second?.props.tintColor);
+    expect(first?.props.weight).toBe(second?.props.weight);
+    // The caption's em, in the secondary tone, never the words' own.
+    expect(first?.props.size).toBe(
+      iconMetrics(env.theme, "caption", 1).requested,
+    );
+    expect(first?.props.tintColor).toBe(env.theme.color.text.secondary);
+    expect(first?.props.size as number).toBeLessThan(
+      env.theme.textStyle.body.rn.fontSize,
+    );
+    // The same slot at each row's end, a touch target wide, so the two glyphs share one column and the words never move.
+    const slots = nodes(tree, "View").filter(
+      (node) => styleOf(node).width === env.theme.size.hit,
+    );
+    expect(slots).toHaveLength(2);
+    for (const slot of slots)
+      expect(styleOf(slot)).toMatchObject({
+        alignItems: "center",
+        justifyContent: "center",
+      });
+    // No chevron: the glyph on the second row is the first's.
+    expect(glyphs(tree)).not.toContain("up");
+  }
 });
 
-test("the second suggestion is the same item as the first, fading out under a native gradient into the group, and opens the reply sheet", async () => {
-  const { tree, calls } = await group();
-  const more = labelled(tree, "Show more reply suggestions")[0]!;
-  expect(text(more)).toBe(OPTIONS[1]!);
-  call(more, "onPress");
-  expect(calls).toEqual(["more"]);
-  // Both items share the box: the same fill, corners and type.
+test("the second suggestion is the same row as the first, its lower part fading into the group under a native gradient, glyph above the fade", async () => {
+  const { tree } = await group();
+  // Both rows share the box: the same fill, corners and type.
   const boxes = nodes(tree, "View").filter(
     (node) =>
       styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
@@ -198,14 +194,15 @@ test("the second suggestion is the same item as the first, fading out under a na
       borderRadius: env.theme.radius.inlineCardInner,
       overflow: "hidden",
     });
+  // Both are one line, truncated: the group's height is constant (OWN-6), the whole reply is in the field once tapped.
   const lines = nodes(tree, "Text").map((node) => [
     text(node),
     node.props.numberOfLines,
   ]);
-  expect(lines).toContainEqual([OPTIONS[0]!, 3]);
-  // The second is one whole line, never cut through its letters, and fades: clear down to below its words, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
+  expect(lines).toContainEqual([OPTIONS[0]!, 1]);
   expect(lines).toContainEqual([OPTIONS[1]!, 1]);
-  expect(styleOf(boxes[1]!).maxHeight).toBeUndefined();
+  // Only the second fades: clear down to below its words, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
+  expect(nodes(boxes[0], "Svg")).toHaveLength(0);
   const [fade] = nodes(boxes[1], "Svg");
   expect(fade?.props).toMatchObject({
     pointerEvents: "none",
@@ -220,80 +217,62 @@ test("the second suggestion is the same item as the first, fading out under a na
     { offset: "1", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
-  // Only the second item fades.
-  expect(nodes(boxes[0], "Svg")).toHaveLength(0);
-  // The row says what it does: the strip's own chevron up, "brings the sheet up", is at its end (AD1-14).
-  expect(nodes(boxes[1], "SymbolView")).toHaveLength(1);
-  expect(nodes(boxes[0], "SymbolView")).toHaveLength(0);
-  // It is the glyph of the Fill arrow's own size, centred in a box of that button's whole touch target, so the two glyphs share one column (AD2-5, AD3-7).
-  const [chevron] = nodes(boxes[1], "SymbolView");
-  const target = env.theme.size.hit;
-  expect(chevron?.props.size).toBe(
-    iconMetrics(env.theme, "iconButtonSmall", 1).requested,
+  // The glyph is drawn after the fade, so it sits above it, solid; the fade is cropped to the row's own corners (a gradient's rectangle left a square notch).
+  const pressing = nodes(boxes[1], "Pressable")[0]!;
+  const parts = (pressing.props.children as Node[]).flat();
+  const fadeAt = parts.findIndex((part) => nodes(part, "Svg").length > 0);
+  const glyphAt = parts.findIndex(
+    (part) => nodes(part, "SymbolView").length > 0,
   );
-  const holder = nodes(boxes[1], "View").find(
-    (node) => styleOf(node).width === target,
-  );
-  expect(styleOf(holder!)).toMatchObject({
-    width: target,
-    height: target,
-    alignItems: "center",
-    justifyContent: "center",
+  expect(fadeAt).toBeGreaterThan(0);
+  expect(glyphAt).toBeGreaterThan(fadeAt);
+  expect(styleOf(parts[fadeAt]!)).toMatchObject({
+    borderRadius: env.theme.radius.inlineCardInner,
+    overflow: "hidden",
+    backgroundColor: "transparent",
   });
 });
 
 test("the second suggestion keeps the first's height and padding: the fade covers its lower part and adds none", async () => {
   const { tree } = await group();
-  const more = labelled(tree, "Show more reply suggestions")[0]!;
+  const second = labelled(tree, OPTIONS[1]!)[0]!;
   const first = labelled(tree, OPTIONS[0]!)[0]!;
-  // The same minimum, so a one-line item is the Fill arrow's touch target tall whichever it is, and the same vertical padding around the words.
-  expect(styleOf(more).minHeight).toBe(env.theme.size.hit);
+  // The same minimum, so a one-line row is a touch target tall whichever it is, and the same vertical padding around the words.
+  expect(styleOf(second).minHeight).toBe(env.theme.size.hit);
   expect(styleOf(first).minHeight).toBe(env.theme.size.hit);
-  const words = nodes(more, "View").find(
-    (node) => styleOf(node).paddingVertical === CONVERSATION.group.itemPadV,
-  );
-  expect(words).toBeDefined();
-  expect(styleOf(first).paddingVertical).toBe(CONVERSATION.group.itemPadV);
-  // No padding of the fade's own under the words.
-  expect(styleOf(more).paddingBottom).toBeUndefined();
-  // Each ends in a slot of the Fill button's touch target, so the arrow and the chevron are centred on one column and the words do not move when the arrow's native view arrives.
-  const slots = nodes(tree, "View").filter(
-    (node) =>
-      styleOf(node).width === env.theme.size.hit &&
-      styleOf(node).height === env.theme.size.hit,
-  );
-  expect(slots).toHaveLength(2);
-  expect(nodes(slots[0], "SwiftButton").length).toBe(1);
-  expect(nodes(slots[1], "SymbolView")).toHaveLength(1);
+  for (const row of [first, second]) {
+    const words = nodes(row, "View").find(
+      (node) => styleOf(node).paddingVertical === CONVERSATION.group.itemPadV,
+    );
+    expect(words).toBeDefined();
+    expect(styleOf(row).paddingBottom).toBeUndefined();
+  }
 });
 
-test("the reply sheet draws the Fill arrow at the inline arrow's size and weight, in the text's own tone, not a lighter grey (AD3-1)", () => {
+test("the reply sheet draws the same Insert glyph as the inline rows: their size, weight and tone (OWN-5)", async () => {
   for (const kind of ["ios", "android"] as const) {
+    const inline = symbols((await group({}, kind)).tree, "insert")[0];
     useThemeKind(kind);
     const tree = draw(SuggestionList, {
       items: [{ key: "a", text: "Yes, see you then" }],
       onPick: () => undefined,
     });
     const [arrow] = symbols(tree, "insert");
-    expect(arrow?.props.size).toBe(
-      iconMetrics(env.theme, "iconButtonSmall", 1).requested,
-    );
-    expect(arrow?.props.tintColor).toBe(env.theme.color.text.primary);
-    // iOS: the one weight of a symbol on its own (medium), as the icon button's glyph is drawn; the
-    // sheet's arrow is a SymbolView, which asks a step heavier to draw as heavy as SwiftUI's medium.
-    expect(arrow?.props.weight).toBe(kind === "ios" ? "semibold" : undefined);
+    expect(arrow?.props.size).toBe(inline?.props.size);
+    expect(arrow?.props.tintColor).toBe(env.theme.color.text.secondary);
+    expect(arrow?.props.weight).toBe(inline?.props.weight);
   }
   onIos();
 });
 
 test("the items have press feedback: iOS highlights a pressed one, Android ripples", async () => {
   const { tree } = await group();
-  for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
+  for (const label of [OPTIONS[0]!, OPTIONS[1]!])
     expect(pressedStyle(labelled(tree, label)[0]!), label).toMatchObject({
       backgroundColor: env.theme.color.state.pressed,
     });
   const android = await group({}, "android");
-  for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
+  for (const label of [OPTIONS[0]!, OPTIONS[1]!])
     expect(
       labelled(android.tree, label)[0]?.props.android_ripple,
       label,
@@ -314,11 +293,15 @@ test("a real reply comes first, after the message, as '<Name> already replied' w
   );
   expect(body).toContain("I'm near there, I can go");
   expect(glyphs(tree)[0]).toBe("reply");
-  // The state the row tells is never cut off mid-word at the largest text: its header may take a second line, never an ellipsis after the verb's start.
-  const header = nodes(tree, "Text").find((node: r<Node>) =>
-    text(node).includes("already replied"),
+  // The state the row tells never loses its verb: the name is cut first, on one line, and "already replied" stays whole (OWN-4's check, the largest text).
+  const [name] = nodes(tree, "Text").filter(
+    (node: r<Node>) => text(node) === "Daniel",
   );
-  expect(header?.props.numberOfLines).toBe(2);
+  expect(name?.props.numberOfLines).toBe(1);
+  const verb = nodes(tree, "Text").find(
+    (node: r<Node>) => text(node).trim() === "already replied",
+  );
+  expect(verb?.props.numberOfLines).toBe(1);
   // Without a real reply there is no such row: nothing is inferred.
   expect(text((await group()).tree)).not.toContain("already replied");
 });
@@ -356,12 +339,11 @@ test("while there are no suggestions the group says why in the first item's plac
   expect(calls).toEqual(["retry"]);
   // Nothing to say and nothing to show: the group is the message alone.
   const bare = await group({ suggestions: [], status: null });
-  expect(labelled(bare.tree, FILL)).toHaveLength(0);
   expect(nodes(bare.tree, "Pressable")).toHaveLength(0);
-  // One suggestion: nothing fades, and nothing opens the sheet from the group.
+  // One suggestion: nothing fades, and it is the one row that fills the composer.
   const one = await group({ suggestions: [OPTIONS[0]] });
-  expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
-  expect(pressable(one.tree, FILL)).toBeDefined();
+  expect(nodes(one.tree, "Svg")).toHaveLength(0);
+  expect(labelled(one.tree, OPTIONS[0]!)).toHaveLength(1);
 });
 
 const record = (
@@ -507,7 +489,7 @@ test("Retry and Older sent messages are the kit's buttons: the platform's native
   }
 });
 
-test("on Android the two suggestions are segments of one M3 Expressive list in the group, and the first has the quiet tonal icon button", async () => {
+test("on Android the two suggestions are segments of one M3 Expressive list in the group", async () => {
   const { tree } = await group({}, "android");
   const [surface] = nodes(tree, "View");
   // The group: M3's large shape (the theme's inline card) on the incoming bubble's surface.
@@ -535,8 +517,6 @@ test("on Android the two suggestions are segments of one M3 Expressive list in t
       borderBottomLeftRadius: outer,
     }),
   ]);
-  const material = pressable(tree, FILL).props.native as Node;
-  expect(material.props.variant).toBe("tonal");
   // One suggestion alone is the whole group: concentric at both ends.
   const single = (await group({ suggestions: [OPTIONS[0]] }, "android")).tree;
   const [only] = nodes(single, "View").filter(

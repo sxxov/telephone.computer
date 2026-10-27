@@ -22,6 +22,7 @@ import {
   mount,
 } from "./ui.support";
 import { message } from "./read-model.support";
+import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { option } from "./suggestion-options.support";
 
@@ -391,7 +392,6 @@ function dockOf(
     dimmed: over.dimmed ?? false,
     children: createElement(ChatComposer, {
       model: composerStub(),
-      onRefine: null,
       strip: over.strip ?? null,
       hideRow: over.asking === true,
     }),
@@ -409,7 +409,11 @@ test("the dock is a native view that carries the name the screen gives it, so th
       dimmed: false,
       children: null,
     }).tree as Node;
-    const [dock] = nodes(named, "View");
+    // iOS: the soft edge's container reaches above the glass, so the name is the glass's own box inside it, not the dock's (the menu's card would stop above the soft edge's room); Android: the dock.
+    const [dock] =
+      kind === "android"
+        ? nodes(named, "View")
+        : nodes(nodes(named, "ScrollEdgeView")[0], "View");
     expect(dock?.props.nativeID).toBe("composer-dock");
     expect(dock?.props.collapsable).toBe(false);
     expect(nodes(dockOf(), "View")[0]?.props.nativeID).toBeUndefined();
@@ -577,7 +581,11 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     expect(scrim(held)).toHaveLength(1);
     // It takes no touches, spans the dock's width and bottom from the gap above the dock (where the held message ends, so no bright line shows between them, and no second scrim covers the message, AD1-32), and is drawn before (under) the strip and the field.
     expect(styleOf(dim!).position).toBe("absolute");
-    expect(styleOf(dim!).top).toBe(-CONVERSATION.float.backdropAbove);
+    // It starts where the held message ends: the gap above the glass; on iOS the dock's own top is the soft edge's room above it.
+    expect(styleOf(dim!).top).toBe(
+      (kind === "android" ? 0 : COMPOSER.ios.softAbove) -
+        CONVERSATION.float.backdropAbove,
+    );
     expect(Number(styleOf(dim!).left)).toBeLessThan(0);
     expect(Number(styleOf(dim!).right)).toBeLessThan(0);
     const views = nodes(held, "View");
@@ -597,6 +605,8 @@ test("on iOS the dock sits in the scroll edge container, so the timeline fades o
   expect(
     nodes(edge, "View").some((node) => node.props.testID === "strip"),
   ).toBe(true);
+  // The container reaches above the glass, so the soft edge covers the whole layer and a margin above it (OWN-2).
+  expect(styleOf(edge!).paddingTop).toBe(COMPOSER.ios.softAbove);
   useThemeKind("android");
   expect(nodes(dockOf({ strip: marker }), "ScrollEdgeView")).toHaveLength(0);
 });

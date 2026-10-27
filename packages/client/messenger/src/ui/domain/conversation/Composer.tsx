@@ -30,7 +30,6 @@ export function Composer(props: r<ComposerProps>) {
     sendLabel: props.sendLabel,
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
     ...(props.attach === undefined ? {} : { attach: props.attach }),
-    ...(props.refine === undefined ? {} : { refine: props.refine }),
   };
   return (
     <Stack gap="item">

@@ -15,6 +15,7 @@ import {
   foregroundStyle,
   frame,
   padding,
+  type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import type { Layout as Placement } from "../../primitives/placement";
@@ -68,7 +69,9 @@ function itemOf(item: r<MenuItem>, spec: r<MenuSpec>): ReactElement {
  * glyph, or a capsule with the words and glyph, at the sizes of the icon
  * button and the medium button beside it.
  */
-function SwiftMenuTrigger(props: r<{ spec: MenuSpec }>) {
+function SwiftMenuTrigger(
+  props: r<{ spec: MenuSpec; circle?: readonly ModifierConfig[] }>,
+) {
   const theme = useTheme();
   const iconSize = useGlyphBox("iconButton");
   const fill = useQuietFill(theme);
@@ -86,7 +89,8 @@ function SwiftMenuTrigger(props: r<{ spec: MenuSpec }>) {
           standaloneFont(iconSize),
           ink,
           frame({ width: side, height: side }),
-          ...iosFill(fill, "circle"),
+          // A row's own material for the circle (the composer's glass), or the kit's flat fill.
+          ...(props.circle ?? iosFill(fill, "circle")),
         ]}
       />
     );
@@ -119,13 +123,21 @@ function SwiftMenuTrigger(props: r<{ spec: MenuSpec }>) {
  * places the menu at its trigger and draws its own material and shadow (§0
  * R-9: system menus keep their look). It has no host, so a row that shares
  * one glass container with other SwiftUI parts (the composer's) places it
- * itself; alone it gets one from `IosMenu`.
+ * itself; alone it gets one from `IosMenu`. A row may give an icon trigger's
+ * circle its own modifiers (`circle`: the composer's Liquid Glass) in place of the flat fill.
  */
-export function SwiftMenuPart(props: r<{ spec: MenuSpec }>) {
+export function SwiftMenuPart(
+  props: r<{ spec: MenuSpec; circle?: readonly ModifierConfig[] }>,
+) {
   const { spec } = props;
   return (
     <SwiftMenu
-      label={<SwiftMenuTrigger spec={spec} />}
+      label={
+        <SwiftMenuTrigger
+          spec={spec}
+          {...(props.circle === undefined ? {} : { circle: props.circle })}
+        />
+      }
       modifiers={[
         buttonStyle("plain"),
         accessibilityLabel(spec.accessibilityLabel),
