@@ -27,6 +27,7 @@ import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 import { option } from "./suggestion-options.support";
 import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
+import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 
 const iconMetrics = (await load("primitives/iconSize.ts", "iconMetrics")) as (
   theme: unknown,
@@ -36,6 +37,10 @@ const iconMetrics = (await load("primitives/iconSize.ts", "iconMetrics")) as (
 const InlineSuggestions = await load(
   "domain/conversation/InlineSuggestions.tsx",
   "InlineSuggestions",
+);
+const SuggestionList = await load(
+  "domain/conversation/SuggestionList.tsx",
+  "SuggestionList",
 );
 const RepliedQuote = await load(
   "domain/conversation/RepliedQuote.tsx",
@@ -198,7 +203,7 @@ test("the second suggestion is the same item as the first, fading out under a na
     node.props.numberOfLines,
   ]);
   expect(lines).toContainEqual([OPTIONS[0]!, 3]);
-  // The second is one whole line, never cut through its letters, and fades: clear down to its middle, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
+  // The second is one whole line, never cut through its letters, and fades: clear down to below its words, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
   expect(lines).toContainEqual([OPTIONS[1]!, 1]);
   expect(styleOf(boxes[1]!).maxHeight).toBeUndefined();
   const [fade] = nodes(boxes[1], "Svg");
@@ -211,7 +216,7 @@ test("the second suggestion is the same item as the first, fading out under a na
   const surface = COLOR_ROLES.surface.screen.raised.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
-    { offset: "0.5", stopColor: surface, stopOpacity: 0 },
+    { offset: CONVERSATION.group.fadeFrom, stopColor: surface, stopOpacity: 0 },
     { offset: "1", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
@@ -220,21 +225,64 @@ test("the second suggestion is the same item as the first, fading out under a na
   // The row says what it does: the strip's own chevron up, "brings the sheet up", is at its end (AD1-14).
   expect(nodes(boxes[1], "SymbolView")).toHaveLength(1);
   expect(nodes(boxes[0], "SymbolView")).toHaveLength(0);
-  // It is the glyph of the Fill arrow's own size, in a box of that button's circle, not a smaller grey mark beside it (AD2-5).
+  // It is the glyph of the Fill arrow's own size, centred in a box of that button's whole touch target, so the two glyphs share one column (AD2-5, AD3-7).
   const [chevron] = nodes(boxes[1], "SymbolView");
-  const circle = env.theme.size.control.iconButtonSmall;
+  const target = env.theme.size.hit;
   expect(chevron?.props.size).toBe(
     iconMetrics(env.theme, "iconButtonSmall", 1).requested,
   );
   const holder = nodes(boxes[1], "View").find(
-    (node) => styleOf(node).width === circle,
+    (node) => styleOf(node).width === target,
   );
   expect(styleOf(holder!)).toMatchObject({
-    width: circle,
-    height: circle,
+    width: target,
+    height: target,
     alignItems: "center",
     justifyContent: "center",
   });
+});
+
+test("the second suggestion keeps the first's height and padding: the fade covers its lower part and adds none", async () => {
+  const { tree } = await group();
+  const more = labelled(tree, "Show more reply suggestions")[0]!;
+  const first = labelled(tree, OPTIONS[0]!)[0]!;
+  // The same minimum, so a one-line item is the Fill arrow's touch target tall whichever it is, and the same vertical padding around the words.
+  expect(styleOf(more).minHeight).toBe(env.theme.size.hit);
+  expect(styleOf(first).minHeight).toBe(env.theme.size.hit);
+  const words = nodes(more, "View").find(
+    (node) => styleOf(node).paddingVertical === CONVERSATION.group.itemPadV,
+  );
+  expect(words).toBeDefined();
+  expect(styleOf(first).paddingVertical).toBe(CONVERSATION.group.itemPadV);
+  // No padding of the fade's own under the words.
+  expect(styleOf(more).paddingBottom).toBeUndefined();
+  // Each ends in a slot of the Fill button's touch target, so the arrow and the chevron are centred on one column and the words do not move when the arrow's native view arrives.
+  const slots = nodes(tree, "View").filter(
+    (node) =>
+      styleOf(node).width === env.theme.size.hit &&
+      styleOf(node).height === env.theme.size.hit,
+  );
+  expect(slots).toHaveLength(2);
+  expect(nodes(slots[0], "SwiftButton").length).toBe(1);
+  expect(nodes(slots[1], "SymbolView")).toHaveLength(1);
+});
+
+test("the reply sheet draws the Fill arrow at the inline arrow's size and weight, in the text's own tone, not a lighter grey (AD3-1)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const tree = draw(SuggestionList, {
+      items: [{ key: "a", text: "Yes, see you then" }],
+      onPick: () => undefined,
+    });
+    const [arrow] = symbols(tree, "insert");
+    expect(arrow?.props.size).toBe(
+      iconMetrics(env.theme, "iconButtonSmall", 1).requested,
+    );
+    expect(arrow?.props.tintColor).toBe(env.theme.color.text.primary);
+    // iOS: the one weight of a symbol on its own, as the icon button's glyph is drawn.
+    expect(arrow?.props.weight).toBe(kind === "ios" ? "medium" : undefined);
+  }
+  onIos();
 });
 
 test("the items have press feedback: iOS highlights a pressed one, Android ripples", async () => {

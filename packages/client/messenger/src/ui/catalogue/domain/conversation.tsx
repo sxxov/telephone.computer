@@ -1,11 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { SurfaceContext } from "../../primitives/surfaceContext";
 import { pageSurface } from "../../screens/surfaces";
 import { useTheme } from "../../theme/useTheme";
 import {
-  AskField,
   Bubble,
   ComposerDock,
   ConversationFrame,
@@ -13,12 +12,10 @@ import {
   InlineSuggestions,
   MessageRow,
   RepliedQuote,
-  ReplySheet,
   ReplyStrip,
   SendAttachment,
   SendRow,
   Sparkle,
-  SuggestionList,
   SwipeToReply,
   Text,
   Timeline,
@@ -291,51 +288,6 @@ export function InlineSuggestionsPage() {
         </Variant>
       </Variants>
     </OnConversation>
-  );
-}
-
-/** The reply sheet on its modal surface: a real reply, three suggestions and the Ask field. */
-export function ReplySheetPage() {
-  const [ask, setAsk] = useState("");
-  return (
-    <Variants>
-      <Variant name="Expanded">
-        <ReplySheet
-          maxHeight={560}
-          onLayout={NOTHING}
-          onCollapse={NOTHING}
-          collapseLabel="Hide reply suggestions"
-          replied={<RepliedQuote name="Daniel" text="I'll be there at 12" />}
-          suggestions={
-            <SuggestionList
-              items={[
-                { key: "a", text: "Yes, see you then" },
-                { key: "b", text: "Let me check and get back to you" },
-                { key: "c", text: "Which one do you mean?" },
-              ]}
-              onPick={NOTHING}
-            />
-          }
-          ask={
-            <AskField
-              text={ask}
-              state={{ status: "idle", reason: null }}
-              autoFocus={false}
-              onChange={setAsk}
-              onSubmit={NOTHING}
-              onFocus={NOTHING}
-            />
-          }
-        />
-      </Variant>
-      <Variant name="Asking, with no suggestions">
-        <SuggestionList
-          items={[]}
-          onPick={NOTHING}
-          status={{ text: "Preparing suggestions…" }}
-        />
-      </Variant>
-    </Variants>
   );
 }
 

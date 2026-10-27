@@ -4,11 +4,11 @@ import {
   BubblePage,
   ComposerDockPage,
   InlineSuggestionsPage,
-  ReplySheetPage,
   ReplyStripPage,
   SendRowPage,
   TimelinePage,
 } from "./conversation";
+import { ReplySheetPage } from "./replySheet";
 import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";
 import { ChatRowPage, MemoryRowPage } from "./pages";
 import { ReactionsRowPage, SelectedRowPage } from "./selection";

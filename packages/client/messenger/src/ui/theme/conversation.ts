@@ -64,6 +64,8 @@ export const CONVERSATION = {
     inset: 6,
     /** How much of the second suggestion shows before it fades: about a line and a half. */
     faded: 40,
+    /** Where the second suggestion starts to fade, as a share of its height: below its words, so it keeps the solid suggestion's height (AD3-7). */
+    fadeFrom: 0.7,
     /** A suggestion's text's vertical padding. */
     itemPadV: 10,
   },

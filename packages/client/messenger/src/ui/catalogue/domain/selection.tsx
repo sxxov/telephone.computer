@@ -66,8 +66,9 @@ export function ReactionsRowPage() {
 
 const ROWS: readonly {
   name: string;
-  row: Omit<SelectedRowProps, "children">;
+  row: Omit<SelectedRowProps, "children" | "above">;
   text: string;
+  reactions?: true;
 }[] = [
   {
     name: "Incoming message",
@@ -75,6 +76,18 @@ const ROWS: readonly {
     text: "See you at 8, and bring the cake",
   },
   { name: "The person's own message", row: { mine: true }, text: "On my way" },
+  {
+    name: "With the reactions above the message, on its side",
+    row: { mine: false },
+    text: "See you at 8, and bring the cake",
+    reactions: true,
+  },
+  {
+    name: "The person's own, with the reactions above it",
+    row: { mine: true },
+    text: "On my way",
+    reactions: true,
+  },
 ];
 
 /** The selected rows of selection mode: incoming (moved right for the mark) and the person's own. */
@@ -82,9 +95,25 @@ export function SelectedRowPage() {
   return (
     <Variants>
       <Note>Android's selection mode; a row is one message, selected.</Note>
-      {ROWS.map(({ name, row, text }) => (
+      {ROWS.map(({ name, row, text, reactions }) => (
         <Variant key={name} name={name}>
-          <SelectedRow {...row}>
+          <SelectedRow
+            {...row}
+            {...(reactions === undefined
+              ? {}
+              : {
+                  above: (
+                    <ReactionsRow
+                      options={PICKED}
+                      onReact={NOTHING}
+                      layout={{
+                        align: row.mine ? "end" : "start",
+                        margin: { bottom: "item" },
+                      }}
+                    />
+                  ),
+                })}
+          >
             <Stack gap="item" layout={{ align: row.mine ? "end" : "start" }}>
               <Text textStyle="body">{text}</Text>
             </Stack>

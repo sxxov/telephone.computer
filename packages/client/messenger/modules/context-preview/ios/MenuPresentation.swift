@@ -18,7 +18,9 @@ struct PreviewShape {
 
 /**
  * The long-press menu of a message, as the best messengers draw it (AD2-12): the app's content is
- * blurred, the message is lifted from its place as a still copy in its own corners with no shadow,
+ * dimmed as the system's own menu dims it (measured on the simulator, UL-52: a plain black dim, 20%
+ * in light and 47% in dark, with no blur), the message is lifted from its place as a still copy in its
+ * own corners with no shadow, as far as the system lifts it (about 9.5% larger, held inside the safe margin),
  * the reactions are their own glass capsule directly above it and the menu is a glass card directly
  * below it, all inside the safe area. The system can show a context menu only beside the preview it
  * lifts itself, with the reactions inside it, and cannot be asked to open one at a place (neither
@@ -34,8 +36,13 @@ final class MenuPresentation {
   private let onEnd: () -> Void
 
   private let overlay = UIView()
-  private let blur = UIVisualEffectView(effect: nil)
-  private let blurEffect = UIBlurEffect(style: .systemThinMaterial)
+  private let dim = UIView()
+  /** The system's own dim behind a menu: black at 20% in light and 47% in dark. */
+  private let dimColor = UIColor { traits in
+    UIColor.black.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.47 : 0.2)
+  }
+  /** How much larger the system lifts a message (a bubble 280 pt wide: 9.5%). */
+  private let lift: CGFloat = 1.095
   private let lifted = UIView()
   private var palette: UIVisualEffectView?
   private var card: MenuCard?
@@ -57,7 +64,7 @@ final class MenuPresentation {
     self.onChosen = onChosen
     self.onEnd = onEnd
     if !items.isEmpty {
-      let card = MenuCard(items: items, width: min(270, window.bounds.width - 2 * edge))
+      let card = MenuCard(items: items, width: min(MenuMetrics.width, window.bounds.width - 2 * edge))
       card.onChosen = { [weak self] key in
         self?.onChosen(key)
         self?.finish()
@@ -74,9 +81,10 @@ final class MenuPresentation {
     overlay.frame = window.bounds
     overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     overlay.accessibilityViewIsModal = true
-    blur.frame = overlay.bounds
-    blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    overlay.addSubview(blur)
+    dim.frame = overlay.bounds
+    dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    dim.backgroundColor = UIColor.black.withAlphaComponent(0)
+    overlay.addSubview(dim)
     overlay.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedOutside)))
 
     lifted.frame = from
@@ -199,14 +207,25 @@ final class MenuPresentation {
       withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0,
       options: [.allowUserInteraction]
     ) {
-      self.blur.effect = self.blurEffect
+      self.dim.backgroundColor = self.dimColor
       self.lifted.frame = at.message
-      self.lifted.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
+      self.lifted.transform = CGAffineTransform(scaleX: self.lift, y: self.lift)
+      self.lifted.center.x += self.keepInside(at.message)
       for view in shown {
         view.alpha = 1
         view.transform = .identity
       }
     }
+  }
+
+  /** How far the lifted message moves sideways so that, larger, it stays inside the safe margin as the system keeps it. */
+  private func keepInside(_ message: CGRect) -> CGFloat {
+    let half = message.width * lift / 2
+    let low = message.midX - half
+    let high = message.midX + half
+    if low < edge { return edge - low }
+    if high > window.bounds.maxX - edge { return window.bounds.maxX - edge - high }
+    return 0
   }
 
   @objc private func tappedOutside() { finish() }
@@ -219,7 +238,7 @@ final class MenuPresentation {
     UIView.animate(
       withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: []
     ) {
-      self.blur.effect = nil
+      self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
       self.lifted.transform = .identity
       self.lifted.frame = from
       for view in [self.palette, self.card] {

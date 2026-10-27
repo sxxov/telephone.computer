@@ -60,6 +60,22 @@ function useItemStyle(last: boolean, first = true) {
   } as const;
 }
 
+/**
+ * The place at an item's end where its glyph stands: the Fill button's whole
+ * touch target, for both items, so the Fill arrow and the chevron below it are
+ * centred on one column, and the text never moves when the arrow's native view
+ * arrives (AD3-7).
+ */
+function useGlyphSlot() {
+  const theme = useTheme();
+  return {
+    width: theme.size.hit,
+    height: theme.size.hit,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
+}
+
 /** What a screen reader says a press on the first suggestion, or its button, does. */
 const FILL_HINT = "Puts this reply in the message field";
 
@@ -73,6 +89,7 @@ function FirstItem(
 ) {
   const theme = useTheme();
   const item = useItemStyle(props.last);
+  const slot = useGlyphSlot();
   return (
     <View style={[item, { flexDirection: "row", alignItems: "center" }]}>
       <View style={{ flex: 1 }}>
@@ -97,32 +114,38 @@ function FirstItem(
           </Text>
         </Pressable>
       </View>
-      <IconButton
-        icon="insert"
-        emphasis="secondary"
-        size="small"
-        accessibilityLabel="Put in the message field"
-        onPress={() => props.onFill(props.text)}
-      />
+      <View style={slot}>
+        <IconButton
+          icon="insert"
+          emphasis="secondary"
+          size="small"
+          accessibilityLabel="Put in the message field"
+          onPress={() => props.onFill(props.text)}
+        />
+      </View>
     </View>
   );
 }
 
 /**
- * The second suggestion, the same item as the first (C137): its whole first
- * line in the text's own tone, and the row dissolving into the group's surface
- * under a native gradient that starts below the words, at whatever text size
- * (a fixed cut sliced through its letters, AD0-84). It says there is more, and
- * opens the reply sheet; the chevron up at its end is the strip's own, the
- * mark of "brings the sheet up", so the row reads as a control and not as a
- * dead, disabled line (AD1-14). It is the size and tone of the Fill arrow's
- * glyph in the row above, not a smaller grey mark (AD2-5).
+ * The second suggestion, the same item as the first (C137, AD3-7): its whole
+ * first line in the text's own tone at the solid row's height and padding,
+ * its lower part dissolving into the group's surface under a native
+ * gradient that starts below the words, at whatever text size (a fixed cut
+ * sliced through its letters, AD0-84; a taller row to make room for the fade
+ * made the two items two heights). It says there is more, and opens the reply
+ * sheet; the chevron up at its end is the strip's own, the mark of "brings the
+ * sheet up", so the row reads as a control and not as a dead, disabled line
+ * (AD1-14). It is the size and tone of the Fill arrow's glyph in the row
+ * above, centred in that button's whole touch target, so the two glyphs share
+ * one column (AD2-5, AD3-7).
  */
 function FadedItem(
   props: r<{ text: string; label: string; onMore: () => void }>,
 ) {
   const theme = useTheme();
   const item = useItemStyle(true, false);
+  const slot = useGlyphSlot();
   return (
     <View style={item}>
       <Pressable
@@ -134,40 +157,23 @@ function FadedItem(
           theme,
           {
             minHeight: theme.size.hit,
-            paddingHorizontal: theme.spacing[3],
-            paddingTop: group.itemPadV,
-            // The words sit in the upper part of the row; the fade takes the rest.
-            paddingBottom: group.itemPadV + theme.spacing[2],
+            flexDirection: "row",
+            alignItems: "center",
+            paddingLeft: theme.spacing[3],
           },
           { row: true },
         )}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.spacing[3],
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <Text textStyle="body" lines={1}>
-              {props.text}
-            </Text>
-          </View>
-          {/* The glyph of the Fill arrow's size and tone in the row above, in a box of its circle's side, so the two sit in one column (AD2-5). */}
-          <View
-            style={{
-              width: theme.size.control.iconButtonSmall,
-              height: theme.size.control.iconButtonSmall,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="up" size="iconButtonSmall" />
-          </View>
+        <View style={{ flex: 1, paddingVertical: group.itemPadV }}>
+          <Text textStyle="body" lines={1}>
+            {props.text}
+          </Text>
+        </View>
+        <View style={slot}>
+          <Icon name="up" size="iconButtonSmall" />
         </View>
       </Pressable>
-      <FadeOut />
+      <FadeOut from={group.fadeFrom} />
     </View>
   );
 }

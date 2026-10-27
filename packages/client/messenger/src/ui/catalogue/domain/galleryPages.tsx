@@ -62,9 +62,10 @@ const STRIP: MediaStripProps = {
 
 /**
  * Chat settings' media group: the strip over its row, in a native form as
- * chat settings has it. A group's native views live only inside the form's
- * host (outside it SwiftUI crashes and Compose reports a view without its
- * Host).
+ * chat settings has it. The row opens a page and adds nothing, so its tile is
+ * the neutral one, as the screen draws it (AD2-2). A group's native views
+ * live only inside the form's host (outside it SwiftUI crashes and Compose
+ * reports a view without its Host).
  */
 export function MediaStripPage() {
   return (
@@ -73,7 +74,7 @@ export function MediaStripPage() {
         <MediaStrip {...STRIP} />
         <FormRow
           title="Media, links and docs"
-          leading={{ kind: "tile", icon: "photos", tone: "accent" }}
+          leading={{ kind: "tile", icon: "photos" }}
           trailing={{ kind: "value", value: "248", chevron: true }}
           onPress={NOTHING}
         />

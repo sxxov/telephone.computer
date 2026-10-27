@@ -8,12 +8,12 @@ import type { ContextOffer } from "./contextMenuTypes";
 
 /**
  * iOS: the app's own module (`modules/context-preview`, UL-07b, UL-38, UL-49)
- * opens the message's menu on a long press: the page behind blurs, a still
- * copy of the content's first child is lifted with no shadow and no
- * background (§0 R-9, R3-25) while the content itself is hidden so it is not
- * drawn twice (AD0-20), the reactions are a glass capsule directly above it
- * and the system's menu directly below it, both inside the safe area
- * (AD2-12). The copy is clipped to the content's own four corners, a bubble's
+ * opens the message's menu on a long press: the page behind is dimmed as the
+ * system dims it, a still copy of the content's first child is lifted with no
+ * shadow and no background (§0 R-9, R3-25) while the content itself is hidden
+ * so it is not drawn twice (AD0-20), the reactions are a glass capsule
+ * directly above it and the menu, in the system menu's measures, directly
+ * below it, both inside the safe area (AD2-12). The copy is clipped to the content's own four corners, a bubble's
  * tail corner included. The module takes a list of actions (title, SF Symbol
  * or emoji, destructive, disabled, checked, a second line, and a group): an
  * action with an emoji is a reaction of the capsule, the picked one marked;

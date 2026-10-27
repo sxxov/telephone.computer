@@ -134,9 +134,38 @@ test("an item without a symbol keeps the column of the others' symbols with an e
   expect(swift).toContain("UIGraphicsImageRenderer(size: size).image { _ in }");
 });
 
-test("the page behind the menu is blurred, not only dimmed, as the system's own menu does it (AD0-20)", () => {
-  expect(swift).toContain("UIBlurEffect(style: .systemThinMaterial)");
-  expect(swift).toContain("self.blur.effect = self.blurEffect");
+test("the page behind the menu is dimmed as the system's own menu dims it, with no blur (AD0-20, AD2-12)", () => {
+  // Measured on the simulator (UL-52): the system's menu leaves the page sharp under a plain black dim, 20% in light and 47% in dark; its lifted message is 9.5% larger.
+  expect(swift).toContain(
+    "UIColor.black.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.47 : 0.2)",
+  );
+  expect(swift).toContain("self.dim.backgroundColor = self.dimColor");
+  expect(swift).toContain("private let lift: CGFloat = 1.095");
+  expect(swift).not.toContain("UIBlurEffect");
+});
+
+test("the menu card has the system menu's measures (AD2-12, AD0-21)", () => {
+  // Taken from the system's own menu on the simulator (UL-52): 250 wide, corners 32, rows 42 tall, the symbol column centred 40 in and the words 65 in, a section's line 24 in from each side with 22 around it, 10 above the first row, a disabled row at 32%, a check in the symbol's column.
+  const metrics = (name: string) =>
+    new RegExp(`static let ${name}: CGFloat = ([0-9.]+)`, "u").exec(swift)?.[1];
+  expect(metrics("width")).toBe("250");
+  expect(metrics("radius")).toBe("32");
+  expect(metrics("rowHeight")).toBe("42");
+  expect(metrics("edge")).toBe("26");
+  expect(metrics("symbolColumn")).toBe("28");
+  expect(metrics("symbolGap")).toBe("11");
+  expect(metrics("sectionInset")).toBe("24");
+  expect(metrics("sectionGap")).toBe("22");
+  expect(metrics("cardPadding")).toBe("10");
+  expect(metrics("disabledAlpha")).toBe("0.32");
+  // The check of a picked row stands where its symbol would, about 10 pt wide.
+  expect(swift).toContain(
+    'item.picked ? UIImage(systemName: "checkmark", withConfiguration: MenuMetrics.checkConfiguration)',
+  );
+  expect(swift).toContain(
+    "UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)",
+  );
+  expect(swift).not.toContain("let check = UIImageView");
 });
 
 test("the content is lifted as a still copy and hidden while the menu is up, so it is not drawn twice (AD0-20)", () => {

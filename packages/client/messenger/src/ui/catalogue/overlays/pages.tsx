@@ -210,7 +210,7 @@ export function ContextMenuPage() {
       <Note>
         Long-press the message: the system menu over a shadowless preview on iOS
         (the preview module's menu where the build has it: the message lifted in
-        its own corners with its original hidden over the blurred page, the six
+        its own corners with its original hidden over the dimmed page, the six
         reactions as a capsule just above it and the menu just below, its groups
         as sections, a disabled item and the memories under their title; the
         full SwiftUI menu where it does not), selection mode on Android.

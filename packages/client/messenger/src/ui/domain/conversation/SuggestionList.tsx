@@ -60,7 +60,8 @@ function SuggestionRow(
           <Text textStyle="body">{item.text}</Text>
           {item.footer}
         </View>
-        <Icon name="insert" size="body" tone="secondary" />
+        {/* The Fill arrow of the inline suggestion: its glyph size, weight and tone, not a lighter grey mark (AD3-1). */}
+        <Icon name="insert" size="iconButtonSmall" />
       </Pressable>
     </View>
   );
@@ -105,7 +106,8 @@ function StatusRow(props: r<{ status: SuggestionStatus }>) {
 
 /**
  * The reply sheet's suggestions (ui.md 3.4): each a row raised on the
- * sheet's surface with the "into the input" glyph at its end, and the memory
+ * sheet's surface with the "into the input" glyph at its end (the Fill
+ * arrow's own glyph, as the inline suggestion draws it), and the memory
  * line under its words; a tap fills the message field. While there are none,
  * the state in words takes their place.
  */

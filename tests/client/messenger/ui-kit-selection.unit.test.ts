@@ -127,8 +127,10 @@ test("Android's selected row is the quiet fill across the whole width, out past 
   expect(style.backgroundColor).toBe(env.theme.color.surface.screen.inset);
   // The mark is checked and sits at the left, over the whole height of the row.
   expect(iconNames(incoming)).toContain("check");
-  const place = styleOf(nodes(incoming, "View")[1]!);
-  expect(place).toMatchObject({ position: "absolute", top: 0, bottom: 0 });
+  const holder = nodes(incoming, "View").find(
+    (node: r<Node>) => styleOf(node).position === "absolute",
+  );
+  expect(styleOf(holder!)).toMatchObject({ top: 0, bottom: 0 });
   // An incoming message moves right for the mark by a transform, so its bubble keeps its width and its lines.
   const moved = nodes(incoming, "View").find(
     (node: r<Node>) => styleOf(node).transform !== undefined,
@@ -148,6 +150,29 @@ test("Android's selected row is the quiet fill across the whole width, out past 
     ),
   ).toBe(false);
   expect(iconNames(mine)).toContain("check");
+});
+
+test("the reactions above a selected message are the row's own part, over the message and not beside it (AD2-12)", () => {
+  onPlatform("android");
+  for (const mine of [false, true]) {
+    const tree = draw(SelectedRow, {
+      mine,
+      above: createElement("View", { testID: "reactions" }),
+      children: createElement("View", { testID: "row" }),
+    });
+    // The wrapper that holds the message holds them too, the reactions first, and it is a column: the bubble's own slot is a line.
+    const holds = (node: r<Node>, id: string) =>
+      nodes(node, "View").some((inner: r<Node>) => inner.props.testID === id);
+    // The innermost view that holds both is their parent.
+    const wrapper = nodes(tree, "View")
+      .filter((node: r<Node>) => holds(node, "reactions") && holds(node, "row"))
+      .at(-1);
+    const ids = nodes(wrapper, "View").flatMap((node: r<Node>) =>
+      typeof node.props.testID === "string" ? [node.props.testID] : [],
+    );
+    expect(ids).toEqual(["reactions", "row"]);
+    expect(styleOf(wrapper!).flexDirection).toBeUndefined();
+  }
 });
 
 const options = [

@@ -49,11 +49,12 @@ struct PreviewCorners: Record {
 }
 
 /**
- * The long-press menu of a message (UL-07b, UL-38, UL-49): the app's content blurs, the message is
- * lifted as a still copy with no shadow, no background and its own four corner radii while the
- * message itself stays hidden so it is not drawn twice (AD0-20), the reactions are a glass capsule
- * directly above it (AD2-12) and the system's menu opens directly below it, its actions inline
- * sections (a group, under its title), a picked mark, disabled items and a second line per item.
+ * The long-press menu of a message (UL-07b, UL-38, UL-49, UL-52): the app's content is dimmed as the
+ * system dims it, the message is lifted as a still copy with no shadow, no background and its own
+ * four corner radii while the message itself stays hidden so it is not drawn twice (AD0-20), the
+ * reactions are a glass capsule directly above it (AD2-12) and the menu, in the system menu's
+ * measures, opens directly below it, its actions inline sections (a group, under its title), a
+ * picked mark, disabled items and a second line per item.
  */
 public final class ContextPreviewModule: Module {
   public func definition() -> ModuleDefinition {

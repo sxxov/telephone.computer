@@ -88,14 +88,14 @@ function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
 /**
  * The bubble with what its long press opens: the context menu around it (iOS
  * draws the system menu with the bubble as its preview; Android leaves the
- * long press to the bubble, which selects it), and, once it is selected, the
- * reactions above it.
+ * long press to the bubble, which selects it). Once it is selected, the
+ * reactions above it are the selected row's (`SelectedRow`), not the bubble's:
+ * the bubble's slot is a line, and they stood beside it there.
  */
 function MenuBubble(
   props: r<{
     env: ItemEnv;
     press: MenuPress;
-    selected: boolean;
     bubble: ReactElement;
     preview: ReactElement;
     /** The bubble's four corners: the menu lifts it in them. */
@@ -104,19 +104,39 @@ function MenuBubble(
 ) {
   const { env, press } = props;
   return (
-    <>
-      {props.selected && (
+    <MessageContextMenu
+      chat={env.chat}
+      press={press}
+      preview={props.preview}
+      corners={props.corners}
+    >
+      {props.bubble}
+    </MessageContextMenu>
+  );
+}
+
+/** A selected message's row (Android's selection mode): the message, with the reactions above it when the chat's source takes them; any other row as it is. */
+function Selected(
+  props: r<{
+    on: boolean;
+    row: Row;
+    env: ItemEnv;
+    press: MenuPress;
+    children: ReactElement;
+  }>,
+) {
+  const { row, env, press } = props;
+  if (!props.on) return props.children;
+  return (
+    <SelectedRow
+      mine={row.mine}
+      avatar={row.avatar !== "none"}
+      above={
         <SelectedReactions chat={env.chat} press={press} mine={press.mine} />
-      )}
-      <MessageContextMenu
-        chat={env.chat}
-        press={press}
-        preview={props.preview}
-        corners={props.corners}
-      >
-        {props.bubble}
-      </MessageContextMenu>
-    </>
+      }
+    >
+      {props.children}
+    </SelectedRow>
   );
 }
 
@@ -198,7 +218,6 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
     <MenuBubble
       env={env}
       press={press}
-      selected={selected}
       bubble={bubble}
       corners={view.corners}
       preview={
@@ -229,11 +248,9 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       enabled={state.canReply && !row.event.removed && !selected}
       onReply={() => state.reply(row.event)}
     >
-      {selected ? (
-        <SelectedRow mine={row.mine}>{content}</SelectedRow>
-      ) : (
-        content
-      )}
+      <Selected on={selected} row={row} env={env} press={press}>
+        {content}
+      </Selected>
     </SwipeToReply>
   );
 }

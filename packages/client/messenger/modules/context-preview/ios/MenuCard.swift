@@ -4,8 +4,28 @@ import UIKit
  * The menu below a lifted message, drawn by the app (`MenuPresentation`): a glass card of rows in the
  * system menu's look, each its SF Symbol and words, a second line, red when it loses something, dimmed
  * when disabled, ticked when picked; the rows of one group are a section, set apart from the next by a
- * hairline, under their title when they have one. Every row is a control a screen reader reads by its words.
+ * line, under their title when they have one. Every row is a control a screen reader reads by its words.
+ *
+ * Its measures are the system menu's on iOS 27, taken from a frame of the system's own menu on the
+ * simulator (UL-52, AD2-12): 250 wide, corners 32, rows 42 tall with the symbol's column centred 40 in
+ * and the words 65 in, a section's line 24 in from each side with 10.5 above and below it, and 10 above
+ * the first row and below the last; a disabled row at 32% of its colour; a ticked row's check in the
+ * symbol's column.
  */
+enum MenuMetrics {
+  static let width: CGFloat = 250
+  static let radius: CGFloat = 32
+  static let rowHeight: CGFloat = 42
+  static let edge: CGFloat = 26
+  static let symbolColumn: CGFloat = 28
+  static let symbolGap: CGFloat = 11
+  static let sectionInset: CGFloat = 24
+  static let sectionGap: CGFloat = 22
+  static let cardPadding: CGFloat = 10
+  static let disabledAlpha: CGFloat = 0.32
+  /** The check of a picked row: about 10 pt wide and a little heavier than a symbol, as the system draws it. */
+  static let checkConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+}
 final class MenuCard: UIVisualEffectView {
   var onChosen: ((String) -> Void)?
 
@@ -15,7 +35,7 @@ final class MenuCard: UIVisualEffectView {
   init(items: [MenuItemSpec], width: CGFloat) {
     self.width = width
     super.init(effect: UIGlassEffect(style: .regular))
-    cornerConfiguration = .corners(radius: .fixed(24))
+    cornerConfiguration = .corners(radius: .fixed(MenuMetrics.radius))
     stack.axis = .vertical
     stack.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(stack)
@@ -23,8 +43,8 @@ final class MenuCard: UIVisualEffectView {
       stack.widthAnchor.constraint(equalToConstant: width),
       stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-      stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 6),
-      stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -6),
+      stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: MenuMetrics.cardPadding),
+      stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -MenuMetrics.cardPadding),
     ])
     build(items)
   }
@@ -60,15 +80,15 @@ private final class MenuDivider: UIView {
   override init(frame: CGRect) {
     super.init(frame: frame)
     let line = UIView()
-    line.backgroundColor = .separator
+    line.backgroundColor = UIColor.label.withAlphaComponent(0.08)
     line.translatesAutoresizingMaskIntoConstraints = false
     addSubview(line)
     NSLayoutConstraint.activate([
-      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-      line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuMetrics.sectionInset),
+      line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuMetrics.sectionInset),
       line.centerYAnchor.constraint(equalTo: centerYAnchor),
-      line.heightAnchor.constraint(equalToConstant: 0.5),
-      heightAnchor.constraint(equalToConstant: 10),
+      line.heightAnchor.constraint(equalToConstant: 1),
+      heightAnchor.constraint(equalToConstant: MenuMetrics.sectionGap),
     ])
   }
 
@@ -87,8 +107,8 @@ private final class MenuSectionTitle: UIView {
     label.translatesAutoresizingMaskIntoConstraints = false
     addSubview(label)
     NSLayoutConstraint.activate([
-      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuMetrics.edge),
+      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuMetrics.edge),
       label.topAnchor.constraint(equalTo: topAnchor, constant: 10),
       label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
     ])
@@ -107,15 +127,17 @@ private final class MenuRow: UIControl {
     super.init(frame: .zero)
     isEnabled = !item.disabled
     isAccessibilityElement = true
-    alpha = item.disabled ? 0.4 : 1
+    alpha = item.disabled ? MenuMetrics.disabledAlpha : 1
     accessibilityLabel = [item.title, item.detail].compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = item.disabled ? [.button, .notEnabled] : .button
 
-    let icon = UIImageView(image: item.systemImage.flatMap { UIImage(systemName: $0) })
+    // The symbol's column holds the row's symbol, or the check of a picked row: the system draws it there, at the leading edge.
+    let symbol = item.picked ? UIImage(systemName: "checkmark", withConfiguration: MenuMetrics.checkConfiguration) : item.systemImage.flatMap { UIImage(systemName: $0) }
+    let icon = UIImageView(image: symbol)
     icon.tintColor = tint
     icon.contentMode = .center
     icon.setContentHuggingPriority(.required, for: .horizontal)
-    icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
+    icon.widthAnchor.constraint(equalToConstant: MenuMetrics.symbolColumn).isActive = true
 
     let title = UILabel()
     title.text = item.title
@@ -135,21 +157,19 @@ private final class MenuRow: UIControl {
       words.addArrangedSubview(line)
     }
 
-    let check = UIImageView(image: item.picked ? UIImage(systemName: "checkmark") : nil)
-    check.tintColor = tint
-    let row = UIStackView(arrangedSubviews: [icon, words, check])
+    let row = UIStackView(arrangedSubviews: [icon, words])
     row.axis = .horizontal
     row.alignment = .center
-    row.spacing = 12
+    row.spacing = MenuMetrics.symbolGap
     row.isUserInteractionEnabled = false
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
     NSLayoutConstraint.activate([
-      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-      row.topAnchor.constraint(equalTo: topAnchor, constant: 11),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11),
-      heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuMetrics.edge),
+      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuMetrics.edge),
+      row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+      heightAnchor.constraint(greaterThanOrEqualToConstant: MenuMetrics.rowHeight),
     ])
   }
 
