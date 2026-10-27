@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-47 done — 2026-10-27
+
+- **Change (art director round 2, lists, fields and search):** GroupedList no longer keeps FlashList's first item fixed and pads its own top from the bar on iOS, so recent searches never lie over the scope pills (AD2-9: a late-arriving section and an inset race); from the xxL text size an iOS row puts its value, bar or button under the title at its own width (AD2-11, AD0-84, `lists/native/rowTrailingIos.tsx`); the iOS content search field takes the header's placeholder tone and magnifier size (AD2-15); RowContent and `identity/tones.ts` state the tile rule (accent only on rows that add, AD2-2); the picked strip labels a number chat by its name, never "+1" (AD2-18).
+- **Behaviour changes:** iOS rows stack at xxL and above; the iOS search placeholder is darker; GroupedList owns its insets.
+- **Open:** the header magnifier is a little heavier (SearchHeaderIos); SelectableList and SearchablePickerSheet keep FlashList's maintained position; ListScreen has the same default (UL-48).
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-47/; the card's run: 73 covering files each alone (795 pass).
+- **Gate:** all 284 messenger, contracts and snapshot files each in its own process (106 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `b3116de4`.
+
 ## UL-45 done — 2026-10-27
 
 - **Change (art director round 1, native views):** the Android info popover opens below its (i) when there is no room above the app bar (AD1-20; `InfoPopoverView`, Material's RichTooltip with a position provider, in `modules/material-expressive`); the iOS header search keeps the kit's flat fill while active or pinned, from a new `modules/search-bar-fill` observer of the field's own background (AD1-26, AD1-1), and UL-41's re-apply timers and `barFill.ts` are deleted (AP-13); `scroll-edge` sets the soft bottom style.
