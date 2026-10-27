@@ -251,7 +251,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-54 | The chat row's account whole | UL-51 | orch | done | b0ed1c53 |
 | UL-55 | Art director round 4: iOS scroll edges, bars and screens | UL-53 | orch | todo | |
 | UL-56 | Art director round 4: conversation and overlays | UL-52 | orch | todo | |
-| UL-57 | Art director round 4: the kit | UL-51 | orch | todo | |
+| UL-57 | Art director round 4: the kit | UL-51 | orch | done | 483ef04c |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
