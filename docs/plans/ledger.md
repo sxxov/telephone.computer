@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-38 done — 2026-10-27
+
+- **Change (art director round 0, native views):** the iOS long-press preview is a still copy clipped to the bubble's four radii, with the real bubble hidden while the menu is open, and reactions are a native palette (AD0-20, 21); Android menus are one group with dividers (AD0-25); an Android pill's count has its own quiet slot (AD0-38); the conversation bar has no band (soft scroll edge on the timeline) and the web page's bar takes the page tone (AD0-51); new modules `segmented-control` (iOS titles grow with Dynamic Type, AD0-75) and `scroll-edge` (iOS content fades under the action area, AD0-104); Android route sheets open at one detent below the status bar and the sign-in sheet fits its content (AD0-103, 116); disabled native buttons draw the kit's opaque fill on both platforms.
+- **Behaviour changes:** Android route sheets have no half detent; reaction items are emoji (labels for VoiceOver); `labelWithCount` removed; theme size `control.segmented`; ui.md §1.10 and §3.3.
+- **Open:** Android AD0-104 without a gradient (round 1, ActionArea); AD0-9 one symbol weight step heavier beside semibold labels (round 1, decided B).
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-38/; both dev clients built from the card's tree and installed; the card's run: 248 files each alone (2,072 pass).
+- **Gate:** all 278 messenger, contracts and snapshot files each in its own process (99 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `c0155900`.
+
 ## UL-33 done — 2026-10-27
 
 - **Change (art director round 0, theme and type):** iOS has one red per appearance in the system red's hue, with `status.destructiveFill` (system red) and a white label for filled destructive buttons (AD0-4); `state.disabledFill` is opaque and lighter than the page (AD0-10, 112); Android React Native text carries M3's tracking (AD0-12); the dark ladder is spread (fields on cards 1.29:1 in both appearances; pressed and selected share one step) (AD0-13); `display` is iOS 60/72 and Android displayLarge 57/64 (AD0-14); iOS `sectionHeader` is Title 3 bold like native list headers (AD0-15); dark Space tints are clear hues (C144, AD0-60); a raised surface on iOS's white plain page takes the inset tone (AD0-64); outgoing bubbles in dark use `accent.mine` #3A3A3A (C144, AD0-69); iOS bar titles grow with Dynamic Type (AD0-107). ui.md §1.2, §1.3, §1.10 and ui-library.md §5.5 tables follow the theme.
