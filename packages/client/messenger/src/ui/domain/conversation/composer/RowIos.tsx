@@ -1,4 +1,9 @@
-import { GlassEffectContainer, HStack, RNHostView } from "@expo/ui/swift-ui";
+import {
+  GlassEffectContainer,
+  HStack,
+  Host,
+  RNHostView,
+} from "@expo/ui/swift-ui";
 import { background, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
 import {
@@ -6,7 +11,6 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { NativeHost } from "../../../primitives/NativeHost";
 import { iconLook, SwiftIconButton } from "../../../controls/IconButton";
 import { useQuietFill } from "../../../controls/look";
 import { MessageInput } from "../../../fields/MessageInput";
@@ -15,6 +19,13 @@ import { menuSpec } from "../../../overlays/native/menuItems";
 import { useTheme } from "../../../theme/useTheme";
 import { attachForm, NOTHING } from "./attach";
 import type { ComposerRowProps } from "./types";
+
+/** The row's host: as tall as its field, across the row, and out of the keyboard's way. */
+const ROW_HOST = {
+  matchContents: { vertical: true },
+  ignoreSafeArea: "keyboard",
+  style: { alignSelf: "stretch" },
+} as const;
 
 /** The Attach part: the system menu on the kit's flat circle, or the same circle switched off. */
 function Attach(props: r<ComposerRowProps>) {
@@ -67,7 +78,10 @@ function textWidth(
  * the field on an opaque inset fill with the refine glyph inside it (the text
  * input is React Native's, hosted in the field), and Send as the prominent
  * button. The host takes its height from the field, which grows with what is
- * typed.
+ * typed. It ignores the keyboard's safe area: the dock rides on the keyboard by
+ * its own transform (the floating layer), and SwiftUI keeping clear of the
+ * keyboard as well, from the row's untransformed place, lifted the row a second
+ * time, 22 pt above its gap (AD4-11's keyboard case).
  */
 export function ComposerRowIos(props: r<ComposerRowProps>) {
   const theme = useTheme();
@@ -91,10 +105,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
         setRow(event.nativeEvent.layout.width)
       }
     >
-      <NativeHost
-        layout={{ alignSelf: "stretch" }}
-        matchContents={{ vertical: true }}
-      >
+      <Host colorScheme={theme.scheme} {...ROW_HOST}>
         <GlassEffectContainer spacing={gap}>
           <HStack alignment="bottom" spacing={gap}>
             <Attach {...props} />
@@ -146,7 +157,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
             />
           </HStack>
         </GlassEffectContainer>
-      </NativeHost>
+      </Host>
     </View>
   );
 }

@@ -531,6 +531,8 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   // The composer sits above the home indicator; the list adds that height itself.
   expect(seen.current.dock).toBe(34);
   expect(seen.current.bottom).toBe(34 + 8);
+  // A snackbar rests 16 above the composer, the room of its own side margins (AD5-5).
+  expect(seen.current.notice).toBe(34 + 16);
   expect(seen.current.timelineBottom).toBe(8);
   // The keyboard moves the composer and the list by its own height less this: the room the composer already stands off the bottom, less its gap above the keyboard.
   expect(seen.current.keyboardOffset).toBe(34 - 8);

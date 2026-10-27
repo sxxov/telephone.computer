@@ -138,7 +138,7 @@ function Floating(
           />
         </ComposerDock>
       </FloatingLayer>
-      <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
+      <RememberNotice chat={model.env.chat} bottom={layout.notice} />
       <SelectionBar chat={model.env.chat} onEnded={props.onSelectionEnd} />
       <MemoriesSheet chat={model.env.chat} />
     </>

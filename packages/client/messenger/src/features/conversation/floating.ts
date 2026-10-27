@@ -7,6 +7,8 @@ const KEYBOARD_GAP = 8;
 /** The room between the newest message and the composer, and between the bar and the first message. */
 const ABOVE_COMPOSER = 8;
 const BELOW_HEADER = 8;
+/** A notice (a snackbar) rests this far above the composer: the room of its own side margins, so it floats with even air (AD5-5). */
+const NOTICE_ABOVE_COMPOSER = 16;
 
 /**
  * Where the timeline's content starts and ends, and where the composer rests:
@@ -16,6 +18,8 @@ const BELOW_HEADER = 8;
  * moves the composer (`KeyboardStickyView`) and lifts the list
  * (`KeyboardChatScrollView`) from there, frame by frame, so none of it changes
  * as the keyboard comes.
+ *
+ * `notice` is how far up a snackbar rests: above the composer, with room.
  *
  * `dock` is the composer's distance from the screen's bottom: the home
  * indicator's height, or more. `bottom` is where the content ends: just above
@@ -33,6 +37,7 @@ export function useFloatingLayout() {
   const dock = Math.max(insets.bottom, KEYBOARD_GAP);
   const bottom = composerHeight + dock + ABOVE_COMPOSER;
   return {
+    notice: composerHeight + dock + NOTICE_ABOVE_COMPOSER,
     top: BELOW_HEADER,
     dock,
     bottom,

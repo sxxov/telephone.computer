@@ -157,6 +157,12 @@ test("the composer is the Attach menu, the field, the refine wand and Send, on b
   }
 });
 
+test("the iOS row's host keeps SwiftUI out of the keyboard's way: the dock rides on the keyboard by its own transform, and a second lift put the row 22 pt above its gap (AD4-11)", async () => {
+  const { tree } = await view({}, {}, "ios");
+  const [host] = nodes(tree, "SwiftHost");
+  expect(host?.props.ignoreSafeArea).toBe("keyboard");
+});
+
 test("Send is disabled until there is something to send, and sends only on a tap", async () => {
   for (const kind of KINDS) {
     const empty = await view({}, {}, kind);
