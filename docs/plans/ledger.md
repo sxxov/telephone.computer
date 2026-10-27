@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-41 done — 2026-10-27
+
+- **Change (art director round 1, fields, lists, patterns, identity, feedback):** the iOS Google button and action tiles are flat inset fills, and the active header search keeps the flat grey (re-applied after the system's glass, `barFill.ts`) (AD1-1); the in-place iOS search grows with the text (AD0-1); the sign-in wait keeps both buttons as they are (AD0-10); Android disabled tiles, the iOS phone field, ChoiceCard prices and glyph, IconList wrapping, one iOS leading column, Select All's title (AD1-3, 5, 9, 10, 11, 12, 24); the Gift cookie, a readable empty-state shape, left-aligned list status, no trackless finished bar, one remove mark, the terms line, native separator ends, the Android fast scroller, the iOS accent row tile (accent circle), "Add address" (AD0-34, 35, 44, 77, 92, 97, 99, 101, 102); no focus underline on Android fields (AD1-21).
+- **Behaviour changes:** sign-in buttons are not dimmed while waiting; ListStatus is left-aligned; a finished row progress bar is not drawn; text that must not break carries no-break spaces.
+- **Open:** the pinned iOS search field (AD1-26) and replacing barFill's re-apply timers need a native observer (native round 1); the snackbar patch goes to UL-44; AD0-109's Link WhatsApp help and Space Details spacing go to UL-42.
+- **Evidence:** 70 frames in docs/scratch/design-review/fixes/UL-41/; the card's run: 73 covering files each alone (795 pass).
+- **Gate:** all 280 messenger, contracts and snapshot files each in its own process (60 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `01a357cb`.
+
 ## UL-39 done — 2026-10-27
 
 - **Change (art director round 1, theme, type, catalogue, formats):** the light disabled fill is as far from the page as from white (iOS #F9F9F9, Android #F7F7F7, AD1-8; decided A: the most visible fill that stays lighter than the page); light Space fills are deeper in the same hues (AD1-15); the native iOS display is 60 and the display samples are numbers (AD0-14); iOS has one card radius (inlineCard 18), a joined bubble corner 6, and the unused menu radius roles are gone (AD0-17); every catalogue time and date goes through `lib/format` (`catalogue/sampleTime.ts`, AD0-88); the iOS Surface page sits on a grouped page; the Letter index page is a note on Android (AD0-102).
