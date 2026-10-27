@@ -23,6 +23,7 @@ import { RowFrame } from "./rowFrame";
 import { useRowFill, useSegment } from "./segment";
 import { leadingView, trailingParts } from "./rowParts";
 import { SelectionMark } from "./SelectionMark";
+import { TitleAccount } from "./TitleAccount";
 import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
 
 /** What sits at the row's top end and under it, in a chat or a person's row. */
@@ -36,8 +37,10 @@ export type RowProps = Omit<RowContent, "trailing" | "subtitle"> & {
   subtitle?: string | readonly RowTextPart[];
   /** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
   density: RowDensity;
-  /** Quieter words after the title on its line: a direct chat's own note ("~Ben"), the account it is on. */
+  /** Quieter words after the title on its line: a direct chat's own note ("~Ben"). */
   titleNote?: string;
+  /** The account the row is on, after the note, shown whole or not at all (AD0-53). */
+  titleAccount?: string;
   /** The subtitle's first words, set apart from the rest: the sender of a group chat's newest message. */
   subtitleLead?: string;
   trailing?: TrailingValue | TrailingChevron | TrailingButton;
@@ -98,24 +101,35 @@ function TitleLine(props: r<{ row: RowProps; strong: boolean; gap: number }>) {
   const { row } = props;
   const time = row.meta?.time;
   const badge = row.subtitle === undefined ? row.meta?.badge : undefined;
+  const words = (
+    <Text
+      textStyle="rowTitle"
+      lines={1}
+      strong={props.strong}
+      tone={titleTone(row)}
+    >
+      {row.title}
+      {row.titleNote === undefined ? null : (
+        <Text textStyle="rowTitle" tone="secondary">
+          {` ${row.titleNote}`}
+        </Text>
+      )}
+    </Text>
+  );
   return (
     <View
       style={{ flexDirection: "row", alignItems: "center", gap: props.gap }}
     >
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text
-          textStyle="rowTitle"
-          lines={1}
-          strong={props.strong}
-          tone={titleTone(row)}
-        >
-          {row.title}
-          {row.titleNote === undefined ? null : (
-            <Text textStyle="rowTitle" tone="secondary">
-              {` ${row.titleNote}`}
-            </Text>
-          )}
-        </Text>
+        {row.titleAccount === undefined ? (
+          words
+        ) : (
+          <TitleAccount
+            words={words}
+            account={row.titleAccount}
+            of={`${row.title}${row.titleNote ?? ""}${row.titleAccount}`}
+          />
+        )}
       </View>
       {time === undefined ? null : (
         <Text textStyle="caption" tone={unread(row) ? "default" : "secondary"}>

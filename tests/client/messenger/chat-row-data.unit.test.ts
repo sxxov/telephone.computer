@@ -69,7 +69,8 @@ test("the row names the account when a network has several, and keeps a direct c
   const labelled = { ...chosen, accountLabel: "+60 12-345 6789" };
   const data = chatRowData(labelled, NOW);
   expect(data.title).toBe("+1 555-010-0006");
-  expect(data.note).toBe("~Ben · +60 12-345 6789");
+  expect(data.note).toBe("~Ben");
+  expect(data.account).toBe("+60 12-345 6789");
   expect(data.accessibilityLabel).toStartWith(
     "+1 555-010-0006 ~Ben, WhatsApp, +60 12-345 6789",
   );

@@ -101,6 +101,16 @@ const CHATS: readonly (RowProps & { key: string })[] = [
     onPress: NOTHING,
   },
   {
+    key: "work",
+    density: "chat",
+    title: "Ben",
+    titleAccount: "Work phone",
+    subtitle: "Thanks, I will collect it this evening",
+    leading: { kind: "avatar", name: "Ben", badge: "whatsapp" },
+    meta: { time: sampleWhen(10, 16, 5) },
+    onPress: NOTHING,
+  },
+  {
     key: "mei",
     density: "chat",
     title: "Mei Ling",

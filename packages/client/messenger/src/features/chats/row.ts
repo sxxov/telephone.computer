@@ -13,6 +13,7 @@ import type { ChatListRow } from "./merge";
 type ChatRowData = {
   title: string;
   note?: string;
+  account?: string;
   preview: string;
   sender?: string;
   time?: string;
@@ -31,15 +32,6 @@ function listedName(row: r<ChatListRow>): string {
   return summary.titleNote === null || summary.title === null
     ? chatTitle(summary)
     : labelMain({ text: summary.title, note: summary.titleNote });
-}
-
-/** The quieter words after the name: a direct chat's own note, and the account when a network has several. */
-function noteOf(row: r<ChatListRow>): string | undefined {
-  const parts = [
-    ...(row.summary.titleNote === null ? [] : [row.summary.titleNote]),
-    ...(row.accountLabel === null ? [] : [`· ${row.accountLabel}`]),
-  ];
-  return parts.length === 0 ? undefined : parts.join(" ");
 }
 
 /**
@@ -68,17 +60,17 @@ function spokenRow(row: r<ChatListRow>, now: number): string {
 }
 
 /**
- * A chat as the kit's chat row shows it (ui.md 3.1): its name with the note,
- * the newest message (a group's after its sender) and when it came, the
- * unread count, and the avatar with the network at its corner, a group's in
- * the group shape.
+ * A chat as the kit's chat row shows it (ui.md 3.1): its name with the note
+ * and, on a network with several accounts, the account, the newest message
+ * (a group's after its sender) and when it came, the unread count, and the
+ * avatar with the network at its corner, a group's in the group shape.
  */
 export function chatRowData(row: r<ChatListRow>, now: number): ChatRowData {
   const { summary } = row;
-  const note = noteOf(row);
   return {
     title: listedName(row),
-    ...(note === undefined ? {} : { note }),
+    ...(summary.titleNote === null ? {} : { note: summary.titleNote }),
+    ...(row.accountLabel === null ? {} : { account: row.accountLabel }),
     preview: previewText(summary.lastEvent),
     ...(summary.lastSender === null ? {} : { sender: summary.lastSender }),
     ...(summary.lastEvent === null

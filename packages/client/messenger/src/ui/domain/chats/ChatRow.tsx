@@ -6,8 +6,10 @@ import type { Segment } from "../../primitives/vocabulary";
 export type ChatRowProps = {
   /** The chat's name: a person's or a group's. */
   title: string;
-  /** Quieter words after the name: a direct chat's own note ("~Ben"), the account when a network has several. */
+  /** Quieter words after the name: a direct chat's own note ("~Ben"). */
   note?: string;
+  /** The account the chat is on, when a network has several: after the note, shown whole or not at all (AD0-53). */
+  account?: string;
   /** The newest message, as words. */
   preview?: string;
   /** Who sent the newest message, in a group chat: the preview starts with it. */
@@ -60,6 +62,7 @@ export function ChatRow(props: r<ChatRowProps>) {
       lines={1}
       leading={avatarOf(props.avatar)}
       {...(props.note === undefined ? {} : { titleNote: props.note })}
+      {...(props.account === undefined ? {} : { titleAccount: props.account })}
       {...(props.preview === undefined ? {} : { subtitle: props.preview })}
       {...(props.sender === undefined ? {} : { subtitleLead: props.sender })}
       meta={{

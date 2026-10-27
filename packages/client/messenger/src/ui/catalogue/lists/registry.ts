@@ -15,7 +15,13 @@ import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
 /** The pages of `src/ui/lists`: every component, density and state (UL-12). */
 export const LIST_PAGES: readonly CataloguePage[] = [
   // The row's private parts (its group frame and its swipe) are drawn on its page.
-  entry("row", "Row", ["Row", "RowFrame", "SwipeRow"], RowPage, "form"),
+  entry(
+    "row",
+    "Row",
+    ["Row", "RowFrame", "SwipeRow", "TitleAccount"],
+    RowPage,
+    "form",
+  ),
   entry("form-row", "Form row", ["FormRow"], FormRowPage, "form"),
   entry(
     "form-section",
