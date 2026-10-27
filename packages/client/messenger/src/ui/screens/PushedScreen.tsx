@@ -1,6 +1,9 @@
 import { useNavigation } from "expo-router";
 import { useEffect, useState, type ReactElement } from "react";
+import { View } from "react-native";
 import { systemTimers, type Timers } from "../../timers";
+import { useTheme } from "../theme/useTheme";
+import { pageColor } from "./surfaces";
 
 /** The stack's event a screen's transition ends with, as far as the push rule reads it. */
 type Transitions = {
@@ -52,5 +55,13 @@ export function PushedScreen(
   }>,
 ): ReactElement | null {
   const settled = usePushSettled(props.timers ?? systemTimers);
-  return settled ? props.children : props.skeleton;
+  const theme = useTheme();
+  if (settled) return props.children;
+  // A screen with no skeleton of its own yet still draws the page's tone from the first frame (never the route's default
+  // white, which the screen then replaced in one frame).
+  return (
+    props.skeleton ?? (
+      <View style={{ flex: 1, backgroundColor: pageColor(theme, "page") }} />
+    )
+  );
 }
