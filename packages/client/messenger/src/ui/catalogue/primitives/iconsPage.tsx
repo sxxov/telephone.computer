@@ -24,8 +24,11 @@ function Em(props: r<{ style: TypeStyleName; report: (em: number) => void }>) {
   const theme = useTheme();
   const style = theme.textStyle[props.style];
   const { fontSize, maxFontSizeMultiplier } = style.rn;
+  // A text size set while the page is open does not lay a text out again on iOS: one view per font scale (as `Text`'s).
+  const { fontScale } = useWindowDimensions();
   return (
     <NativeTextView
+      key={fontScale}
       dynamicTypeRamp={style.ramp}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       onLayout={(event: r<LayoutChangeEvent>) =>
@@ -59,8 +62,9 @@ function RoleRow(props: r<{ role: IconRole }>) {
   const style: TypeStyleName = spec.kind === "text" ? spec.style : "body";
   const { box } = iconMetrics(theme, props.role, fontScale);
   const share = em === null ? null : box / em;
+  const wanted = spec.kind === "text" ? (spec.scale ?? 1) : 1;
   const off =
-    spec.kind === "text" && share !== null && Math.abs(share - 1) > SAME;
+    spec.kind === "text" && share !== null && Math.abs(share - wanted) > SAME;
   return (
     <View
       style={{
@@ -117,7 +121,7 @@ function Roles(props: r<{ kind: "text" | "alone" }>) {
             key={role}
             name={
               spec.kind === "text"
-                ? `${role}: beside words, 1em of ${spec.style}`
+                ? `${role}: beside words, ${String(spec.scale ?? 1)}em of ${spec.style}`
                 : `${role}: on its own, shown beside body words`
             }
           >
@@ -125,6 +129,45 @@ function Roles(props: r<{ kind: "text" | "alone" }>) {
           </Variant>
         );
       })}
+    </>
+  );
+}
+
+/**
+ * The Insert arrow as it ends a row of words (OWN-5, T15), set beside its siblings at one scale: the two suggestions'
+ * rows carry the same arrow, at the trailing role (its ink about 0.6em of the words, in the secondary tone), over
+ * the arrow at a full em in the primary tone that read larger and heavier than the letters.
+ */
+function TrailingSiblings() {
+  const theme = useTheme();
+  const row = (name: string, size: IconRole, tone: "secondary" | "default") => (
+    <Variant name={name}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: theme.spacing[3],
+        }}
+      >
+        <Text textStyle="body">Boleh, jumpa di lobi</Text>
+        <Icon name="insert" size={size} tone={tone} />
+      </View>
+    </Variant>
+  );
+  return (
+    <>
+      {row(
+        "Trailing action glyph, two rows alike (the Insert arrow)",
+        "trailing",
+        "secondary",
+      )}
+      {row(
+        "The second row: the same glyph, the same size, tone and place",
+        "trailing",
+        "secondary",
+      )}
+      {row("Before: a full em in the primary tone", "body", "default")}
     </>
   );
 }
@@ -139,6 +182,7 @@ function Roles(props: r<{ kind: "text" | "alone" }>) {
 export function IconsPage() {
   return (
     <Variants>
+      <TrailingSiblings />
       <Roles kind="text" />
       <Roles kind="alone" />
     </Variants>

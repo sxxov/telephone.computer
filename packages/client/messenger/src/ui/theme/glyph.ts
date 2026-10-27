@@ -84,7 +84,7 @@ export function glyphMetrics(
   if (spec.kind === "text") {
     const { fontSize, maxFontSizeMultiplier } = theme.textStyle[spec.style].rn;
     const grown = grow(theme, fontSize, maxFontSizeMultiplier, fontScale);
-    return metricsOf(theme, grown, fontScale);
+    return metricsOf(theme, grown * (spec.scale ?? 1), fontScale);
   }
   const grown = grow(theme, spec.glyph, FONT_SCALE_MAX_COMPACT, fontScale);
   return metricsOf(theme, Math.max(grown, spec.glyph), fontScale);

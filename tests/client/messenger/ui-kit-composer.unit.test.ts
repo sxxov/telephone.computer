@@ -329,7 +329,8 @@ test("the field holds its text only: its words run to the same padding on both s
     const tree = await drawOn(kind, {});
     const style = styleOf(nodes(tree, "TextInput")[0]!);
     expect(style.paddingLeft).toBe(env.theme.spacing[4]);
-    expect(style.paddingRight).toBe(env.theme.spacing[4]);
+    // No glyph inside the field: its words and placeholder run to the field's trailing inset, 12 (OWN-2, OWN-3, T18).
+    expect(style.paddingRight).toBe(env.theme.spacing[3]);
     expect(controls(tree)).not.toContain("Refine with a prompt");
   }
 });

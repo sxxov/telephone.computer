@@ -23,6 +23,7 @@ export type IconRole =
   | "micro"
   | "button"
   | "smallButton"
+  | "trailing"
   | "iconButton"
   | "iconButtonSmall"
   | "field"
@@ -36,10 +37,32 @@ export type IconRole =
  * tile around it keeps its size.
  */
 type IconSpec =
-  { kind: "text"; style: TypeStyleName } | { kind: "alone"; glyph: number };
+  | {
+      kind: "text";
+      style: TypeStyleName;
+      /** The share of 1em its box takes (1 when left out): a trailing glyph's ink is about 0.6em (OWN-5, T15). */
+      scale?: number;
+      /** Drawn at the stem of the words' weight, not a step heavier: a subordinate glyph, never outweighing them. */
+      stem?: true;
+    }
+  | { kind: "alone"; glyph: number };
 
 const beside = (style: TypeStyleName): IconSpec => ({ kind: "text", style });
 const alone = (glyph: number): IconSpec => ({ kind: "alone", glyph });
+
+/**
+ * A trailing action glyph at the end of a row of words (the Insert arrow of a suggestion, OWN-5, T15): a diagonal
+ * fills its whole box, so at 1em it reads larger and heavier than the letters. Its box is a share of the words' em
+ * that draws the arrow's ink at about 0.6em (10 pt on 17 pt body, about 10 dp on 16 sp), at the words' own weight.
+ * An SF Symbol's arrow fills about 75 % of its box, a Material Symbol's about 64 %, so the Material box is the larger
+ * share (measured on the Simulator and the emulator at the default size).
+ */
+const trailing = (scale: number): IconSpec => ({
+  kind: "text",
+  style: "body",
+  scale,
+  stem: true,
+});
 
 /** The icons beside words, by the style of those words: the same on both platforms, because the styles differ. */
 const BESIDE_WORDS = {
@@ -77,6 +100,7 @@ type SizeRoles = {
 const IOS_SIZE_ROLES: SizeRoles = {
   icon: {
     ...BESIDE_WORDS,
+    trailing: trailing(0.78),
     iconButton: alone(22),
     iconButtonSmall: alone(17),
     // The magnifier in a search field: the system field's, 16.3 pt of ink (AD4-4), in the 22 pt column the field gives it.
@@ -111,6 +135,7 @@ const IOS_SIZE_ROLES: SizeRoles = {
 const ANDROID_SIZE_ROLES: SizeRoles = {
   icon: {
     ...BESIDE_WORDS,
+    trailing: trailing(0.94),
     iconButton: alone(24),
     iconButtonSmall: alone(20),
     field: alone(24),

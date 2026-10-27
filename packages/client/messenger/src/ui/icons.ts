@@ -51,8 +51,9 @@ export const ICONS = {
   memory: { ios: "cloud", android: "cloud" },
   // The message's memories as a list to open, beside Remember this in the selection bar: a stack of them, so no two actions share the cloud (C145).
   memories: { ios: "square.stack", android: "stacks" },
-  // Refine the draft (the composer's Ask field): a pencil on a line, rewriting text; no sparkle (AD0-33).
-  wand: { ios: "pencil.line", android: "edit_note" },
+  // Refine the draft (the reply sheet's Ask field): one meaning, each platform's own pencil: iOS's pencil on a line,
+  // Material's edit (not a list with a pencil, OWN-3, T2); no sparkle (AD0-33).
+  wand: { ios: "pencil.line", android: "edit" },
   send: { ios: "arrow.up", android: "send" },
   // Fill the suggestion into the composer (R3-27): the corner arrow both systems show beside a search
   // suggestion, turned toward the field below; not the download arrow (AD0-26).

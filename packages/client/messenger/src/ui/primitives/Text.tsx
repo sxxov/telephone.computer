@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Text as NativeTextView,
   useWindowDimensions,
@@ -117,11 +117,25 @@ type DrawnProps = TextProps & {
   words: ReactNode;
   /** The text is set no wider than this: the balance pass's narrower measure. */
   maxWidth?: number;
+  /**
+   * The text is laid out but not painted: its balance pass has not settled, so what it would show is a layout
+   * that is about to change (OWN-6, T13: a text is never painted twice).
+   */
+  hidden?: boolean;
   onTextLayout?: (event: r<{ nativeEvent: TextLayoutEventData }>) => void;
 };
 
 /** A line through the words, on both platforms. */
 const STRUCK = { textDecorationLine: "line-through" } as const;
+
+/** A text that is laid out but not painted yet. */
+const HIDDEN_TEXT = { opacity: 0 } as const;
+
+/** How long a text may stay unpainted waiting for its balance pass: it is drawn as it is after that, whatever the pass has not said. */
+const BALANCE_PATIENCE_MS = 120;
+
+/** The share of a type size one character takes at most, a wide word's average: a text this short for the window cannot wrap. */
+const CHARACTER_WIDTH = 0.7;
 
 /** The text itself: React Native's text in the style's type, the tone's colour and the platform's line breaking. */
 function Drawn(props: r<DrawnProps>) {
@@ -151,6 +165,7 @@ function Drawn(props: r<DrawnProps>) {
         props.align !== undefined && { textAlign: ALIGN[props.align] },
         props.mono === true && { fontFamily: theme.font.mono },
         props.struck === true && STRUCK,
+        props.hidden === true && HIDDEN_TEXT,
         props.maxWidth !== undefined && { maxWidth: props.maxWidth },
         props.maxWidth !== undefined &&
           props.align === "center" && { alignSelf: "center" as const },
@@ -298,6 +313,33 @@ function nextBalance(
 }
 
 /**
+ * Whether a text stays unpainted for now (OWN-6, T13: nothing is painted twice): while its balance pass has not
+ * settled, a text that may wrap is laid out but not painted, so the layout the platform first sets, which the pass is
+ * about to narrow, is never on screen. A text too short for the window to wrap has nothing to balance and is drawn at
+ * once. It waits `BALANCE_PATIENCE_MS` at most: a pass that does not report is not a reason to show no text.
+ */
+function useUnpainted(
+  props: r<TextProps & { words: string }>,
+  settled: boolean,
+  key: string,
+): { hidden: boolean; gaveUp: boolean } {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  const size = theme.textStyle[props.textStyle].rn.fontSize * window.fontScale;
+  const mayWrap = props.words.length * size * CHARACTER_WIDTH > window.width;
+  const waiting = !settled && mayWrap;
+  const [gaveUp, setGaveUp] = useState<string | null>(null);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setGaveUp(key), BALANCE_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, key]);
+  // A text that reached the cap keeps the lines it paints: the pass stops there, so nothing is set again after it was shown.
+  const stopped = !settled && gaveUp === key;
+  return { hidden: waiting && !stopped, gaveUp: stopped };
+}
+
+/**
  * Plain prose with its last two words tied, so a line that wraps never leaves
  * one word alone on its last line, on either platform (iOS's own strategy
  * leaves "discarded." alone, AD3-3; Android's has no such strategy, AD4-8),
@@ -337,12 +379,14 @@ function ProseText(props: r<TextProps & { words: string }>) {
   };
   const width = balanceFor(balance, key)?.width ?? null;
   const drawnTied = tied !== props.words && (mode === "ask" || mode === "tied");
+  const { hidden, gaveUp } = useUnpainted(props, !balancing, key);
   return (
     <Drawn
       {...props}
       words={drawnTied ? tied : props.words}
+      {...(hidden ? { hidden } : {})}
       {...(width === null ? {} : { maxWidth: width })}
-      {...(pending || balancing ? { onTextLayout } : {})}
+      {...((pending || balancing) && !gaveUp ? { onTextLayout } : {})}
     />
   );
 }
@@ -364,12 +408,14 @@ function FixedText(props: r<TextProps & { words: string }>) {
     if (step !== null) setBalance(step);
   };
   const width = balanceFor(balance, key)?.width ?? null;
+  const { hidden, gaveUp } = useUnpainted(props, !balancing, key);
   return (
     <Drawn
       {...props}
       words={tied}
+      {...(hidden ? { hidden } : {})}
       {...(width === null ? {} : { maxWidth: width })}
-      {...(balancing ? { onTextLayout } : {})}
+      {...(balancing && !gaveUp ? { onTextLayout } : {})}
     />
   );
 }

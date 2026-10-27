@@ -21,6 +21,7 @@ import { folderContract, kitModule, noop } from "./ui-kit.support";
 // RFC §7.4: TextField, MessageInput, SearchField, AddressField, PhoneNumberField; and the search field's handle (UL-20).
 const RFC = [
   "AddressField",
+  "FieldClear",
   "MessageInput",
   "PhoneNumberField",
   "SearchField",
@@ -42,6 +43,7 @@ folderContract("fields", RFC, {
     },
     shows: "aisha@example.com",
   },
+  FieldClear: { props: { label: "Clear", onPress: noop } },
   MessageInput: {
     props: { value: "", onChange: noop, placeholder: "Message" },
     shows: "Message",

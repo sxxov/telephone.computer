@@ -21,7 +21,7 @@ import { View } from "react-native";
 import { Icon } from "../../primitives/Icon";
 import { NativeHost } from "../../primitives/NativeHost";
 import { Spinner } from "../../feedback/Spinner";
-import { IconButton } from "../../controls/IconButton";
+import { FieldClear } from "../../fields/FieldClear";
 import { Text } from "../../primitives/Text";
 import type { ColorRoles } from "../../theme/palette";
 import { useNativeSymbol } from "../../symbols";
@@ -121,12 +121,7 @@ function IosAsk(props: r<AskFieldProps>) {
       {props.text === "" ? (
         <View style={{ width: theme.spacing[2] }} />
       ) : (
-        <IconButton
-          icon="close"
-          accessibilityLabel="Clear"
-          emphasis="tertiary"
-          onPress={() => props.onChange("")}
-        />
+        <FieldClear label="Clear" onPress={() => props.onChange("")} />
       )}
     </View>
   );

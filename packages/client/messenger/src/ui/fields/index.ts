@@ -1,5 +1,6 @@
 // Fields (ui-library.md §7.4): one text field, the message input, one search field and the composite fields.
 export { AddressField, type AddressFieldProps } from "./AddressField";
+export { FieldClear } from "./FieldClear";
 export { MessageInput, type MessageInputProps } from "./MessageInput";
 export {
   PhoneNumberField,

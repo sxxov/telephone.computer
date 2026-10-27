@@ -139,6 +139,8 @@ export function iconWeight(
   const spec = theme.size.icon[size];
   if (spec.kind === "text") {
     const words = nativeFont(spec.style, "ios", { strong }).weight;
+    // A subordinate glyph at the end of a row of words takes the words' own stem (OWN-5), never a step more.
+    if (spec.stem === true) return viewWeight(symbolWeight(words));
     // A mark in front of regular words (a check before a point, a person before a name) takes one step more, in
     // `viewWeight`'s terms bold, the SwiftUI semibold: an outline symbol's stroke at the words' own weight is 17 % thinner
     // than their stems (0.98 pt against 1.20 pt for a person at 15 pt), and one step above only matched them,

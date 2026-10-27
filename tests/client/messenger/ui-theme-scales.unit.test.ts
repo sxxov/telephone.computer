@@ -285,8 +285,16 @@ test("icons are sized by role per platform: beside words they are 1em of the wor
   const alone = ["iconButton", "iconButtonSmall", "field", "row", "hero"];
   for (const theme of [IOS, ANDROID]) {
     expect(Object.keys(theme.size.icon).sort()).toEqual(
-      [...beside, ...alone].sort(),
+      [...beside, ...alone, "trailing"].sort(),
     );
+    // A trailing action glyph (OWN-5): a share of body's em that draws the arrow's ink at about 0.6em (an SF Symbol
+    // fills more of its box than a Material Symbol), at the words' own stem.
+    expect(theme.size.icon.trailing).toEqual({
+      kind: "text",
+      style: "body",
+      scale: theme === IOS ? 0.78 : 0.94,
+      stem: true,
+    });
     // A glyph beside words follows the style it is named for, on both platforms.
     for (const role of beside)
       expect(theme.size.icon[role as keyof typeof theme.size.icon]).toEqual({

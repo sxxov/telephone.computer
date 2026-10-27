@@ -19,6 +19,7 @@ import {
   type SearchablePickerSheetProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { OnGroupedPage } from "../primitives/layoutPages";
 
 type Tile = ActionTilesProps["actions"][number];
 
@@ -93,6 +94,11 @@ export function ProfileHeaderPage() {
 export function ActionTilesPage() {
   return (
     <Variants>
+      <Variant name="On a grouped page (Chat Settings): the tiles are the raised step of the rows beside them, lighter than the page in both looks (T14)">
+        <OnGroupedPage>
+          <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
+        </OnGroupedPage>
+      </Variant>
       <Variant name="Three actions">
         <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
       </Variant>

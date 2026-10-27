@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { View } from "react-native";
 import { FormSection } from "../../lists/FormSection";
 import {
   AddressField,
+  FieldClear,
   FormScreen,
   MessageInput,
   PhoneNumberField,
@@ -12,6 +14,7 @@ import {
   type TextFieldProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { Text } from "../../primitives/Text";
 
 // The fields are rows of a native form, so their pages are forms: one section
 // per state, its title naming the state. The sections are of fields, so
@@ -228,5 +231,28 @@ export function AddressFieldPage() {
         busy
       />
     </FormScreen>
+  );
+}
+
+/**
+ * The clear control at the end of a field that holds text, beside the words it clears (T15, T18): on iOS the system's
+ * clear button (a filled circle with a cross, tertiary), on Android Material's close; each keeps the touch target.
+ */
+export function FieldClearPage() {
+  return (
+    <Variants>
+      <Variant name="Beside the words it clears">
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Text textStyle="body">What about Friday?</Text>
+          <FieldClear label="Clear" onPress={NOTHING} />
+        </View>
+      </Variant>
+    </Variants>
   );
 }

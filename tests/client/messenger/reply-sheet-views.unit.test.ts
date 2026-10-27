@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { slotStatusText } from "../../../packages/client/messenger/src/features/suggestions/slot";
 import { sheetMessage } from "../../../packages/client/messenger/src/features/conversation/replied";
 import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
@@ -563,16 +564,22 @@ test("a value the app sets that the field did not type, a cleared ask, is writte
   expect(typed).toEqual(["sh", "sho"]);
 });
 
-test("with text, the field has a clear button, a full touch target, that empties it", () => {
+test("with text, the field has the system's clear button, a full touch target, that empties it (T15, T18)", () => {
   const { tree, calls } = ask({ text: "shorter" });
-  const clear = chipButtons(tree, "Clear")[0]!;
-  expect(modifierOf(clear, "frame")).toMatchObject({
-    minWidth: 44,
-    minHeight: 44,
-  });
+  const clearOf = (view: unknown) =>
+    nodes(view, "Pressable").filter(
+      (node) => node.props.accessibilityLabel === "Clear",
+    )[0];
+  const clear = clearOf(tree)!;
+  // A 44 point target round the glyph: the filled circle with a cross, in the tertiary tone, one em of body, not a bare cross.
+  const [target] = nodes(clear, "View");
+  expect(styleOf(target!)).toMatchObject({ width: 44, height: 44 });
+  const [glyph] = nodes(clear, "SymbolView");
+  expect(glyph?.props.name).toEqual(ICONS.clear);
+  expect(glyph?.props.tintColor).toBe(env.theme.color.text.tertiary);
   call(clear, "onPress");
   expect(calls).toEqual(["type "]);
-  expect(chipButtons(ask().tree, "Clear")).toHaveLength(0);
+  expect(clearOf(ask().tree)).toBeUndefined();
 });
 
 test("under the field: that an answer is coming while an ask is out, and why none came when it failed", () => {

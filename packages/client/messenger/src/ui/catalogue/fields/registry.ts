@@ -2,6 +2,7 @@ import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import {
   AddressFieldPage,
+  FieldClearPage,
   MessageInputPage,
   PhoneNumberFieldPage,
   TextFieldPage,
@@ -18,6 +19,7 @@ export const FIELD_PAGES: readonly CataloguePage[] = [
     "form",
   ),
   entry("message-input", "Message input", ["MessageInput"], MessageInputPage),
+  entry("field-clear", "Field clear", ["FieldClear"], FieldClearPage),
   entry(
     "search-field",
     "Search field",

@@ -16,7 +16,8 @@ export type MessageInputProps = {
   disabled?: boolean;
   /**
    * A button follows the text in the same field (the composer's refine glyph): the text runs up to it, keeping
-   * only a small gap, not the field's side padding, which would wrap a short message a column early (AD4-15).
+   * only a small gap, not the field's trailing inset (AD4-15). The field holds only its text (OWN-3): the composer
+   * stops passing this, and this goes, when it removes its refine control (UL-65).
    */
   beforeAccessory?: boolean;
   /** The lines it shows when empty (1) and grows to before it scrolls (6). */
@@ -47,7 +48,7 @@ function lineAt(
 
 /**
  * The growing multi-line input of the composer and Ask: the body style in the
- * primary role, at least a touch target tall (its first line in the middle),
+ * primary role (it holds its text and nothing else: no icon or button inside it, OWN-3), at least a touch target tall (its first line in the middle),
  * growing with what is typed to `lines.max` lines and then scrolling, with the
  * caret in the accent. Its surface is its container's (the composer's glass or
  * tonal bar, the Ask sheet), so it draws none of its own.
@@ -94,11 +95,12 @@ export function MessageInput(props: r<MessageInputProps>) {
           minHeight: min * line,
           maxHeight: max * line,
           paddingVertical: 0,
+          // The field holds its text and its placeholder only (OWN-3, T18): they run to the trailing inset, 12 on both platforms.
           paddingLeft: theme.spacing[4],
           paddingRight:
             props.beforeAccessory === true
               ? theme.spacing[1]
-              : theme.spacing[4],
+              : theme.spacing[3],
           textAlignVertical: "top",
         }}
       />

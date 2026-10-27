@@ -206,6 +206,8 @@ const config = {
       "./plugins/android-window-background.cjs",
       { light: ANDROID_PAGE, dark: ANDROID_PAGE_DARK },
     ],
+    // Android: the running activity handles a text size change, so the open screen stays open (UL-64).
+    "./plugins/android-font-scale.cjs",
     // Android: an end-to-end build may reach a local API over HTTP on loopback (M5).
     "./plugins/android-loopback-http.cjs",
     // Android: FCM push (M0). The google-services.json path is read at build time
