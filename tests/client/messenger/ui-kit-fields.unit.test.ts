@@ -253,7 +253,12 @@ test("the message input grows with its text from its fewest lines to its most, t
     useThemeKind(kind);
     const line = env.theme.textStyle.body.rn.lineHeight;
     const usual = styleOf(input({}));
-    expect(usual.minHeight).toBeGreaterThanOrEqual(env.theme.size.hit);
+    // The touch target's padding is around the text view, so every line the view shows is whole (AD0-52).
+    const slop = input({}).props.hitSlop as { top: number; bottom: number };
+    expect(
+      Number(usual.minHeight) + slop.top + slop.bottom,
+    ).toBeGreaterThanOrEqual(env.theme.size.hit);
+    expect(usual.paddingVertical).toBe(0);
     expect(Number(usual.maxHeight) - Number(usual.minHeight)).toBe(5 * line);
     const ask = styleOf(input({ lines: { min: 2, max: 3 } }));
     expect(Number(ask.minHeight) - Number(usual.minHeight)).toBe(line);

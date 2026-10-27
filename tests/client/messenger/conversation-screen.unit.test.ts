@@ -115,6 +115,19 @@ test("the timeline opens at the newest message and reads older pages from the to
   expect(loads()).toBe(2);
 });
 
+test("while the reply sheet holds a message, the list's content gets the home indicator's height as well, which iOS's scroll to its end would not reach (AD1-32)", () => {
+  const events = [message(1), message(2)];
+  const lift = { key: "k", index: 2, above: 300 };
+  const style = (kind: "ios-glass" | "android", given: unknown) =>
+    list(timeline(events, { lift: given }, kind).element).props
+      .contentContainerStyle;
+  // The scroll view's own clamp is the content and its contentInset, not the adjusted inset the home indicator adds.
+  expect(style("ios-glass", lift)).toEqual({ paddingBottom: 100 + 34 });
+  expect(style("ios-glass", null)).toEqual({ paddingBottom: 100 });
+  // Android has no automatic inset.
+  expect(style("android", lift)).toEqual({ paddingBottom: 100 });
+});
+
 test("the timeline draws a day label for a day row and the screen's bubble for a message row", () => {
   const events = [message(1), message(2)];
   const { element, rows } = timeline(events);

@@ -20,6 +20,7 @@ import { buttonLook } from "./Button";
 import { AndroidButton } from "./native/ButtonAndroid";
 import { SwiftButtonPart } from "./native/ButtonIos";
 import { useInsetReport } from "./actionInset";
+import { EdgeFadeAndroid } from "./native/EdgeFadeAndroid";
 import type { ButtonLook } from "./look";
 
 /** An action of the area: its words, its press, and whether it loses something. */
@@ -163,7 +164,22 @@ export function ActionArea(props: r<ActionAreaProps>) {
       }
     >
       {theme.platform === "android" ? (
-        <AndroidArea looks={looks} />
+        <>
+          {/* The list under the area fades into it instead of being cut through by its edge (AD0-104). */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: -theme.spacing[6],
+              height: theme.spacing[6],
+            }}
+          >
+            <EdgeFadeAndroid color={page} />
+          </View>
+          <AndroidArea looks={looks} />
+        </>
       ) : (
         <IosArea
           looks={looks}

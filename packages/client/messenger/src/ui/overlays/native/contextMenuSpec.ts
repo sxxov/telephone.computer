@@ -21,17 +21,17 @@ export function offersNothing(offer: r<ContextOffer>): boolean {
 }
 
 /**
- * The module draws one list of actions, so the reactions and the sections'
- * items become actions in the order the system menu shows them. A reaction's
- * key is `react:` and its emoji (`react:remove` takes it back); the keys of
- * items and sections are the caller's own, one set across both. A group of
- * items, and each section, is an inline section of the module's menu (a
- * section under its title, an item with its second line). The reactions are
- * one palette section of their own, each an emoji with the picked one marked
- * (AD0-21); Remove, for a reaction outside the palette, is an item of the
- * first group of actions. A section's items are words only: a glyph on one of
- * them (the memories' "View all…") gave the menu a second leading edge
- * (AD0-21).
+ * The module takes one list of actions, so the reactions and the sections'
+ * items become actions in the order the menu shows them. A reaction's key is
+ * `react:` and its emoji (`react:remove` takes it back); the keys of items and
+ * sections are the caller's own, one set across both. A group of items, and
+ * each section, is an inline section of the module's menu (a section under its
+ * title, an item with its second line). The actions that carry an emoji are
+ * the reactions: the module draws them as the capsule above the lifted
+ * message, each an emoji with the picked one marked (AD2-12); Remove, for a
+ * reaction outside the palette, is an item of the first group of actions. A
+ * section's items are words only: a glyph on one of them (the memories' "View
+ * all…") gave the menu a second leading edge (AD0-21).
  */
 const REACT = "react:";
 const REMOVE = `${REACT}remove`;

@@ -26,3 +26,17 @@ export function SegmentedControlView(props: r<SegmentedControlViewProps>) {
 export function segmentedControlAvailable(): boolean {
   return requireOptionalNativeModule("SegmentedControl") !== null;
 }
+
+/**
+ * Whether this build's view draws the titles as the system does: the chosen
+ * one in `fontWeight` and every other regular, at the size it is given
+ * (AD2-3). A dev client built before that draws every title in `fontWeight`,
+ * where the caller keeps to what it asked of that one. The lookup does not
+ * throw.
+ */
+export function segmentedControlSystemWeights(): boolean {
+  const native = requireOptionalNativeModule("SegmentedControl") as {
+    systemWeights?: boolean;
+  } | null;
+  return native?.systemWeights === true;
+}

@@ -1,3 +1,4 @@
+import { tieEndChars } from "../../../lib/tie";
 import { LinkText, Text } from "../../../ui";
 import { linkLabel, type LinkTarget, type TextPart } from "../message-links";
 
@@ -25,6 +26,9 @@ export type MessageTextProps = {
 export function MessageText(props: r<MessageTextProps>) {
   const [only] = props.parts;
   const plain = props.parts.length === 1 && only?.kind === "text";
+  // Drawn words never leave one Chinese character alone on a bubble's last line (AD1-10); words the person selects are theirs as they are.
+  const drawn = (words: string) =>
+    props.selectable === true ? words : tieEndChars(words);
   return (
     <Text
       textStyle="body"
@@ -34,10 +38,14 @@ export function MessageText(props: r<MessageTextProps>) {
         : { selectable: props.selectable })}
     >
       {plain
-        ? only.text
+        ? drawn(only.text)
         : props.parts.map((part: r<TextPart>, index: number) =>
             part.kind === "text" ? (
-              part.text
+              index === props.parts.length - 1 ? (
+                drawn(part.text)
+              ) : (
+                part.text
+              )
             ) : (
               <LinkText
                 key={index}

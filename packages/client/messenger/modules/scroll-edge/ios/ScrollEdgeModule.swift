@@ -21,6 +21,16 @@ public final class ScrollEdgeModule: Module {
         view.edge = edge
       }
 
+      // How the page's scroll view takes the safe area into its content: "keep" leaves it as the page set it.
+      Prop("insets") { (view: ScrollEdgeView, insets: String) in
+        view.insets = insets
+      }
+
+      // The bottom edge effect's style: "soft" (the default), "hard" or "automatic".
+      Prop("effect") { (view: ScrollEdgeView, effect: String) in
+        view.effect = effect
+      }
+
       OnViewDidUpdateProps { view in
         view.attach()
       }
@@ -31,6 +41,8 @@ public final class ScrollEdgeModule: Module {
 final class ScrollEdgeView: ExpoView {
   /** "bottom": controls over the bottom of the page shape its edge effect; "top": the page's top edge effect is soft. */
   var edge = "bottom"
+  var insets = "keep"
+  var effect = "soft"
   private var interaction: UIScrollEdgeElementContainerInteraction?
   private weak var softened: UIScrollView?
   /** What the page's scroll view is watched through, so the bottom effect is asked for again when its content changes size. */
@@ -63,7 +75,10 @@ final class ScrollEdgeView: ExpoView {
       }
       return
     }
-    if interaction?.scrollView === scroll { return }
+    if interaction?.scrollView === scroll {
+      softenBottom()
+      return
+    }
     if let old = interaction { removeInteraction(old) }
     let next = UIScrollEdgeElementContainerInteraction()
     next.scrollView = scroll
@@ -86,13 +101,24 @@ final class ScrollEdgeView: ExpoView {
    */
   private func softenBottom() {
     guard let scroll = interaction?.scrollView else { return }
-    scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft
+    switch insets {
+    case "automatic": scroll.contentInsetAdjustmentBehavior = .automatic
+    case "scrollableAxes": scroll.contentInsetAdjustmentBehavior = .scrollableAxes
+    case "always": scroll.contentInsetAdjustmentBehavior = .always
+    default: break
+    }
+    switch effect {
+    case "hard": scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.hard
+    case "automatic": scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.automatic
+    default: scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft
+    }
   }
 
   /**
    * The page's scroll view: from the nearest ancestor that holds one beside this container, the largest
-   * whose frame this container overlaps. Searching outward from here keeps to this screen: a screen
-   * under a sheet is in another branch of the window's views.
+   * whose frame this container overlaps, that is not a pager (a flow's pages hang from a paging scroll view
+   * that fills the screen and never scrolls up or down; the page's list is inside it). Searching outward from
+   * here keeps to this screen: a screen under a sheet is in another branch of the window's views.
    */
   private func pageScrollView() -> UIScrollView? {
     guard let window else { return nil }
@@ -111,7 +137,7 @@ final class ScrollEdgeView: ExpoView {
     var pending: [UIView] = [root]
     while let view = pending.popLast() {
       if view === self { continue }
-      if let scroll = view as? UIScrollView, scroll.bounds.height > mine.height * 2 {
+      if let scroll = view as? UIScrollView, !scroll.isPagingEnabled, scroll.bounds.height > mine.height * 2 {
         let frame = scroll.convert(scroll.bounds, to: window)
         let area = frame.width * frame.height
         if frame.intersection(mine).height > 0, area > bestArea {

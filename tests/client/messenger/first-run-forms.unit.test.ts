@@ -270,8 +270,8 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
     expect(said(tree)).toContain(
       "Your logins stay on this phone. You can link more apps any time in Settings.",
     );
-    // Each app has its real logo (C137), drawn as vector art, not a generic glyph.
-    expect(nodes(tree, "Svg")).toHaveLength(3);
+    // Each app has its real logo (C137), drawn as vector art, not a generic glyph; Android's action area adds the fade under which the list ends (AD0-104).
+    expect(nodes(tree, "Svg")).toHaveLength(kind === "android" ? 4 : 3);
     for (const glyph of ["whatsapp", "instagram", "messenger"] as const)
       expect(symbols(tree, glyph)).toHaveLength(0);
     // Instagram is linked: its row says so, and has nothing to press.

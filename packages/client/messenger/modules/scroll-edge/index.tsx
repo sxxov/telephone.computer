@@ -6,6 +6,10 @@ import type { StyleProp, ViewStyle } from "react-native";
 type ScrollEdgeProps = {
   /** "bottom" (the default): controls over the page's bottom. "top": a mark that makes the page's top edge effect soft; it holds nothing. */
   edge?: "bottom" | "top";
+  /** How the page's scroll view takes the safe area into its content: left as the page set it by default. */
+  insets?: "keep" | "automatic" | "scrollableAxes" | "always";
+  /** The style of the bottom edge effect: soft by default. */
+  effect?: "soft" | "hard" | "automatic";
   style?: StyleProp<ViewStyle>;
   pointerEvents?: "none";
   children?: ReactNode;

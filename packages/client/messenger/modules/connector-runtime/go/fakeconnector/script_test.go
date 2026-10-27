@@ -10,6 +10,8 @@ import (
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/event"
 )
 
 func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testing.T) {
@@ -74,5 +76,23 @@ func TestFakeConnectorPairingUsesWhatsAppStepsAndRefusesALocalNumber(t *testing.
 	}
 	if err := network.Deliver(Delivered{ConversationID: "209999999999@lid", Text: "hi"}); err == nil {
 		t.Fatal("a send to a chat the script lacks was accepted")
+	}
+}
+
+// The palette of a message's menu shows only for a chat whose source takes reactions: the fake source takes them,
+// with any emoji, and keeps nothing but what the runtime records (UL-49).
+func TestFakeConnectorTakesReactionsWithAnyEmoji(t *testing.T) {
+	source := &client{login: &bridgev2.UserLogin{UserLogin: &database.UserLogin{ID: "15550100001"}}}
+	features := source.GetCapabilities(context.Background(), nil)
+	if !features.Reaction.Partial() || len(features.AllowedReactions) != 0 {
+		t.Fatalf("reaction = %v, allowed = %v, want any emoji", features.Reaction, features.AllowedReactions)
+	}
+	var _ bridgev2.ReactionHandlingNetworkAPI = source
+	content := &event.ReactionEventContent{RelatesTo: event.RelatesTo{Type: event.RelAnnotation, Key: "👍"}}
+	pre, err := source.PreHandleMatrixReaction(context.Background(), &bridgev2.MatrixReaction{
+		MatrixEventBase: bridgev2.MatrixEventBase[*event.ReactionEventContent]{Content: content},
+	})
+	if err != nil || pre.Emoji != "👍" || pre.SenderID != "15550100001" {
+		t.Fatalf("pre = %+v, err = %v", pre, err)
 	}
 }

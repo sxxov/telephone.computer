@@ -11,12 +11,17 @@ struct Segment: Record {
  * The system segmented control (UL-38). SwiftUI's segmented picker draws its titles in a fixed
  * 13 pt font that ignores both the text size and any font modifier, so at the larger text sizes
  * the control's labels were the smallest text on the page (AD0-75). This view is the same
- * `UISegmentedControl` (its sliding glass thumb included) with a title font the app sets from
- * its `tabLabel` role at the text size now on the device.
+ * `UISegmentedControl` (its sliding glass thumb included) with a title font the app sets at the
+ * text size now on the device. The titles keep the system's weights: the chosen one in the weight
+ * the app names (semibold), every other one regular (AD2-3).
  */
 public final class SegmentedControlModule: Module {
   public func definition() -> ModuleDefinition {
     Name("SegmentedControl")
+
+    // What this build's view does with `fontWeight`: it is the chosen title's, every other title regular (AD2-3). An
+    // earlier build drew every title in it, and the app then keeps the size and weight it asked of that one.
+    Constants(["systemWeights": true])
 
     View(SegmentedControlView.self) {
       Events("onSegmentChosen")
@@ -33,6 +38,7 @@ public final class SegmentedControlModule: Module {
         view.fontSize = CGFloat(size)
       }
 
+      // The chosen title's weight; the others are regular, as the system draws them.
       Prop("fontWeight") { (view: SegmentedControlView, weight: String) in
         view.fontWeight = weight
       }
@@ -77,9 +83,10 @@ final class SegmentedControlView: ExpoView {
       }
     }
     control.selectedSegmentIndex = segments.firstIndex { $0.key == selected } ?? UISegmentedControl.noSegment
-    let font = UIFont.systemFont(ofSize: fontSize, weight: weight)
-    control.setTitleTextAttributes([.font: font], for: .normal)
-    control.setTitleTextAttributes([.font: font], for: .selected)
+    let chosen = UIFont.systemFont(ofSize: fontSize, weight: weight)
+    let others = UIFont.systemFont(ofSize: fontSize, weight: .regular)
+    control.setTitleTextAttributes([.font: others], for: .normal)
+    control.setTitleTextAttributes([.font: chosen], for: .selected)
     setNeedsLayout()
   }
 

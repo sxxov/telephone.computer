@@ -234,9 +234,12 @@ test("the field names itself by its placeholder, shows the draft, and grows with
       multiline: true,
       editable: true,
     });
-    // At least a touch target tall, and it stops growing at six lines.
+    // With the padding around it, which a touch reaches too, at least a touch target tall; it stops growing at six lines.
     const style = styleOf(field!);
-    expect(style.minHeight).toBe(env.theme.size.hit);
+    const slop = field?.props.hitSlop as { top: number; bottom: number };
+    expect(Number(style.minHeight) + slop.top + slop.bottom).toBe(
+      env.theme.size.hit,
+    );
     expect(Number(style.maxHeight)).toBeGreaterThan(Number(style.minHeight));
   }
 });
@@ -353,8 +356,12 @@ test("the notices are callouts: a waiting send has a button that delivers it now
         },
       ],
     });
-    expect(text(tree)).toContain("Waiting for network · 1 queued");
-    expect(text(tree)).toContain("WhatsApp cannot take it");
+    expect(text(tree).replaceAll("\u00a0", " ")).toContain(
+      "Waiting for network · 1 queued",
+    );
+    expect(text(tree).replaceAll("\u00a0", " ")).toContain(
+      "WhatsApp cannot take it",
+    );
     const live = nodes(tree, "View").filter(
       (view) => view.props.accessibilityLiveRegion === "polite",
     );

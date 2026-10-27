@@ -138,7 +138,7 @@ function useLift(
 /**
  * What the timeline tells its scroll view, and its anchor of the room below
  * the content: the home indicator's height, which iOS's automatic content
- * inset adds, and the keyboard's padding.
+ * inset adds (returned, for the hold), and the keyboard's padding.
  */
 function useChatScroll(anchor: TimelineAnchor, keyboardOffset: number) {
   const theme = useTheme();
@@ -149,10 +149,11 @@ function useChatScroll(anchor: TimelineAnchor, keyboardOffset: number) {
     (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
     [anchor],
   );
-  return useMemo(
+  const scroll = useMemo(
     () => ({ offset: keyboardOffset, onInsetChange }),
     [keyboardOffset, onInsetChange],
   );
+  return { scroll, automatic };
 }
 
 /** Where a row stands in the hold: none while nothing is held. */
@@ -194,7 +195,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
 ) {
   const theme = useTheme();
   const { anchor } = props;
-  const scroll = useChatScroll(anchor, props.keyboardOffset);
+  const { scroll, automatic } = useChatScroll(anchor, props.keyboardOffset);
   const { held, letGo } = useLift(anchor, props.lift);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
@@ -235,7 +236,10 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
             )}
           </Held>
         )}
-        contentContainerStyle={{ paddingBottom: props.inset.bottom }}
+        // React Native scrolls only as far as the content and its own inset reach, not the system's automatic one: holding the newest message above the sheet needs that room as content too (AD1-32).
+        contentContainerStyle={{
+          paddingBottom: props.inset.bottom + (held === null ? 0 : automatic),
+        }}
         maintainVisibleContentPosition={FROM_BOTTOM}
         onStartReached={props.onOlder}
         onStartReachedThreshold={0.5}

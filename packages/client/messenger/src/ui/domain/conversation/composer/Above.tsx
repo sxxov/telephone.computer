@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Chip } from "../../../controls/Chip";
+import { tieEnd } from "../../../../lib/tie";
 import { Callout } from "../../../feedback/Callout";
 import type { ComposerProps } from "./types";
 
@@ -18,7 +19,8 @@ export function hasAbove(
  * What floats above the composer's row, one piece over the next: the reply's
  * strip, what the person is told (a callout each: a send waiting for the
  * network, a refusal, a problem) and what is attached (a chip whose press
- * takes it off).
+ * takes it off). A notice's last two words are tied, so none ends a line alone
+ * ("MB.", AD0-52).
  */
 export function ComposerAbove(
   props: r<Pick<ComposerProps, "strip" | "notices" | "attachment">>,
@@ -31,7 +33,7 @@ export function ComposerAbove(
         <Callout
           key={notice.key}
           tone={notice.tone}
-          body={notice.text}
+          body={tieEnd(notice.text)}
           {...(notice.icon === undefined ? {} : { icon: notice.icon })}
           {...(notice.action === undefined ? {} : { action: notice.action })}
         />

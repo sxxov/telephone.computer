@@ -11,6 +11,7 @@ import (
 
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/bridgev2/status"
@@ -125,7 +126,9 @@ func (source *client) userInfo(ctx context.Context, who person) (*bridgev2.UserI
 }
 
 // GetCapabilities admits the attachments an end-to-end build sends: any
-// image, video, audio or file type with a caption, a location, and replies.
+// image, video, audio or file type with a caption, a location, replies, and
+// reactions with any emoji (the palette of a message's menu shows only for a
+// chat whose source takes them).
 func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
 	files := func(pattern string) *event.FileFeatures {
 		return &event.FileFeatures{
@@ -140,7 +143,26 @@ func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.
 		},
 		LocationMessage: event.CapLevelFullySupported,
 		Reply:           event.CapLevelFullySupported,
+		Reaction:        event.CapLevelFullySupported,
 	}
+}
+
+// PreHandleMatrixReaction names the reaction as the account's own, by its emoji.
+func (source *client) PreHandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (bridgev2.MatrixReactionPreResponse, error) {
+	return bridgev2.MatrixReactionPreResponse{
+		SenderID: networkid.UserID(source.login.ID),
+		Emoji:    msg.Content.RelatesTo.Key,
+	}, nil
+}
+
+// HandleMatrixReaction takes the reaction: the fake source keeps nothing but what the runtime records.
+func (source *client) HandleMatrixReaction(context.Context, *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	return &database.Reaction{}, nil
+}
+
+// HandleMatrixReactionRemove takes the reaction back.
+func (source *client) HandleMatrixReactionRemove(context.Context, *bridgev2.MatrixReactionRemove) error {
+	return nil
 }
 
 // HandleMatrixMessage is never the send path: the runtime sends through its

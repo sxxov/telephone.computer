@@ -506,6 +506,30 @@ test("ActionArea: on iOS the area sits in the module's scroll edge container, do
   scrollEdge.available = true;
 });
 
+test("ActionArea: on Android a list under the area fades into it, in the page's colour, instead of being cut through by its edge; iOS leaves the fade to the system's scroll edge (AD0-104)", async () => {
+  const props = { primary: { label: "Continue", onPress: noop } };
+  const android = await drawOn("android", ActionArea, props);
+  const [fade] = nodes(android, "Svg");
+  // Clear at the top and the page's own colour at the bottom: the stops are one colour at two opacities.
+  const stops = nodes(fade, "Stop");
+  expect(stops.map((stop) => stop.props.stopOpacity)).toEqual([0, 1]);
+  expect(stops.map((stop) => stop.props.stopColor)).toEqual([
+    String(env.theme.color.surface.screen.base),
+    String(env.theme.color.surface.screen.base),
+  ]);
+  // It sits above the area's top edge, takes no touches and says nothing to a screen reader.
+  const holder = nodes(android, "View")
+    .filter((view) => nodes(view, "Svg").includes(fade!))
+    .at(-1);
+  expect(holder?.props).toMatchObject({ pointerEvents: "none" });
+  expect(holder?.props.style).toMatchObject({
+    position: "absolute",
+    top: -env.theme.spacing[6],
+    height: env.theme.spacing[6],
+  });
+  expect(nodes(await drawOn("ios", ActionArea, props), "Svg")).toHaveLength(0);
+});
+
 test("ActionArea: a destructive primary is still the prominent one, in red; busy shows its spinner", async () => {
   const props = {
     primary: {

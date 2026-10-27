@@ -115,7 +115,8 @@ function FirstItem(
  * (a fixed cut sliced through its letters, AD0-84). It says there is more, and
  * opens the reply sheet; the chevron up at its end is the strip's own, the
  * mark of "brings the sheet up", so the row reads as a control and not as a
- * dead, disabled line (AD1-14).
+ * dead, disabled line (AD1-14). It is the size and tone of the Fill arrow's
+ * glyph in the row above, not a smaller grey mark (AD2-5).
  */
 function FadedItem(
   props: r<{ text: string; label: string; onMore: () => void }>,
@@ -153,7 +154,17 @@ function FadedItem(
               {props.text}
             </Text>
           </View>
-          <Icon name="up" size="body" tone="secondary" />
+          {/* The glyph of the Fill arrow's size and tone in the row above, in a box of its circle's side, so the two sit in one column (AD2-5). */}
+          <View
+            style={{
+              width: theme.size.control.iconButtonSmall,
+              height: theme.size.control.iconButtonSmall,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon name="up" size="iconButtonSmall" />
+          </View>
         </View>
       </Pressable>
       <FadeOut />

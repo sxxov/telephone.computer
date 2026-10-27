@@ -169,6 +169,17 @@ const REACTIONS: NonNullable<ContextMenuProps["reactions"]> = {
     },
     { emoji: "❤️", label: "Love", accessibilityLabel: "React with Love" },
     { emoji: "😂", label: "Laugh", accessibilityLabel: "React with Laugh" },
+    {
+      emoji: "😮",
+      label: "Surprised",
+      accessibilityLabel: "React with Surprised",
+    },
+    { emoji: "😢", label: "Sad", accessibilityLabel: "React with Sad" },
+    {
+      emoji: "🙏",
+      label: "Folded hands",
+      accessibilityLabel: "React with Folded hands",
+    },
   ],
   onReact: NOTHING,
   remove: { label: "Remove reaction", onPress: NOTHING },
@@ -199,10 +210,10 @@ export function ContextMenuPage() {
       <Note>
         Long-press the message: the system menu over a shadowless preview on iOS
         (the preview module's menu where the build has it: the message lifted in
-        its own corners with its original hidden, the reactions as a palette of
-        emoji, its groups as sections, a disabled item and the memories under
-        their title; the full SwiftUI menu where it does not), selection mode on
-        Android.
+        its own corners with its original hidden over the blurred page, the six
+        reactions as a capsule just above it and the menu just below, its groups
+        as sections, a disabled item and the memories under their title; the
+        full SwiftUI menu where it does not), selection mode on Android.
       </Note>
       <OnConversation>
         <Variants>

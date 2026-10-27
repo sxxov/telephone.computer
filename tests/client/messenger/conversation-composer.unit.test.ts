@@ -286,7 +286,7 @@ test("what is attached shows above the field with a chip that takes it off", asy
         {},
         kind,
       );
-      expect(text(tree)).toContain(label);
+      expect(text(tree).replaceAll("\u00a0", " ")).toContain(label);
       if (kind === "ios") expect(glyphs(tree)[0]).toBe(glyph);
       call(pressable(tree, `Remove attachment: ${label}`), "onPress");
       expect(calls).toEqual(["remove-attachment"]);
@@ -294,7 +294,7 @@ test("what is attached shows above the field with a chip that takes it off", asy
   const place = await view({
     attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
   });
-  expect(text(place.tree)).toContain("Location");
+  expect(text(place.tree).replaceAll("\u00a0", " ")).toContain("Location");
   expect(glyphs(place.tree)[0]).toBe("location");
   const bare = await view();
   expect(
@@ -311,7 +311,10 @@ test("a send waiting for the network is told above the composer and tried now wi
       {},
       kind,
     );
-    expect(text(waiting.tree)).toContain("Waiting for network · 1 queued");
+    // A notice's last two words are tied with a no-break space (AD0-52): read as a person reads them.
+    expect(text(waiting.tree).replaceAll("\u00a0", " ")).toContain(
+      "Waiting for network · 1 queued",
+    );
     call(pressable(waiting.tree, "Try sending now"), "onPress");
     expect(waiting.calls).toEqual(["retry"]);
     if (kind === "ios") expect(glyphs(waiting.tree)[0]).toBe("clock");
@@ -325,7 +328,9 @@ test("a refused send, a reply problem and an attach problem are told as problems
       {},
       kind,
     );
-    expect(text(refused.tree)).toContain("cannot take it");
+    expect(text(refused.tree).replaceAll("\u00a0", " ")).toContain(
+      "cannot take it",
+    );
     const problems = await view(
       {
         replyProblem: "That message can no longer be replied to.",
@@ -334,8 +339,12 @@ test("a refused send, a reply problem and an attach problem are told as problems
       {},
       kind,
     );
-    expect(text(problems.tree)).toContain("no longer be replied to");
-    expect(text(problems.tree)).toContain("too large to send");
+    expect(text(problems.tree).replaceAll("\u00a0", " ")).toContain(
+      "no longer be replied to",
+    );
+    expect(text(problems.tree).replaceAll("\u00a0", " ")).toContain(
+      "too large to send",
+    );
     // No button: only a waiting send can be tried now.
     expect(has(problems.tree, "Try sending now")).toBe(false);
     for (const state of [

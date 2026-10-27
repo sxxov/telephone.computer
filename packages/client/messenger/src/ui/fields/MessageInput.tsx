@@ -1,4 +1,4 @@
-import { TextInput } from "react-native";
+import { TextInput, View, useWindowDimensions } from "react-native";
 import { caretProps } from "./caret";
 import { useLayout } from "../primitives/layout";
 import type { Layout } from "../primitives/vocabulary";
@@ -25,45 +25,54 @@ const LINES = { min: 1, max: 6 } as const;
  * growing with what is typed to `lines.max` lines and then scrolling, with the
  * caret in the accent. Its surface is its container's (the composer's glass or
  * tonal bar, the Ask sheet), so it draws none of its own.
+ *
+ * The touch target's padding is around the text view, not inside it: text
+ * scrolls through the view's own insets, so with the padding inside, the line
+ * before the first visible one showed half in it, sliced at the field's edge
+ * (AD0-52). The view is exactly its lines tall, so every line shown is whole.
  */
 export function MessageInput(props: r<MessageInputProps>) {
   const theme = useTheme();
   const placement = useLayout(props.layout);
   const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
-  const line = body.lineHeight;
+  // The line as it is drawn at the text size now on the device, so the view is a whole number of lines tall at every size.
+  const { fontScale } = useWindowDimensions();
+  const line =
+    body.lineHeight * Math.min(fontScale, maxFontSizeMultiplier ?? fontScale);
   const min = props.lines?.min ?? LINES.min;
   const max = Math.max(min, props.lines?.max ?? LINES.max);
   // One line sits in the middle of the touch target; more lines keep that padding.
-  const padding = Math.max(0, (theme.size.hit - line) / 2);
+  const padding = Math.max(0, (theme.size.hit - body.lineHeight) / 2);
   return (
-    <TextInput
-      multiline
-      accessibilityLabel={props.placeholder}
-      placeholder={props.placeholder}
-      placeholderTextColor={theme.color.text.secondary}
-      {...caretProps(theme)}
-      value={props.value}
-      onChangeText={props.onChange}
-      editable={props.disabled !== true}
-      {...(props.onSubmit === undefined
-        ? {}
-        : { onSubmitEditing: props.onSubmit, submitBehavior: "submit" })}
-      maxFontSizeMultiplier={maxFontSizeMultiplier}
-      style={[
-        {
+    <View style={[{ paddingVertical: padding }, placement]}>
+      <TextInput
+        multiline
+        accessibilityLabel={props.placeholder}
+        placeholder={props.placeholder}
+        placeholderTextColor={theme.color.text.secondary}
+        {...caretProps(theme)}
+        value={props.value}
+        onChangeText={props.onChange}
+        editable={props.disabled !== true}
+        {...(props.onSubmit === undefined
+          ? {}
+          : { onSubmitEditing: props.onSubmit, submitBehavior: "submit" })}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        // A touch on the padding above or below reaches the field, as when it was inside.
+        hitSlop={{ top: padding, bottom: padding }}
+        style={{
           ...body,
           color:
             props.disabled === true
               ? theme.color.text.disabled
               : theme.color.text.primary,
-          minHeight: min * line + 2 * padding,
-          maxHeight: max * line + 2 * padding,
-          paddingVertical: padding,
+          minHeight: min * line,
+          maxHeight: max * line,
+          paddingVertical: 0,
           paddingHorizontal: theme.spacing[4],
           textAlignVertical: "top",
-        },
-        placement,
-      ]}
-    />
+        }}
+      />
+    </View>
   );
 }

@@ -77,63 +77,87 @@ test("every prop, event and action field is read by the Swift view", () => {
 });
 
 test("the menu draws groups as inline sections, a picked mark, disabled items and a second line", () => {
-  // A group of neighbouring actions is one inline section under its title, which the system sets apart with a divider.
+  // A group of neighbouring items is one inline section under its title, which the system sets apart with a divider.
   expect(swift).toContain('title: first.groupTitle ?? ""');
   expect(swift).toContain(".displayInline");
-  expect(swift).toContain("actions[index].group == group");
+  expect(swift).toContain("items[index].group == group");
   expect(swift).toContain("attributes.insert(.disabled)");
   expect(swift).toContain("attributes.insert(.destructive)");
-  expect(swift).toContain("state: action.picked ? .on : .off");
-  expect(swift).toContain("subtitle: action.detail");
+  expect(swift).toContain("state: item.picked ? .on : .off");
+  expect(swift).toContain("subtitle: item.detail");
 });
 
-test("a section whose actions all carry an emoji is a palette of emoji images that keep their colours (AD0-21)", () => {
-  expect(swift).toContain(".displayAsPalette");
-  expect(swift).toContain("allSatisfy");
-  expect(swift).toContain("emojiImage(");
-  // A template image would be tinted flat: an emoji is drawn as it is.
-  expect(swift).toContain(".withRenderingMode(.alwaysOriginal)");
+test("an action with an emoji is a reaction of the palette; the others are the menu's items (AD2-12)", () => {
+  expect(swift).toContain("var isReaction: Bool");
+  expect(swift).toContain("actions.filter { !$0.isReaction }.map(\\.item)");
+  expect(swift).toContain("actions.filter(\\.isReaction).map(\\.reaction)");
+  // The palette is not a section of the menu any more.
+  expect(swift).not.toContain(".displayAsPalette");
+});
+
+test("the reactions are their own glass capsule directly above the lifted message, inside the overlay, so a tap on one reaches it (AD2-12)", () => {
+  expect(swift).toContain("UIGlassEffect(style: .regular)");
+  expect(swift).toContain("capsule.cornerConfiguration = .capsule()");
+  // The palette keeps to the message's side, and its glyphs are touch targets of 44 points.
+  expect(swift).toContain("from.midX > window.bounds.midX");
+  expect(swift).toContain("button.widthAnchor.constraint(equalToConstant: 44)");
+  // A reaction's emoji keeps its colours: it is drawn as text, not as a template image.
+  expect(swift).toContain("UIFont.systemFont(ofSize: 28)");
+  // Choosing one reports its key and ends the menu.
+  expect(swift).toContain("self?.onChosen(reaction.key)");
+});
+
+test("the menu is a glass card directly below the message, the app's own: the system opens its context menu only beside the preview it lifts, with the reactions in it (AD2-12)", () => {
+  expect(swift).toContain("final class MenuCard: UIVisualEffectView");
+  expect(swift).toContain("UIGlassEffect(style: .regular)");
+  // Its rows are controls a screen reader reads by their words, a section is set apart by a hairline, under its title.
+  expect(swift).toContain("accessibilityLabel = [item.title, item.detail]");
+  expect(swift).toContain("final class MenuDivider");
+  expect(swift).toContain("final class MenuSectionTitle");
+  // Its exact height is known before anything moves, so the stack fits the safe area to the point.
+  expect(swift).toContain("card?.fittedSize()");
+  expect(swift).toContain("controller.view.safeAreaInsets.top");
+  expect(swift).toContain("window.safeAreaInsets.bottom");
+  // Choosing a row reports its key and ends the menu; a tap outside ends it too.
+  expect(swift).toContain("card.onChosen = { [weak self] key in");
+  expect(swift).toContain("@objc private func tappedOutside() { finish() }");
+  // Neither the system's own menu nor a window of its own is in use any more.
+  expect(swift).not.toContain("MenuAnchor");
+  expect(swift).not.toContain("UIWindow(");
 });
 
 test("an item without a symbol keeps the column of the others' symbols with an empty image, so a menu has one leading edge (AD0-21)", () => {
-  expect(swift).toContain("actions.contains { $0.systemImage != nil }");
+  expect(swift).toContain("items.contains { $0.systemImage != nil }");
   expect(swift).toContain(
-    "imageOf(action) ?? (reservesImage ? emptyImage : nil)",
+    "item.systemImage.flatMap { UIImage(systemName: $0) } ?? (reservesImage ? emptyImage : nil)",
   );
   expect(swift).toContain("UIGraphicsImageRenderer(size: size).image { _ in }");
 });
 
+test("the page behind the menu is blurred, not only dimmed, as the system's own menu does it (AD0-20)", () => {
+  expect(swift).toContain("UIBlurEffect(style: .systemThinMaterial)");
+  expect(swift).toContain("self.blur.effect = self.blurEffect");
+});
+
 test("the content is lifted as a still copy and hidden while the menu is up, so it is not drawn twice (AD0-20)", () => {
-  // UIKit shows a targeted preview's view live and never hides it: the copy is the preview, the content is hidden.
-  expect(swift).toContain("snapshotView(afterScreenUpdates: false)");
-  expect(swift).toContain(
-    "UITargetedPreview(view: copy, parameters: parameters(for: copy.bounds), target: place)",
-  );
-  expect(swift).toContain("willDisplayMenuFor");
-  expect(swift).toContain("content.alpha = 0");
+  expect(swift).toContain("source.snapshotView(afterScreenUpdates: false)");
+  expect(swift).toContain("source.alpha = 0");
   // It comes back when the menu is gone, and when the view leaves the screen with the menu up (no end is reported then).
-  expect(swift).toContain("willEndFor");
-  expect(swift).toContain("hiddenContent?.alpha = 1");
-  expect(swift).toContain("if newWindow == nil { showContent() }");
-  // The lifted and the landing copy are two, as a targeted preview's view can be used once.
-  expect(swift).toContain("preview(of: liftCopy)");
-  expect(swift).toContain("preview(of: landCopy)");
+  expect(swift).toContain("source.alpha = 1");
+  expect(swift).toContain("if newWindow == nil { presentation?.cancel() }");
 });
 
 test("the lifted copy is clipped to the content's four corner radii, each held to what the content can take (AD0-20)", () => {
   expect(swift).toContain(
-    "parameters.visiblePath = roundedPath(bounds, corners)",
+    "mask.path = roundedPath(lifted.bounds, shape).cgPath",
   );
   for (const corner of ["topLeft", "topRight", "bottomRight", "bottomLeft"])
-    expect(swift).toContain(`min(CGFloat(radii.${corner}), room)`);
+    expect(swift).toContain(`min(radii.${corner}, room)`);
 });
 
-test("the lifted preview draws no shadow and no background", () => {
-  expect(swift).toContain("parameters.shadowPath = UIBezierPath()");
-  expect(swift).toContain("parameters.backgroundColor = .clear");
-  // The same preview lifts the bubble and puts it back.
-  expect(swift).toContain("highlightPreviewForItemWithIdentifier");
-  expect(swift).toContain("dismissalPreviewForItemWithIdentifier");
+test("the lifted copy draws no shadow and no background", () => {
+  expect(swift).not.toMatch(/shadow(Path|Radius|Opacity|Color)\s*=/u);
+  expect(swift).toContain("lifted.layer.mask = mask");
 });
 
 /** The module's index with `expo` replaced: the native views asked for, and which native modules the build has. */

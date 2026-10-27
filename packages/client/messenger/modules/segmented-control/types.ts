@@ -15,6 +15,7 @@ export type SegmentedControlViewProps = {
   selected: string;
   /** The titles' size in points, at the text size now on the device. */
   fontSize: number;
+  /** The chosen title's weight; every other title is regular, as the system draws them. */
   fontWeight: "regular" | "medium" | "semibold" | "bold";
   /** The appearance the control is drawn in. */
   scheme: "light" | "dark";

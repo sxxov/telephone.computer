@@ -16,6 +16,7 @@ type Drawn = { type: unknown; props: Record<string, unknown> };
 type Views = {
   SegmentedControlView: (props: r<SegmentedControlViewProps>) => Drawn;
   segmentedControlAvailable: () => boolean;
+  segmentedControlSystemWeights: () => boolean;
 };
 
 const module = fileURLToPath(
@@ -41,6 +42,8 @@ test("every prop and event is read by the Swift view", () => {
     accessibilityLabel: "Billing period",
   };
   expect(swift).toContain('Name("SegmentedControl")');
+  // The build says it draws the system's weights, so the app knows an earlier build does not (AD2-3).
+  expect(swift).toContain('Constants(["systemWeights": true])');
   // The accessibility label is React Native's own prop: the Swift view does not read it.
   for (const key of Object.keys(props).filter(
     (name) => name !== "accessibilityLabel",
@@ -54,15 +57,18 @@ test("every prop and event is read by the Swift view", () => {
   ]);
 });
 
-test("the titles are one font the app sets, in the weight it names, on the control's normal and selected states (AD0-75)", () => {
+test("the titles are the system font at the size the app sets: the chosen one in the weight it names, the others regular (AD0-75, AD2-3)", () => {
   expect(swift).toContain(
     "UIFont.systemFont(ofSize: fontSize, weight: weight)",
   );
   expect(swift).toContain(
-    "setTitleTextAttributes([.font: font], for: .normal)",
+    "UIFont.systemFont(ofSize: fontSize, weight: .regular)",
   );
   expect(swift).toContain(
-    "setTitleTextAttributes([.font: font], for: .selected)",
+    "setTitleTextAttributes([.font: others], for: .normal)",
+  );
+  expect(swift).toContain(
+    "setTitleTextAttributes([.font: chosen], for: .selected)",
   );
   for (const weight of ["bold", "semibold", "medium"])
     expect(swift).toContain(`case "${weight}"`);
@@ -115,4 +121,12 @@ test("a build says whether it has the native view, without asking for the view",
   expect(without.asked).toEqual([]);
   const built = await moduleWith(["SegmentedControl"]);
   expect(built.views.segmentedControlAvailable()).toBe(true);
+});
+
+test("an earlier build, whose view draws every title in one weight, does not say it has the system's weights, and neither does a build without the module (AD2-3)", async () => {
+  const built = await moduleWith(["SegmentedControl"]);
+  // The stand-in module has no `systemWeights` constant, as a build before it has none.
+  expect(built.views.segmentedControlSystemWeights()).toBe(false);
+  const without = await moduleWith([]);
+  expect(without.views.segmentedControlSystemWeights()).toBe(false);
 });

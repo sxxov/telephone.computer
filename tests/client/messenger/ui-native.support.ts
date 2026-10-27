@@ -33,10 +33,9 @@ export type PromptCall = {
   defaultValue: string;
   keyboardType: string;
 };
-// The native controls of `@expo/ui`: each is a component that draws one host
-// element, named for the platform it is from ("SwiftButton", "ComposeButton")
-// so a test sees which platform's control a component chose, and with what
-// props. A compound component (an alert and its slots) draws its parts the same way.
+// The native controls of `@expo/ui`: each is a component that draws one host element, named for its
+// platform ("SwiftButton", "ComposeButton"), so a test sees which control a component chose and with
+// what props. A compound component (an alert and its slots) draws its parts the same way.
 const host = (type: string) => (props: r<Record<string, unknown>>) => ({
   type,
   props,
@@ -54,7 +53,7 @@ const compound = (type: string, parts: readonly string[]) =>
  */
 export const contextPreview = { available: true };
 /** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
-export const segmentedControl = { available: true };
+export const segmentedControl = { available: true, systemWeights: true };
 export const scrollEdge = { available: true };
 
 /** What a native text field keeps: its text, and every text written to it from the app, in order. */
@@ -327,68 +326,40 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Surface: host("ComposeSurface"),
   Shape: SHAPES,
 }));
-// The app's own Material 3 Expressive module (DR-16, UL-07, UL-07b): the expressive menu, buttons, pill chip and search field.
-await mock.module(
+/** The path of one of the app's own native modules' index, as the app imports it. */
+const ownModule = (name: string) =>
   realpathSync(
     fileURLToPath(
       new URL(
-        "../../../packages/client/messenger/modules/material-expressive/index.tsx",
+        `../../../packages/client/messenger/modules/${name}/index.tsx`,
         import.meta.url,
       ),
     ),
+  );
+// The app's own Material 3 Expressive module (DR-16, UL-07, UL-07b): the expressive menu, buttons, pill chip and search field.
+await mock.module(ownModule("material-expressive"), () =>
+  Object.fromEntries(
+    "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView InfoPopoverView"
+      .split(" ")
+      .map((name) => [name, host(name)]),
   ),
-  () =>
-    Object.fromEntries(
-      "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView InfoPopoverView"
-        .split(" ")
-        .map((name) => [name, host(name)]),
-    ),
 );
 // The app's own iOS module for the message long-press menu (UL-07b): the system context menu over its child.
-await mock.module(
-  realpathSync(
-    fileURLToPath(
-      new URL(
-        "../../../packages/client/messenger/modules/context-preview/index.tsx",
-        import.meta.url,
-      ),
-    ),
-  ),
-  () => ({
-    ContextPreviewView: host("ContextPreviewView"),
-    contextPreviewAvailable: () => contextPreview.available,
-  }),
-);
+await mock.module(ownModule("context-preview"), () => ({
+  ContextPreviewView: host("ContextPreviewView"),
+  contextPreviewAvailable: () => contextPreview.available,
+}));
 
 // The app's own iOS modules (UL-38): the segmented control with titles that follow the text size, and the container that gives the page's scroll view its bottom edge effect.
-await mock.module(
-  realpathSync(
-    fileURLToPath(
-      new URL(
-        "../../../packages/client/messenger/modules/segmented-control/index.tsx",
-        import.meta.url,
-      ),
-    ),
-  ),
-  () => ({
-    SegmentedControlView: host("SegmentedControlView"),
-    segmentedControlAvailable: () => segmentedControl.available,
-  }),
-);
-await mock.module(
-  realpathSync(
-    fileURLToPath(
-      new URL(
-        "../../../packages/client/messenger/modules/scroll-edge/index.tsx",
-        import.meta.url,
-      ),
-    ),
-  ),
-  () => ({
-    ScrollEdgeView: host("ScrollEdgeView"),
-    scrollEdgeAvailable: () => scrollEdge.available,
-  }),
-);
+await mock.module(ownModule("segmented-control"), () => ({
+  SegmentedControlView: host("SegmentedControlView"),
+  segmentedControlAvailable: () => segmentedControl.available,
+  segmentedControlSystemWeights: () => segmentedControl.systemWeights,
+}));
+await mock.module(ownModule("scroll-edge"), () => ({
+  ScrollEdgeView: host("ScrollEdgeView"),
+  scrollEdgeAvailable: () => scrollEdge.available,
+}));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   alpha: modifier("alpha", "alpha"),
   background: modifier("background", "color"),

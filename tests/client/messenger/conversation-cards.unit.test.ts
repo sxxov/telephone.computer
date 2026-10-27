@@ -28,6 +28,11 @@ import { warmRoles } from "./ui-glyph.support";
 import { option } from "./suggestion-options.support";
 import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 
+const iconMetrics = (await load("primitives/iconSize.ts", "iconMetrics")) as (
+  theme: unknown,
+  size: string,
+  fontScale: number,
+) => { requested: number };
 const InlineSuggestions = await load(
   "domain/conversation/InlineSuggestions.tsx",
   "InlineSuggestions",
@@ -215,6 +220,21 @@ test("the second suggestion is the same item as the first, fading out under a na
   // The row says what it does: the strip's own chevron up, "brings the sheet up", is at its end (AD1-14).
   expect(nodes(boxes[1], "SymbolView")).toHaveLength(1);
   expect(nodes(boxes[0], "SymbolView")).toHaveLength(0);
+  // It is the glyph of the Fill arrow's own size, in a box of that button's circle, not a smaller grey mark beside it (AD2-5).
+  const [chevron] = nodes(boxes[1], "SymbolView");
+  const circle = env.theme.size.control.iconButtonSmall;
+  expect(chevron?.props.size).toBe(
+    iconMetrics(env.theme, "iconButtonSmall", 1).requested,
+  );
+  const holder = nodes(boxes[1], "View").find(
+    (node) => styleOf(node).width === circle,
+  );
+  expect(styleOf(holder!)).toMatchObject({
+    width: circle,
+    height: circle,
+    alignItems: "center",
+    justifyContent: "center",
+  });
 });
 
 test("the items have press feedback: iOS highlights a pressed one, Android ripples", async () => {

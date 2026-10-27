@@ -194,3 +194,15 @@ test("a link that no app opens tells the person in the app's dialog, and reports
   ]);
   expect(env.native.reported).toHaveLength(2);
 });
+
+test("words that end in Chinese are drawn with their last three characters joined, so none is alone on a bubble's last line; words the person selects are theirs as they are (AD1-10)", () => {
+  const joiner = "⁠";
+  const sentence = "明天的会议几点开始?";
+  const plain = [{ kind: "text" as const, text: sentence }];
+  const drawn = (props: r<Record<string, unknown>>) =>
+    text(words({ parts: plain, ...props }));
+  expect(drawn({})).toBe(`明天的会议几点${["开", "始", "?"].join(joiner)}`);
+  expect(drawn({ selectable: true })).toBe(sentence);
+  // Words in other scripts are not touched, links or not.
+  expect(text(words({}))).toBe(WORDS);
+});

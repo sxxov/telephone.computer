@@ -86,7 +86,7 @@ test("a segmented control is the system segmented picker on iOS where the build 
   }
 });
 
-test("iOS draws the system segmented control from the app's module, its titles in the tabLabel role at the text size now on the device and its height with them (AD0-75)", () => {
+test("iOS draws the system segmented control from the app's module, its titles in the caption role (the system's 13 pt) at the text size now on the device and its height with them (AD0-75, AD2-3)", () => {
   segmentedControl.available = true;
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
@@ -101,7 +101,7 @@ test("iOS draws the system segmented control from the app's module, its titles i
         layout: { marginTop: 8 },
       });
       const [control] = nodes(tree, "SegmentedControlView");
-      const label = env.theme.textStyle.tabLabel.rn;
+      const label = env.theme.textStyle.caption.rn;
       // The titles grow as the role's text does, up to the role's own cap, and the control grows around them.
       const grown = Math.min(fontScale, label.maxFontSizeMultiplier);
       expect(control?.props).toMatchObject({
@@ -127,6 +127,24 @@ test("iOS draws the system segmented control from the app's module, its titles i
     }
   }
   env.window = { ...env.window, fontScale: 1 };
+});
+
+test("a dev client whose view draws every title in one weight keeps the titles it had: the tabLabel role in semibold (AD2-3)", () => {
+  segmentedControl.available = true;
+  segmentedControl.systemWeights = false;
+  useThemeKind("ios");
+  const tree = draw(SegmentedControl, {
+    label: "Billing period",
+    options: OPTIONS,
+    selected: "monthly",
+    onSelect: () => undefined,
+  });
+  const [control] = nodes(tree, "SegmentedControlView");
+  expect(control?.props).toMatchObject({
+    fontSize: env.theme.textStyle.tabLabel.rn.fontSize,
+    fontWeight: "semibold",
+  });
+  segmentedControl.systemWeights = true;
 });
 
 test("on Android a segmented control is M3 Expressive's connected button group: the segments sharing the width, the chosen one in the accent, no outline, the outer ends full in every state (AD0-57, AD1-4)", () => {

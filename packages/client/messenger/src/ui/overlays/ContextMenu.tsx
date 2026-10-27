@@ -56,13 +56,16 @@ function IosContextMenu(props: r<ContextMenuProps>) {
  * their keys are one set; the palette answers through `reactions`. With
  * nothing to offer the content is drawn alone.
  *
- * iOS: the system context menu over the content as its preview. Where the
- * build has the app's module (`modules/context-preview`, R3-25, UL-38) a still
- * copy of the content is lifted without the system's shadow, in its own
- * corners, with the content hidden under it, and the reactions are a palette
- * of emoji (see `PreviewContextMenu`). Without the module the system's SwiftUI
- * menu draws them all, shadow included (`SystemContextMenu`). Android: no menu; a long
- * press runs `android.onLongPress`, which starts the feature's selection mode.
+ * iOS: where the build has the app's module (`modules/context-preview`, R3-25,
+ * UL-38, UL-49) the page behind is blurred and a still copy of the content is
+ * lifted without the system's shadow, in its own corners, with the content
+ * hidden under it; the reactions are their own capsule directly above it and
+ * the system's menu directly below it, inside the safe area (see
+ * `PreviewContextMenu`, AD2-12). Without the module the system's SwiftUI
+ * context menu draws them all, shadow included (`SystemContextMenu`).
+ * Android: no menu; a long press runs `android.onLongPress`, which starts the
+ * feature's selection mode, whose reactions are a capsule above the selected
+ * message too.
  */
 export function ContextMenu(props: r<ContextMenuProps>) {
   const theme = useTheme();
