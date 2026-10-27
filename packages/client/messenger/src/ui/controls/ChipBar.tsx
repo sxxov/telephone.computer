@@ -18,14 +18,19 @@ import {
   frame,
   padding,
   scrollClipDisabled,
+  useScrollGeometryChange,
+  type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { useWindowDimensions, View } from "react-native";
+import { useRef, useState } from "react";
+import { useWindowDimensions, View, type ColorValue } from "react-native";
 import { badgeCap } from "../../lib/format";
 import { IconButtonView } from "../../../modules/material-expressive";
+import { HIDDEN } from "../primitives/a11y";
 import { NativeHost } from "../primitives/NativeHost";
 import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { spaceOf } from "../primitives/layout";
+import { useSurface } from "../primitives/surfaceContext";
 import type { Theme } from "../theme/theme";
 import { symbolFont } from "../symbols";
 import { useTheme } from "../theme/useTheme";
@@ -105,18 +110,100 @@ function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
   );
 }
 
+/** How far past the bar's trailing edge its pills must run, in points, to count as more to scroll to. */
+const MORE_AHEAD = 1;
+
+/**
+ * Whether pills lie beyond the bar's trailing edge (AD3-9): false until the
+ * scroll view reports its first geometry, and again at the end of the bar. The
+ * state changes only when the answer does, so scrolling does not re-render.
+ */
+function useMoreAhead() {
+  const [more, setMore] = useState(false);
+  const modifier = useScrollGeometryChange((scroll) => {
+    const ahead =
+      scroll.contentWidth - scroll.contentOffsetX - scroll.containerWidth >
+      MORE_AHEAD;
+    setMore((was: boolean) => (was === ahead ? was : ahead));
+  });
+  // The hook makes a new modifier, with a new listener, on every render, and the scroll view reports its geometry
+  // to each new one: a modifier kept from the first render, whose listener only sets state, cannot start a render loop.
+  const kept = useRef(modifier);
+  return { more, geometry: kept.current };
+}
+
+/**
+ * The bar's trailing edge dissolving into the surface it sits on, as a list
+ * does under the action area (`ActionArea`'s fade): a stack of thin bands of
+ * the surface's colour at rising opacity, over the last of the pills. A bar
+ * whose pills run past the edge says so wherever it rests, even where the
+ * edge falls between two pills, which nothing else in a flat row of pills does.
+ */
+function TrailingFade(
+  props: r<{ fill: ColorValue; length: number; band: number }>,
+) {
+  const count = Math.floor(props.length / props.band);
+  return (
+    <View
+      {...HIDDEN}
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: props.length,
+        flexDirection: "row",
+      }}
+    >
+      {Array.from({ length: count }, (_: unknown, index: number) => (
+        <View
+          key={index}
+          style={{
+            width: props.band,
+            backgroundColor: props.fill,
+            opacity: (index + 0.5) / count,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
 /**
  * iOS: one SwiftUI host, a horizontal scroll view of flat capsules, the
- * chosen one the accent; the scroll does not clip at its edges.
+ * chosen one the accent; the scroll does not clip at its edges. While pills
+ * run past its trailing edge that edge fades into the surface (AD3-9).
  */
 function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
+  const theme = useTheme();
+  const { more, geometry } = useMoreAhead();
+  const surface = useSurface(theme);
+  return (
+    <View>
+      <IosPills {...props} extra={geometry === null ? [] : [geometry]} />
+      {more ? (
+        <TrailingFade
+          fill={surface.fill}
+          length={theme.spacing[4]}
+          band={theme.spacing[0.5]}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** iOS: the scrolling row of capsules, with the modifiers its caller adds to the scroll view. */
+function IosPills(
+  props: r<ChipBarProps & { margin: number; extra: readonly ModifierConfig[] }>,
+) {
   const theme = useTheme();
   return (
     <NativeHost matchContents={{ vertical: true }}>
       <ScrollView
         axes="horizontal"
         showsIndicators={false}
-        modifiers={[scrollClipDisabled()]}
+        modifiers={[scrollClipDisabled(), ...props.extra]}
       >
         <HStack
           spacing={theme.spacing[2]}

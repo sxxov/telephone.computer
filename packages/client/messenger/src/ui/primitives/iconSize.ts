@@ -87,6 +87,15 @@ export function symbolWeight(
 export const STANDALONE_WEIGHT: SymbolWeight = symbolWeight("regular");
 
 /**
+ * The weight of the magnifier in a search field (AD4-4): the system field's
+ * own, measured at 1.5 pt of stroke on 16.3 pt of ink, the SwiftUI regular
+ * weight at the field's size. Lighter than a standalone symbol (a field's
+ * glyph is a quiet mark in front of its placeholder, not a control), and the
+ * bar's field and the field drawn in a sheet or above a list match.
+ */
+const FIELD_WEIGHT: SymbolWeight = "regular";
+
+/**
  * The weight `Icon` asks expo-symbols' `SymbolView` for, to draw a symbol of
  * `weight` (`symbolWeight`, `STANDALONE_WEIGHT`). `SymbolView` draws the
  * symbol from a 17 pt configuration fitted into its square, and its strokes
@@ -112,10 +121,12 @@ export function viewWeight(weight: SymbolWeight): SymbolWeight {
 /**
  * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9,
  * AD2-4, AD3-1): beside words, one step heavier than those words' type style
- * (`symbolWeight`), or than their strong weight when the symbol sits beside a
- * name in it (`strong`: a plan's glyph beside the plan's semibold name); on
- * its own, the standalone weight; inside an avatar or a box of its own, the
- * symbol's own (undefined). All through `viewWeight`, as `SymbolView` draws.
+ * (`symbolWeight`; two steps in front of regular words, below), or than their
+ * strong weight when the symbol sits beside a name in it (`strong`: a plan's
+ * glyph beside the plan's semibold name); on its own, the standalone weight; a
+ * search field's magnifier, the system field's; inside an avatar or a box of
+ * its own, the symbol's own (undefined). All through `viewWeight`, as
+ * `SymbolView` draws.
  * Android's Material Symbols are drawn from one weight of the font.
  */
 export function iconWeight(
@@ -124,11 +135,18 @@ export function iconWeight(
   strong = false,
 ): SymbolWeight | undefined {
   if (theme.platform !== "ios" || typeof size !== "string") return undefined;
+  if (size === "field") return viewWeight(FIELD_WEIGHT);
   const spec = theme.size.icon[size];
-  if (spec.kind === "text")
-    return viewWeight(
-      symbolWeight(nativeFont(spec.style, "ios", { strong }).weight),
-    );
+  if (spec.kind === "text") {
+    const words = nativeFont(spec.style, "ios", { strong }).weight;
+    // A mark in front of regular words (a check before a point, a person before a name) takes one step more, in
+    // `viewWeight`'s terms bold, the SwiftUI semibold: an outline symbol's stroke at the words' own weight is 17 % thinner
+    // than their stems (0.98 pt against 1.20 pt for a person at 15 pt), and one step above only matched them,
+    // so these marks still read as hairlines beside the letters (AD3-1).
+    return words === "regular"
+      ? viewWeight(viewWeight(symbolWeight(words)))
+      : viewWeight(symbolWeight(words));
+  }
   return viewWeight(strong ? symbolWeight("semibold") : STANDALONE_WEIGHT);
 }
 

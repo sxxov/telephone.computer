@@ -78,12 +78,12 @@ const PAIRS: readonly (readonly [
   ["status.failure", status.failure, SURFACES, TEXT_MIN],
   ["status.offline", status.offline, SURFACES, TEXT_MIN],
   ["text.onAccent", text.onAccent, [["accent.fill", accent.fill]], TEXT_MIN],
-  // A filled destructive control's semibold label is large text: 3:1 (AD0-4).
+  // A filled destructive control's label: 4.5:1 on iOS in both appearances (white on the deep red, AD4-7) and in light on Android; M3's onError pairing on Android in dark is 3:1 (AD0-4).
   [
     "text.onDestructive",
     text.onDestructive,
     [["status.destructiveFill", status.destructiveFill]],
-    GRAPHIC_MIN,
+    TEXT_MIN,
   ],
   // A chosen item and a pressed row keep their text readable.
   [
@@ -359,12 +359,22 @@ test("what a bubble and an avatar hold reads on them: a sender's name on the inc
     }
 });
 
-test("iOS draws one red per appearance, for destructive words and for the filled destructive control, with the accent's ink on it as on Android (AD3-4)", () => {
+test("iOS draws one red hue per appearance at two depths by job: the destructive words and glyphs, and the deeper fill under the white label every iOS filled red carries; Android keeps M3's error pairing (AD3-4, AD4-7)", () => {
   expect(status.failure.ios).toEqual(status.destructive.ios);
-  for (const platform of PLATFORMS) {
-    expect(status.destructiveFill[platform]).toEqual(
-      status.destructive[platform],
-    );
-    expect(text.onDestructive[platform]).toEqual(text.onAccent[platform]);
+  // Light: one deep red serves the words and the fill.
+  expect(status.destructiveFill.ios.light).toEqual(
+    status.destructive.ios.light,
+  );
+  // Dark: the light red stays the words' and glyphs'; the fill is the same hue deeper, under white.
+  expect(status.destructive.ios.dark).toBe("#FF7870");
+  expect(status.destructiveFill.ios.dark).toBe("#D63B33");
+  expect(text.onDestructive.ios).toEqual({ light: "#FFFFFF", dark: "#FFFFFF" });
+  for (const scheme of SCHEMES) {
+    const label = drawnSpec("ios", scheme, text.onDestructive);
+    const fill = drawnSpec("ios", scheme, status.destructiveFill);
+    expect(contrast(label, fill)).toBeGreaterThanOrEqual(TEXT_MIN);
   }
+  // Android: the error colour of words and fill, the accent's ink on it.
+  expect(status.destructiveFill.android).toEqual(status.destructive.android);
+  expect(text.onDestructive.android).toEqual(text.onAccent.android);
 });

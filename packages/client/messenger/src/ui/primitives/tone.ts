@@ -5,7 +5,8 @@ import type { Theme } from "../theme/theme";
 /**
  * The colour roles text and glyphs take: `secondary` for supporting text,
  * `tertiary` for decoration only (a chevron), `destructive` for a loss,
- * `onAccent` on the accent fill, `onMine` on the person's own message bubble
+ * `onAccent` on the accent fill, `onDestructive` on a filled destructive
+ * control (white on iOS, AD4-7), `onMine` on the person's own message bubble
  * (C144), `onMedia` on a photo's dark scrim (the time pill), white in both
  * appearances.
  */
@@ -15,6 +16,7 @@ export type Tone =
   | "tertiary"
   | "destructive"
   | "onAccent"
+  | "onDestructive"
   | "onMine"
   | "onMedia";
 
@@ -59,6 +61,8 @@ export function toneColor(
       return status.destructive;
     case "onAccent":
       return text.onAccent;
+    case "onDestructive":
+      return text.onDestructive;
     case "onMine":
       return text.onMine;
     case "onMedia":

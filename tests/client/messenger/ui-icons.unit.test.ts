@@ -3,7 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GROUP_ICON_GLYPHS } from "@common/contracts/http/group-icons";
-import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import {
+  ICONS,
+  opticalFit,
+} from "../../../packages/client/messenger/src/ui/icons";
 import { draw, env, load, nodes, symbols, useThemeKind } from "./ui.support";
 
 const Icon = await load("primitives/Icon.tsx", "Icon");
@@ -36,6 +39,38 @@ test("an icon is the symbol of its semantic name, in its tone's colour", () => {
   useThemeKind("android-dark");
   const [dark] = symbols(draw(Icon, { name: "search", size: "row" }), "search");
   expect(dark?.props.tintColor).toBe("#EDEDED");
+});
+
+/** The side of the square the SF Symbol of an icon is drawn into, on iOS. */
+function symbolSide(name: keyof typeof ICONS, size: unknown): number {
+  const [symbol] = nodes(draw(Icon, { name, size }), "SymbolView");
+  return (symbol?.props.style as { width: number }).width;
+}
+
+test("a wide SF Symbol is drawn larger than its square on iOS, so the plan glyphs' ink is as high as a narrow one's, and Android's is not (AD4-5)", () => {
+  useThemeKind("ios");
+  const person = symbolSide("person", "row");
+  // Fitted by its longer side, `person.2` and `briefcase` came out at 70 % and 85 % of `person`'s height.
+  expect(symbolSide("people", "row") / person).toBe(opticalFit("people"));
+  expect(symbolSide("work", "row") / person).toBe(opticalFit("work"));
+  for (const name of ["people", "work"] as const) {
+    expect(opticalFit(name)).toBeGreaterThan(1);
+    expect(opticalFit(name)).toBeLessThan(1.6);
+  }
+  expect(opticalFit("person")).toBe(1);
+  // A glyph inside an avatar keeps its own fit; so does every symbol not listed.
+  expect(symbolSide("people", { avatar: "list", part: "glyph" })).toBe(
+    symbolSide("person", { avatar: "list", part: "glyph" }),
+  );
+  expect(symbolSide("search", "row")).toBe(person);
+  useThemeKind("android");
+  expect(symbolSide("people", "row")).toBe(symbolSide("person", "row"));
+});
+
+test("Requests has its own glyph, not the invite glyph that means adding (AD4-10)", () => {
+  expect(ICONS.requests).not.toEqual(ICONS.invite);
+  expect(ICONS.requests.ios).not.toBe(ICONS.invite.ios);
+  expect(ICONS.requests.android).not.toBe(ICONS.invite.android);
 });
 
 test("an icon is hidden from screen readers unless it is given a label", () => {

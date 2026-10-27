@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { useWindowDimensions, View } from "react-native";
 import { HIDDEN } from "./a11y";
-import { ICONS, type IconName } from "../icons";
+import { ICONS, opticalFit, type IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
 import { iconMetrics, iconWeight, type IconSize } from "./iconSize";
 import { toneColor, useControlState, type IconTone } from "./tone";
@@ -40,6 +40,11 @@ export function Icon(props: r<IconProps>) {
   const { fontScale } = useWindowDimensions();
   const { box, requested } = iconMetrics(theme, props.size, fontScale);
   const weight = iconWeight(theme, props.size, props.strong === true);
+  // A wide symbol is drawn larger than its square, so its ink is as high as a narrow one's (AD4-5); it overflows the square sideways, centred.
+  const fit =
+    theme.platform === "ios" && typeof props.size === "string"
+      ? opticalFit(props.name)
+      : 1;
   return (
     <View
       {...(props.accessibilityLabel === undefined
@@ -49,15 +54,20 @@ export function Icon(props: r<IconProps>) {
             accessibilityRole: "image",
             accessibilityLabel: props.accessibilityLabel,
           })}
-      style={{ width: box, height: box }}
+      style={{
+        width: box,
+        height: box,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
     >
       <SymbolView
         name={ICONS[props.name]}
-        size={requested}
+        size={requested * fit}
         {...(weight === undefined ? {} : { weight })}
         style={{
-          width: box,
-          height: box,
+          width: box * fit,
+          height: box * fit,
           alignItems: "center",
           justifyContent: "center",
         }}

@@ -10,6 +10,7 @@ import {
   ON_ACCENT,
   ON_ACCENT_SECONDARY,
   ON_BUBBLE_MINE,
+  ON_DESTRUCTIVE_IOS,
   ON_MEDIA,
   PRESSED_ON_ACCENT,
   SCRIM,
@@ -86,12 +87,11 @@ export const COLOR_ROLES = {
     /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
     onMedia: both(ON_MEDIA),
     /**
-     * On the filled destructive control, on both platforms: the accent's ink
-     * (white in light, near-black in dark), M3's onError pairing (AD3-4). The
-     * red under it is the red of destructive words, so it reads at 3:1 under
-     * this ink in both appearances.
+     * On the filled destructive control: white on iOS in both appearances, as
+     * every iOS filled red carries (AD4-7), and on Android the accent's ink
+     * (white in light, near-black in dark), M3's onError pairing (AD3-4).
      */
-    onDestructive: both(ON_ACCENT),
+    onDestructive: each(dynamic(ON_DESTRUCTIVE_IOS), ON_ACCENT),
   },
   /**
    * The colour the app picks where it needs one (C135): primary buttons,
@@ -106,13 +106,13 @@ export const COLOR_ROLES = {
     /** Destructive text and glyphs the app draws: one red per appearance (AD0-4). */
     destructive: status("destructive"),
     /**
-     * The fill of a filled destructive control: the destructive red of words
-     * and glyphs, on both platforms (AD3-4). iOS draws one deep red for a
-     * button and for a Revoke or a Sign out beside it, as M3's error colour
-     * does on Android; the system red (3.6:1 on white) is too light for the
-     * words, so the fill takes the red that reads as text.
+     * The fill of a filled destructive control. In light, the destructive red
+     * of words and glyphs on both platforms (AD3-4): one deep red for a button
+     * and for a Revoke or a Sign out beside it, as M3's error colour does on
+     * Android. In dark on iOS, the same hue deeper, under a white label
+     * (AD4-7); Android keeps M3's light error colour under its dark ink.
      */
-    destructiveFill: status("destructive"),
+    destructiveFill: status("destructiveFill"),
     destructiveWash: status("destructiveWash"),
     failure: status("failure"),
     offline: status("offline"),

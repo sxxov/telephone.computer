@@ -367,7 +367,7 @@ test("a swipe past half way opens the row onto its actions, destructive last; pr
     expect(ran).toEqual(["delete", "read"]);
     expect(env.native.motion.at(-1)).toBe("spring 0 native");
     expect(styleOf(buttons[1]!).backgroundColor).toBe(
-      env.theme.color.status.destructive,
+      env.theme.color.status.destructiveFill,
     );
   }
   onPlatform("ios");

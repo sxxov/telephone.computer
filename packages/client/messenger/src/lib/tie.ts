@@ -9,11 +9,13 @@ export function tieWords(words: string): string {
 /**
  * The last two words of a short text tied together, so a line that wraps
  * never leaves one word alone on its last line (AD1-10, widows and orphans).
- * A text of one word, or of two or more spaces already tied, is left as it is.
+ * A text of one word, or whose last two words are already tied, is left as it
+ * is, so tying twice (a list ties its words, the text then ties them again)
+ * never ties a third.
  */
 export function tieEnd(text: string): string {
   const at = text.lastIndexOf(" ");
-  if (at <= 0) return text;
+  if (at <= 0 || text.lastIndexOf(NO_BREAK) > at) return text;
   return `${text.slice(0, at)}${NO_BREAK}${text.slice(at + 1)}`;
 }
 

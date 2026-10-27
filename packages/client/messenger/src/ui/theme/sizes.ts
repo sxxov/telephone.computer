@@ -13,8 +13,8 @@ import type { TypeStyleName } from "./typeStyles";
  * and a chip's). On its own it takes one standalone size per platform and
  * grows with the text: `iconButton` (an icon-only button, a bar button, a
  * field's action, a tile's glyph), `iconButtonSmall` (the small icon button's,
- * in its smaller circle), `row` (a row's leading glyph) and `hero` (in a hero
- * tile). Both kinds are drawn by `glyphMetrics` (`glyph.ts`).
+ * in its smaller circle), `field` (the magnifier of a search field), `row` (a
+ * row's leading glyph) and `hero` (in a hero tile). Both kinds are drawn by `glyphMetrics` (`glyph.ts`).
  */
 export type IconRole =
   | "body"
@@ -25,6 +25,7 @@ export type IconRole =
   | "smallButton"
   | "iconButton"
   | "iconButtonSmall"
+  | "field"
   | "row"
   | "hero";
 
@@ -78,6 +79,8 @@ const IOS_SIZE_ROLES: SizeRoles = {
     ...BESIDE_WORDS,
     iconButton: alone(22),
     iconButtonSmall: alone(17),
+    // The magnifier in a search field: the system field's, 16.3 pt of ink (AD4-4), in the 22 pt column the field gives it.
+    field: alone(20.4),
     row: alone(22),
     hero: alone(28),
   },
@@ -110,6 +113,7 @@ const ANDROID_SIZE_ROLES: SizeRoles = {
     ...BESIDE_WORDS,
     iconButton: alone(24),
     iconButtonSmall: alone(20),
+    field: alone(24),
     row: alone(24),
     hero: alone(32),
   },

@@ -45,6 +45,39 @@ type Gesture = r<GestureResponderEvent>;
 type Move = r<PanResponderGestureState>;
 
 /**
+ * One action under the row: a solid fill, the accent or the destructive fill,
+ * with its glyph and label in the ink that fill carries (white on iOS's deep
+ * red in both appearances, AD4-7).
+ */
+function ActionButton(props: r<{ action: SwipeAction; onPress: () => void }>) {
+  const theme = useTheme();
+  const { action } = props;
+  const destructive = action.tone === "destructive";
+  const ink = destructive ? "onDestructive" : "onAccent";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      onPress={props.onPress}
+      style={{
+        width: swipeActionWidth(theme),
+        alignItems: "center",
+        justifyContent: "center",
+        gap: theme.spacing[1],
+        backgroundColor: destructive
+          ? theme.color.status.destructiveFill
+          : theme.color.accent.fill,
+      }}
+    >
+      <Icon name={action.icon} size="row" tone={ink} />
+      <Text textStyle="caption" tone={ink} lines={1}>
+        {action.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
  * A row that a swipe from its trailing edge opens onto its actions, on both
  * platforms. The row follows the finger; let go past half way and it stays
  * open, else it closes. Pressing an action closes the row and runs it. The
@@ -91,30 +124,14 @@ export function SwipeRow(
         }}
       >
         {ordered.map((action: r<SwipeAction>) => (
-          <Pressable
+          <ActionButton
             key={action.key}
-            accessibilityRole="button"
-            accessibilityLabel={action.label}
+            action={action}
             onPress={() => {
               settle(0);
               action.onPress();
             }}
-            style={{
-              width: swipeActionWidth(theme),
-              alignItems: "center",
-              justifyContent: "center",
-              gap: theme.spacing[1],
-              backgroundColor:
-                action.tone === "destructive"
-                  ? theme.color.status.destructive
-                  : theme.color.accent.fill,
-            }}
-          >
-            <Icon name={action.icon} size="row" tone="onAccent" />
-            <Text textStyle="caption" tone="onAccent" lines={1}>
-              {action.label}
-            </Text>
-          </Pressable>
+          />
         ))}
       </View>
       <Animated.View

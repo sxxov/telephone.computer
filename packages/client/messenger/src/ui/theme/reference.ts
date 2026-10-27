@@ -146,6 +146,9 @@ export const ON_ACCENT = pair(grey(255), grey(10));
 export const BUBBLE_MINE = pair(grey(23), LADDER.selected.dark);
 export const ON_BUBBLE_MINE = pair(grey(255), grey(237));
 
+/** The label on the filled destructive control on iOS: white in both appearances (AD4-7). */
+export const ON_DESTRUCTIVE_IOS = pair(grey(255), grey(255));
+
 /** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */
 export const ON_ACCENT_SECONDARY = pair(
   greyAlpha(255, 0.7),
@@ -188,6 +191,19 @@ const IOS_RED = {
 
 export const STATUS = {
   destructive: { ...IOS_RED, android: pair("#BA1A1A", "#FFB4AB") },
+  /**
+   * The fill of a filled destructive control (AD4-7): iOS's red is one hue at
+   * two depths by job, as the system draws it. Words and glyphs take the
+   * light red in dark (`destructive`); the fill takes the same hue deeper, so
+   * the white label every iOS filled red carries reads on it (4.6:1; 5.5:1
+   * with Increase Contrast). In light the one deep red serves both. Android
+   * keeps M3's error colour, with the dark ink of its onError pairing.
+   */
+  destructiveFill: {
+    ios: pair("#B22922", "#D63B33"),
+    iosHigh: pair("#96231C", "#C4322B"),
+    android: pair("#BA1A1A", "#FFB4AB"),
+  },
   destructiveWash: {
     ios: pair("rgba(178,41,34,0.12)", "rgba(255,120,112,0.18)"),
     android: pair("rgba(186,26,26,0.12)", "rgba(255,180,171,0.16)"),

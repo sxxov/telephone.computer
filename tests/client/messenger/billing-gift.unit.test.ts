@@ -16,6 +16,7 @@ import {
   useThemeKind,
   type Node,
   type ThemeKind,
+  rawText,
 } from "./ui.support";
 import { IMPORT_GIFT_PER_SEAT } from "@common/contracts/limits";
 import { STORE_PLANS } from "@common/contracts/plans";
@@ -404,7 +405,7 @@ test("otherwise the count rises one frame at a time to the gift and stops, and l
 test("the notice's last two words are tied, so the paragraph never ends on a word alone (AD3-6)", () => {
   const { tree } = giftView();
   const notice = nodes(tree, "Text")
-    .map((node: r<Node>) => text(node))
+    .map((node: r<Node>) => rawText(node))
     .find((words: string) => words.replace(/\u00a0/g, " ") === OWNER_NOTICE)!;
   expect(notice.endsWith("extra\u00a0cost.")).toBe(true);
   // Only the last space is tied: the rest of the paragraph breaks where the line does.

@@ -86,6 +86,8 @@ export const ICONS = {
   space: { ios: "rectangle.stack", android: "layers" },
   person: { ios: "person", android: "person" },
   invite: { ios: "person.badge.plus", android: "person_add" },
+  // Requests waiting for an answer (people asking to join): an inbox tray on both, never the invite glyph, which means adding (AD4-10).
+  requests: { ios: "tray", android: "inbox" },
   phone: { ios: "iphone", android: "smartphone" },
   settings: { ios: "gearshape", android: "settings" },
   exit: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
@@ -112,3 +114,25 @@ export const ICONS = {
 } as const satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof ICONS;
+
+/**
+ * iOS: how much larger an SF Symbol is drawn than the square it is asked for,
+ * so symbols of different widths match optically (AD4-5). `SymbolView` fits
+ * each symbol's picture into the square by its longer side, so a wide symbol
+ * draws small: at the same weight `person.2` (28 wide, 21 high) came out about
+ * 60 % of `person`'s height (19 by 19) and `briefcase` (25 by 21) about 85 %,
+ * three plan glyphs in three sizes. These factors make the ink as high as
+ * `person`'s, measured from the symbols' pictures at the plan glyph's weight
+ * (heavy): 17.0 pt of ink for `person`, 17.5 for `person.2`, 19 for `briefcase`.
+ * A symbol not listed is drawn at the size of its square. Only a glyph with a
+ * size role takes it, not one inside an avatar, which keeps its own fit.
+ */
+const OPTICAL_FIT: Readonly<Partial<Record<IconName, number>>> = {
+  people: 1.43,
+  work: 1.18,
+};
+
+/** How much larger an SF Symbol is drawn than its square, 1 for one that matches the others as it is (`OPTICAL_FIT`). */
+export function opticalFit(name: IconName): number {
+  return OPTICAL_FIT[name] ?? 1;
+}

@@ -16,6 +16,7 @@ import {
   type Component,
   type Node,
   type ThemeKind,
+  rawText,
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
 import { kitModule, words } from "./ui-kit.support";
@@ -264,7 +265,7 @@ test("the sign-in buttons: the terms with both pages as links, Apple where the p
     (node: r<Node>) => node.props.accessibilityRole === "link",
   );
   // Each link's words are tied with no-break spaces, so a link never breaks across lines (AD0-97).
-  expect(links.map((link: r<Node>) => text(link))).toEqual([
+  expect(links.map((link: r<Node>) => rawText(link))).toEqual([
     "Terms\u00A0of\u00A0Service",
     "Privacy\u00A0Policy",
   ]);

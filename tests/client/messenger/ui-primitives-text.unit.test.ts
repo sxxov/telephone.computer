@@ -74,14 +74,60 @@ const disabled =
       children: createElement(component, props),
     });
 
-test("Text: its lines break balanced, as each platform's own labels do (AD3-3)", () => {
+test("Text: prose fills its measure and keeps its last two words together, a heading, a label or centred words break balanced, and a cut-short snippet fills its first line (AD3-3, AD4-8)", () => {
   onEach((kind) => {
-    const drawn = textStyleOf(Text, { textStyle: "supporting", children: "A" });
+    const strategy = (props: r<Record<string, unknown>>) => {
+      const drawn = textStyleOf(Text, { children: "A B C", ...props });
+      return {
+        ios: drawn.lineBreakStrategyIOS,
+        android: drawn.textBreakStrategy,
+      };
+    };
+    expect(strategy({ textStyle: "supporting" })).toEqual({
+      ios: "standard",
+      android: "highQuality",
+    });
+    expect(strategy({ textStyle: "body" }).android).toBe("highQuality");
+    expect(strategy({ textStyle: "caption" }).android).toBe("highQuality");
+    expect(strategy({ textStyle: "heading" }).android).toBe("balanced");
+    expect(strategy({ textStyle: "button" }).android).toBe("balanced");
+    expect(strategy({ textStyle: "body", align: "center" }).android).toBe(
+      "balanced",
+    );
     expect({
       kind,
-      ios: drawn.lineBreakStrategyIOS,
-      android: drawn.textBreakStrategy,
-    }).toEqual({ kind, ios: "standard", android: "balanced" });
+      ...strategy({ textStyle: "supporting", lines: 2 }),
+    }).toEqual({
+      kind,
+      ios: "standard",
+      android: "simple",
+    });
+  });
+});
+
+test("Text: the last two words of plain prose are tied on both platforms; a snippet, selectable words, a code and styled runs are left alone (AD3-3)", () => {
+  const TIED = "\u00a0";
+  const words = (props: r<Record<string, unknown>>) =>
+    textStyleOf(Text, { textStyle: "supporting", ...props }).children;
+  onEach(() => {
+    expect(words({ children: "then discarded after use" })).toBe(
+      `then discarded after${TIED}use`,
+    );
+    expect(words({ children: "Done" })).toBe("Done");
+    // Already tied by its owner: not tied a third time.
+    expect(words({ children: `one two${TIED}three` })).toBe(
+      `one two${TIED}three`,
+    );
+    expect(words({ children: "a snippet of words", lines: 2 })).toBe(
+      "a snippet of words",
+    );
+    expect(words({ children: "words to select", selectable: true })).toBe(
+      "words to select",
+    );
+    expect(words({ children: "A B C", mono: true })).toBe("A B C");
+    expect(words({ textStyle: "heading", children: "A heading here" })).toBe(
+      "A heading here",
+    );
   });
 });
 

@@ -15,6 +15,7 @@ import {
   useThemeKind,
   type Component,
   type Node,
+  rawText,
 } from "./ui.support";
 import { glyphOf, warmRoles } from "./ui-glyph.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
@@ -456,7 +457,7 @@ test("name, price and features read in that order: the name strong, the price af
     onPress: noop,
   });
   // The price is one phrase: its words are tied, so it never breaks mid-phrase at the large sizes (AD1-9).
-  expect(text(tree)).toContain("RM\u00A019.90\u00A0a\u00A0month");
+  expect(rawText(tree)).toContain("RM\u00A019.90\u00A0a\u00A0month");
   const words = text(tree).replaceAll("\u00A0", " ");
   expect(words.indexOf("Space")).toBeLessThan(words.indexOf("RM 19.90"));
   expect(words.indexOf("RM 19.90")).toBeLessThan(words.indexOf("Up to 10"));
@@ -696,7 +697,7 @@ test("\"Current plan\" ends the plan's name line, never the price's; from the la
   expect(text(wide).indexOf("Current plan")).toBeGreaterThan(
     text(wide).indexOf("month"),
   );
-  expect(text(wide)).toContain("RM\u00A09.90\u00A0a\u00A0month");
+  expect(rawText(wide)).toContain("RM\u00A09.90\u00A0a\u00A0month");
   env.window.fontScale = 1;
 });
 
@@ -707,5 +708,5 @@ test("a point's last two words are tied so a wrapped benefit never ends on one w
       { icon: "lock", text: "Only memories are kept, never your messages" },
     ],
   });
-  expect(text(tree)).toContain("never your\u00A0messages");
+  expect(rawText(tree)).toContain("never your\u00A0messages");
 });

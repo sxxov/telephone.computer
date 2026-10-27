@@ -14,6 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Children, isValidElement, type ReactNode } from "react";
 import type { ColorValue } from "react-native";
+import { tieEnd } from "../../../lib/tie";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { GROUP_LABEL } from "../../theme/expressive";
 import { composeCorners, segmentRadii } from "../../theme/radius";
@@ -74,7 +75,10 @@ function lineColor(theme: r<Theme>, line: r<FieldLine>): ColorValue {
     : theme.color.text.secondary;
 }
 
-/** Android: a group's caption line under its rows: a field's line 4 dp under it (M3's supporting text), a footer 8 dp. */
+/**
+ * Android: a group's caption line under its rows: a field's line 4 dp under it (M3's supporting text), a footer 8 dp.
+ * Its last two words are tied, so a note never ends on one word alone (AD3-3), as on iOS.
+ */
 function AndroidCaption(
   props: r<{ text: string; color: ColorValue; gap: number }>,
 ) {
@@ -87,7 +91,7 @@ function AndroidCaption(
         color={androidColor(props.color)}
         style={nativeFont("caption", "android")}
       >
-        {props.text}
+        {tieEnd(props.text)}
       </ComposeText>
     </Column>
   );
@@ -163,13 +167,13 @@ function iosFooter(
   line: r<FieldLine> | null,
 ): ReactNode {
   if (line === null)
-    return footer === undefined ? undefined : <Text>{footer}</Text>;
+    return footer === undefined ? undefined : <Text>{tieEnd(footer)}</Text>;
   return (
     <VStack alignment="leading" spacing={theme.layout.item}>
       <Text modifiers={[foregroundStyle(lineColor(theme, line))]}>
-        {line.text}
+        {tieEnd(line.text)}
       </Text>
-      {footer === undefined ? null : <Text>{footer}</Text>}
+      {footer === undefined ? null : <Text>{tieEnd(footer)}</Text>}
     </VStack>
   );
 }

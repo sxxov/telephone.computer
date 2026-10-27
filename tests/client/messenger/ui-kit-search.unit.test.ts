@@ -125,6 +125,15 @@ test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt 
         placement === "inSheet" ? surface.modal.inset : surface.screen.inset,
     });
     expect(nodes(tree, "SymbolView")[0]?.props.name).toBeDefined();
+    // The magnifier is the bar's own: the `field` role's size and weight, at the start of the 22 pt column (AD4-4).
+    const magnifier = nodes(tree, "SymbolView")[0]!;
+    expect(styleOf(magnifier)).toMatchObject({ width: 20.4, height: 20.4 });
+    expect(magnifier.props.weight).toBe("medium");
+    const column = nodes(tree, "View").find(
+      (node) =>
+        styleOf(node).width === 22 && styleOf(node).alignItems === "flex-start",
+    );
+    expect(column).toBeDefined();
     // At rest there is no Cancel.
     expect(nodes(tree, "Pressable")).toHaveLength(0);
     // Empty, the kit draws the placeholder on one line, ending in an ellipsis at any text size (AD0-82).

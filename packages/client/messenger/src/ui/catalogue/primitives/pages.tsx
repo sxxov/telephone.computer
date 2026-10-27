@@ -98,6 +98,11 @@ export function Disabled(props: r<{ children: ReactNode }>) {
   );
 }
 
+/** A paragraph that wraps to a short last line, and a heading that wraps to two. */
+const PROSE =
+  "To make memories, messages from these chats are processed on our servers, then discarded.";
+const HEADING = "Your Space makes its memories from the chats you pick";
+
 export function TextPage() {
   return (
     <Variants>
@@ -145,6 +150,18 @@ export function TextPage() {
         </Text>
         <Text textStyle="supporting" tone="secondary" lines={2}>
           {LONG}
+        </Text>
+      </Variant>
+      <Variant name="Line breaks: prose fills its measure and ends on two words; a heading and centred words balance; a snippet cut to two lines fills its first (AD4-8)">
+        <Text textStyle="supporting">{PROSE}</Text>
+        <Text textStyle="heading" align="center">
+          {HEADING}
+        </Text>
+        <Text textStyle="supporting" tone="secondary" align="center">
+          {PROSE}
+        </Text>
+        <Text textStyle="supporting" tone="secondary" lines={2}>
+          {PROSE}
         </Text>
       </Variant>
       <Variant name="Mono and selectable; a heading">

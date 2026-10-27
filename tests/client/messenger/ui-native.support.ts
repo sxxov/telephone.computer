@@ -167,6 +167,21 @@ const SWIFT_SHAPES = {
     params,
   }),
 };
+/** What a SwiftUI scroll view tells its geometry hook's listener. */
+type ScrollListener =
+  | ((
+      geometry: r<{
+        contentOffsetX: number;
+        contentWidth: number;
+        containerWidth: number;
+      }>,
+    ) => void)
+  | undefined;
+
+/** The listener the last scroll view gave its geometry hook, for a test to scroll with. */
+export const swiftScroll: { listener: ScrollListener } = {
+  listener: undefined,
+};
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   headerProminence: modifier("headerProminence", "prominence"),
   accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
@@ -216,6 +231,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   ),
   progressViewStyle: modifier("progressViewStyle", "style"),
   scrollClipDisabled: modifier("scrollClipDisabled", "disabled"),
+  // The scroll view's geometry hook: the listener is kept for a test to scroll with; the modifier is null, as below iOS 18.
+  useScrollGeometryChange: (listener: ScrollListener) => {
+    swiftScroll.listener = listener;
+    return null;
+  },
   shapes: SWIFT_SHAPES,
   submitLabel: modifier("submitLabel", "submitLabel"),
   tag: modifier("tag", "tag"),

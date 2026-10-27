@@ -251,7 +251,7 @@ export function ListSectionPage() {
         <Row
           density="setting"
           title="Requests"
-          leading={{ kind: "tile", icon: "invite" }}
+          leading={{ kind: "tile", icon: "requests" }}
           meta={{ badge: 3 }}
           onPress={NOTHING}
         />

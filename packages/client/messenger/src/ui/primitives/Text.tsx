@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Text as NativeTextView } from "react-native";
-import type { TypeStyleName } from "../theme/typeStyles";
+import { tieEnd } from "../../lib/tie";
+import { nativeFont, type TypeStyleName } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useLayout } from "./layout";
 import { toneColor, useControlState, type Tone } from "./tone";
@@ -35,11 +36,49 @@ export type TextProps = {
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
-/** iOS: the system's label strategy (it pushes a short last line's word up); React Native's own is `none`, a plain greedy break. */
+/** iOS: the system's label strategy; React Native's own is `none`, a plain greedy break. The last words are tied by `tiedEnd`. */
 const LINE_BREAK_IOS = "standard";
 
-/** Android: balanced lines (the paragraph's lines of near-equal length), where React Native's `highQuality` leaves a word alone on the last line. */
-const LINE_BREAK_ANDROID = "balanced";
+/** Whether a style sets prose, a paragraph of running words, as against a heading or a label, a short run of them. */
+function isProse(style: TypeStyleName): boolean {
+  return nativeFont(style, "android").lineBreak === "paragraph";
+}
+
+/**
+ * Android's line breaking, by what the text is (AD3-3, AD4-8). Balanced lines
+ * (near-equal lengths) suit a short run of words: a heading, a label, centred
+ * words. Prose fills its measure, each line as full as it can be, and only
+ * avoids a short last line (`tiedEnd`), as iOS's does: balanced, a two-line
+ * paragraph is cut to two half lines. A text cut to a few lines is a snippet
+ * (a chat's preview, a title) and fills its first line, as Google Messages'
+ * does: neither.
+ */
+function androidBreak(
+  props: r<TextProps>,
+): "simple" | "highQuality" | "balanced" {
+  if (props.lines !== undefined) return "simple";
+  return isProse(props.textStyle) && props.align !== "center"
+    ? "highQuality"
+    : "balanced";
+}
+
+/**
+ * The words of a paragraph with their last two tied, so a line that wraps
+ * never leaves one word alone on its last line, on either platform (iOS's own
+ * strategy leaves "discarded." alone, AD3-3; Android's has no such strategy,
+ * AD4-8). Only plain prose is tied: a snippet, words a person selects, a code
+ * and words with links or styled runs inside are left as they are.
+ */
+function tiedEnd(props: r<TextProps>): ReactNode {
+  const { children } = props;
+  const plain =
+    typeof children === "string" &&
+    isProse(props.textStyle) &&
+    props.lines === undefined &&
+    props.selectable !== true &&
+    props.mono !== true;
+  return plain ? tieEnd(children) : children;
+}
 
 /** A line through the words, on both platforms. */
 const STRUCK = { textDecorationLine: "line-through" } as const;
@@ -49,8 +88,8 @@ const STRUCK = { textDecorationLine: "line-through" } as const;
  * with Dynamic Type along its style's own ramp (Body text as Body does, a
  * large title as Large Title does), up to the style's cap; on Android it
  * grows with the font size in sp. Inside a disabled control it takes the one
- * disabled colour (DC-30). Its lines break balanced, as the platform's own
- * labels do (AD3-3).
+ * disabled colour (DC-30). Prose breaks so that no word is left alone on its
+ * last line; a heading, a label or centred words break balanced (AD3-3, AD4-8).
  */
 export function Text(props: r<TextProps>) {
   const theme = useTheme();
@@ -61,9 +100,8 @@ export function Text(props: r<TextProps>) {
   return (
     <NativeTextView
       accessibilityRole={props.heading === true ? "header" : undefined}
-      // Lines of a paragraph break as the platform's own labels do: no word alone on the last line (AD3-3).
       lineBreakStrategyIOS={LINE_BREAK_IOS}
-      textBreakStrategy={LINE_BREAK_ANDROID}
+      textBreakStrategy={androidBreak(props)}
       dynamicTypeRamp={style.ramp}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       numberOfLines={props.lines}
@@ -78,7 +116,7 @@ export function Text(props: r<TextProps>) {
         placement,
       ]}
     >
-      {props.children}
+      {tiedEnd(props)}
     </NativeTextView>
   );
 }

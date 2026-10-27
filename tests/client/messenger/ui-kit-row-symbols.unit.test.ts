@@ -8,6 +8,7 @@ import {
   text,
   useThemeKind,
   type Node,
+  rawText,
 } from "./ui.support";
 
 // What a row draws around its words (ui-library.md §7.3, art director round 3):
@@ -49,8 +50,8 @@ test("a row's supporting text keeps the last words of each line together, so a w
   for (const kind of ["ios", "android"] as const) {
     onPlatform(kind);
     const tree = draw(FormRow, { title: "Company", subtitle, onPress: noop });
-    expect(text(tree)).toContain("messages\u00A0this\u00A0month");
-    expect(text(tree)).toContain("seats\u00A0used");
+    expect(rawText(tree)).toContain("messages\u00A0this\u00A0month");
+    expect(rawText(tree)).toContain("seats\u00A0used");
     const button = nodes(tree, kind === "ios" ? "SwiftButton" : "ListItem")[0];
     if (kind === "ios")
       expect(modifierOf(button!, "accessibilityLabel")).toMatchObject({

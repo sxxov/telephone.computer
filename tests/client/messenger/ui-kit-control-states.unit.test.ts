@@ -190,10 +190,17 @@ test("iOS: a symbol is one weight step heavier than the words beside it at every
   const weightOf = (props: r<Record<string, unknown>>) =>
     nodes(draw(Icon, { name: "people", ...props }), "SymbolView")[0]?.props
       .weight;
-  expect(weightOf({ size: "body" })).toBe(viewWeight(symbolWeight("regular")));
+  // A mark in front of regular words takes one step more: the outline's stroke at the words' weight is thinner than their stems (AD3-1).
+  expect(weightOf({ size: "body" })).toBe(
+    viewWeight(viewWeight(symbolWeight("regular"))),
+  );
+  expect(weightOf({ size: "supporting" })).toBe(weightOf({ size: "body" }));
   expect(weightOf({ size: "smallButton" })).toBe(
     viewWeight(symbolWeight("semibold")),
   );
+  // The magnifier of a search field is the system field's: regular in SwiftUI's terms, a step lighter than a standalone symbol (AD4-4).
+  expect(weightOf({ size: "field" })).toBe(viewWeight("regular"));
+  expect(weightOf({ size: "field" })).not.toBe(viewWeight(STANDALONE_WEIGHT));
   // Standalone: an icon button's glyph, a row's glyph and a chevron at a row's end are one weight.
   for (const size of ["iconButton", "iconButtonSmall", "row", "hero"] as const)
     expect(weightOf({ size })).toBe(viewWeight(STANDALONE_WEIGHT));

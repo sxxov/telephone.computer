@@ -282,7 +282,7 @@ test("icons are sized by role per platform: beside words they are 1em of the wor
     "button",
     "smallButton",
   ];
-  const alone = ["iconButton", "iconButtonSmall", "row", "hero"];
+  const alone = ["iconButton", "iconButtonSmall", "field", "row", "hero"];
   for (const theme of [IOS, ANDROID]) {
     expect(Object.keys(theme.size.icon).sort()).toEqual(
       [...beside, ...alone].sort(),
@@ -310,15 +310,18 @@ test("icons are sized by role per platform: beside words they are 1em of the wor
         ).glyph,
       ]),
     );
+  // `field`: the magnifier of a search field, drawn at the system field's 16.3 pt of ink (AD4-4), inside the 22 pt column.
   expect(glyphs(IOS)).toEqual({
     iconButton: 22,
     iconButtonSmall: 17,
+    field: 20.4,
     row: 22,
     hero: 28,
   });
   expect(glyphs(ANDROID)).toEqual({
     iconButton: 24,
     iconButtonSmall: 20,
+    field: 24,
     row: 24,
     hero: 32,
   });

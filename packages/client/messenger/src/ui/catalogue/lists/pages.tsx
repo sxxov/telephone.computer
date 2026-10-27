@@ -31,7 +31,7 @@ const LEADING: readonly (RowContent &
   {
     name: "tile",
     title: "Requests",
-    leading: { kind: "tile", icon: "invite" },
+    leading: { kind: "tile", icon: "requests" },
     trailing: { kind: "badge", count: 3 },
     onPress: NOTHING,
   },

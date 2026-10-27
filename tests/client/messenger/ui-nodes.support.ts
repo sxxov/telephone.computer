@@ -293,11 +293,20 @@ export function everyNode(value: unknown): Node[] {
   return [value, ...everyNode(value.props.children)];
 }
 
-export function text(value: unknown): string {
+/**
+ * The words as drawn, with the no-break spaces the kit ties a text's last words
+ * with (`Text`, `lib/tie.ts`) kept: for the tests that check what is tied.
+ */
+export function rawText(value: unknown): string {
   if (typeof value === "string" || typeof value === "number")
     return String(value);
-  if (Array.isArray(value)) return value.map(text).join("");
-  return isNode(value) ? text(value.props.children) : "";
+  if (Array.isArray(value)) return value.map(rawText).join("");
+  return isNode(value) ? rawText(value.props.children) : "";
+}
+
+/** The words as a person reads them: the ties read as plain spaces. */
+export function text(value: unknown): string {
+  return rawText(value).replace(/\u00a0/g, " ");
 }
 
 function flatten(style: unknown): Record<string, unknown> {

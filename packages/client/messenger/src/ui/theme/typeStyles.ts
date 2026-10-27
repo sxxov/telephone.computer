@@ -90,7 +90,12 @@ type SwiftUIFont =
 type ComposeFont = {
   typography: TypographyStyle;
   fontWeight: FontWeight;
-  /** How Compose breaks its lines: balanced for a paragraph, short balanced lines for a heading or a label (AD3-3). */
+  /**
+   * How a text breaks its lines, in Compose and in React Native's `Text` on
+   * Android: `paragraph` for prose (lines that fill the measure, the last
+   * words tied: no short last line, AD3-3, AD4-8), `heading` for a heading or a
+   * label (short, balanced lines).
+   */
   lineBreak: "paragraph" | "heading";
 };
 

@@ -159,9 +159,9 @@ test("a message with no links, and a removed one, draw their text alone", () => 
     sparkle: null,
   });
   expect(links(plain)).toHaveLength(0);
-  // The text is the one child of its Text, as before links.
+  // The text is the one child of its Text, as before links, its last two words tied (AD3-3).
   expect(nodes(plain, "Text")[0]?.props.children).toBe(
-    "Lunch at 12, bring the durian",
+    "Lunch at 12, bring the\u00A0durian",
   );
   const removed = draw(Bubble, {
     view: withLinks({

@@ -8,6 +8,7 @@ import {
   load,
   modifierOf,
   modifiersOf,
+  mount,
   nodes,
   pressable,
   styleOf,
@@ -17,6 +18,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { swiftScroll } from "./ui-native.support";
 import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 
@@ -271,6 +273,67 @@ test("ChipBar on iOS: one host, a sideways scroll of flat pills, unclipped, the 
   expect(modifiersOf(plus!).map((m) => m.$type)).not.toContain("glassEffect");
   (buttons[2]?.props.onPress as () => void)();
   expect(chosen).toEqual(["family"]);
+});
+
+test("ChipBar on iOS: while pills run past its trailing edge that edge fades into its surface, and the fade ends with the bar (AD3-9)", () => {
+  useThemeKind("ios");
+  const bar = mount(ChipBar, {
+    items: SPACES,
+    selected: "work",
+    onChange: noop,
+    accessibilityLabel: "Spaces",
+  });
+  // The fade is a stack of bands of the surface's colour, over the bar's last 16 pt, taking no touches.
+  const fade = (tree: unknown) =>
+    nodes(tree, "View").find((node) => node.props.pointerEvents === "none");
+  expect(fade(bar.tree)).toBeUndefined();
+  const scroll = (contentOffsetX: number, contentWidth = 700) => {
+    swiftScroll.listener?.({
+      contentOffsetX,
+      contentWidth,
+      containerWidth: 402,
+    });
+    bar.flush();
+  };
+  // Pills run on past the edge: the fade, wherever the edge falls among them.
+  scroll(0);
+  const shown = fade(bar.tree);
+  expect(shown).toBeDefined();
+  expect(styleOf(shown!)).toMatchObject({
+    position: "absolute",
+    right: 0,
+    width: env.theme.spacing[4],
+  });
+  // The first View is the fade itself; the rest are its bands.
+  const bands = nodes(shown, "View").slice(1).map(styleOf);
+  expect(bands).toHaveLength(env.theme.spacing[4] / env.theme.spacing[0.5]);
+  expect(
+    bands.every(
+      (band) => band.backgroundColor === env.theme.color.surface.screen.base,
+    ),
+  ).toBe(true);
+  // Opacity rises toward the edge.
+  const opacities = bands.map((band) => band.opacity as number);
+  expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
+  expect(opacities[0]).toBeLessThan(0.2);
+  expect(opacities.at(-1)).toBeGreaterThan(0.9);
+  // Scrolled to the end, or a bar whose pills all fit, there is nothing more to scroll to.
+  scroll(298);
+  expect(fade(bar.tree)).toBeUndefined();
+  scroll(0, 402);
+  expect(fade(bar.tree)).toBeUndefined();
+  // Android's row has no scroll state to read, and draws none.
+  useThemeKind("android");
+  expect(
+    fade(
+      draw(ChipBar, {
+        items: SPACES,
+        selected: "work",
+        onChange: noop,
+        accessibilityLabel: "Spaces",
+      }),
+    ),
+  ).toBeUndefined();
 });
 
 test("ChipBar on Android: one Compose row of filter chips that scrolls sideways, the add button last", async () => {
