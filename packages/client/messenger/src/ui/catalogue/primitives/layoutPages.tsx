@@ -2,7 +2,6 @@ import {
   Box,
   Icon,
   IconButton,
-  SegmentedControl,
   Stack,
   Surface,
   Text,
@@ -142,12 +141,6 @@ const STACKS: readonly (StackProps & { name: string })[] = [
   },
 ];
 
-const SCOPES = [
-  { key: "all", label: "All" },
-  { key: "messages", label: "Messages" },
-  { key: "memories", label: "Memories" },
-] as const;
-
 export function StackPage() {
   return (
     <Variants>
@@ -162,20 +155,16 @@ export function StackPage() {
           </Surface>
         </Variant>
       ))}
-      <Variant name="Horizontal, a line of its own each at large text (search's scope and Sort)">
+      <Variant name="Horizontal, a line of its own each at large text (words and their button)">
         <Stack
           direction="horizontal"
           gap="item"
           align="center"
           wrap="largeText"
         >
-          <SegmentedControl
-            items={SCOPES}
-            selected="messages"
-            onChange={NOTHING}
-            accessibilityLabel="Search scope"
-            layout={{ flex: "fill" }}
-          />
+          <Text textStyle="body" layout={{ flex: "fill" }}>
+            Recent searches
+          </Text>
           <IconButton
             icon="sort"
             accessibilityLabel="Sort results"
@@ -184,8 +173,8 @@ export function StackPage() {
           />
         </Stack>
         <Note>
-          At the largest text Sort moves under the scope, so “Messages” is never
-          cut short.
+          At the largest text the button moves under the words, so they are
+          never cut short.
         </Note>
       </Variant>
     </Variants>

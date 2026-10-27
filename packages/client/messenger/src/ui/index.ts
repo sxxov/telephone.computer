@@ -141,6 +141,7 @@ export {
   FormScreen,
   ListScreen,
   ScreenHeader,
+  SearchScopes,
   SelectionBar,
   SheetScreen,
   ShellStack,

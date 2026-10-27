@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
+import { barButton } from "./form-rows.support";
 import { call } from "./space-native.support";
 import { draw, env, loadSource, pressable, useThemeKind } from "./ui.support";
 import {
@@ -125,13 +126,13 @@ test("the first run tells whoever listens where it ended, and a plain end says n
   expect(ended).toEqual(["first-space", undefined]);
 });
 
-test("Create Space ends the first run at First Space and opens the new Space flow; Maybe later goes on to the last page and ends nothing", () => {
+test("Create Space ends the first run at First Space and opens the new Space flow; Skip goes on to the last page and ends nothing", () => {
   useThemeKind("ios");
   env.native.routes.length = 0;
   const ended: (RecordedStep | undefined)[] = [];
   const stop = firstRun.onFinish((endedAt) => ended.push(endedAt));
   const tree = draw(FirstSpaceScreen, {});
-  call(pressable(tree, "Maybe later"));
+  call(barButton(tree, "Skip"));
   expect(ended).toEqual([]);
   expect(env.native.routes).toEqual(["push /onboarding/done"]);
   call(pressable(tree, "Create Space"));

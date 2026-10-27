@@ -7,7 +7,7 @@ import { pathAfter } from "../first-run";
 
 /**
  * FTUE09's screen. Turning notifications on, refusing at the system's prompt
- * and "Not now" all go on to "First Space": the answer never stops the first
+ * and "Skip" all go on to "First Space": the answer never stops the first
  * run. Only a question the system will not ask again stays, to offer its
  * settings.
  */

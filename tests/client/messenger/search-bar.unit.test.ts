@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { addListener, transitions } from "./navigation.support";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
@@ -78,6 +79,7 @@ await mock.module(
     useNavigation: () => ({
       getState: () => ({ index: 1 }),
       canGoBack: () => true,
+      addListener,
     }),
   }),
 );
@@ -277,8 +279,9 @@ test("typing reports the text and the search key submits what the field shows", 
   draft = "";
 });
 
-test("a link to /search starts search as it appears: the field is focused the moment it attaches, once", () => {
+test("a link to /search starts search as it appears: the field is focused the moment it attaches, and again once the screen is on screen", () => {
   reset();
+  transitions.clear();
   const chats = mount(ChatsHarness, { open: true });
   chats.flush();
   expect(log).toEqual([]);
@@ -287,10 +290,18 @@ test("a link to /search starts search as it appears: the field is focused the mo
   // The field attaches again when it is drawn again: it is not focused again.
   attachField(latest!.field);
   expect(log).toEqual(["field focus"]);
+  // iOS's bar search takes the focus only once the screen is on screen: the push's end asks again, a pop's does not.
+  const ended = transitions.get("transitionEnd");
+  ended?.({ data: { closing: false } });
+  expect(log).toEqual(["field focus", "field focus"]);
+  ended?.({ data: { closing: true } });
+  expect(log).toEqual(["field focus", "field focus"]);
+  transitions.clear();
   const shut = mount(ChatsHarness, { open: false });
   shut.flush();
   attachField(latest!.field);
-  expect(log).toEqual(["field focus"]);
+  expect(log).toEqual(["field focus", "field focus"]);
+  expect(transitions.size).toBe(0);
 });
 
 test("Compose starts search and puts the cursor in the field", () => {
@@ -354,7 +365,12 @@ test("search in one chat is a pushed screen with the kit's search field, which n
   call(barOf(named.tree), "onFocus");
   named.flush();
   expect(nodes(named.tree, "FlashList").length).toBeGreaterThan(0);
-  expect(nodes(named.tree, "Picker")).toHaveLength(1);
+  // The scope is the filter pills over the results (§0 R-7, AD0-39).
+  expect(
+    nodes(named.tree, "View").filter(
+      (node) => node.props.accessibilityLabel === "Search scope",
+    ),
+  ).toHaveLength(1);
 });
 
 test("cancelling a search of one chat goes back to the conversation, and a message result returns to its chat", () => {

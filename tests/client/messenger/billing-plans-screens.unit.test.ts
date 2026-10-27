@@ -360,13 +360,11 @@ test("Your Space: the step, the plan as a card with its icon, store price and bu
     const said_ = said(tree);
     expect(titleOf(tree)).toBe("Your Space");
     expect(said_).toContain("Step 4 of 4");
-    // The plan is one card, a summary with no radio (it is not a choice here), with the plan's icon (Team: people).
-    expect(cards(tree)).toEqual([]);
-    expect(
-      nodes(tree, "View").some(
-        (node) => node.props.accessibilityLabel === "Team, $200.00 / month",
-      ),
-    ).toBe(true);
+    // The plan is one card drawn as the chosen choice, its radio on (AD0-79: what is being bought is marked),
+    // with the plan's icon (Team: people); choosing another is All Plans', which a press on it opens.
+    expect(cards(tree)).toEqual([
+      { label: "Team, $200.00 / month", checked: true },
+    ]);
     expect(symbols(tree, "people")).toHaveLength(1);
     for (const point of offerFor(OFFERS, "team").features)
       expect(said_).toContain(point);
@@ -378,9 +376,9 @@ test("Your Space: the step, the plan as a card with its icon, store price and bu
     expect(symbols(tree, "heart")).toHaveLength(1);
     expect(said_).toContain("3 chats · 2 invited");
     expect(said_).not.toMatch(/free trial|\[PRICE\]|limited time/iu);
-    // Not now dismisses; See all plans opens All Plans; Restore purchase is in the overflow menu only (its
+    // Skip (every flow page's one decline, AD0-78) dismisses; See all plans opens All Plans; Restore purchase is in the overflow menu only (its
     // symbol is at once on iOS, and drawn first on Android).
-    call(barButton(tree, "Not now"));
+    call(barButton(tree, "Skip"));
     call(pressable(tree, "See all plans"));
     if (kind === "ios") call(nodes(tree, "Stack.Toolbar.MenuAction")[0]!);
     expect(calls).toEqual(

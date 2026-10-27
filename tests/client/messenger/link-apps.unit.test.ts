@@ -15,7 +15,7 @@ import { metaStage } from "../../../packages/client/messenger/src/features/conne
 
 const none = new Set<SourceNetwork>();
 
-test("the list has the three apps in the design's order, each with how it is linked, and Link goes to its own route", () => {
+test("the list has the three apps in the design's order, each with how it is linked (an unavailable one too: its status is the row's end), and Link goes to its own route", () => {
   const rows = appRows(none);
   expect(rows.map((row) => row.name)).toEqual([
     "WhatsApp",
@@ -25,7 +25,7 @@ test("the list has the three apps in the design's order, each with how it is lin
   expect(rows.map((row) => row.detail)).toEqual([
     "Phone number and a pairing code",
     "Sign in with Instagram",
-    "Temporarily unavailable",
+    "Sign in with Facebook",
   ]);
   expect(LINK_ROUTES).toEqual({
     whatsapp: "/onboarding/whatsapp",

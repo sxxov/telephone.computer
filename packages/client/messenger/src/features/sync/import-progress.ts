@@ -17,6 +17,11 @@ export function shareText(app: r<PhoneImport>): string | null {
     : `${String(Math.floor(app.fraction * 100))}%`;
 }
 
+/** What the bar holds: the share in whole percent, as its words say it; null while it is not known. */
+export function barShare(app: r<PhoneImport>): number | null {
+  return app.fraction === null ? null : Math.floor(app.fraction * 100) / 100;
+}
+
 /** The chats made across every linked app. */
 export function chatsMade(apps: readonly r<PhoneImport>[]): number {
   return apps.reduce((sum: number, app: r<PhoneImport>) => sum + app.chats, 0);

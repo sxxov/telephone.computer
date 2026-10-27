@@ -2,6 +2,7 @@ import { mock } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
+import { stackNavigation } from "./navigation.support";
 import { inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
 import { render, textAncestor } from "./ui-nodes.support";
@@ -292,10 +293,7 @@ await mock.module(resolved("expo-router"), () => ({
     back: () => env.native.routes.push("back"),
   }),
   // The screen's own stack: `env.native.stack` says where in it the screen is and whether it can go back.
-  useNavigation: () => ({
-    getState: () => ({ index: env.native.stack.index }),
-    canGoBack: () => env.native.stack.canGoBack,
-  }),
+  useNavigation: () => stackNavigation(env.native.stack),
   useLocalSearchParams: () => env.native.params,
 }));
 await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({

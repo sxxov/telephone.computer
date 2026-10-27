@@ -1,6 +1,6 @@
-import { Callout, FlowPage, Spinner } from "../../../ui";
+import { Callout, FlowPage, FormBlock, Spinner } from "../../../ui";
 import type { PhoneImports } from "../phone-import";
-import { ImportAppView } from "./ImportAppView";
+import { ImportGroup } from "./ImportGroup";
 
 type ImportingPageProps = {
   imports: r<PhoneImports>;
@@ -13,28 +13,30 @@ type ImportingPageProps = {
 /** The apps' imports, or what stands in their place: the first read, or no linked app. */
 function Body(props: r<Pick<ImportingPageProps, "imports">>) {
   const { imports } = props;
-  if (!imports.ready) return <Spinner label="Checking your chat apps…" />;
+  if (!imports.ready)
+    return (
+      <FormBlock>
+        <Spinner label="Checking your chat apps…" />
+      </FormBlock>
+    );
   if (imports.apps.length === 0)
     return (
-      <Callout
-        tone="info"
-        title="No chat app is linked yet"
-        body="Link one to see its chats here."
-      />
+      <FormBlock>
+        <Callout
+          tone="info"
+          title="No chat app is linked yet"
+          body="Link one to see its chats here."
+        />
+      </FormBlock>
     );
-  return (
-    <>
-      {imports.apps.map((app) => (
-        <ImportAppView key={app.network} app={app} />
-      ))}
-    </>
-  );
+  return <ImportGroup apps={imports.apps} />;
 }
 
 /**
- * The page of FTUE08, "Importing Chats" (C131): how far each linked app's
- * history has come onto this phone, each with the native progress bar, its
- * counts and phase. It never waits on a Space or the server, and an app that
+ * The page of FTUE08, "Importing Chats" (C131), a native form like Link
+ * Your Chat Apps: how far each linked app's history has come onto this
+ * phone, one row per app with its phase and counts and the native bar while
+ * it runs (AD0-77). It never waits on a Space or the server, and an app that
  * is stuck past its budget shows the reason and the fix. The person can go
  * on at once: the import keeps running behind the app.
  */
@@ -45,6 +47,7 @@ export function ImportingPage(props: r<ImportingPageProps>) {
     <FlowPage
       title={imports.title}
       subtitle={imports.subtitle}
+      form
       note={imports.footnote}
       action={{
         primary: { label: imports.primaryLabel, onPress: props.onContinue },

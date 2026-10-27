@@ -63,8 +63,8 @@ export function appRows(
     return {
       network,
       name: networkLabel(network),
-      detail:
-        state === "unavailable" ? "Temporarily unavailable" : METHODS[network],
+      // How the app links, whatever its state: the row's end says whether it is linked or unavailable (AD0-114).
+      detail: METHODS[network],
       state,
     };
   });

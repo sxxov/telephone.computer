@@ -73,7 +73,7 @@ export type FlowPageProps = {
   /** A footnote under the content, in the caption style. */
   note?: string;
   action: ActionAreaProps;
-  /** A text action at the bar's trailing side: "Skip", "Not now". */
+  /** Passing the page: "Skip" at the bar's trailing side, the one decline of every flow page (AD0-78). */
   skip?: FlowSkip;
   /** The way out of the flow from its first page: the bar's close (an X), in back's place. */
   close?: () => void;
@@ -110,7 +110,7 @@ function Intro(props: r<FlowPageItem>) {
   );
 }
 
-/** The page's words and picture: its own, or a pager of pages that each bring theirs. */
+/** The page's words: its subtitle, or a pager of pages that each bring their words and picture. */
 function Lead(props: r<FlowPageProps>) {
   if (props.pages !== undefined)
     return (
@@ -119,17 +119,11 @@ function Lead(props: r<FlowPageProps>) {
         render={(item: r<FlowPageItem>) => <Intro {...item} />}
       />
     );
+  if (props.subtitle === undefined) return null;
   return (
-    <>
-      {props.subtitle === undefined ? null : (
-        <Text textStyle="body" tone="secondary">
-          {props.subtitle}
-        </Text>
-      )}
-      {props.illustration === undefined ? null : (
-        <View {...HIDDEN}>{props.illustration}</View>
-      )}
-    </>
+    <Text textStyle="body" tone="secondary">
+      {props.subtitle}
+    </Text>
   );
 }
 
@@ -144,8 +138,9 @@ function Note(props: r<{ children: string }>) {
 
 /**
  * The page's blocks, one `section` apart so the space above and below each
- * is the same (R3-46): the words and picture, the step progress with the
- * same room on both sides (R3-45), then the content and the footnote.
+ * is the same (R3-46). The flow header is one order on every flow page
+ * (AD0-63): the title, the subtitle, the step progress with the same room on
+ * both sides (R3-45), then the picture, the content and the footnote.
  */
 function Blocks(props: r<FlowPageProps>) {
   const theme = useTheme();
@@ -154,6 +149,9 @@ function Blocks(props: r<FlowPageProps>) {
       <Lead {...props} />
       {props.step === undefined ? null : (
         <StepProgress step={props.step.step} count={props.step.count} />
+      )}
+      {props.illustration === undefined || props.pages !== undefined ? null : (
+        <View {...HIDDEN}>{props.illustration}</View>
       )}
       {props.lead}
       {props.children}
@@ -256,14 +254,16 @@ function PickerBody(
 /**
  * Native groups: the form is the page's scroll view, and its first block is
  * the title (Android), the words, the picture and the step progress, in the
- * page's margins; the footnote is its last. The native list reports no
+ * page's margins; the footnote is its last. Its sections are a `section`
+ * apart, as a plain page's blocks are (AD0-72). The native list reports no
  * scroll, so Android's title scrolls away with it and the toolbar keeps none.
  */
 function FormBody(props: r<FlowPageProps>) {
+  const theme = useTheme();
   const area = useActionAreaInset();
   const { children, note, callout, ...lead } = props;
   return (
-    <NativeForm bottomInset={area}>
+    <NativeForm bottomInset={area} sectionGap={theme.layout.section}>
       <FormPlain lead>
         <View>
           <Title title={props.title} state={null} />
@@ -333,11 +333,11 @@ function FlowBody(props: r<FlowPageProps>) {
  * with the system's back (or the page's own, `onBack`) and an optional Skip,
  * the large title in `screenTitle` on both platforms (the system's on iOS,
  * drawn in content on Android and moving into the toolbar as it scrolls
- * away), the subtitle, an illustration slot (or pages that each bring their
- * own, with the page indicator), the step progress with the same room above
- * and below it, the content (plain views, native groups with `form`, or a
- * picker's list with `picker`), a
- * footnote, and the bottom action with one prominent primary (§0 R-4). Every
+ * away), the subtitle, the step progress with the same room above and below
+ * it, an illustration slot (or pages that each bring their own words and
+ * picture, with the page indicator), the content (plain views, native groups
+ * with `form`, or a picker's list with `picker`), a footnote, and the bottom
+ * action with one prominent primary (§0 R-4). Every
  * block is a `section` apart, so the page's vertical rhythm is symmetric
  * (R3-45, R3-46). It replaces `FirstRunPage` and `StepFrame`.
  */

@@ -141,6 +141,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "The header stack: bar, large title, search, pills",
       owner: "ScreenHeader",
     },
+    {
+      job: "Search's scopes over its results, as pills, Sort at the end",
+      owner: "SearchScopes",
+    },
     { job: "A page that is one long list", owner: "ListScreen" },
     { job: "A settings or details page of native groups", owner: "FormScreen" },
     { job: "A first-run or new-Space step", owner: "FlowPage" },

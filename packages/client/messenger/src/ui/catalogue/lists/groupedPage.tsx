@@ -5,7 +5,7 @@ import {
   ListHeader,
   ListStatus,
   Row,
-  SegmentedControl,
+  SearchScopes,
   Surface,
   type GroupedListProps,
   type ListFooterProps,
@@ -97,15 +97,17 @@ export function GroupedListPage() {
         kindOf={(item: r<Sample>) => item.kind}
         renderItem={drawn}
         top={
-          <SegmentedControl
-            items={[
-              { key: "all", label: "All" },
-              { key: "messages", label: "Messages" },
-              { key: "memories", label: "Memories" },
-            ]}
-            selected="all"
-            onChange={NOTHING}
-            accessibilityLabel="Search scope"
+          <SearchScopes
+            scopes={{
+              items: [
+                { key: "all", label: "All" },
+                { key: "messages", label: "Messages" },
+                { key: "memories", label: "Memories" },
+              ],
+              selected: "all",
+              onChange: NOTHING,
+              accessibilityLabel: "Search scope",
+            }}
           />
         }
       />

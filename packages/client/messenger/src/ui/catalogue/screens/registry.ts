@@ -1,6 +1,7 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import { BrandPagePage, FlowPagePage, WebPagePage } from "./flow";
+import { SearchScopesPage } from "./scopes";
 import {
   FormScreenPage,
   ListScreenPage,
@@ -18,6 +19,7 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
     ScreenHeaderPage,
     "screen",
   ),
+  entry("search-scopes", "Search scopes", ["SearchScopes"], SearchScopesPage),
   entry("list-screen", "List screen", ["ListScreen"], ListScreenPage, "screen"),
   entry(
     "form-screen",

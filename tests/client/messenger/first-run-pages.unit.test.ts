@@ -10,6 +10,7 @@ import {
   type PermissionPlatform,
 } from "../../../packages/client/messenger/src/features/auth/notification-permission";
 import { fact, importsOf, settings, told } from "./first-run-ui.support";
+import { barButton } from "./form-rows.support";
 import {
   draw,
   env,
@@ -538,7 +539,7 @@ test("on Android 13 and later the question is the POST_NOTIFICATIONS prompt, and
   ).rejects.toThrow("permission service gone");
 });
 
-test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0 R-4, R3-08), with "Not now" the quiet answer, no imitation of a notification, and the note after the picture', () => {
+test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0 R-4, R3-08), with "Skip" in the bar as on every flow page (AD0-78), no imitation of a notification, and the note after the picture', () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
     env.system.os = kind;
@@ -551,29 +552,27 @@ test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0
     });
     expect(titleOf(tree)).toBe("Get a Nudge");
     expect(pressable(tree, "Turn on notifications")).toBeDefined();
-    expect(pressable(tree, "Not now")).toBeDefined();
+    // Declining is the bar's "Skip", the one place and word of every flow page's decline (AD0-78).
+    expect(barButton(tree, "Skip")).toBeDefined();
+    expect(() => pressable(tree, "Not now")).toThrow();
     // The page's one primary is drawn prominent, as every page's is (R3-08 reverses DR-17's look-alike pair):
-    // the prominent glass on iOS and the filled button on Android, with "Not now" quieter above it.
+    // the prominent glass on iOS and the filled button on Android, alone in the action area.
     if (kind === "ios") {
       const buttons = nodes(tree, "SwiftButton");
       expect(buttons.map((button) => text(button))).toEqual([
-        "Not now",
         "Turn on notifications",
       ]);
       expect(
         buttons.map((button) => modifierOf(button, "buttonStyle").style),
-      ).toEqual(["glass", "glassProminent"]);
+      ).toEqual(["glassProminent"]);
     } else {
       const turnOn = pressable(tree, "Turn on notifications").props
         .native as Node;
-      const notNow = pressable(tree, "Not now").props.native as Node;
       expect(turnOn.props).toMatchObject({
         variant: "filled",
         size: "medium",
         fillWidth: true,
       });
-      expect(notNow.props.variant).toBe("text");
-      expect(nodes(tree, "TextButton")).toHaveLength(0);
     }
     // The art is rings and a bell: no sender, no message, no banner, and no sparkle (C137).
     expect(nodes(tree, "Text").map(text).join(" ")).not.toMatch(
@@ -625,7 +624,7 @@ test("when the system will not ask again a callout says so (§0 R-10), and the n
   );
 });
 
-test("when the system will not ask again the page says so and its button opens the system's settings; Continue still goes on", () => {
+test("when the system will not ask again the page says so and its button opens the system's settings; Skip still goes on", () => {
   useThemeKind("ios");
   const log: string[] = [];
   const tree = draw(NotificationsPage, {
@@ -639,11 +638,11 @@ test("when the system will not ask again the page says so and its button opens t
   expect(text(tree)).toContain("Turn them on in Settings");
   expect(() => pressable(tree, "Turn on notifications")).toThrow();
   call(pressable(tree, "Open Settings"));
-  call(pressable(tree, "Continue"));
+  call(barButton(tree, "Skip"));
   expect(log).toEqual(["settings", "skip"]);
 });
 
-test("the screen goes on to First Space after a grant, a refusal or Not now, stays for a blocked question, and opens the settings from there", () => {
+test("the screen goes on to First Space after a grant, a refusal or Skip, stays for a blocked question, and opens the settings from there", () => {
   useThemeKind("ios");
   env.native.routes.length = 0;
   asked.length = 0;
@@ -653,7 +652,7 @@ test("the screen goes on to First Space after a grant, a refusal or Not now, sta
   expect(asked).toHaveLength(1);
   asked[0]!.done("granted");
   asked[0]!.done("denied");
-  call(pressable(mounted.tree, "Not now"));
+  call(barButton(mounted.tree, "Skip"));
   expect(env.native.routes).toEqual([
     "push /onboarding/first-space",
     "push /onboarding/first-space",
@@ -668,7 +667,7 @@ test("the screen goes on to First Space after a grant, a refusal or Not now, sta
   );
   call(pressable(mounted.tree, "Open Settings"));
   expect(settings.opened).toBe(1);
-  call(pressable(mounted.tree, "Continue"));
+  call(barButton(mounted.tree, "Skip"));
   expect(env.native.routes).toHaveLength(4);
 });
 

@@ -24,9 +24,7 @@ export function HowItWorksPage(props: r<HowItWorksPageProps>) {
   return (
     <FlowPage
       title={content?.title ?? ""}
-      {...(button.last
-        ? {}
-        : { skip: { label: "Skip", onPress: props.onDone } })}
+      {...(button.last ? {} : { skip: { onPress: props.onDone } })}
       pages={{
         items: HOW_IT_WORKS.map((each, index: number) => ({
           subtitle: each.subtitle,

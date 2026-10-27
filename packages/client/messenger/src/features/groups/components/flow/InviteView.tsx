@@ -29,7 +29,7 @@ export function InviteView(props: r<InviteViewProps>) {
       title="Invite Members"
       step={stepOf("invite")}
       form
-      skip={{ label: "Skip", onPress: props.onSkip }}
+      skip={{ onPress: props.onSkip }}
       action={{ primary: { label: "Continue", onPress: props.onContinue } }}
     >
       <InviteSections

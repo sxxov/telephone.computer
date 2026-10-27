@@ -83,12 +83,12 @@ const PAGE = {
   action: { primary: { label: "Continue", onPress: noop } },
 };
 
-test("Skip is a text action at the bar's trailing side, and a page without one declares no bar items", () => {
+test("Skip is a text action at the bar's trailing side, worded by the kit for every flow page (AD0-78), and a page without one declares no bar items", () => {
   onPlatform("ios");
   const skipped: string[] = [];
   const tree = draw(FlowPage, {
     ...PAGE,
-    skip: { label: "Skip", onPress: () => skipped.push("skip") },
+    skip: { onPress: () => skipped.push("skip") },
   });
   const [skip] = nodes(toolbar(tree, "right"), "Stack.Toolbar.Button");
   expect(text(skip)).toBe("Skip");
@@ -395,7 +395,7 @@ test("the flow's first page closes it from the bar's leading side, and quiet act
   const tree = draw(FlowPage, {
     ...PAGE,
     close: () => done.push("close"),
-    skip: { label: "Not now", onPress: () => done.push("not now") },
+    skip: { onPress: () => done.push("skip") },
     menu: {
       items: [{ key: "restore", label: "Restore purchase" }],
       onSelect: (key: string) => done.push(key),
@@ -405,7 +405,7 @@ test("the flow's first page closes it from the bar's leading side, and quiet act
   expect(close?.props.accessibilityLabel).toBe("Close");
   (close?.props.onPress as () => void)();
   const right = toolbar(tree, "right");
-  expect(text(nodes(right, "Stack.Toolbar.Button")[0])).toBe("Not now");
+  expect(text(nodes(right, "Stack.Toolbar.Button")[0])).toBe("Skip");
   const [menu] = nodes(right, "Stack.Toolbar.Menu");
   expect(menu?.props.accessibilityLabel).toBe("More options");
   const [restore] = nodes(menu, "Stack.Toolbar.MenuAction");

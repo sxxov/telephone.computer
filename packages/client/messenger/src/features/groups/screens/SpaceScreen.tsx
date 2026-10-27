@@ -14,14 +14,16 @@ import type { GroupItem } from "../requests";
 import { accountText, SPACE_TITLE } from "../text";
 
 /**
- * The Space as a native form under its header (C132, C137): first its plan
- * row, with no heading; its banners (seats over the plan, history paused to
- * save usage, C134); how far its memories have come; its members under the
- * one "Invite people" row; its sync status (moved here from Settings); its
- * icon, the chats it shares and the way out. The header's search narrows the
- * form to the shared chats. The title is fixed words in every state, never
- * the Space's own name (DR-17): the name is what the owner typed, and the
- * page after this one shows this title in its back button on iOS.
+ * The Space as a native form under its large title, a top-level page on
+ * both platforms (AD0-68, AD0-110) (C132, C137): first its icon, the
+ * Space's identity at the top as Settings has the profile (AD0-113); its
+ * plan row, with no heading; its banners (seats over the plan, history
+ * paused to save usage, C134); how far its memories have come; its members
+ * under the one "Invite people" row; its sync status (moved here from
+ * Settings); the chats it shares and the way out. The header's search
+ * narrows the form to the shared chats. The title is fixed words in every
+ * state, never the Space's own name (DR-17): the name is what the owner
+ * typed.
  */
 function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   const { account, group } = props;
@@ -31,7 +33,6 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
     <FormScreen
       header={{
         title: SPACE_TITLE,
-        display: "inline",
         search: {
           value: query,
           onChange: setQuery,
@@ -39,11 +40,11 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
         },
       }}
     >
+      {!searching && <SpaceIconSection account={account} group={group} />}
       {!searching && <SpaceStatusSection account={account} group={group} />}
       {!searching && <SpaceBannersSection group={group} />}
       {!searching && <MembersSection account={account} group={group} />}
       {!searching && <SpaceSyncSection group={group} />}
-      {!searching && <SpaceIconSection account={account} group={group} />}
       <SharedChatsSection account={account} group={group} query={query} />
       {!searching && <LeaveDeleteSection account={account} group={group} />}
     </FormScreen>

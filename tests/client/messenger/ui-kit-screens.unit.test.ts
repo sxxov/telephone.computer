@@ -2,7 +2,9 @@ import { folderContract, noop } from "./ui-kit.support";
 
 // RFC §7.9: ScreenHeader, ListScreen, FormScreen, SheetScreen, FlowPage, SelectionBar; with UL-24 the flow's
 // stack, the welcome's brand page and the web page a sign-in opens; with UL-30 the root every route runs in, the
-// stack of routes with the bar options of each look, and the splash hold the root layout takes.
+// stack of routes with the bar options of each look, and the splash hold the root layout takes; with UL-36 the
+// pill bar of the header's search while it is active, over the results (AD0-39: scopes are pills, never a
+// segmented control).
 const RFC = [
   "AppRoot",
   "BrandPage",
@@ -11,6 +13,7 @@ const RFC = [
   "FormScreen",
   "ListScreen",
   "ScreenHeader",
+  "SearchScopes",
   "SelectionBar",
   "SheetScreen",
   "ShellStack",
@@ -87,6 +90,22 @@ folderContract("screens", RFC, {
   },
   // The pills are content on both platforms; iOS's bar draws the title and the search.
   ScreenHeader: { props: header, shows: "All" },
+  // The scopes are the pill bar's pills, the chosen one in the accent; Sort sits at their end.
+  SearchScopes: {
+    props: {
+      scopes: {
+        items: [
+          { key: "all", label: "All" },
+          { key: "messages", label: "Messages" },
+        ],
+        selected: "all",
+        onChange: noop,
+        accessibilityLabel: "Search scope",
+      },
+      trailing: "Sort",
+    },
+    shows: "Messages",
+  },
   SelectionBar: {
     props: {
       title: "2 selected",

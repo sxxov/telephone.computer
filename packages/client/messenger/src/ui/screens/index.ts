@@ -6,6 +6,7 @@ export { FlowStack } from "./FlowStack";
 export { FormScreen, type FormScreenProps } from "./FormScreen";
 export { ListScreen, type ListScreenProps } from "./ListScreen";
 export { ScreenHeader, type ScreenHeaderProps } from "./ScreenHeader";
+export { SearchScopes } from "./SearchScopes";
 export { SelectionBar, type SelectionBarProps } from "./SelectionBar";
 export { SheetScreen, type SheetScreenProps } from "./SheetScreen";
 export { WebPage, type WebPageProps } from "./WebPage";

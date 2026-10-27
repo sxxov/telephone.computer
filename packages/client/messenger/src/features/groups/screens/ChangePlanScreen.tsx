@@ -1,4 +1,4 @@
-import type { StorePlanId } from "@common/contracts/plans";
+import { StorePlanId } from "@common/contracts/plans";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { changeAvailability } from "../../billing/change-state";
@@ -6,7 +6,7 @@ import { changeText } from "../../billing/text";
 import { useManageSubscription } from "../../billing/useManageSubscription";
 import { useSpaceSubscription } from "../../billing/useSpaceSubscription";
 import { useStoreBilling } from "../../billing/useStoreBilling";
-import { usePaidAccount } from "../api";
+import { usePaidAccount, usePaidGroupOf } from "../api";
 import {
   ChangePlanView,
   type ChangePlanMode,
@@ -23,7 +23,11 @@ import { errorText } from "../text";
 export function ChangePlanScreen() {
   const params = useLocalSearchParams<{ groupId?: string }>();
   const groupId = params.groupId ?? "";
-  const billing = useStoreBilling(usePaidAccount());
+  const paid = usePaidAccount();
+  const billing = useStoreBilling(paid);
+  // A Space funded outside this phone's store (a pilot, an operator) still has a plan: it is the one marked current (AD0-79).
+  const funded = usePaidGroupOf(paid, groupId).group?.plan;
+  const groupPlan = StorePlanId.allows(funded) ? funded : null;
   const { loading, subscription } = useSpaceSubscription(groupId);
   const contact = useContactEnterprise();
   const manage = useManageSubscription(billing.platform, subscription);
@@ -60,7 +64,7 @@ export function ChangePlanScreen() {
   return (
     <ChangePlanView
       plans={billing.plans}
-      current={subscription?.plan ?? null}
+      current={subscription?.plan ?? groupPlan}
       mode={mode}
       note={message.note}
       status={message.status}

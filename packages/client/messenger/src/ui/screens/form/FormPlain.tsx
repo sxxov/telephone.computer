@@ -2,6 +2,7 @@ import { Column } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { Section, VStack } from "@expo/ui/swift-ui";
 import {
+  frame,
   listRowBackground,
   listRowInsets,
   listRowSeparator,
@@ -15,6 +16,18 @@ import { FormCustom } from "../../lists/native/FormCustom";
 
 /** The row takes the whole width: the content pads itself. */
 const NO_INSETS = { top: 0, leading: 0, bottom: 0, trailing: 0 } as const;
+
+/**
+ * iOS: a list row is never shorter than the system's minimum row height, and
+ * centres shorter content in it. The block under the large title hangs from
+ * its top instead, so a page whose first block is only its step progress
+ * starts it where every other page does (AD0-63): the block's frame takes
+ * the row's whole height and puts its content at the top.
+ */
+const TOP = frame({
+  maxHeight: Number.MAX_SAFE_INTEGER,
+  alignment: "topLeading",
+});
 
 /**
  * Plain content in a native form: a block with no card and no separator, such
@@ -66,6 +79,7 @@ export function FormPlain(
           listRowBackground("clear"),
           listRowSeparator("hidden"),
           listRowInsets(NO_INSETS),
+          ...(lead ? [TOP] : []),
         ]}
       >
         {content}

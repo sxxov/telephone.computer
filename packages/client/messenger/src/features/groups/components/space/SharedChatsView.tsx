@@ -25,9 +25,9 @@ const FOOTER =
   "Members see memories from the shared chats, never the messages.";
 
 /**
- * The chats a Space shares, in a section of their own: Select All as a
- * switch, then the chats on this phone, each a multiple choice whose mark the
- * kit draws (iOS's leading round check, Android's checkbox; §0 R-5, R3-57),
+ * The chats a Space shares, in a section of their own: Select All, then
+ * the chats on this phone, each a multiple choice whose mark the kit draws,
+ * Select All too, as Choose Chats has it (AD0-115) (iOS's leading round check, Android's checkbox; §0 R-5, R3-57),
  * read on a page at a time (`PagedSection`), with what the last change
  * failed with under them.
  */
@@ -42,12 +42,9 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       lead={{
         title: "Select all chats",
         subtitle: "Includes chats you link later",
-        trailing: {
-          kind: "switch",
-          value: props.all,
-          onChange: props.onToggleAll,
-          disabled: props.locked,
-        },
+        selection: { kind: "multi", selected: props.all },
+        disabled: props.locked,
+        onPress: () => props.onToggleAll(!props.all),
       }}
       {...(props.status === ""
         ? {}

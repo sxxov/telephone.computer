@@ -36,7 +36,7 @@ function Picture(props: r<{ icon: "bell" | "memory" | "check" }>) {
   );
 }
 
-/** A step: title, subtitle, illustration, step progress, content, a footnote and the action. */
+/** A step: title, subtitle, step progress, illustration, content, a footnote, Skip in the bar and the action. */
 function Step() {
   const page: Omit<FlowPageProps, "children"> = {
     title: "Name Your Space",
@@ -44,9 +44,9 @@ function Step() {
     illustration: <HeroIcon icon="people" />,
     step: { step: 2, count: 4 },
     note: "You can rename it any time in the Space's settings.",
+    skip: { onPress: NOTHING },
     action: {
       primary: { label: "Continue", onPress: NOTHING },
-      secondary: { label: "Not now", emphasis: "tertiary", onPress: NOTHING },
     },
   };
   return (
@@ -103,7 +103,7 @@ function PagedStep() {
   return (
     <FlowPage
       title={PAGES[page]?.title ?? ""}
-      {...(last ? {} : { skip: { label: "Skip", onPress: NOTHING } })}
+      {...(last ? {} : { skip: { onPress: NOTHING } })}
       pages={{
         items: PAGES.map((each) => ({
           subtitle: each.subtitle,

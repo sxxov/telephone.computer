@@ -18,7 +18,7 @@ export type SubscriptionViewProps = {
   plan: r<PlanOffer>;
   /** The chosen plan has no seat for everyone invited: what to say and the plan to switch to; null when it fits. */
   seats: { note: string; fits: r<PlanOffer>; onSwitch: () => void } | null;
-  /** Not now: leaves the flow without a Space. */
+  /** Skip: leaves the flow without a Space. */
   onNotNow: () => void;
   /** See all plans: All Plans, where another can be chosen. */
   onPlans: () => void;
@@ -69,8 +69,8 @@ const RESTORE = "restore";
  * platforms (§0 R-12): the plan as a card with its icon, name, store price and what it includes (R3-49, R3-50,
  * R3-56), a warning when it has no seat for who was invited with the plan that fits one tap away (§0 R-10), See
  * all plans, what a try or a restore came to, the renewal terms, the Space the plan is for (R3-51) and the legal
- * links at the foot. Subscribe, with the price on it, is the one primary; Not now and the overflow menu (Restore
- * purchase) are the bar's. Nothing is preselected that the person did not choose but the plan that fits who they
+ * links at the foot. Subscribe, with the price on it, is the one primary; Skip (the one word and place of every
+ * flow page's decline, AD0-78) and the overflow menu (Restore purchase) are the bar's. Nothing is preselected that the person did not choose but the plan that fits who they
  * invited, and the price is the store's own.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
@@ -78,7 +78,7 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
     <FlowPage
       title="Your Space"
       step={stepOf("plan")}
-      skip={{ label: "Not now", onPress: props.onNotNow }}
+      skip={{ onPress: props.onNotNow }}
       menu={{
         items: [{ key: RESTORE, label: "Restore purchase" }],
         onSelect: props.onRestore,
@@ -91,7 +91,8 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
         },
       }}
     >
-      <PlanCard offer={props.plan} />
+      {/* The plan being bought, drawn as the chosen choice (AD0-79); choosing another is All Plans'. */}
+      <PlanCard offer={props.plan} selected onPress={props.onPlans} />
       <SeatsCallout seats={props.seats} />
       <Button
         label="See all plans"

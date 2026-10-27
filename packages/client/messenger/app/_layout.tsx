@@ -201,7 +201,7 @@ function Routes() {
       />
       {/* The new Space flow is a stack of its own, a full-screen page flow on both platforms; its steps declare their bars. */}
       <Stack.Screen name="groups/new" options={flowPresentation(PLATFORM)} />
-      {/* The Space screen is a native form below the bar, in Google's Settings look on Android; the Space's name is the bar's title, which the screen sets. */}
+      {/* The Space screen is a native form under its large title (set by the screen), in Google's Settings look on Android. */}
       <Stack.Screen
         name="groups/[id]"
         options={{ title: "Space", ...bar.form }}

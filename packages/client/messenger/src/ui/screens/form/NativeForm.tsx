@@ -7,6 +7,7 @@ import {
   listRowBackground,
   listRowInsets,
   listRowSeparator,
+  listSectionSpacing,
   scrollContentBackground,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
@@ -35,6 +36,12 @@ export type FormScreenProps = {
    * around it (`SurfaceContext`): a form in a sheet is modal by itself.
    */
   level?: FormLevel;
+  /**
+   * iOS: the gap between the form's sections, where it must match plain
+   * content's (a flow page's blocks are a `section` apart whether they are
+   * views or native groups, AD0-72). By default the system's.
+   */
+  sectionGap?: number;
 };
 
 /**
@@ -114,6 +121,9 @@ export function FormScreen(props: r<FormScreenProps>) {
             modifiers={[
               scrollContentBackground("hidden"),
               swiftBackground(page),
+              ...(props.sectionGap === undefined
+                ? []
+                : [listSectionSpacing(props.sectionGap)]),
             ]}
           >
             {props.children}

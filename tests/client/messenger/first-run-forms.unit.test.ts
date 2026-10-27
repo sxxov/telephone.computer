@@ -112,6 +112,11 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     const tree = draw(AboutYouScreen, {});
     expect(nodes(tree, "ScrollView")).toHaveLength(0);
     expect(nodes(tree, kind === "ios" ? "Form" : "LazyColumn")).toHaveLength(1);
+    // iOS: the form's sections are a section apart, as a plain flow page's blocks are (AD0-72).
+    if (kind === "ios")
+      expect(
+        modifierOf(nodes(tree, "Form")[0]!, "listSectionSpacing").spacing,
+      ).toBe(env.theme.layout.section);
     expect(said(tree)).toContain("Add your name and, if you like, a photo.");
     expect(said(tree)).toContain(
       "Your name is shown to people you invite to a Space.",
@@ -251,7 +256,7 @@ function linkButton(tree: unknown, label: string) {
   };
 }
 
-test("Link Your Chat Apps is a native form with each app's own logo and a row for each app: one that can be linked has a visible Link button, Linked says it is, and an unavailable one only says so", () => {
+test("Link Your Chat Apps is a native form with each app's own logo and a row for each app: one that can be linked has a visible Link button, Linked says it is, and an unavailable one says Unavailable there", () => {
   for (const kind of ["ios", "android"] as const) {
     reset();
     useThemeKind(kind);
@@ -286,8 +291,9 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
     if (kind === "ios") expect(link.glyph).toBe(true);
     link.press();
     expect(env.native.routes.at(-1)).toBe("push /onboarding/whatsapp");
-    // Messenger's sign-in is not available: its row only says so, with no button.
-    expect(said(tree)).toContain("Temporarily unavailable");
+    // Messenger's sign-in is not available: its row is disabled and says "Unavailable" where the others say
+    // "Linked" or "+ Link" (AD0-114), with no button.
+    expect(said(tree)).toContain("Unavailable");
     expect(
       [
         ...nodes(tree, "SwiftButton").map(text),

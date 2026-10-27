@@ -11,13 +11,18 @@ import {
   type AppRow,
 } from "../link-apps";
 
-/** A row's end: "Linked", or the kit's row button "+ Link" (R3-02, R3-04) for an app that can be linked now. */
+/**
+ * A row's end, its status: "Linked", "Unavailable" for an app that cannot be
+ * linked now (AD0-114), or the kit's row button "+ Link" (R3-02, R3-04) for
+ * an app that can.
+ */
 function trailingOf(
   row: r<AppRow>,
   link: () => void,
 ): RowContent["trailing"] | undefined {
   if (row.state === "linked") return { kind: "value", value: "Linked" };
-  if (row.state === "unavailable") return undefined;
+  if (row.state === "unavailable")
+    return { kind: "value", value: "Unavailable" };
   return {
     kind: "button",
     label: "Link",
@@ -31,7 +36,7 @@ function trailingOf(
  * FTUE04, "Link Your Chat Apps": a native form with a row for each app, with
  * the app's own logo (C137): one that can be linked has the kit's row button
  * "+ Link" at its end, one that is linked says "Linked", and one that cannot
- * be linked now says so. In the first run Continue waits for one linked app
+ * be linked now is drawn disabled and says "Unavailable" there. In the first run Continue waits for one linked app
  * and goes on to the import. Opened from Settings, by someone already signed
  * in, the same screen only links more apps and its button closes it.
  */
@@ -67,6 +72,7 @@ export function LinkAppsScreen() {
               leading={{ kind: "logo", network: row.network }}
               title={row.name}
               subtitle={row.detail}
+              disabled={row.state === "unavailable"}
               {...(trailing === undefined ? {} : { trailing })}
             />
           );

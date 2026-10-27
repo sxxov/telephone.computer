@@ -50,6 +50,10 @@ export function FlowPager(
       ref={scroller}
       horizontal
       pagingEnabled
+      // iOS: the pages hang from the page's own scroll view, which alone takes the bar's inset; the pager never
+      // adjusts for the bar itself, so a bar presented lower (in a sheet) moves the words with the title (AD0-81).
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
       showsHorizontalScrollIndicator={false}
       onScrollBeginDrag={() => {
         swiped.current = true;

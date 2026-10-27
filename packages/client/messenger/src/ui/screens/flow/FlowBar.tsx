@@ -3,8 +3,15 @@ import { useBarActions } from "../../controls/BarActions";
 import type { MenuItem } from "../../primitives/vocabulary";
 import { useTheme } from "../../theme/useTheme";
 
-/** A text action at the bar's trailing side: "Skip", "Not now". */
-export type FlowSkip = { label: string; onPress: () => void };
+/**
+ * Passing a flow page without doing what it asks: one word in one place on
+ * every flow page (AD0-78), the bar's trailing text action "Skip". The kit
+ * owns the word, so no page can word it its own way.
+ */
+export type FlowSkip = { onPress: () => void };
+
+/** The decline's one word. */
+const SKIP = "Skip";
 
 /** Quiet actions behind the bar's overflow menu: "Restore purchase". */
 export type FlowMenu = {
@@ -51,8 +58,8 @@ function leadingOf(props: r<FlowBarProps>) {
 /**
  * The page's own bar actions: the flow's close on its first page, or a back
  * of its own (a page's stages, or the way out of a stack it opened as the
- * first page of) as the chevron alone (§0 R-8); a text action at the
- * trailing side (Skip, Not now) and an overflow menu of quiet actions after
+ * first page of) as the chevron alone (§0 R-8); Skip at the trailing side
+ * (`FlowSkip`) and an overflow menu of quiet actions after
  * it. A page with none declares no bar items, and leaves the bar to the stack.
  */
 export function FlowBar(props: r<FlowBarProps>) {
@@ -61,7 +68,7 @@ export function FlowBar(props: r<FlowBarProps>) {
     ...leadingOf(props),
     ...(skip === undefined
       ? {}
-      : { trailing: [{ label: skip.label, onPress: skip.onPress }] }),
+      : { trailing: [{ label: SKIP, onPress: skip.onPress }] }),
     ...(menu === undefined
       ? {}
       : {

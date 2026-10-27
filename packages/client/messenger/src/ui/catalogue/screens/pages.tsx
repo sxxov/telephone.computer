@@ -1,5 +1,6 @@
 import { Fragment } from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Callout,
   FormRow,
@@ -14,6 +15,7 @@ import {
   type SelectionBarProps,
   type SheetScreenProps,
 } from "../../index";
+import { useTheme } from "../../theme/useTheme";
 import { NOTHING } from "../Demo";
 import {
   CHATS,
@@ -210,19 +212,28 @@ export function FormScreenPage() {
   );
 }
 
-/** A sheet route on the modal surface: its title on both platforms, a form on the modal pairs, the action. */
+/**
+ * A sheet route on the modal surface: its title on both platforms, a form on
+ * the modal pairs, the action. The page is a whole screen, so on Android it
+ * starts under the status bar, where a sheet at its full height stops (the
+ * native sheet keeps the top inset; AD0-116).
+ */
 export function SheetScreenPage() {
+  const { top } = useSafeAreaInsets();
+  const android = useTheme().platform === "android";
   const sheet: Omit<SheetScreenProps, "children"> = {
     title: "Sources",
     onClose: NOTHING,
     action: { primary: { label: "Done", onPress: NOTHING } },
   };
   return (
-    <SheetScreen {...sheet}>
-      <FormScreen>
-        <SettingsSections />
-      </FormScreen>
-    </SheetScreen>
+    <View style={{ flex: 1, paddingTop: android ? top : 0 }}>
+      <SheetScreen {...sheet}>
+        <FormScreen>
+          <SettingsSections />
+        </FormScreen>
+      </SheetScreen>
+    </View>
   );
 }
 

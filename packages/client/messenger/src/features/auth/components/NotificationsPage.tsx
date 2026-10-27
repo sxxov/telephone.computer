@@ -15,9 +15,10 @@ type NotificationsPageProps = {
  * The page of FTUE09, "Get a Nudge": says what the notifications are for and
  * what they show. "Turn on notifications" is the page's one primary, drawn
  * prominent like every page's (§0 R-4, R3-08), and shows the system's own
- * prompt; "Not now" is the quiet answer under it. When the system will not
- * ask any more, a callout says so and the primary opens the system's
- * settings instead; "Continue" goes on without them.
+ * prompt; "Skip", the bar's text action as on every flow page that can be
+ * passed (AD0-78), goes on without them. When the system will not ask any
+ * more, a callout says so and the primary opens the system's settings
+ * instead.
  */
 export function NotificationsPage(props: r<NotificationsPageProps>) {
   return (
@@ -26,6 +27,7 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
       subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
       illustration={<NotificationArt />}
       note="Sender names and message previews show on this phone only. You can turn them off in Settings."
+      skip={{ onPress: props.onSkip }}
       action={{
         primary: props.blocked
           ? { label: "Open Settings", onPress: props.onOpenSettings }
@@ -35,11 +37,6 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
               disabled: props.asking,
               onPress: props.onTurnOn,
             },
-        secondary: {
-          label: props.blocked ? "Continue" : "Not now",
-          emphasis: "tertiary",
-          onPress: props.onSkip,
-        },
       }}
     >
       {props.blocked ? (

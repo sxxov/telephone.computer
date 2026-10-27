@@ -607,20 +607,10 @@ function chatsView(
 }
 
 /** Turns Select All: SwiftUI's toggle on iOS, the switch row's toggle on Android. */
-function selectAll(tree: unknown, ios: boolean) {
-  if (ios) call(nodes(tree, "Toggle")[0]!, "onIsOnChange", true);
-  else
-    (
-      modifierOf(
-        nodes(tree, "ListItem").find((node) =>
-          modifiersOf(node).some((modifier) => modifier.$type === "toggleable"),
-        )!,
-        "toggleable",
-      ).eventListener as () => void
-    )();
-}
+/** Select All's row, as its words read. */
+const SELECT_ALL = "Select all chats, Includes chats you link later";
 
-test("the shared chats are a section of their own: Select All as a switch, then each chat a multiple choice with the platform's mark (R3-57)", () => {
+test("the shared chats are a section of their own: Select All, then each chat, every one a multiple choice with the platform's mark, as Choose Chats has it (R3-57, AD0-115)", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const ios = kind === "ios";
@@ -630,17 +620,18 @@ test("the shared chats are a section of their own: Select All as a switch, then 
       "Members see memories from the shared chats, never the messages. 1 chat shared.",
     );
     expect(said(tree)).toContain("Includes chats you link later");
-    selectAll(tree, ios);
-    // Select All first (a switch row: SwiftUI's toggle, or Compose's switch item), then the chats.
+    // Select All first, a choice row like the chats (no switch), then the chats.
     const labels = formRows(tree).map((row) => row.label);
     expect(labels).toEqual([
-      ...(ios ? [] : ["Select all chats, Includes chats you link later"]),
+      SELECT_ALL,
       "Mum, WhatsApp",
       "Tan family, WhatsApp",
     ]);
+    expect(nodes(tree, ios ? "Toggle" : "ComposeSwitch")).toHaveLength(0);
+    pressRow(tree, SELECT_ALL);
     pressRow(tree, "Tan family, WhatsApp");
     expect(calls).toEqual(["all true", `toggle ${CHATS[1]!.chatKey}`]);
-    // §0 R-5: iOS leads each chat with the round check, filled for the picked one (never a bare
+    // §0 R-5: iOS leads each row with the round check, filled for the picked one (never a bare
     // trailing check); Android draws a checkbox, ticked for the picked one.
     if (ios) {
       const marks = nodes(tree, "SwiftImage").map(
@@ -652,6 +643,7 @@ test("the shared chats are a section of their own: Select All as a switch, then 
     } else
       expect(nodes(tree, "Checkbox").map((node) => node.props.value)).toEqual([
         false,
+        false,
         true,
       ]);
   }
@@ -661,13 +653,14 @@ test("a member sees the chats but cannot change them, and Select All on says eve
   useThemeKind("ios");
   const locked = chatsView({ locked: true, all: true });
   expect(rowOf(locked.tree, "Mum, WhatsApp").disabled).toBe(true);
+  expect(rowOf(locked.tree, SELECT_ALL).disabled).toBe(true);
   expect(
-    modifierOf(nodes(locked.tree, "Toggle")[0]!, "disabled").disabled,
-  ).toBe(true);
-  expect(nodes(locked.tree, "Toggle")[0]?.props.isOn).toBe(true);
+    nodes(locked.tree, "SwiftImage").map((node) => node.props.systemName),
+  ).toContain(ICONS.checkCircle.ios);
   useThemeKind("android");
-  const android = chatsView({ locked: true });
-  expect(nodes(android.tree, "ComposeSwitch")[0]?.props.enabled).toBe(false);
+  const android = chatsView({ locked: true, all: true });
+  expect(rowOf(android.tree, SELECT_ALL).press).toBeUndefined();
+  expect(nodes(android.tree, "Checkbox")[0]?.props.value).toBe(true);
   expect(rowOf(android.tree, "Mum, WhatsApp").press).toBeUndefined();
 });
 

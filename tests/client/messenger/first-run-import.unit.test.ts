@@ -74,9 +74,10 @@ test("each phase of the import is drawn with its words and counts, in a native b
   const done = importPage(importing(DONE));
   expect(titleOf(done)).toBe("History Imported");
   expect(text(done)).toContain("Everything we found is imported.");
-  // An imported app says so, with its bar full.
+  // An imported app says so at its row's end, with its counts under its name, and no bar left (AD0-77).
   expect(text(done)).toContain("Imported");
-  expect(nodes(done, "ProgressView")[0]?.props.value).toBe(1);
+  expect(text(done)).toContain("50,000 messages · 312/312 chats");
+  expect(nodes(done, "ProgressView")).toHaveLength(0);
   expect(pressable(done, "Done")).toBeDefined();
   for (const tree of [waiting, receiving, creating, done])
     expect(text(tree)).not.toMatch(/Space|server/u);
@@ -155,20 +156,28 @@ test("before the checklists are read the page waits on the system spinner; with 
   ).toThrow();
 });
 
-test("on both platforms each app's counts sit under its bar in the supporting style, in the secondary tone", () => {
+test("on both platforms the apps are one group of rows, as Link Your Chat Apps has them: each app's phase and counts under its name, the bar at its end while it runs (AD0-77)", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
-    const tree = importPage(importing(RECEIVING));
-    const note = nodes(tree, "Text").find((node) =>
-      text(node).includes("4,300 messages"),
-    )!;
-    expect(styleOf(note).fontSize).toBe(
-      env.theme.textStyle.supporting.rn.fontSize,
+    const tree = importPage(
+      importsOf(
+        [fact("chat_app_linked", "done"), RECEIVING],
+        [fact("chat_app_linked", "done"), DONE],
+      ),
     );
-    const bar = nodes(tree, "View").find(
-      (node) => node.props.accessibilityRole === "progressbar",
-    )!;
-    const order = everyNode(tree);
-    expect(order.indexOf(bar)).toBeLessThan(order.indexOf(note));
+    const page = text(tree);
+    // One row each: the running one with its phase over its counts, the done one with its counts and "Imported".
+    expect(page.indexOf("WhatsApp")).toBeLessThan(
+      page.indexOf("Receiving chats · 38%"),
+    );
+    expect(page.indexOf("Receiving chats · 38%")).toBeLessThan(
+      page.indexOf("4,300 messages · 120/312 chats"),
+    );
+    expect(page).toContain("50,000 messages · 312/312 chats");
+    expect(page).toContain("Imported");
+    // The running row's end is the native bar (SwiftUI's, or Compose's linear indicator); the done one has none.
+    expect(
+      nodes(tree, kind === "ios" ? "ProgressView" : "LinearProgress"),
+    ).toHaveLength(1);
   }
 });

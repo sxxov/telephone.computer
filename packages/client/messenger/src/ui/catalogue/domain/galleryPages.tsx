@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import {
   FormRow,
+  FormScreen,
   FormSection,
   MediaGrid,
   MediaStrip,
@@ -59,18 +60,25 @@ const STRIP: MediaStripProps = {
   ],
 };
 
-/** Chat settings' media group: the strip over its row. */
+/**
+ * Chat settings' media group: the strip over its row, in a native form as
+ * chat settings has it. A group's native views live only inside the form's
+ * host (outside it SwiftUI crashes and Compose reports a view without its
+ * Host).
+ */
 export function MediaStripPage() {
   return (
-    <FormSection>
-      <MediaStrip {...STRIP} />
-      <FormRow
-        title="Media, links and docs"
-        leading={{ kind: "tile", icon: "photos", tone: "accent" }}
-        trailing={{ kind: "value", value: "248", chevron: true }}
-        onPress={NOTHING}
-      />
-    </FormSection>
+    <FormScreen>
+      <FormSection>
+        <MediaStrip {...STRIP} />
+        <FormRow
+          title="Media, links and docs"
+          leading={{ kind: "tile", icon: "photos", tone: "accent" }}
+          trailing={{ kind: "value", value: "248", chevron: true }}
+          onPress={NOTHING}
+        />
+      </FormSection>
+    </FormScreen>
   );
 }
 

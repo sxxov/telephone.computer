@@ -9,7 +9,7 @@ export function SpaceNotice(
 ) {
   return (
     <>
-      <ScreenHeader title={props.title} display="inline" />
+      <ScreenHeader title={props.title} />
       <EmptyState
         state={props.loading ? "loading" : "empty"}
         title={props.text}

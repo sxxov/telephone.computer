@@ -371,18 +371,24 @@ test("on iOS Sort is a standard icon button that opens the system menu, the orde
   expect(nodes(tree, "Modal")).toHaveLength(0);
 });
 
-test("on Android the scope is Material's segmented buttons and Sort opens the Material module's menu", async () => {
+test("on Android the scope is the filter pills of every filter (§0 R-7, AD0-39), and Sort opens the Material module's menu", async () => {
   onAndroid();
   useThemeKind("android");
   await warmRoles(["sort", "check"], env.theme.color.text.primary);
   const { tree, calls } = results("android", ITEMS);
-  const segments = nodes(tree, "SegmentedButton");
-  expect(segments.map((segment) => text(segment))).toEqual([
+  expect(nodes(tree, "SegmentedButton")).toHaveLength(0);
+  const pills = nodes(tree, "ChipView");
+  expect(pills.map((pill) => pill.props.label)).toEqual([
     "All",
     "Messages",
     "Memories",
   ]);
-  (segments[1]?.props.onClick as () => void)();
+  expect(pills.map((pill) => pill.props.selected)).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  (pills[1]?.props.onChipPress as () => void)();
   const [menu] = nodes(tree, "MenuButtonView");
   const items = menu?.props.items as { label: string; checked?: boolean }[];
   expect(items.map((entry) => entry.label)).toEqual([
@@ -403,10 +409,10 @@ const SearchControls = await loadSource(
   "SearchControls",
 );
 
-test("at large text Sort takes a line of its own under the scope, at its end, so the scope's words are never cut short", () => {
+test("the scope pills and Sort share one line at every text size: the pills scroll, so a scope's words are never cut short", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
-    const controls = (fontScale: number) => {
+    for (const fontScale of [1, env.theme.layout.largeTextFrom]) {
       env.window.fontScale = fontScale;
       const tree = draw(SearchControls, {
         state: initialSearch("all"),
@@ -414,12 +420,20 @@ test("at large text Sort takes a line of its own under the scope, at its end, so
         onSort: () => undefined,
       });
       env.window.fontScale = 1;
-      return styleOf(nodes(tree, "View")[0]!).flexDirection;
-    };
-    expect({ kind, line: controls(1) }).toEqual({ kind, line: "row" });
-    expect({
-      kind,
-      line: controls(env.theme.layout.largeTextFrom),
-    }).toEqual({ kind, line: "column" });
+      expect({
+        kind,
+        fontScale,
+        line: styleOf(nodes(tree, "View")[0]!).flexDirection,
+      }).toEqual({
+        kind,
+        fontScale,
+        line: "row",
+      });
+      expect(
+        nodes(tree, "View").some(
+          (node) => node.props.accessibilityLabel === "Search scope",
+        ),
+      ).toBe(true);
+    }
   }
 });

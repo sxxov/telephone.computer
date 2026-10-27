@@ -14,24 +14,31 @@ import { SpacesSection } from "../components/settings/SpacesSection";
 import { useAccountTop } from "../settings-account";
 
 /**
- * Settings (ui.md 3.10) as a native form below the route's own bar, whose
- * large title names it: the signed-in person's profile, then the account's
- * rows, the apps linked on this phone, the devices, notifications, Spaces,
- * storage and privacy (a Space's sync status is on its own screen, C137).
- * Each confirmation is the app's dialog.
+ * Settings (ui.md 3.10) as a native form under its large title, on both
+ * platforms (AD0-110: a top-level page): the signed-in person's profile,
+ * then the apps linked on this phone, the devices, notifications, Spaces,
+ * storage and privacy (a Space's sync status is on its own screen, C137),
+ * and Sign out last, the dangerous thing at the end as the platforms'
+ * account pages have it (AD0-40). While nobody is signed in, the way to sign
+ * in (or why not) leads instead. Each confirmation is the app's dialog.
  */
 export function SettingsScreen() {
   const linked = useLinkedAccounts();
   const top = useAccountTop();
+  const signedIn = top.view.kind === "signed_in";
   return (
-    <FormScreen {...(top.profile === null ? {} : { profile: top.profile })}>
-      <AccountGroup view={top.view} />
+    <FormScreen
+      header={{ title: "Settings" }}
+      {...(top.profile === null ? {} : { profile: top.profile })}
+    >
+      {signedIn ? null : <AccountGroup view={top.view} />}
       <ChatAppsSection linked={linked} />
       <DevicesSection />
       <NotificationsSection linked={linked} />
       <SpacesSection />
       <StorageSection linked={linked} />
       <PrivacySection />
+      {signedIn ? <AccountGroup view={top.view} /> : null}
     </FormScreen>
   );
 }
