@@ -758,6 +758,51 @@ test("You're All Set draws its three points as hero icons, as a new Space's welc
   useThemeKind("ios");
 });
 
+test("once every message is read the line is a ticked point like the two above it, with no bar at all, on both platforms (AD2-10)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const done = draw(
+      AllSetPage,
+      allSet(
+        reading({
+          state: "done",
+          read: 21,
+          found: 21,
+          fraction: 1,
+          text: "21 of 21 messages read",
+        }),
+      ),
+    );
+    expect(plain(text(done))).toContain("21 messages read");
+    expect(text(done)).not.toContain("21 of 21");
+    // No bar, whether it is a native bar or Material's: a finished bar with no track reads as a rule.
+    expect(nodes(done, "ProgressView")).toHaveLength(0);
+    expect(nodes(done, "LinearProgress")).toHaveLength(0);
+    // Three ticked points, as when no Space was made: the apps, the chats and the messages.
+    expect(
+      heroShapes(done, SHAPE_PATHS.cookie12Sided) -
+        heroShapes(draw(AllSetArt, {}), SHAPE_PATHS.cookie12Sided),
+    ).toBe(3);
+    // What could not be read stays said, under the points.
+    const unread = draw(
+      AllSetPage,
+      allSet(
+        reading({
+          state: "done",
+          read: 20,
+          found: 21,
+          fraction: 1,
+          unread: 1,
+          note: "1 message could not be read",
+        }),
+      ),
+    );
+    expect(plain(text(unread))).toContain("20 messages read");
+    expect(text(unread)).toContain("1 message could not be read");
+  }
+  useThemeKind("ios");
+});
+
 test("the reading progress is indeterminate until the first message is found, and names the messages that could not be read", () => {
   useThemeKind("android");
   const waiting = draw(

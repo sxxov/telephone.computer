@@ -150,7 +150,7 @@ const countOf = (tree: unknown, credits: number) =>
     (node: r<Node>) => node.props.accessibilityLabel === giftLabel(credits),
   );
 
-test("every new Space, the first or a later one, shows the same page: the title Your gift (R3-09, AD0-91), the count as the one big number over credits, the notice, and Got it", () => {
+test("every new Space, the first or a later one, shows the same page: the title Your Gift (R3-09, AD0-91), the count as the one big number over credits, the notice, and Got it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     env.system.os = kind === "android" ? "android" : "ios";
@@ -159,8 +159,8 @@ test("every new Space, the first or a later one, shows the same page: the title 
     const bar = nodes(tree, "Stack.Screen").map(
       (node: r<Node>) => node.props.options as Record<string, unknown>,
     );
-    expect(bar.some((options) => options.title === "Your gift")).toBe(true);
-    if (kind === "android") expect(paragraphs(tree)).toContain("Your gift");
+    expect(bar.some((options) => options.title === "Your Gift")).toBe(true);
+    if (kind === "android") expect(paragraphs(tree)).toContain("Your Gift");
     // The amount is the page's one big number, in `display`, with "credits" under it.
     const count = countOf(tree, 10_000)!;
     const [number, caption] = nodes(count, "Text");

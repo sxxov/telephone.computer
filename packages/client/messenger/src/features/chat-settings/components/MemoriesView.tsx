@@ -18,7 +18,7 @@ export function MemoriesView(props: r<MemoriesViewProps>) {
     <FormSection title="Memories">
       <FormRow
         title="View memories"
-        leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+        leading={{ kind: "tile", icon: "memory" }}
         trailing={
           value === undefined
             ? { kind: "chevron" }

@@ -14,6 +14,7 @@ import {
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import { screenMargin } from "../theme/layout";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import {
   FlowBar,
@@ -137,26 +138,82 @@ function Note(props: r<{ children: string }>) {
 }
 
 /**
+ * The gap from the step bar to the first block under it, and from the words above it to the bar: one number on
+ * every flow page, whatever the first block is (a callout, a field, a picture, a card), and the same on both
+ * platforms (AD2-13, R3-45). Pages without a step keep their blocks a `section` apart.
+ */
+function stepGap(theme: r<Theme>): number {
+  return theme.spacing[6];
+}
+
+/** A block of the page, and whether it is the step bar, which the blocks beside it keep `stepGap` from. */
+type Block = { key: string; node: ReactNode; step?: boolean };
+
+/** The page's blocks in the order of the flow header, those the page has. */
+function blocksOf(props: r<FlowPageProps>): readonly r<Block>[] {
+  const parts: (r<Block> | null)[] = [
+    props.pages === undefined && props.subtitle === undefined
+      ? null
+      : { key: "lead", node: <Lead {...props} /> },
+    props.step === undefined
+      ? null
+      : {
+          key: "step",
+          step: true,
+          node: (
+            <StepProgress step={props.step.step} count={props.step.count} />
+          ),
+        },
+    props.illustration === undefined || props.pages !== undefined
+      ? null
+      : {
+          key: "picture",
+          node: <View {...HIDDEN}>{props.illustration}</View>,
+        },
+    { key: "extra", node: props.lead },
+    { key: "content", node: props.children },
+    props.callout === undefined
+      ? null
+      : { key: "callout", node: <Callout {...props.callout} /> },
+    props.note === undefined
+      ? null
+      : { key: "note", node: <Note>{props.note}</Note> },
+  ];
+  return parts.filter(
+    (part: r<Block> | null): part is r<Block> =>
+      part !== null &&
+      part.node !== undefined &&
+      part.node !== null &&
+      part.node !== false,
+  );
+}
+
+/**
  * The page's blocks, one `section` apart so the space above and below each
- * is the same (R3-46). The flow header is one order on every flow page
- * (AD0-63): the title, the subtitle, the step progress with the same room on
- * both sides (R3-45), then the picture, the content and the footnote.
+ * is the same (R3-46), except around the step bar, which is `stepGap` from
+ * the words above it and the first block under it (R3-45, AD2-13). The flow
+ * header is one order on every flow page (AD0-63): the title, the subtitle,
+ * the step progress, then the picture, the content and the footnote.
  */
 function Blocks(props: r<FlowPageProps>) {
   const theme = useTheme();
+  const blocks = blocksOf(props);
   return (
-    <View style={{ gap: theme.layout.section }}>
-      <Lead {...props} />
-      {props.step === undefined ? null : (
-        <StepProgress step={props.step.step} count={props.step.count} />
-      )}
-      {props.illustration === undefined || props.pages !== undefined ? null : (
-        <View {...HIDDEN}>{props.illustration}</View>
-      )}
-      {props.lead}
-      {props.children}
-      {props.callout === undefined ? null : <Callout {...props.callout} />}
-      {props.note === undefined ? null : <Note>{props.note}</Note>}
+    <View>
+      {blocks.map((block: r<Block>, index: number) => {
+        const before = blocks[index - 1];
+        const gap =
+          before === undefined
+            ? 0
+            : block.step === true || before.step === true
+              ? stepGap(theme)
+              : theme.layout.section;
+        return (
+          <View key={block.key} style={{ paddingTop: gap }}>
+            {block.node}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -240,7 +297,9 @@ function PickerBody(
       <View
         style={{
           paddingHorizontal: margins.list,
-          paddingBottom: theme.layout.item,
+          // The list's first block (its callout, its field) is as far under the step bar as every other page's first block (AD2-13).
+          paddingBottom:
+            lead.step === undefined ? theme.layout.item : stepGap(theme),
         }}
       >
         <Title title={props.title} state={state} />
@@ -264,9 +323,14 @@ function FormBody(props: r<FlowPageProps>) {
   const theme = useTheme();
   const area = useActionAreaInset();
   const { children, note, callout, ...lead } = props;
+  // The step progress is the lead's last block: nothing of the form's own comes between it and the first section.
+  const endsInStep =
+    props.step !== undefined &&
+    props.lead === undefined &&
+    (props.illustration === undefined || props.pages !== undefined);
   return (
     <NativeForm bottomInset={area} sectionGap={theme.layout.section}>
-      <FormPlain lead>
+      <FormPlain lead tight={endsInStep}>
         <View>
           <Title title={props.title} state={null} />
           <Blocks {...lead} />

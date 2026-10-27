@@ -88,7 +88,7 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "Invite People",
     "Your Space",
     "All Plans",
-    "Your gift",
+    "Your Gift",
   ]);
 });
 

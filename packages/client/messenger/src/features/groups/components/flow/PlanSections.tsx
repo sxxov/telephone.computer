@@ -80,13 +80,8 @@ type PlanGroupsProps = {
   changes: r<PlanChanges> | null;
 };
 
-/** The section's title: the plan the Space has, or the one that takes over at the renewal, marked as such. */
-function titleOf(
-  offer: r<PlanOffer>,
-  isCurrent: boolean,
-  changes: r<PlanChanges> | null,
-): string {
-  if (isCurrent) return `${offer.name} · Current plan`;
+/** The card's title: the plan's name, or, for the one that takes over at the renewal, the name and the day. */
+function titleOf(offer: r<PlanOffer>, changes: r<PlanChanges> | null): string {
   return changes?.pending === offer.id
     ? pendingTitle(offer.id, changes.renews)
     : offer.name;
@@ -128,7 +123,7 @@ function pendingOf(
 
 /**
  * One plan of a Space's own Plans screen (C134, BP-07) as a card, as All Plans draws it (R3-55, R3-56): its icon,
- * its name (the plan the Space has now named so) over the store's price and what it includes, and, on every other
+ * its name over the store's price and what it includes, and, on every other
  * plan, its Upgrade or Downgrade with when it takes effect under it. While a downgrade waits for the renewal, the
  * plan it goes to is titled with the day, and the plan the Space has says what it changes to.
  */
@@ -147,9 +142,10 @@ function PlanGroup(
     <Stack gap="item">
       <ChoiceCard
         icon={PLAN_ICONS[offer.id]}
-        title={titleOf(offer, isCurrent, changes)}
+        title={titleOf(offer, changes)}
         price={priceLine(offer)}
         bullets={offer.features}
+        {...(isCurrent ? { current: true } : {})}
         {...(change === null ? {} : { action: change.action })}
       />
       {note === null ? null : (

@@ -17,18 +17,28 @@ type ContentProps = {
 };
 
 /**
- * The gap from the title to the first control under it: never smaller than the gap between one control and the
- * next, so the title is the element set apart most (AD0-16, R3-14).
+ * The gap from the title's line box to the first control under it: with the room under the title's baseline it
+ * draws 16 from the baseline, a little more than the 16 between one control and the next, so the title is the
+ * element set apart most (AD0-16, R3-14).
  */
 function titleGap(theme: r<Theme>): number {
-  const { headerTitleToControl, headerControlGap } = theme.layout;
-  return Math.max(headerTitleToControl, headerControlGap);
+  return theme.layout.headerTitleToControl;
 }
 
-/** The gap above the pills: from the search field, from the title, or none at the top. */
+/** The gap above the pills as drawn: from the search field, from the title, or none at the top. */
 function pillsGap(theme: r<Theme>, search: boolean, title: boolean): number {
-  if (search) return theme.layout.headerControlGap;
-  return title ? titleGap(theme) : 0;
+  const gap = search
+    ? theme.layout.headerControlGap
+    : title
+      ? titleGap(theme)
+      : 0;
+  return Math.max(0, gap - theme.layout.pillsBarRoom);
+}
+
+/** The gap under the last control as drawn, to the list: the pills' bar is padded, a search field is not. */
+function listGap(theme: r<Theme>, pills: boolean): number {
+  const gap = theme.layout.headerToList;
+  return pills ? Math.max(0, gap - theme.layout.pillsBarRoom) : gap;
 }
 
 /**
@@ -37,7 +47,8 @@ function pillsGap(theme: r<Theme>, search: boolean, title: boolean): number {
  * large-title page, R3-11) at the title margin, the 48 dp search field 16 dp
  * under the title's baseline (`headerTitleToControl` from its line box), the
  * pills `headerControlGap` under the field, and `headerToList` under the
- * last of them. While search is active the title and pills give way, and the
+ * last of them, every gap as drawn between the controls' own edges (the
+ * pills' bar's invisible touch room is taken off, AD0-16). While search is active the title and pills give way, and the
  * field moves to the top: the toolbar is hidden then (`HeaderBar`), so the
  * field sits under the status bar.
  */
@@ -59,7 +70,7 @@ function AndroidHeader(props: r<ContentProps>) {
     <View
       style={{
         paddingTop: layout.item + (state.searching ? top : 0),
-        paddingBottom: layout.headerToList,
+        paddingBottom: listGap(theme, pills),
       }}
     >
       {title ? (
@@ -93,16 +104,16 @@ function AndroidHeader(props: r<ContentProps>) {
 
 /**
  * iOS: the system bar draws the large title and the stacked search, and the
- * content starts the measured 10 pt under the field (16 pt under the title's
- * baseline without one); the pills are the content's first block, with
- * `headerToList` under them. They give way while search is active.
+ * content starts under the field (16 pt under the title's baseline without
+ * one); the pills are the content's first block, with `headerToList` under
+ * them as drawn. They give way while search is active.
  */
 function IosHeader(props: r<ContentProps>) {
   const theme = useTheme();
   const { header, state } = props;
   if (header.filters === undefined || state.searching) return null;
   return (
-    <View style={{ paddingBottom: theme.layout.headerToList }}>
+    <View style={{ paddingBottom: listGap(theme, true) }}>
       <ChipBar {...header.filters} />
     </View>
   );

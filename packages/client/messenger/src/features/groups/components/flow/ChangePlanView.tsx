@@ -83,7 +83,7 @@ export function ChangePlanView(props: r<ChangePlanViewProps>) {
       {mode.kind === "store" ? (
         <FormSection footer={changePlanNote(platform)}>
           <FormRow
-            leading={{ kind: "tile", icon: "openInApp", tone: "accent" }}
+            leading={{ kind: "tile", icon: "openInApp" }}
             title={manageLabel(platform)}
             onPress={props.onManage}
           />

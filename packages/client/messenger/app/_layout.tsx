@@ -197,7 +197,7 @@ function Routes() {
       />
       <Stack.Screen
         name="memories/group"
-        options={{ title: "Shared memories" }}
+        options={{ title: "Shared Memories" }}
       />
       {/* The new Space flow is a stack of its own, a full-screen page flow on both platforms; its steps declare their bars. */}
       <Stack.Screen name="groups/new" options={flowPresentation(PLATFORM)} />

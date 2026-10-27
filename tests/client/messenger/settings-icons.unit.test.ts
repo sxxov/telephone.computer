@@ -126,14 +126,14 @@ function tileFills(tree: unknown) {
   };
 }
 
-test("information rows lead with one neutral grey tile, never a hue; the rows that do something lead with the accent's", () => {
+test("information and navigation rows lead with one neutral grey tile, never a hue; the rows that add something lead with the accent's", () => {
   onPlatform("android");
   const hues = env.theme.spaceIconTints.map((tint) => tint.background);
   const device = draw(DevicesGroup, {
     read: read([
       {
         key: "d1",
-        title: "This phone (Pixel 8)",
+        title: "This phone",
         lastActive: null,
         current: true,
         onRevoke: noop,
@@ -157,7 +157,7 @@ test("information rows lead with one neutral grey tile, never a hue; the rows th
     expect(tileFills(tree)).toEqual({ neutral: true, accent: false });
     for (const hue of hues) expect(fills(tree)).not.toContain(hue);
   }
-  // The actions: Link a chat app, New Space and the way to sign in.
+  // The rows that add: Link a chat app and New Space. The way to sign in opens a page like any navigation row (AD2-2).
   const link = draw(ChatAppsGroup, {
     read: read(),
     caption: "",
@@ -172,8 +172,9 @@ test("information rows lead with one neutral grey tile, never a hue; the rows th
   const signIn = draw(AccountGroup, {
     view: { kind: "signed_out", onSignIn: noop },
   });
-  for (const tree of [link, spaces, signIn])
+  for (const tree of [link, spaces])
     expect(tileFills(tree)).toEqual({ neutral: false, accent: true });
+  expect(tileFills(signIn)).toEqual({ neutral: true, accent: false });
   // iOS draws a row's symbol bare in its column, with no fill to be a hue.
   onPlatform("ios");
   const bare = draw(StorageGroup, {

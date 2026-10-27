@@ -16,7 +16,7 @@ export function SpaceView(props: r<SpaceViewProps>) {
     <FormSection title="Space">
       <FormRow
         title="View Space"
-        leading={{ kind: "tile", icon: "space", tone: "accent" }}
+        leading={{ kind: "tile", icon: "space" }}
         trailing={{ kind: "value", value: props.name, chevron: true }}
         onPress={props.onOpen}
       />

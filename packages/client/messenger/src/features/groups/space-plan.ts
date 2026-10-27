@@ -112,7 +112,7 @@ export function spacePlanRow(
     facts.members === null ? undefined : seatsLine(plan, facts.members),
     facts.messages === null
       ? undefined
-      : `${grouped(facts.messages.used)} of ${grouped(facts.messages.quota)} messages used this month`,
+      : `${grouped(facts.messages.used)} of ${grouped(facts.messages.quota)} messages this month`,
     facts.subscription === null
       ? undefined
       : renewalLine(facts.subscription, timeZone),

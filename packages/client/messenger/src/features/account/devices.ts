@@ -133,19 +133,24 @@ async function revokeOnServer(
 }
 
 /**
- * A device in the list, in words: this phone with its model ("This phone
- * (Pixel 8)"), another by its model ("iPhone 17"), and one that reported none
- * by when it was added ("Phone added 4 Oct 2026").
+ * A device in the list, in words: this phone is "This phone" (a title is a fixed product word, never an
+ * identifier in brackets, AD2-17; the row's second line says "This device"), another is named by its model
+ * ("iPhone 17"), and one that reported none by when it was added ("Phone added 4 Oct 2026").
  */
 export function deviceName(
   device: r<Device>,
   date: (ms: number) => string,
 ): string {
-  if (device.current)
-    return device.model === null
-      ? "This phone"
-      : `This phone (${device.model})`;
+  if (device.current) return "This phone";
   return device.model ?? `Phone added ${date(device.createdAt)}`;
+}
+
+/** The devices with this phone first, the others in the order they came (AD2-17): one order on both platforms. */
+export function thisPhoneFirst(devices: readonly Device[]): readonly Device[] {
+  return [
+    ...devices.filter((device: Device) => device.current),
+    ...devices.filter((device: Device) => !device.current),
+  ];
 }
 
 const MINUTE = 60_000;

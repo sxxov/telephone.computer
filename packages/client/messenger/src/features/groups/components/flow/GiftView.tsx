@@ -86,7 +86,7 @@ function Words(props: r<{ gift: r<SpaceGift> }>) {
 
 /**
  * The page after a new Space's purchase (C134), one page for every Space
- * (C137): the title "Your gift" in the standard large title (R3-09, R3-11,
+ * (C137): the title "Your Gift" in the standard large title (R3-09, R3-11,
  * AD0-91), a picture, the gift as one big number that rises to it, and the
  * owner's notice (R3-10), all on one centred axis. The Space is made, so the
  * route has no way back (the flow's stack, `back: false`): Got it is the way on.
@@ -95,7 +95,7 @@ export function GiftView(props: r<GiftViewProps>) {
   const { gift } = props;
   return (
     <FlowPage
-      title="Your gift"
+      title="Your Gift"
       illustration={<GiftArt />}
       action={{
         primary: {

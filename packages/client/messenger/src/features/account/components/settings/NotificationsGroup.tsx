@@ -48,7 +48,7 @@ function System(props: r<{ system: SystemView }>) {
         title="Turn on notifications"
         busy={system.asking}
         disabled={system.asking}
-        leading={{ kind: "tile", icon: "bell", tone: "accent" }}
+        leading={{ kind: "tile", icon: "bell" }}
         accessibilityLabel="Turn on notifications. Asks your phone to allow them"
         onPress={system.onAsk}
       />

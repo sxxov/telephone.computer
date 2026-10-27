@@ -39,7 +39,7 @@ export function MembersView(props: r<MembersViewProps>) {
         : {
             lead: {
               title: "Invite people",
-              leading: { kind: "icon", icon: "invite" },
+              leading: { kind: "tile", icon: "invite", tone: "accent" },
               trailing: { kind: "chevron" },
               onPress: onInvite,
             },

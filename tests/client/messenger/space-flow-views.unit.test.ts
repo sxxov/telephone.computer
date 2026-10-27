@@ -59,7 +59,7 @@ const labels = (tree: unknown) =>
     .map((node: r<Node>) => node.props.accessibilityLabel)
     .filter((label: unknown): label is string => typeof label === "string");
 
-test("the flow's stack declares each step with its title once, the gift as Your gift with no way back to the steps behind it", () => {
+test("the flow's stack declares each step with its title once, the gift as Your Gift with no way back to the steps behind it", () => {
   onPlatform("ios");
   const screens = nodes(draw(Layout, {}), "Stack.Screen");
   expect(screens.map((screen) => screen.props.name)).toEqual([
@@ -81,7 +81,7 @@ test("the flow's stack declares each step with its title once, the gift as Your 
     "Invite People",
     "Your Space",
     "All Plans",
-    "Your gift",
+    "Your Gift",
   ]);
   // Back is the system's on every step; only the gift, after the Space is made, has none.
   for (const option of options.slice(0, -1)) {

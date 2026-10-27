@@ -11,19 +11,9 @@ export type SpaceSyncViewProps = {
   failure: string;
 };
 
-/** The tile of a state: red when memorising stopped, neutral when it is paused, the accent otherwise. */
-function tone(row: r<SyncRow>): "accent" | "neutral" | "destructive" {
-  if (row.livePaused && row.state !== "exhausted") return "neutral";
-  switch (row.state) {
-    case "exhausted":
-      return "destructive";
-    case "auto_paused":
-    case "manually_paused":
-      return "neutral";
-    case "up_to_date":
-    case "analysing":
-      return "accent";
-  }
+/** The tile of a state: red when memorising stopped, the quiet grey otherwise (an accent tile marks only a row that adds, AD2-2). */
+function tone(row: r<SyncRow>): "neutral" | "destructive" {
+  return row.state === "exhausted" ? "destructive" : "neutral";
 }
 
 /**

@@ -21,7 +21,7 @@ export function MediaView(props: r<MediaViewProps>) {
       {props.tiles.length === 0 ? null : <MediaStrip>{props.tiles}</MediaStrip>}
       <FormRow
         title="Media, links and docs"
-        leading={{ kind: "tile", icon: "photos", tone: "accent" }}
+        leading={{ kind: "tile", icon: "photos" }}
         trailing={{ kind: "value", value: props.value, chevron: true }}
         onPress={props.onOpen}
       />

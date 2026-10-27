@@ -670,7 +670,7 @@ test("the devices list names this phone and the others, and revoking a phone ask
   expect(
     view.read.items.map((item) => [item.title, item.lastActive, item.current]),
   ).toEqual([
-    ["This phone (Pixel 8)", null, true],
+    ["This phone", null, true],
     ["iPhone 17", "Last active 2h ago", false],
   ]);
   expect([view.footer, view.revoking]).toEqual(["", false]);

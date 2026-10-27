@@ -1,5 +1,5 @@
 import { TRY_AGAIN, couldNotRead } from "../../../../lib/copy";
-import { FormRow, FormSection } from "../../../../ui";
+import { FormRow, FormSection, useSignOutLook } from "../../../../ui";
 
 /** What the account's rows show under the profile, by the state of the account. */
 export type ProfileView =
@@ -26,6 +26,7 @@ const SIGN_OUT_FAILED =
  */
 export function AccountGroup(props: r<{ view: ProfileView }>) {
   const { view } = props;
+  const signOut = useSignOutLook();
   switch (view.kind) {
     case "signed_in":
       return (
@@ -33,11 +34,11 @@ export function AccountGroup(props: r<{ view: ProfileView }>) {
           {...(view.signOutFailed ? { footer: SIGN_OUT_FAILED } : {})}
         >
           <FormRow
-            tone="destructive"
+            tone={signOut.tone}
             title="Sign out"
             busy={view.signingOut}
             disabled={view.signingOut}
-            leading={{ kind: "tile", icon: "exit", tone: "destructive" }}
+            leading={{ kind: "tile", icon: "exit", tone: signOut.tile }}
             onPress={view.onSignOut}
           />
         </FormSection>
@@ -54,7 +55,7 @@ export function AccountGroup(props: r<{ view: ProfileView }>) {
           <FormRow title={couldNotRead("your account")} />
           <FormRow
             title={TRY_AGAIN}
-            leading={{ kind: "tile", icon: "warning", tone: "accent" }}
+            leading={{ kind: "tile", icon: "warning" }}
             onPress={view.onRetry}
           />
         </FormSection>
@@ -64,7 +65,7 @@ export function AccountGroup(props: r<{ view: ProfileView }>) {
         <FormSection footer="Sign in to create Spaces and use reply suggestions.">
           <FormRow
             title="Sign in"
-            leading={{ kind: "tile", icon: "person", tone: "accent" }}
+            leading={{ kind: "tile", icon: "person" }}
             trailing={{ kind: "chevron" }}
             onPress={view.onSignIn}
           />
@@ -75,7 +76,7 @@ export function AccountGroup(props: r<{ view: ProfileView }>) {
         <FormSection>
           <FormRow
             title="Update the app to use your account"
-            leading={{ kind: "tile", icon: "warning", tone: "accent" }}
+            leading={{ kind: "tile", icon: "warning" }}
             trailing={{ kind: "chevron" }}
             onPress={view.onUpdate}
           />

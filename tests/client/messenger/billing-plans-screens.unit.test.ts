@@ -512,7 +512,10 @@ test("a Space's own Plans screen shows every plan with its icon and the one it h
     const platform = kind === "android" ? "android" : "ios";
     const { calls, tree } = changePlanView({ platform });
     const said_ = said(tree);
-    expect(said_).toContain("Team · Current plan");
+    // The plan the Space has is marked by the card's own status, "Current plan", as the kit's plan cards mark it, not in
+    // the card's title (AD2-19).
+    expect(said_).toContain("Current plan");
+    expect(said_).not.toContain("Team · Current plan");
     for (const line of ["Personal", "Company", "$20.00 / month", "Enterprise"])
       expect(said_).toContain(line);
     for (const icon of ["person", "people", "work"] as const)
@@ -572,7 +575,8 @@ test("a downgrade waiting for the renewal shows on the plan it goes to and on th
     const said_ = said(tree);
     expect(said_).toContain("Personal · Starts Nov 3");
     expect(said_).toContain("Changes to Personal on Nov 3.");
-    expect(said_).toContain("Team · Current plan");
+    expect(said_).toContain("Current plan");
+    expect(said_).not.toContain("Team · Current plan");
     // Upgrading from here is still possible; no second downgrade.
     expect(changeLabels(tree)).toEqual(["Upgrade to Company"]);
   }

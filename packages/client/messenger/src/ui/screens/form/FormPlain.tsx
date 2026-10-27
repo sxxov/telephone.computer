@@ -10,6 +10,7 @@ import {
   listRowInsets,
   listRowSeparator,
   listSectionMargins,
+  listSectionSpacing,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -48,7 +49,17 @@ const TOP = frame({
  * title, flush and just under the bar rather than a section's gap below it.
  */
 export function FormPlain(
-  props: r<{ children: ReactElement; lead?: boolean; flush?: boolean }>,
+  props: r<{
+    children: ReactElement;
+    lead?: boolean;
+    flush?: boolean;
+    /**
+     * iOS: no gap of the form's own between this block and the section after it, for a lead that ends in the step
+     * progress: the section's own top room and 2 pt are the whole gap from the bar to the first block, as far
+     * as the other steps' first blocks are (AD2-13).
+     */
+    tight?: boolean;
+  }>,
 ) {
   const { platform, layout, spacing } = useTheme();
   const { width } = useWindowDimensions();
@@ -88,6 +99,7 @@ export function FormPlain(
           ? [listSectionMargins({ edges: "horizontal", length: 0 })]
           : []),
         ...(lead ? [listSectionMargins({ edges: "top", length: 0 })] : []),
+        ...(props.tight === true ? [listSectionSpacing(spacing[0.5])] : []),
       ]}
     >
       <VStack

@@ -38,6 +38,7 @@ import {
   lastActiveText,
   revokeText,
   revokeTitle,
+  thisPhoneFirst,
   type Device,
 } from "./devices";
 import {
@@ -118,18 +119,20 @@ export function useAccountTop(): {
 export function useDevicesView(account: SignedInAccount) {
   const devices = useDevices(account);
   const revoke = useRevokeDevice(account);
-  const items = devices.items.map((device: r<Device>): DeviceView => ({
-    key: device.deviceId,
-    title: deviceName(device, addedOn),
-    lastActive: device.current
-      ? null
-      : lastActiveText(device, Date.now(), addedOn),
-    current: device.current,
-    onRevoke: () =>
-      askFirst(revokeQuestion(revokeTitle(device, addedOn)), () =>
-        revoke.mutate(device),
-      ),
-  }));
+  const items = thisPhoneFirst(devices.items).map(
+    (device: r<Device>): DeviceView => ({
+      key: device.deviceId,
+      title: deviceName(device, addedOn),
+      lastActive: device.current
+        ? null
+        : lastActiveText(device, Date.now(), addedOn),
+      current: device.current,
+      onRevoke: () =>
+        askFirst(revokeQuestion(revokeTitle(device, addedOn)), () =>
+          revoke.mutate(device),
+        ),
+    }),
+  );
   // What the last revoke answered, or why the list could not be read.
   const footer = revoke.isError
     ? deviceErrorText(revoke.error)

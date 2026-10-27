@@ -38,8 +38,13 @@ export type LayoutRoles = {
   headerTitleToControl: number;
   /** From the search field to what follows it (the pills, or the content): UL-07's 10 pt. */
   headerControlGap: number;
-  /** From the header's last control (the pills) to the list under it, the same 10 as above the pills. */
+  /** From the header's last control (the pills) to the list under it, the same as above the pills. */
   headerToList: number;
+  /**
+   * The touch room the filter pills' bar keeps above and below its pills, invisible: the touch target less the
+   * pill's 32, halved. The header's gaps are drawn between the controls' own edges, so this is taken off them.
+   */
+  pillsBarRoom: number;
   /** Above and below a row's text. */
   rowPaddingV: number;
   /** Between a row's leading element and its text. */
@@ -63,15 +68,17 @@ export type LayoutRoles = {
 };
 
 /**
- * The header roles, measured from the iOS 27 system header on the Simulator
- * (UL-07, default text size): the title's baseline 16 pt above the search
- * field, the field 44 pt, the content 10 pt under it. Android takes the same
- * gaps around its 48 dp field, so both platforms share one rhythm (§0 R-12).
+ * The header roles, in what is drawn (AD0-16): the title's baseline 16 pt
+ * above the search field (the system's, UL-07; the role counts from the
+ * title's line box, 8 under its baseline), then 16 from one control to the
+ * next and 16 from the last control to the list, between the controls' own
+ * edges, so the title is set apart at least as far as the controls are from
+ * each other. All on the 4-point scale, the same on both platforms (§0 R-12).
  */
 const HEADER = {
   headerTitleToControl: SPACING[2],
-  headerControlGap: 10,
-  headerToList: 10,
+  headerControlGap: SPACING[4],
+  headerToList: SPACING[4],
 } as const;
 
 export const IOS_LAYOUT: LayoutRoles = {
@@ -83,6 +90,8 @@ export const IOS_LAYOUT: LayoutRoles = {
     wide: { list: SPACING[5], title: SPACING[5] },
   },
   ...HEADER,
+  // A 44 pt touch target around a 32 pt pill.
+  pillsBarRoom: SPACING[1.5],
   rowPaddingV: SPACING[2],
   rowLeadingGap: SPACING[3],
   segmentGap: SPACING[0],
@@ -103,6 +112,8 @@ export const ANDROID_LAYOUT: LayoutRoles = {
     wide: { list: SPACING[6], title: SPACING[6] },
   },
   ...HEADER,
+  // A 48 dp touch target around a 32 dp pill.
+  pillsBarRoom: SPACING[2],
   // M3 list items: 10 dp above and below the text, 12 dp after the leading element.
   rowPaddingV: 10,
   rowLeadingGap: SPACING[3],

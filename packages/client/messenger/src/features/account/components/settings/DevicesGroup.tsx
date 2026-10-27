@@ -3,7 +3,7 @@ import { PagedSection, type PagedSectionProps } from "../../../../ui";
 /** One of the account's devices. This phone has no revoke: signing out ends it. */
 export type DeviceView = {
   key: string;
-  /** "This phone (Pixel 8)", "iPhone 17", or "Phone added 4 Oct 2026". */
+  /** "This phone", "iPhone 17", or "Phone added 4 Oct 2026". */
   title: string;
   /** "Last active 2h ago" for another phone; this phone says "This device" instead. */
   lastActive: string | null;

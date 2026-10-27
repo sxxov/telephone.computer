@@ -40,7 +40,7 @@ export function SettingsView(props: r<{ features: SourceFeatures }>) {
       {features.invite !== undefined && (
         <FormRow
           title="Invite via link"
-          leading={{ kind: "tile", icon: "link", tone: "accent" }}
+          leading={{ kind: "tile", icon: "link" }}
           trailing={{ kind: "chevron" }}
           onPress={features.invite}
         />

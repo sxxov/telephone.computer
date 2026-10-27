@@ -5,6 +5,9 @@ import { feature } from "./chats.support";
 import {
   decorations,
   draw,
+  env,
+  everyNode,
+  styleOf,
   loadSource,
   load,
   logos,
@@ -325,6 +328,17 @@ function space(extra: r<Record<string, unknown>> = {}) {
   });
   return { calls, tree };
 }
+
+test("View memories and View Space are information and navigation rows: the quiet tile, never the accent's, which marks only a row that adds (AD2-2)", () => {
+  useThemeKind("android");
+  const accent = (tree: unknown) =>
+    everyNode(tree)
+      .map((node: r<Node>) => styleOf(node).backgroundColor)
+      .includes(env.theme.color.state.selected);
+  expect(accent(memories().tree)).toBe(false);
+  expect(accent(space().tree)).toBe(false);
+  useThemeKind("ios");
+});
 
 test("Space is a headed section whose one row, View Space, names the Space and opens it", () => {
   for (const kind of KINDS) {

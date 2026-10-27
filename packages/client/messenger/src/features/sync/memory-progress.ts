@@ -103,6 +103,14 @@ function memoryProgress(
 }
 
 /**
+ * What a finished reading says as a checklist line, "21 messages read": once every message found is finished with,
+ * the share is no longer a progress to show, only a fact to tick (AD2-10).
+ */
+export function finishedReadingText(progress: r<MemoryProgress>): string {
+  return `${countText(progress.read, "message")} read`;
+}
+
+/**
  * The line on a Space's screen. Only an active Space reads: a Space still
  * being set up says so in its status line, and a paused or expired one has no
  * AI, so it shows nothing.

@@ -101,7 +101,8 @@ test("iOS: the header is the system bar with its large title, the chevron-only b
   expect(
     nodes(tree, "View").some(
       (node: r<Node>) =>
-        styleOf(node).paddingBottom === env.theme.layout.headerToList,
+        styleOf(node).paddingBottom ===
+        env.theme.layout.headerToList - env.theme.layout.pillsBarRoom,
     ),
   ).toBe(true);
   // An inline header keeps the system's back and the centred title.
@@ -128,14 +129,15 @@ test("Android: the large title is drawn in content in screenTitle, then the 48 d
   const margins = everyNode(tree).map(
     (node: r<Node>) => styleOf(node).marginTop,
   );
-  // The field under the title no nearer than the pills are under the field (AD0-16): the larger of the two roles.
+  // The field under the title, then the pills under the field as drawn: the role less the pills' bar's invisible
+  // touch room (AD0-16), and 16 dp is what a control is from the next one and from the list.
+  expect(margins).toContain(layout.headerTitleToControl);
   expect(margins).toContain(
-    Math.max(layout.headerTitleToControl, layout.headerControlGap),
+    layout.headerControlGap - env.theme.layout.pillsBarRoom,
   );
-  expect(margins).toContain(layout.headerControlGap);
   expect(layout.headerTitleToControl).toBe(8);
-  expect(layout.headerControlGap).toBe(10);
-  expect(layout.headerToList).toBe(10);
+  expect(layout.headerControlGap).toBe(16);
+  expect(layout.headerToList).toBe(16);
   // Inline: the toolbar's own title, nothing in content.
   const inline = draw(ScreenHeader, { title: "Info", display: "inline" });
   expect(barOf(inline)).toMatchObject({ headerTitle: "Info" });
@@ -478,7 +480,7 @@ const step = {
   },
 };
 
-test("a flow step: the large title on both platforms, the blocks a section apart with the step progress between them (R3-45, R3-46), and one prominent primary", () => {
+test("a flow step: the large title on both platforms, the blocks a section apart, the step progress 24 from the words above and the first block below (R3-45, AD2-13), and one prominent primary", () => {
   for (const kind of ["ios", "android"] as const) {
     onPlatform(kind);
     const tree = draw(FlowPage, step);
@@ -494,12 +496,15 @@ test("a flow step: the large title on both platforms, the blocks a section apart
       expect(bar.headerTitle).toBe("");
       expect(styleOf(titles[0]!)).toMatchObject({ fontSize: 28 });
     }
-    const blocks = nodes(tree, "View").find(
-      (node: r<Node>) => styleOf(node).gap === env.theme.layout.section,
-    )!;
-    expect(text(blocks)).toContain("A Space shares memories.");
-    expect(text(blocks)).toContain("Step 2 of 4");
-    expect(text(blocks)).toContain("The step's content");
+    // The step progress keeps one gap, 24, from the words above it and from the first block under it (AD2-13).
+    const nearStep = nodes(tree, "View").filter(
+      (node: r<Node>) => styleOf(node).paddingTop === env.theme.spacing[6],
+    );
+    expect(nearStep.map((node: r<Node>) => text(node))).toEqual([
+      "Step 2 of 4",
+      "The step's content",
+    ]);
+    expect(text(tree)).toContain("A Space shares memories.");
     expect(words(tree)).toContain("Continue");
     expect(words(tree)).toContain("Not now");
   }

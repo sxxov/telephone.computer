@@ -102,6 +102,9 @@ function movingHandlers(report: ((scrolling: boolean) => void) | undefined) {
   };
 }
 
+/** The list holds no item in place when others arrive above it: it is read from its top (AD2-9's cause, FlashList's default). */
+const KEEP_NOTHING = { disabled: true } as const;
+
 /** The virtualised rows, with what comes before them, their empty state and their end. */
 function Rows(props: r<ListParts & { top: ReactElement | null }>) {
   const { rows } = props;
@@ -131,6 +134,9 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
       renderItem={({ item }: r<{ item: unknown }>) => rows.render(item)}
       // iOS starts the rows under the transparent bar, and the large title collapses as this list scrolls.
       contentInsetAdjustmentBehavior="automatic"
+      // FlashList keeps the item that was first where it was when rows arrive above it, which scrolled them out of sight
+      // under the bar: a page of rows is read from its top.
+      maintainVisibleContentPosition={KEEP_NOTHING}
       keyboardShouldPersistTaps="handled"
       onScroll={props.state.onScroll}
       scrollEventThrottle={SCROLL_THROTTLE}

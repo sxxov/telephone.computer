@@ -12,7 +12,9 @@ import {
 import { feature, chatWith, rowsOf } from "./chats.support";
 import {
   draw,
+  env,
   everyNode,
+  styleOf,
   modifierOf,
   modifiersOf,
   mount,
@@ -104,12 +106,12 @@ const reading = (): MemoryProgress =>
 const PLAN = {
   title: "Team plan",
   subtitle:
-    "3 of 10 seats used\n12,000 of 1,000,000 messages used this month\nRenews Nov 3",
+    "3 of 10 seats used\n12,000 of 1,000,000 messages this month\nRenews Nov 3",
   icon: "people",
 };
 const PLAN_LABEL = `Team plan, ${PLAN.subtitle}`;
 const MANAGE_LABEL =
-  "Team plan. 3 of 10 seats used. 12,000 of 1,000,000 messages used this month. Renews Nov 3. Manage plan";
+  "Team plan. 3 of 10 seats used. 12,000 of 1,000,000 messages this month. Renews Nov 3. Manage plan";
 
 function statusView(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
@@ -144,6 +146,24 @@ test("the top is the plan row with the whole plan and a chevron for the owner, t
     const member = statusView({ onPlan: null });
     expect(rowOf(member.tree, PLAN_LABEL).press).toBeUndefined();
   }
+});
+
+/** Whether a tree draws an accent row tile (Android's accent is the chosen grey, its quiet tile the inset one). */
+function accentTile(tree: unknown): boolean {
+  const drawn = everyNode(tree).map(
+    (node: r<Node>) => styleOf(node).backgroundColor,
+  );
+  return drawn.includes(env.theme.color.state.selected);
+}
+
+test("an accent tile marks only a row that adds: Invite people has it, while the plan, messages read and memories rows have the quiet tile (AD2-2)", () => {
+  useThemeKind("android");
+  expect(accentTile(statusView({ progress: reading() }).tree)).toBe(false);
+  expect(accentTile(membersView({ onInvite: () => undefined }).tree)).toBe(
+    true,
+  );
+  expect(accentTile(membersView().tree)).toBe(false);
+  useThemeKind("ios");
 });
 
 test("the memory reading is a row under the plan: how many messages are read and the share, waiting while none has been found, and what could not be read", () => {

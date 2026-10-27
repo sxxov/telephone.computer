@@ -106,8 +106,12 @@ test("a signed-in account's row is Sign out, a destructive row that waits while 
     expect(labels(tree)).toEqual(["Sign out"]);
     pressRow(tree, "Sign out");
     expect(calls).toEqual(["sign out"]);
+    // Red on iOS, where Apple's account page draws it so; the primary tone on Android, so it is never a second red
+    // action of the same weight as Delete account (AD0-98).
     expect(titleInk(tree, "Sign out", kind)).toBe(
-      env.theme.color.status.destructive,
+      kind === "ios"
+        ? env.theme.color.status.destructive
+        : env.theme.color.text.primary,
     );
     // The name, the provider and the avatar are the form's profile, not a row (settings-native.unit.test.ts).
     expect(said(tree)).not.toContain("Signed in with");
@@ -298,7 +302,7 @@ function devices(
       items: [
         {
           key: "a",
-          title: "This phone (Pixel 8)",
+          title: "This phone",
           lastActive: null,
           current: true,
           onRevoke: noop,
@@ -331,13 +335,13 @@ test("this phone says it is this device and has no revoke; another phone shows i
     );
     expect(words).toEqual(
       expect.arrayContaining([
-        "This phone (Pixel 8)",
+        "This phone",
         "This device",
         "iPhone 17",
         "Last active 2h ago",
       ]),
     );
-    expect(() => pressable(tree, "Revoke This phone (Pixel 8)")).toThrow();
+    expect(() => pressable(tree, "Revoke This phone")).toThrow();
     const button = pressable(tree, "Revoke iPhone 17");
     expect(button.props.disabled).toBe(false);
     call(button);

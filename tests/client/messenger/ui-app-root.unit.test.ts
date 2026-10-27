@@ -80,7 +80,7 @@ test("a snackbar asked for from anywhere is drawn over the routes on iOS", () =>
   snackbarSlot.clear();
 });
 
-test("Android draws the bar symbols once at start, in the bar's colour; iOS draws none", async () => {
+test("Android draws the bar symbols once at start, in the bar's colour, and a row's chevron in the row's quiet one; iOS draws none", async () => {
   env.native.drawn.length = 0;
   useThemeKind("ios");
   env.system.os = "ios";
@@ -91,14 +91,21 @@ test("Android draws the bar symbols once at start, in the bar's colour; iOS draw
   try {
     mount(AppRoot, { children: null }).flush();
     await new Promise<void>((done) => setTimeout(done, 0));
-    // Every bar symbol is drawn at the bar's size, in the bar's colour.
-    expect(env.native.drawn.map((one) => one.symbol).sort()).toEqual(
+    // Every bar symbol is drawn at the bar's size, in the bar's colour; the row's chevron beside them, at the row's
+    // size in its quiet colour, so the first native row finds it drawn (AD2-8).
+    const chevron = ICONS.forward.android;
+    const bar = env.native.drawn.filter((one) => one.symbol !== chevron);
+    expect(bar.map((one) => one.symbol).sort()).toEqual(
       [...new Set(BAR_SYMBOLS.map((name) => ICONS[name].android))].sort(),
     );
-    for (const one of env.native.drawn) {
+    for (const one of bar) {
       expect(one.size).toBe(glyphOf("iconButton").box);
       expect(one.color).toBe(env.theme.color.text.primary as string);
     }
+    const row = env.native.drawn.filter((one) => one.symbol === chevron);
+    expect(row).toHaveLength(1);
+    expect(row[0]?.size).toBe(glyphOf("row").box);
+    expect(row[0]?.color).toBe(env.theme.color.text.secondary as string);
   } finally {
     env.system.os = "ios";
   }

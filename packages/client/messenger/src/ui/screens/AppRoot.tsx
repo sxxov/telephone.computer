@@ -9,6 +9,7 @@ import {
   useGlyphSize,
   warmNativeSymbols,
 } from "../symbols";
+import type { IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
 
 /**
@@ -22,14 +23,26 @@ export function holdSplashForIcons(report: (error: unknown) => void): void {
   void holdSplashUntil(loadSymbolFont(), report);
 }
 
-/** The symbols bars and toolbars draw, drawn once at start (Android) in the bar's colour, so the first bar finds its icons drawn. */
+/** The symbols a native row draws at its end: the disclosure chevron. */
+const ROW_SYMBOLS: readonly IconName[] = ["forward"];
+
+/**
+ * The symbols bars, toolbars and native rows draw, drawn once at start (Android): the bar's in the bar's colour, a
+ * row's disclosure chevron in the row's quiet one, so the first bar and the first row find theirs drawn. A row
+ * that mounts before its chevron is drawn keeps none for the rest of its life ("Link a chat app" on Settings, AD2-8).
+ */
 function WarmBarSymbols() {
   const theme = useTheme();
   const size = useGlyphSize("iconButton");
+  const rowSize = useGlyphSize("row");
   const color = theme.color.text.primary;
+  const quiet = theme.color.text.secondary;
   useEffect(() => {
     void warmNativeSymbols(BAR_SYMBOLS, size, color);
   }, [size, color]);
+  useEffect(() => {
+    void warmNativeSymbols(ROW_SYMBOLS, rowSize, quiet);
+  }, [rowSize, quiet]);
   return null;
 }
 

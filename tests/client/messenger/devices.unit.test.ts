@@ -8,6 +8,7 @@ import {
   revokeDevice,
   revokeText,
   revokeTitle,
+  thisPhoneFirst,
   REVOKE_MESSAGE,
   type Device,
   type RevokeOutcome,
@@ -121,10 +122,21 @@ test("revoking answers each kind, and a session that already ended reads as sign
   expect(forgotten.sort()).toEqual(["installation", "session"]);
 });
 
+test("the list shows this phone first and keeps the others in the order they came, on both platforms (AD2-17)", () => {
+  const others = [tablet, { ...tablet, deviceId: "later" }];
+  expect(thisPhoneFirst([...others, phone]).map((d) => d.deviceId)).toEqual([
+    phone.deviceId,
+    tablet.deviceId,
+    "later",
+  ]);
+  expect(thisPhoneFirst([phone, ...others])).toEqual([phone, ...others]);
+  expect(thisPhoneFirst([])).toEqual([]);
+});
+
 test("the words name the device by its model, and say when another was last active", () => {
   const date = (ms: number) => `at ${String(ms)}`;
-  // This phone keeps its words and adds the model it reported.
-  expect(deviceName(phone, date)).toBe("This phone (Pixel 8)");
+  // This phone is "This phone" whatever model it reported: a title is a fixed word, never an identifier (AD2-17).
+  expect(deviceName(phone, date)).toBe("This phone");
   expect(deviceName({ ...phone, model: null }, date)).toBe("This phone");
   // Another phone is its model, or when it was added if it reported none.
   expect(deviceName({ ...tablet, model: "iPhone 17" }, date)).toBe("iPhone 17");

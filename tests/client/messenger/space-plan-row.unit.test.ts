@@ -33,7 +33,7 @@ test("the plan row names the plan and gives the seats used, the month's messages
   ).toEqual({
     title: "Team plan",
     subtitle:
-      "3 of 10 seats used\n12,000 of 1,000,000 messages used this month\nRenews Nov 3",
+      "3 of 10 seats used\n12,000 of 1,000,000 messages this month\nRenews Nov 3",
     icon: "people",
   });
 });
@@ -82,7 +82,7 @@ test("a Space on an operator's pilot grant names the plan of its entitlement as 
   };
   expect(spacePlanRow({ ...pilot, plan: "team" })).toEqual({
     title: "Team · pilot",
-    subtitle: "1 of 10 seats used\n21 of 1,000,000 messages used this month",
+    subtitle: "1 of 10 seats used\n21 of 1,000,000 messages this month",
     icon: "people",
   });
   expect(spacePlanRow({ ...pilot, plan: "company" }).title).toBe(
@@ -91,7 +91,7 @@ test("a Space on an operator's pilot grant names the plan of its entitlement as 
   // An enterprise plan is the operator's own: it keeps its name, with the members alone.
   expect(spacePlanRow({ ...pilot, plan: "enterprise" })).toMatchObject({
     title: "Enterprise plan",
-    subtitle: "1 member\n21 of 1,000,000 messages used this month",
+    subtitle: "1 member\n21 of 1,000,000 messages this month",
     icon: "space",
   });
   // Until the subscriptions are read a store might still fund it, so it is not called a pilot yet.
@@ -112,7 +112,7 @@ test("a Space whose plan the server does not say: the row says Plan with the mem
     }),
   ).toEqual({
     title: "Plan",
-    subtitle: "4 members\n0 of 50,000 messages used this month",
+    subtitle: "4 members\n0 of 50,000 messages this month",
     icon: "space",
   });
   // While nothing is read yet the row is the plan's name alone.

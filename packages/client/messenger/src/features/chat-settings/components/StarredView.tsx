@@ -12,7 +12,7 @@ export function StarredView(props: r<StarredViewProps>) {
     <FormSection>
       <FormRow
         title="Starred messages"
-        leading={{ kind: "tile", icon: "star", tone: "accent" }}
+        leading={{ kind: "tile", icon: "star" }}
         trailing={{ kind: "value", value: String(props.count), chevron: true }}
         onPress={props.onOpen}
       />

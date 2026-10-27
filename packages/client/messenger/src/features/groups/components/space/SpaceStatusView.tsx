@@ -32,7 +32,7 @@ function progressRow(progress: r<MemoryProgress>): FormRowProps {
       : `${count} · ${progress.note}`;
   return {
     title: waiting ? progress.text : "Messages read",
-    leading: { kind: "tile", icon: "memory", tone: "accent" },
+    leading: { kind: "tile", icon: "chats" },
     ...(subtitle === undefined ? {} : { subtitle }),
     trailing: { kind: "progress", value: waiting ? null : progress.fraction },
   };
@@ -44,7 +44,7 @@ function planRow(props: r<SpaceStatusViewProps>): FormRowProps {
   const row: FormRowProps = {
     title: plan.title,
     subtitle: plan.subtitle,
-    leading: { kind: "tile", icon: plan.icon, tone: "accent" },
+    leading: { kind: "tile", icon: plan.icon },
   };
   if (onPlan === null) return row;
   return {
@@ -81,7 +81,7 @@ export function SpaceStatusView(props: r<SpaceStatusViewProps>) {
         {progress !== null && <FormRow {...progressRow(progress)} />}
         <FormRow
           title="Shared memories"
-          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          leading={{ kind: "tile", icon: "memory" }}
           trailing={{ kind: "chevron" }}
           onPress={props.onMemories}
         />
