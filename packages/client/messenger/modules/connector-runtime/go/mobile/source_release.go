@@ -27,3 +27,9 @@ func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatR
 func (runtime *Runtime) wakeSource(ctx context.Context) <-chan struct{} {
 	return runtime.sourceCaughtUp(ctx)
 }
+
+// holdActionAccount registers a WhatsApp account's operation for a source
+// action: release builds have only the real client to capture.
+func (runtime *Runtime) holdActionAccount(connectionID, generation, accountID string, cancel context.CancelFunc, target *actionTarget) (func(), error) {
+	return runtime.holdWhatsAppAccount(connectionID, generation, accountID, cancel, target)
+}

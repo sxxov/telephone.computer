@@ -131,6 +131,19 @@ func (runtime *Runtime) sendFake(fake *fakeconnector.Network, connectionID, gene
 	return runtime.savedSend(ctx, chat, command.CommandID)
 }
 
+// holdActionAccount registers a WhatsApp account's operation for a source
+// action. The scripted source has no whatsmeow client to capture and nothing
+// to hold: its actions (reactions) are in-memory handlers on its login's
+// client, and the send gate already takes the writes one at a time. A target
+// without a capture is what the actions that need WhatsApp's own client
+// (leave, invite link, star) already refuse, as they do for Meta accounts.
+func (runtime *Runtime) holdActionAccount(connectionID, generation, accountID string, cancel context.CancelFunc, target *actionTarget) (func(), error) {
+	if _, ok := runtime.bridge.Network.(*fakeconnector.Network); !ok {
+		return runtime.holdWhatsAppAccount(connectionID, generation, accountID, cancel, target)
+	}
+	return func() {}, nil
+}
+
 // fakeSendScope checks the chat and reply target as the real send does and
 // returns the account's link epoch.
 func (runtime *Runtime) fakeSendScope(ctx context.Context, chat chatRef, replyTo *sourceRef) (string, error) {

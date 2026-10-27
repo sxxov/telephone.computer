@@ -98,7 +98,7 @@ func (runtime *Runtime) admitAction(connectionID, generation string, chat chatRe
 	if metaNetwork(runtime.network) {
 		release, err = runtime.holdMetaAccount(chat.AccountID, cancel)
 	} else {
-		release, err = runtime.holdWhatsAppAccount(connectionID, generation, chat.AccountID, cancel, &target)
+		release, err = runtime.holdActionAccount(connectionID, generation, chat.AccountID, cancel, &target)
 	}
 	if err != nil {
 		cancel()

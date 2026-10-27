@@ -32,7 +32,7 @@ public final class ScrollEdgeModule: Module {
       }
 
       OnViewDidUpdateProps { view in
-        view.attach()
+        view.attachSoon()
       }
     }
   }
@@ -49,11 +49,16 @@ final class ScrollEdgeView: ExpoView {
   private var observations: [NSKeyValueObservation] = []
   /** How many times the page was searched without finding its scroll view: a page without one is not searched for ever. */
   private var misses = 0
+  private var attachQueued = false
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     misses = 0
-    attach()
+    // UIKit calls this from inside the insertion that moved the view (`_addSubview:positioned:relativeTo:`), while the
+    // views around it are half changed: reading them here crashed the app when the Forward screen opened (UL-53). The
+    // page is looked for once the insertion is over, from the next main queue turn and from the first layout.
+    setNeedsLayout()
+    attachSoon()
   }
 
   override func layoutSubviews() {
@@ -62,7 +67,18 @@ final class ScrollEdgeView: ExpoView {
     if interaction == nil, softened == nil, misses < 8 { attach() }
   }
 
-  func attach() {
+  /** Looks for the page after the current UIKit work is done, never from inside it. */
+  func attachSoon() {
+    guard !attachQueued else { return }
+    attachQueued = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.attachQueued = false
+      self.attach()
+    }
+  }
+
+  private func attach() {
     guard window != nil else { return }
     guard let scroll = pageScrollView() else {
       misses += 1
@@ -145,8 +161,22 @@ final class ScrollEdgeView: ExpoView {
           bestArea = area
         }
       }
-      pending.append(contentsOf: view.subviews)
+      pending.append(contentsOf: children(of: view))
     }
     return best
+  }
+
+  /**
+   * The views directly inside `view`. `subviews` is read as its raw array: Swift's bridge of it traps on a null
+   * entry (the crash was a null read inside `Array.append(contentsOf:)` of it), and a null is skipped here.
+   */
+  private func children(of view: UIView) -> [UIView] {
+    let list = view.subviews as NSArray as CFArray
+    var found: [UIView] = []
+    for index in 0..<CFArrayGetCount(list) {
+      guard let raw = CFArrayGetValueAtIndex(list, index) else { continue }
+      found.append(Unmanaged<UIView>.fromOpaque(raw).takeUnretainedValue())
+    }
+    return found
   }
 }

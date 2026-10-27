@@ -60,6 +60,24 @@ test("the page's scroll view is found outward from the container, never inside i
   expect(swift).toContain("didMoveToWindow");
 });
 
+test("the views are never read from inside UIKit's insertion of them: didMoveToWindow only schedules the search, and a null entry of a view's subviews is skipped (UL-53)", () => {
+  const moved = swift.slice(
+    swift.indexOf("override func didMoveToWindow()"),
+    swift.indexOf("override func layoutSubviews()"),
+  );
+  // The search ran inside `_addSubview:positioned:relativeTo:` and crashed on a half-inserted view tree.
+  expect(moved).toContain("attachSoon()");
+  expect(moved).not.toContain("attach()");
+  expect(moved).not.toContain("pageScrollView");
+  expect(swift).toContain("DispatchQueue.main.async");
+  // A prop update does not read the tree either: the module's own entry points are the deferred search and the layout.
+  expect(swift).toContain("view.attachSoon()");
+  expect(swift).not.toMatch(/\bview\.attach\(\)/);
+  // The walk reads the raw array, not Swift's bridged one, which traps on a null entry.
+  expect(swift).toContain("CFArrayGetValueAtIndex(list, index)");
+  expect(swift).not.toContain("contentsOf: view.subviews");
+});
+
 async function moduleWith(modules: readonly string[]) {
   const asked: string[] = [];
   const anchor = join(module, "index.tsx");
