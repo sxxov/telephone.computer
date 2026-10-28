@@ -500,12 +500,12 @@ test("the failure row that takes a slot is as tall as the slot's row (the shape'
       )
       .map((modifier) => modifier.minHeight ?? 0)
       // The buttons' own frames are far smaller than a row's.
-      .filter((height: number) => height > 40);
+      .filter((height: number) => height > 36);
   const mounted = mount(pagedIn(inserts), { slots: 2 });
   mounted.flush();
   expect(least(mounted.tree)).toEqual([]);
   mounted.update({ slots: 2, failed: true, items: [] });
   mounted.flush();
   // Two lines (the shape has a subtitle) at the setting role's height, less the list's own insets.
-  expect(least(mounted.tree)).toEqual([44]);
+  expect(least(mounted.tree)).toEqual([40]);
 });

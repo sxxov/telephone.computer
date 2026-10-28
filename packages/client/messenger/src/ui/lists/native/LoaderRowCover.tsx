@@ -22,6 +22,12 @@ function slotMetrics(theme: r<Theme>, shape: r<NativeSkeletonShape>) {
 }
 
 /**
+ * The list's own vertical insets of a row on iOS, measured on the Simulator: a two-line row of the setting role (60 pt) holds
+ * 40 pt of content (a failure row set with 44 stood 3.7 pt taller than its slot).
+ */
+const IOS_ROW_INSETS = 20;
+
+/**
  * The least height of a row that takes a slot's place (the failure row): the height of the shape's own row, so the swap moves
  * nothing under it. On iOS the number is the row's content, inside the list's own insets, so the insets come off.
  */
@@ -30,9 +36,7 @@ export function slotHeight(
   shape: r<NativeSkeletonShape>,
 ): number {
   const { minHeight } = slotMetrics(theme, shape);
-  return theme.platform === "ios"
-    ? minHeight - 2 * theme.spacing[2]
-    : minHeight;
+  return theme.platform === "ios" ? minHeight - IOS_ROW_INSETS : minHeight;
 }
 
 /**
