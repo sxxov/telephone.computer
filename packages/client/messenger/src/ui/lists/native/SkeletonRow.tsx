@@ -44,7 +44,7 @@ function Trailing(props: r<{ kind: RowEnd }>) {
     return (
       <Icon
         name="forward"
-        size={theme.platform === "ios" ? "body" : "row"}
+        size={theme.platform === "ios" ? "caption" : "row"}
         tone={theme.platform === "ios" ? "tertiary" : "secondary"}
       />
     );
