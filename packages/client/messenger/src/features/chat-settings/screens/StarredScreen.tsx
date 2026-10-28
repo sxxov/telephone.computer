@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { notOnThisPhone } from "../../../lib/copy";
-import { EmptyState, FormScreen, PagedSection } from "../../../ui";
+import { EmptyState, FormScreen, PagedSection, Surface } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import {
   useConversationTarget,
@@ -26,6 +26,17 @@ function Starred(props: r<{ target: ConversationTarget }>) {
     `chat.starred.${props.target.chatKey}`,
     read,
   );
+  // Nothing starred is the page's whole state, drawn as every empty page is (the kit's one empty state), not a card row.
+  if (read.state === "empty")
+    return (
+      <Surface level="base" layout={{ flex: "fill" }}>
+        <EmptyState
+          icon="star"
+          title="No starred messages yet."
+          body="Messages you star in this chat show up here."
+        />
+      </Surface>
+    );
   return (
     <FormScreen>
       <PagedSection

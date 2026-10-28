@@ -1,6 +1,13 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { TRY_AGAIN } from "../../../lib/copy";
-import { Callout, FlowPage, IconList, Spinner, Stack, Text } from "../../../ui";
+import {
+  Callout,
+  FlowPage,
+  IconList,
+  ListHeader,
+  Spinner,
+  Stack,
+} from "../../../ui";
 import type { MetaCopy } from "../meta-copy";
 import { LinkedArt } from "./LinkedArt";
 
@@ -10,13 +17,14 @@ import { LinkedArt } from "./LinkedArt";
  */
 type Back = { opened?: boolean };
 
-/** What the app asks to do with the account, under the consent's title, each with its check. */
+/**
+ * What the app asks to do with the account, under the consent's title, each with its check: a group of its own, the
+ * list's section-header role at the page's margin (the list's own edge), a group gap below the points above it.
+ */
 function Consent(props: r<{ consent: MetaCopy["consent"] }>) {
   return (
-    <Stack gap="item">
-      <Text textStyle="sectionHeader" heading>
-        {props.consent.title}
-      </Text>
+    <Stack>
+      <ListHeader title={props.consent.title} first flush />
       <IconList
         items={props.consent.permissions.map((permission: string) => ({
           icon: "check" as const,
@@ -52,20 +60,22 @@ export function MetaIntroPage(
         },
       }}
     >
-      <IconList
-        items={props.copy.facts.map((fact: r<MetaCopy["facts"][number]>) => ({
-          icon: fact.icon,
-          text: fact.title,
-          detail: fact.detail,
-        }))}
-      />
-      <Consent consent={props.copy.consent} />
-      {props.available ? null : (
-        <Callout
-          tone="warning"
-          body={`${props.copy.name} linking is temporarily unavailable.`}
+      <Stack gap="section">
+        <IconList
+          items={props.copy.facts.map((fact: r<MetaCopy["facts"][number]>) => ({
+            icon: fact.icon,
+            text: fact.title,
+            detail: fact.detail,
+          }))}
         />
-      )}
+        <Consent consent={props.copy.consent} />
+        {props.available ? null : (
+          <Callout
+            tone="warning"
+            body={`${props.copy.name} linking is temporarily unavailable.`}
+          />
+        )}
+      </Stack>
     </FlowPage>
   );
 }

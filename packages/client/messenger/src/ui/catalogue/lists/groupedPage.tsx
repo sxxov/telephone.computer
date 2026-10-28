@@ -62,6 +62,8 @@ const SAMPLES: readonly Sample[] = [
     key: "f1",
     text: "Shared memories never include other members' messages.",
   },
+  // `flush`: the header of a page of plain blocks, at the page's margin.
+  { kind: "header", key: "h4", title: "A page's own list", flush: true },
 ];
 
 const drawn: GroupedListProps<Sample>["renderItem"] = (
@@ -69,7 +71,13 @@ const drawn: GroupedListProps<Sample>["renderItem"] = (
 ): ReactElement => {
   switch (item.kind) {
     case "header":
-      return <ListHeader title={item.title} first={item.first === true} />;
+      return (
+        <ListHeader
+          title={item.title}
+          first={item.first === true}
+          flush={item.flush === true}
+        />
+      );
     case "row":
       return (
         <Row

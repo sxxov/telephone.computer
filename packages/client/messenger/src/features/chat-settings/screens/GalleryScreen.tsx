@@ -8,6 +8,8 @@ import {
   FormScreen,
   MediaGrid,
   PagedSection,
+  Surface,
+  type EmptyStateProps,
   type PagedSectionProps,
 } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
@@ -36,10 +38,26 @@ const NOUN: Record<GalleryTab, string> = {
   docs: "files",
 };
 
-const EMPTY: Record<GalleryTab, string> = {
-  media: "No photos or videos yet.",
-  links: "No links yet.",
-  docs: "No files yet.",
+/** What each empty shelf says: its symbol, its title and what would fill it. */
+const EMPTY: Record<
+  GalleryTab,
+  Required<Pick<EmptyStateProps, "icon" | "title" | "body">>
+> = {
+  media: {
+    icon: "photo",
+    title: "No photos or videos yet.",
+    body: "Photos and videos from this chat show up here.",
+  },
+  links: {
+    icon: "link",
+    title: "No links yet.",
+    body: "Links shared in this chat show up here.",
+  },
+  docs: {
+    icon: "document",
+    title: "No files yet.",
+    body: "Files shared in this chat show up here.",
+  },
 };
 
 /** What a link's or a file's row will be while the first page is read: its words and the line under them (C146). */
@@ -59,11 +77,18 @@ function TextShelf(
   }>,
 ) {
   const skeleton = useRememberedShape(SHELF_ROWS, props.remember, props.read);
+  // An empty shelf is the page's whole state, drawn as every empty page is (the kit's one empty state), not a card row.
+  if (props.read.state === "empty")
+    return (
+      <Surface level="base" layout={{ flex: "fill" }}>
+        <EmptyState {...EMPTY[props.tab]} />
+      </Surface>
+    );
   return (
     <FormScreen>
       <PagedSection
         noun={NOUN[props.tab]}
-        empty={EMPTY[props.tab]}
+        empty={EMPTY[props.tab].title}
         read={props.read}
         skeleton={skeleton}
         row={(row: r<TextRow>) => textRowContent(row, openGalleryLink)}

@@ -17,6 +17,11 @@ export type ListHeaderProps = {
   title: string;
   /** The list's first item: no group's space above it. */
   first?: boolean;
+  /**
+   * The header of a page of plain blocks (a first-run page's list of points), not of a group of cards: its words start
+   * at the page's margin, where the blocks start, not at the text of rows inside cards.
+   */
+  flush?: boolean;
 };
 
 export type ListFooterProps = {
@@ -25,13 +30,13 @@ export type ListFooterProps = {
 };
 
 /** The header's words: Headline in the label colour on iOS, M3's titleSmall in onSurfaceVariant on Android. */
-function HeaderWords(props: r<{ title: string }>) {
+function HeaderWords(props: r<{ title: string; flush?: boolean }>) {
   const theme = useTheme();
   const metrics = sectionMetrics(theme, useWindowDimensions().width);
   return (
     <View
       style={{
-        paddingHorizontal: metrics.textInset,
+        paddingHorizontal: props.flush === true ? 0 : metrics.textInset,
         paddingBottom: metrics.headerBelow,
       }}
     >
@@ -55,7 +60,10 @@ export function ListHeader(props: r<ListHeaderProps>) {
   const metrics = sectionMetrics(useTheme(), useWindowDimensions().width);
   return (
     <View style={{ marginTop: props.first === true ? 0 : metrics.above }}>
-      <HeaderWords title={props.title} />
+      <HeaderWords
+        title={props.title}
+        {...(props.flush === true ? { flush: true } : {})}
+      />
     </View>
   );
 }
