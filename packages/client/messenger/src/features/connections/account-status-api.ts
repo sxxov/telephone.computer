@@ -19,6 +19,7 @@ import {
   type AccountNotice,
   type AccountState,
 } from "./account-status";
+import { ACCOUNT_STALE_MS } from "../../limits";
 
 const accountStatusKeys = {
   connection: (connection: r<ReadConnection>) =>
@@ -64,6 +65,7 @@ export function useAccountStatuses(
       queryKey: accountStatusKeys.account(account),
       queryFn: () =>
         readAccountStatus(bridge, account.connection, account.accountId),
+      staleTime: ACCOUNT_STALE_MS,
     })),
     // One state per account, in the accounts' order; unchanged states keep their identity.
     combine: (

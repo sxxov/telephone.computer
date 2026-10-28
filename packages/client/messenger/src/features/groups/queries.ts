@@ -11,6 +11,7 @@ import {
 } from "./requests";
 import type { SelectionCursor } from "./routes";
 import type { SelectionPage } from "./selection";
+import { ACCOUNT_STALE_MS } from "../../limits";
 
 /** Paid group data is cached per signed-in account. */
 export const groupKeys = {
@@ -44,6 +45,7 @@ export function groupsQuery(client: ApiClient | null, userId: string) {
     queryKey: groupKeys.list(userId),
     queryFn: ({ pageParam, signal }) =>
       readGroupsPage(signedIn(client), pageParam, signal),
+    staleTime: ACCOUNT_STALE_MS,
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<GroupsPage>) => last.next,
   });

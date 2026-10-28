@@ -23,6 +23,7 @@ import { useReadModel } from "../../native/context";
 import { removeRelayRegistration } from "../push/api";
 import { connectionKeys } from "./keys";
 import { refreshAfterUnlink, unlinkAccount } from "./unlink";
+import { ACCOUNT_STALE_MS } from "../../limits";
 
 type AccountPage = {
   /** The connector this page was read from, open whether or not an account is linked. */
@@ -63,6 +64,7 @@ function useNetworkAccounts(
       initialPageParam: null as string | null,
       getNextPageParam: (last: r<AccountPage>) => last.next,
       enabled: after !== "pending",
+      staleTime: ACCOUNT_STALE_MS,
     }),
     { pick: (page: r<AccountPage>) => page.accounts },
   );

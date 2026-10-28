@@ -142,6 +142,12 @@ export const CONNECTIONS_NOTICE_AFTER_MS = 300;
 // the bar shows what it has: a slow or lost network leaves the pills as they are, never as placeholders for good. A
 // first estimate to measure on a device; the Spaces list is one small request and a normal start has it well inside.
 export const PILLS_WAIT_MS = 2_500;
+// The account, its Spaces, the phone's linked accounts and each account's source status change by an event that
+// invalidates their queries (a sign-in or out, a link or unlink, a sync status change, a Space edit) or by a return to
+// the foreground (focus refetches what is stale). Within this a screen that mounts reads the cache instead of asking
+// again: opening a conversation refetched all of them behind Chats, which then drew 3 more times (UL-73). A first
+// estimate; an event invalidates sooner.
+export const ACCOUNT_STALE_MS = 30_000;
 // The splash stays up until the first route has been shown (and the icon font is loaded), so the root never shows a bare
 // window between the splash and the first page (OWN-6, T13: 0.7 s of white or black on a cold open). Past this it hides
 // anyway: a route that never shows must not leave the splash up for good. A first estimate to measure on a device.

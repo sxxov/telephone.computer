@@ -42,6 +42,7 @@ import {
   type CacheSize,
   type MutedCount,
 } from "./storage";
+import { ACCOUNT_STALE_MS } from "../../limits";
 
 export const accountKeys = {
   all: ["account"] as const,
@@ -108,6 +109,7 @@ export function useAccount() {
     queryKey: accountKeys.me,
     queryFn: ({ signal }) => readAccount(configured(api).client, signal),
     enabled: api !== null,
+    staleTime: ACCOUNT_STALE_MS,
   });
 }
 
