@@ -297,3 +297,45 @@ test("draft hydration skips invalid rows and reports unexpected load failures wi
   ).rejects.toBe(failure);
   expect(errors).toEqual([failure]);
 });
+
+test("typing a long text key by key leaves exactly that text in the draft and as the last row written, however slowly the rows are written", async () => {
+  const typed =
+    "Okay, I will bring the lychee deck to the client meeting and we can go through the numbers together before the call at three";
+  const writes: string[] = [];
+  const persistence = {
+    async load() {
+      return [];
+    },
+    async save(_key: string, draft: r<ComposerDraft>) {
+      // A write that takes longer the earlier the text: a slow disk must not let an older text land after a newer one.
+      await Bun.sleep(Math.max(0, 6 - draft.text.length / 20));
+      writes.push(draft.text);
+    },
+    async remove() {},
+  };
+  const drafts = await DraftStore.open(persistence, () => undefined);
+  for (let at = 1; at <= typed.length; at += 1)
+    drafts.setText("owner-a", chat, typed.slice(0, at));
+  // The draft read at any moment is the latest text typed; no write races it.
+  expect(drafts.read("owner-a", chat).text).toBe(typed);
+  await drafts.drain();
+  expect(drafts.read("owner-a", chat).text).toBe(typed);
+  expect(writes.at(-1)).toBe(typed);
+  // The rows are written in the order the text was typed: each one a longer prefix of the next.
+  for (let at = 1; at < writes.length; at += 1)
+    expect(writes[at]!.startsWith(writes[at - 1]!)).toBe(true);
+  expect(writes).toHaveLength(typed.length);
+  expect(drafts.read("owner-a", chat).revision).toBe(typed.length);
+});
+
+test("a text set from the field that is a whole new text (a paste, a field that echoed an older value) replaces the draft, never joins it", () => {
+  const drafts = new DraftStore();
+  drafts.setText("owner-a", chat, "Okay, I will bring the deck");
+  drafts.setText(
+    "owner-a",
+    chat,
+    "Okay, I will bring the deck and the numbers",
+  );
+  drafts.setText("owner-a", chat, "Okay, I will bring the deck");
+  expect(drafts.read("owner-a", chat).text).toBe("Okay, I will bring the deck");
+});

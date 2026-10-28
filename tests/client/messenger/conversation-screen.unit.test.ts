@@ -46,7 +46,7 @@ const FloatingLayer = await loadSource(
 const useFloatingLayout = (await loadSource(
   "features/conversation/floating.ts",
   "useFloatingLayout",
-)) as unknown as () => unknown;
+)) as unknown as (draft: string) => unknown;
 const useLeaving = (await loadSource(
   "features/conversation/leaving.ts",
   "useLeaving",
@@ -602,10 +602,13 @@ test("the conversation's header is declared once: the route asks for the bar, an
 });
 
 /** The floating layout's numbers, read by a probe that mounts the hook. */
-function floating() {
+function floating(draft = "") {
   const seen: { current: Record<string, unknown> } = { current: {} };
   const probe = () => {
-    seen.current = useFloatingLayout() as unknown as Record<string, unknown>;
+    seen.current = useFloatingLayout(draft) as unknown as Record<
+      string,
+      unknown
+    >;
     return null;
   };
   const shown = mount(probe as never, {});
@@ -641,6 +644,27 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   );
   expect(android.seen.current.keyboardOffset).toBe(24 - 8);
   android.shown.unmount();
+});
+
+test("a chat opened with a draft has the composer at the draft's height from its first frame, and the history's room above it with it, so nothing moves when the field is measured (OWN-2, T13)", () => {
+  const draft =
+    "Okay, I will bring the lychee deck to the client meeting and we can go through the numbers together before the call at three";
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    env.insets.bottom = 34;
+    const empty = floating();
+    const drafted = floating(draft);
+    const line = env.theme.textStyle.body.rn.lineHeight;
+    // The field is several lines tall at the first frame, and the list's room follows it in the same render.
+    expect(drafted.seen.current.bottom as number).toBeGreaterThan(
+      (empty.seen.current.bottom as number) + 2 * line - 1,
+    );
+    expect(drafted.seen.current.timelineBottom as number).toBeGreaterThan(
+      (empty.seen.current.timelineBottom as number) + 2 * line - 1,
+    );
+    empty.shown.unmount();
+    drafted.shown.unmount();
+  }
 });
 
 test("the composer and the list follow the keyboard frame by frame and settle a fixed gap above it, with or without a home indicator", () => {

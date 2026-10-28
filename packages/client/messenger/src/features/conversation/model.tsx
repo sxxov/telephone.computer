@@ -93,7 +93,7 @@ export function useConversation(props: r<ConversationProps>) {
   const scope = useSuggestionScope(props);
   // Photos read only while the timeline is still.
   const scroll = useScrollIdle();
-  const layout = useFloatingLayout();
+  const layout = useFloatingLayout(composer.text);
   const { sheet, flow, handlers } = useReplyUi({
     chatKey,
     composer,

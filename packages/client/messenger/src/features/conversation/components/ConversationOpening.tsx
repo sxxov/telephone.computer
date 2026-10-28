@@ -61,7 +61,34 @@ export function ConversationOpening(
     openedAt: number;
   }>,
 ) {
-  const layout = useFloatingLayout();
+  return props.draft === null ? (
+    <OpeningFrame {...props} text="" />
+  ) : (
+    <DraftedOpening {...props} draft={props.draft} />
+  );
+}
+
+/** The opening frame for a chat with a draft: the composer's room is the draft's from the first frame. */
+function DraftedOpening(
+  props: r<{ group: boolean | null; draft: DraftSource; openedAt: number }>,
+) {
+  const text = useDraft(
+    props.draft.drafts,
+    props.draft.owner,
+    props.draft.chat,
+  ).text;
+  return <OpeningFrame {...props} text={text} />;
+}
+
+function OpeningFrame(
+  props: r<{
+    group: boolean | null;
+    draft: DraftSource | null;
+    openedAt: number;
+    text: string;
+  }>,
+) {
+  const layout = useFloatingLayout(props.text);
   return (
     <>
       <Arrival
