@@ -232,6 +232,9 @@ export function SuggestionList(props: r<SuggestionListProps>) {
                     ? ANSWER_KEY
                     : (item?.key ?? `wait-${String(index)}`)
                 }
+                // An earlier row draws over a later one, so the options that step down pass over the row that is leaving and
+                // fading where it stands, never under its words (UL-71-R2R3-1 R3).
+                style={{ zIndex: count - index }}
                 layout={STEP}
                 entering={answer ? ARRIVE_LATE : ARRIVE}
                 exiting={LEAVE}

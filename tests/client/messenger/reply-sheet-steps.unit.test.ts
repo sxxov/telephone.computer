@@ -97,3 +97,21 @@ test("the rows move on the spatial spring and fade in or out over the loading co
   // A row that leaves still fades out where it stands: exits are never skipped.
   expect(group[0]?.props.skipExiting).toBeUndefined();
 });
+
+test("an earlier row draws over a later one, so the options that step down pass over the row that is leaving and fading where it stands", () => {
+  useThemeKind("ios-glass");
+  const tree = draw(SheetOptions, {
+    answer: null,
+    view: VIEW,
+    asking: true,
+    onPick: () => undefined,
+    onOpenSource: () => undefined,
+    onRetry: () => undefined,
+  });
+  const order = nodes(tree, "Animated.View")
+    .filter((node) => node.props.layout !== undefined)
+    .map((node) => (node.props.style as { zIndex: number }).zIndex);
+  expect(order).toHaveLength(3);
+  expect(order[0]).toBeGreaterThan(order[1] ?? Infinity);
+  expect(order[1]).toBeGreaterThan(order[2] ?? Infinity);
+});
