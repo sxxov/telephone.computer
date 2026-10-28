@@ -211,10 +211,11 @@ test("Android: Material's pieces in a plain row: the Attach menu, the field on a
     expect(idle.map((button) => button.props.variant)).toEqual(["standard"]);
     expect(idle[0]?.props.disabled).toBe(true);
     expect(nodes(tree, "MenuButtonView")).toHaveLength(1);
-    // The field is the inset surface, 56 dp tall at one line with half of that as its corners, kept as it grows, and holds its text only.
+    // The field is the conversation's quiet fill (a step the canvas shows, T12), 56 dp tall at one line with half of that as its corners, kept as it grows, and holds its text only.
     const capsule = nodes(tree, "View").find(
       (view) =>
-        styleOf(view).backgroundColor === env.theme.color.surface.screen.inset,
+        styleOf(view).backgroundColor ===
+        env.theme.color.surface.conversation.quiet,
     );
     expect(capsule).toBeDefined();
     expect(styleOf(capsule!).borderRadius).toBe(COMPOSER.android.fieldRadius);

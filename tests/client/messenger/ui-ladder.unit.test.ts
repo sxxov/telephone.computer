@@ -209,3 +209,15 @@ test("a disabled fill is opaque and quieter than every enabled fill: in light li
     }
   }
 });
+
+test("the message field and the reply strip, the conversation's quiet fill, are at least 8 levels from the canvas they sit on in both looks on both platforms, so a draft never reads as loose words (T12)", () => {
+  for (const platform of PLATFORMS)
+    for (const scheme of SCHEMES)
+      expect(
+        Math.abs(
+          level(platform, scheme, surface.conversation.quiet) -
+            level(platform, scheme, surface.conversation.canvas),
+        ),
+        `${platform} ${scheme}`,
+      ).toBeGreaterThanOrEqual(8);
+});

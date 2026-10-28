@@ -66,7 +66,8 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           alignItems: "flex-end",
           paddingVertical: around,
           borderRadius: fieldRadius,
-          backgroundColor: theme.color.surface.screen.inset,
+          // The conversation's quiet fill, set apart from the canvas it sits on (T12): the inset grey was 2 levels from it in light.
+          backgroundColor: theme.color.surface.conversation.quiet,
           overflow: "hidden",
         }}
       >

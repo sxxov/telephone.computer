@@ -183,7 +183,7 @@ function ReplyStripAndroid(props: r<ReplyStripProps>) {
         style={{
           borderRadius: COMPOSER.android.stripRadius,
           overflow: "hidden",
-          backgroundColor: theme.color.surface.screen.inset,
+          backgroundColor: theme.color.surface.conversation.quiet,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center" }}>

@@ -506,7 +506,8 @@ test("the strip is an ordinary row, never a sheet: iOS Liquid Glass with the fie
   onIos();
   const surface = nodes(android, "View").find(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.quiet,
   );
   expect(styleOf(surface!)).toMatchObject({
     borderRadius: COMPOSER.android.stripRadius,
