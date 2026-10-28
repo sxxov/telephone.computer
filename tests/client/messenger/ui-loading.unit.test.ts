@@ -385,12 +385,12 @@ test("pills that arrive once the bar is on screen fade in over the bar as it was
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
     ).toEqual([]);
-    // Two frames after the commit the fade is one timing on the native driver; when it ends the old bar is gone.
+    // Two frames after the commit the fade is one timing on the JS driver (a native opacity is reset at each draw of the page); when it ends the old bar is gone.
     for (const run of timers.splice(0)) run();
     mounted.flush();
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
-    ).toEqual(["timing 1 native"]);
+    ).toEqual(["timing 1 js"]);
     expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(1);
     expect(nodes(mounted.tree, "ChipView")).toHaveLength(3);
     mounted.unmount();

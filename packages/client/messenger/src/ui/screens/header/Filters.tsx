@@ -5,8 +5,8 @@ import { MOTION_ROLES } from "../../theme/motion";
 
 /**
  * How long after pills have been added the fade starts, in milliseconds: two frames. The views of the new bar are
- * created in the commit that brings it, and a native-driven fade started in that same commit does not reach views that
- * are not yet on screen (`useCoverReveal` met the same).
+ * created in the commit that brings it, and a fade started in that same commit may not reach views that are not yet
+ * on screen (`useCoverReveal` met the same).
  */
 const START_AFTER_MS = 34;
 
@@ -43,7 +43,9 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
     const fade = Animated.timing(progress, {
       toValue: 1,
       duration: MOTION_ROLES.loading.reveal,
-      useNativeDriver: true,
+      // On the JS driver: the page draws again while the fade runs (avatars, rows), and a native-driven opacity is set back to
+      // the JS value at each draw, which made the pills vanish for a frame in the capture; a short fade of one bar can be on JS.
+      useNativeDriver: false,
     });
     const timer = setTimeout(() => {
       // However the fade ends (a backgrounded app can interrupt it), the old bar is dropped: the new one is whole.
