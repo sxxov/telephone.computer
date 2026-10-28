@@ -57,6 +57,9 @@ export function LoaderRowCover(
   const { raised } = useFormSurface();
   const metrics = slotMetrics(theme, props.shape);
   const content = useRef(new Animated.Value(0)).current;
+  // Once up, the words stay for as long as the cover does, so they fade out with it over the row that arrives (never a blank slot between).
+  const shown = useRef(false);
+  if (props.up) shown.current = true;
   useEffect(() => {
     if (!props.up) return undefined;
     const fade = Animated.timing(content, {
@@ -80,7 +83,7 @@ export function LoaderRowCover(
         minHeight: theme.platform === "android" ? metrics.minHeight : undefined,
       }}
     >
-      {props.up && (
+      {shown.current && (
         <Animated.View style={{ opacity: content }}>
           <SpinnerView label={props.label} />
         </Animated.View>

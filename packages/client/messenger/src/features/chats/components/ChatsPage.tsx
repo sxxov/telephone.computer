@@ -136,18 +136,12 @@ export function ChatsPage(props: r<ChatsPageProps>) {
       header={{
         title: "Chats",
         actions: {
-          leading:
-            props.account === null
-              ? {
-                  label: "Settings",
-                  icon: "person",
-                  onPress: props.onSettings,
-                }
-              : {
-                  label: "Settings",
-                  avatar: props.account,
-                  onPress: props.onSettings,
-                },
+          // The person's avatar from the first frame: an empty plate while the account is unread (the kit's bar avatar), never the bare glyph.
+          leading: {
+            label: "Settings",
+            avatar: props.account ?? { name: "" },
+            onPress: props.onSettings,
+          },
           trailing: [
             { label: "Compose", icon: "compose", onPress: props.onCompose },
           ],

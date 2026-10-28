@@ -182,7 +182,7 @@ function pillNames(tree: unknown): string[] {
     );
 }
 
-test("the bar has the person's avatar, which opens Settings, and Compose; signed out the avatar is a person symbol", () => {
+test("the bar has the person's avatar, which opens Settings, and Compose; while the account is unread the avatar is its empty plate", () => {
   for (const kind of ["ios", "android"] as const) {
     const { tree, log } = page(kind);
     const left = toolbar(tree(), "left");
@@ -199,15 +199,14 @@ test("the bar has the person's avatar, which opens Settings, and Compose; signed
   });
   (compose?.props.onPress as () => void)();
   expect(log).toEqual(["compose"]);
-  const signedOut = page("ios", { account: null }).tree();
-  expect(nodes(toolbar(signedOut, "left"), "Stack.Toolbar.View")).toHaveLength(
+  // While the account is unread (or signed out) the bar draws the avatar's empty plate at its final size: never the bare person symbol.
+  const unread = page("ios", { account: null }).tree();
+  expect(nodes(toolbar(unread, "left"), "Stack.Toolbar.View")).toHaveLength(1);
+  expect(nodes(toolbar(unread, "left"), "Stack.Toolbar.Button")).toHaveLength(
     0,
   );
-  const [person] = nodes(toolbar(signedOut, "left"), "Stack.Toolbar.Button");
-  expect(person?.props).toMatchObject({
-    icon: ICONS.person.ios,
-    accessibilityLabel: "Settings",
-  });
+  expect(text(toolbar(unread, "left"))).toBe("");
+  expect(pressable(toolbar(unread, "left"), "Settings")).toBeDefined();
   expect(nameOfEmail("sam_lee+work@example.com")).toBe("sam lee work");
   expect(nameOfEmail("@example.com")).toBe("@example.com");
   env.system.os = "ios";

@@ -1,12 +1,52 @@
 import { Stack as Router } from "expo-router";
-import type { ReactElement } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, type ReactElement } from "react";
+import { Animated, View } from "react-native";
 import { Avatar } from "../identity/Avatar";
 import { Touchable } from "../primitives/Touchable";
+import { MOTION_ROLES } from "../theme/motion";
 import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 
-/** The person shown in a bar button: their name, for the monogram. */
+/** The person shown in a bar button: their name, for the monogram; empty while the account is still being read. */
 export type BarPerson = { name: string };
+
+/**
+ * The bar's avatar: while the person's name is not known (an empty name) it is the empty plate at the avatar's final size,
+ * never the person glyph, and when the name arrives the monogram cross-fades in over that plate (UL-73-LAUNCH-4, T13).
+ */
+function BarAvatar(props: r<{ name: string }>) {
+  const theme = useTheme();
+  const named = props.name.trim() !== "";
+  const shown = useRef(new Animated.Value(named ? 1 : 0)).current;
+  useEffect(() => {
+    if (!named) {
+      shown.setValue(0);
+      return;
+    }
+    Animated.timing(shown, {
+      toValue: 1,
+      duration: MOTION_ROLES.loading.reveal,
+      useNativeDriver: true,
+    }).start();
+  }, [named, shown]);
+  const side = theme.size.avatar.bar;
+  return (
+    <View style={{ width: side, height: side }}>
+      <View
+        style={{
+          position: "absolute",
+          width: side,
+          height: side,
+          borderRadius: side / 2,
+          backgroundColor: theme.color.content.avatarFill,
+        }}
+      />
+      <Animated.View style={{ opacity: shown }}>
+        {named ? <Avatar name={props.name} size="bar" /> : null}
+      </Animated.View>
+    </View>
+  );
+}
 
 /**
  * A person's avatar as a bar button, in the platform's touch target, round
@@ -37,7 +77,7 @@ export function barAvatarButton(
           <View
             style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
           >
-            <Avatar name={action.person.name} size="bar" />
+            <BarAvatar name={action.person.name} />
           </View>
         </Touchable>
       </View>
