@@ -62,6 +62,24 @@ function cellOf<T>(init: () => T): { value: T } {
   return rig.cells[index] as { value: T };
 }
 
+const useEffectHook = (
+  run: () => void | (() => void),
+  deps?: readonly unknown[],
+) => {
+  const slot = (rig.slots[rig.effectCursor++] ??= {});
+  const changed =
+    deps === undefined ||
+    slot.deps === undefined ||
+    deps.some((dep: unknown, at: number) => !Object.is(dep, slot.deps?.[at]));
+  if (!changed) return;
+  rig.pending.push(() => {
+    slot.cleanup?.();
+    const cleanup = run();
+    slot.cleanup = typeof cleanup === "function" ? cleanup : undefined;
+    slot.deps = deps;
+  });
+};
+
 const fakeHooks = {
   useRef: <T>(initial: T) => cellOf(() => ({ current: initial })).value,
   useState: <T>(initial: T | (() => T)) => {
@@ -80,20 +98,11 @@ const fakeHooks = {
     });
     return [cell.value, setter.value] as const;
   },
-  useEffect: (run: () => void | (() => void), deps?: readonly unknown[]) => {
-    const slot = (rig.slots[rig.effectCursor++] ??= {});
-    const changed =
-      deps === undefined ||
-      slot.deps === undefined ||
-      deps.some((dep: unknown, at: number) => !Object.is(dep, slot.deps?.[at]));
-    if (!changed) return;
-    rig.pending.push(() => {
-      slot.cleanup?.();
-      const cleanup = run();
-      slot.cleanup = typeof cleanup === "function" ? cleanup : undefined;
-      slot.deps = deps;
-    });
-  },
+  useEffect: useEffectHook,
+  // The rig runs a layout effect with the others, after the render.
+  useLayoutEffect: useEffectHook,
+  // A stable id for the component's life, as React gives one.
+  useId: () => cellOf(() => `:r${String(rig.cursor)}:`).value,
   useMemo: <T>(make: () => T) => make(),
   useCallback: <T>(callback: T) => callback,
   // The value the nearest provider being rendered gave (`render`), or the context's default.

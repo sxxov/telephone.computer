@@ -61,6 +61,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Text: host("SwiftText"),
   HStack: host("HStack"),
   GlassEffectContainer: host("GlassEffectContainer"),
+  Namespace: host("Namespace"),
   VStack: host("VStack"),
   ZStack: host("ZStack"),
   Image: host("SwiftImage"),
@@ -106,8 +107,9 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  glassEffectId: modifier("glassEffectId", "id"),
   animation: modifier("animation"),
-  Animation: { smooth: () => ({}) },
+  Animation: { smooth: () => ({}), interpolatingSpring: () => ({}) },
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onTapGesture: (handler: () => void) => ({
     $type: "onTapGesture",

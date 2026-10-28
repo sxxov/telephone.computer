@@ -87,6 +87,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Text: host("SwiftText"),
   HStack: host("HStack"),
   GlassEffectContainer: host("GlassEffectContainer"),
+  Namespace: host("Namespace"),
   VStack: host("VStack"),
   ZStack: host("ZStack"),
   Image: host("SwiftImage"),
@@ -109,7 +110,6 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   SwipeActions: compound("SwipeActions", ["Actions"]),
   TextField: host("SwiftTextField"),
   LabeledContent: host("LabeledContent"),
-  Divider: host("SwiftDivider"),
   // A system sheet: its anchor is drawn in place, and its content while it is presented.
   BottomSheet: (props: r<Record<string, unknown>>) => ({
     type: "BottomSheet",
@@ -200,8 +200,9 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  glassEffectId: modifier("glassEffectId", "id"),
   animation: modifier("animation"),
-  Animation: { smooth: () => ({}) },
+  Animation: { smooth: () => ({}), interpolatingSpring: () => ({}) },
   keyboardType: modifier("keyboardType", "keyboardType"),
   labelsHidden: modifier("labelsHidden"),
   lineLimit: modifier("lineLimit", "limit"),

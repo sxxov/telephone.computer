@@ -43,6 +43,10 @@ const ReplyStrip = await loadSource(
   "ui/domain/conversation/ReplyStrip.tsx",
   "ReplyStrip",
 );
+const Composer = await loadSource(
+  "ui/domain/conversation/Composer.tsx",
+  "Composer",
+);
 
 // The reply sheet's suggestions, its Ask field and its strip (C137).
 
@@ -364,24 +368,51 @@ test("a wait that outlasted its budget says why in a row on the modal surface an
   onIos();
 });
 
-/** The strip as the kit draws it, given what the feature gives it: the sender, the message, how many suggestions wait, and what a press does. */
-const strip = (overrides: r<Record<string, unknown>> = {}) => {
+/** What the feature gives the strip: the sender, the message, how many suggestions wait, and what a press does. */
+const stripProps = (overrides: r<Record<string, unknown>> = {}) => {
   const calls: string[] = [];
-  useThemeKind("ios-glass");
-  const tree = draw(ReplyStrip, {
-    name: "Wei Jie",
-    text: "Can someone pick up Ah Ma from the clinic at 11?",
-    count: 3,
-    expand: {
-      onPress: () => calls.push("expand"),
-      label: "Show 3 reply suggestions for Wei Jie's message",
+  return {
+    calls,
+    props: {
+      name: "Wei Jie",
+      text: "Can someone pick up Ah Ma from the clinic at 11?",
+      count: 3,
+      expand: {
+        onPress: () => calls.push("expand"),
+        label: "Show 3 reply suggestions for Wei Jie's message",
+      },
+      replyingLabel: "Replying to Wei Jie",
+      onClose: () => calls.push("close"),
+      closeLabel: "Cancel reply",
+      ...overrides,
     },
-    replyingLabel: "Replying to Wei Jie",
-    onClose: () => calls.push("close"),
-    closeLabel: "Cancel reply",
-    ...overrides,
+  };
+};
+
+/**
+ * The strip as iOS draws it: it places its glass shape in the composer's one host (OWN-2, T13), so it is drawn inside a
+ * composer, and what the tests read is the shape the composer's host holds for it, with the rest of the composer left out.
+ */
+const strip = (overrides: r<Record<string, unknown>> = {}) => {
+  const { calls, props } = stripProps(overrides);
+  useThemeKind("ios-glass");
+  const composer = mount(Composer, {
+    text: "",
+    onChange: () => undefined,
+    placeholder: "Message",
+    canSend: false,
+    onSend: () => undefined,
+    sendLabel: "Send",
+    strip: createElement(ReplyStrip, props),
   });
-  return { tree, calls };
+  composer.flush();
+  const shape = nodes(composer.tree, "HStack").find((node) =>
+    modifiersOf(node).some(
+      (modifier) =>
+        modifier.$type === "glassEffectId" && modifier.id === "strip",
+    ),
+  );
+  return { tree: shape ?? null, composer: composer.tree, calls };
 };
 
 test("the strip shows the reply arrow, the message, the suggestion count and a chevron up; tapping it brings the sheet up and its close button ends the reply", () => {

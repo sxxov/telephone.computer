@@ -5,6 +5,7 @@ import {
   everyNode,
   load,
   modifiersOf,
+  mount,
   nodes,
   useThemeKind,
   type Node,
@@ -15,6 +16,10 @@ import {
 // glass, and glass that sits together shares one container.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
+const ReplyStrip = await load(
+  "domain/conversation/ReplyStrip.tsx",
+  "ReplyStrip",
+);
 const Row = await load("lists/Row.tsx", "Row");
 const Badge = await load("identity/Badge.tsx", "Badge");
 const Avatar = await load("identity/Avatar.tsx", "Avatar");
@@ -90,6 +95,65 @@ test("the composer's row is one group in one SwiftUI host and one container; its
   expect(glassIn(rows[0]).length).toBe(2);
   // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass; the strip is its own glass container.
   expect(nodes(tree, "SwiftHost")).toHaveLength(2);
+});
+
+test("the reply's strip is a shape of the row's one container: one host, the strip and the field each with an id, the system's glass morphing the strip out of the field on the container's spring (OWN-2, T13)", () => {
+  useThemeKind("ios");
+  const composer = mount(Composer, {
+    text: "On my way",
+    onChange: noop,
+    placeholder: "Message",
+    canSend: true,
+    onSend: noop,
+    sendLabel: "Send",
+    strip: createElement(ReplyStrip, {
+      name: "Mei",
+      text: "Can you come?",
+      count: 2,
+      expand: { onPress: noop, label: "Show 2 reply suggestions" },
+      replyingLabel: "Replying to Mei",
+      onClose: noop,
+      closeLabel: "Cancel reply",
+    }),
+  });
+  composer.flush();
+  const tree = composer.tree;
+  // The strip draws nothing of its own: one host and one container hold the strip, the field and Send (the close button inside the strip is a host of its own, as every kit control is).
+  expect(
+    nodes(tree, "SwiftHost").filter(
+      (host) => nodes(host, "GlassEffectContainer").length > 0,
+    ),
+  ).toHaveLength(1);
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
+  const ids = everyNode(tree).flatMap((node) =>
+    modifiersOf(node)
+      .filter((modifier) => modifier.$type === "glassEffectId")
+      .map((modifier) => String(modifier.id)),
+  );
+  expect(ids.sort()).toEqual(["field", "strip"]);
+  // The vertical stack holding them animates its changes on one spring.
+  const [stack] = nodes(tree, "VStack");
+  expect(
+    modifiersOf(stack!).some((modifier) => modifier.$type === "animation"),
+  ).toBe(true);
+  // (The count is a glass chip of the strip's own container, the art director's decision, so the strip holds glass.)
+  // Without a strip the container holds the row alone.
+  const bare = mount(Composer, {
+    text: "",
+    onChange: noop,
+    placeholder: "Message",
+    canSend: false,
+    onSend: noop,
+    sendLabel: "Send",
+  });
+  bare.flush();
+  expect(
+    everyNode(bare.tree).filter((node) =>
+      modifiersOf(node).some((modifier) => modifier.id === "strip"),
+    ),
+  ).toEqual([]);
+  composer.unmount();
+  bare.unmount();
 });
 
 test("a composer with nothing above its row draws one host and one container", () => {

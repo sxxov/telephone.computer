@@ -244,7 +244,8 @@ folderContract(
         onClose: noop,
         closeLabel: "Cancel reply",
       },
-      shows: "Hi",
+      // On iOS the strip draws nothing of its own: it places its glass shape in the composer's host (read in reply-sheet-views).
+      quiet: true,
     },
     SendAttachment: {
       props: { icon: "photo", label: "Photo: a.jpg" },

@@ -19,6 +19,7 @@ import {
   decorations,
   everyNode,
   modifierOf,
+  modifiersOf,
   mount,
 } from "./ui.support";
 import { message } from "./read-model.support";
@@ -191,6 +192,38 @@ function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
   const shown = mount(ReplyStrip, props);
   shown.flush();
   return { calls, asking, shownKeys, shown, props };
+}
+
+const KitComposer = await loadSource(
+  "ui/domain/conversation/Composer.tsx",
+  "Composer",
+);
+
+/**
+ * The strip (the sheet shrunk back) as iOS draws it: its glass shape is placed in the composer's one host (OWN-2), so it is
+ * drawn inside a composer and `shown.tree` is the shape the host holds for it; null where it holds none.
+ */
+function stripArea(state: SheetState, over: r<Record<string, unknown>> = {}) {
+  const { shown, ...rest } = area(state, over);
+  shown.unmount();
+  const composer = mount(KitComposer, {
+    text: "",
+    onChange: () => undefined,
+    placeholder: "Message",
+    canSend: false,
+    onSend: () => undefined,
+    sendLabel: "Send",
+    strip: createElement(ReplyStrip, rest.props),
+  });
+  composer.flush();
+  const tree =
+    nodes(composer.tree, "HStack").find((node) =>
+      modifiersOf(node).some(
+        (modifier) =>
+          modifier.$type === "glassEffectId" && modifier.id === "strip",
+      ),
+    ) ?? null;
+  return { ...rest, shown: { tree } };
 }
 
 /** The sheet's Ask field: SwiftUI's TextField (the sheet is drawn on iOS unless a test says otherwise). */
@@ -447,7 +480,7 @@ test("while the Ask field is in use the composer's row gives way, so only one fi
 
 test("shrunk back, the sheet is its strip: the message and the count of suggestions; tapping it brings the sheet up and its close button ends the reply", () => {
   reset();
-  const { shown, calls } = area(STRIP);
+  const { shown, calls } = stripArea(STRIP);
   expect(text(shown.tree)).toContain("Wei Jie");
   expect(nodes(shown.tree, "SwiftTextField")).toHaveLength(0);
   press(shown.tree, "Show 3 reply suggestions for Wei Jie's message");
@@ -462,7 +495,7 @@ test("the strip names how many suggestions wait: several in the plural, one in t
       kind: "options",
       options: options.map((value) => option(value)),
     };
-    const { shown } = area(STRIP);
+    const { shown } = stripArea(STRIP);
     return nodes(shown.tree, "Pressable")
       .map((node) => node.props.accessibilityLabel)
       .find((name) => String(name).startsWith("Show "));
@@ -473,7 +506,7 @@ test("the strip names how many suggestions wait: several in the plural, one in t
   );
   // Suggestions still being read leave no count to give.
   world.suggestions.view = { kind: "loading" };
-  const waiting = area(STRIP);
+  const waiting = stripArea(STRIP);
   expect(
     labelled(
       waiting.shown.tree,
@@ -484,7 +517,7 @@ test("the strip names how many suggestions wait: several in the plural, one in t
 
 test("a reply with no sheet shows the same strip, saying what it answers, with nothing to expand: there is only ever one reply indicator", () => {
   reset();
-  const { shown, calls } = area(NONE);
+  const { shown, calls } = stripArea(NONE);
   expect(labelled(shown.tree, "Replying to Wei Jie")).toHaveLength(1);
   expect(text(shown.tree)).not.toContain("Reply to");
   expect(
@@ -494,9 +527,9 @@ test("a reply with no sheet shows the same strip, saying what it answers, with n
   expect(calls).toEqual(["end reply"]);
   // A message older than the loaded pages is an earlier message; no reply at all draws nothing.
   expect(
-    text(area(NONE, { reply: { name: null, text: null } }).shown.tree),
+    text(stripArea(NONE, { reply: { name: null, text: null } }).shown.tree),
   ).toContain("Earlier message");
-  expect(area(NONE, { reply: null }).shown.tree).toBeNull();
+  expect(stripArea(NONE, { reply: null }).shown.tree).toBeNull();
 });
 
 function composerStub() {
