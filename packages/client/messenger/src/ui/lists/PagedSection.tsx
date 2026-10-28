@@ -270,9 +270,9 @@ function pagedRows<Item>(
     /** The words of the loader row standing over slot 0, when the group's count was not known (`PagedSection`). */
     loader: string | undefined;
     loaderUp: boolean;
-    /** The first page's failure row, which takes slot 0 so the failed row replaces what stood there in place. */
+    /** The first page's failure row, which takes slot 0; `filled` is how many slots the answer fills (its rows, or that row). */
     failure: ReactElement | null;
-    filled: number; // the slots the answer fills: its rows, or the failure row
+    filled: number;
     /** The slot under the loader has no trailing button: the platform draws a button's glass above the loader's cover. */
     bare: boolean;
   }>,
