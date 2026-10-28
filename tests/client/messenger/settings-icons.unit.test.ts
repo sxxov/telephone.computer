@@ -61,7 +61,7 @@ function onPlatform(kind: Kind) {
 const labels = (tree: unknown) => formRows(tree).map((row) => row.label);
 /** The spinner of a wait, as each platform draws it. */
 const spinners = (tree: unknown, kind: Kind) =>
-  nodes(tree, kind === "ios" ? "ProgressView" : "CircularProgress");
+  nodes(tree, kind === "ios" ? "ProgressView" : "LoadingIndicator");
 
 const read = (items: unknown[] = []) => ({
   items,

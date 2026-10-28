@@ -262,10 +262,11 @@ test("Android: a switch row toggles from anywhere on it, a button is the kit's s
   });
   // The kit's small button (UL-11): M3 Expressive's tonal button.
   expect(nodes(revoke, "ButtonView")[0]!.props.label).toBe("Revoke");
-  expect(
-    nodes(draw(FormRow, { title: "Exporting", busy: true }), "CircularProgress")
-      .length,
-  ).toBe(1);
+  // Busy is M3 Expressive's loading indicator in a room of its own, not yet shown: the loader's rule holds it back 300 ms.
+  const busy = draw(FormRow, { title: "Exporting", busy: true });
+  expect(nodes(busy, "LoadingIndicator")).toHaveLength(1);
+  expect(nodes(busy, "CircularProgress")).toHaveLength(0);
+  expect(nodes(busy, "AnimatedVisibility")[0]?.props.visible).toBe(false);
   const off = nodes(
     draw(FormRow, { title: "Sign out", disabled: true, onPress: noop }),
     "ListItem",

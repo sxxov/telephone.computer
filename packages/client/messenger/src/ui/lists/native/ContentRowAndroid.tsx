@@ -1,7 +1,10 @@
 import {
+  AnimatedVisibility,
   Box,
   Checkbox,
-  CircularProgressIndicator,
+  EnterTransition,
+  ExitTransition,
+  LoadingIndicator,
   Icon as ComposeIcon,
   LinearProgressIndicator,
   ListItem,
@@ -27,6 +30,7 @@ import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
 import { ArrivingSlot } from "./arrivingSlot";
 import { Pending } from "../../feedback/pending";
+import { useLoaderVisible } from "../../feedback/useLoaderVisible";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
@@ -206,6 +210,32 @@ function progressOf(value: number | null, theme: r<Theme>): ReactElement {
   );
 }
 
+/**
+ * A busy row's mark (UL-73-SPACE-4): M3 Expressive's loading indicator at the trailing icon's size in the secondary tone,
+ * which comes up only once the wait has lasted 300 ms and stays at least 500 ms (the loader's rule, `useLoaderVisible`),
+ * fading in and out. Its room is always there, so the row does not change when it comes or goes.
+ */
+function BusyMark() {
+  const theme = useTheme();
+  const shown = useLoaderVisible(true);
+  const room = theme.size.icon.row;
+  const box = room.kind === "alone" ? room.glyph : theme.size.hit;
+  return (
+    <Box modifiers={[size(box, box)]}>
+      <AnimatedVisibility
+        visible={shown}
+        enterTransition={EnterTransition.fadeIn()}
+        exitTransition={ExitTransition.fadeOut()}
+      >
+        <LoadingIndicator
+          color={androidColor(theme.color.text.secondary)}
+          modifiers={[size(box, box)]}
+        />
+      </AnimatedVisibility>
+    </Box>
+  );
+}
+
 /** What trails the row: a value, a count, a spinner or bar, M3's chevron, its button or a switch. */
 function trailingOf(
   row: r<NativeRowProps>,
@@ -213,12 +243,7 @@ function trailingOf(
   chevron: r<ReactElement> | null,
 ): ReactElement | null {
   const trailing = row.trailing;
-  if (row.busy === true)
-    return (
-      <CircularProgressIndicator
-        color={androidColor(theme.color.text.primary)}
-      />
-    );
+  if (row.busy === true) return <BusyMark />;
   switch (trailing?.kind) {
     case undefined:
       return null;

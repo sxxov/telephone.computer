@@ -67,7 +67,7 @@ const call = (node: r<Node>, prop = "onPress") =>
 const NOW = Date.parse(message(9).sentAt);
 /** The platform's own wait, which a row that reads shows at its end. */
 const spinner = (kind: ThemeKind) =>
-  kind === "ios" ? "ProgressView" : "CircularProgress";
+  kind === "ios" ? "ProgressView" : "LoadingIndicator";
 const CONNECTION = { network: "whatsapp", connectionId: "c", generation: "g" };
 
 /** The row the page-reading appearance is wired to on iOS: its listeners, in order. */

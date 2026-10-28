@@ -225,7 +225,7 @@ test("Resubscribe is a native button row for the owner of a paused Space only, d
     expect(rowOf(busy, label).disabled).toBe(true);
     // A purchase running shows the spinner in the row.
     expect(
-      nodes(busy, kind === "ios" ? "ProgressView" : "CircularProgress"),
+      nodes(busy, kind === "ios" ? "ProgressView" : "LoadingIndicator"),
     ).toHaveLength(1);
   }
 });

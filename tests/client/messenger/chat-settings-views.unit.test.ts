@@ -489,7 +489,7 @@ test("after Exit or Report the row says what happened, a try in flight disables 
     expect(rowOf(pending.tree, "Exit group").disabled).toBe(true);
     expect(rowOf(pending.tree, "Report group").disabled).toBe(false);
     expect(
-      nodes(pending.tree, kind === "ios" ? "ProgressView" : "CircularProgress"),
+      nodes(pending.tree, kind === "ios" ? "ProgressView" : "LoadingIndicator"),
     ).toHaveLength(1);
     expect(
       said(

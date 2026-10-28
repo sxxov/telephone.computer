@@ -71,7 +71,7 @@ const titleInk = (tree: unknown, title: string, kind: Kind) =>
         .contentColor;
 /** The spinner of a wait, as each platform draws it. */
 const spinners = (tree: unknown, kind: Kind) =>
-  nodes(tree, kind === "ios" ? "ProgressView" : "CircularProgress");
+  nodes(tree, kind === "ios" ? "ProgressView" : "LoadingIndicator");
 
 /** What a paged section reads of `usePagedRead`'s result. */
 function read(overrides: r<Record<string, unknown>> = {}) {

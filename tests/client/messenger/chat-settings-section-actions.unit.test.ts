@@ -27,7 +27,7 @@ const SpaceView = await feature(
 const noop = () => undefined;
 /** The platform's own wait, which a busy row shows at its end. */
 const spinner = (kind: ThemeKind) =>
-  kind === "ios" ? "ProgressView" : "CircularProgress";
+  kind === "ios" ? "ProgressView" : "LoadingIndicator";
 const KINDS: ThemeKind[] = ["ios", "android"];
 
 function memories(extra: r<Record<string, unknown>> = {}) {
