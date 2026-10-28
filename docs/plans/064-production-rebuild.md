@@ -270,6 +270,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-73 | Owner feedback 1, part 3: screens | UL-69 | orch | todo | |
 | UL-74 | The second suggestion fades out again | UL-70 | orch | done | 2109bb20 |
 | UL-75 | Skeletons only where content is missing: the sweep | UL-70 | orch | todo | |
+| UL-76 | Tap to push within 280 ms on a quiet host | UL-71 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4459,6 +4460,23 @@ Acceptance: the sweep table reviewed by the art director; every row fixed or dec
 check.
 
 Commit: (none for the sweep itself; fixes land under their owning cards)
+
+### UL-76 Tap to push within 280 ms on a quiet host (C145)
+
+Added by the orchestrator, 2026-10-28, from UL-71-OWN6-part7-2, UL-71-FIELD-1 and UL-71-PUSH-1: on both main and UL-71's
+branch the tapped Chats row stays pressed 0.3–0.9 s and the push lands 400–1800 ms after touch-down on Android (iOS
+430–800 ms), measured while three cards loaded the host. Files: whatever the measurement shows, across
+`packages/client/messenger/` (the only card running for its measurement window). Steps: measure on a quiet host (no other
+card, no build, no capture running) and on release builds of both platforms, 3 runs per look, on the frames (touch-down,
+release, push start, first content), worst run judged; find what holds the main thread or the JS thread between release
+and the push (the native sample showed Fabric mount ~124 ms and the navigation transition ~150 ms; the read-ahead must
+yield to a press; a press-in signal from the kit Row); fix it so the push starts within 280 ms of touch-down and the row
+never sits pressed while the page loads.
+
+Acceptance: the frame table before and after on both platforms on release builds; an art director check of the opening;
+the gate green.
+
+Commit: `Push the conversation within 280 ms of the tap`
 
 ### UL-31 Both platforms captured for the fourth review
 
