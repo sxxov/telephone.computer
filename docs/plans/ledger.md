@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 top-edge step merged (card open) — 2026-10-28
+
+- daecaf42 the scroll view's own thread puts the offset back when it falls more than 48 pt from the end while the opened list is held (`ChatScrollView`, `putBack.ts`, `usePinnedEnd.ts`; the JS pin stays as backstop); C147 top edge: the page-tone band over the messages removed, the system soft top scroll edge shows.
+- Art director UL-71-OWN6-open-5: PASS, MERGE yes (10 warm iOS reopens: 0.0 pt offset from the push's first frame, nothing moves after; messages run under the bar with a progressive blur, no band). Open: the header title in one glass capsule (C147), one slow push in ten (start the push on touch-up), scrolled captures, the cold path under C146.
+- **Gate:** all 306 messenger, contracts and snapshot files each in its own process (80 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71b on main 5e58aaa8.
+
 ## UL-73 screens step merged (card open) — 2026-10-28
 
 - Nine commits to 5918b4ae: Chats draws once per change (minute clock, memoised rows, per-query staleTime: the conversation's mount no longer refetches the account, connections, status and Spaces); Settings, the Space and Plans on the kit's pending profile and skeletons with remembered row counts; no bare window between splash and first page; one last-known cache of content-free server answers (X1) drawn before the first screen; Chat Settings draws its phone-decided sections together; the Chats pills come with All, the Spaces and New Space together; an unreadable account ends the invite join's wait (JN2).
