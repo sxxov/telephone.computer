@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
 import {
+  buttonOff,
   formRows,
   placeholderLabels,
   pressRow,
@@ -10,6 +11,7 @@ import {
 import { segmentedControl } from "./ui-native.support";
 import { feature } from "./chats.support";
 import { NO_FEATURES } from "./chat-features.support";
+import { photoOf } from "./chat-photo.support";
 import { message } from "./read-model.support";
 import {
   createElement,
@@ -107,8 +109,14 @@ test("the gallery's row shows the chat's total under a strip of its newest photo
 });
 
 const MEMBERS = [
-  { userId: "mum", name: "Mum", role: "Admin", self: false },
-  { userId: "account", name: "You", role: "Member", self: true },
+  { userId: "mum", name: "Mum", role: "Admin", self: false, avatar: null },
+  {
+    userId: "account",
+    name: "You",
+    role: "Member",
+    self: true,
+    avatar: null,
+  },
 ];
 
 /** A members read as `usePagedRead` gives it: what the section hands the view. */
@@ -135,9 +143,48 @@ function members(
     canViewAll: true,
     onViewAll: noop,
     remember: "chat.members.test",
+    connection: null,
+    selfName: "Test Person",
     ...extra,
   });
 }
+
+test("a member draws the photo the phone holds, as the chat list does, and the monogram only when none is held; the signed-in person's row is their own avatar, not the pronoun's initial", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const withPhoto = [
+      { ...MEMBERS[0], name: "Aisha Rahman", avatar: "photo-aisha" },
+      MEMBERS[1],
+    ];
+    const tree = members({}, { items: withPhoto });
+    // Aisha's photo, read through the same media lookup as the chat list's avatar.
+    expect(nodes(tree, "Image").map((image) => image.props.source)).toEqual([
+      { uri: photoOf("photo-aisha") },
+    ]);
+    // No photo held: the monogram of the name; "You" shows the account's own initials ("TP"), never "Y".
+    const bare = members({}, {});
+    const letters = nodes(bare, "Text").map((node) => text(node));
+    expect(letters).toContain("TP");
+    expect(letters).not.toContain("Y");
+  }
+});
+
+test("a failed read being asked again keeps its row, its glyph and its Try again on screen, and Try again waits for the answer", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const failed = members({}, { items: [], state: "failed", failed: true });
+    expect(said(failed)).toContain("Could not read members.");
+    // The kit's status glyph leads the row, in the container the rows' own glyphs sit in.
+    expect(symbols(failed, "warning")).toHaveLength(1);
+    expect(buttonOff(failed, "Try again")).toBe(false);
+    const again = members(
+      {},
+      { items: [], state: "failed", failed: true, retrying: true },
+    );
+    expect(said(again)).toContain("Could not read members.");
+    expect(buttonOff(again, "Try again")).toBe(true);
+  }
+});
 
 test("each member is a native row with their name and role, and View all names how many there are", () => {
   for (const kind of KINDS) {

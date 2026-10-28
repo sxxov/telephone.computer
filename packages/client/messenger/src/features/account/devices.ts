@@ -235,3 +235,11 @@ export function deviceErrorText(error: unknown): string {
       : updateTheApp("manage devices");
   return couldNotReach("the account service");
 }
+
+/**
+ * Why the devices could not be read, for the footer under the group's failed row, which has its own Try again: the
+ * reason alone, never the same two words twice.
+ */
+export function deviceReadFailureText(error: unknown): string {
+  return deviceErrorText(error).replace(/ Try again\.$/u, "");
+}

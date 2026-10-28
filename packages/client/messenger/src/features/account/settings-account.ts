@@ -34,6 +34,7 @@ import {
 } from "./deletion";
 import {
   deviceErrorText,
+  deviceReadFailureText,
   deviceName,
   lastActiveText,
   revokeText,
@@ -137,7 +138,7 @@ export function useDevicesView(account: SignedInAccount) {
   const footer = revoke.isError
     ? deviceErrorText(revoke.error)
     : devices.error !== null
-      ? deviceErrorText(devices.error)
+      ? deviceReadFailureText(devices.error)
       : revokeText(revoke.data);
   return {
     read: { ...devices, items },

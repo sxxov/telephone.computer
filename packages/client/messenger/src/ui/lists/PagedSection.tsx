@@ -39,7 +39,10 @@ type PagedSectionRead<Item> = Pick<
   | "loadingMore"
   | "loadMore"
   | "retry"
->;
+> & {
+  /** A failed read is being asked again: its failed row stays, and its Try again waits for the answer. */
+  retrying?: boolean;
+};
 
 /** How each item becomes a row. */
 type PagedRows<Item> =
@@ -152,7 +155,14 @@ function statusRow<Item>(
       <NativeRow
         key="status"
         title={couldNotRead(noun)}
-        trailing={{ kind: "button", label: TRY_AGAIN, onPress: read.retry }}
+        // The kit's status glyph in the container the rows' own glyphs sit in, so the title keeps their keyline.
+        leading={{ kind: "tile", icon: "warning" }}
+        trailing={{
+          kind: "button",
+          label: TRY_AGAIN,
+          onPress: read.retry,
+          ...(read.retrying === true ? { disabled: true } : {}),
+        }}
       />
     );
   if (read.state === "empty")

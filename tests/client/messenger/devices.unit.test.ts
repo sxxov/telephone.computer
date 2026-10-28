@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { ApiError } from "../../../packages/client/messenger/src/api/client";
 import {
   deviceErrorText,
+  deviceReadFailureText,
   deviceName,
   lastActiveText,
   readDevicesWithin,
@@ -70,6 +71,13 @@ test("device pages keep the declared fields and continue after the last device",
   expect(deviceErrorText(failure)).toBe("Your session ended. Sign in again.");
   expect(deviceErrorText(new Error("offline"))).toBe(
     "Could not reach the account service. Try again.",
+  );
+  // Under the failed row, which has its own Try again button, the footer gives the reason alone.
+  expect(deviceReadFailureText(new Error("offline"))).toBe(
+    "Could not reach the account service.",
+  );
+  expect(deviceReadFailureText(failure)).toBe(
+    "Your session ended. Sign in again.",
   );
 });
 

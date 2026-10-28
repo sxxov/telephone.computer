@@ -221,13 +221,26 @@ test("a read whose first page fails is failed, and retry reads it again from the
   mounted.update(props);
   expect(read()).toMatchObject({ state: "failed", failed: true, items: [] });
   read().retry();
+  // Asked again, it stays a failed read until it answers: its group does not grow placeholders back under the row that
+  // has just said it could not read.
+  mounted.update(props);
+  expect(read()).toMatchObject({
+    state: "failed",
+    failed: true,
+    retrying: true,
+    items: [],
+  });
+  // The reason it failed with is held too, so the footer that words it stays.
+  expect(read().error?.message).toBe("could not read");
   await new Promise((resolve) => setTimeout(resolve, 20));
   mounted.update(props);
   expect(read()).toMatchObject({
     state: "ready",
     failed: false,
+    retrying: false,
     items: [0, 1],
   });
+  expect(read().error).toBeNull();
 });
 
 test("pages of two access epochs start the read again from its first page, and no more pages are offered meanwhile", async () => {

@@ -326,19 +326,27 @@ test("members page by offset, are named the way the app names people and keep th
     ],
   ]);
   expect(memberRows(pages, profiles)).toEqual([
-    { userId: "mum", name: "Mum", role: "Admin", self: false },
-    { userId: "account", name: "You", role: "Admin", self: true },
+    { userId: "mum", name: "Mum", role: "Admin", self: false, avatar: null },
+    {
+      userId: "account",
+      name: "You",
+      role: "Admin",
+      self: true,
+      avatar: null,
+    },
     {
       userId: "wei",
       name: "+60 12-345 6789 ~Wei Jie",
       role: "Member",
       self: false,
+      avatar: null,
     },
     {
       userId: "stranger-0000000001",
       name: "stra…0001",
       role: "Member",
       self: false,
+      avatar: null,
     },
   ]);
 });

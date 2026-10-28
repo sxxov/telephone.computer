@@ -8,6 +8,8 @@ export type MemberRow = {
   readonly name: string;
   readonly role: "Admin" | "Member";
   readonly self: boolean;
+  /** The member's photo, as the phone's media handle: the chat list's own photo lookup reads it; null when none is held. */
+  readonly avatar: string | null;
 };
 
 /** The ids whose names a set of pages needs, sorted and without repeats; the linked account has none to read. */
@@ -38,6 +40,7 @@ export function memberRows(
         : senderLabel(member.userId, profiles.get(member.userId)).text,
       role: member.admin ? "Admin" : "Member",
       self: member.self,
+      avatar: profiles.get(member.userId)?.avatar ?? null,
     })),
   );
 }

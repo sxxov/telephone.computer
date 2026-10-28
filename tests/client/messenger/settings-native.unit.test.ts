@@ -26,6 +26,7 @@ import {
 } from "../../../packages/client/messenger/src/features/account/components/settings/sign-in-sheet";
 import {
   deviceErrorText,
+  deviceReadFailureText,
   revokeText,
 } from "../../../packages/client/messenger/src/features/account/devices";
 import {
@@ -747,8 +748,9 @@ test("the devices list names this phone and the others, and revoking a phone ask
   );
   world.revoke.isError = false;
   world.devices.error = new Error("offline");
+  // A list that could not be read has its own Try again in the failed row: the footer gives the reason alone.
   expect(probe(() => useDevicesView(signedInAccount)).footer).toBe(
-    deviceErrorText(world.devices.error),
+    deviceReadFailureText(world.devices.error),
   );
 });
 

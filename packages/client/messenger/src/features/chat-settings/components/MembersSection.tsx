@@ -2,6 +2,7 @@ import { useState } from "react";
 import { MEMBERS_SHOWN } from "../../../limits";
 import type { ConversationTarget } from "../../conversation/api";
 import { profilesBySender } from "../../conversation/senders";
+import { useAccountName } from "../../chats/account-name";
 import { useChatMembers } from "../api";
 import { memberRows, memberTotal } from "../members";
 import { MembersView } from "./MembersView";
@@ -14,6 +15,7 @@ import { MembersView } from "./MembersView";
 export function MembersSection(props: r<{ target: ConversationTarget }>) {
   const [all, setAll] = useState(false);
   const { members, profiles } = useChatMembers(props.target);
+  const selfName = useAccountName();
   const rows = memberRows(members.pages, profilesBySender(profiles));
   const total = memberTotal(members.pages);
   if (props.target.group !== true || total === null || total === 0) return null;
@@ -30,6 +32,8 @@ export function MembersSection(props: r<{ target: ConversationTarget }>) {
       }}
       total={total}
       remember={`chat.members.${props.target.chatKey}`}
+      connection={props.target.connection}
+      selfName={selfName}
       canViewAll={!all && total > MEMBERS_SHOWN}
       onViewAll={() => setAll(true)}
     />
