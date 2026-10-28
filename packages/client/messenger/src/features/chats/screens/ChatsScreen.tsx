@@ -200,9 +200,10 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   // Photos are read once the list is still.
   const [scrolling, setScrolling] = useState(false);
   useExistingView(view, groups);
-  const pills = useChatTabs(chats.rows, groups.items);
+  const rowsRead = chats.reading !== "reading";
+  const pills = useChatTabs(chats.rows, groups.items, rowsRead);
   // The counts of the last run draw until the chat list is read, so no pill grows when its count lands.
-  const tabs = useHeldTabs(pills.tabs, chats.reading !== "reading");
+  const tabs = useHeldTabs(pills.tabs, rowsRead);
   const visible = useVisibleChats(view, chats.rows);
   // The top chats' first paint is read while Chats is still, so a tap after a cold start opens on its messages (C146).
   useOpenAhead(linked.accounts, visible.rows);

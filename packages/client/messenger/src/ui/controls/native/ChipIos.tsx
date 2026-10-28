@@ -13,6 +13,7 @@ import {
   font,
   foregroundStyle,
   frame,
+  onGeometryChange,
   padding,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
@@ -126,7 +127,9 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
 }
 
 /** A filter pill: one press, its plain glass or the chosen accent's tinted glass around its words. */
-function FilterPill(props: r<{ look: ChipLook }>) {
+function FilterPill(
+  props: r<{ look: ChipLook; onEdge?: (right: number) => void }>,
+) {
   const theme = useTheme();
   const { look } = props;
   // A count arriving changes the pill's width: one short spring of the pill (inside a bar, of the pills after it), the digits cross-fading.
@@ -141,6 +144,14 @@ function FilterPill(props: r<{ look: ChipLook }>) {
         ...(chosen ? [accessibilityAddTraits(["isSelected"])] : []),
         accessibilityLabel(look.accessibilityLabel),
         ...iosHitArea(theme.size.hit, onPress, true),
+        // The pill's trailing edge in the window, for the bar that covers the pills after it while they arrive (`Filters`).
+        ...(props.onEdge === undefined
+          ? []
+          : [
+              onGeometryChange((frame: r<{ x: number; width: number }>) =>
+                props.onEdge?.(frame.x + frame.width),
+              ),
+            ]),
       ]}
     >
       <HStack
@@ -211,9 +222,14 @@ function EntryPill(props: r<{ look: ChipLook }>) {
  * (`IosChip`) or the chip bar's one row: a filter in plain glass
  * or, chosen, the accent's tinted glass; or an entry with its remove mark inside it.
  */
-export function SwiftChipPart(props: r<{ look: ChipLook }>) {
+export function SwiftChipPart(
+  props: r<{ look: ChipLook; onEdge?: (right: number) => void }>,
+) {
   return props.look.onRemove === undefined ? (
-    <FilterPill look={props.look} />
+    <FilterPill
+      look={props.look}
+      {...(props.onEdge === undefined ? {} : { onEdge: props.onEdge })}
+    />
   ) : (
     <EntryPill look={props.look} />
   );

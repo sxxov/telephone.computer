@@ -67,6 +67,8 @@ export type ChipBarProps = {
   add?: { label: string; onPress: () => void };
   /** Names the group for a screen reader: "Spaces". */
   accessibilityLabel: string;
+  /** iOS: the pill whose trailing edge the bar reports (points from the window's left), each time it is laid out. */
+  edge?: { key: string; onEdge: (right: number) => void };
 };
 
 /** A bar item as a filter pill: its count after its label, quieter than the name (AD0-38), and said as unread. */
@@ -238,7 +240,15 @@ function IosPills(
           >
             {props.items.map((item: r<ChipBarItem>) => {
               const look = itemLook(item, props);
-              return <SwiftChipPart key={look.key} look={look} />;
+              return (
+                <SwiftChipPart
+                  key={look.key}
+                  look={look}
+                  {...(props.edge?.key === look.key
+                    ? { onEdge: props.edge.onEdge }
+                    : {})}
+                />
+              );
             })}
             {props.add === undefined ? null : <SwiftAddPill add={props.add} />}
           </HStack>

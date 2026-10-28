@@ -318,11 +318,14 @@ type GroupCount = { count: number | null; known: boolean };
  * here; each paid group's count is reported by its `GroupUnread` through
  * `onCount`, because a group's chats are known only once its selection is read.
  * `settled` once every group's count is final, so the pills can be drawn once
- * and never grow as counts arrive (OWN-6).
+ * and never grow as counts arrive (OWN-6). A count over rows the phone has not read yet is not a count (a Space that
+ * selects every chat would report 0 over an empty list, and its pill would be drawn bare and grow when the rows land,
+ * LAUNCH-8 New 2): until `rowsRead` no pill has a count of its own, and the held counts of the last run stand in.
  */
 export function useChatTabs(
   rows: readonly r<ChatListRow>[],
   groups: readonly r<GroupItem>[],
+  rowsRead: boolean,
 ): {
   tabs: readonly ChatTab[];
   settled: boolean;
@@ -345,14 +348,18 @@ export function useChatTabs(
       chatTabs(
         unreadIn(rows, { kind: "every" }) ?? 0,
         groups,
-        Object.fromEntries(
-          Object.entries(counts).map(([id, group]) => [id, group.count]),
-        ),
+        rowsRead
+          ? Object.fromEntries(
+              Object.entries(counts).map(([id, group]) => [id, group.count]),
+            )
+          : {},
       ),
-    [rows, groups, counts],
+    [rows, groups, counts, rowsRead],
   );
-  const settled = groups.every(
-    (group: r<GroupItem>) => counts[group.groupId]?.known === true,
-  );
+  const settled =
+    rowsRead &&
+    groups.every(
+      (group: r<GroupItem>) => counts[group.groupId]?.known === true,
+    );
   return { tabs, settled, onCount };
 }
