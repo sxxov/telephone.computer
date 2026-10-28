@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 screens step 3 merged (card open) — 2026-10-28
+
+- Four commits to 7e24fa1b: the Chats pills hold their last counts and the Spaces come from X1, not after the chat list's read; the Space page's member count from the last count; the Devices read ends in about 10 s with one retry, then "Could not read devices" with Try again; Chat Settings waits for a group's member names with the other phone reads; a Space's usage figures kept in X1 so its plan lines and sync status lay out from the first frame.
+- Art director: UL-73-CHATSETTINGS-2 (iOS), -3 and -4 (Android) MERGE yes on 436d168a; UL-73-SPACE-2 (iOS) MERGE yes on b2dfe636; UL-73-DEVICES-1 MERGE yes (offline end state in ~10.4 s, shimmer moves); UL-73-LAUNCH-1 MERGE yes on the pills. Open: the kit's insert spring (UL-72), the splash-to-Chats push, the link launch with no back, the Space plan row with no record, the usage line wrap, the Android View Space chevron (kit).
+- **Gate:** all 307 messenger, contracts and snapshot files each in its own process (119 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73c on main.
+
 ## UL-73 Settings step 2 merged (card open) — 2026-10-28
 
 - Two commits to d2720efa: "This phone" real at first paint with the other devices from the remembered count; no snackbar for opening the connections; the web page, link apps, starred, gallery, members and invite links hold their places; "Photos and media" on one line; a Space's member count kept on the phone so "Owner · N members" draws whole.
