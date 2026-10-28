@@ -1,5 +1,10 @@
 # Planning ledger
 
+## The e2e stack seeds its test Spaces — 2026-10-29
+
+- b7f0451a: `scripts/mobile-e2e-stack.ts` seeds, for the fake Google and Apple users, "Falcon team" (every fake chat but Mum) and "Lunch plans" (Aisha Rahman, Badminton Club) through the real device, chat and group endpoints, then gives them fixed ids (printed in the ready line), so a restart no longer loses the Spaces the captures use and Mum is a chat in no Space; each user now has four pilot grants, two free. Suggestions still need the device's history import (link the fake WhatsApp once: 123456789, TEST-1234).
+- Orchestrator speed-up item (C148). **Gate:** all 322 messenger, contracts and snapshot files each in its own process (62 s) plus `tests/scripts/mobile-e2e-stack.e2e.test.ts` (5 pass, 14 s) on main; guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/e2e-seed (`bin/merge-card.sh`).
+
 ## UL-72 Android late value fixed (card open) — 2026-10-29
 
 - ace4a1f4: an Android row's late trailing value keeps the pill it drew while waiting and fades in over it inside the same box, so the row no longer collapses (the pill had redrawn at zero width and taken the row's width, squeezing the title to one letter); the late subtitle fades in the same way.
