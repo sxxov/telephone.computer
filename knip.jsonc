@@ -26,6 +26,7 @@
     ".": {
       "entry": [
         "scripts/test.ts!",
+        "scripts/test-affected.ts!",
         "scripts/contract-snapshots.ts!",
         "scripts/gen-native.ts!",
         "scripts/brand-icons.ts!",

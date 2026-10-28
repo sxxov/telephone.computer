@@ -24,6 +24,7 @@
     "test:db": "bun scripts/test.ts db",
     "test:e2e": "bun scripts/test.ts e2e",
     "test:go": "bun scripts/test.ts go",
+    "test:affected": "bun --no-env-file scripts/test-affected.ts",
     "test:scenario": "bun scripts/test.ts scenario",
     "test:live": "bun scripts/test.ts live",
     "eval": "bun scripts/eval.ts",
