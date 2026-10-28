@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 pinned search and collapsed bars veiled (v0.1) — 2026-10-29
+
+- c95a123b's change: once an iOS large title has collapsed, `BarVeil` starts at the screen's top, so the status bar, the inline title and a pinned search field are one page-tone region with a soft edge below (the list no longer reads behind the title, the back button, the clock or the field: R2-3); the same veil covers collapsed large-title pages without a search (Settings, Chat Settings), which ghosted the same way; the field-only veil stays while a large title shows.
+- Art director UL-72-PINNED-2 MERGE yes (Space, Settings, Chat Settings scrolled, light and dark, normal and largest text; large titles whole at rest). Owed at the batch's end: a 10 fps scroll through the collapse.
+- **Gate:** 326 messenger, contracts and snapshot files each alone; guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-72b kit round merged: a critical photo bug and five majors (v0.1) — 2026-10-29
 
 - 10 commits to 0c65175f: a photo's image cache entry is its file plus version (every real photo had version 0, so every photo in the app drew whichever picture was cached first: S6, critical); the catalogue's sample pictures are smooth vector scenes; the memory glyph has its own scaled line, the conversation's first paint waits for the newest block's memories (300 ms budget) and a late glyph opens its line on one spring (LT-1); Android rows stack a value or button under their words at large text (LT-2); the title capsule's trailing room follows its height (K-4); Android dialogs use one floating-container role at the top of the ladder (R2-2).
