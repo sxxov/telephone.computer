@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 link pages at large text and UL-71 dark close merged (v0.1) — 2026-10-29
+
+- UL-73, 4 commits to ea8ee10a: at large text the Instagram and Messenger link pages open at their consent, ahead of Continue (LT-7). On iOS the inline title arrives with the push from its first frame, and the bar veil runs from the screen's top through the title row at rest. Art director UL-73-CONSENT-4 MERGE yes (iOS, light and dark, large and normal text). Owed: dark-large release, the catalogue `rests-at-end` page.
+- UL-71, 201102c2: the conversation seeds its scroll offset from the list's own events when the view registered late (Android cold-start jump, partial), and a close lands at the rest. Art director UL-71-PUSH-9C MERGE yes (Android strip accessibility node, dark and light close). Owed after v0.1: the cold-start stale-offset mode.
+- **Gate:** 328 files, 0 failures (81 s and 82 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-71 conversation dock merged on iOS proof (v0.1) — 2026-10-29
 
 - 9 commits to 750dda2d: the dock has one room and one writer (a pure reducer for the strip's arrival, the sheet's opening and closing); the reply strip and sheet stand in a slot out of flow; the list lands where it was as the sheet closes; the cold-mounted scroll view registers its offset once attached; the strip's accessibility node is its real rectangle (Android [42,1905][912,2106], focusable).
