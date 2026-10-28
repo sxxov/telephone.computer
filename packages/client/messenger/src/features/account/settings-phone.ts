@@ -71,7 +71,8 @@ export function useChatAppsView(linked: r<LinkedAccounts>): ChatAppsViewProps {
   return {
     read: {
       items: apps,
-      state: "ready",
+      // The phone's accounts are still being opened: the group draws its placeholder row, not an empty group that fills in.
+      state: linked.inventory === "loading" ? "pending" : "ready",
       failed: false,
       hasMore: linked.more.length > 0,
       loadingMore: linked.loadingMore,

@@ -26,12 +26,15 @@ export function SettingsScreen() {
   const linked = useLinkedAccounts();
   const top = useAccountTop();
   const signedIn = top.view.kind === "signed_in";
+  // Reading the account: the profile's placeholder holds the profile's place, and the rows under it never move.
+  const checking = top.view.kind === "checking";
   return (
     <FormScreen
       header={{ title: "Settings" }}
       {...(top.profile === null ? {} : { profile: top.profile })}
+      {...(checking ? { profileSkeleton: {} } : {})}
     >
-      {signedIn ? null : <AccountGroup view={top.view} />}
+      {signedIn || checking ? null : <AccountGroup view={top.view} />}
       <ChatAppsSection linked={linked} />
       <DevicesSection />
       <NotificationsSection linked={linked} />

@@ -14,6 +14,14 @@ export type MembersViewProps = {
   onInvite: (() => void) | null;
 };
 
+/** What a member's row will be while the members are read: the avatar, the name and the role line (OWN-6). */
+const MEMBER_ROWS = {
+  leading: "avatar",
+  subtitle: true,
+  rows: 1,
+  label: "Loading members",
+} as const;
+
 /** Whether the viewer may do anything with this member. */
 function actionable(member: r<MemberRow>): boolean {
   return member.makeRole !== null || member.removable;
@@ -32,6 +40,7 @@ export function MembersView(props: r<MembersViewProps>) {
     <PagedSection
       title="Members"
       read={props.read}
+      skeleton={MEMBER_ROWS}
       noun="members"
       empty="No members yet."
       {...(onInvite === null

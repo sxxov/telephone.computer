@@ -8,6 +8,7 @@ import {
   pressButton,
   pressRow,
   rowOf,
+  placeholderLabels,
   said,
 } from "./space-native.support";
 import { feature, chatWith, rowsOf } from "./chats.support";
@@ -542,7 +543,9 @@ test("members still being read, a failed read with Try again, and the answer to 
   for (const kind of KINDS) {
     useThemeKind(kind);
     const loading = membersView({}, { items: [], state: "pending" });
-    expect(said(loading.tree)).toContain("Reading members…");
+    // The first page is placeholder rows of the members' own shape, not a row that says it is reading.
+    expect(said(loading.tree)).not.toContain("Reading members…");
+    expect(placeholderLabels(loading.tree)).toEqual(["Loading members"]);
     const failed = membersView(
       {},
       { items: [], state: "failed", failed: true },
@@ -726,9 +729,9 @@ test("a long list of chats is drawn a window at a time, and an empty one or a fa
         ).tree,
       ),
     ).toContain("No chats match your search.");
-    expect(said(chatsView({}, { items: [], state: "pending" }).tree)).toContain(
-      "Reading chats…",
-    );
+    expect(
+      placeholderLabels(chatsView({}, { items: [], state: "pending" }).tree),
+    ).toEqual(["Loading chats"]);
     expect(
       said(chatsView({ status: "You can no longer change this Space." }).tree),
     ).toContain("You can no longer change this Space.");

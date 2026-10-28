@@ -42,6 +42,7 @@ export function PlanCard(
       icon={PLAN_ICONS[offer.id]}
       title={offer.name}
       price={priceLine(offer)}
+      priceLoading={offer.priceLoading}
       bullets={offer.features}
       {...(props.onPress === undefined
         ? {}
@@ -144,6 +145,7 @@ function PlanGroup(
         icon={PLAN_ICONS[offer.id]}
         title={titleOf(offer, changes)}
         price={priceLine(offer)}
+        priceLoading={offer.priceLoading}
         bullets={offer.features}
         {...(isCurrent ? { current: true } : {})}
         {...(change === null ? {} : { action: change.action })}

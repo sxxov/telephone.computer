@@ -1,4 +1,5 @@
 import {
+  accessibilityLabelOf,
   everyNode,
   modifiersOf,
   nodes,
@@ -108,6 +109,19 @@ export function said(tree: unknown): string {
   ]
     .join("\n")
     .replaceAll("\u00A0", " ");
+}
+
+/**
+ * What a screen reader calls the placeholder rows a section draws while its first page is read (`PagedSection
+ * skeleton`, OWN-6): the region's label, in place of a row that said "Reading ...". None when the section draws none.
+ */
+export function placeholderLabels(tree: unknown): string[] {
+  return everyNode(tree)
+    .map((node: r<Node>) => accessibilityLabelOf(node))
+    .filter(
+      (label: string | undefined): label is string =>
+        label !== undefined && label.startsWith("Loading"),
+    );
 }
 
 /**

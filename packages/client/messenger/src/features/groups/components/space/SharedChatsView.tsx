@@ -48,6 +48,14 @@ function SharedChatRow(
   );
 }
 
+/** What a shared chat's row will be while the chats are read: its avatar, its name and its line (OWN-6). */
+const CHAT_ROWS = {
+  leading: "avatar",
+  subtitle: true,
+  rows: 2,
+  label: "Loading chats",
+} as const;
+
 const FOOTER =
   "Members see memories from the shared chats, never the messages.";
 
@@ -64,6 +72,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       title="Shared chats"
       footer={`${FOOTER} ${props.caption}`}
       read={props.read}
+      skeleton={CHAT_ROWS}
       noun="chats"
       empty={props.empty}
       lead={{

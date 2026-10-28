@@ -48,6 +48,15 @@ function deviceRow(device: r<DeviceView>, revoking: boolean) {
   };
 }
 
+/** What the rows will be while the devices are read: This phone first, with no button, then two other phones' with their Revoke (OWN-6). */
+const DEVICE_ROWS = {
+  leading: "tile",
+  subtitle: true,
+  trailing: [null, "button", "button"],
+  rows: 3,
+  label: "Loading devices",
+} as const;
+
 /** The devices signed in to the account, read a page at a time, and a revoke for each other phone. */
 export function DevicesGroup(props: r<DevicesViewProps>) {
   return (
@@ -56,6 +65,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
       noun="devices"
       empty="No devices yet."
       read={props.read}
+      skeleton={DEVICE_ROWS}
       row={(device: r<DeviceView>) => deviceRow(device, props.revoking)}
       {...(props.footer === "" ? {} : { footer: props.footer })}
     />

@@ -1,7 +1,13 @@
 import { expect, mock, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import "./ui.support";
-import { barButton, call, pressRow, said } from "./space-native.support";
+import {
+  barButton,
+  call,
+  placeholderLabels,
+  pressRow,
+  said,
+} from "./space-native.support";
 import { feature } from "./chats.support";
 import { signInProviders } from "../../../packages/client/messenger/src/features/account/settings-text";
 import { loadConfirmationMessage } from "../../../packages/client/messenger/src/features/billing/deletion-note";
@@ -609,6 +615,29 @@ test("Sign out asks first, and only going ahead signs out; the row waits and the
   });
   world.signOut = { isPending: false, isError: true };
   expect(probe(useAccountTop).view).toMatchObject({ signOutFailed: true });
+});
+
+test("while the account is read the form holds the profile's place with its placeholder, and the profile replaces it", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    reset();
+    const reading = draw(FormScreen, {
+      profileSkeleton: {},
+      children: null,
+    });
+    // The placeholder is the shimmering face and its two lines: no words, nothing that says it is reading.
+    expect(placeholderLabels(reading)).toContain("Loading");
+    expect(said(reading)).not.toContain("Checking your account");
+    // Once the profile is given it is drawn, and the placeholder goes.
+    const profile = { name: "Aisha Rahman", subtitle: "Signed in with Apple" };
+    const read = draw(FormScreen, {
+      profile,
+      profileSkeleton: {},
+      children: null,
+    });
+    expect(said(read)).toContain("Aisha Rahman");
+    expect(placeholderLabels(read)).toEqual([]);
+  }
 });
 
 test("without a signed-in account the top has no profile; it says why, and the way on is a retry, the sign-in sheet or the update", () => {

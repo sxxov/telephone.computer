@@ -32,9 +32,12 @@ function useSpaceProfile(
   const owner = group.role === "owner" && group.status !== "expired";
   return {
     name: group.name,
-    ...(members.read.kind === "ready"
-      ? { subtitle: countText(members.read.members.length, "member") }
-      : {}),
+    // The member count's line is held (a space that never breaks) until the members are read, so the header is
+    // one height from its first frame and the count takes its place without the page moving (OWN-6).
+    subtitle:
+      members.read.kind === "ready"
+        ? countText(members.read.members.length, "member")
+        : "\u00A0",
     spaceLook: iconLook(group.icon),
     ...(owner ? { onPhotoPress: onIcon } : {}),
   };
@@ -94,14 +97,37 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   );
 }
 
+/** The Space while it is read: its page header and the profile's placeholder at its final size (OWN-6, T13). */
+function SpaceReading() {
+  return (
+    <FormScreen
+      header={{
+        title: SPACE_TITLE,
+        search: {
+          value: "",
+          onChange: noSearch,
+          placeholder: "Search chats",
+        },
+      }}
+      profileSkeleton={{ space: true }}
+    >
+      {null}
+    </FormScreen>
+  );
+}
+
+/** The page's field holds nothing while the Space is read. */
+function noSearch(): void {}
+
 function ReadySpace(props: r<{ account: ReadyAccount; groupId: string }>) {
   const { group, settled } = usePaidGroup(props.account, props.groupId);
+  if (group === null && !settled) return <SpaceReading />;
   if (group === null)
     return (
       <SpaceNotice
         title={SPACE_TITLE}
-        text={settled ? "This Space is not in your Spaces." : "Loading Space…"}
-        loading={!settled}
+        text="This Space is not in your Spaces."
+        loading={false}
       />
     );
   return <SpaceBody account={props.account} group={group} />;
@@ -111,13 +137,14 @@ function ReadySpace(props: r<{ account: ReadyAccount; groupId: string }>) {
 export function SpaceScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const paid = usePaidAccount();
+  if (paid.kind === "checking") return <SpaceReading />;
   return paid.kind === "ready" ? (
     <ReadySpace account={paid.account} groupId={params.id} />
   ) : (
     <SpaceNotice
       title={SPACE_TITLE}
       text={accountText(paid.kind)}
-      loading={paid.kind === "checking"}
+      loading={false}
     />
   );
 }

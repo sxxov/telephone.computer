@@ -174,6 +174,12 @@ test("the plans are the catalogue's: seats for whom, messages, the import gift a
     "$200.00 a month, billed to you as the Space owner through Google Play. It renews every month until you cancel; cancel anytime in Google Play.",
   );
   expect(renewalNote(unpriced, "ios")).toContain("through App Store");
+  // While the store is asked, a plan without a price waits for it (its card draws a placeholder line); one that has its price does not.
+  expect(unpriced.priceLoading).toBe(false);
+  expect(
+    planOffers({ team: "$200.00" }, true).map((offer) => offer.priceLoading),
+  ).toEqual([true, false, true]);
+  expect(OFFERS.every((offer) => !offer.priceLoading)).toBe(true);
   expect(() => offerFor([], "team")).toThrow("No plan team");
   // No yearly plan: the stores sell months only.
   expect(JSON.stringify(OFFERS)).not.toMatch(/year/iu);

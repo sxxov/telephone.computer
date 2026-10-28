@@ -58,6 +58,15 @@ function appLabel(app: r<LinkedAppView>): string {
 /** The line a row reserves for what is still being read: a space that is never broken, one line of the row's own style. */
 const RESERVED_LINE = "\u00A0";
 
+/** What a linked app's row will be while the phone's accounts are read: its logo, name and account, and its state (OWN-6). */
+const CHAT_APP_ROWS = {
+  leading: "tile",
+  subtitle: true,
+  trailing: "value",
+  rows: 1,
+  label: "Loading chat apps",
+} as const;
+
 /** A linked app's row: its logo, name and account, its state, and a tap that asks before unlinking it. */
 function appRow(
   app: r<LinkedAppView>,
@@ -92,6 +101,7 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
       noun="apps"
       empty="No chat apps linked yet."
       read={props.read}
+      skeleton={CHAT_APP_ROWS}
       row={(app: r<LinkedAppView>) => appRow(app, props.unlinking)}
       after={
         <FormRow

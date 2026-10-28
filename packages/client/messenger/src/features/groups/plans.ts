@@ -37,6 +37,8 @@ export type PlanOffer = {
   features: readonly string[];
   /** The store's localised price for a month, or null while the store has not given it. */
   price: string | null;
+  /** The store is being asked for the price: the card draws a placeholder of the line, not words the price then replaces (OWN-6). */
+  priceLoading: boolean;
 };
 
 const OFFER_NAMES: Readonly<Record<StorePlanId, string>> = {
@@ -60,10 +62,12 @@ function seatsFeature(seats: number): string {
 
 /**
  * The plans to show, smallest first, from the catalogue: the app shows these limits and never decides them. `prices`
- * holds the store's localised monthly price of each plan it has given one for.
+ * holds the store's localised monthly price of each plan it has given one for, and `loading` says the store is being
+ * asked, so a plan without a price yet is waiting for it.
  */
 export function planOffers(
   prices: r<Partial<Record<StorePlanId, string>>>,
+  loading = false,
 ): readonly PlanOffer[] {
   return STORE_PLAN_IDS.map((id) => {
     const spec = STORE_PLANS[id];
@@ -81,6 +85,7 @@ export function planOffers(
         ...(support === null ? [] : [support]),
       ],
       price: prices[id] ?? null,
+      priceLoading: loading && prices[id] === undefined,
     };
   });
 }

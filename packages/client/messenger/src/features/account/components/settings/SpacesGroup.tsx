@@ -11,6 +11,15 @@ export type SpacesViewProps = {
   onNew: () => void;
 };
 
+/** What a Space's row will be while the Spaces are read: its icon, its name and role, and the chevron that opens it (OWN-6). */
+const SPACE_ROWS = {
+  leading: "tile",
+  subtitle: true,
+  trailing: "chevron",
+  rows: 2,
+  label: "Loading Spaces",
+} as const;
+
 /**
  * The Spaces the person belongs to, with the row that starts one, under a
  * caption about leaving one. Invites to join one show in the app by themselves
@@ -24,6 +33,7 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
       noun="Spaces"
       empty="No Spaces yet."
       read={props.read}
+      skeleton={SPACE_ROWS}
       item={props.space}
       after={
         <FormRow

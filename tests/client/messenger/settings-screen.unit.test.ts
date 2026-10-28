@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
-import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
+import {
+  call,
+  formRows,
+  placeholderLabels,
+  pressRow,
+  rowOf,
+  said,
+} from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   createElement,
@@ -303,8 +310,9 @@ test("while an unlink runs the apps wait, and more accounts are read on as the l
     else appearances(more).forEach((appear) => appear());
     expect(loaded).toEqual(["more"]);
     const reading = chatApps([], {}, [], { state: "pending" });
-    expect(said(reading)).toContain("Reading apps…");
-    expect(spinners(reading, kind)).toHaveLength(1);
+    expect(said(reading)).not.toContain("Reading apps…");
+    expect(placeholderLabels(reading)).toEqual(["Loading chat apps"]);
+    expect(spinners(reading, kind)).toHaveLength(0);
     // No app yet: it says so, and still offers to link one.
     const empty = chatApps([], {}, [], { state: "empty" });
     expect(said(empty)).toContain("No chat apps linked yet.");
@@ -398,9 +406,9 @@ test("devices say when they are being read, could not be read, or are all shown"
   for (const kind of KINDS) {
     onPlatform(kind);
     const none = { items: [] };
-    expect(said(devices({}, [], { ...none, state: "pending" }))).toContain(
-      "Reading devices…",
-    );
+    expect(
+      placeholderLabels(devices({}, [], { ...none, state: "pending" })),
+    ).toEqual(["Loading devices"]);
     expect(said(devices({}, [], { ...none, state: "empty" }))).toContain(
       "No devices yet.",
     );
@@ -486,7 +494,9 @@ test("Spaces say when they are being read, could not be read, or have more, and 
     expect(said(failed)).toContain("Could not read Spaces.");
     call(pressable(failed, "Try again"));
     pressRow(failed, "New Space");
-    expect(said(draws({ state: "pending" }))).toContain("Reading Spaces…");
+    expect(placeholderLabels(draws({ state: "pending" }))).toEqual([
+      "Loading Spaces",
+    ]);
     expect(said(draws({ state: "empty" }))).toContain("No Spaces yet.");
     const more = draws({ items: [{ groupId: "w" }], hasMore: true });
     if (kind === "android") pressRow(more, "Show more Spaces");

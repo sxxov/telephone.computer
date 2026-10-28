@@ -75,7 +75,7 @@ export function useStoreBilling(paid: PaidAccount) {
     storeName: storeOf(platform),
     mode: config.mode,
     /** The plans to show, from the catalogue, with each one's store price once the store has given it. */
-    plans: planOffers(prices.data ?? {}),
+    plans: planOffers(prices.data ?? {}, prices.isLoading),
     /** Whether the build has a store product for the plan; always true for a pilot build. */
     offers: (plan: StorePlanId) =>
       choice === null || choice.productFor(1, plan) !== null,
