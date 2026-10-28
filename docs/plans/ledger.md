@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 field tone merged (card open) — 2026-10-28
+
+- 3989fdc0: the Android message field and the reply strip take the conversation's quiet fill, 11 levels from the canvas in light (217 on 228; 48 on 0 in dark), so a draft reads as a field; a ladder test keeps the step at 8 levels or more.
+- Art director UL-71-FIELD-1: the field tone PASS (the same request's marks-in-the-opening-read change failed on latency and stays on the branch). Open on the branch: parts 9–15 (soft-edge gap 32 pt passed SOFT-2; the Android push re-measure decides whether part 12's marks read stays or is reverted).
+- **Gate:** all 315 messenger, contracts and snapshot files each in its own process (64 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71e on main.
+
 ## UL-73 Chat Settings order merged (card open) — 2026-10-28
 
 - 86f377d4: Clear all memories ends the Memories section and Remove from Space ends the Space section (ui.md 3.5, decided by the orchestrator to follow the spec); Privacy & Security keeps only the source's own settings; PrivacySection.tsx removed; tests in chat-settings-section-actions.unit.test.ts.
