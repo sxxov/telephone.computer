@@ -157,8 +157,11 @@ function useShownChats(
     trusted:
       input.linked.status === CONNECTIONS_READY && chats.failed.length === 0,
   });
+  // The count is the All list's: a Space shows fewer chats and must not shorten the placeholders of the next launch.
   const skeletonRows = useRememberedRowCount(
-    chats.reading !== "overdue" && !listWaiting(reading, 0),
+    input.view.kind === "all" &&
+      chats.reading !== "overdue" &&
+      !listWaiting(reading, 0),
     visible.rows.length,
   );
   return {
