@@ -12,8 +12,8 @@ import { listWaiting, rowKey, type ChatsRow } from "../held-rows";
 import { ChatItem } from "./ChatItem";
 
 /** The signed-in person, for the avatar that opens Settings. */
-/** The signed-in person for the bar's avatar; `pending` while the account is still read (an empty plate, not a glyph). */
-export type ChatsAccount = { name: string; pending?: boolean };
+/** The signed-in person for the bar's avatar; an empty name while the account is still read (the kit draws the empty plate, never a glyph). */
+export type ChatsAccount = { name: string };
 
 /** Where the chats are in being read, and how to read more. */
 type ChatsReading = {

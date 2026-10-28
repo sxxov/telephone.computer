@@ -43,7 +43,7 @@ import { spacesDrawn, tabKey, viewOfTab } from "../tabs";
 import { useVisibleChats } from "../visible";
 
 /** The same plate while the account is read: an empty avatar at its final size, then the person's own (a stable object, so the bar is not drawn again for it). */
-const READING: ChatsAccount = { name: "", pending: true };
+const READING: ChatsAccount = { name: "" };
 
 /**
  * The signed-in person, for the avatar that opens Settings; null once known to be signed out. While the account is
