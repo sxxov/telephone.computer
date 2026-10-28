@@ -352,23 +352,7 @@ test("Text: a balance attempt that came out with another line is set again a lit
   expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
 });
 
-test("Text: a text that may wrap is laid out but not painted until its balance pass has settled, so no layout is painted twice; a short one is drawn at once (OWN-6, T13)", () => {
-  const long =
-    "Jom makan tengah hari lepas mesyuarat esok? Kita jumpa di lobi pukul dua belas, jangan lupa bawa laptop.";
-  const opacityOf = (view: ReturnType<typeof mount>) =>
-    (styleOf(nodes(view.tree, "Text")[0]!) as { opacity?: number }).opacity;
-  onEach(() => {
-    const view = mount(Text, { textStyle: "body", children: long });
-    // Before its first layout: laid out, not painted.
-    expect(opacityOf(view)).toBe(0);
-    // One line of nothing to balance: the first layout is the last, and it is painted.
-    laid(view, [{ text: long, width: 320 }]);
-    expect(opacityOf(view)).toBeUndefined();
-    // A text the window cannot wrap is never held back.
-    const short = mount(Text, { textStyle: "body", children: "Settings" });
-    expect(opacityOf(short)).toBeUndefined();
-  });
-  // A text size set while the app runs is its own view, laid out as at a cold start.
+test("Text: a text size set while the app runs is its own view, laid out as at a cold start", () => {
   env.window = { ...env.window, fontScale: 1 };
   const first = mount(Text, { textStyle: "body", children: "Settings" });
   const keyOf = () =>
@@ -377,22 +361,6 @@ test("Text: a text that may wrap is laid out but not painted until its balance p
   env.window = { ...env.window, fontScale: 1.3 };
   first.update({ textStyle: "body", children: "Settings" });
   expect(keyOf()).not.toBe(before);
-});
-
-test("Text: a text whose balance pass does not report within the cap is painted as the platform set it, and the pass stops, so nothing is set again after it was shown (OWN-6, T13)", async () => {
-  const long =
-    "Jom makan tengah hari lepas mesyuarat esok? Kita jumpa di lobi pukul dua belas, jangan lupa bawa laptop.";
-  useThemeKind("ios");
-  const view = mount(Text, { textStyle: "body", children: long });
-  view.flush();
-  const first = nodes(view.tree, "Text")[0]!;
-  expect((styleOf(first) as { opacity?: number }).opacity).toBe(0);
-  expect(first.props.onTextLayout).toBeDefined();
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  view.flush();
-  const shown = nodes(view.tree, "Text")[0]!;
-  expect((styleOf(shown) as { opacity?: number }).opacity).toBeUndefined();
-  expect(shown.props.onTextLayout).toBeUndefined();
 });
 
 test("Text: a short text that ends on a stub is balanced on both platforms (AD5-3)", () => {

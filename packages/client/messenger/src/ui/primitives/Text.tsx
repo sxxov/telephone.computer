@@ -4,17 +4,18 @@ import {
   useWindowDimensions,
   type TextLayoutEventData,
 } from "react-native";
+import { tieLast, tieNumbers } from "../../lib/tie";
 import {
-  BALANCE_RETRY,
-  balanceNeed,
-  balanceWidth,
-  evener,
-  orphaned,
-  tieLast,
-  tieNumbers,
-  tieVerdict,
-  type SetLine,
-} from "../../lib/tie";
+  balanceDone,
+  balanceFor,
+  nextBalance,
+  nextTie,
+  recall,
+  remember,
+  tieModeOf,
+  type BalanceState,
+  type TieState,
+} from "./balancePass";
 import { nativeFont, type TypeStyleName } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useLayout } from "./layout";
@@ -117,25 +118,11 @@ type DrawnProps = TextProps & {
   words: ReactNode;
   /** The text is set no wider than this: the balance pass's narrower measure. */
   maxWidth?: number;
-  /**
-   * The text is laid out but not painted: its balance pass has not settled, so what it would show is a layout
-   * that is about to change (OWN-6, T13: a text is never painted twice).
-   */
-  hidden?: boolean;
   onTextLayout?: (event: r<{ nativeEvent: TextLayoutEventData }>) => void;
 };
 
 /** A line through the words, on both platforms. */
 const STRUCK = { textDecorationLine: "line-through" } as const;
-
-/** A text that is laid out but not painted yet. */
-const HIDDEN_TEXT = { opacity: 0 } as const;
-
-/** How long a text may stay unpainted waiting for its balance pass: it is drawn as it is after that, whatever the pass has not said. */
-const BALANCE_PATIENCE_MS = 120;
-
-/** The share of a type size one character takes at most, a wide word's average: a text this short for the window cannot wrap. */
-const CHARACTER_WIDTH = 0.7;
 
 /** The text itself: React Native's text in the style's type, the tone's colour and the platform's line breaking. */
 function Drawn(props: r<DrawnProps>) {
@@ -165,7 +152,6 @@ function Drawn(props: r<DrawnProps>) {
         props.align !== undefined && { textAlign: ALIGN[props.align] },
         props.mono === true && { fontFamily: theme.font.mono },
         props.struck === true && STRUCK,
-        props.hidden === true && HIDDEN_TEXT,
         props.maxWidth !== undefined && { maxWidth: props.maxWidth },
         props.maxWidth !== undefined &&
           props.align === "center" && { alignSelf: "center" as const },
@@ -177,166 +163,32 @@ function Drawn(props: r<DrawnProps>) {
   );
 }
 
-/**
- * What a prose text's tie came to for one window width, text size and words:
- * dropped, being tried without, or kept after all. `seen` is the lines the
- * tied text was set in, so a report of those same lines, which a platform may
- * send again after the text is drawn without the tie, is not taken for the
- * lines of the text without it.
- */
-type TieState = {
-  key: string;
-  mode: "plain" | "tryPlain" | "tied";
-  seen: string;
-};
-
-/**
- * The balance pass (AD5-3), on both platforms: a text whose lines are uneven,
- * or that ends on a stub, is laid out again at the narrowest measure that keeps
- * its lines (`balanceWidth`) and keeps it if that is the better set (`evener`),
- * as `text-wrap: balance` does. A guess that came out with another line is
- * tried again a little wider, up to `BALANCE_TRIES` times. `base` and `seen` are
- * the lines it was uneven in and the last set it judged; `last` is whether the
- * last line counts in the judgement; `width` is null once the narrower measure
- * was not kept.
- */
-type BalanceState = {
-  key: string;
-  phase: "trying" | "done";
-  width: number | null;
-  base: readonly SetLine[];
-  seen: string;
-  last: boolean;
-  tries: number;
-};
-
-/** How often the balance pass sets a text again at a measure that came out with another line. */
-const BALANCE_TRIES = 3;
-
-type Lines = readonly SetLine[];
-
-/** The tie's mode for these words and this window: "ask" until its lines have been read. */
-function tieModeOf(
-  state: r<TieState> | null,
+/** What sets a text's lines besides its words and the window (`key`): the platform and the style, and so what a settled text is known by. */
+function settledKeyOf(
+  platform: string,
+  props: r<TextProps>,
   key: string,
-): TieState["mode"] | "ask" {
-  return state?.key === key ? state.mode : "ask";
-}
-
-/** The balance pass's state for these words and this window. */
-function balanceFor(
-  state: r<BalanceState> | null,
-  key: string,
-): r<BalanceState> | null {
-  return state?.key === key ? state : null;
-}
-
-/** Whether the balance pass is over for these words and this window. */
-function balanceDone(state: r<BalanceState> | null, key: string): boolean {
-  return balanceFor(state, key)?.phase === "done";
-}
-
-/** The tie's next state from the lines just set, or null when it stays (the tie holds, or is settled). */
-function nextTie(
-  state: r<TieState> | null,
-  key: string,
-  lines: r<Lines>,
-  pair: string,
-): TieState | null {
-  const sig = lines.map((line) => line.text).join("|");
-  const mode = tieModeOf(state, key);
-  if (mode === "tryPlain") {
-    if (sig === state?.seen) return null;
-    return { key, mode: orphaned(lines) ? "tied" : "plain", seen: sig };
-  }
-  const verdict = tieVerdict(lines, pair);
-  if (verdict === "kept") return null;
-  return { key, mode: verdict === "broken" ? "plain" : "tryPlain", seen: sig };
+): string {
+  const { textStyle, strong, align, message } = props;
+  return `${platform}|${textStyle}|${strong === true}|${align ?? ""}|${message === true}|${key}`;
 }
 
 /**
- * A balance attempt that came out with another line than the text had: the
- * model weighed a word too light, so it is set again a little wider, up to
- * `BALANCE_TRIES` times; null when it should not be tried again.
+ * The tie's and the balance pass's states for these words and this window: the text's own once it has read lines, and until
+ * then what an earlier text with the same words, style and window came to (`recall`), so a text drawn again is set at its
+ * balanced width in its first frame. Once its passes are over it is kept for the next.
  */
-function retried(
-  state: r<BalanceState>,
-  lines: r<Lines>,
-  sig: string,
-): BalanceState | null {
-  const wider = Math.ceil((state.width ?? 0) * BALANCE_RETRY);
-  const widest = Math.max(...state.base.map((line) => line.width));
-  const again =
-    lines.length > state.base.length &&
-    state.tries < BALANCE_TRIES &&
-    wider < widest;
-  return again
-    ? { ...state, width: wider, tries: state.tries + 1, seen: sig }
-    : null;
-}
-
-/** The balance pass's next state from the lines just set, or null when it stays. */
-function nextBalance(
-  state: r<BalanceState> | null,
-  key: string,
-  lines: r<Lines>,
-  lastToo = false,
-): BalanceState | null {
-  const sig = lines.map((line) => line.text).join("|");
-  if (state?.key === key && state.phase === "trying") {
-    if (sig === state.seen) return null;
-    if (evener(state.base, lines, state.last))
-      return { ...state, phase: "done", seen: sig };
-    return (
-      retried(state, lines, sig) ?? {
-        ...state,
-        phase: "done",
-        width: null,
-        seen: sig,
-      }
-    );
-  }
-  if (state?.key === key) return null;
-  const width = balanceWidth(lines, lastToo);
-  const last = balanceNeed(lines, lastToo)?.lastCounts ?? lastToo;
-  return width === null
-    ? {
-        key,
-        phase: "done",
-        width: null,
-        base: lines,
-        seen: sig,
-        last,
-        tries: 0,
-      }
-    : { key, phase: "trying", width, base: lines, seen: sig, last, tries: 1 };
-}
-
-/**
- * Whether a text stays unpainted for now (OWN-6, T13: nothing is painted twice): while its balance pass has not
- * settled, a text that may wrap is laid out but not painted, so the layout the platform first sets, which the pass is
- * about to narrow, is never on screen. A text too short for the window to wrap has nothing to balance and is drawn at
- * once. It waits `BALANCE_PATIENCE_MS` at most: a pass that does not report is not a reason to show no text.
- */
-function useUnpainted(
-  props: r<TextProps & { words: string }>,
-  settled: boolean,
-  key: string,
-): { hidden: boolean; gaveUp: boolean } {
+function usePasses(props: r<TextProps>, key: string) {
   const theme = useTheme();
-  const window = useWindowDimensions();
-  const size = theme.textStyle[props.textStyle].rn.fontSize * window.fontScale;
-  const mayWrap = props.words.length * size * CHARACTER_WIDTH > window.width;
-  const waiting = !settled && mayWrap;
-  const [gaveUp, setGaveUp] = useState<string | null>(null);
-  useEffect(() => {
-    if (!waiting) return undefined;
-    const timer = setTimeout(() => setGaveUp(key), BALANCE_PATIENCE_MS);
-    return () => clearTimeout(timer);
-  }, [waiting, key]);
-  // A text that reached the cap keeps the lines it paints: the pass stops there, so nothing is set again after it was shown.
-  const stopped = !settled && gaveUp === key;
-  return { hidden: waiting && !stopped, gaveUp: stopped };
+  const memoKey = settledKeyOf(theme.platform, props, key);
+  const known = recall(memoKey);
+  const [ownTie, setTie] = useState<TieState | null>(null);
+  const [ownBalance, setBalance] = useState<BalanceState | null>(null);
+  const tie = ownTie?.key === key ? ownTie : (known?.tie ?? null);
+  const balance =
+    ownBalance?.key === key ? ownBalance : (known?.balance ?? null);
+  useEffect(() => remember(memoKey, tie, balance), [memoKey, tie, balance]);
+  return { tie, balance, setTie, setBalance };
 }
 
 /**
@@ -352,13 +204,14 @@ function useUnpainted(
  * lines, and a short text's stub of a last line, are balanced on both
  * platforms (`BalanceState`). A new window width or text size
  * asks again (the text's own width is no sign: a bubble's changes with the
- * words it holds).
+ * words it holds). The text is painted in its first frame, as the platform
+ * sets it, and set again when its passes ask: never hidden while they wait
+ * (a message without its words is worse than a line that moves).
  */
 function ProseText(props: r<TextProps & { words: string }>) {
   const window = useWindowDimensions();
   const key = `${window.fontScale}|${window.width}|${props.words}`;
-  const [tie, setTie] = useState<TieState | null>(null);
-  const [balance, setBalance] = useState<BalanceState | null>(null);
+  const { tie, balance, setTie, setBalance } = usePasses(props, key);
   const tied = tieLast(props.words);
   const mode = tieModeOf(tie, key);
   // Words with nothing to tie (one word, or no spaces: Chinese) have no pair to keep or drop.
@@ -379,14 +232,12 @@ function ProseText(props: r<TextProps & { words: string }>) {
   };
   const width = balanceFor(balance, key)?.width ?? null;
   const drawnTied = tied !== props.words && (mode === "ask" || mode === "tied");
-  const { hidden, gaveUp } = useUnpainted(props, !balancing, key);
   return (
     <Drawn
       {...props}
       words={drawnTied ? tied : props.words}
-      {...(hidden ? { hidden } : {})}
       {...(width === null ? {} : { maxWidth: width })}
-      {...((pending || balancing) && !gaveUp ? { onTextLayout } : {})}
+      {...(pending || balancing ? { onTextLayout } : {})}
     />
   );
 }
@@ -400,7 +251,7 @@ function ProseText(props: r<TextProps & { words: string }>) {
 function FixedText(props: r<TextProps & { words: string }>) {
   const window = useWindowDimensions();
   const key = `${window.fontScale}|${window.width}|${props.words}`;
-  const [balance, setBalance] = useState<BalanceState | null>(null);
+  const { balance, setBalance } = usePasses(props, key);
   const tied = tieLast(props.words);
   const balancing = !balanceDone(balance, key);
   const onTextLayout = (event: r<{ nativeEvent: TextLayoutEventData }>) => {
@@ -408,14 +259,12 @@ function FixedText(props: r<TextProps & { words: string }>) {
     if (step !== null) setBalance(step);
   };
   const width = balanceFor(balance, key)?.width ?? null;
-  const { hidden, gaveUp } = useUnpainted(props, !balancing, key);
   return (
     <Drawn
       {...props}
       words={tied}
-      {...(hidden ? { hidden } : {})}
       {...(width === null ? {} : { maxWidth: width })}
-      {...(balancing && !gaveUp ? { onTextLayout } : {})}
+      {...(balancing ? { onTextLayout } : {})}
     />
   );
 }

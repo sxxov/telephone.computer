@@ -192,3 +192,9 @@ export const KNOWN_CHATS_MAX = 50;
 // (TanStack's default is 5 minutes): a person goes back to a chat within the half hour, and the native change events keep
 // the cached pages current, so a chat opened again draws its page on the push instead of reading it (OWN-6).
 export const CHAT_KEEP_MS = 30 * 60_000;
+
+// How many texts' settled line balance the kit's `Text` keeps (`recall`): a message scrolled back into view, a recycled row or
+// a sheet shown again is drawn at its balanced width in its first frame instead of being set twice. An entry is a few short
+// line records (about half a kilobyte), and a conversation page is 50 messages, so 2,000 hold the messages of the dozens of
+// chats a person moves between in a session (about a megabyte), and the oldest go first.
+export const SETTLED_TEXTS_MAX = 2_000;
