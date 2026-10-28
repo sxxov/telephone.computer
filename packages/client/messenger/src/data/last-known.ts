@@ -5,6 +5,7 @@ import type { LastKnownPersistence } from "./last-known-persistence";
 const MOST_ROWS = 8;
 const QUERY = "q:";
 const ROWS = "rows:";
+const TALLY = "tally:";
 const ACCOUNT_ENTRY = JSON.stringify(["account", "me"]);
 
 /** What the store needs of TanStack's query client (so it can be tested without one). */
@@ -125,13 +126,15 @@ export class LastKnownStore {
     return owner !== null;
   }
 
-  /** Removes every kept answer (sign-out); the row counts stay, they say nothing about a person. */
+  /** Removes every kept answer and Space count (sign-out); the groups' row counts stay, they say nothing about a person. */
   forget(): void {
     for (const entry of [...this.#entries.keys()])
-      if (entry.startsWith(QUERY)) this.#entries.delete(entry);
-    this.#persistence
-      ?.removePrefix(QUERY)
-      .catch((error: unknown) => this.#report(error));
+      if (entry.startsWith(QUERY) || entry.startsWith(TALLY))
+        this.#entries.delete(entry);
+    for (const prefix of [QUERY, TALLY])
+      this.#persistence
+        ?.removePrefix(prefix)
+        .catch((error: unknown) => this.#report(error));
   }
 
   /** How many rows the group `name` last had, or `fallback` when it never answered. */
@@ -143,6 +146,21 @@ export class LastKnownStore {
   /** The group `name` answered with `count` rows. */
   setRows(name: string, count: number): void {
     this.#keep(ROWS + name, String(Math.min(Math.max(count, 0), MOST_ROWS)));
+  }
+
+  /** How many a list last had, and whether more were behind it ("4 members", "50+ members"); null when it never answered. */
+  tally(name: string): { count: number; more: boolean } | null {
+    const kept = this.#entries.get(TALLY + name);
+    if (kept === undefined) return null;
+    const count = Number.parseInt(kept, 10);
+    return Number.isInteger(count) && count >= 0
+      ? { count, more: kept.endsWith("+") }
+      : null;
+  }
+
+  /** The list `name` answered with `count`, and `more` behind it. */
+  setTally(name: string, tally: r<{ count: number; more: boolean }>): void {
+    this.#keep(TALLY + name, `${String(tally.count)}${tally.more ? "+" : ""}`);
   }
 
   #keep(entry: string, value: string): void {

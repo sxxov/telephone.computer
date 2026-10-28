@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useMembers, usePaidGroups } from "../../../groups/api";
 import type { GroupItem } from "../../../groups/requests";
 import { useSignedInAccount, type SignedInAccount } from "../../api";
+import { useRememberedTally } from "../../../last-known";
 import { spaceSubtitle } from "../../settings-text";
 import { pendingRead } from "./pendingRead";
 import { SpaceRowView, SpacesGroup } from "./SpacesGroup";
@@ -10,10 +11,12 @@ import { SpaceRowView, SpacesGroup } from "./SpacesGroup";
 function SpaceRow(props: r<{ account: SignedInAccount; group: GroupItem }>) {
   const router = useRouter();
   const members = useMembers(props.account, props.group.groupId);
-  const counted =
+  const read =
     members.read.kind === "ready"
       ? { count: members.read.members.length, more: members.hasMore }
       : null;
+  // The count the phone last had draws until the read answers, so the subtitle is whole from the first frame.
+  const counted = useRememberedTally(`space.${props.group.groupId}`, read);
   return (
     <SpaceRowView
       name={props.group.name}

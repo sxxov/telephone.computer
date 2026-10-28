@@ -186,3 +186,20 @@ test("a group's row count is kept up to a screen of rows and falls back when it 
   expect(second.store.rows("settings.spaces", 1)).toBe(3);
   expect(second.store.rows("space.members.g1", 1)).toBe(8);
 });
+
+test("a list's count is kept with its more-behind mark, so a subtitle draws whole before the read answers", async () => {
+  const first = await start();
+  expect(first.store.tally("space.g1")).toBeNull();
+  first.store.setTally("space.g1", { count: 4, more: false });
+  first.store.setTally("space.g2", { count: 50, more: true });
+  await settle();
+  const second = await start();
+  expect(second.store.tally("space.g1")).toEqual({ count: 4, more: false });
+  expect(second.store.tally("space.g2")).toEqual({ count: 50, more: true });
+  expect(second.store.tally("space.none")).toBeNull();
+  // A sign-out removes them with the person's answers.
+  second.answer(["account", "me"], ME);
+  second.answer(["account", "me"], { kind: "signed_out" });
+  await settle();
+  expect((await start()).store.tally("space.g1")).toBeNull();
+});
