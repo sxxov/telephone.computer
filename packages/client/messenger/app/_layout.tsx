@@ -40,6 +40,7 @@ import {
   useSetupStatus,
 } from "../src/features/sync/setup";
 import { findFact } from "../src/features/sync/setup-status";
+import { isLaunching } from "../src/lib/launching";
 import { PLATFORM } from "../src/lib/platform/platform";
 import {
   monitored,
@@ -52,7 +53,6 @@ import {
   AppRoot,
   ShellStack,
   holdSplashForIcons,
-  isLaunching,
   useBar,
   useFlowScreens,
 } from "../src/ui";

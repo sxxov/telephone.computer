@@ -574,7 +574,7 @@ test("the back rule: a page with a large title has the chevron alone on iOS (R-8
   expect(android.largeTitle).toEqual({});
 });
 
-test("the bar's leading action can be the person's avatar: a round button in the platform's target, sitting in the same system glass circle as the bar's other buttons on iOS (AD0-87)", async () => {
+test("the bar's leading action can be the person's avatar: a round button in the platform's target; a picture is not glass, so the system draws no shared background behind it (C147)", async () => {
   for (const [kind, size] of [
     ["ios", 44],
     ["android", 32],
@@ -591,8 +591,8 @@ test("the bar's leading action can be the person's avatar: a round button in the
       (node: r<Node>) => node.props.placement === "left",
     );
     const [item] = nodes(left, "Stack.Toolbar.View");
-    // The system's shared glass stays behind it: the bar's two corners are one treatment.
-    expect(item?.props.hidesSharedBackground).toBeUndefined();
+    // C147: profile pictures are not glass, so the bar draws no capsule behind the avatar.
+    expect(item?.props.hidesSharedBackground).toBe(true);
     expect(text(item)).toBe("AR");
     const avatar = nodes(item, "View").find(
       (node: r<Node>) => styleOf(node).width === size,

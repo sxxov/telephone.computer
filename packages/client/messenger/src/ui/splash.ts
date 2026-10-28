@@ -1,5 +1,6 @@
 import * as SplashScreen from "expo-splash-screen";
 import { SPLASH_FADE_MS, SPLASH_FIRST_ROUTE_WAIT_MS } from "../limits";
+import { endLaunch } from "../lib/launching";
 
 /**
  * Keeps the splash up until `ready` settles, then hides it. Call it once, at
@@ -25,15 +26,9 @@ export async function holdSplashUntil(
 }
 
 let routeShown: () => void = () => undefined;
-let launching = true;
 const firstRoute = new Promise<void>((resolve) => {
   routeShown = resolve;
 });
-
-/** Whether the app is still on its way to its first page: that page is placed, not pushed (no slide-in over the splash). */
-export function isLaunching(): boolean {
-  return launching;
-}
 
 /**
  * The first route is on screen: its shell has committed and a frame has been drawn since. The splash may hide.
@@ -42,7 +37,7 @@ export function isLaunching(): boolean {
 export function firstRouteShown(): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      launching = false;
+      endLaunch();
       routeShown();
     }),
   );

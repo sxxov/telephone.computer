@@ -1,6 +1,5 @@
 // Screen templates (ui-library.md §7.9): the header stack and the page templates that own surfaces, insets and the bottom action.
 export { AppRoot, holdSplashForIcons } from "./AppRoot";
-export { isLaunching } from "../splash";
 export { BrandPage, type BrandPageProps } from "./BrandPage";
 export { FlowPage, type FlowPageProps } from "./FlowPage";
 export { FlowStack, useFlowScreens, type FlowRoute } from "./FlowStack";

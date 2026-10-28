@@ -2,10 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import {
-  firstRouteShown,
-  isLaunching,
-} from "../../../packages/client/messenger/src/ui/splash";
+import { isLaunching } from "../../../packages/client/messenger/src/lib/launching";
+import { firstRouteShown } from "../../../packages/client/messenger/src/ui/splash";
 import { draw, env, load, useThemeKind } from "./ui.support";
 
 const ShellStackForSplash = await load("shell/ShellStack.tsx", "ShellStack");
