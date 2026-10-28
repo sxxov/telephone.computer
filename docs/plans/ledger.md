@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 screens' loading branch merged (card open) — 2026-10-29
+
+- 17 commits to 67f7fe06: Chats keeps its first screen of rows on the phone and draws them in its first frame (a changed row cross-fades in place; sign-out removes them); the remembered placeholder count is All's; the pills fade on the UI thread and, on iOS, late Space pills come in under one fading cover on the live glass bar (no copy, no later pop); a count shows only once the rows are read, so no pill draws bare or widens; Chat Settings slides in whole (the first-paint wait is gone); pending subtitle/value slots and `leadingColumn` adopted; the Android status-bar plugin (needs a build).
+- Art director: UL-73-LAUNCH-10 MERGE yes (kept, mixed and absent counts), LAUNCH-9 New 1 PASS, CHATSETTINGS-8 MERGE yes (Chat Settings files identical between 0cb44be4 and ce22bcf8, checked). Owed at the batch's end: Android runs of the count rule, iOS dark skeleton, the Android push.
+- **Gate:** all 325 messenger, contracts and snapshot files each in its own process (205 s under load); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73-r8 on main e79b724c (`bin/merge-card.sh`).
+
 ## The e2e stack seeds its test Spaces — 2026-10-29
 
 - b7f0451a: `scripts/mobile-e2e-stack.ts` seeds, for the fake Google and Apple users, "Falcon team" (every fake chat but Mum) and "Lunch plans" (Aisha Rahman, Badminton Club) through the real device, chat and group endpoints, then gives them fixed ids (printed in the ready line), so a restart no longer loses the Spaces the captures use and Mum is a chat in no Space; each user now has four pilot grants, two free. Suggestions still need the device's history import (link the fake WhatsApp once: 123456789, TEST-1234).
