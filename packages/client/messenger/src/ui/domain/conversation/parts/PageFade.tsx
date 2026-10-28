@@ -17,10 +17,13 @@ const RAMP = "ramp";
  * the whole dock (the system's soft edge alone) leaves the glass in its clear
  * part, where words read through it. `edge` is the glass's top, measured down
  * from the top of the box this fills; the box reaches the screen's bottom.
+ * `still` draws no ramp, only the tone from the edge down: the reply sheet is up,
+ * and the page above it is under the modal scrim, which starts above the sheet's top,
+ * so a ramp there would be the one lit band over the dim (UL-71-PUSH-1).
  */
-export function PageFade(props: r<{ edge: number }>) {
+export function PageFade(props: r<{ edge: number; still?: boolean }>) {
   const theme = useTheme();
-  const { ramp } = COMPOSER.ios;
+  const ramp = props.still === true ? 0 : COMPOSER.ios.ramp;
   // iOS colours are dynamic, which the vector renderer cannot draw: it takes the plain value of this appearance.
   const page = COLOR_ROLES.surface.conversation.canvas.ios[theme.scheme];
   return (
@@ -28,27 +31,29 @@ export function PageFade(props: r<{ edge: number }>) {
       pointerEvents="none"
       style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}
     >
-      <Svg
-        {...HIDDEN}
-        width="100%"
-        height={ramp}
-        viewBox="0 0 1 1"
-        preserveAspectRatio="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: props.edge - ramp,
-        }}
-      >
-        <Defs>
-          <LinearGradient id={RAMP} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={page} stopOpacity={0} />
-            <Stop offset="1" stopColor={page} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Path d="M0 0H1V1H0Z" fill={`url(#${RAMP})`} />
-      </Svg>
+      {ramp > 0 && (
+        <Svg
+          {...HIDDEN}
+          width="100%"
+          height={ramp}
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: props.edge - ramp,
+          }}
+        >
+          <Defs>
+            <LinearGradient id={RAMP} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={page} stopOpacity={0} />
+              <Stop offset="1" stopColor={page} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Path d="M0 0H1V1H0Z" fill={`url(#${RAMP})`} />
+        </Svg>
+      )}
       <View
         style={{
           position: "absolute",

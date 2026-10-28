@@ -110,9 +110,10 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         />
       )}
       {soft && (
-        // The page's tone, whole, from the glass's top edge to the screen's bottom (OWN-2).
+        // The page's tone, whole, from the glass's top edge to the screen's bottom (OWN-2). With the reply sheet up, the scrim starts above
+        // the sheet, so the ramp that would fade the timeline into the glass is left out: the page above the sheet is one even dim.
         <View pointerEvents="none" style={[behind, { top: 0 }]}>
-          <PageFade edge={extent} />
+          <PageFade edge={extent} still={props.dimmed} />
         </View>
       )}
       {props.dimmed && (

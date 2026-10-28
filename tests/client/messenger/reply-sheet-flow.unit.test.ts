@@ -639,6 +639,11 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     const strip = views.find((node) => node.props.testID === "strip")!;
     expect(views.indexOf(dim!)).toBeLessThan(views.indexOf(strip));
     expect(scrim(dockOf({ strip: marker }))).toHaveLength(0);
+    // iOS: the page's ramp over the 24 pt above the glass is left out while the scrim is up, so no ramp lies lit over the dim above the sheet
+    // (UL-71-BAND-1); it is there at rest. The tone below the glass stays either way.
+    const ramp = (tree: unknown) => nodes(tree, "Svg").length;
+    expect(ramp(held)).toBe(0);
+    expect(ramp(dockOf({ strip: marker }))).toBe(kind === "ios-glass" ? 1 : 0);
   }
 });
 

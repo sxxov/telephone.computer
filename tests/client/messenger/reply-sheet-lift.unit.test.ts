@@ -347,8 +347,8 @@ function timeline(
 
 const flashList = (tree: unknown): Node => nodes(tree, "FlashList")[0]!;
 
-/** Where a row stands in the hold, as the kit's `Held` draws it: the modal scrim over it, under its content, or the row hidden. */
-type Place = "none" | "dimmed" | "held" | "covered";
+/** Where a row stands in the hold, as the kit's `Held` draws it: the modal scrim over its content, or the row hidden. */
+type Place = "none" | "dimmed" | "covered";
 
 /** Each row as the list draws it: its place in the hold, read from the scrim and the content it wraps. */
 function drawnRows(tree: unknown): Place[] {
@@ -373,24 +373,22 @@ function drawnRows(tree: unknown): Place[] {
       return "covered";
     }
     if (scrims.length === 0) return "none";
-    // The held row has the scrim under its content; the rows above it, over theirs.
+    // Every row above the sheet, the held message included, has the scrim over its content: the one even dim (UL-71-BAND-1).
     const content = views.findIndex(
       (node) => node.props.testID !== undefined || text(node) !== "",
     );
-    return views.indexOf(scrims[0]!) < content ? "held" : "dimmed";
+    expect(views.indexOf(scrims[0]!)).toBeGreaterThan(content);
+    return "dimmed";
   });
 }
 
-test("the timeline holds the sheet's message: the modal scrim over the rows above it and under it, the rows after it hidden with no scrim of their own; it lets go when the reader drags, and goes back when the sheet goes", () => {
+test("the timeline holds the sheet's message: the modal scrim over the held message and the rows above it, the rows after it hidden with no scrim of their own; it lets go when the reader drags, and goes back when the sheet goes", () => {
   useThemeKind("ios-glass");
   const index = indexOf(second.messageId);
   const held = timeline({ key: second.targetKey, index, above: 320 });
   expect(held.told).toEqual([`lift ${index} 320`]);
   expect(drawnRows(held.shown.tree)).toEqual(
-    rows.map((_row, at): Place => {
-      if (at < index) return "dimmed";
-      return at === index ? "held" : "covered";
-    }),
+    rows.map((_row, at): Place => (at <= index ? "dimmed" : "covered")),
   );
   // The reader drags: the list is theirs again, and every row shows with no scrim.
   call(flashList(held.shown.tree), "onScrollBeginDrag", {

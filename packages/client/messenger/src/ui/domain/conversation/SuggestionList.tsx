@@ -27,6 +27,7 @@ type SuggestionItem = {
   answer?: boolean;
 };
 
+import { rowLayer, useRowOrder } from "./rowOrder";
 import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
 
 /** The key of the answer's own row: the same row while an ask is out and once its answer is in, so the placeholder is replaced where it stands. */
@@ -59,15 +60,18 @@ const ROWS = 3;
 /**
  * How the rows move (R3, T13): a row keeps its identity (the answer's is one key, a suggestion's its own), so when the ask
  * goes out and the answer's row comes in at the top, the options step down one slot on the spatial spring, never in one frame; the
- * row the sheet no longer lists fades out and the new one fades in, over the length of the loading convention's cross-fade.
+ * row the sheet no longer lists fades out where it stands and the new one fades in, over the length of the loading convention's
+ * cross-fade, after the step's first 80 ms. A leaving row draws under every row that stays (`rowOrder.ts`).
  */
 const STEP = LinearTransition.springify()
   .stiffness(physics(MOTION_ROLES.spatial.default).stiffness)
   .damping(physics(MOTION_ROLES.spatial.default).damping)
   .mass(physics(MOTION_ROLES.spatial.default).mass);
-const ARRIVE = FadeIn.duration(MOTION_ROLES.loading.reveal);
-/** The answer's placeholder row comes in once the step has opened its slot (the options need about 80 ms to clear it). */
-const ARRIVE_LATE = FadeIn.delay(80).duration(MOTION_ROLES.loading.reveal);
+/** A row that comes in waits for the step to clear its slot (the options need about 80 ms), as the answer's placeholder does (PUSH-1, PUSH-2). */
+const ENTER_WAIT_MS = 80;
+const ARRIVE = FadeIn.delay(ENTER_WAIT_MS).duration(
+  MOTION_ROLES.loading.reveal,
+);
 const LEAVE = FadeOut.duration(MOTION_ROLES.loading.reveal);
 
 /** A row's fill: the reply step of the conversation's ladder, as the inline rows (OWN-4, T14), with the card's corners. */
@@ -189,6 +193,18 @@ function StatusRow(props: r<{ status: SuggestionStatus }>) {
   );
 }
 
+/** The key of the row at this index: the answer's own, a suggestion's, or a placeholder's by its slot. */
+function rowKey(
+  index: number,
+  first: number,
+  items: readonly SuggestionItem[],
+): string {
+  if (index < first) return ANSWER_KEY;
+  const item = items[index - first];
+  if (item?.answer === true) return ANSWER_KEY;
+  return item?.key ?? `wait-${String(index)}`;
+}
+
 /**
  * The reply sheet's suggestions (ui.md 3.4): each a row raised on the
  * sheet's surface with the "into the input" glyph at its end (the Fill
@@ -201,6 +217,13 @@ export function SuggestionList(props: r<SuggestionListProps>) {
   const fill = useRowFill();
   const asking = props.asking === true;
   const loading = props.loading === true;
+  // While it waits the list has the rows it will have; each is replaced in place by its suggestion. The answer's row (an ask is out) comes first.
+  const first = asking ? 1 : 0;
+  const count = loading ? ROWS : props.items.length + first;
+  const keys = Array.from({ length: count }, (_, index: number) =>
+    rowKey(index, first, props.items),
+  );
+  const order = useRowOrder(keys);
   if (
     props.items.length === 0 &&
     props.status === undefined &&
@@ -208,9 +231,6 @@ export function SuggestionList(props: r<SuggestionListProps>) {
     !asking
   )
     return null;
-  // While it waits the list has the rows it will have; each is replaced in place by its suggestion. The answer's row (an ask is out) comes first.
-  const first = asking ? 1 : 0;
-  const count = loading ? ROWS : props.items.length + first;
   return (
     <View
       accessibilityLabel="Reply suggestions"
@@ -221,22 +241,17 @@ export function SuggestionList(props: r<SuggestionListProps>) {
       ) : (
         // The sheet's opening draws its rows whole (entering is skipped on the first mount); a change after it moves, fades in and fades out its rows.
         <LayoutAnimationConfig skipEntering>
-          {Array.from({ length: count }, (_, index: number) => {
+          {keys.map((key: string, index: number) => {
             const answer = index < first;
             const item = answer ? undefined : props.items[index - first];
             // Rows keep their identity, so an answer or a suggestion that arrives cross-fades in the row that held its placeholder.
             return (
               <Animated.View
-                key={
-                  answer || item?.answer === true
-                    ? ANSWER_KEY
-                    : (item?.key ?? `wait-${String(index)}`)
-                }
-                // An earlier row draws over a later one, so the options that step down pass over the row that is leaving and
-                // fading where it stands, never under its words (UL-71-R2R3-1 R3).
-                style={{ zIndex: count - index }}
+                key={key}
+                // A row that is leaving draws under every row that stays, whichever slot it is in (UL-71-PUSH-2).
+                style={{ zIndex: rowLayer(order, key, index) }}
                 layout={STEP}
-                entering={answer ? ARRIVE_LATE : ARRIVE}
+                entering={ARRIVE}
                 exiting={LEAVE}
               >
                 <View style={fill}>

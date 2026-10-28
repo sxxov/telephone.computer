@@ -4,7 +4,10 @@ import { useTheme } from "../../theme/useTheme";
 
 /**
  * Where a timeline row stands while the reply sheet holds a message (§0 R-9):
- * `held` is the message, drawn at full tone on a dimmed band; `dimmed` rows
+ * `held` is the message the sheet answers, which rests just over the sheet and is
+ * dimmed with every other row above it (UL-71-BAND-1: a message lit over the dim,
+ * its bottom corners cut by the page's soft edge, read as a half-lit shelf; until
+ * the owner decides a lifted target it takes the same scrim); `dimmed` rows
  * above it are drawn under the modal scrim; `covered` rows after it, which the
  * sheet covers, keep their place but are not drawn or touched, and carry no
  * scrim of their own: the composer's dock dims everything under the sheet
@@ -52,9 +55,8 @@ export function Held(
     );
   return (
     <View>
-      {place === "held" && <Scrim />}
       {content}
-      {place === "dimmed" && <Scrim />}
+      <Scrim />
     </View>
   );
 }
