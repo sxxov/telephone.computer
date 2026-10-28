@@ -7,10 +7,14 @@ import {
 
 /**
  * The quoted message of a reply: who said it and a line of it, or that it is out of reach. A sender of `null` is a name still
- * being read: its line is a placeholder, never the sender's source id (C146).
+ * being read: its line is a placeholder, never the sender's source id (C146). `pending` is the quoted message itself still
+ * being read from the phone: two placeholder lines in the full quote's own box, so the box keeps its height when the quote
+ * arrives (V20); `earlier` is a message the phone does not have, which no read changes.
  */
 export type Quote =
-  { kind: "quote"; sender: string | null; text: string } | { kind: "earlier" };
+  | { kind: "quote"; sender: string | null; text: string }
+  | { kind: "pending" }
+  | { kind: "earlier" };
 
 /** The mark beside the time of the user's own message: on its way, or sent. */
 type BubbleStatus = "sending" | "sent";

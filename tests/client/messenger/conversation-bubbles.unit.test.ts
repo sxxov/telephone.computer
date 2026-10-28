@@ -16,7 +16,7 @@ import {
   type Node,
 } from "./conversation.support";
 import { onAndroid, onIos } from "./native-conversation.support";
-import { createElement, load } from "./ui.support";
+import { createElement, load, mount } from "./ui.support";
 import { bubbleBudget } from "../../../packages/client/messenger/src/ui/domain/conversation/budget";
 import { reactionsViewId } from "../../../packages/client/messenger/src/features/conversation/view-ids";
 
@@ -205,7 +205,7 @@ test("a reply shows its quote with a 3 pt bar in the secondary label, and an unr
   expect(text(earlier)).toContain("Reply to an earlier message");
 });
 
-test("the memory sparkle sits inside the bubble at its top-right on the name line: one memory one sparkle, several two", () => {
+test("the memory sparkle sits inside the bubble's top-right corner and takes no room from the words, so its arrival changes no line (V9): one memory one sparkle, several two", () => {
   useThemeKind("ios-glass");
   const withSparkle = (count: number, view = bubbleFixture(incoming)) =>
     draw(Bubble, {
@@ -217,21 +217,39 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
   const two = withSparkle(2);
   expect(symbols(one, "memory")).toHaveLength(1);
   expect(symbols(two, "memory")).toHaveLength(2);
-  // Nothing sits outside the bubble: the slot is inside its box, 11 from the top and 13 from the right.
-  const slot = nodes(two, "View").find(
+  // Nothing sits outside the bubble: the slot is inside its box, 13 from the right, on the name line's middle (11 from the top).
+  const slot = nodes(two, "Animated.View").find(
     (node) => styleOf(node).position === "absolute",
   );
   expect(styleOf(slot!)).toMatchObject({ top: 11, right: 13 });
-  // The name line keeps room for it.
+  // The name line is one line, so its room costs no height: it keeps it.
   const line = nodes(two, "View").find(
     (node) => styleOf(node).paddingRight === 30,
   );
   expect(line).toBeDefined();
-  // Without a name line the first text line keeps the room.
+  // Without a name line the words keep no room: the sparkle stands in the corner over the time's column, above the time, so no
+  // line of the words is narrower for it and a late sparkle re-wraps nothing.
   const bare = withSparkle(1, bubbleFixture());
   expect(
     nodes(bare, "View").some((node) => styleOf(node).paddingRight === 30),
-  ).toBe(true);
+  ).toBe(false);
+  const corner = nodes(bare, "Animated.View").find(
+    (node) => styleOf(node).position === "absolute",
+  );
+  expect(styleOf(corner!)).toMatchObject({ top: 3, right: 13 });
+  const without = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+  });
+  // The text row is the same with and without the sparkle.
+  const row = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) => styleOf(node).justifyContent === "flex-end",
+    );
+  expect(row(bare).map((node) => styleOf(node))).toEqual(
+    row(without).map((node) => styleOf(node)),
+  );
   // The tap is the sparkle's own button; the bubble under it is not one, as nothing acts on it.
   expect(nodes(one, "Pressable")).toHaveLength(1);
   expect(bubbleSurface(one).props.accessibilityRole).toBeUndefined();
@@ -242,11 +260,37 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
     sparkle: null,
   });
   expect(
-    nodes(none, "View").some((node) => styleOf(node).position === "absolute"),
+    [...nodes(none, "View"), ...nodes(none, "Animated.View")].some(
+      (node) => styleOf(node).position === "absolute",
+    ),
   ).toBe(false);
   expect(
     nodes(none, "View").some((node) => styleOf(node).paddingRight === 30),
   ).toBe(false);
+});
+
+test("a sparkle that arrives after its bubble was first drawn fades in over 200 ms in its place; one that was there at the first draw is drawn at once (V9)", () => {
+  useThemeKind("ios-glass");
+  env.native.motion.length = 0;
+  const sparkle = createElement(Sparkle, { count: 1 });
+  const present = mount(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle,
+    sparkleLate: true,
+  });
+  present.flush();
+  expect(env.native.motion).toEqual(["timing 1 native"]);
+  env.native.motion.length = 0;
+  const settled = mount(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle,
+  });
+  settled.flush();
+  expect(env.native.motion).toEqual([]);
+  present.unmount();
+  settled.unmount();
 });
 
 test("on Android a long press asks for the message's options, which a screen reader gets as an action; where nothing handles it (a send not yet in the chat, or iOS, whose context menu owns it) there is none", () => {
@@ -433,7 +477,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     media: () => createElement("View", {}),
     sparkle,
   });
-  const pill = nodes(bare, "View").find(
+  const pill = nodes(bare, "Animated.View").find(
     (node) => styleOf(node).backgroundColor === env.theme.color.scrim.media,
   );
   expect(styleOf(pill!)).toMatchObject({
@@ -460,7 +504,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     media: () => createElement("View", {}),
     sparkle: createElement(Sparkle, { count: 1, onPress: () => undefined }),
   });
-  const slot = nodes(named, "View").find(
+  const slot = nodes(named, "Animated.View").find(
     (node) => styleOf(node).position === "absolute",
   );
   expect(styleOf(slot!)).toMatchObject({ top: 11, right: 13 });

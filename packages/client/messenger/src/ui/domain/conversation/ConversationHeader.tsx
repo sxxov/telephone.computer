@@ -1,5 +1,8 @@
 import type { SourceNetwork } from "@common/contracts/source";
+import type { ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { Shimmer } from "../../feedback/Shimmer";
+import { Skeleton } from "../../feedback/Skeleton";
 import { Avatar } from "../../identity/Avatar";
 import { NetworkBadge } from "../../identity/NetworkBadge";
 import { SurfaceContext } from "../../primitives/surfaceContext";
@@ -8,6 +11,7 @@ import { Touchable } from "../../primitives/Touchable";
 import { TitleGlass } from "./TitleGlass";
 import { useScrolledBarTone } from "../../screens/barTone";
 import { pageSurface } from "../../screens/surfaces";
+import { CONVERSATION } from "../../theme/conversation";
 import { screenMargin } from "../../theme/layout";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
@@ -36,7 +40,15 @@ export type ConversationHeaderProps = {
   accessibilityLabel: string;
   /** Android: content is under the bar, which has taken its scrolled tone (`useBarUnder`), so the avatar's rings take it too. */
   under?: boolean;
+  /**
+   * The chat is not known yet (opened by a link or a notification before its list row is read, V7, C146): the title in its own
+   * geometry, the avatar a plate and the name a placeholder line, and no word standing for the name. It acts as nothing until
+   * the chat is known; `title` and `avatar` are then not read.
+   */
+  pending?: boolean;
 };
+
+const { bubble } = CONVERSATION;
 
 /**
  * The width a title view has in the bar: the screen less, on each side, the
@@ -58,6 +70,31 @@ function glassRoom(theme: r<Theme>): number {
   return theme.platform === "ios" ? theme.spacing[1] : 0;
 }
 
+/** The title's press target: a button that opens the chat's settings, or while the chat is not known a plain view that says so. */
+function Held(
+  props: r<{
+    pending: boolean;
+    onPress: () => void;
+    accessibilityLabel: string;
+    children: ReactElement;
+  }>,
+) {
+  if (props.pending)
+    return (
+      <View accessible accessibilityLabel="Opening chat">
+        {props.children}
+      </View>
+    );
+  return (
+    <Touchable
+      onPress={props.onPress}
+      accessibilityLabel={props.accessibilityLabel}
+    >
+      {props.children}
+    </Touchable>
+  );
+}
+
 /**
  * The chat's title in the bar (ui.md 3.2): the 36 avatar beside the chat's
  * name, with the network badge and the member count under the name, so it
@@ -70,6 +107,7 @@ function glassRoom(theme: r<Theme>): number {
  */
 export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const theme = useTheme();
+  const pending = props.pending === true;
   const screen = useWindowDimensions();
   const scrolled = useScrolledBarTone();
   const page = pageSurface(theme, "page");
@@ -83,7 +121,8 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
             maxWidth: barTitleWidth(theme, screen.width) - 2 * glassRoom(theme),
           }}
         >
-          <Touchable
+          <Held
+            pending={pending}
             onPress={props.onPress}
             accessibilityLabel={props.accessibilityLabel}
           >
@@ -95,11 +134,23 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
                 gap: theme.layout.item,
               }}
             >
-              <Avatar size="inline" {...props.avatar} />
+              <Avatar
+                size="inline"
+                {...(pending ? { name: "", photoPending: true } : props.avatar)}
+              />
               <View style={{ flexShrink: 1 }}>
-                <Text textStyle="rowTitle" strong lines={1}>
-                  {props.title}
-                </Text>
+                {pending ? (
+                  <Shimmer>
+                    <Skeleton.Line
+                      textStyle="rowTitle"
+                      width={bubble.namePending}
+                    />
+                  </Shimmer>
+                ) : (
+                  <Text textStyle="rowTitle" strong lines={1}>
+                    {props.title}
+                  </Text>
+                )}
                 <View
                   style={{
                     flexDirection: "row",
@@ -108,7 +159,7 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
                   }}
                 >
                   <NetworkBadge network={props.network} decorative />
-                  {props.members === undefined ? null : (
+                  {props.members === undefined || pending ? null : (
                     <Text textStyle="caption" tone="secondary" lines={1}>
                       {props.members}
                     </Text>
@@ -116,7 +167,7 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
                 </View>
               </View>
             </View>
-          </Touchable>
+          </Held>
         </View>
       </TitleGlass>
     </SurfaceContext>

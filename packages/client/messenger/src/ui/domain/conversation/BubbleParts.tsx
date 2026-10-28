@@ -87,6 +87,15 @@ const EARLIER = "Reply to an earlier message";
 /** A reply's quote: its sender and a line of what they said, in the quote frame. */
 export function QuoteBox(props: r<{ quote: Quote }>) {
   const { quote } = props;
+  if (quote.kind === "pending")
+    return (
+      <QuoteFrame>
+        <Shimmer>
+          <Skeleton.Line textStyle="caption" width={bubble.namePending} />
+          <Skeleton.Line textStyle="caption" />
+        </Shimmer>
+      </QuoteFrame>
+    );
   return (
     <QuoteFrame>
       {quote.kind === "quote" ? (

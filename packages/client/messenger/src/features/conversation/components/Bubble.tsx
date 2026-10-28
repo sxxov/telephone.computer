@@ -21,6 +21,8 @@ export type BubbleProps = {
   media: ((frame: r<PhotoFrame>) => ReactNode) | null;
   /** The memory sparkle, drawn at the bubble's top-right; null when the message has none. */
   sparkle: ReactNode;
+  /** The memories were still being read when the bubble was first drawn: a sparkle that shows now fades in (V9). */
+  sparkleLate?: boolean;
   /**
    * A long press asks for the message's options (Android's selection mode; on
    * iOS the context menu around the bubble owns the long press); a send not
@@ -110,6 +112,7 @@ export function Bubble(props: r<BubbleProps>) {
       }
       media={props.media}
       sparkle={props.sparkle}
+      {...(props.sparkleLate === true ? { sparkleLate: true } : {})}
       actions={actionsOf(links)}
       onAction={runner(links)}
       {...(props.onLongPress === undefined

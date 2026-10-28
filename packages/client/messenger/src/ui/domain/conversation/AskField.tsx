@@ -20,7 +20,6 @@ import { useRef } from "react";
 import { View } from "react-native";
 import { Icon } from "../../primitives/Icon";
 import { NativeHost } from "../../primitives/NativeHost";
-import { Spinner } from "../../feedback/Spinner";
 import { FieldClear } from "../../fields/FieldClear";
 import { Text } from "../../primitives/Text";
 import type { ColorRoles } from "../../theme/palette";
@@ -53,27 +52,23 @@ const PLACEHOLDER = "Ask…";
 const FIELD = 56;
 
 /**
- * What the field says under itself: that an answer is coming, or why none came. It is nothing while there is nothing
- * to say, so the field has no room reserved under it, and 8 from the field when there is (the field's own gap to its
- * status, as the sheet's rows keep from each other).
+ * What the field says under itself: why no answer came. It is nothing while there is nothing to say, so the field has no
+ * room reserved under it, and 8 from the field when there is (the field's own gap to its status, as the sheet's rows keep
+ * from each other). That an answer is coming is the first row's placeholder, in the list above (R3).
  */
 function Note(props: r<{ state: AskState }>) {
   const theme = useTheme();
   const { state } = props;
   const words =
     state.status === "failed" && state.reason !== null ? state.reason : null;
-  if (state.status !== "asking" && words === null) return null;
+  if (words === null) return null;
   return (
     <View style={{ paddingHorizontal: theme.spacing[3] }}>
-      {state.status === "asking" ? (
-        <Spinner label="Asking…" />
-      ) : (
-        <View accessibilityLiveRegion="polite">
-          <Text textStyle="caption" tone="secondary">
-            {words}
-          </Text>
-        </View>
-      )}
+      <View accessibilityLiveRegion="polite">
+        <Text textStyle="caption" tone="secondary">
+          {words}
+        </Text>
+      </View>
     </View>
   );
 }

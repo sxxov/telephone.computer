@@ -23,6 +23,11 @@ export type ChatTitle = {
 export type ConversationHeaderProps = {
   /** Null while the chat is not known: the bar shows the route's title, and no Search button. */
   chat: ChatTitle | null;
+  /**
+   * The chat is being found (opened by a link or a notification, its list row not read yet), on this network: the bar shows
+   * the title's own geometry with a plate and a name placeholder, never a word in the name's place (V7).
+   */
+  finding?: SourceNetwork | null;
   onOpenSettings: () => void;
   onSearch: () => void;
 };
@@ -62,6 +67,21 @@ function titleOf(chat: r<ChatTitle>, onPress: () => void, under: boolean) {
   );
 }
 
+/** The title view of a chat that is being found: no name, no photo, the network it is on. */
+function pendingTitle(network: SourceNetwork, under: boolean) {
+  return (
+    <ChatTitleView
+      pending
+      title=""
+      network={network}
+      accessibilityLabel="Opening chat"
+      avatar={{ name: "" }}
+      onPress={() => undefined}
+      under={under}
+    />
+  );
+}
+
 /**
  * The conversation's native bar (ui.md 3.2): the system back button, the
  * chat's title view that opens chat settings, and Search in this chat at the
@@ -73,9 +93,12 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const { chat } = props;
   // Android: the bar takes its scrolled tone while messages run under it, and its title view follows.
   const under = useBarUnder();
+  const finding = props.finding ?? null;
   const bar = useBarActions(
     chat === null
-      ? {}
+      ? finding === null
+        ? {}
+        : { title: pendingTitle(finding, under) }
       : {
           title: titleOf(chat, props.onOpenSettings, under),
           trailing: [
@@ -87,5 +110,5 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
           ],
         },
   );
-  return chat === null ? null : bar;
+  return chat === null && finding === null ? null : bar;
 }

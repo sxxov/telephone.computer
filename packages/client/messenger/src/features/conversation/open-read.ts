@@ -4,12 +4,14 @@ import { MEMORY_WINDOW_SEQUENCES } from "../../limits";
 import {
   chatFeaturesQuery,
   profilesQuery,
+  quotedQuery,
   reactionsQuery,
   starsQuery,
   timelineQuery,
 } from "../../native/queries";
 import type { ReadConnection, ReadModel } from "../../native/read-model";
 import { memoryWindowIds, openingRange, pagesOf } from "./memory-marks";
+import { quotedIds } from "./replies";
 import { senderRefs } from "./senders";
 import { timelineEvents } from "./timeline";
 
@@ -21,8 +23,30 @@ type OpeningChat = {
 };
 
 /**
+ * The messages the page's replies quote that the page does not hold, then the profiles of everyone the page draws, the quotes'
+ * senders among them: one chain, so a quote is whole and named when the page is drawn (V20). A failed read is left to the screen.
+ */
+async function readQuotesAndNames(
+  client: Pick<QueryClient, "prefetchQuery" | "getQueryData">,
+  readModel: ReadModel,
+  where: r<{ connection: ReadConnection; chatKey: string }>,
+  pages: Parameters<typeof senderRefs>[0],
+  events: Parameters<typeof quotedIds>[0],
+): Promise<void> {
+  const { connection, chatKey } = where;
+  const ids = quotedIds(events);
+  const quoted = quotedQuery(readModel, connection, chatKey, ids);
+  if (ids.length > 0) await client.prefetchQuery(quoted);
+  const read =
+    ids.length === 0 ? [] : (client.getQueryData(quoted.queryKey) ?? []);
+  const refs = senderRefs(pages, read);
+  if (refs.length > 0)
+    await client.prefetchQuery(profilesQuery(readModel, connection, refs));
+}
+
+/**
  * What a conversation's first paint reads from the phone, as one chain started at the tap (OWN-6, C146): the chat's first
- * page of messages, then at once the senders' profiles (names and photos in the first paint, never a raw id) and, where the
+ * page of messages, then at once the messages its replies quote and the senders' profiles (names and photos in the first paint, never a raw id) and, where the
  * chat's source takes them, the reactions and stars of the newest block (the window the list opens on). Every read is the
  * query the screen's own hooks ask, so the screen finds them in the cache, or joins the read that is still out. A failed read
  * leaves its query to the screen, which asks again and handles it: nothing here throws.
@@ -40,7 +64,6 @@ export async function readChatOpening(
   await client.prefetchInfiniteQuery(timeline);
   const pages = client.getQueryData(timeline.queryKey)?.pages;
   if (pages === undefined) return;
-  const refs = senderRefs(pages);
   const features = chatFeaturesQuery(readModel, connection, chatKey, chat);
   // The screen's own order (oldest first): the reads are keyed by their ids in this order.
   const events = timelineEvents(pages);
@@ -50,9 +73,13 @@ export async function readChatOpening(
     MEMORY_WINDOW_SEQUENCES,
   );
   await Promise.all([
-    refs.length === 0
-      ? undefined
-      : client.prefetchQuery(profilesQuery(readModel, connection, refs)),
+    readQuotesAndNames(
+      client,
+      readModel,
+      { connection, chatKey },
+      pages,
+      events,
+    ),
     client.prefetchQuery(features).then(() => {
       const taken = client.getQueryData(features.queryKey);
       return Promise.all(

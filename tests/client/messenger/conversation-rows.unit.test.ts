@@ -11,7 +11,11 @@ import {
   repliedRow,
   replyContext,
 } from "../../../packages/client/messenger/src/features/conversation/replied";
-import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
+import {
+  indexReplies,
+  quotedIds,
+} from "../../../packages/client/messenger/src/features/conversation/replies";
+import { QUOTED_READ_MAX } from "../../../packages/client/messenger/src/limits";
 import { suggestionTarget } from "../../../packages/client/messenger/src/features/conversation/targets";
 import {
   IOS_RADII,
@@ -188,6 +192,7 @@ const context = (events: readonly r<TimelineEvent>[]) => ({
   replies: indexReplies(events),
   senders: new Map(),
   sendersPending: false,
+  quotesPending: false,
   ownId: OWN,
   radius: IOS_RADII,
 });
@@ -214,6 +219,83 @@ test("a bubble shows a quote of the message it replies to, or says it is out of 
   expect(viewOf(events, 2).quote).toEqual({ kind: "earlier" });
   // The user's own message is quoted as "You".
   expect(viewOf(events, 3).quote).toMatchObject({ sender: "You" });
+});
+
+test("the messages the loaded replies quote that are not loaded are named once, sorted, for one read by reference; none when every target is loaded (V20)", () => {
+  const events = [
+    at(1, "ana", { text: "Lunch at 12?" }),
+    at(2, OWN, { replyTo: { messageId: "message-1", partId: null } }),
+    at(3, "ana", { replyTo: { messageId: "older-b", partId: null } }),
+    at(4, "ben", { replyTo: { messageId: "older-a", partId: null } }),
+    at(5, "ben", { replyTo: { messageId: "older-b", partId: null } }),
+    at(6, "ben", { replyTo: { messageId: "message-6", partId: null } }),
+  ];
+  expect(quotedIds(events)).toEqual(["older-a", "older-b"]);
+  expect(quotedIds([events[0]!, events[1]!])).toEqual([]);
+  // Over the limit the newest replies' targets are kept, so the key is stable and the read is one page.
+  const many = Array.from({ length: QUOTED_READ_MAX + 5 }, (_, index) =>
+    at(index + 1, "ana", {
+      replyTo: {
+        messageId: `old-${String(index).padStart(3, "0")}`,
+        partId: null,
+      },
+    }),
+  );
+  const named = quotedIds(many);
+  expect(named).toHaveLength(QUOTED_READ_MAX);
+  expect(named).not.toContain("old-000");
+  expect(named).toContain(
+    `old-${String(QUOTED_READ_MAX + 4).padStart(3, "0")}`,
+  );
+});
+
+test("a reply whose target is older than the loaded pages is quoted from the message read by reference, and that message never joins the timeline's replies (V20)", () => {
+  const events = [
+    at(2, "ana", { replyTo: { messageId: "older", partId: null } }),
+    at(3, "ben", { replyTo: { messageId: "gone", partId: null } }),
+  ];
+  const older = at(1, "wei", {
+    messageId: "older",
+    text: "Who can pick up Ah Ma?",
+  });
+  const replies = indexReplies(events, [older]);
+  expect(replies.targetOf.get("2")?.text).toBe("Who can pick up Ah Ma?");
+  // A target the phone does not have stays unresolved: nothing is inferred.
+  expect(replies.targetOf.has("3")).toBe(false);
+  // Only a loaded message collects its replies.
+  expect(replies.repliesTo.size).toBe(0);
+  const view = (pending: boolean, index: number, read: boolean) =>
+    bubbleView(messages(timelineRows(events, OWN, NOW, null))[index]!, {
+      ...context(events),
+      replies: read ? replies : indexReplies(events),
+      quotesPending: pending,
+    });
+  expect(view(false, 0, true).quote).toMatchObject({
+    kind: "quote",
+    text: "Who can pick up Ah Ma?",
+  });
+  // While the read is out an unresolved quote is the full quote's placeholder; once it answered, one the phone lacks is "an earlier message".
+  expect(view(true, 0, false).quote).toEqual({ kind: "pending" });
+  expect(view(false, 1, true).quote).toEqual({ kind: "earlier" });
+  // A resolved quote never reverts to a placeholder.
+  expect(view(true, 0, true).quote).toMatchObject({ kind: "quote" });
+});
+
+test("the real reply's name is a placeholder while its sender's profile is being read, and a name once it is (V20)", () => {
+  const target = at(1, "wei");
+  const reply = at(2, "lid-1234567890123456789", {
+    replyTo: { messageId: "message-1", partId: null },
+  });
+  const replies = indexReplies([target, reply]);
+  expect(repliedRow(target, replies, OWN, new Map(), true)?.name).toBeNull();
+  expect(repliedRow(target, replies, OWN, new Map(), false)?.name).toContain(
+    "lid-",
+  );
+  const own = indexReplies([
+    target,
+    at(3, OWN, { replyTo: { messageId: "message-1", partId: null } }),
+  ]);
+  expect(repliedRow(target, own, OWN, new Map(), true)?.name).toBe("You");
 });
 
 test("a bubble reads as one element: sender, text, time and, for the user's own, that it was sent", () => {
@@ -286,15 +368,15 @@ test("the real reply under a message is the first with an explicit reply link, n
       },
     ],
   ]);
-  expect(repliedRow(target, replies, OWN, senders)).toEqual({
+  expect(repliedRow(target, replies, OWN, senders, false)).toEqual({
     name: "Daniel",
     text: "I'm near there, I can go",
   });
   // A message nobody replied to by link has none: nothing is inferred.
-  expect(repliedRow(events[1]!, replies, OWN, senders)).toBeNull();
+  expect(repliedRow(events[1]!, replies, OWN, senders, false)).toBeNull();
   // The user's own reply is "You".
   const own = indexReplies([target, events[3]!]);
-  expect(repliedRow(target, own, OWN, senders)?.name).toBe("You");
+  expect(repliedRow(target, own, OWN, senders, false)?.name).toBe("You");
 });
 
 test("the composer's reply bar names the sender of the message being answered", () => {

@@ -38,6 +38,9 @@ export function ConversationHeaderPage() {
         <Variant name="A direct chat with a long name, no count: in the bar above too">
           <ConversationHeader {...DIRECT} />
         </Variant>
+        <Variant name="A chat still being found (a link or a notification before its list row is read): a plate and a name placeholder, no word, nothing to press">
+          <ConversationHeader {...DIRECT} pending />
+        </Variant>
       </Variants>
     </>
   );

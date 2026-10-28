@@ -51,6 +51,7 @@ function TimelineLayer(
   // draw without it (a name placeholder, a reaction row arriving after, which the anchor rule keeps still).
   const ready = useFirstPaint(!timeline.loading, [
     !timeline.sendersPending,
+    !timeline.quotesPending,
     state.read,
   ]);
   const { anchor } = model;

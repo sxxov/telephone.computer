@@ -153,6 +153,7 @@ export function useConversation(props: r<ConversationProps>) {
             replies: timeline.replies,
             ownId: account.accountId,
             senders: timeline.senders,
+            sendersPending: timeline.sendersPending,
           }),
   };
 }

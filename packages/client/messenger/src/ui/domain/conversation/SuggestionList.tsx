@@ -23,11 +23,18 @@ export type SuggestionListProps = {
   /** Shown in the items' place while there are none. */
   status?: SuggestionStatus;
   /**
-   * The suggestions are still being read or prepared (OWN-6): three rows are drawn at their final size as
-   * placeholders under one shimmer, and each is replaced by its suggestion in place, so the sheet is the same height
-   * before and after (it was one line, "Preparing suggestions…", then three rows).
+   * The suggestions are still being read or prepared (OWN-6): the sheet has its three rows from the first frame, each
+   * suggestion in its place and every other row a placeholder at its final size under its own shimmer, so the sheet is the
+   * same height before and after (it was one line, "Preparing suggestions…", then three rows). A sheet with the answer to Ask and
+   * the Space's options still on their way is one row of three (R2).
    */
   loading?: boolean;
+  /**
+   * An ask is out (R3): the first row is the answer's place, a placeholder, and `items` (the Space's options, without the
+   * answer) fill the rows after it, where they stand once the answer arrives. The sheet says so to a screen reader there
+   * ("Asking…"), where it had a spinner line under the field.
+   */
+  asking?: boolean;
 };
 
 /** How many rows the sheet lists (C104's common set is three): the placeholders stand for as many. */
@@ -54,6 +61,19 @@ function useRowFrame() {
     paddingHorizontal: theme.spacing[4],
     paddingVertical: theme.spacing[3],
   } as const;
+}
+
+/** The answer's own place while an ask is out: a placeholder row that says so to a screen reader. */
+function AskingRow() {
+  return (
+    <View
+      accessible
+      accessibilityLabel="Asking…"
+      accessibilityLiveRegion="polite"
+    >
+      <RowPlaceholder />
+    </View>
+  );
 }
 
 /** One suggestion: a tap puts it in the message field, as the glyph at its end says. */
@@ -149,11 +169,18 @@ function StatusRow(props: r<{ status: SuggestionStatus }>) {
 export function SuggestionList(props: r<SuggestionListProps>) {
   const theme = useTheme();
   const fill = useRowFill();
-  const loading = props.loading === true && props.items.length === 0;
-  if (props.items.length === 0 && props.status === undefined && !loading)
+  const asking = props.asking === true;
+  const loading = props.loading === true;
+  if (
+    props.items.length === 0 &&
+    props.status === undefined &&
+    !loading &&
+    !asking
+  )
     return null;
-  // While it waits the list has the rows it will have; each is replaced in place by its suggestion.
-  const count = loading ? ROWS : props.items.length;
+  // While it waits the list has the rows it will have; each is replaced in place by its suggestion. The answer's row (an ask is out) comes first.
+  const first = asking ? 1 : 0;
+  const count = loading ? ROWS : props.items.length + first;
   return (
     <View
       accessibilityLabel="Reply suggestions"
@@ -163,10 +190,14 @@ export function SuggestionList(props: r<SuggestionListProps>) {
         <StatusRow status={props.status} />
       ) : (
         Array.from({ length: count }, (_, index: number) => {
-          const item = props.items[index];
+          const item = index < first ? undefined : props.items[index - first];
+          // Rows keep their places, so an answer or a suggestion that arrives cross-fades in the row that held its placeholder.
           return (
-            <View key={item?.key ?? `waiting-${String(index)}`} style={fill}>
-              <Reveal ready={item !== undefined} skeleton={<RowPlaceholder />}>
+            <View key={`row-${String(index)}`} style={fill}>
+              <Reveal
+                ready={item !== undefined}
+                skeleton={index < first ? <AskingRow /> : <RowPlaceholder />}
+              >
                 {item === undefined ? null : (
                   <SuggestionRow item={item} onPick={props.onPick} />
                 )}

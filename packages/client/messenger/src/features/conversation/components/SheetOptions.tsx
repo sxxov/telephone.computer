@@ -4,7 +4,7 @@ import type {
   SuggestionSource,
 } from "../../suggestions/requests";
 import { sourcesText, type SlotView } from "../../suggestions/slot";
-import { sheetOptions, slotStatus } from "../sheet-options";
+import { SHOWN, sheetOptions, slotStatus } from "../sheet-options";
 
 /** The words of one memory in the menu: the model does not say which words, only which memory. */
 function memoryLabel(index: number): string {
@@ -68,6 +68,8 @@ function Sources(
 export type SheetOptionsProps = {
   /** The answer to the person's ask; null when there is none. */
   answer: string | null;
+  /** An ask is out: the answer's row is a placeholder, whatever answer there was before (R3). */
+  asking?: boolean;
   view: SlotView;
   /** Puts a suggestion's text in the composer; it never sends (C104). */
   onPick: (text: string) => void;
@@ -77,7 +79,11 @@ export type SheetOptionsProps = {
 
 /** The sheet's three suggestions, or the slot's state in words while it has none and nothing was asked. */
 export function SheetOptions(props: r<SheetOptionsProps>) {
-  const options = sheetOptions(props.answer, props.view);
+  const asking = props.asking === true;
+  // While an ask is out the answer's row waits, so the Space's options fill the two rows after it: the ones the answer leaves in place.
+  const options = asking
+    ? sheetOptions(null, props.view).slice(0, SHOWN - 1)
+    : sheetOptions(props.answer, props.view);
   // Reading or preparing with nothing asked: three placeholder rows at their final size (OWN-6), never "Preparing suggestions…" in one line.
   const waiting =
     props.view.kind === "loading" || props.view.kind === "generating";
@@ -96,6 +102,7 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
         if (option !== undefined) props.onPick(option.text);
       }}
       loading={waiting}
+      asking={asking}
       {...(status === null ? {} : { status })}
     />
   );

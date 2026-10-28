@@ -58,6 +58,10 @@ export const BUBBLE_STACK_GAP_MS = 5 * 60_000;
 // The memories of the messages on screen are read for whole blocks of this many local sequence numbers
 // around them (about two screens), so scrolling inside a block asks once and the request keys repeat.
 export const MEMORY_WINDOW_SEQUENCES = 40;
+// The messages a chat's replies quote are read by reference, once per loaded set of replies: at most this many ids in one
+// read (the read model takes one native page of ids, NATIVE_PAGE_MAX = 100). A set over it keeps the newest replies'
+// targets; the rest draw the "earlier message" quote as they did before.
+export const QUOTED_READ_MAX = 100;
 // The long-press menu lists at most this many of a message's memories in its "Memories" group, each a row of its
 // own text; the rest are behind "View all message memories…", so the menu stays shorter than the screen.
 export const MENU_MEMORIES_SHOWN = 3;

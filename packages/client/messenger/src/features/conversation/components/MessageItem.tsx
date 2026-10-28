@@ -3,7 +3,7 @@ import type {
   Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
-import { useContext, type ReactElement, type ReactNode } from "react";
+import { useContext, useRef, type ReactElement, type ReactNode } from "react";
 import { senderLabel } from "../../../lib/names";
 import {
   Avatar,
@@ -44,6 +44,8 @@ export type ItemEnv = {
   senders: ReadonlyMap<string, r<Profile>>;
   /** The senders' profiles are still being read: a sender with none yet shows a name placeholder, never their source id (C146). */
   sendersPending: boolean;
+  /** The messages the replies quote are still being read: an unresolved quote is a placeholder, not "an earlier message" (V20). */
+  quotesPending: boolean;
   /** Replyable messages by source message id (a paid group's listing); empty elsewhere. */
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
@@ -84,7 +86,13 @@ function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
       bubble={bubble}
       scope={env.scope}
       target={suggestionTarget(row.event, listed)}
-      replied={repliedRow(row.event, env.replies, env.ownId, env.senders)}
+      replied={repliedRow(
+        row.event,
+        env.replies,
+        env.ownId,
+        env.senders,
+        env.sendersPending,
+      )}
       onFill={(text: string) => env.onFill(row.event, text)}
       replySheet={env.replySheet}
     />
@@ -197,11 +205,14 @@ function gapOf(row: r<Row>): "run" | "between" {
 export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const { row, env } = props;
   const memories = useContext(MemoriesContext);
+  // The memories are a server read that may answer after the bubble was drawn: a sparkle that arrives then fades in at its place, and one that was known at the first draw is there at once (V9).
+  const late = useRef(memories.pending).current;
   const state = useContext(MessageStateContext);
   const view = bubbleView(row, {
     replies: env.replies,
     senders: env.senders,
     sendersPending: env.sendersPending,
+    quotesPending: env.quotesPending,
     ownId: env.ownId,
     radius: useBubbleRadii(),
   });
@@ -219,6 +230,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       view={view}
       media={media}
       sparkle={sparkleFor(row, view, memories, false)}
+      sparkleLate={late}
       grouped={grouped}
       onLongPress={() => state.select(press)}
       {...(lifted ? { onPress: env.replySheet.collapse } : {})}

@@ -279,6 +279,22 @@ export const readModelKeys = {
       chatKey,
       messageId,
     ] as const,
+  /** Every read of the messages a chat's replies quote (older than its loaded pages); a change naming the chat reads the shown ones again. */
+  quotedOf: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "quoted",
+      chatKey,
+    ] as const,
+  /** The messages the named ids point at, read by their source ids: the targets of replies in the loaded pages that are not loaded themselves. */
+  quoted: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    messageIds: readonly string[],
+  ) => [...readModelKeys.quotedOf(connection, chatKey), messageIds] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import type { Profile } from "@common/contracts/native/read-model";
+import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import { readChatOpening } from "../../../packages/client/messenger/src/features/conversation/open-read";
 import {
   chatFeaturesQuery,
   profilesQuery,
+  quotedQuery,
   reactionsQuery,
   starsQuery,
   timelineQuery,
@@ -125,4 +127,81 @@ test("a page that cannot be read ends the chain without throwing: the screen ask
     chat: CHAT,
   });
   expect(fake.callsFor("getProfiles")).toHaveLength(0);
+});
+
+test("a reply whose target is older than the first page has it read by reference with the page, and its sender's profile in the same read as everyone else's (V20)", async () => {
+  const fake = device();
+  // Newest first, more than one page: the newest message replies to the oldest, which the first page does not hold.
+  const events = Array.from({ length: 130 }, (_, index) =>
+    message(130 - index, {
+      senderId: index % 2 === 0 ? "ana" : "ben",
+      ...(index === 0
+        ? { replyTo: { messageId: "message-1", partId: null } }
+        : {}),
+    }),
+  );
+  events[129] = message(1, { senderId: "wei" });
+  fake.timelines.set(KEY, events);
+  fake.profiles.set("wei", {
+    userId: "wei",
+    name: "Wei",
+    businessName: null,
+    pushName: null,
+    phone: null,
+    avatar: null,
+  });
+  const readModel = createReadModel(fake.native);
+  await readChatOpening(clientOf(), readModel, {
+    connection: whatsapp,
+    chatKey: KEY,
+    chat: CHAT,
+  });
+  expect(fake.callsFor("readMessages")).toHaveLength(1);
+  const quoted = dataOf(
+    quotedQuery(readModel, whatsapp, KEY, ["message-1"]).queryKey,
+  ) as readonly { messageId: string }[] | undefined;
+  expect(quoted?.map((event) => event.messageId)).toEqual(["message-1"]);
+  // The quote's sender is named in the one profile read the screen's `useSenders` asks for.
+  expect(
+    dataOf(profilesQuery(readModel, whatsapp, ["ana", "ben", "wei"]).queryKey),
+  ).toHaveLength(3);
+});
+
+test("a page whose replies all quote loaded messages reads no quoted message", async () => {
+  const fake = device();
+  const readModel = createReadModel(fake.native);
+  await readChatOpening(clientOf(), readModel, {
+    connection: whatsapp,
+    chatKey: KEY,
+    chat: CHAT,
+  });
+  expect(fake.callsFor("readMessages")).toHaveLength(0);
+});
+
+test("a quoted message is read again when a change names its chat, so an edited or removed one is quoted as it now is", async () => {
+  const fake = device();
+  fake.timelines.set(KEY, [
+    message(2, { senderId: "ana", text: "Edited words" }),
+    message(1, { senderId: "ben", text: "First words" }),
+  ]);
+  const readModel = createReadModel(fake.native);
+  const query = quotedQuery(readModel, whatsapp, KEY, ["message-1"]);
+  const shown = harness.watch(query);
+  expect(
+    (
+      (await harness.client().fetchQuery(query)) as readonly { text: string }[]
+    ).map((event) => event.text),
+  ).toEqual(["First words"]);
+  fake.timelines.set(KEY, [
+    message(2, { senderId: "ana" }),
+    message(1, { senderId: "ben", text: "Edited first words" }),
+  ]);
+  await applyChange(harness.client(), readModel, {
+    ...whatsapp,
+    chatKeys: [KEY],
+    maxSequence: null,
+  });
+  expect(
+    (shown.getCurrentResult().data as readonly { text: string }[])[0]?.text,
+  ).toBe("Edited first words");
 });

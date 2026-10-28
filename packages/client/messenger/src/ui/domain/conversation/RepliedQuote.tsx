@@ -1,13 +1,16 @@
 import { useWindowDimensions, View } from "react-native";
+import { Shimmer } from "../../feedback/Shimmer";
+import { Skeleton } from "../../feedback/Skeleton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
+import { CONVERSATION } from "../../theme/conversation";
 import { grow } from "../../theme/glyph";
 import { useTheme } from "../../theme/useTheme";
 import { QuoteFrame } from "./BubbleParts";
 
 export type RepliedQuoteProps = {
-  /** Who replied: "Daniel". */
-  name: string;
+  /** Who replied: "Daniel"; null while their profile is being read (a placeholder line, never their source id, C146). */
+  name: string | null;
   /** A line of their reply. */
   text: string;
 };
@@ -44,9 +47,18 @@ export function RepliedQuote(props: r<RepliedQuoteProps>) {
         </View>
         <View style={{ flexShrink: 1, flexDirection: "row" }}>
           <View style={{ flexShrink: 1 }}>
-            <Text textStyle="supporting" strong lines={1}>
-              {props.name}
-            </Text>
+            {props.name === null ? (
+              <Shimmer>
+                <Skeleton.Line
+                  textStyle="supporting"
+                  width={CONVERSATION.bubble.namePending}
+                />
+              </Shimmer>
+            ) : (
+              <Text textStyle="supporting" strong lines={1}>
+                {props.name}
+              </Text>
+            )}
           </View>
           <Text textStyle="supporting" strong lines={1}>
             {" already replied"}

@@ -27,6 +27,12 @@ export const CONVERSATION = {
     sparkleRoom: 30,
     /** The sparkle on the name line's middle: this far below the bubble's padding. */
     sparkleDrop: 2,
+    /**
+     * A sparkle on a bubble with no name or quote line stands in the bubble's top-right corner, this far from its top: over the
+     * time's column (which the words already leave free on every line) and above the time, so it takes no room from the words
+     * and a late one changes no line (V9).
+     */
+    sparkleCorner: 3,
     /** On a photo with no header, the sparkle sits in a pill this far in from the photo's corner. */
     sparkleOnPhoto: 6,
     sparklePillPad: 4,

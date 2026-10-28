@@ -36,7 +36,13 @@ function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
 }
 
 /** The native bar's title view and Search button, once the chat is known. */
-function Header(props: r<{ target: ConversationTarget | null }>) {
+function Header(
+  props: r<{
+    target: ConversationTarget | null;
+    /** The network of a chat that is being found: its list row is not read yet (V7). */
+    finding: ConversationTarget["connection"]["network"] | null;
+  }>,
+) {
   const router = useRouter();
   const { target } = props;
   const image = useMediaImage(
@@ -57,10 +63,29 @@ function Header(props: r<{ target: ConversationTarget | null }>) {
   return (
     <ConversationHeader
       chat={target === null ? null : titleOf(target, image)}
+      finding={props.finding}
       onOpenSettings={onOpenSettings}
       onSearch={onSearch}
     />
   );
+}
+
+/** The chat the bar's title is drawn from: one whose list row is read; none for an unknown or unlisted chat, or one still being found. */
+function headed(
+  target: r<ConversationTarget> | null,
+): r<ConversationTarget> | null {
+  return target === null || target.unlisted || target.chat === null
+    ? null
+    : target;
+}
+
+/** The network of a chat that is being found (its list row is not read yet): the bar's title is a placeholder on it (V7). */
+function findingNetwork(
+  target: r<ConversationTarget> | null,
+): ConversationTarget["connection"]["network"] | null {
+  return target !== null && target.chat === null && !target.unlisted
+    ? target.connection.network
+    : null;
 }
 
 /**
@@ -159,7 +184,8 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
       {/* A chat this phone does not list has no title view and no Search: the bar's own title, over the kit's empty state. */}
       <Header
         key={barRound}
-        target={target === null || target.unlisted ? null : target}
+        target={headed(target)}
+        finding={findingNetwork(target)}
       />
       <Body
         opening={opening}

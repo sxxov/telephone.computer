@@ -4,7 +4,7 @@ import type { SuggestionOption } from "../suggestions/requests";
 import { slotStatusText, type SlotView } from "../suggestions/slot";
 
 /** How many suggestions the sheet lists (C104's common set is three). */
-const SHOWN = 3;
+export const SHOWN = 3;
 
 /**
  * The sheet's suggestions, top to bottom: the answer to the person's ask

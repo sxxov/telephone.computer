@@ -38,7 +38,8 @@ import { usePaidAccount } from "../groups/api";
 import { useGroupView } from "../groups/hooks/useGroupView";
 import { useSearchedChat } from "../search/api";
 import { timelineInHand } from "./in-hand";
-import { indexReplies, type Replies } from "./replies";
+import { useReplies } from "./quoted";
+import type { Replies } from "./replies";
 import {
   replyableQuery,
   replyableTargets,
@@ -58,6 +59,8 @@ export type Timeline = {
   readonly senders: ReadonlyMap<string, r<Profile>>;
   /** The first read of the senders' profiles is still out: names and avatars are not known yet (OWN-6). */
   readonly sendersPending: boolean;
+  /** The messages the replies quote are still being read: a quote that is not resolved is a placeholder, not "an earlier message" (V20). */
+  readonly quotesPending: boolean;
   readonly loading: boolean;
   readonly failed: boolean;
   readonly hasOlder: boolean;
@@ -69,16 +72,17 @@ export type Timeline = {
 };
 
 /**
- * The profiles of the loaded pages' senders. A new sender reads the set
- * again, a native page of refs to a read; the names already read stay up
- * until the new ones arrive.
+ * The profiles of the loaded pages' senders and of the senders the quotes name. A new sender reads the set
+ * again, a native page of refs to a read; the names already read stay up until the new ones arrive, and a
+ * sender with none yet is a placeholder (`pending`), never the short source id.
  */
 function useSenders(
   connection: r<ReadConnection> | null,
   pages: readonly r<TimelinePage>[] | undefined,
+  quoted: readonly r<TimelineEvent>[],
 ): { senders: ReadonlyMap<string, r<Profile>>; pending: boolean } {
   const readModel = useReadModel();
-  const refs = useMemo(() => senderRefs(pages ?? []), [pages]);
+  const refs = useMemo(() => senderRefs(pages ?? [], quoted), [pages, quoted]);
   const enabled = connection !== null && refs.length > 0;
   const query = useQuery({
     ...profilesQuery(
@@ -93,7 +97,10 @@ function useSenders(
     () => profilesBySender(query.data ?? []),
     [query.data],
   );
-  return { senders, pending: enabled && query.isPending };
+  return {
+    senders,
+    pending: enabled && (query.isPending || query.isPlaceholderData),
+  };
 }
 
 /**
@@ -118,10 +125,15 @@ export function useTimeline(
     () => timelineEvents(query.data?.pages ?? []),
     [query.data],
   );
-  const replies = useMemo(() => indexReplies(events), [events]);
+  const { replies, quoted, quotesPending } = useReplies(
+    connection,
+    chatKey,
+    events,
+  );
   const { senders, pending: sendersPending } = useSenders(
     connection,
     query.data?.pages,
+    quoted,
   );
   const onScreen = useRef<{ newest: string; oldest: string } | null>(null);
   const revalidate = useCallback(() => {
@@ -148,6 +160,7 @@ export function useTimeline(
     replies,
     senders,
     sendersPending,
+    quotesPending,
     loading: query.isPending,
     failed: query.isError,
     hasOlder: query.hasNextPage,

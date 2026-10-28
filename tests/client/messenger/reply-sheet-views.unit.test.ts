@@ -323,6 +323,33 @@ test("suggestions that are not there yet are three placeholder rows at their fin
   );
 });
 
+test("an answer to Ask with the Space's options still loading is one row of three: the other two are placeholders at their final size (R2)", () => {
+  for (const view of [{ kind: "loading" }, { kind: "generating" }] as const) {
+    const tree = content({ answer: "Asked", view }).tree;
+    expect(rowBoxes(tree)).toHaveLength(3);
+    const rows = nodes(tree, "Pressable");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.props.accessibilityLabel).toBe("Asked");
+  }
+});
+
+test("while an ask is out the answer's own slot, the first row, is a placeholder and the Space's options keep their places under it; the answer then takes its row in place (R3)", () => {
+  useThemeKind("ios-glass");
+  const asking = content({ asking: true, answer: "Old answer" }).tree;
+  expect(rowBoxes(asking)).toHaveLength(3);
+  // The old answer is gone, the first row waits, and the options the answer will not push out stay where they will be.
+  expect(
+    nodes(asking, "Pressable").map((node) => node.props.accessibilityLabel),
+  ).toEqual([OPTIONS[0], OPTIONS[1]]);
+  expect(labelled(asking, "Asking…")).toHaveLength(1);
+  const answered = content({ answer: "New answer" }).tree;
+  expect(
+    nodes(answered, "Pressable").map((node) => node.props.accessibilityLabel),
+  ).toEqual(["New answer", OPTIONS[0], OPTIONS[1]]);
+  // The same rows, so the arrival is a cross-fade in the first one.
+  expect(rowBoxes(answered)).toHaveLength(3);
+});
+
 test("a wait that outlasted its budget says why in a row on the modal surface and offers the kit's button to ask again, on both platforms", () => {
   const view = {
     kind: "unavailable",
@@ -617,13 +644,13 @@ test("with text, the field has the system's clear button, a full touch target, t
   expect(clearOf(ask().tree)).toBeUndefined();
 });
 
-test("under the field: that an answer is coming while an ask is out, and why none came when it failed", () => {
+test("under the field: why no answer came when an ask failed; while one is out there is no line under the field, its row's placeholder says so (R3)", () => {
   expect(
     labelled(
       ask({ state: { answer: null, status: "asking", reason: null } }).tree,
       "Asking…",
     ),
-  ).toHaveLength(1);
+  ).toHaveLength(0);
   const failed = ask({
     state: {
       answer: null,
@@ -644,7 +671,7 @@ test("under the field: that an answer is coming while an ask is out, and why non
     under(
       ask({ state: { answer: null, status: "asking", reason: null } }).tree,
     ),
-  ).toHaveLength(1);
+  ).toHaveLength(0);
   expect(under(ask().tree)).toHaveLength(0);
   expect(
     text(ask({ state: { answer: "x", status: "waiting", reason: null } }).tree),
@@ -687,6 +714,7 @@ test("the sheet's message and its real reply come from the loaded messages; an o
     replies: indexReplies(events),
     ownId: own,
     senders: new Map(),
+    sendersPending: false,
   };
   const found = sheetMessage("message-1", chat);
   expect(found.original).toMatchObject({

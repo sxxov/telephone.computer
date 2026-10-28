@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
+  Animated,
   Pressable,
   View,
   type AccessibilityActionEvent,
@@ -11,6 +12,7 @@ import {
   resolveSurface,
   SurfaceContext,
 } from "../../primitives/surfaceContext";
+import { MOTION_ROLES } from "../../theme/motion";
 import { CONVERSATION } from "../../theme/conversation";
 import { cornerStyle } from "../../theme/radius";
 import { useTheme } from "../../theme/useTheme";
@@ -41,6 +43,11 @@ export type BubbleProps = {
   /** The memory sparkle, drawn inside at the bubble's top-right; null when the message has none. */
   sparkle: ReactNode;
   /**
+   * The memories were still being read when the bubble was first drawn, so a sparkle that shows now arrived after the bubble:
+   * it fades in where it stands (it takes no room from the words, so nothing moves) instead of appearing in one frame.
+   */
+  sparkleLate?: boolean;
+  /**
    * A long press asks for the message's options, and a screen reader offers
    * it by `label`: Android's selection mode, with the platform's haptic. On
    * iOS the context menu around the bubble owns the long press, so it is not
@@ -65,10 +72,12 @@ export type BubbleProps = {
   onAction?: (name: string) => void;
 };
 
-/** The words and the time, the time at the bottom-right whatever the words' length. */
-function TextRow(
-  props: r<{ view: BubbleView; room: SparkleRoom; words: ReactNode }>,
-) {
+/**
+ * The words and the time, the time at the bottom-right whatever the words' length. The time's column is the width every line of
+ * the words already leaves free on the right, so the sparkle stands over it (`SparkleSlot`) and the words keep their measure
+ * whether or not the message has memories (V9).
+ */
+function TextRow(props: r<{ view: BubbleView; words: ReactNode }>) {
   return (
     <View
       style={{
@@ -76,7 +85,6 @@ function TextRow(
         alignItems: "flex-end",
         justifyContent: "flex-end",
         gap: bubble.timeGap,
-        paddingRight: props.room === "text" ? bubble.sparkleRoom : 0,
       }}
     >
       {props.words !== null && (
@@ -161,7 +169,7 @@ function PhotoBody(props: r<BodyProps>) {
             paddingBottom: padV,
           }}
         >
-          <TextRow view={view} room="none" words={props.words} />
+          <TextRow view={view} words={props.words} />
         </View>
       )}
     </>
@@ -175,18 +183,33 @@ function TextBody(props: r<BodyProps>) {
     <>
       <Header view={view} room={props.room} />
       {props.media?.({ corners: view.corners, pill: null })}
-      <TextRow view={view} room={props.room} words={props.words} />
+      <TextRow view={view} words={props.words} />
     </>
   );
 }
 
-/** The sparkle at the bubble's top-right; on a bare photo, in a dark pill on the photo. */
-function SparkleSlot(props: r<{ room: SparkleRoom; children: ReactNode }>) {
+/**
+ * The sparkle at the bubble's top-right: on the name or quote line's middle where there is one (a line of one row, which gives
+ * up its end for it), else in the corner over the time's column; on a bare photo, in a dark pill on the photo. A `late` one fades
+ * in at its place over 200 ms (it changes no layout, V9).
+ */
+function SparkleSlot(
+  props: r<{ room: SparkleRoom; late: boolean; children: ReactNode }>,
+) {
   const theme = useTheme();
   const onPhoto = bubble.photoInset + bubble.sparkleOnPhoto;
+  const opacity = useRef(new Animated.Value(props.late ? 0 : 1));
+  useEffect(() => {
+    if (!props.late) return;
+    Animated.timing(opacity.current, {
+      toValue: 1,
+      duration: MOTION_ROLES.loading.reveal,
+      useNativeDriver: true,
+    }).start();
+  }, [props.late]);
   return (
-    <View
-      style={
+    <Animated.View
+      style={[
         props.room === "none"
           ? {
               position: "absolute",
@@ -198,13 +221,17 @@ function SparkleSlot(props: r<{ room: SparkleRoom; children: ReactNode }>) {
             }
           : {
               position: "absolute",
-              top: bubble.padV + bubble.sparkleDrop,
+              top:
+                props.room === "text"
+                  ? bubble.sparkleCorner
+                  : bubble.padV + bubble.sparkleDrop,
               right: bubble.padH,
-            }
-      }
+            },
+        { opacity: opacity.current },
+      ]}
     >
       {props.children}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -349,7 +376,9 @@ export function Bubble(props: r<BubbleProps>) {
         </Surface>
       </SurfaceContext>
       {props.sparkle !== null && (
-        <SparkleSlot room={room}>{props.sparkle}</SparkleSlot>
+        <SparkleSlot room={room} late={props.sparkleLate === true}>
+          {props.sparkle}
+        </SparkleSlot>
       )}
     </View>
   );

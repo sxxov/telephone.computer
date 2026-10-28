@@ -61,6 +61,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
       suggestions={
         <SheetOptions
           answer={props.askState.answer}
+          asking={props.askState.status === "asking"}
           view={props.view}
           onPick={props.onPick}
           onOpenSource={props.onOpenSource}

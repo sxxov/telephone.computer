@@ -22,6 +22,8 @@ type ViewContext = {
   senders: ReadonlyMap<string, r<Profile>>;
   /** The senders' profiles are still being read: a sender with none yet is a placeholder, not the short source id (C146). */
   sendersPending: boolean;
+  /** The messages the replies quote are still being read: an unresolved quote is a placeholder, not "an earlier message" (V20). */
+  quotesPending: boolean;
   ownId: string;
   radius: r<Pick<Radii, "bubble" | "bubbleJoined">>;
 };
@@ -32,7 +34,8 @@ function quoteOf(
 ): Quote | null {
   if (event.replyTo === null) return null;
   const quoted = context.replies.targetOf.get(event.sequence);
-  if (quoted === undefined) return { kind: "earlier" };
+  if (quoted === undefined)
+    return context.quotesPending ? { kind: "pending" } : { kind: "earlier" };
   const profile = context.senders.get(quoted.senderId);
   const sender =
     quoted.senderId === context.ownId

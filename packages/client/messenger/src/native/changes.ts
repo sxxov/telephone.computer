@@ -66,6 +66,11 @@ export async function applyChange(
         queryKey: readModelKeys.starsOf(change, chatKey),
         exact: false,
       }),
+      // A quoted message that was edited or removed reads again, so its quote follows it.
+      cache.invalidateQueries({
+        queryKey: readModelKeys.quotedOf(change, chatKey),
+        exact: false,
+      }),
       cache.invalidateQueries({
         queryKey: readModelKeys.members(change, chatKey),
         exact: true,

@@ -90,6 +90,18 @@ const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
   [
     { name: "Incoming: raised, lighter than the page", view: view({}) },
     {
+      name: "A short message with a memory: the sparkle stands in the corner over the time's column, above the time",
+      view: view({ text: "Okay" }),
+      sparkle: 1,
+    },
+    {
+      name: "A long message with two memories: the same corner, and the words keep the lines they have without them (V9)",
+      view: view({
+        text: "Can someone pick up Ah Ma from the clinic at 11? I am stuck in a meeting until twelve, sorry",
+      }),
+      sparkle: 2,
+    },
+    {
       name: "In a group, with its name, a quote and two memories",
       view: view({
         name: { text: "Wei Jie", note: null },
@@ -97,6 +109,14 @@ const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
         text: "Can someone pick up Ah Ma from the clinic at 11?",
       }),
       sparkle: 2,
+    },
+    {
+      name: "A reply whose quoted message is still being read: two placeholder lines in the quote's own box",
+      view: view({
+        name: { text: "Wei Jie", note: null },
+        quote: { kind: "pending" },
+        text: "Can someone pick up Ah Ma from the clinic at 11?",
+      }),
     },
     {
       name: "The person's own: the accent, sent",
@@ -286,6 +306,16 @@ export function InlineSuggestionsPage() {
             shown
             replied={<RepliedQuote name="Daniel" text="On it" />}
             suggestions={["Thanks Daniel"]}
+            status={null}
+            onFill={NOTHING}
+          />
+        </Variant>
+        <Variant name="A real reply whose sender's name is still being read">
+          <InlineSuggestions
+            bubble={bubble}
+            shown
+            replied={<RepliedQuote name={null} text="On it" />}
+            suggestions={["Thanks"]}
             status={null}
             onFill={NOTHING}
           />

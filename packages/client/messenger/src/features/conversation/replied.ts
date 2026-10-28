@@ -8,8 +8,8 @@ import { messageText } from "../chats/format";
 import type { ReplyContext } from "../composer/reply-context";
 import type { Replies } from "./replies";
 
-/** A real reply, by an explicit reply link: who sent it and what it says. */
-export type RepliedRow = { name: string; text: string };
+/** A real reply, by an explicit reply link: who sent it and what it says. The name is null while the sender's profile is being read (a placeholder, never their source id, C146). */
+export type RepliedRow = { name: string | null; text: string };
 
 /** Who a message is from, as a line names them: "You" for the user's own. */
 function whoSent(
@@ -32,11 +32,14 @@ export function repliedRow(
   replies: Replies,
   ownId: string,
   senders: ReadonlyMap<string, r<Profile>>,
+  sendersPending: boolean,
 ): RepliedRow | null {
   const reply = replies.repliesTo.get(event.sequence)?.[0];
   if (reply === undefined) return null;
+  const waiting =
+    reply.senderId !== ownId && sendersPending && !senders.has(reply.senderId);
   return {
-    name: whoSent(reply, ownId, senders),
+    name: waiting ? null : whoSent(reply, ownId, senders),
     text: messageText(reply),
   };
 }
@@ -83,6 +86,7 @@ export function sheetMessage(
     replies: Replies;
     ownId: string;
     senders: ReadonlyMap<string, r<Profile>>;
+    sendersPending: boolean;
   }>,
 ): { original: Original | null; replied: RepliedRow | null } {
   const event = chat.events.find(
@@ -94,6 +98,12 @@ export function sheetMessage(
       name: whoSent(event, chat.ownId, chat.senders),
       text: messageText(event),
     },
-    replied: repliedRow(event, chat.replies, chat.ownId, chat.senders),
+    replied: repliedRow(
+      event,
+      chat.replies,
+      chat.ownId,
+      chat.senders,
+      chat.sendersPending,
+    ),
   };
 }

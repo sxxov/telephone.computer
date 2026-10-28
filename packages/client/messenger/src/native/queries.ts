@@ -19,6 +19,7 @@ import type {
   ListChatsResponse,
   Profile,
   ReadTimelineResponse,
+  TimelineEvent,
 } from "@common/contracts/native/read-model";
 import type { ReadMediaResponse } from "@common/contracts/native/media";
 import type { SearchMessagesResponse } from "@common/contracts/native/search";
@@ -381,6 +382,32 @@ export function starredQuery(
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<ReadStarredResponse>) => last.nextBeforeSeq,
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The messages a chat's replies quote, by their source ids, as a timeline shows them: the ones the phone has (a target it does
+ * not have is absent). A conversation reads them with its first page so a quote is whole when it is drawn (V20).
+ */
+export function quotedQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  messageIds: readonly string[],
+) {
+  return queryOptions({
+    queryKey: readModelKeys.quoted(connection, chatKey, messageIds),
+    queryFn: async (): Promise<readonly TimelineEvent[]> => {
+      const found = await readModel.bridge.readMessages({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        messageIds,
+      });
+      return found.events;
+    },
     staleTime: Infinity,
   });
 }
