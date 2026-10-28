@@ -78,17 +78,33 @@ function nameOf(plan: PlanId): string {
 
 /**
  * The row's title: the store plan that funds the Space ("Team plan"), or else the plan of its entitlement. Once the
- * subscriptions are read and none funds it, the Space is on an operator's pilot grant (C134), named so ("Team ·
- * pilot"); an enterprise plan is the operator's own and keeps its name ("Enterprise plan"). "Plan" when nothing says.
+ * subscriptions are read and none funds it, the Space is on an operator's pilot grant (C134): the title stays
+ * "Team plan" and the renewal's line says so (`renewalOf`); an enterprise plan is the operator's own ("Enterprise
+ * plan"). "Plan" when nothing says.
  */
 function titleOf(facts: r<SpacePlanFacts>): string {
   const store = facts.subscription?.plan ?? null;
   if (store !== null) return `${planName(store)} plan`;
   if (facts.plan === null) return "Plan";
-  const name = nameOf(facts.plan);
-  return facts.reading || facts.plan === "enterprise"
-    ? `${name} plan`
-    : `${name} · pilot`;
+  return `${nameOf(facts.plan)} plan`;
+}
+
+/** What the renewal's line says of a Space no store funds: an operator's pilot grant (C134) has no renewal. */
+const PILOT_LINE = "Pilot access, no renewal";
+
+/**
+ * The line where the renewal goes, for a Space with a store plan's name and no subscription: held while the
+ * subscriptions are read (a store may still fund it), the pilot's line once they are and none does. The title is
+ * "Team plan" throughout, so nothing in the row is corrected when the reads end (C146, T13).
+ */
+function renewalOf(
+  facts: r<SpacePlanFacts>,
+  timeZone: string | undefined,
+): string | undefined {
+  if (facts.subscription !== null)
+    return renewalLine(facts.subscription, timeZone);
+  if (storePlanOf(facts) === null) return undefined;
+  return facts.reading ? HELD_LINE : PILOT_LINE;
 }
 
 /** The store plan the row reads the seats and icon of, or null for an enterprise plan or none. */
@@ -119,9 +135,7 @@ export function spacePlanRow(
     facts.messages === null
       ? HELD_LINE
       : `${compactCount(facts.messages.used)} of ${compactCount(facts.messages.quota)} messages this month`,
-    facts.subscription === null
-      ? undefined
-      : renewalLine(facts.subscription, timeZone),
+    renewalOf(facts, timeZone),
   ].filter((line: string | undefined) => line !== undefined);
   return {
     title: titleOf(facts),

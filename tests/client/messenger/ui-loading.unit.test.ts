@@ -35,6 +35,7 @@ const Skeleton = (await load(
 const Shimmer = await load("feedback/Shimmer.tsx", "Shimmer");
 const Reveal = await load("feedback/Reveal.tsx", "Reveal");
 const Loader = await load("feedback/Loader.tsx", "Loader");
+const Filters = await load("screens/header/Filters.tsx", "Filters");
 const RowSkeleton = await load("lists/RowSkeleton.tsx", "RowSkeleton");
 const KINDS: readonly ThemeKind[] = [
   "ios",
@@ -343,4 +344,58 @@ test("a transient notice's inverse surface is apart from the primary fill in bot
           where,
         ).toBeGreaterThanOrEqual(4.5);
     }
+});
+
+test("pills that arrive once the bar is on screen fade in over the bar as it was: both drawn for the fade, the new one started two frames after its commit, then the new one alone; a bar that is whole at first paint draws one (C146, T13)", () => {
+  useThemeKind("android");
+  const realTimeout = globalThis.setTimeout;
+  const timers: (() => void)[] = [];
+  globalThis.setTimeout = ((run: () => void) =>
+    timers.push(run)) as unknown as typeof setTimeout;
+  env.native.motion = [];
+  const all = { key: "all", label: "All", count: 15 };
+  const bar = (items: readonly object[], add?: object) => ({
+    bar: {
+      items,
+      selected: "all",
+      onChange: () => undefined,
+      accessibilityLabel: "Spaces",
+      ...(add === undefined ? {} : { add }),
+    },
+  });
+  try {
+    const mounted = mount(Filters, bar([all]));
+    mounted.flush();
+    expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(1);
+    expect(nodes(mounted.tree, "ChipView")).toHaveLength(1);
+    // Two Spaces and New Space come: the bar as it was stays, the whole new bar is drawn over it, not yet fading.
+    mounted.update(
+      bar(
+        [
+          all,
+          { key: "a", label: "Falcon team", count: 15 },
+          { key: "b", label: "Family", count: 2 },
+        ],
+        { label: "New Space", onPress: () => undefined },
+      ),
+    );
+    mounted.flush();
+    expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(2);
+    expect(nodes(mounted.tree, "ChipView")).toHaveLength(4);
+    expect(
+      env.native.motion.filter((line: string) => line.startsWith("timing")),
+    ).toEqual([]);
+    // Two frames after the commit the fade is one timing on the native driver; when it ends the old bar is gone.
+    for (const run of timers.splice(0)) run();
+    mounted.flush();
+    expect(
+      env.native.motion.filter((line: string) => line.startsWith("timing")),
+    ).toEqual(["timing 1 native"]);
+    expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(1);
+    expect(nodes(mounted.tree, "ChipView")).toHaveLength(3);
+    mounted.unmount();
+  } finally {
+    globalThis.setTimeout = realTimeout;
+    useThemeKind("ios");
+  }
 });

@@ -71,7 +71,7 @@ test("a downgrade waiting for the renewal, a payment the store retries, and an e
   );
 });
 
-test("a Space on an operator's pilot grant names the plan of its entitlement as a pilot, with the plan's seats", () => {
+test("a Space on an operator's pilot grant keeps its plan's name as the title and says so in the renewal's line, with the plan's seats", () => {
   const pilot = {
     status: "active" as const,
     subscription: null,
@@ -80,22 +80,26 @@ test("a Space on an operator's pilot grant names the plan of its entitlement as 
     messages: { used: 21, quota: 1_000_000 },
   };
   expect(spacePlanRow({ ...pilot, plan: "team" })).toEqual({
-    title: "Team · pilot",
-    subtitle: "1 of 10 seats used\n21 of 1M messages this month",
+    title: "Team plan",
+    subtitle:
+      "1 of 10 seats used\n21 of 1M messages this month\nPilot access, no renewal",
     icon: "people",
   });
   expect(spacePlanRow({ ...pilot, plan: "company" }).title).toBe(
-    "Company · pilot",
+    "Company plan",
   );
-  // An enterprise plan is the operator's own: it keeps its name, with the members alone.
+  // An enterprise plan is the operator's own: it keeps its name, with the members alone and no renewal line.
   expect(spacePlanRow({ ...pilot, plan: "enterprise" })).toMatchObject({
     title: "Enterprise plan",
     subtitle: "1 member\n21 of 1M messages this month",
     icon: "space",
   });
-  // Until the subscriptions are read a store might still fund it, so it is not called a pilot yet.
-  expect(spacePlanRow({ ...pilot, plan: "team", reading: true }).title).toBe(
-    "Team plan",
+  // Until the subscriptions are read a store might still fund it: the title is the same and the renewal's line is held,
+  // so nothing is corrected when the read ends (the line takes its words in place).
+  const reading = spacePlanRow({ ...pilot, plan: "team", reading: true });
+  expect(reading.title).toBe("Team plan");
+  expect(reading.subtitle).toBe(
+    "1 of 10 seats used\n21 of 1M messages this month\n\u00A0",
   );
 });
 
@@ -137,8 +141,8 @@ test("the row holds a line for each figure not known yet, so it has its final he
     messages: null,
   });
   expect(unknown.title).toBe("Company plan");
-  // Two lines, seats and messages, each held by a no-break space.
-  expect(unknown.subtitle).toBe("\u00A0\n\u00A0");
+  // Three lines, seats, messages and the renewal's, each held by a no-break space.
+  expect(unknown.subtitle).toBe("\u00A0\n\u00A0\n\u00A0");
   const known = spacePlanRow({
     status: "active",
     subscription: null,
@@ -148,9 +152,9 @@ test("the row holds a line for each figure not known yet, so it has its final he
     messages: { used: 23, quota: 5_000_000 },
   });
   // The same number of lines once the figures are in, and the large quota is short enough for one line.
-  expect(known.subtitle.split("\n")).toHaveLength(2);
+  expect(known.subtitle.split("\n")).toHaveLength(3);
   expect(known.subtitle).toBe(
-    "1 of 100 seats used\n23 of 5M messages this month",
+    "1 of 100 seats used\n23 of 5M messages this month\nPilot access, no renewal",
   );
 });
 
