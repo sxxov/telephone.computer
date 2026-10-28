@@ -42,16 +42,16 @@ type HeldRecord = typeof HeldRecord.infer;
 export type HeldChatRow = HeldRecord & { readonly held: true };
 
 /** A chat row of the list: one the phone has read, or one it kept from its last run. */
-export type ListRow = ChatListRow | HeldChatRow;
+export type ChatsRow = ChatListRow | HeldChatRow;
 
-export function isHeld<Row extends r<ListRow>>(
+export function isHeld<Row extends r<ChatsRow>>(
   row: Row,
 ): row is Extract<Row, { readonly held: true }> {
   return row.held === true;
 }
 
 /** The list's key of a row: the same for a held row and the live row that replaces it, so one is drawn over the other. */
-export function rowKey(row: r<ListRow>): string {
+export function rowKey(row: r<ChatsRow>): string {
   const network = isHeld(row) ? row.network : row.summary.network;
   return `${network}:${row.chatKey}`;
 }
@@ -190,7 +190,7 @@ export type HeldRowsInput = {
  * selection and the same list.
  */
 export function useHeldRows(input: r<HeldRowsInput>): {
-  rows: readonly r<ListRow>[];
+  rows: readonly r<ChatsRow>[];
   held: boolean;
 } {
   const all = input.view.kind === "all";

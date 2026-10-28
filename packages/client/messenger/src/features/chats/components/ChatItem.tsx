@@ -6,14 +6,14 @@ import {
   heldRowData,
   isHeld,
   rowKey,
-  type ListRow,
+  type ChatsRow,
 } from "../held-rows";
 import { chatRowData, type ChatRowData } from "../row";
 
 export type ChatItemProps = {
-  row: ListRow;
+  row: ChatsRow;
   now: number;
-  onOpen: (row: r<ListRow>) => void;
+  onOpen: (row: r<ChatsRow>) => void;
 };
 
 /** The kit's chat row for this data, its photo as the phone's read gave it. */

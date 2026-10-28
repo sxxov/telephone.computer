@@ -9,7 +9,7 @@ import {
   useHeldRows,
   useRememberedRowCount,
   type HeldChatRow,
-  type ListRow,
+  type ChatsRow,
 } from "../../../packages/client/messenger/src/features/chats/held-rows";
 import { lastKnown } from "../../../packages/client/messenger/src/features/last-known";
 import { chatRowData } from "../../../packages/client/messenger/src/features/chats/row";
@@ -61,13 +61,13 @@ function Probe(props: r<Record<string, unknown>>) {
 
 type Drawn = {
   held: boolean;
-  rows: readonly r<ListRow>[];
+  rows: readonly r<ChatsRow>[];
   skeletonRows?: number;
 };
 const propsOf = (tree: unknown) => (tree as { props: Drawn }).props;
 /** The rows of a first frame, which are the kept ones. */
 function keptRows(tree: unknown): readonly HeldChatRow[] {
-  return propsOf(tree).rows.map((row: r<ListRow>) => {
+  return propsOf(tree).rows.map((row: r<ChatsRow>) => {
     if (!isHeld(row)) throw new Error("A live row where a kept one is drawn");
     return row as HeldChatRow;
   });

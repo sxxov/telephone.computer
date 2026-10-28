@@ -8,7 +8,7 @@ import {
 } from "../../../ui";
 import { TRY_AGAIN } from "../../../lib";
 import type { ChatList } from "../api";
-import { listWaiting, rowKey, type ListRow } from "../held-rows";
+import { listWaiting, rowKey, type ChatsRow } from "../held-rows";
 import { ChatItem } from "./ChatItem";
 
 /** The signed-in person, for the avatar that opens Settings. */
@@ -53,12 +53,12 @@ export type ChatsPageProps = {
   /** Callouts above the chats. */
   notices: ReactElement;
   /** The phone's rows, or the first screen it kept from the last run until the read answers. */
-  rows: readonly r<ListRow>[];
+  rows: readonly r<ChatsRow>[];
   now: number;
   list: ChatsReading;
   /** No chat app is linked: the empty list offers to link one. */
   onLink?: () => void;
-  onOpen: (row: r<ListRow>) => void;
+  onOpen: (row: r<ChatsRow>) => void;
   onScrollingChange: (scrolling: boolean) => void;
 };
 
@@ -154,7 +154,7 @@ export function ChatsPage(props: r<ChatsPageProps>) {
       searchResults={props.results}
       items={props.rows}
       keyOf={rowKey}
-      renderItem={(row: r<ListRow>) => (
+      renderItem={(row: r<ChatsRow>) => (
         <ChatItem row={row} now={props.now} onOpen={props.onOpen} />
       )}
       {...(waiting(props)

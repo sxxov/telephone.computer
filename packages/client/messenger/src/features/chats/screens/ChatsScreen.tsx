@@ -31,7 +31,7 @@ import {
   listWaiting,
   useHeldRows,
   useRememberedRowCount,
-  type ListRow,
+  type ChatsRow,
 } from "../held-rows";
 import { useChatsWaiting } from "../waiting";
 import { ChatsNotices } from "../components/ChatsNotices";
@@ -75,12 +75,12 @@ function statusLine(connections: string, moreAccounts: boolean): string {
 /** Opens a chat's conversation, its first paint reading from the tap and never holding the push (the push rule). */
 function useOpenChat(
   accounts: Parameters<typeof useStartChatRead>[0],
-): (row: r<ListRow>) => void {
+): (row: r<ChatsRow>) => void {
   const router = useRouter();
   const startRead = useStartChatRead(accounts);
   // The same function until the accounts change, so the rows that hold it are not drawn again for it.
   return useCallback(
-    (row: r<ListRow>) => {
+    (row: r<ChatsRow>) => {
       const held = isHeld(row);
       router.push({
         pathname: "/chats/[chatKey]",
