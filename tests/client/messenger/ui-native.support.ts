@@ -51,6 +51,7 @@ export {
   contextPreview,
   segmentedControl,
   scrollEdge,
+  searchGlass,
 } from "./ui-native-modules.support";
 
 /** What a native text field keeps: its text, and every text written to it from the app, in order. */

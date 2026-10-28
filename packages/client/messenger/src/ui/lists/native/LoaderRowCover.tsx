@@ -48,3 +48,13 @@ export function LoaderRowCover(
     </Animated.View>
   );
 }
+
+/**
+ * The shape of the row under the loader: the row's own parts without its trailing end (a button's glass is drawn by the system
+ * above a hosted cover, so the Revoke capsule's rim showed through the loader; a row without it is as tall at the text sizes
+ * where the button sits beside the words).
+ */
+export function withoutEnd(shape: r<NativeSkeletonShape>): NativeSkeletonShape {
+  const { trailing: _end, button: _button, ...rest } = shape;
+  return rest;
+}

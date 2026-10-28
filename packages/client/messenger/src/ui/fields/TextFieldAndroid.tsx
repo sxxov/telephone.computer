@@ -15,6 +15,7 @@ import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { androidColor } from "../primitives/nativeModifiers";
 import type { Action } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { textFieldColors } from "./colors";
 import { useFieldText } from "./fieldText";
@@ -124,7 +125,10 @@ export function TextFieldAndroid(props: r<TextFieldProps>) {
       </ComposeField.Label>
       {props.placeholder === undefined ? null : (
         <ComposeField.Placeholder>
-          <ComposeText>{props.placeholder}</ComposeText>
+          {/* The row title's size (body-large, 16 sp), as the value beside it is: Material's own placeholder drew a size smaller (UL-73-SPACE-4 New 4). */}
+          <ComposeText style={nativeFont("rowTitle", "android")}>
+            {props.placeholder}
+          </ComposeText>
         </ComposeField.Placeholder>
       )}
       {props.leadingPicker === undefined ? null : (

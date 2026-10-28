@@ -1,3 +1,4 @@
+import { useWindowDimensions } from "react-native";
 import {
   cloneElement,
   useRef,
@@ -21,7 +22,7 @@ import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
 import { ReadOnContext } from "./readOn";
-import { LoaderRowCover } from "./native/LoaderRowCover";
+import { LoaderRowCover, withoutEnd } from "./native/LoaderRowCover";
 import { RevealSlot } from "./native/RevealSlot";
 import {
   Closing,
@@ -214,6 +215,24 @@ function rowOf<Item>(
   return <NativeRow key={slot ? SLOT_ROW : key} {...row} />;
 }
 
+/** The row of an item (the last reads the next page on when the section reads on as its last row appears), in its slot or after them. */
+function itemRow<Item>(
+  props: r<PagedSectionProps<Item>>,
+  items: readonly r<Item>[],
+  readsOn: boolean,
+  item: r<Item>,
+  index: number,
+  slots: number,
+): ReactElement {
+  const drawn = rowOf(props, item, index < slots);
+  if (!readsOn || index !== items.length - 1) return drawn;
+  return (
+    <ReadOnContext key={drawn.key} value={props.read.loadMore}>
+      {drawn}
+    </ReadOnContext>
+  );
+}
+
 /** A slot's placeholder row: the real row of the shape's own parts, which reports its button's frame. */
 const placeholderOf =
   (shape: r<NativeSkeletonShape>, index: number) =>
@@ -238,9 +257,11 @@ function pagedRows<Item>(
     failure: ReactElement | null;
     /** How many slots the answer fills: its rows, or the failure row. */
     filled: number;
+    /** The slot under the loader has no trailing button: the platform draws a button's glass above the loader's cover. */
+    bare: boolean;
   }>,
 ): ReactElement[] {
-  const { skeleton, read } = props;
+  const { skeleton } = props;
   const { slots, cover, settling } = plan;
   const inSlot = (
     index: number,
@@ -269,8 +290,9 @@ function pagedRows<Item>(
       </Closing>
     );
   };
+  const shape = skeleton as r<NativeSkeletonShape>;
   const placeholder = (index: number) =>
-    placeholderOf(skeleton as r<NativeSkeletonShape>, index);
+    placeholderOf(plan.bare ? withoutEnd(shape) : shape, index);
   if (plan.waiting)
     return Array.from({ length: slots }, (_, index) =>
       inSlot(index, placeholder(index)),
@@ -291,18 +313,13 @@ function pagedRows<Item>(
       ...leaving(),
     ];
   return [
-    ...items.slice(0, settling.shown).map((item: r<Item>, index: number) => {
-      const drawn = rowOf(props, item, index < slots);
-      const row =
-        !plan.readsOn || index !== items.length - 1 ? (
-          drawn
-        ) : (
-          <ReadOnContext key={drawn.key} value={read.loadMore}>
-            {drawn}
-          </ReadOnContext>
-        );
-      return inSlot(index, () => row);
-    }),
+    ...items
+      .slice(0, settling.shown)
+      .map((item: r<Item>, index: number) =>
+        inSlot(index, () =>
+          itemRow(props, items, plan.readsOn, item, index, slots),
+        ),
+      ),
     ...leaving(),
   ];
 }
@@ -341,7 +358,9 @@ function captions<Item>(props: r<PagedSectionProps<Item>>) {
  * reads the next page; on Android the person asks with "Show more".
  */
 export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
-  const ios = useTheme().platform === "ios";
+  const theme = useTheme();
+  const ios = theme.platform === "ios";
+  const { fontScale } = useWindowDimensions();
   const { read, skeleton } = props;
   const waiting = read.state === "pending" && skeleton !== undefined;
   const cover = useCoverFade(waiting);
@@ -375,6 +394,8 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
     loader: known === 0 ? reading(props.noun) : undefined,
     failure,
     filled,
+    // Past the text size where the button goes under the words (it then sets the row's height), the row keeps it.
+    bare: known === 0 && fontScale < theme.layout.largeTextFrom,
   });
   const group = (
     <FormSection {...captions(props)}>

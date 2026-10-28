@@ -22,6 +22,7 @@ import {
 } from "./ui.support";
 import { chat, message } from "./read-model.support";
 import "./ui-list.support";
+import { searchGlass } from "./ui-native.support";
 import "./chat-photo.support";
 
 // Search on Chats and in one chat (ui.md 3.6, 3.7): the kit's search field
@@ -342,7 +343,7 @@ test("choosing a recent search searches its words, which the field shows; openin
   ]);
 });
 
-test("search in one chat is a pushed screen with the kit's search field, which names the chat and is focused as it appears", () => {
+test("search in one chat is a pushed screen with the kit's search field, which names the chat and is focused as it appears", async () => {
   reset();
   env.native.params = {
     chatKey: "c".repeat(64),
@@ -363,8 +364,12 @@ test("search in one chat is a pushed screen with the kit's search field, which n
   const named = mount(ChatSearchScreen, {});
   named.flush();
   expect(barOf(named.tree).props.placeholder).toBe("Search Tan family");
+  const glassBefore = searchGlass.asked;
   (barOf(named.tree).props.ref as { current: unknown }).current = nativeBar();
   expect(log).toEqual(["bar focus"]);
+  // The bar's field is given the system glass once the bar is registered (the app's own iOS module, UL-72).
+  await Bun.sleep(5);
+  expect(searchGlass.asked).toBeGreaterThan(glassBefore);
   // Focused, search is active: the scope control and the results take the page.
   call(barOf(named.tree), "onFocus");
   named.flush();

@@ -1,5 +1,7 @@
+import * as Sentry from "@sentry/react-native";
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { applySearchGlass } from "../../../modules/search-glass";
 import { useTheme } from "../theme/useTheme";
 import { searchColors } from "./colors";
 import { attachSearch } from "./searchHandle";
@@ -11,6 +13,18 @@ type BarRef = NonNullable<BarProps["ref"]>;
 /** What the native bar can be told to do: focus, blur, set its text, cancel. */
 type BarCommands = NonNullable<BarRef["current"]>;
 type Typed = r<{ nativeEvent: { text: string } }>;
+
+/**
+ * Asks for the system glass on the bar's field (`modules/search-glass`) after the current turn, when UIKit has laid the field out
+ * or rebuilt its backing. A build without the module leaves the system's flat fill.
+ */
+function glassSoon(): void {
+  setTimeout(() => {
+    applySearchGlass((error: unknown) => {
+      Sentry.captureException(error);
+    });
+  }, 0);
+}
 
 /**
  * The bar's ref: the bar registers through the navigator, so it fills this in
@@ -28,6 +42,7 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
       },
       set current(next: r<BarCommands> | null) {
         bar.current = next;
+        if (next !== null) glassSoon();
         attachSearch(
           latest.current,
           next === null
@@ -51,9 +66,11 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
  * off); Cancel ends the search. Its field is the system's own: UIKit draws
  * the stacked field under a large title with its default fill (the tertiary
  * system fill, measured in UL-72's C147-2 check on the Space and Chats pages) and the glass only while search is active or the page pins it,
- * and the bar has no prop for another material. So it is not yet the Liquid
- * Glass of the fields drawn in sheets and pickers (`GlassPlate`, C147): that
- * needs a native change (see UL-72's report, "Needs a build"). A value the app
+ * and the bar has no prop for another material. So the app's own Expo module
+ * (`modules/search-glass`, UL-72, decision A) gives that field the system's
+ * Liquid Glass, as the fields in sheets and pickers have (`GlassPlate`, C147),
+ * keeping the bar's collapse, Cancel and first paint; a dev client built before
+ * the module keeps the flat fill. A value the app
  * sets (a recent search, an empty query) is written to the bar; its own echo is not.
  */
 export function SearchHeaderIos(
@@ -74,10 +91,23 @@ export function SearchHeaderIos(
   const { report } = query;
   const handlers = useMemo(
     () => ({
-      onFocus: state.begin,
-      onOpen: state.begin,
-      onCancelButtonPress: state.end,
-      onClose: state.end,
+      // UIKit rebuilds the field's backing when search starts and ends: the glass goes on again.
+      onFocus: () => {
+        state.begin();
+        glassSoon();
+      },
+      onOpen: () => {
+        state.begin();
+        glassSoon();
+      },
+      onCancelButtonPress: () => {
+        state.end();
+        glassSoon();
+      },
+      onClose: () => {
+        state.end();
+        glassSoon();
+      },
       onChangeText: (event: Typed) => {
         inBar.current = event.nativeEvent.text;
         report(event.nativeEvent.text);

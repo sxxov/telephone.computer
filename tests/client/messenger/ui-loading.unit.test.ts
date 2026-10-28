@@ -98,14 +98,18 @@ test("a top app bar with content under it is one step lighter than its page in b
     [surface.modal.base, surface.bar.modal],
     [surface.conversation.canvas, surface.bar.conversation],
   ] as const;
-  for (const platform of PLATFORMS)
-    for (const scheme of SCHEMES)
-      for (const [page, bar] of pairs) {
-        const where = `${platform} ${scheme}`;
-        expect(luminance(drawn(platform, scheme, bar)), where).toBeGreaterThan(
-          luminance(drawn(platform, scheme, page)),
-        );
-      }
+  // The scrolled bar is Android's top app bar: iOS's bars are the system's.
+  for (const scheme of SCHEMES)
+    for (const [page, bar] of pairs) {
+      const where = `android ${scheme}`;
+      expect(luminance(drawn("android", scheme, bar)), where).toBeGreaterThan(
+        luminance(drawn("android", scheme, page)),
+      );
+    }
+  // Not the near-white band the owner rejected: in light the page bar is the owner's #F2F2F2, the same step as the conversation's.
+  expect(drawn("android", "light", surface.bar.screen)).toEqual([
+    242, 242, 242, 1,
+  ]);
   // The conversation's bar steps to the bubble tone: #F2F2F2 in light, #262626 in dark on Android.
   expect(drawn("android", "light", surface.bar.conversation)).toEqual([
     242, 242, 242, 1,

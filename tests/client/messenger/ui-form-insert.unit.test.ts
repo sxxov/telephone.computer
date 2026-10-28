@@ -240,7 +240,12 @@ function pagedIn(inserts: r<Inserts>) {
         title: "Devices",
         noun: "devices",
         empty: "No devices",
-        skeleton: { leading: "tile", subtitle: true, rows: props.slots },
+        skeleton: {
+          leading: "tile",
+          subtitle: true,
+          trailing: "button",
+          rows: props.slots,
+        },
         read: {
           items: props.items ?? [],
           state:
@@ -391,6 +396,8 @@ test("iOS: a group with no remembered count draws nothing while its first read i
   // One slot: its row is the shape's own placeholder, and the loader's words stand over it.
   expect(section(mounted.tree).props.children).toHaveLength(1);
   expect(text(mounted.tree)).toContain("Reading devices");
+  // The row under the loader has no Revoke button: the system draws a button's glass above the loader's cover.
+  expect(text(mounted.tree)).not.toContain("Revoke");
   // The answer's first row takes the same slot (the same key, so the platform updates it in place); the loader fades out over it.
   mounted.update({ slots: 0, items: ["Pixel 9"] });
   mounted.flush();

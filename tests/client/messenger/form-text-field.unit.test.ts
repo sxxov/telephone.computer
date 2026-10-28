@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
 import { nativeTexts } from "./ui-native.support";
+import { nativeFont } from "../../../packages/client/messenger/src/ui/theme/typeStyles";
 import {
   createElement,
   draw,
@@ -270,6 +271,10 @@ test("on Android the field is Material 3's outlined text field with its label, p
   });
   expect(text(one(tree, "TextField.Label"))).toBe("Name");
   expect(text(one(tree, "TextField.Placeholder"))).toBe("Your name");
+  // The placeholder is set in the row title's style, as the value is (UL-73-SPACE-4 New 4).
+  expect(
+    nodes(one(tree, "TextField.Placeholder"), "ComposeText")[0]?.props.style,
+  ).toEqual(nativeFont("rowTitle", "android"));
   const supporting = one(tree, "TextField.SupportingText");
   expect(text(supporting)).toBe("That name could not be saved.");
   expect(nodes(supporting, "ComposeText")[0]?.props.color).toBe(

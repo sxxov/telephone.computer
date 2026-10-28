@@ -89,9 +89,10 @@ const LADDER = {
   // already (#303030 on #000), which reads.
   quiet: pair(grey(217), grey(48)),
   // The tone of a top app bar while content is under it (OWN-8): one step lighter than the page it sits on, in both
-  // looks. In light that is a step short of the white of raised cards (so the bar's foot still reads against a card
-  // under it); in dark the bar is the sheets' raised grey (a notch above the cards on the page).
-  barRaised: pair(grey(248), grey(38)),
+  // looks. In light that is the owner's own #F2F2F2 over Android's #EEEEEE page, well short of the white of raised cards
+  // (so the bar's foot still reads against a card under it); #F8F8F8 was the near-white band the owner rejected (T5,
+  // UL-73-SPACE-4 New 3). In dark the bar is the sheets' raised grey (a notch above the cards on the page).
+  barRaised: pair(grey(242), grey(38)),
   // On a sheet's page: light as above; dark the step past the sheet's groups.
   barRaisedSheet: pair(grey(248), grey(48)),
   // On the conversation's canvas: the bubble step in light (one above the canvas); in dark the screen bar's #262626,

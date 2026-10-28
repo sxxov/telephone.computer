@@ -16,6 +16,8 @@ export const contextPreview = { available: true };
 /** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
 export const segmentedControl = { available: true, systemWeights: true };
 export const scrollEdge = { available: true };
+/** How many times the app asked the iOS search glass module for the stacked search field's glass (UL-72). */
+export const searchGlass = { asked: 0 };
 /** The path of one of the app's own native modules' index, as the app imports it. */
 const ownModule = (name: string) =>
   realpathSync(
@@ -49,4 +51,10 @@ await mock.module(ownModule("segmented-control"), () => ({
 await mock.module(ownModule("scroll-edge"), () => ({
   ScrollEdgeView: host("ScrollEdgeView"),
   scrollEdgeAvailable: () => scrollEdge.available,
+}));
+// The app's own iOS module that gives the navigation bar's stacked search field the system glass (UL-72).
+await mock.module(ownModule("search-glass"), () => ({
+  applySearchGlass: () => {
+    searchGlass.asked += 1;
+  },
 }));
