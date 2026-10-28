@@ -87,42 +87,47 @@ function IosAsk(props: r<AskFieldProps>) {
   const submit = useRef(props.onSubmit);
   submit.current = props.onSubmit;
   return (
-    <Host
-      colorScheme={theme.scheme}
-      matchContents={{ vertical: true }}
-      ignoreSafeArea="keyboard"
-      style={{ alignSelf: "stretch" }}
-    >
-      <HStack
-        spacing={0}
-        modifiers={[
-          padding({ leading: theme.spacing[4], trailing: theme.spacing[2] }),
-          frame({ minHeight: theme.size.hit }),
-          composerGlass(theme, "field"),
-        ]}
+    // The host lays itself out after React Native has: until it does it is no height, and the sheet (and the dock it is in) was
+    // a touch target shorter than it ends, so the list's hold moved by that at the sheet's second measure (UL-71-PUSH-7, item 2).
+    // The room it takes is there from the first layout.
+    <View style={{ minHeight: theme.size.hit }}>
+      <Host
+        colorScheme={theme.scheme}
+        matchContents={{ vertical: true }}
+        ignoreSafeArea="keyboard"
+        style={{ alignSelf: "stretch" }}
       >
-        <TextField
-          text={field.text}
-          onTextChange={field.report}
-          onFocusChange={props.onFocus}
-          autoFocus={props.autoFocus}
-          placeholder={PLACEHOLDER}
-          maxLength={MAX_REFINE_INSTRUCTION_LENGTH}
+        <HStack
+          spacing={0}
           modifiers={[
-            accessibilityLabel(LABEL),
-            accessibilityHint(HINT),
-            accessibilityIdentifier("reply-ask"),
-            submitLabel("search"),
-            onSubmit(() => submit.current()),
+            padding({ leading: theme.spacing[4], trailing: theme.spacing[2] }),
+            frame({ minHeight: theme.size.hit }),
+            composerGlass(theme, "field"),
           ]}
-        />
-        {props.text === "" ? null : (
-          <RNHostView matchContents>
-            <FieldClear label="Clear" onPress={() => props.onChange("")} />
-          </RNHostView>
-        )}
-      </HStack>
-    </Host>
+        >
+          <TextField
+            text={field.text}
+            onTextChange={field.report}
+            onFocusChange={props.onFocus}
+            autoFocus={props.autoFocus}
+            placeholder={PLACEHOLDER}
+            maxLength={MAX_REFINE_INSTRUCTION_LENGTH}
+            modifiers={[
+              accessibilityLabel(LABEL),
+              accessibilityHint(HINT),
+              accessibilityIdentifier("reply-ask"),
+              submitLabel("search"),
+              onSubmit(() => submit.current()),
+            ]}
+          />
+          {props.text === "" ? null : (
+            <RNHostView matchContents>
+              <FieldClear label="Clear" onPress={() => props.onChange("")} />
+            </RNHostView>
+          )}
+        </HStack>
+      </Host>
+    </View>
   );
 }
 
