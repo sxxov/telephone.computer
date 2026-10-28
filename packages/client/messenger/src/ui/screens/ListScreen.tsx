@@ -9,6 +9,7 @@ import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { useTheme } from "../theme/useTheme";
 import { HeaderBar } from "./header/HeaderBar";
+import { useHeldBehind } from "./useHeldBehind";
 import { HeaderContent } from "./header/HeaderContent";
 import { ListSheet } from "./ListSheet";
 import { ListSkeleton, type ListSkeletonShape } from "./ListSkeleton";
@@ -380,9 +381,9 @@ export function ListScreen<Item>(props: r<ListScreenProps<Item>>) {
     key: (item: unknown) => props.keyOf(item as r<Item>),
     render: (item: unknown) => props.renderItem(item as r<Item>),
   };
-  return (
+  return useHeldBehind(() => (
     <ActionAreaScope>
       <ListBody {...props} rows={rows} />
     </ActionAreaScope>
-  );
+  ));
 }

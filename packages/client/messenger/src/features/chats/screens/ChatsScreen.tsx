@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState, type ReactElement } from "react";
+import { useCallback, useState, type ReactElement } from "react";
 import { useDraftWriteFailed } from "../../../db/stores";
+import { useMinute } from "../../../ui";
 import { useAccount } from "../../account/api";
 import { useAccountNoticeList } from "../../connections/account-status-api";
 import {
@@ -57,12 +58,27 @@ function useOpenChat(
 ): (row: r<ChatListRow>) => void {
   const router = useRouter();
   const startRead = useStartChatRead(accounts);
-  return (row: r<ChatListRow>) => {
-    startRead(row);
-    router.push({
-      pathname: "/chats/[chatKey]",
-      params: { chatKey: row.chatKey, network: row.summary.network },
-    });
+  // The same function until the accounts change, so the rows that hold it are not drawn again for it.
+  return useCallback(
+    (row: r<ChatListRow>) => {
+      startRead(row);
+      router.push({
+        pathname: "/chats/[chatKey]",
+        params: { chatKey: row.chatKey, network: row.summary.network },
+      });
+    },
+    [startRead, router],
+  );
+}
+
+/** The page's own navigation, one function each between renders: the bar's pills and buttons are drawn again only for what changed. */
+function useChatsRoutes() {
+  const router = useRouter();
+  return {
+    select: useCallback((key: string) => chooseGroupView(viewOfTab(key)), []),
+    newSpace: useCallback(() => router.push("/groups/new"), [router]),
+    settings: useCallback(() => router.push("/settings"), [router]),
+    link: useCallback(() => router.push("/onboarding/link-apps"), [router]),
   };
 }
 
@@ -95,7 +111,7 @@ export type ChatsScreenProps = {
 
 /** Every chat on this phone: All, then the paid groups (Spaces), each pill showing its own chats. */
 export function ChatsScreen(props: r<ChatsScreenProps>) {
-  const router = useRouter();
+  const routes = useChatsRoutes();
   // A link to `/search` lands here with the search param: search starts as the screen appears.
   const params = useLocalSearchParams<{ search?: string | string[] }>();
   const search = useChatsSearch(opensSearch(params.search));
@@ -106,6 +122,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const paid = usePaidAccount();
   const groups = useUsableGroups(paid);
   const identity = useIdentity();
+  const minute = useMinute();
   const draftsFailed = useDraftWriteFailed();
   // What a source holds back or asks of an account (M12): rate limits, bans, a quiet source.
   const accountNoticeList = useAccountNoticeList(linked.accounts);
@@ -122,7 +139,6 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
     visible.membership,
   );
   const unlinked = linked.accounts.length === 0 && !waiting.connecting;
-  const openLinking = () => router.push("/onboarding/link-apps");
   return (
     <MediaReadsOpen.Provider value={!scrolling}>
       <GroupCounts
@@ -136,9 +152,9 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
         spaces={pills.tabs}
         spacesPending={waiting.pills}
         selected={tabKey(view)}
-        onSelect={(key: string) => chooseGroupView(viewOfTab(key))}
-        onNewSpace={() => router.push("/groups/new")}
-        onSettings={() => router.push("/settings")}
+        onSelect={routes.select}
+        onNewSpace={routes.newSpace}
+        onSettings={routes.settings}
         // The design gives Compose no target; it starts search, where a chat to write in is found.
         onCompose={search.focus}
         search={search.field}
@@ -153,12 +169,12 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
               failed={chats.failed}
               onRetry={chats.retry}
               offerLink={moreAccounts}
-              onLink={openLinking}
+              onLink={routes.link}
             />
           </>
         }
         rows={visible.rows}
-        now={Date.now()}
+        now={minute}
         list={{
           reading: chats.reading,
           settling: waiting.settling,
@@ -168,8 +184,8 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
           onRetry: chats.retry,
           onLoadMore: chats.loadMore,
         }}
-        {...(unlinked ? { onLink: openLinking } : {})}
-        onOpen={(row: r<ChatListRow>) => open(row)}
+        {...(unlinked ? { onLink: routes.link } : {})}
+        onOpen={open}
         onScrollingChange={setScrolling}
       />
     </MediaReadsOpen.Provider>

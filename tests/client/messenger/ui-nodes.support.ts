@@ -63,6 +63,16 @@ function insideText(children: unknown, at: string): unknown {
   }
 }
 
+/** A `memo` component is its function: the rig draws every component, there is no render to skip. */
+function withoutMemo(type: unknown): unknown {
+  const wrapped = type as { $$typeof?: symbol; type?: unknown } | null;
+  return typeof wrapped === "object" &&
+    wrapped !== null &&
+    wrapped.$$typeof === Symbol.for("react.memo")
+    ? wrapped.type
+    : type;
+}
+
 /**
  * Calls function components down to host elements. `at` is where the value sits in the tree: a component's hooks keep
  * their cells by it (`inPart`), so what is drawn before a component never moves them.
@@ -73,9 +83,10 @@ export function render(value: unknown, at = ""): unknown {
       render(item, `${at}.${String(index)}`),
     );
   if (!isNode(value)) return value;
-  const here = `${at}/${typeof value.type === "function" ? value.type.name : String(value.type)}`;
-  if (typeof value.type === "function") {
-    const component = value.type as (props: unknown) => unknown;
+  const type = withoutMemo(value.type);
+  const here = `${at}/${typeof type === "function" ? type.name : String(type)}`;
+  if (typeof type === "function") {
+    const component = type as (props: unknown) => unknown;
     return keyed(
       render(
         inPart(here, () => component(value.props)),

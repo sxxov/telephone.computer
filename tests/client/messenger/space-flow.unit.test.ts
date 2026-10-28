@@ -474,7 +474,7 @@ test("the @/ alias is declared once, in the messenger's tsconfig", () => {
 
 test("Chats and Settings both open the new Space flow at its welcome", () => {
   expect(app("src/features/chats/screens/ChatsScreen.tsx")).toContain(
-    'onNewSpace={() => router.push("/groups/new")}',
+    'useCallback(() => router.push("/groups/new")',
   );
   expect(
     app("src/features/account/components/settings/SpacesSection.tsx"),

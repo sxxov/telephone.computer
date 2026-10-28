@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ChatRow } from "../../../ui";
 import { useChatAvatar } from "../avatar";
 import type { ChatListRow } from "../merge";
@@ -14,7 +15,7 @@ export type ChatItemProps = {
  * its source once the list is still (a photo that fails to draw is read once
  * more), and the press that opens the chat.
  */
-export function ChatItem(props: r<ChatItemProps>) {
+function ChatItemRow(props: r<ChatItemProps>) {
   const avatar = useChatAvatar(props.row);
   return (
     <ChatRow
@@ -24,3 +25,9 @@ export function ChatItem(props: r<ChatItemProps>) {
     />
   );
 }
+
+/**
+ * Drawn again only when its chat, the minute or its press changes: a Chats render that changed none of them leaves
+ * every row as it is (the screen drew 5 to 6 times after a tap, each time drawing every row new).
+ */
+export const ChatItem = memo(ChatItemRow);

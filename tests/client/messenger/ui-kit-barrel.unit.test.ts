@@ -76,6 +76,7 @@ test("jobs.ts groups every job by the kit folders, and no component owns two fol
 test("the hooks folder exports the kit's hooks that have landed", async () => {
   expect(functionsOf(await kitModule("hooks/index.ts"))).toEqual([
     "useAnnounce",
+    "useMinute",
     "useNow",
     "useReducedMotion",
     "useSignOutLook",

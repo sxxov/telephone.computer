@@ -34,6 +34,10 @@ function shellOptions(theme: r<Theme>, fontScale: number): BarOptions {
   const fonts = barTitleFonts(theme.platform, fontScale);
   return {
     contentStyle: { backgroundColor: theme.color.surface.plain },
+    // A screen behind the top one is frozen: it draws nothing while the page above is on screen, and once, with what
+    // it missed, when it is shown again. Chats drew 5 to 6 times in the half second after a tap that opened a chat
+    // (UL-70's profile), each time the conversation's queries refreshed what Chats also reads.
+    freezeOnBlur: true,
     ...(ios
       ? {}
       : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
