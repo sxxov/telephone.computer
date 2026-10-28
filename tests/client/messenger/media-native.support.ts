@@ -1,3 +1,4 @@
+import { layoutAnimations } from "./reanimated-layout.support";
 import { mock } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -144,6 +145,7 @@ const react = (await import(resolved("react"))) as {
   useRef: <T>(initial: T) => { current: T };
 };
 await mock.module(resolved("react-native-reanimated"), () => ({
+  ...layoutAnimations,
   default: { View: "Animated.View" },
   useSharedValue: <T>(initial: T) =>
     react.useRef({

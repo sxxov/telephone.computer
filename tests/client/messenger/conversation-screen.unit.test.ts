@@ -577,6 +577,7 @@ test("on Android the title has the same parts, and Search is drawn from its Mate
 });
 
 test("a chat that is being found (opened by a link before its list row is read) has its title in its own geometry: a plate and a name placeholder, the network it is on, no word in the name's place and nothing to press (V7)", () => {
+  useThemeKind("ios-glass");
   const found = header({ chat: null, finding: "whatsapp" });
   const title = titleView(found.tree);
   expect(labelled(title, "Opening chat")).toHaveLength(1);
@@ -584,8 +585,14 @@ test("a chat that is being found (opened by a link before its list row is read) 
   expect(text(title)).toBe("");
   expect(nodes(title, "Pressable")).toHaveLength(0);
   expect(logos(title)).toEqual(["whatsapp"]);
-  // Search comes with the chat; the route's own title stands only when nothing is being found.
-  expect(barButtons(found.tree, "right")).toHaveLength(0);
+  // Search is the bar's from the first frame (the route has the chat's id), so the title's capsule between the buttons does not
+  // resize when the chat is found; the route's own title stands only when nothing is being found.
+  const [search] = barButtons(found.tree, "right");
+  expect(search?.props).toMatchObject({
+    accessibilityLabel: "Search this chat",
+  });
+  call(search!, "onPress");
+  expect(found.calls).toEqual(["search"]);
   expect(nodes(header({ chat: null }).tree, "Stack.Screen")).toHaveLength(0);
 });
 

@@ -1,5 +1,6 @@
 import type { CanonicalChatRef } from "@common/contracts/source";
 import type { QueryClient } from "@tanstack/react-query";
+import type { ApiClient } from "../../api/client";
 import { MEMORY_WINDOW_SEQUENCES } from "../../limits";
 import {
   chatFeaturesQuery,
@@ -10,6 +11,8 @@ import {
   timelineQuery,
 } from "../../native/queries";
 import type { ReadConnection, ReadModel } from "../../native/read-model";
+import { sourceChunks } from "../memories/actions";
+import { memoriesForMessagesQuery } from "../memories/queries";
 import { memoryWindowIds, openingRange, pagesOf } from "./memory-marks";
 import { quotedIds } from "./replies";
 import { senderRefs } from "./senders";
@@ -21,6 +24,9 @@ type OpeningChat = {
   chatKey: string;
   chat: r<Pick<CanonicalChatRef, "accountId" | "conversationId">>;
 };
+
+/** The signed-in account the newest block's memory marks are read through; null when nobody is signed in, and then none is read. */
+export type MemoryAccess = { readonly api: ApiClient; readonly userId: string };
 
 /**
  * The messages the page's replies quote that the page does not hold, then the profiles of everyone the page draws, the quotes'
@@ -49,7 +55,9 @@ async function readQuotesAndNames(
  * page of messages, then at once the messages its replies quote and the senders' profiles (names and photos in the first paint, never a raw id) and, where the
  * chat's source takes them, the reactions and stars of the newest block (the window the list opens on). Every read is the
  * query the screen's own hooks ask, so the screen finds them in the cache, or joins the read that is still out. A failed read
- * leaves its query to the screen, which asks again and handles it: nothing here throws.
+ * leaves its query to the screen, which asks again and handles it: nothing here throws. With a signed-in account the newest
+ * block's memory marks are read too (the screen's `MemoryReader` asks the same queries), so a cold open draws its marks in the
+ * first frame and no mark arrives after it.
  */
 export async function readChatOpening(
   client: Pick<
@@ -58,6 +66,7 @@ export async function readChatOpening(
   >,
   readModel: ReadModel,
   opening: r<OpeningChat>,
+  memories: MemoryAccess | null = null,
 ): Promise<void> {
   const { connection, chatKey, chat } = opening;
   const timeline = timelineQuery(readModel, connection, chatKey);
@@ -72,7 +81,21 @@ export async function readChatOpening(
     openingRange(events),
     MEMORY_WINDOW_SEQUENCES,
   );
+  const marks =
+    memories === null
+      ? []
+      : sourceChunks(ids).map((chunk: readonly string[]) =>
+          client.prefetchQuery(
+            memoriesForMessagesQuery(
+              memories.api,
+              memories.userId,
+              chatKey,
+              chunk,
+            ),
+          ),
+        );
   await Promise.all([
+    ...marks,
     readQuotesAndNames(
       client,
       readModel,

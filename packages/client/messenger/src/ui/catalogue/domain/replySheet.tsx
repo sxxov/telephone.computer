@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   AskField,
@@ -6,6 +6,7 @@ import {
   RepliedQuote,
   SuggestionList,
 } from "../../index";
+import { systemTimers } from "../../../timers";
 import { useTheme } from "../../theme/useTheme";
 import { NOTHING, Variant, Variants } from "../Demo";
 
@@ -83,11 +84,63 @@ const OPTIONS = [
   { key: "c", text: "Which one do you mean?" },
 ] as const;
 
+/** How long each step of the live sequence rests: long enough to see the rows settle, and to catch each at 10 frames a second. */
+const STEP_MS = 1600;
+
+/** The three steps of an ask, one after the other and round again: the Space's options, the ask out, its answer in. */
+type Step = "options" | "asking" | "answered";
+const STEPS: readonly Step[] = ["options", "asking", "answered"];
+
+/** One ask, live (R3): the options step down one slot on a spring as the ask goes out, and the answer takes the first row's place. */
+function AskSequence() {
+  const [at, setAt] = useState(0);
+  useEffect(
+    () => systemTimers.after(STEP_MS, () => setAt((now) => now + 1)),
+    [at],
+  );
+  const step = STEPS[at % STEPS.length] ?? "options";
+  const keyed = OPTIONS.map((option) => ({
+    key: option.text,
+    text: option.text,
+  }));
+  return (
+    <Sample
+      suggestions={
+        <SuggestionList
+          items={
+            step === "options"
+              ? keyed
+              : step === "asking"
+                ? keyed.slice(0, 2)
+                : [
+                    {
+                      key: "answer",
+                      text: "How about Friday at 7?",
+                      answer: true,
+                    },
+                    ...keyed.slice(0, 2),
+                  ]
+          }
+          onPick={NOTHING}
+          asking={step === "asking"}
+        />
+      }
+      ask={{
+        text: step === "options" ? "" : "What about Friday?",
+        state: step === "asking" ? ASKING : IDLE,
+      }}
+    />
+  );
+}
+
 /** The reply sheet on its modal surface: a real reply, three suggestions and the Ask field. */
 export function ReplySheetPage() {
   const [ask, setAsk] = useState("");
   return (
     <Variants>
+      <Variant name="An ask, live: the options step down one slot on a spring as it goes out, and the answer takes the first row's place (R3)">
+        <AskSequence />
+      </Variant>
       <Variant name="Expanded">
         <Sample
           replied={<RepliedQuote name="Daniel" text="I'll be there at 12" />}

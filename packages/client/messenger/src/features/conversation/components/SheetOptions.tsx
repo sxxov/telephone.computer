@@ -77,6 +77,19 @@ export type SheetOptionsProps = {
   onRetry: () => void;
 };
 
+/**
+ * A row's key: the suggestion's words, with a count after a repeat of the same words. A key follows the suggestion, not its place,
+ * so the options step down one slot when an ask puts the answer's row above them (R3); the answer's row is told apart by `answer`.
+ */
+function rowKeys(options: readonly r<SuggestionOption>[]): readonly string[] {
+  const seen = new Map<string, number>();
+  return options.map((option: r<SuggestionOption>) => {
+    const times = seen.get(option.text) ?? 0;
+    seen.set(option.text, times + 1);
+    return times === 0 ? option.text : `${option.text}#${String(times)}`;
+  });
+}
+
 /** The sheet's three suggestions, or the slot's state in words while it has none and nothing was asked. */
 export function SheetOptions(props: r<SheetOptionsProps>) {
   const asking = props.asking === true;
@@ -88,17 +101,20 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
   const waiting =
     props.view.kind === "loading" || props.view.kind === "generating";
   const status = waiting ? null : slotStatus(props.view, props.onRetry);
+  const keys = rowKeys(options);
+  const answered = !asking && props.answer !== null;
   return (
     <SuggestionList
       items={options.map((option: r<SuggestionOption>, index: number) => ({
-        key: String(index),
+        key: keys[index] ?? String(index),
+        ...(answered && index === 0 ? { answer: true } : {}),
         text: option.text,
         footer: (
           <Sources sources={option.sources} onOpenSource={props.onOpenSource} />
         ),
       }))}
       onPick={(key: string) => {
-        const option = options[Number(key)];
+        const option = options[keys.indexOf(key)];
         if (option !== undefined) props.onPick(option.text);
       }}
       loading={waiting}

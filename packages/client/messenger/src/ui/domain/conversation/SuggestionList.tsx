@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+} from "react-native-reanimated";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { Reveal } from "../../feedback/Reveal";
@@ -9,12 +15,22 @@ import { HIDDEN } from "../../primitives/a11y";
 import { Icon } from "../../primitives/Icon";
 import { useGlyphBox } from "../../primitives/iconSize";
 import { Text } from "../../primitives/Text";
+import { MOTION_ROLES, physics } from "../../theme/motion";
 import { useTheme } from "../../theme/useTheme";
 
 /** One suggestion of the reply sheet: its words, and what it came from under them (a sources chip or menu). */
-type SuggestionItem = { key: string; text: string; footer?: ReactNode };
+type SuggestionItem = {
+  key: string;
+  text: string;
+  footer?: ReactNode;
+  /** The answer to the person's ask: it takes the row that held its placeholder while the ask was out (R3). */
+  answer?: boolean;
+};
 
 import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
+
+/** The key of the answer's own row: the same row while an ask is out and once its answer is in, so the placeholder is replaced where it stands. */
+const ANSWER_KEY = "answer";
 
 export type SuggestionListProps = {
   items: readonly SuggestionItem[];
@@ -39,6 +55,18 @@ export type SuggestionListProps = {
 
 /** How many rows the sheet lists (C104's common set is three): the placeholders stand for as many. */
 const ROWS = 3;
+
+/**
+ * How the rows move (R3, T13): a row keeps its identity (the answer's is one key, a suggestion's its own), so when the ask
+ * goes out and the answer's row comes in at the top, the options step down one slot on the spatial spring, never in one frame; the
+ * row the sheet no longer lists fades out and the new one fades in, over the length of the loading convention's cross-fade.
+ */
+const STEP = LinearTransition.springify()
+  .stiffness(physics(MOTION_ROLES.spatial.default).stiffness)
+  .damping(physics(MOTION_ROLES.spatial.default).damping)
+  .mass(physics(MOTION_ROLES.spatial.default).mass);
+const ARRIVE = FadeIn.duration(MOTION_ROLES.loading.reveal);
+const LEAVE = FadeOut.duration(MOTION_ROLES.loading.reveal);
 
 /** A row's fill: the reply step of the conversation's ladder, as the inline rows (OWN-4, T14), with the card's corners. */
 function useRowFill() {
@@ -189,22 +217,37 @@ export function SuggestionList(props: r<SuggestionListProps>) {
       {count === 0 && props.status !== undefined ? (
         <StatusRow status={props.status} />
       ) : (
-        Array.from({ length: count }, (_, index: number) => {
-          const item = index < first ? undefined : props.items[index - first];
-          // Rows keep their places, so an answer or a suggestion that arrives cross-fades in the row that held its placeholder.
-          return (
-            <View key={`row-${String(index)}`} style={fill}>
-              <Reveal
-                ready={item !== undefined}
-                skeleton={index < first ? <AskingRow /> : <RowPlaceholder />}
+        // The sheet's opening draws its rows whole; only a change after it moves or fades a row.
+        <LayoutAnimationConfig skipEntering skipExiting>
+          {Array.from({ length: count }, (_, index: number) => {
+            const answer = index < first;
+            const item = answer ? undefined : props.items[index - first];
+            // Rows keep their identity, so an answer or a suggestion that arrives cross-fades in the row that held its placeholder.
+            return (
+              <Animated.View
+                key={
+                  answer || item?.answer === true
+                    ? ANSWER_KEY
+                    : (item?.key ?? `wait-${String(index)}`)
+                }
+                layout={STEP}
+                entering={ARRIVE}
+                exiting={LEAVE}
               >
-                {item === undefined ? null : (
-                  <SuggestionRow item={item} onPick={props.onPick} />
-                )}
-              </Reveal>
-            </View>
-          );
-        })
+                <View style={fill}>
+                  <Reveal
+                    ready={item !== undefined}
+                    skeleton={answer ? <AskingRow /> : <RowPlaceholder />}
+                  >
+                    {item === undefined ? null : (
+                      <SuggestionRow item={item} onPick={props.onPick} />
+                    )}
+                  </Reveal>
+                </View>
+              </Animated.View>
+            );
+          })}
+        </LayoutAnimationConfig>
       )}
     </View>
   );

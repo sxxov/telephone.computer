@@ -18,6 +18,8 @@ import {
   message,
 } from "./read-model.support";
 import { queryHarness } from "./query.support";
+import { scriptedClient } from "./api.support";
+import { memoriesForMessagesQuery } from "../../../packages/client/messenger/src/features/memories/queries";
 
 // A conversation opened from a cold start finds its first paint's reads started at the tap and, within the tap's budget,
 // done: its messages, its senders' names, the newest block's reactions and stars (C146).
@@ -204,4 +206,51 @@ test("a quoted message is read again when a change names its chat, so an edited 
   expect(
     (shown.getCurrentResult().data as readonly { text: string }[])[0]?.text,
   ).toBe("Edited first words");
+});
+
+test("with a signed-in account the newest block's memory marks are read in the same chain, as the query the screen's reader asks, so a cold open draws its marks in the first frame", async () => {
+  const fake = device();
+  const readModel = createReadModel(fake.native);
+  const client = clientOf();
+  const { client: api, sent } = scriptedClient(() =>
+    Response.json({
+      kind: "sources",
+      items: [{ sourceMessageId: "message-3", count: 0, memories: [] }],
+      coverage: { sharedMembers: 0, sharedMembersRead: 0, truncated: false },
+    }),
+  );
+  const chatKey = "c".repeat(64);
+  fake.timelines.set(chatKey, fake.timelines.get(KEY) ?? []);
+  await readChatOpening(
+    client,
+    readModel,
+    { connection: whatsapp, chatKey, chat: CHAT },
+    { api, userId: "user-1" },
+  );
+  // One request, the ids in the screen's own order (oldest first), the same query key the reader asks: it finds the answer in hand.
+  expect(sent).toHaveLength(1);
+  expect(new URL(sent[0]!.url).pathname).toBe("/v2/memories/by-sources");
+  expect(JSON.parse(sent[0]!.body!).sourceMessageIds).toEqual([
+    "message-1",
+    "message-2",
+    "message-3",
+  ]);
+  expect(
+    dataOf(
+      memoriesForMessagesQuery(api, "user-1", chatKey, [
+        "message-1",
+        "message-2",
+        "message-3",
+      ]).queryKey,
+    ),
+  ).toBeDefined();
+  // Nobody signed in: no mark is asked for.
+  const none = scriptedClient(() => Response.json({}));
+  await readChatOpening(
+    client,
+    readModel,
+    { connection: whatsapp, chatKey, chat: CHAT },
+    null,
+  );
+  expect(none.sent).toHaveLength(0);
 });

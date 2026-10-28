@@ -26,7 +26,8 @@ import { reportStuck } from "../../stuck-report";
 import { useWaitBudget } from "../../useWaitBudget";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { timelineInHand } from "../conversation/in-hand";
-import { readChatOpening } from "../conversation/open-read";
+import { readChatOpening, type MemoryAccess } from "../conversation/open-read";
+import { useSignedInAccount } from "../account/api";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 import { chatTabs, type ChatTab } from "./tabs";
 
@@ -59,6 +60,18 @@ function connectionOf(
   )?.connection;
 }
 
+/** What a conversation's memory marks are read through: the signed-in account's API, or null (the marks are then none). */
+function useMemoryAccess(): MemoryAccess | null {
+  const signed = useSignedInAccount();
+  return useMemo(
+    () =>
+      signed === null
+        ? null
+        : { api: signed.api.client, userId: signed.userId },
+    [signed],
+  );
+}
+
 /**
  * Reads the conversations a person is most likely to open next while Chats is still: the first paint of the top chats
  * (`readChatOpening`), one after another, a moment after the list has drawn (`CHAT_OPEN_AHEAD_DELAY_MS`), so a chat tapped
@@ -71,6 +84,7 @@ export function useOpenAhead(
 ): void {
   const client = useQueryClient();
   const readModel = useReadModel();
+  const memories = useMemoryAccess();
   const top = rows.slice(0, CHAT_OPEN_AHEAD);
   const keys = top.map((row: r<ChatListRow>) => row.chatKey).join(" ");
   useEffect(() => {
@@ -81,11 +95,12 @@ export function useOpenAhead(
         for (const row of top) {
           const connection = connectionOf(accounts, row);
           if (!live || connection === undefined) continue;
-          await readChatOpening(client, readModel, {
-            connection,
-            chatKey: row.chatKey,
-            chat: row.chat,
-          });
+          await readChatOpening(
+            client,
+            readModel,
+            { connection, chatKey: row.chatKey, chat: row.chat },
+            memories,
+          );
         }
       })();
     });
@@ -93,7 +108,7 @@ export function useOpenAhead(
       live = false;
       cancel();
     };
-  }, [keys, accounts, client, readModel]);
+  }, [keys, accounts, client, readModel, memories]);
 }
 
 /**
@@ -107,6 +122,7 @@ export function useStartChatRead(
 ): (row: r<ChatListRow>) => void {
   const client = useQueryClient();
   const readModel = useReadModel();
+  const memories = useMemoryAccess();
   return useCallback(
     (row: r<ChatListRow>) => {
       const connection = connectionOf(accounts, row);
@@ -114,13 +130,14 @@ export function useStartChatRead(
       // A chat whose page is in hand (read ahead, or opened before) was read whole: the tap does none of its work, so the push's
       // first frame is the screen's alone.
       if (timelineInHand(client, { connection, chatKey: row.chatKey })) return;
-      void readChatOpening(client, readModel, {
-        connection,
-        chatKey: row.chatKey,
-        chat: row.chat,
-      });
+      void readChatOpening(
+        client,
+        readModel,
+        { connection, chatKey: row.chatKey, chat: row.chat },
+        memories,
+      );
     },
-    [accounts, client, readModel],
+    [accounts, client, readModel, memories],
   );
 }
 

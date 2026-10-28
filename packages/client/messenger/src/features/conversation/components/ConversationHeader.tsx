@@ -98,7 +98,18 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
     chat === null
       ? finding === null
         ? {}
-        : { title: pendingTitle(finding, under) }
+        : {
+            title: pendingTitle(finding, under),
+            // Search is the bar's from the first frame (the route has the chat's id), so the title's capsule, which fills the room
+            // between the buttons, does not resize when the chat is found (V7, T13).
+            trailing: [
+              {
+                label: "Search this chat",
+                icon: "search",
+                onPress: props.onSearch,
+              },
+            ],
+          }
       : {
           title: titleOf(chat, props.onOpenSettings, under),
           trailing: [
