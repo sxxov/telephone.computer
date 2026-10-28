@@ -1,5 +1,11 @@
 # Planning ledger
 
+## AX-01 done: pick tests by what changed (C149) — 2026-10-29
+
+- 6700bd48: `bun run test:affected [--base main] [--list] [--why] [--whole-barrels] [files…]` maps changed files to tests through the TypeScript import graph (tsconfig paths, workspace exports, the UI tests' string loads, readers of source folders), selects the mirrored folder for configs it can't place, and runs each file alone with one retry; a pure barrel is resolved by the names imported (`--whole-barrels` for the exact set; the full gate at merge covers a barrel's top-level crash).
+- Evidence (load average 40-120): a kit change selects 59 files (15 s) and a screen change 15 (5 s) against the full gate's 322 (median 70 s); a contracts change selects 374 (it reaches the server); a deliberate throw in Stack, FormRow and Chip is caught by 51, 42 and 29 failing selected tests. Selection takes ~1 s.
+- **Gate:** all 326 messenger, contracts and snapshot files each alone (118 s) plus `tests/scripts/test-affected{,-run}.unit.test.ts` (15 + 3 pass) on main; guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-72 text paints in its first frame; AX-02 the `bun tc` CLI — 2026-10-29
 
 - UL-72 (card open), 38843c86: the kit `Text` no longer hides a text until its balance pass settles: it paints in its first frame and is re-set after paint; a memo of settled passes (`SETTLED_TEXTS_MAX` 2,000 in `limits.ts`) draws a text seen before at its balanced width at once. Art director UL-72-TEXT-1 MERGE yes (every bubble has its words from the push's first frame, iOS light and dark, Android); the reply sheet's first row is owed once the stack has suggestions.
