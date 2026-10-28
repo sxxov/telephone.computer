@@ -20,9 +20,11 @@ import {
   load,
   modifierOf,
   modifiersOf,
+  mount,
   pressable,
   pressedStyle,
 } from "./ui.support";
+import { fakeTimers } from "./timers.support";
 import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 import { option } from "./suggestion-options.support";
@@ -142,6 +144,54 @@ test("both suggestions are one row each that fills the composer on a tap, and no
     expect(nodes(tree, "SwiftButton")).toHaveLength(0);
     expect(nodes(tree, "IconButtonView")).toHaveLength(0);
   }
+});
+
+test("a suggestion row still arriving is empty for its first 100 ms, then draws its placeholder lines; an answer inside that time shimmers never (cold-3 New 4, C146)", () => {
+  useThemeKind("ios");
+  onIos();
+  const timers = fakeTimers();
+  const props = {
+    bubble: createElement("View", { testID: "bubble" }),
+    shown: true,
+    replied: null,
+    suggestions: [],
+    loading: true,
+    status: null,
+    onFill: () => undefined,
+    timers,
+  };
+  /** The placeholder lines that draw: a row's lines sit in a view at opacity 0 until the grace is over. */
+  const drawnLines = (tree: unknown) =>
+    nodes(tree, "View").filter((node) => styleOf(node).opacity === 1);
+  const hidden = (tree: unknown) =>
+    nodes(tree, "View").filter((node) => styleOf(node).opacity === 0);
+  const late = mount(InlineSuggestions, props);
+  late.flush();
+  // Both rows are at their final size and empty.
+  expect(hidden(late.tree)).toHaveLength(2);
+  expect(drawnLines(late.tree)).toHaveLength(0);
+  timers.advance(99);
+  late.flush();
+  expect(hidden(late.tree)).toHaveLength(2);
+  timers.advance(1);
+  late.flush();
+  expect(hidden(late.tree)).toHaveLength(0);
+  expect(drawnLines(late.tree)).toHaveLength(2);
+  late.unmount();
+
+  // Words that arrive at 60 ms replace the empty rows: the lines were never drawn.
+  const early = mount(InlineSuggestions, props);
+  early.flush();
+  timers.advance(60);
+  early.flush();
+  expect(drawnLines(early.tree)).toHaveLength(0);
+  early.update({ ...props, loading: false, suggestions: OPTIONS.slice(0, 2) });
+  early.flush();
+  timers.advance(1_000);
+  early.flush();
+  expect(drawnLines(early.tree)).toHaveLength(0);
+  expect(text(early.tree)).toContain(OPTIONS[0]!);
+  early.unmount();
 });
 
 test("both rows carry the one Insert glyph at the same size, tone and column, smaller than the words and subordinate to them (OWN-5)", async () => {

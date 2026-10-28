@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
 import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
-import { systemTimers } from "../../../timers";
+import { systemTimers, type Timers } from "../../../timers";
 import { FadeOut } from "./parts/FadeOut";
 import { Reveal } from "../../feedback/Reveal";
 import { Shimmer } from "../../feedback/Shimmer";
@@ -22,12 +22,11 @@ const { group, bubble } = CONVERSATION;
  * Whether a placeholder may draw yet: not until `CONVERSATION_SKELETON_AFTER_MS` after the row mounted (C146, T13). A read that
  * lands within it replaces an empty row, never shimmer lines that come and go in one frame.
  */
-function useGrace(): boolean {
+function useGrace(timers: Timers): boolean {
   const [over, setOver] = useState(false);
   useEffect(
-    () =>
-      systemTimers.after(CONVERSATION_SKELETON_AFTER_MS, () => setOver(true)),
-    [],
+    () => timers.after(CONVERSATION_SKELETON_AFTER_MS, () => setOver(true)),
+    [timers],
   );
   return over;
 }
@@ -59,6 +58,8 @@ export type InlineSuggestionsProps = {
   status: SuggestionStatus | null;
   /** Puts a suggestion's words in the message field; it never sends (C104). */
   onFill: (text: string) => void;
+  /** The clock a placeholder's 100 ms grace runs on; tests pass one they move by hand. Left out: the system's. */
+  timers?: Timers;
 };
 
 /**
@@ -96,9 +97,14 @@ const FILL_HINT = "Puts this reply in the message field";
  * every row's band in step). For the first 100 ms the row is empty, at its own size: an answer that lands in that time shimmers never.
  */
 function PendingRow(
-  props: r<{ frame: ViewStyle; lay: ViewStyle; seed: 0 | 1 | 2 }>,
+  props: r<{
+    frame: ViewStyle;
+    lay: ViewStyle;
+    seed: 0 | 1 | 2;
+    timers: Timers;
+  }>,
 ) {
-  const graced = useGrace();
+  const graced = useGrace(props.timers);
   // The styles are the row's own, read here and never written: asserted to the native view's style type at the call (a deep-readonly style is not assignable to it).
   return (
     <Shimmer>
@@ -140,6 +146,7 @@ function Item(
     faded: boolean;
     seed: 0 | 1 | 2;
     onFill: (text: string) => void;
+    timers: Timers;
   }>,
 ) {
   const theme = useTheme();
@@ -170,7 +177,14 @@ function Item(
     <View style={item}>
       <Reveal
         ready={text !== undefined}
-        skeleton={<PendingRow frame={frame} lay={lay} seed={props.seed} />}
+        skeleton={
+          <PendingRow
+            frame={frame}
+            lay={lay}
+            seed={props.seed}
+            timers={props.timers}
+          />
+        }
       >
         <Pressable
           accessibilityRole="button"
@@ -259,6 +273,7 @@ function Status(props: r<{ status: SuggestionStatus }>) {
  */
 export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const theme = useTheme();
+  const timers = props.timers ?? systemTimers;
   const [first, second] = props.suggestions;
   // The rows the group holds: two while it waits (their final size), else as many suggestions as it has.
   const rows =
@@ -311,9 +326,17 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
               faded={false}
               seed={0}
               onFill={props.onFill}
+              timers={timers}
             />
             {rows === 2 && (
-              <Item text={second} last faded seed={1} onFill={props.onFill} />
+              <Item
+                text={second}
+                last
+                faded
+                seed={1}
+                onFill={props.onFill}
+                timers={timers}
+              />
             )}
           </>
         )}
