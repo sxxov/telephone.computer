@@ -3,6 +3,16 @@ import { toolEnv } from "../config";
 import { execute, parseOptions, usageError, type Ctx } from "../cli";
 import { resolveWorktree } from "../worktree";
 
+/** The static checks of the gate (docs/agents/gate.md), run before the tests the change reaches. */
+const STATIC_CHECKS: readonly (readonly string[])[] = [
+  ["bun", "--no-env-file", "scripts/guard.ts"],
+  ["bun", "run", "format:check"],
+  ["bun", "run", "lint"],
+  ["bun", "run", "typecheck"],
+  ["bun", "run", "typecheck:mobile"],
+  ["bun", "run", "knip"],
+];
+
 function hasScript(ctx: r<Ctx>, worktree: string, script: string): boolean {
   const text = ctx.host.readText(join(worktree, "package.json"));
   if (text === undefined) return false;
@@ -19,8 +29,9 @@ function hasScript(ctx: r<Ctx>, worktree: string, script: string): boolean {
 }
 
 /**
- * `tc gate [--affected | --full [--rebase]] [<worktree>]`. --affected (the default) runs `bun run test:affected` where the
- * tree has it (AX-01); --full is the scratch gate3: the static checks and every messenger, contracts and snapshot test file.
+ * `tc gate [--affected | --full [--rebase]] [<worktree>]`. --affected (the default) is the per-commit gate (C149): the
+ * static checks, then `bun run test:affected`; it prints GATE_OK or GATE_FAIL with what failed. --full is the merge gate:
+ * the static checks and every messenger, contracts and snapshot test file.
  */
 export async function gate(
   ctx: r<Ctx>,
@@ -54,7 +65,11 @@ export async function gate(
     );
     return 2;
   }
-  return (
-    await execute(ctx, { argv: ["bun", "run", "test:affected"], cwd: worktree })
-  ).code;
+  const failed: string[] = [];
+  for (const argv of [...STATIC_CHECKS, ["bun", "run", "test:affected"]]) {
+    const { code } = await execute(ctx, { argv, cwd: worktree });
+    if (code !== 0) failed.push(argv.at(-1) ?? "");
+  }
+  ctx.out(failed.length === 0 ? "GATE_OK" : `GATE_FAIL (${failed.join(", ")})`);
+  return failed.length === 0 ? 0 : 1;
 }

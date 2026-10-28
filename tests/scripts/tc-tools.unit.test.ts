@@ -183,18 +183,38 @@ describe("tc gate", () => {
     },
   });
 
-  test("--affected is the default and calls bun run test:affected when the tree has it", async () => {
+  test("--affected is the default: the static checks, then bun run test:affected, then GATE_OK", async () => {
     for (const argv of [
       ["gate", "AX-02"],
       ["gate", "--affected", "AX-02"],
     ]) {
-      const { code, host } = await runTc(argv, withScript(worktree));
+      const { code, host, out } = await runTc(argv, withScript(worktree));
       expect(code).toBe(0);
-      expect(host.runs[0]).toMatchObject({
-        argv: ["bun", "run", "test:affected"],
-        cwd: worktree,
-      });
+      expect(host.runs.map((run) => run.argv.at(-1))).toEqual([
+        "scripts/guard.ts",
+        "format:check",
+        "lint",
+        "typecheck",
+        "typecheck:mobile",
+        "knip",
+        "test:affected",
+      ]);
+      expect(host.runs.every((run) => run.cwd === worktree)).toBe(true);
+      expect(out.at(-1)).toBe("GATE_OK");
     }
+  });
+
+  test("--affected runs every step and names what failed", async () => {
+    const { code, host, out } = await runTc(["gate", "AX-02"], {
+      ...withScript(worktree),
+      run: (spec) => ({
+        code: spec.argv.at(-1) === "lint" ? 1 : 0,
+        stdout: "",
+      }),
+    });
+    expect(code).toBe(1);
+    expect(host.runs).toHaveLength(7);
+    expect(out.at(-1)).toBe("GATE_FAIL (lint)");
   });
 
   test("--affected without the script says so and exits 2; nothing runs", async () => {
