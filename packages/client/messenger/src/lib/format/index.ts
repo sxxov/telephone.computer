@@ -9,4 +9,4 @@ export {
   formatTimeOrDay,
 } from "./date";
 export { countText } from "./count";
-export { grouped } from "./plural";
+export { compactCount, grouped } from "./plural";

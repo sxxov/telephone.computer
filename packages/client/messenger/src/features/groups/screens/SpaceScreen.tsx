@@ -25,30 +25,23 @@ import { iconLook } from "../icon";
 import type { GroupItem } from "../requests";
 import { accountText, SPACE_TITLE } from "../text";
 
+/** How many members the Space has, as the phone last knew it or as the read now says (`more`: the first page was full). */
+type MemberTally = { count: number; more: boolean };
+
 /**
  * The Space's profile header (AD0-113, §0 R-13): its icon (the owner's carries the (+) that opens the icon sheet),
  * its name and its member count, at the top of the page as Settings and a chat's profile put theirs. Until the Space is
  * known (`group` null: the list that holds it is still being read) it is the kit's pending profile, which the real one
  * replaces in place (C146: a Space the phone already has shows at once).
  */
-function useSpaceProfile(
+function spaceProfile(
   props: r<{
-    account: ReadyAccount;
-    groupId: string;
     group: GroupItem | null;
+    tally: r<MemberTally> | null;
     onIcon: () => void;
   }>,
 ): ProfileHeaderProps {
-  const { account, groupId, group, onIcon } = props;
-  const members = useMembers(account, groupId);
-  // The count the phone last had draws until the members are read (the Settings list keeps the same one): the line is
-  // whole from the first frame and the number is replaced in place if it changed.
-  const tally = useRememberedTally(
-    `space.${groupId}`,
-    members.read.kind === "ready"
-      ? { count: members.read.members.length, more: members.hasMore }
-      : null,
-  );
+  const { group, tally, onIcon } = props;
   if (group === null) return ProfileHeader.pending({ space: true });
   const owner = group.role === "owner" && group.status !== "expired";
   return {
@@ -85,10 +78,18 @@ function SpaceBody(
   const [query, setQuery] = useState("");
   const [choosing, setChoosing] = useState(false);
   const searching = query.trim() !== "";
-  const profile = useSpaceProfile({
-    account,
-    groupId,
+  // The count the phone last had draws until the members are read (the Settings list keeps the same one): the header's
+  // line and the plan row's seats are whole from the first frame and the number is replaced in place if it changed.
+  const members = useMembers(account, groupId);
+  const tally = useRememberedTally(
+    `space.${groupId}`,
+    members.read.kind === "ready"
+      ? { count: members.read.members.length, more: members.hasMore }
+      : null,
+  );
+  const profile = spaceProfile({
     group,
+    tally,
     onIcon: () => setChoosing(true),
   });
   return (
@@ -104,19 +105,13 @@ function SpaceBody(
         }}
         {...(searching ? {} : { profile })}
       >
-        {group !== null && !searching && (
-          <SpaceStatusSection account={account} group={group} />
-        )}
-        {group !== null && !searching && <SpaceBannersSection group={group} />}
-        {group !== null && !searching && (
-          <MembersSection account={account} group={group} />
-        )}
-        {group !== null && !searching && <SpaceSyncSection group={group} />}
         {group !== null && (
-          <SharedChatsSection account={account} group={group} query={query} />
-        )}
-        {group !== null && !searching && (
-          <LeaveDeleteSection account={account} group={group} />
+          <SpaceSections
+            account={account}
+            group={group}
+            query={query}
+            members={tally?.count ?? null}
+          />
         )}
       </FormScreen>
       {group === null || profile.onPhotoPress === undefined ? null : (
@@ -127,6 +122,35 @@ function SpaceBody(
           onDismiss={() => setChoosing(false)}
         />
       )}
+    </>
+  );
+}
+
+/** The Space's sections in order; a search narrows the form to the shared chats. */
+function SpaceSections(
+  props: r<{
+    account: ReadyAccount;
+    group: GroupItem;
+    query: string;
+    members: number | null;
+  }>,
+) {
+  const { account, group } = props;
+  const searching = props.query.trim() !== "";
+  return (
+    <>
+      {!searching && (
+        <SpaceStatusSection
+          account={account}
+          group={group}
+          members={props.members}
+        />
+      )}
+      {!searching && <SpaceBannersSection group={group} />}
+      {!searching && <MembersSection account={account} group={group} />}
+      {!searching && <SpaceSyncSection group={group} />}
+      <SharedChatsSection account={account} group={group} query={props.query} />
+      {!searching && <LeaveDeleteSection account={account} group={group} />}
     </>
   );
 }

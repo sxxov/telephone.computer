@@ -19,21 +19,23 @@ export type SpaceStatusViewProps = {
  * How far reading the messages for memories has come, as a row: the words
  * "Messages read" over the count and what could not be read, and a bar at
  * its end for the share read, so the title is short and never wraps beside
- * the bar at the largest text (AD0-108); the bar waits, and the words say
- * so, while the first messages are still being found.
+ * the bar at the largest text (AD0-108); the bar waits, and the value line is
+ * held, while the first messages are still being found.
  */
 function progressRow(progress: r<MemoryProgress>): FormRowProps {
   const waiting = progress.state === "waiting";
   const count = `${grouped(progress.read)} of ${grouped(progress.found)}`;
+  // The title is final from the first frame; while nothing has been found the value line is held (one no-break space),
+  // so the row keeps its height and the figures take their line in place.
   const subtitle = waiting
-    ? undefined
+    ? "\u00A0"
     : progress.note === null
       ? count
       : `${count} · ${progress.note}`;
   return {
-    title: waiting ? progress.text : "Messages read",
+    title: "Messages read",
     leading: { kind: "tile", icon: "chats" },
-    ...(subtitle === undefined ? {} : { subtitle }),
+    subtitle,
     trailing: { kind: "progress", value: waiting ? null : progress.fraction },
   };
 }

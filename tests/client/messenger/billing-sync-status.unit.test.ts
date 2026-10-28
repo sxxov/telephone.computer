@@ -12,6 +12,7 @@ import {
   said,
 } from "./space-native.support";
 import { feature } from "./chats.support";
+import { placeholderLabels } from "./form-rows.support";
 import {
   draw,
   env,
@@ -254,6 +255,8 @@ function group(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
     row: syncRow(STATES.auto_paused, true, "UTC"),
+    failed: false,
+    onRetry: () => calls.push("retry"),
     resuming: false,
     onResume: () => calls.push("resume"),
     onUpgrade: () => calls.push("upgrade"),
@@ -280,6 +283,25 @@ test("the Space shows its sync status: its state, the figures, and Resume that c
       expect.stringContaining("Automatically paused to save usage"),
       "Resume",
     ]);
+  }
+});
+
+test("the group is there before the Space's usage is known: a placeholder row under its title, then the status in its place, or a way to try again", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const waiting = group({ row: null });
+    expect(said(waiting.tree)).toContain("Sync status");
+    expect(said(waiting.tree)).not.toContain("Up to date");
+    // One placeholder row of the status row's shape: no "Reading" words in its place, no Resume or Upgrade.
+    expect(said(waiting.tree)).not.toContain("Reading");
+    expect(placeholderLabels(waiting.tree)).toEqual(["Loading sync status"]);
+    expect(formRows(waiting.tree).map((row) => row.label)).not.toContain(
+      "Resume",
+    );
+    const failed = group({ row: null, failed: true });
+    expect(said(failed.tree)).toContain("Could not read sync status");
+    pressButton(failed.tree, "Try again");
+    expect(failed.calls).toEqual(["retry"]);
   }
 });
 

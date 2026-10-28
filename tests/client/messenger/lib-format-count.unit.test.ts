@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   badgeCap,
   bytesText,
+  compactCount,
   countText,
   grouped,
 } from "../../../packages/client/messenger/src/lib/format";
@@ -52,4 +53,16 @@ test("a badge count stops at the native cap, which reads as the number below it 
   expect(badgeCap(NATIVE_UNREAD_COUNT_MAX + 50)).toBe(
     `${String(NATIVE_UNREAD_COUNT_MAX - 1)}+`,
   );
+});
+
+test("a large count is short: grouped under ten thousand, then K and M cut down, never rounded up", () => {
+  expect(compactCount(23)).toBe("23");
+  expect(compactCount(9_999)).toBe("9,999");
+  expect(compactCount(10_000)).toBe("10K");
+  expect(compactCount(12_500)).toBe("12.5K");
+  expect(compactCount(999_999)).toBe("999.9K");
+  expect(compactCount(1_000_000)).toBe("1M");
+  expect(compactCount(5_000_000)).toBe("5M");
+  expect(compactCount(4_999_999)).toBe("4.9M");
+  expect(compactCount(1_250_000)).toBe("1.2M");
 });

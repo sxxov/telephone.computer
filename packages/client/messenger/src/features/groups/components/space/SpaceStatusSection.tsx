@@ -3,7 +3,7 @@ import { changePlanHref } from "../../../billing/plans-route";
 import { useSpaceSubscription } from "../../../billing/useSpaceSubscription";
 import { useStoreBilling } from "../../../billing/useStoreBilling";
 import { useSpaceMemoryProgress, useSpaceSyncStatus } from "../../../sync/api";
-import { useMembers, type ReadyAccount } from "../../api";
+import type { ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
 import { spacePlanRow } from "../../space-plan";
 import { resubscribeRow } from "./resubscribe";
@@ -16,21 +16,25 @@ import { SpaceStatusView } from "./SpaceStatusView";
  * memories; and the owner's Resubscribe on a paused Space.
  */
 export function SpaceStatusSection(
-  props: r<{ account: ReadyAccount; group: GroupItem }>,
+  props: r<{
+    account: ReadyAccount;
+    group: GroupItem;
+    /** The members: as read, or as the phone last had them until they are read; null the first time. */
+    members: number | null;
+  }>,
 ) {
   const router = useRouter();
   const { group } = props;
   const progress = useSpaceMemoryProgress(group.groupId);
   const billing = useStoreBilling({ kind: "ready", account: props.account });
   const { subscription, loading } = useSpaceSubscription(group.groupId);
-  const members = useMembers(props.account, group.groupId);
   const usage = useSpaceSyncStatus(group.groupId);
   const plan = spacePlanRow({
     status: group.status,
     subscription,
     reading: loading,
     plan: group.plan ?? null,
-    members: members.read.kind === "ready" ? members.read.members.length : null,
+    members: props.members,
     messages:
       usage === null
         ? null

@@ -268,6 +268,9 @@ function useSpaceUsage(groupId: string) {
       return readSpaceUsage(account.api.client, groupId, signal);
     },
     enabled: account !== null,
+    // A Space's usage is content-free like the other panels' reads: one more try, then the section says it could not
+    // read and offers Try again, never endless shimmer (C146).
+    retry: 1,
   });
 }
 
@@ -304,6 +307,25 @@ export function useSpaceSyncStatus(groupId: string): UsageStatus | null {
     () => usageStatus(usage.data, deviceSync(statuses)),
     [usage.data, statuses],
   );
+}
+
+/**
+ * One Space's sync status as a read: its status once the usage is known (the phone's last answer counts until it is
+ * read again), whether the read gave up, and asking again. The section lays itself out from the first frame, so it
+ * needs to know "not yet" from "could not".
+ */
+export function useSpaceSyncRead(groupId: string): {
+  status: UsageStatus | null;
+  failed: boolean;
+  retry: () => void;
+} {
+  const usage = useSpaceUsage(groupId);
+  const status = useSpaceSyncStatus(groupId);
+  return {
+    status,
+    failed: status === null && usage.isError,
+    retry: () => void usage.refetch(),
+  };
 }
 
 /** The import gift a Space started with (C134), read from its usage: being read, not readable, or its credits. */

@@ -1,5 +1,5 @@
 import { STORE_PLANS, StorePlanId, type PlanId } from "@common/contracts/plans";
-import { countText, grouped } from "../../lib/format";
+import { compactCount, countText, grouped } from "../../lib/format";
 import type { SpaceSubscription } from "../billing/useSpaceSubscription";
 import { planName, renewalDay } from "./plans";
 import type { GroupItem } from "./requests";
@@ -12,6 +12,12 @@ export const PLAN_ICONS = {
   team: "people",
   company: "work",
 } as const satisfies Record<StorePlanId, string>;
+
+/**
+ * A line the row holds until its figure is known: a no-break space, one line of the row's own text style, so the row has
+ * its final height from the first frame and the figure takes its line without the page moving (C146, T13).
+ */
+const HELD_LINE = "\u00A0";
 
 /** What the row is made from: the Space, its funding subscription, its members and its month's messages. */
 export type SpacePlanFacts = {
@@ -109,10 +115,10 @@ export function spacePlanRow(
   const plan = storePlanOf(facts);
   const lines = [
     STATUS_LINE[facts.status],
-    facts.members === null ? undefined : seatsLine(plan, facts.members),
+    facts.members === null ? HELD_LINE : seatsLine(plan, facts.members),
     facts.messages === null
-      ? undefined
-      : `${grouped(facts.messages.used)} of ${grouped(facts.messages.quota)} messages this month`,
+      ? HELD_LINE
+      : `${compactCount(facts.messages.used)} of ${compactCount(facts.messages.quota)} messages this month`,
     facts.subscription === null
       ? undefined
       : renewalLine(facts.subscription, timeZone),

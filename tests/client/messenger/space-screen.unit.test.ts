@@ -179,11 +179,13 @@ test("the memory reading is a row under the plan: how many messages are read and
       "Messages read, 1,240 of 18,000, 7 percent",
       "Shared memories",
     ]);
-    // The first messages are still being found: the row waits instead of saying 0%.
+    // The first messages are still being found: the row waits instead of saying 0%, with its final title and a held
+    // value line, so its words and its height do not change when the figures arrive.
     const finding = spaceMemoryProgress("active", [coverage(0, 0)])!;
     const waiting = statusView({ progress: finding }).tree;
-    expect(labels(finding)[1]).toBe(finding.text);
-    expect(text(waiting)).toContain("Looking for messages to read");
+    expect(labels(finding)[1]).toContain("Messages read");
+    expect(text(waiting)).toContain("Messages read");
+    expect(text(waiting)).not.toContain("Looking for messages to read");
     expect(text(waiting)).not.toContain("%");
     expect(text(waiting)).not.toContain("percent");
     // Messages that could not be read are said under the words, and never counted as read.

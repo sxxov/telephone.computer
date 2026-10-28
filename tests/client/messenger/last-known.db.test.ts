@@ -98,10 +98,11 @@ test("the account, the Spaces, a selection and a memory count are kept as they l
     more: false,
   });
   first.answer(["groups", "u1", "usage", "g1"], { kind: "usage", seats: 1 });
+  first.answer(["groups", "u1", "subscriptions"], [{ plan: "team" }]);
   await settle();
   // A restart: a new store over the same file, and a cache that has nothing yet.
   const second = await start();
-  expect(second.restored).toHaveLength(5);
+  expect(second.restored).toHaveLength(6);
   for (const one of second.restored) expect(one.at).toBe(0);
   const byKey = new Map(
     second.restored.map((one) => [JSON.stringify(one.key), one.data]),
@@ -116,6 +117,10 @@ test("the account, the Spaces, a selection and a memory count are kept as they l
     kind: "usage",
     seats: 1,
   });
+  // The plan row names its plan and renewal from the account's subscriptions on the first frame.
+  expect(byKey.get(JSON.stringify(["groups", "u1", "subscriptions"]))).toEqual([
+    { plan: "team" },
+  ]);
   expect(
     byKey.get(JSON.stringify(["memories", "u1", "count", "chat-1"])),
   ).toEqual({ count: 4, more: false });
