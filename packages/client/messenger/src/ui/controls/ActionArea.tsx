@@ -7,6 +7,7 @@ import {
   type ColorValue,
   type LayoutChangeEvent,
 } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ScrollEdgeView,
@@ -127,6 +128,9 @@ function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
   );
 }
 
+/** iOS: where the area floats, at the screen's bottom over the content; `KeyboardStickyView` carries it up with the keyboard. */
+const FLOAT = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
+
 /** Where the area sits: at the screen's bottom, over the content; iOS pads and fills it in `IosArea`, Android here, in the page's own colour. */
 function areaStyle(
   theme: r<Theme>,
@@ -134,16 +138,11 @@ function areaStyle(
 ) {
   const { bottom } = place;
   const edge = theme.layout.actionArea;
-  const common = {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    gap: theme.spacing[2],
-  } as const;
-  if (theme.platform === "ios") return common;
+  const gap = theme.spacing[2];
+  if (theme.platform === "ios") return { gap };
   return {
-    ...common,
+    ...FLOAT,
+    gap,
     paddingHorizontal: edge,
     paddingTop: edge,
     paddingBottom: bottom + edge,
@@ -213,7 +212,8 @@ export function pageFade(
  * of the area and of its fade. While its screen is on top it also tells the
  * snackbar how far it reaches (`snackbar.liftAbove`), so a snackbar rests
  * above the area's primary button, on the area's own top padding, and never
- * covers it.
+ * covers it. On iOS it stands on the keyboard while a field is focused, as the keyboard would otherwise cover
+ * Continue (and a number pad has no return key to go on with); Android's window resizes above its keyboard.
  */
 export function ActionArea(props: r<ActionAreaProps>) {
   const theme = useTheme();
@@ -231,7 +231,7 @@ export function ActionArea(props: r<ActionAreaProps>) {
       [reach],
     ),
   );
-  return (
+  const area = (
     <View
       style={areaStyle(theme, { bottom: insets.bottom, page })}
       onLayout={(event: r<LayoutChangeEvent>) => {
@@ -254,5 +254,13 @@ export function ActionArea(props: r<ActionAreaProps>) {
         />
       )}
     </View>
+  );
+  // The keyboard's top replaces the home indicator's inset, which it covers: the buttons stand a step above it.
+  return theme.platform === "ios" ? (
+    <KeyboardStickyView style={FLOAT} offset={{ opened: insets.bottom }}>
+      {area}
+    </KeyboardStickyView>
+  ) : (
+    area
   );
 }

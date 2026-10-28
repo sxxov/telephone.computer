@@ -9,6 +9,7 @@ import {
   listRowSeparator,
   listSectionSpacing,
   scrollContentBackground,
+  scrollDismissesKeyboard,
   scrollEdgeEffectStyle,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
@@ -132,6 +133,8 @@ export function FormScreen(props: r<FormScreenProps>) {
                 scrollContentBackground("hidden"),
                 swiftBackground(page),
                 scrollEdgeEffectStyle("soft", "top"),
+                // A form's keyboard goes with a drag of the form, as in the system's own forms: a number pad has no return key.
+                scrollDismissesKeyboard("interactively"),
                 ...epochMotion,
                 ...(props.sectionGap === undefined
                   ? []

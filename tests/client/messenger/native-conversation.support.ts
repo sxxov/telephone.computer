@@ -100,6 +100,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   badge: modifier("badge", "value"),
   scrollContentBackground: modifier("scrollContentBackground", "visibility"),
   scrollEdgeEffectStyle: modifier("scrollEdgeEffectStyle", "style"),
+  scrollDismissesKeyboard: modifier("scrollDismissesKeyboard", "mode"),
   accessibilityHint: modifier("accessibilityHint", "hint"),
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),

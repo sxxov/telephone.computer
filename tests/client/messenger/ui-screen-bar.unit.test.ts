@@ -158,6 +158,14 @@ test("a large-title page marks its top for the scroll edge module; an inline, an
   onPlatform("ios");
 });
 
+test("an iOS form's keyboard goes with a drag of the form, as the system's own forms do: a number pad has no return key (v0.1 first-run keyboard)", () => {
+  onPlatform("ios");
+  const page = draw(FormScreen, form({ title: "Settings" }));
+  expect(
+    modifierOf(nodes(page, "Form")[0]!, "scrollDismissesKeyboard"),
+  ).toMatchObject({ mode: "interactively" });
+});
+
 test("every large-title page asks for the soft scroll edge under its bar: the route's option and the form's own SwiftUI style (AD4-3)", () => {
   onPlatform("ios");
   const page = draw(FormScreen, form({ title: "Settings" }));

@@ -119,6 +119,7 @@ function PlainBody(
       contentInsetAdjustmentBehavior="never"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
       onScroll={(event: Parameters<HeaderState["onScroll"]>[0]) => {
         bar.onScroll(event);

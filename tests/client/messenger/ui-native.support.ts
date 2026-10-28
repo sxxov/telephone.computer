@@ -225,6 +225,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   presentationDetents: modifier("presentationDetents", "detents"),
   scrollContentBackground: modifier("scrollContentBackground", "visibility"),
   scrollEdgeEffectStyle: modifier("scrollEdgeEffectStyle", "style"),
+  scrollDismissesKeyboard: modifier("scrollDismissesKeyboard", "mode"),
   presentationDragIndicator: modifier(
     "presentationDragIndicator",
     "visibility",

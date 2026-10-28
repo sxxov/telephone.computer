@@ -719,6 +719,24 @@ test("ActionArea: on both platforms a list under the area fades into it, in the 
   }
 });
 
+test("ActionArea: on iOS it stands on the keyboard while a field is focused, a step above its top, so Continue is never under the number pad; Android's window resizes above its keyboard (v0.1 first-run keyboard)", () => {
+  const props = { primary: { label: "Continue", onPress: noop } };
+  useThemeKind("ios");
+  const ios = draw(ActionArea, props);
+  const [sticky] = nodes(ios, "KeyboardStickyView");
+  // Floating at the screen's bottom, translated with the keyboard, less the home indicator's inset it covers.
+  expect(sticky?.props.style).toMatchObject({
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+  });
+  expect(sticky?.props.offset).toEqual({ opened: env.insets.bottom });
+  useThemeKind("android");
+  expect(nodes(draw(ActionArea, props), "KeyboardStickyView")).toHaveLength(0);
+  useThemeKind("ios");
+});
+
 test("ActionArea: while its screen is on top it tells the snackbar how far it reaches, so a notice rests above the primary button and never covers it (AD5-5)", async () => {
   const lifts: (number | null)[] = [];
   const stop = snackbarLiftSlot.subscribe((value) => lifts.push(value));
@@ -730,7 +748,9 @@ test("ActionArea: while its screen is on top it tells the snackbar how far it re
     area.flush();
     // Before its layout is known it reaches nowhere.
     expect(lifts).toEqual([]);
-    const laidOut = everyNode(area.tree)[0]!.props.onLayout as (
+    const laidOut = everyNode(area.tree).find(
+      (node) => node.props.onLayout !== undefined,
+    )!.props.onLayout as (
       event: r<{ nativeEvent: { layout: { height: number } } }>,
     ) => void;
     laidOut({ nativeEvent: { layout: { height: 132 } } });
