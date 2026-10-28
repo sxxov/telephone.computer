@@ -53,7 +53,7 @@ function modelOf(
     text: "",
     replyTo: null,
     state: { kind: "none" },
-    queuedHeld: true,
+    queuedHeld: false,
     canSend: false,
     sends: true,
     known: true,
@@ -317,7 +317,7 @@ test("what is attached shows above the field with a chip that takes it off", asy
 test("a send waiting for the network is told above the composer and tried now with a button", async () => {
   for (const kind of KINDS) {
     const waiting = await view(
-      { state: { kind: "queued", reason: "offline" } },
+      { state: { kind: "queued", reason: "offline" }, queuedHeld: true },
       {},
       kind,
     );
@@ -374,6 +374,7 @@ test("the kit is given the model's words: the placeholder, the labels, the menu'
   const props = composerProps(
     modelOf(calls, {
       state: { kind: "queued", reason: "offline" },
+      queuedHeld: true,
       attachProblem: "That file has no name.",
       attachChoices: ["photo", "location"],
       attachment: {

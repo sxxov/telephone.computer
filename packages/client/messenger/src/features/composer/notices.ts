@@ -22,8 +22,8 @@ export type Notice = {
 export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
   const notices: Notice[] = [];
   const { state } = model;
-  // A send being handed over is "queued" for a moment too: that is its bubble's clock, not a wait. Only a wait that has held says so.
-  if (state.kind === "queued" && state.reason !== "waiting" && model.queuedHeld)
+  // A send being handed over is "queued" for a moment too: that is its bubble's clock, not a wait. Only a wait that has held says so, and a notice that came up stays its minimum (`useHeldNotice`).
+  if (model.queuedHeld)
     notices.push({
       key: "queued",
       icon: "clock",

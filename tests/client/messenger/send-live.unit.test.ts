@@ -86,10 +86,14 @@ test("a send that cannot go yet keeps its bubble on its way, and the notice wait
   expect(composerNotices(model(true, state)).map((n) => n.key)).toEqual([
     "queued",
   ]);
-  // The moment a send is handed over is "queued" too: that is its bubble's clock, never a notice.
+  // The moment a send is handed over is "queued" too: that is its bubble's clock, never a notice (the notice is the held wait's alone).
   expect(
-    composerNotices(model(true, { kind: "queued", reason: "waiting" })),
+    composerNotices(model(false, { kind: "queued", reason: "waiting" })),
   ).toEqual([]);
+  // A notice that came up stays up past the send's own end: told by the hook, not by the state.
+  expect(
+    composerNotices(model(true, { kind: "sent" })).map((n) => n.key),
+  ).toEqual(["queued"]);
 });
 
 test("a refused send keeps its bubble as a failure for as long as the composer tells the refusal", async () => {

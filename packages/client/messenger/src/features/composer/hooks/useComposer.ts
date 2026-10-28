@@ -30,8 +30,7 @@ import { composerCapability } from "../capability";
 import { devicePickers } from "../pickers";
 import type { LiveSend } from "../live-send";
 import { inFlight, sendState, type SendState } from "../send-state";
-import { QUEUED_NOTICE_AFTER_MS } from "../../../limits";
-import { useHeldNotice } from "./useHeldNotice";
+import { useQueuedNotice } from "./useQueuedNotice";
 
 /** The composer of one chat: its draft, its latest send and what it can do. */
 export type ComposerModel = {
@@ -41,7 +40,7 @@ export type ComposerModel = {
   readonly state: SendState;
   /** The chat's latest send as this run knows it, for its bubble from the tap on; null when none was started here. */
   readonly live: r<LiveSend> | null;
-  /** A send waiting for the network has waited long enough to be told (a hand-over to the connector is not a wait). */
+  /** The notice for a send waiting for the network is up: it came up after the wait had held, and stays at least its minimum (a hand-over to the connector is not a wait). */
   readonly queuedHeld: boolean;
   /** The platform policy's line for the chat's account (a rate limit, a ban, a quiet source); null when it is fine (C130). */
   readonly accountNotice: AccountNotice | null;
@@ -169,10 +168,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   const taken = useMemo(() => composerCapability(capability), [capability]);
   const { sends } = taken;
   const state = sendState(draft, note, account?.state);
-  const queuedHeld = useHeldNotice(
-    state.kind === "queued" && state.reason !== "waiting",
-    QUEUED_NOTICE_AFTER_MS,
-  );
+  const queuedHeld = useQueuedNotice(state);
   // A send in flight has taken the field's text and attachment: the field is clear in the frame of the tap, and its message is a bubble.
   const sent = inFlight(draft);
   return {

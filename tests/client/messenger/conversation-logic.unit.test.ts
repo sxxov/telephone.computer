@@ -195,7 +195,7 @@ const model = (overrides: r<Record<string, unknown>> = {}) =>
   ({
     network: "whatsapp",
     state: { kind: "none" },
-    queuedHeld: true,
+    queuedHeld: false,
     replyProblem: null,
     attachProblem: null,
     ...overrides,
@@ -210,7 +210,7 @@ test("the composer tells only what the bubbles do not: a send waiting for the ne
     composerNotices(model({ state: { kind: "not_sent", refused: false } })),
   ).toEqual([]);
   const [queued] = composerNotices(
-    model({ state: { kind: "queued", reason: "offline" } }),
+    model({ state: { kind: "queued", reason: "offline" }, queuedHeld: true }),
   );
   expect(queued).toMatchObject({
     text: "Waiting for network · 1 queued",
