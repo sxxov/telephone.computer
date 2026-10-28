@@ -255,6 +255,20 @@ test("a page that rests at its end has its bar inline from the pass that scrolls
   fits.grow(400, 810);
   fits.page.flush();
   expect(large(fits.page)).toBe(true);
+  // At a large text size the page is taken to rest at its end before it is laid out, so its first render is inline.
+  env.window.fontScale = 1.353;
+  transitions.clear();
+  const large353 = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
+  expect(large(large353.page)).toBe(false);
+  large353.grow(400, 1000);
+  large353.page.flush();
+  expect(large(large353.page)).toBe(false);
+  transitions.clear();
+  const roomy = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
+  roomy.grow(400, 700);
+  roomy.page.flush();
+  expect(large(roomy.page)).toBe(true);
+  env.window.fontScale = 1;
   onPlatform("android");
   const android = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
   android.grow(400, 1000);

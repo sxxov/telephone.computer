@@ -32,8 +32,19 @@ export type { FlowPageProps } from "./flow/types";
 /** The scroll events the title reads arrive about once a frame. */
 const SCROLL_THROTTLE = 16;
 
-/** What a page that rests at its end tells its bar (iOS): it has scrolled the large title away, and the person has scrolled. */
-type FlowRest = { hold: () => void; release: () => void };
+/**
+ * What a page that rests at its end tells its bar (iOS): it has scrolled the large title away (`hold`), it fits after
+ * all (`fits`), and the person has scrolled (`release`).
+ */
+type FlowRest = { hold: () => void; fits: () => void; release: () => void };
+
+/**
+ * From this text scale a page that rests at its end is taken to overflow before it is laid out, so its bar is inline
+ * in the page's first render, which the push carries in: a bar changed after the push has begun waits for its end.
+ * The link pages hold 5 to 6 screens' worth of words at the largest standard size (scale 1.353) and fit with room to
+ * spare at the default; a layout that finds otherwise gives the large title back (`fits`).
+ */
+const REST_FROM_SCALE = 1.2;
 
 /** The stack's event a screen's transition ends with, as far as the page reads it. */
 type Transitions = {
@@ -75,7 +86,11 @@ function PlainBody(
   const ios = theme.platform === "ios";
   const holdEnd = () => {
     const { viewport, content } = sizes.current;
-    if (!atEnd.current || viewport <= 0 || content - viewport <= fade) return;
+    if (!atEnd.current || viewport <= 0) return;
+    if (content - viewport <= fade) {
+      if (ios && content > 0) props.rest.fits();
+      return;
+    }
     scroller.current?.scrollToEnd({ animated: false });
     // The bar is told in the same pass, so its inline title is there in the page's first frame, not when the system
     // has read the scroll (it read it a push later on some runs: the title came in one frame after the page settled).
@@ -226,7 +241,14 @@ function FlowBody(props: r<FlowPageProps>) {
     ...(props.picker === undefined ? {} : { opaque: true }),
   };
   const state = useHeaderState(header);
-  const [rest, setRest] = useState<RestState | undefined>(undefined);
+  const fontScale = useWindowDimensions().fontScale;
+  const assumed =
+    props.restAtEnd === true &&
+    theme.platform === "ios" &&
+    fontScale >= REST_FROM_SCALE;
+  const [rest, setRest] = useState<RestState | undefined>(
+    assumed ? "held" : undefined,
+  );
   // The bar is inline for the push only: the system's large title comes back once the screen is in place, where the
   // page already rests at its end, so nothing changes on screen, and a drag then finds the bar as it always was
   // (switched during the drag, the large title came back with the page 62 pt short of its top).
@@ -237,6 +259,10 @@ function FlowBody(props: r<FlowPageProps>) {
         setRest(
           (now: RestState | undefined) =>
             now ?? (arrived.current ? undefined : "held"),
+        ),
+      fits: () =>
+        setRest((now: RestState | undefined) =>
+          now === "held" ? undefined : now,
         ),
       release: () =>
         setRest((now: RestState | undefined) =>
