@@ -1,19 +1,12 @@
-import { Column } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
-import { Section, VStack } from "@expo/ui/swift-ui";
-import {
-  listRowBackground,
-  listRowInsets,
-  listRowSeparator,
-} from "@expo/ui/swift-ui/modifiers";
-import { View } from "react-native";
+import { Animated, View } from "react-native";
 import { useRaisedFill } from "../controls/look";
 import { Shimmer } from "../feedback/Shimmer";
 import { Skeleton } from "../feedback/Skeleton";
 import { SHAPE_OF } from "../theme/expressive";
-import { FormCustom } from "../lists/native/FormCustom";
+import { useFormSurface } from "../lists/native/level";
 import { useGlyphBox } from "../primitives/iconSize";
 import { useTheme } from "../theme/useTheme";
+import type { ProfileHeaderProps } from "./ProfileHeader";
 
 type ProfileSkeletonProps = {
   /** The header is a Space's: on Android its placeholder is the Space icon's cookie, as the icon is. */
@@ -97,7 +90,7 @@ function TilesSkeleton(props: r<{ count: number }>) {
  * the row of tiles, under one shimmer of its own (a screen that wraps its
  * placeholders in a `Shimmer` sweeps them with it).
  */
-export function ProfileHeaderSkeleton(props: r<ProfileSkeletonProps>) {
+function ProfileHeaderSkeletonView(props: r<ProfileSkeletonProps>) {
   const theme = useTheme();
   const count = props.actions ?? 0;
   return (
@@ -114,79 +107,89 @@ export function ProfileHeaderSkeleton(props: r<ProfileSkeletonProps>) {
   );
 }
 
-/** A row with no card, no separator and no insets: the block lays itself out, as `FormProfile`'s. */
-const CLEAR_ROW = [
-  listRowBackground("clear"),
-  listRowSeparator("hidden"),
-  listRowInsets({ top: 0, leading: 0, bottom: 0, trailing: 0 }),
-];
+/** One no-break space: a line of text at its own style, which no screen reader reads. */
+const STAND_IN = "\u00A0";
 
-/** The face, hosted in the form with the room above it `FormProfile` gives it. */
-function Face(props: r<{ space: boolean }>) {
-  const theme = useTheme();
-  return (
-    <FormCustom bare>
-      <Shimmer label="Loading">
-        <View style={{ paddingTop: theme.spacing[4] }}>
-          <ProfileFaceSkeleton space={props.space} />
-        </View>
-      </Shimmer>
-    </FormCustom>
-  );
+/** A stand-in tile has no press. */
+const IGNORE = () => undefined;
+
+/**
+ * The props of a profile that is still being read (OWN-6, T13): blank words, a
+ * Space's icon, and one stand-in tile per action, so the profile block
+ * (`FormScreen profile`) has its real height from the first frame and the
+ * profile that replaces these changes nothing. `FormProfile` draws
+ * `ProfileCover` over it while `pending`.
+ */
+export function pendingProfile(
+  shape: r<ProfileSkeletonProps>,
+): ProfileHeaderProps {
+  return {
+    name: STAND_IN,
+    subtitle: STAND_IN,
+    pending: true,
+    ...(shape.space === true
+      ? { spaceLook: { icon: "space" as const, tone: 0 } }
+      : {}),
+    actions: Array.from({ length: shape.actions ?? 0 }, (_, index) => ({
+      key: `pending-${String(index)}`,
+      label: STAND_IN,
+      icon: "invite" as const,
+      onPress: IGNORE,
+    })),
+  };
 }
 
-/** The tiles' row, hosted in the form on the same margins the native tile row has. */
-function Tiles(props: r<{ count: number }>) {
+/** Which part of the profile block a cover is over: all of it (one Android item), or its face row, or its tiles row (iOS rows). */
+export type ProfilePart = "all" | "face" | "tiles";
+
+/**
+ * The profile's skeleton, drawn over the profile block (OWN-6, T13): the face,
+ * the tiles, or both, in the block's own geometry (the face's room above, the
+ * gap before the tiles) on the page's colour, so it hides the stand-ins under
+ * it whole. It stays whole while the platform draws the profile that replaces
+ * them and then fades out (`opacity`); one shimmer sweeps it with the rows'.
+ */
+function ProfileCover(
+  props: r<{
+    shape: ProfileSkeletonProps;
+    part: ProfilePart;
+    opacity: Animated.Value;
+  }>,
+) {
+  const theme = useTheme();
+  const { base } = useFormSurface();
+  const count = props.shape.actions ?? 0;
+  const { part } = props;
   return (
-    <FormCustom bare>
-      <Shimmer>
-        <TilesSkeleton count={props.count} />
+    // One offscreen layer, composited at the fade's opacity: the page-tone fill and the tiles' cards drawn each at the opacity would blend over each other (the tiles dipped to 22 on 28).
+    <Animated.View
+      needsOffscreenAlphaCompositing
+      style={{ flexGrow: 1, backgroundColor: base, opacity: props.opacity }}
+    >
+      <Shimmer {...(part === "tiles" ? {} : { label: "Loading" })}>
+        {part === "tiles" ? null : (
+          <View style={{ paddingTop: theme.spacing[4] }}>
+            <ProfileFaceSkeleton space={props.shape.space === true} />
+          </View>
+        )}
+        {part === "face" || count === 0 ? null : (
+          <View
+            style={{
+              marginTop: part === "all" ? theme.spacing[4] : 0,
+            }}
+          >
+            <TilesSkeleton count={count} />
+          </View>
+        )}
       </Shimmer>
-    </FormCustom>
+    </Animated.View>
   );
 }
 
 /**
- * `FormProfile`'s placeholder, the first block of a native form: the same
- * structure as the profile (the face hosted with no card, the tiles as the
- * form's own row under it, on iOS a section of clear rows, on Android items of
- * one column), at the same sizes, so the profile that replaces it moves
- * nothing. A form that is still reading draws this where `FormProfile` goes.
+ * `ProfileHeader`'s placeholder in a plain page, and, as `ProfileHeaderSkeleton.Cover`, the skeleton `FormProfile`
+ * draws over a native form's header while it is read.
  */
-export function FormProfileSkeleton(props: r<ProfileSkeletonProps>) {
-  const theme = useTheme();
-  const count = props.actions ?? 0;
-  if (theme.platform === "android")
-    return (
-      <Column
-        verticalArrangement={{ spacedBy: theme.spacing[4] }}
-        modifiers={[fillMaxWidth()]}
-      >
-        <Face space={props.space === true} />
-        {count === 0 ? null : <Tiles count={count} />}
-      </Column>
-    );
-  return (
-    <Section>
-      <VStack modifiers={CLEAR_ROW}>
-        <Face space={props.space === true} />
-      </VStack>
-      {count === 0 ? null : (
-        <VStack
-          modifiers={[
-            listRowBackground("clear"),
-            listRowSeparator("hidden"),
-            listRowInsets({
-              top: theme.spacing[4],
-              leading: 0,
-              bottom: 0,
-              trailing: 0,
-            }),
-          ]}
-        >
-          <Tiles count={count} />
-        </VStack>
-      )}
-    </Section>
-  );
-}
+export const ProfileHeaderSkeleton = Object.assign(ProfileHeaderSkeletonView, {
+  Cover: ProfileCover,
+});

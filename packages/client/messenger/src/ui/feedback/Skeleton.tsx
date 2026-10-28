@@ -1,5 +1,11 @@
 import { useContext, useMemo, useRef, useState } from "react";
-import { Animated, PixelRatio, View, useWindowDimensions } from "react-native";
+import {
+  Animated,
+  PixelRatio,
+  View,
+  useWindowDimensions,
+  type ColorValue,
+} from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { ExpressiveShape } from "../identity/shape/ExpressiveShape";
 import type { ShapeName } from "../identity/shape/shapeArt";
@@ -48,6 +54,8 @@ type Percent = `${number}%`;
 /** What every placeholder is drawn from: its shape and its ink, swept by the region's band. */
 type InkProps = {
   radius: number;
+  /** The ink's own colour, for a placeholder that stands over a container of its own tone (a tile's disc). */
+  fill?: ColorValue;
   /** Its own size and place inside its parent: the line's bar, a circle's diameter, a block's box. */
   style: r<Record<string, number | string>>;
 };
@@ -127,7 +135,7 @@ function Ink(props: r<InkProps>) {
     offset !== null;
   const breathing = region !== null && region.motion === "breath";
   const base = {
-    backgroundColor: theme.color.skeleton.ink,
+    backgroundColor: props.fill ?? theme.color.skeleton.ink,
     borderRadius: props.radius,
     overflow: "hidden",
     ...props.style,
@@ -206,6 +214,8 @@ function Line(props: r<SkeletonLineProps>) {
 type SkeletonCircleProps = {
   /** An avatar size by its role, or the diameter of a round placeholder with a size of its own (a tile). */
   size: keyof Sizes["avatar"] | number;
+  /** The disc's colour when it stands over a container of its own tone: a tile's, which the row under the skeleton draws (the ink steps darker at the swap otherwise). */
+  fill?: ColorValue;
   /**
    * The shape of what it stands for when it is not a circle: Android's group chat is Material 3's 4-sided cookie
    * (T13: the placeholder has the avatar's own shape). Drawn in the ink alone: the band does not cross a path.
@@ -224,11 +234,17 @@ function Circle(props: r<SkeletonCircleProps>) {
         <ExpressiveShape
           shape={props.shape}
           size={size}
-          fill={theme.color.skeleton.ink}
+          fill={props.fill ?? theme.color.skeleton.ink}
         />
       </View>
     );
-  return <Ink radius={size / 2} style={{ width: size, height: size }} />;
+  return (
+    <Ink
+      radius={size / 2}
+      {...(props.fill === undefined ? {} : { fill: props.fill })}
+      style={{ width: size, height: size }}
+    />
+  );
 }
 
 type SkeletonBlockProps = {

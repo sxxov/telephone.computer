@@ -13,6 +13,8 @@ import type { Theme } from "../../theme/theme";
 export type NativeRowProps = FormRowProps & {
   /** iOS: runs when the row scrolls into view; Android draws a "Show more" row instead. */
   onAppear?: () => void;
+  /** A stand-in the kit lays out under a skeleton (`placeholderRow`): its words are blank, and it is never read or pressed. */
+  placeholder?: boolean;
 };
 
 /**

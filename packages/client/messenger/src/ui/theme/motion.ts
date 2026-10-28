@@ -58,6 +58,17 @@ export const MOTION_ROLES = {
     /** A skeleton's content replaces it by a cross-fade of this length, in place: no move, size or scale. */
     reveal: 200,
     /**
+     * Native rows that mount as their skeleton gives way (a form's rows are drawn by SwiftUI or Compose, a frame or two after
+     * React hands them over, an Android row's glyphs a frame after its words): the skeleton stays whole over them this long
+     * before the cross-fade starts, so none of that is seen.
+     */
+    settle: 120,
+    /**
+     * How long after a view is created a native-driven animation on it may start, in milliseconds: two frames. An animation
+     * started in the commit that creates its view runs on a view that is not on screen yet and ends at once.
+     */
+    nativeStart: 34,
+    /**
      * A loader appears only once the wait has lasted `showAfter`, so a quick
      * answer never flashes one, and once shown stays at least `minShown`.
      */

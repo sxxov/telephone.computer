@@ -6,6 +6,7 @@ import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
 import { useTheme } from "../theme/useTheme";
 import { ActionTiles, type ActionTile } from "./ActionTiles";
+import { pendingProfile } from "./ProfileSkeleton";
 
 export type ProfileHeaderProps = {
   name: string;
@@ -32,6 +33,13 @@ export type ProfileHeaderProps = {
   /** The photo (or the Space's icon) can be changed: the (+) at its corner, and pressing it changes it (R3-47). */
   onPhotoPress?: () => void;
   actions?: readonly ActionTile[];
+  /**
+   * The profile is still being read (`pendingProfile`): its words are blank
+   * stand-ins that give the block its real height, and `FormProfile` draws its
+   * skeleton over it, then fades the skeleton out over the profile that replaces
+   * the stand-ins (OWN-6, T13).
+   */
+  pending?: boolean;
 };
 
 /** The photo, or a Space's icon, pressable when it can be changed. */
@@ -75,7 +83,7 @@ function Photo(props: r<ProfileHeaderProps>) {
  * secondary tone, then its actions as equal tiles across the content's width
  * (`ActionTiles`, §0 R-13). Its container gives it its side margins.
  */
-export function ProfileHeader(props: r<ProfileHeaderProps>) {
+function ProfileHeaderView(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
   return (
     <View style={{ alignItems: "center" }}>
@@ -88,6 +96,15 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
     </View>
   );
 }
+
+/**
+ * A person's, chat's or Space's header (see `ProfileHeaderView`). `ProfileHeader.pending({ actions, space })` is the
+ * props of one still being read: blank stand-ins at the header's real height, which `FormScreen profile` draws under a
+ * skeleton and then fades out, so nothing moves when the profile arrives (OWN-6, T13).
+ */
+export const ProfileHeader = Object.assign(ProfileHeaderView, {
+  pending: pendingProfile,
+});
 
 /**
  * The header's photo, name and subtitle, centred: the part of it that is a

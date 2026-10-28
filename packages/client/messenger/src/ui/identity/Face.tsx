@@ -59,11 +59,14 @@ function useFade(uri: string) {
   const fade = useRef(new Animated.Value(SHOWN.has(uri) ? 1 : 0));
   const start = () => {
     SHOWN.add(uri);
-    Animated.timing(fade.current, {
-      toValue: 1,
-      duration: MOTION_ROLES.loading.reveal,
-      useNativeDriver: true,
-    }).start();
+    // A cached photo reports its load in the commit that mounts it, and an animation started in that commit runs on views not on screen yet: it ended at once, the photo cut in. Started two frames on, it moves them.
+    setTimeout(() => {
+      Animated.timing(fade.current, {
+        toValue: 1,
+        duration: MOTION_ROLES.loading.reveal,
+        useNativeDriver: true,
+      }).start();
+    }, MOTION_ROLES.loading.nativeStart);
   };
   return { opacity: fade.current, start };
 }
@@ -238,13 +241,18 @@ export function Face(props: r<FaceProps>) {
       ))
     : null;
   const shape = props.shape ?? "circle";
+  // The plate of a photo that is on its way is the skeleton's ink, so a pending face and a skeleton row are one tone (T14).
+  const fill =
+    props.pending === true || photoState === "loading"
+      ? theme.color.skeleton.ink
+      : props.fill;
   if (shape !== "circle" || cuts.length > 0)
     return (
       <View {...HIDDEN} style={{ width: props.size, height: props.size }}>
         <ExpressiveShape
           shape={shape}
           size={props.size}
-          fill={props.fill}
+          fill={fill}
           cuts={cuts}
         >
           {content}
@@ -269,7 +277,7 @@ export function Face(props: r<FaceProps>) {
         width: props.size,
         height: props.size,
         borderRadius: theme.radius.control,
-        backgroundColor: props.fill,
+        backgroundColor: fill,
         overflow: "hidden",
         alignItems: "center",
         justifyContent: "center",

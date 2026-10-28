@@ -231,10 +231,6 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "A profile's placeholder while it is read",
       owner: "ProfileHeaderSkeleton",
     },
-    {
-      job: "A native form's profile placeholder while it is read",
-      owner: "FormProfileSkeleton",
-    },
     { job: "A profile's actions under its photo", owner: "ActionTiles" },
     { job: "Picking chats or people", owner: "SelectableList" },
     { job: "The picked items, pinned and removable", owner: "SelectedStrip" },

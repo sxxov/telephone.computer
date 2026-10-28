@@ -180,7 +180,6 @@ export {
   CodeDisplay,
   IconList,
   pickers,
-  FormProfileSkeleton,
   ProfileHeader,
   ProfileHeaderSkeleton,
   SearchablePickerSheet,

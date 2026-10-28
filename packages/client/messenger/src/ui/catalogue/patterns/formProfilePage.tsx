@@ -1,10 +1,10 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  FormProfileSkeleton,
   FormRow,
   FormScreen,
   PagedSection,
+  ProfileHeader,
   type PagedSectionProps,
   type ProfileHeaderProps,
 } from "../../index";
@@ -78,7 +78,10 @@ function Devices(props: r<GroupProps>) {
         subtitle: true,
         // "This phone" never has Revoke: the first row draws none.
         trailing: [null, "button"],
+        // What the button says, so the placeholder pill is the Revoke button's width.
+        button: { label: "Revoke", icon: "exit" },
         label: "Loading devices",
+        remember: "catalogue-devices",
       }}
       row={(entry) => ({
         key: entry.id,
@@ -115,6 +118,7 @@ function Spaces(props: r<GroupProps>) {
         subtitle: true,
         trailing: "chevron",
         label: "Loading Spaces",
+        remember: "catalogue-spaces",
       }}
       row={(entry) => ({
         key: entry.id,
@@ -144,10 +148,11 @@ function Apps(props: r<GroupProps>) {
       empty="No chat apps linked yet."
       read={readOf(APPS, props.ready)}
       skeleton={{
-        leading: "tile",
+        leading: "logo",
         subtitle: true,
         trailing: "value",
         label: "Loading chat apps",
+        remember: "catalogue-apps",
       }}
       row={(entry) => ({
         key: entry.id,
@@ -169,8 +174,20 @@ function Apps(props: r<GroupProps>) {
  * `?state=arrive` reads for a moment and then arrives (a recording shows that
  * nothing moves), and the default is the groups read.
  */
-export function FormProfileSkeletonPage() {
-  const look = lookOf(useLocalSearchParams<{ state?: string }>().state);
+export function NativeRevealPage() {
+  const params = useLocalSearchParams<{ state?: string; block?: string }>();
+  // `?block=<ms>` alone holds the page reading.
+  const look = lookOf(
+    params.state ?? (params.block === undefined ? undefined : "reading"),
+  );
+  // `?block=1200` holds the JavaScript thread for that long as the page mounts, as opening a conversation does: the band must keep sweeping meanwhile (it runs on the UI thread).
+  const block = Number(params.block ?? 0);
+  useEffect(() => {
+    const until = Date.now() + block;
+    while (Date.now() < until) {
+      // Held on purpose: nothing but JavaScript waits here.
+    }
+  }, [block]);
   const [arrived, setArrived] = useState(look === "read");
   useEffect(() => {
     if (look !== "arrive") return undefined;
@@ -179,8 +196,13 @@ export function FormProfileSkeletonPage() {
   }, [look]);
   const ready = look === "read" || (look === "arrive" && arrived);
   return (
-    <FormScreen {...(ready ? { profile: SPACE_HEADER } : {})}>
-      {ready ? null : <FormProfileSkeleton actions={2} space />}
+    <FormScreen
+      profile={
+        ready
+          ? SPACE_HEADER
+          : ProfileHeader.pending({ actions: 2, space: true })
+      }
+    >
       <Devices ready={ready} />
       <Spaces ready={ready} />
       <Apps ready={ready} />

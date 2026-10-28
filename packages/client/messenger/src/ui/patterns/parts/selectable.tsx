@@ -2,6 +2,7 @@ import { View, useWindowDimensions } from "react-native";
 import { Row } from "../../lists/Row";
 import { Text } from "../../primitives/Text";
 import { sectionMetrics } from "../../theme/rows";
+import { HangingFade } from "./topFade";
 import { useTheme } from "../../theme/useTheme";
 
 /** "Select all chats": a choice of its own, which can cover more than the rows loaded (chats linked later). */
@@ -38,6 +39,7 @@ export function GroupHeader(props: r<{ title: string }>) {
       >
         {props.title}
       </Text>
+      {theme.platform === "android" ? <HangingFade /> : null}
     </View>
   );
 }

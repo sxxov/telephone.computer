@@ -6,12 +6,13 @@ import {
   progressViewStyle,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { HIDDEN } from "../primitives/a11y";
 import { NativeHost } from "../primitives/NativeHost";
 import { useLayout } from "../primitives/layout";
 import { Text } from "../primitives/Text";
 import type { Layout } from "../primitives/vocabulary";
+import { grow } from "../theme/glyph";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
 
@@ -66,10 +67,24 @@ function Indicator(props: r<{ size: SpinnerSize }>) {
 export function Spinner(props: r<SpinnerProps>) {
   const theme = useTheme();
   const placement = useLayout(props.layout);
+  const { fontScale } = useWindowDimensions();
   const size = props.size ?? "small";
   const large = size === "large";
   const start = props.align === "start";
   const room = marks(theme).spinnerLarge;
+  // The caption's own line at the text size now: the small indicator takes that height, not its box's, so a row with a spinner is as tall as the same row with words (T2); and the large one's label lead and trail, measured at the default size, grow with the label.
+  const caption = theme.textStyle.supporting.rn;
+  const line = grow(
+    theme,
+    caption.lineHeight,
+    caption.maxFontSizeMultiplier,
+    fontScale,
+  );
+  const growth =
+    grow(theme, caption.fontSize, caption.maxFontSizeMultiplier, fontScale) /
+    caption.fontSize;
+  const lead = room.labelLead * growth;
+  const trail = room.labelTrail * growth;
   return (
     <View
       accessible
@@ -86,18 +101,24 @@ export function Spinner(props: r<SpinnerProps>) {
           ...(large
             ? {
                 paddingTop: room.room - room.inkSlack,
-                paddingBottom: room.room - room.labelTrail,
+                paddingBottom: room.room - trail,
               }
             : {}),
         },
         placement,
       ]}
     >
-      <Indicator size={size} />
+      {large ? (
+        <Indicator size={size} />
+      ) : (
+        <View style={{ height: line, justifyContent: "center" }}>
+          <Indicator size={size} />
+        </View>
+      )}
       <View
         style={
           large
-            ? { marginTop: room.inkToCap - room.inkSlack - room.labelLead }
+            ? { marginTop: room.inkToCap - room.inkSlack - lead }
             : undefined
         }
       >

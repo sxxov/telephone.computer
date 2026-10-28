@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { useReducedMotion } from "../hooks/useReducedMotion";
+import { useReducedMotionNow } from "./motionPreference";
 import { useLayout } from "../primitives/layout";
 import type { Layout } from "../primitives/vocabulary";
 import {
@@ -27,12 +27,12 @@ type ShimmerProps = {
  * once, and every skeleton below it takes its place in the same sweep.
  */
 export function Shimmer(props: r<ShimmerProps>) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionNow();
   const placement = useLayout(props.layout);
   const root = useRef<View>(null);
   const [width, setWidth] = useState(0);
   const motion: ShimmerMotion =
-    reduced.current === null ? "still" : reduced.current ? "breath" : "sweep";
+    reduced === null ? "still" : reduced ? "breath" : "sweep";
   useEffect(
     () => (motion === "still" ? undefined : holdClock(motion)),
     [motion],

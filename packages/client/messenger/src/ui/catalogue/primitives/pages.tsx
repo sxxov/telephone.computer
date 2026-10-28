@@ -133,7 +133,7 @@ function TiesVariant() {
 /** Two-line texts whose first thought ends within a sentence's reach of the balanced break (UL-68): they break after the full stop, comma or colon. */
 const CLAUSES = [
   "We could not read this chat. Please try again in a moment.",
-  "Sent to Mei, Ben and Aisha: they will see it soon.",
+  "Sent to Mei, Ben and Aisha: they will see it when they next open the app.",
   "Nothing was lost, so you can carry on from where you were.",
 ] as const;
 
@@ -141,10 +141,11 @@ const CLAUSES = [
 function ClausesVariant() {
   return (
     <Variant name="Two lines: the break prefers a sentence end, a comma or a colon within 15 % of the balanced width">
+      {/* The page's own width: every sample is a true two-line case at the default size, not a narrow box that forces a third line. */}
       {CLAUSES.map((text: string) => (
-        <View key={text} style={{ width: NARROW }}>
-          <Text textStyle="body">{text}</Text>
-        </View>
+        <Text key={text} textStyle="body">
+          {text}
+        </Text>
       ))}
     </Variant>
   );

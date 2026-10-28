@@ -1,4 +1,10 @@
-import type { ReactElement, ReactNode } from "react";
+import {
+  cloneElement,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   couldNotRead,
   reading,
@@ -7,14 +13,18 @@ import {
   type PagedRead,
 } from "../../lib";
 import { Callout, type CalloutProps } from "../feedback/Callout";
+import { useCoverFade, type CoverFade } from "../feedback/coverFade";
 import { FormBlock } from "./FormBlock";
 import { NativeRow } from "./native/NativeRow";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
 import { ReadOnContext } from "./readOn";
+import { RevealSlot } from "./native/RevealSlot";
+import { lastRowCount, rememberRowCount } from "./native/rowCounts";
 import {
-  NativeSkeletonRow,
+  placeholderRow,
+  SkeletonRowCover,
   type NativeSkeletonShape,
 } from "./native/SkeletonRow";
 
@@ -62,27 +72,49 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   callout?: CalloutProps;
   /**
    * What its rows will have (OWN-6, T13): while the first page is read the
-   * section draws placeholder rows of that shape, at the rows' own sizes,
-   * where the "Reading" row would be, so when the rows arrive nothing in or
-   * under the group moves. Without it the section says "Reading" on a row.
+   * section draws placeholder rows of that shape, real rows of the shape's own
+   * parts with a skeleton over them, where the "Reading" row would be. The rows
+   * that arrive take their places under the same skeletons, which stay whole
+   * while the platform draws them and then fade out over them (`useCoverFade`),
+   * so nothing in or under the group moves and no row appears a frame late.
+   * Without it the section says "Reading" on a row.
    */
   skeleton?: NativeSkeletonShape;
 };
 
+/** The key of the row in a slot, placeholder or real. */
+const SLOT_ROW = "row";
+
 /** How many placeholder rows stand for the first page when the shape does not say. */
 const SKELETON_ROWS = 2;
 
-/** The placeholder rows of a first page being read: each its own seeded width, the first naming the region. */
-function skeletonRows(shape: r<NativeSkeletonShape>): ReactElement[] {
-  return Array.from({ length: shape.rows ?? SKELETON_ROWS }, (_, index) => (
-    <NativeSkeletonRow
-      key={`skeleton-${String(index)}`}
-      shape={shape}
-      index={index}
-      seed={(index % 3) as 0 | 1 | 2}
-      named={index === 0}
-    />
-  ));
+/** The slot a row of the first page sits in: one container throughout, with its skeleton over it until the reveal is over. */
+function Slot(
+  props: r<{
+    shape: NativeSkeletonShape;
+    index: number;
+    cover: CoverFade;
+    children: ReactElement;
+  }>,
+) {
+  const { shape, index, cover } = props;
+  return (
+    <RevealSlot
+      cover={
+        cover.covered ? (
+          <SkeletonRowCover
+            shape={shape}
+            index={index}
+            seed={(index % 3) as 0 | 1 | 2}
+            named={index === 0}
+            opacity={cover.opacity}
+          />
+        ) : null
+      }
+    >
+      {props.children}
+    </RevealSlot>
+  );
 }
 
 /**
@@ -120,14 +152,23 @@ function statusRow<Item>(
   );
 }
 
-/** One item's row: the content `row` gives it, or the element `item` draws. */
+/**
+ * One item's row: the content `row` gives it, or the element `item` draws.
+ * `slot` keys it as its slot's row, the key its placeholder has, so the
+ * placeholder's native row is updated in place and not built again under the
+ * skeleton (a row built again takes a frame the skeleton's host may not keep).
+ */
 function rowOf<Item>(
   props: r<PagedSectionProps<Item>>,
   item: r<Item>,
+  slot: boolean,
 ): ReactElement {
-  if (props.item !== undefined) return props.item(item);
+  if (props.item !== undefined) {
+    const drawn = props.item(item);
+    return slot ? cloneElement(drawn, { key: SLOT_ROW }) : drawn;
+  }
   const { key, ...row } = props.row(item);
-  return <NativeRow key={key} {...row} />;
+  return <NativeRow key={slot ? SLOT_ROW : key} {...row} />;
 }
 
 /**
@@ -138,11 +179,57 @@ function rowOf<Item>(
  */
 export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   const ios = useTheme().platform === "ios";
-  const { read } = props;
+  const { read, skeleton } = props;
+  const waiting = read.state === "pending" && skeleton !== undefined;
+  const cover = useCoverFade(waiting);
   // `r<>` of a type parameter is opaque to TypeScript: each item of `r<{ items: Item[] }>` is an `r<Item>`.
   const items = read.items as readonly r<Item>[];
   const readsOn = ios && read.hasMore && !read.loadingMore && !read.failed;
-  const waiting = read.state === "pending" ? props.skeleton : undefined;
+  // The first page's rows sit in slots that stay the same while the placeholders become the real rows.
+  // Fixed for the group's life, from the count it last had: the slots must not change shape when the real count arrives.
+  const [slots] = useState(() =>
+    skeleton === undefined
+      ? 0
+      : lastRowCount(skeleton.remember, skeleton.rows ?? SKELETON_ROWS),
+  );
+  const answered = read.state === "ready" || read.state === "empty";
+  const answer = items.length;
+  const remember = skeleton?.remember;
+  useEffect(() => {
+    if (answered) rememberRowCount(remember, answer);
+  }, [answered, answer, remember]);
+  const inSlot = (index: number, row: r<ReactElement>) =>
+    skeleton === undefined || index >= slots ? (
+      row
+    ) : (
+      <Slot
+        key={`slot-${String(index)}`}
+        shape={skeleton}
+        index={index}
+        cover={cover}
+      >
+        {row}
+      </Slot>
+    );
+  const rows = waiting
+    ? Array.from({ length: slots }, (_, index) =>
+        inSlot(
+          index,
+          <NativeRow key={SLOT_ROW} {...placeholderRow(skeleton, index)} />,
+        ),
+      )
+    : items.map((item: r<Item>, index: number) => {
+        const drawn = rowOf(props, item, index < slots);
+        const row =
+          !readsOn || index !== items.length - 1 ? (
+            drawn
+          ) : (
+            <ReadOnContext key={drawn.key} value={read.loadMore}>
+              {drawn}
+            </ReadOnContext>
+          );
+        return inSlot(index, row);
+      });
   const group = (
     <FormSection
       {...(props.title === undefined ? {} : { title: props.title })}
@@ -151,16 +238,8 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
       {props.lead === undefined ? null : (
         <NativeRow key="lead" {...props.lead} />
       )}
-      {items.map((item: r<Item>, index: number) => {
-        const drawn = rowOf(props, item);
-        if (!readsOn || index !== items.length - 1) return drawn;
-        return (
-          <ReadOnContext key={drawn.key} value={read.loadMore}>
-            {drawn}
-          </ReadOnContext>
-        );
-      })}
-      {waiting === undefined ? statusRow(props, ios) : skeletonRows(waiting)}
+      {rows}
+      {waiting ? null : statusRow(props, ios)}
       {props.after}
     </FormSection>
   );

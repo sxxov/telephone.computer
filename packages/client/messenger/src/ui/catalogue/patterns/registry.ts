@@ -9,7 +9,7 @@ import {
   ProfileHeaderPage,
   SearchablePickerSheetPage,
 } from "./pages";
-import { FormProfileSkeletonPage } from "./formProfilePage";
+import { NativeRevealPage } from "./formProfilePage";
 import { ArtPage, SelectableListPage, SelectedStripPage } from "./picker";
 import { SignInProvidersPage } from "./signin";
 
@@ -21,13 +21,8 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
     ["ProfileHeader", "ProfileFace", "ProfileHeaderSkeleton"],
     ProfileHeaderPage,
   ),
-  entry(
-    "form-profile-skeleton",
-    "Form profile skeleton",
-    ["FormProfileSkeleton"],
-    FormProfileSkeletonPage,
-    "form",
-  ),
+  // The reveal of a native form's header and rows (`ProfileHeader.pending`, `PagedSection skeleton`): it covers no export of its own.
+  entry("native-reveal", "Native reveal", [], NativeRevealPage, "form"),
   entry(
     "action-tiles",
     "Action tiles",

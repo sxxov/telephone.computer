@@ -26,6 +26,7 @@ import { useWindowDimensions, View, type ColorValue } from "react-native";
 import { badgeCap } from "../../lib/format";
 import { IconButtonView } from "../../../modules/material-expressive";
 import { HIDDEN } from "../primitives/a11y";
+import { Text } from "../primitives/Text";
 import { NativeHost } from "../primitives/NativeHost";
 import { iosHitArea } from "../primitives/nativeModifiers";
 import { useGlyphBox } from "../primitives/iconSize";
@@ -295,8 +296,48 @@ function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
   );
 }
 
-/** How wide a letter of a pill's words runs, as a share of its font size: the semibold pill words measured against the real pills (63, 131 and 129 pt for "All 15", "Falcon team 15" and a longer name). */
-const PILL_LETTER = 0.5;
+type PillGhostProps = {
+  one: r<{ label: string; digits?: number; icon?: true }>;
+  side: number;
+  pill: number;
+  iconBox: number;
+};
+
+/**
+ * One pill's placeholder, as wide as the pill of its words: its side padding, its glyph, and its words with the count
+ * after them, laid out here in the pill's own type style (invisible) so the placeholder takes the width the words
+ * take at the text size now, on both platforms, whatever the letters.
+ */
+function PillGhost(props: r<PillGhostProps>) {
+  const theme = useTheme();
+  const { one } = props;
+  const words =
+    one.digits === undefined
+      ? one.label
+      : `${one.label} ${"0".repeat(one.digits)}`;
+  return (
+    <View style={{ height: props.pill, justifyContent: "center" }}>
+      <View
+        {...HIDDEN}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing[1],
+          paddingHorizontal: props.side,
+          opacity: 0,
+        }}
+      >
+        {one.icon === true ? <View style={{ width: props.iconBox }} /> : null}
+        <Text textStyle="smallButton" lines={1}>
+          {words}
+        </Text>
+      </View>
+      <View style={{ position: "absolute", left: 0, right: 0, top: 0 }}>
+        <Skeleton.Block width="100%" height={props.pill} corner="control" />
+      </View>
+    </View>
+  );
+}
 
 type ChipBarSkeletonProps = {
   /** The pills it will have, by their words: a Space's name, whether it leads with an icon, and, where it will show one, how many digits its count has. */
@@ -309,21 +350,14 @@ type ChipBarSkeletonProps = {
  * The placeholder of a `ChipBar` (OWN-6, T13), at the bar's own size and in the
  * pills' own geometry: the row has the height the real bar has (the pill's on
  * iOS, the touch target's on Android), each placeholder is as wide as the pill
- * of those words (its side padding, its words, the count after them), so the
- * pills that replace them land on their ghosts, and the add disc sits where the
- * add button will. A bar that knows its pills' names (they are local) passes them,
- * so only the counts arrive late.
+ * of those words (`PillGhost`), so the pills that replace them land on their
+ * ghosts, and the add disc sits where the add button will. A bar that knows its
+ * pills' names (they are local) passes them, so only the counts arrive late.
  */
 export function ChipBarSkeleton(props: r<ChipBarSkeletonProps>) {
   const theme = useTheme();
   const margin = useMargin(theme);
-  const { fontScale } = useWindowDimensions();
   const ios = theme.platform === "ios";
-  const style = theme.textStyle.smallButton.rn;
-  const letter =
-    PILL_LETTER *
-    style.fontSize *
-    Math.min(fontScale, style.maxFontSizeMultiplier);
   const side = ios ? theme.spacing[3] : theme.spacing[4];
   const pill = theme.size.control.chip;
   const iconBox = useGlyphBox("smallButton");
@@ -339,18 +373,12 @@ export function ChipBarSkeleton(props: r<ChipBarSkeletonProps>) {
       }}
     >
       {props.pills.map((one: r<ChipBarSkeletonProps["pills"][number]>) => (
-        <Skeleton.Block
+        <PillGhost
           key={one.label}
-          width={
-            2 * side +
-            (one.icon === true ? iconBox + theme.spacing[1] : 0) +
-            one.label.length * letter +
-            (one.digits === undefined
-              ? 0
-              : theme.spacing[1] + one.digits * letter)
-          }
-          height={pill}
-          corner="control"
+          one={one}
+          side={side}
+          pill={pill}
+          iconBox={iconBox}
         />
       ))}
       {props.add === true ? <Skeleton.Circle size={pill} /> : null}

@@ -49,7 +49,11 @@ export function MemoryRowSkeleton(props: r<MemoryRowSkeletonProps>) {
           <Skeleton.Line textStyle="body" seed={seed === 0 ? 1 : seed} />
         </View>
         <Skeleton.Line textStyle="supporting" width="62%" />
-        <Skeleton.Line textStyle="supporting" width="38%" />
+        {/* The Space's name, and the sources' count at the line's end ("2 sources ›"). */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Skeleton.Line textStyle="supporting" width="38%" />
+          <Skeleton.Line textStyle="supporting" width="22%" />
+        </View>
       </View>
     </RowFrame>
   );

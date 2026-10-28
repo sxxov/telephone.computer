@@ -12,6 +12,7 @@ import {
 import {
   accessibilityAddTraits,
   accessibilityElement,
+  accessibilityHidden,
   accessibilityLabel,
   badge,
   buttonStyle,
@@ -210,7 +211,11 @@ function rowModifiers(
     row.onPress === undefined && row.trailing?.kind === "button";
   return [
     listRowBackground(fill),
-    ...(ownButton ? [] : [accessibilityLabel(rowSpoken(row))]),
+    ...(row.placeholder === true
+      ? [accessibilityHidden(true)]
+      : ownButton
+        ? []
+        : [accessibilityLabel(rowSpoken(row))]),
     ...(row.selection?.selected === true
       ? [accessibilityAddTraits(["isSelected"])]
       : []),

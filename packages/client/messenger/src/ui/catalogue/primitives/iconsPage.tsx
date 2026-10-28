@@ -167,7 +167,6 @@ function TrailingSiblings() {
         "trailing",
         "secondary",
       )}
-      {row("Before: a full em in the primary tone", "body", "default")}
     </>
   );
 }

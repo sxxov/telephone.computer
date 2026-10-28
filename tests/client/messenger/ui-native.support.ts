@@ -105,6 +105,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Section: host("Section"),
   Toggle: host("Toggle"),
   RNHostView: host("SwiftRNHostView"),
+  // A row with its hosted skeleton laid over it while the row gives way.
+  Overlay: compound("Overlay", ["Content"]),
   SwipeActions: compound("SwipeActions", ["Actions"]),
   TextField: host("SwiftTextField"),
   LabeledContent: host("LabeledContent"),

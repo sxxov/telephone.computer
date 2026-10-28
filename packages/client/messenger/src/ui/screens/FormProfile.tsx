@@ -7,7 +7,9 @@ import {
   listRowSeparator,
 } from "@expo/ui/swift-ui/modifiers";
 import { View } from "react-native";
+import { useCoverFade } from "../feedback/coverFade";
 import { FormCustom } from "../lists/native/FormCustom";
+import { RevealSlot } from "../lists/native/RevealSlot";
 import { useTheme } from "../theme/useTheme";
 import { tileLook, type ActionTile } from "../patterns/ActionTiles";
 import { AndroidTileRow, IosTileRow } from "../patterns/native/tiles";
@@ -15,6 +17,10 @@ import {
   ProfileFace,
   type ProfileHeaderProps,
 } from "../patterns/ProfileHeader";
+import {
+  ProfileHeaderSkeleton,
+  type ProfilePart,
+} from "../patterns/ProfileSkeleton";
 
 /** A row with no card, no separator and no insets: the block lays itself out. */
 const CLEAR_ROW = [
@@ -45,39 +51,60 @@ function Face(props: r<ProfileHeaderProps>) {
  */
 export function FormProfile(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
-  const looks = (props.actions ?? []).map((action: r<ActionTile>) =>
-    tileLook(action),
+  const cover = useCoverFade(props.pending === true);
+  // A tile is keyed by its place, so the stand-in tile becomes the real one in place and is not built again under the skeleton (a tile built again fades in on its own and the page shows through it).
+  const looks = (props.actions ?? []).map(
+    (action: r<ActionTile>, index: number) => ({
+      ...tileLook(action),
+      key: `tile-${String(index)}`,
+    }),
   );
+  // The skeleton over the block while the profile is read and then fades out over it: the stand-ins and the profile are one tree.
+  const shape = { actions: looks.length, space: props.spaceLook !== undefined };
+  const covering = (part: ProfilePart) =>
+    cover.covered ? (
+      <ProfileHeaderSkeleton.Cover
+        shape={shape}
+        part={part}
+        opacity={cover.opacity}
+      />
+    ) : null;
   if (theme.platform === "android")
     return (
-      <Column
-        verticalArrangement={{ spacedBy: theme.spacing[4] }}
-        modifiers={[fillMaxWidth()]}
-      >
-        <Face {...props} />
-        {looks.length === 0 ? null : <AndroidTileRow looks={looks} />}
-      </Column>
+      <RevealSlot cover={covering("all")}>
+        <Column
+          verticalArrangement={{ spacedBy: theme.spacing[4] }}
+          modifiers={[fillMaxWidth()]}
+        >
+          <Face {...props} />
+          {looks.length === 0 ? null : <AndroidTileRow looks={looks} />}
+        </Column>
+      </RevealSlot>
     );
   return (
     <Section>
-      <VStack modifiers={CLEAR_ROW}>
-        <Face {...props} />
-      </VStack>
-      {looks.length === 0 ? null : (
-        <VStack
-          modifiers={[
-            listRowBackground("clear"),
-            listRowSeparator("hidden"),
-            listRowInsets({
-              top: theme.spacing[4],
-              leading: 0,
-              bottom: 0,
-              trailing: 0,
-            }),
-          ]}
-        >
-          <IosTileRow looks={looks} />
+      <RevealSlot cover={covering("face")}>
+        <VStack modifiers={CLEAR_ROW}>
+          <Face {...props} />
         </VStack>
+      </RevealSlot>
+      {looks.length === 0 ? null : (
+        <RevealSlot cover={covering("tiles")}>
+          <VStack
+            modifiers={[
+              listRowBackground("clear"),
+              listRowSeparator("hidden"),
+              listRowInsets({
+                top: theme.spacing[4],
+                leading: 0,
+                bottom: 0,
+                trailing: 0,
+              }),
+            ]}
+          >
+            <IosTileRow looks={looks} />
+          </VStack>
+        </RevealSlot>
       )}
     </Section>
   );
