@@ -35,6 +35,8 @@ const GONE = 8;
  *   has been seen taller; an inline title's bar always is) it starts at the screen's top edge instead, so the status
  *   bar, the title row and the field are one region of the page's tone, with the same soft edge below it.
  * - A large-title page without a search has no veil while its title shows (the system's edge effect is enough there).
+ * - A page that opened with its large title already scrolled away (`restAtEnd`) never reports a tall bar to be seen
+ *   by: it counts as collapsed from its first frame, until the person scrolls it back and the bar is seen tall.
  * It sits over the page's content and under the native bar, takes no touches and is hidden from screen readers.
  */
 export function BarVeil(
@@ -44,6 +46,8 @@ export function BarVeil(
     large: boolean;
     /** The header stacks the bar's own search field under its title. */
     search: boolean;
+    /** The page opened with its large title already scrolled away, so the bar is never seen tall until it is scrolled back. */
+    opened?: boolean;
   }>,
 ) {
   const theme = useTheme();
@@ -57,7 +61,9 @@ export function BarVeil(
   if (seen.current.scale !== fontScale)
     seen.current = { scale: fontScale, large: false };
   if (bar > collapsed + HAD_LARGE_TITLE) seen.current.large = true;
-  const gone = !props.large || (seen.current.large && bar <= collapsed + GONE);
+  const gone =
+    !props.large ||
+    (seen.current.large ? bar <= collapsed + GONE : props.opened === true);
   const length = theme.layout.headerEdgeFade;
   const count = Math.max(1, Math.floor(length / BAND));
   if (bar <= 0 || bar < field || (!props.search && !gone)) return null;

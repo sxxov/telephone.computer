@@ -24,3 +24,11 @@ export type ScreenHeaderProps = {
    */
   actions?: BarActionsOptions;
 };
+
+/**
+ * iOS: a page that opened with its large title already scrolled away (`restAtEnd`, LT-7). `held` while it stays
+ * there: the bar is inline from the page's first frame, so its title rides in with the push and does not wait for the
+ * system to read the scroll. `released` once the person has scrolled: the large title is the system's again, and the
+ * veil keeps the collapsed rule until the bar has been seen tall.
+ */
+export type RestState = "held" | "released";

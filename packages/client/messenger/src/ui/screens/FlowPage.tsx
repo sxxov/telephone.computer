@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useNavigation } from "expo-router";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ScrollView,
   useWindowDimensions,
@@ -23,12 +24,21 @@ import type { FlowPageProps } from "./flow/types";
 import { HeaderBar } from "./header/HeaderBar";
 import { useBarRoom } from "./header/barRoom";
 import { leadTrack, useHeaderState, type HeaderState } from "./header/state";
+import type { RestState } from "./header/types";
 import { pageColor, pageSurface } from "./surfaces";
 
 export type { FlowPageProps } from "./flow/types";
 
 /** The scroll events the title reads arrive about once a frame. */
 const SCROLL_THROTTLE = 16;
+
+/** What a page that rests at its end tells its bar (iOS): it has scrolled the large title away, and the person has scrolled. */
+type FlowRest = { hold: () => void; release: () => void };
+
+/** The stack's event a screen's transition ends with, as far as the page reads it. */
+type Transitions = {
+  addListener: (type: "transitionEnd", listener: () => void) => () => void;
+};
 
 /**
  * Plain content in one scroll view, the title collapsing into Android's
@@ -41,7 +51,9 @@ const SCROLL_THROTTLE = 16;
  * end in view, so what its action answers is above the action, and keeps it
  * there as the page's room settles until the person scrolls.
  */
-function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
+function PlainBody(
+  props: r<FlowPageProps & { state: HeaderState; rest: FlowRest }>,
+) {
   const theme = useTheme();
   const margins = screenMargin(
     theme.layout.screenMargins,
@@ -60,10 +72,14 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
   const sizes = useRef({ viewport: 0, content: 0 });
   // A page over by no more than the area's fade loses nothing to it: it stays at its top (and its bar unlifted) then.
   const fade = actionFade(theme);
+  const ios = theme.platform === "ios";
   const holdEnd = () => {
     const { viewport, content } = sizes.current;
-    if (atEnd.current && viewport > 0 && content - viewport > fade)
-      scroller.current?.scrollToEnd({ animated: false });
+    if (!atEnd.current || viewport <= 0 || content - viewport <= fade) return;
+    scroller.current?.scrollToEnd({ animated: false });
+    // The bar is told in the same pass, so its inline title is there in the page's first frame, not when the system
+    // has read the scroll (it read it a push later on some runs: the title came in one frame after the page settled).
+    if (ios) props.rest.hold();
   };
   const fit = usePictureFit(
     bar.height === null ? null : bar.height - bar.room - bottom,
@@ -83,6 +99,7 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
       }}
       onScrollBeginDrag={() => {
         atEnd.current = false;
+        if (ios) props.rest.release();
       }}
       contentInsetAdjustmentBehavior="never"
       automaticallyAdjustKeyboardInsets
@@ -190,11 +207,14 @@ function FormBody(props: r<FlowPageProps & { state: HeaderState }>) {
 }
 
 /** The page's content: a picker, a native form, or plain views. */
-function Body(props: r<FlowPageProps & { state: HeaderState }>) {
-  if (props.picker !== undefined)
-    return <PickerBody {...props} picker={props.picker} />;
-  if (props.form === true) return <FormBody {...props} />;
-  return <PlainBody {...props} />;
+function Body(
+  props: r<FlowPageProps & { state: HeaderState; rest: FlowRest }>,
+) {
+  const { rest, ...page } = props;
+  if (page.picker !== undefined)
+    return <PickerBody {...page} picker={page.picker} />;
+  if (page.form === true) return <FormBody {...page} />;
+  return <PlainBody {...page} rest={rest} />;
 }
 
 /** The page inside its action area's scope, so its end reads the area's room. */
@@ -206,6 +226,34 @@ function FlowBody(props: r<FlowPageProps>) {
     ...(props.picker === undefined ? {} : { opaque: true }),
   };
   const state = useHeaderState(header);
+  const [rest, setRest] = useState<RestState | undefined>(undefined);
+  // The bar is inline for the push only: the system's large title comes back once the screen is in place, where the
+  // page already rests at its end, so nothing changes on screen, and a drag then finds the bar as it always was
+  // (switched during the drag, the large title came back with the page 62 pt short of its top).
+  const arrived = useRef(false);
+  const flowRest = useMemo<FlowRest>(
+    () => ({
+      hold: () =>
+        setRest(
+          (now: RestState | undefined) =>
+            now ?? (arrived.current ? undefined : "held"),
+        ),
+      release: () =>
+        setRest((now: RestState | undefined) =>
+          now === "held" ? "released" : now,
+        ),
+    }),
+    [],
+  );
+  const navigation = useNavigation<Transitions>();
+  useEffect(
+    () =>
+      navigation.addListener("transitionEnd", () => {
+        arrived.current = true;
+        flowRest.release();
+      }),
+    [navigation, flowRest],
+  );
   const leave = useLeaveFromRoot(props.opened === true);
   const back = props.onBack ?? leave;
   return (
@@ -215,6 +263,7 @@ function FlowBody(props: r<FlowPageProps>) {
         state={state}
         page={pageColor(theme, "page")}
         ownBack={props.onBack !== undefined}
+        {...(rest === undefined ? {} : { rest })}
       >
         <FlowBar
           back={back}
@@ -222,7 +271,7 @@ function FlowBody(props: r<FlowPageProps>) {
           skip={props.skip}
           menu={props.menu}
         />
-        <Body {...props} state={state} />
+        <Body {...props} state={state} rest={flowRest} />
         <ActionArea {...props.action} />
         {/* After the area, so the indicator is drawn over the area's fade, not under it. */}
         {props.pages === undefined ? null : <FlowDots pages={props.pages} />}

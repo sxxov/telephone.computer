@@ -16,7 +16,7 @@ import { useTheme } from "../../theme/useTheme";
 import { useScrolledBarTone } from "../barTone";
 import { BarVeil } from "./BarVeil";
 import type { HeaderState } from "./state";
-import type { ScreenHeaderProps } from "./types";
+import type { RestState, ScreenHeaderProps } from "./types";
 
 /**
  * iOS 26 and later draw a scroll edge effect under the bar, only where content scrolls beneath it. It is the soft
@@ -58,6 +58,8 @@ type BarLook = {
   page: ColorValue;
   /** iOS: nothing scrolls under the bar (a picker's pinned top), so the bar is opaque and the page starts under it. */
   opaque: boolean;
+  /** iOS: the page opened with its large title scrolled away, and still rests there: the bar is inline. */
+  held: boolean;
 };
 
 /**
@@ -75,7 +77,7 @@ type BarLook = {
  * the top and its back arrow leaves search, as WhatsApp's does.
  */
 function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
-  const large = look.display !== "inline";
+  const large = look.display !== "inline" && !look.held;
   // The page colour is a theme role; the navigator only reads it.
   const page = look.page as string;
   if (theme.platform === "ios")
@@ -103,16 +105,20 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
   };
 }
 
-/** Whether the bar gets a veil (`BarVeil`): iOS, a bar that content scrolls under, and a search or a large title. */
+/**
+ * Whether the bar gets a veil (`BarVeil`): iOS, a bar that content scrolls under, and a search, a large title or a
+ * page that opened with its large title scrolled away.
+ */
 function veiled(
   theme: r<Theme>,
   header: r<ScreenHeaderProps>,
   search: boolean,
+  rest: RestState | undefined,
 ): boolean {
   return (
     theme.platform === "ios" &&
     header.opaque !== true &&
-    (search || header.display !== "inline")
+    (search || header.display !== "inline" || rest !== undefined)
   );
 }
 
@@ -133,6 +139,8 @@ export function HeaderBar(
     page: ColorValue;
     /** A page with stages of its own: its own back replaces the stack's back and swipe. */
     ownBack?: boolean;
+    /** iOS: the page opened with its large title scrolled away (`RestState`). */
+    rest?: RestState;
     /** The page's content: the bar's views come after it. */
     children?: ReactNode;
   }>,
@@ -156,6 +164,7 @@ export function HeaderBar(
             searching: state.searching,
             page: props.page,
             opaque: header.opaque === true,
+            held: props.rest === "held",
           }),
           ...(props.ownBack === true ? OWN_BACK : {}),
         }}
@@ -167,10 +176,11 @@ export function HeaderBar(
       scrollEdgeAvailable() ? (
         <ScrollEdgeView edge="top" pointerEvents="none" style={TOP_MARK} />
       ) : null}
-      {veiled(theme, header, state.search !== undefined) ? (
+      {veiled(theme, header, state.search !== undefined, props.rest) ? (
         <BarVeil
           page={props.page}
-          large={header.display !== "inline"}
+          large={header.display !== "inline" && props.rest !== "held"}
+          opened={props.rest !== undefined}
           search={state.search !== undefined}
         />
       ) : null}
