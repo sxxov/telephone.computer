@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72b kit round merged: a critical photo bug and five majors (v0.1) — 2026-10-29
+
+- 10 commits to 0c65175f: a photo's image cache entry is its file plus version (every real photo had version 0, so every photo in the app drew whichever picture was cached first: S6, critical); the catalogue's sample pictures are smooth vector scenes; the memory glyph has its own scaled line, the conversation's first paint waits for the newest block's memories (300 ms budget) and a late glyph opens its line on one spring (LT-1); Android rows stack a value or button under their words at large text (LT-2); the title capsule's trailing room follows its height (K-4); Android dialogs use one floating-container role at the top of the ladder (R2-2).
+- Art director: UL-72-PLACEHOLDER-2, -GLYPH-2, -CAPSULE-2, -TRAILING-1, -DIALOG-1 MERGE yes. Owed at the batch's end: a chat with two real photos and with memories pending (needs fake-source data), the media viewer, the 1.3 text size itself.
+- **Gate:** 326 messenger, contracts and snapshot files each alone (171 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-72 kit round 7 merged: two criticals and four majors (v0.1) — 2026-10-29
 
 - 6 commits to ea8bb53d: iOS `fit` sheets start below their bar (S1/LT-4, critical); `UnderBar` puts the gallery's control below the bar on one page tone, with main's EmptyState (GAL/LT-5, critical); `useBarRoom` counts the stacked search, so the filter pills are whole at every text size (K-2, critical); a `SearchVeil` keeps content out of the pinned search field (R2-3, half); the A-Z index sits 12 pt from the rows and shows every other letter at large text (S9, LT-6); AddressField entries are one raised card at the field's inset (K-3).
