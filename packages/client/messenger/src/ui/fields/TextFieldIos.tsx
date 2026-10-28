@@ -83,7 +83,7 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   // The mark of an action that cannot be pressed is drawn as the picture it is, never as a disabled button: the system dims a
   // disabled button's content once more, so the thin plus read a step fainter than the field's own placeholder (C147-4 New G).
   // It takes the placeholder's role (the tertiary label) in both looks, and the stroke the mark always has.
-  const mark = (icon: IconName, tint: ColorValue) => (
+  const mark = (icon: IconName, tint: r<ColorValue>) => (
     <Image
       systemName={ICONS[icon].ios}
       modifiers={[

@@ -30,7 +30,7 @@ const { SurfaceContext } = (await kitModule(
   "primitives/surfaceContext.ts",
 )) as unknown as { SurfaceContext: { _currentValue: unknown } };
 
-type Container = { scope: string; level: string; fill: unknown };
+type Container = r<{ scope: string; level: string; fill: unknown }>;
 type Colour = string | { dynamic: { light: string; dark: string } };
 const KINDS = ["ios", "ios-dark", "android", "android-dark"] as const;
 
@@ -47,7 +47,7 @@ function step(a: r<Rgba>, b: r<Rgba>): number {
 }
 
 /** Every surface an avatar is drawn on, by where it is and what colour it is. */
-function surfaces(theme: ReturnType<typeof themeFor>) {
+function surfaces(theme: r<ReturnType<typeof themeFor>>) {
   const page: Container = { scope: "screen", level: "base", fill: null };
   const modal: Container = { scope: "modal", level: "base", fill: null };
   const plain: Container = {
@@ -78,7 +78,7 @@ function themeFor(kind: (typeof KINDS)[number]) {
 
 /** The colour a surface is drawn in. */
 function surfaceColour(
-  theme: ReturnType<typeof themeFor>,
+  theme: r<ReturnType<typeof themeFor>>,
   container: Container,
 ): unknown {
   const surface = theme.color.surface as unknown as Record<
