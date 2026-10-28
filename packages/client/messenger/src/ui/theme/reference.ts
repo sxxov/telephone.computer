@@ -30,6 +30,7 @@ export type Tone =
   | "fill"
   | "sheet"
   | "sheetRaised"
+  | "floating"
   | "sheetFill"
   | "canvas"
   | "bubble"
@@ -73,6 +74,9 @@ const LADDER = {
   fill: pair(grey(226), grey(48)),
   sheet: pair(grey(242), grey(28)),
   sheetRaised: pair(grey(255), grey(38)),
+  // A dialog or any container that floats over the page and its cards (R2-2): the top of the ladder in both looks, never
+  // darker than the cards under it; Android's page tone in light is below the cards, so a dialog on `sheet` was a slab.
+  floating: pair(grey(255), grey(48)),
   sheetFill: pair(grey(226), grey(56)),
   // A control on an inset fill (AD2-1): the quiet fill it would draw is the container's own grey there, so it takes
   // this one, set apart from every inset fill by the same 1.2:1 or more, white in light and a step up in dark.

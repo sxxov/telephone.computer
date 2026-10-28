@@ -98,7 +98,7 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
       <AlertDialog
         onDismissRequest={props.onCancel}
         colors={{
-          containerColor: color.surface.modal.base,
+          containerColor: color.surface.floating,
           titleContentColor: color.text.primary,
           textContentColor: color.text.secondary,
         }}

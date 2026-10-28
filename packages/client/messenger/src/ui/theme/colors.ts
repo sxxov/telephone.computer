@@ -73,6 +73,11 @@ export const COLOR_ROLES = {
       inset: tone("sheetFill"),
     },
     /**
+     * A dialog, a container that floats over a page and its cards (R2-2, T14): the top of the ladder, white in light and the
+     * conversation's reply step in dark, in both looks and on both platforms, so it is never darker than what it covers.
+     */
+    floating: tone("floating"),
+    /**
      * The conversation's ladder (OWN-4, T14): the lightest step is the most
      * raised, in light and in dark, the same on both platforms. `canvas` is the
      * timeline's page, `bubble` an incoming message and the inline group's
