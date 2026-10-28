@@ -59,6 +59,11 @@ export type LayoutRoles = {
    * field would show the words behind it as clear glass.
    */
   headerEdgeFade: number;
+  /**
+   * iOS: how far a list's rows end short of the A-Z index's column, beside it: the index sits in the 16 pt margin, whose
+   * letters are 5 pt from the rows' edge, so the rows give up this much more (S9).
+   */
+  letterIndexInset: number;
   /** Above and below a row's text. */
   rowPaddingV: number;
   /** Between a row's leading element and its text. */
@@ -115,6 +120,7 @@ export const IOS_LAYOUT: LayoutRoles = {
   pillsBarRoom: SPACING[1.5],
   chipBarEndFade: SPACING[4],
   headerEdgeFade: SPACING[4],
+  letterIndexInset: SPACING[2],
   rowPaddingV: SPACING[2],
   rowLeadingGap: SPACING[3],
   segmentGap: SPACING[0],
@@ -140,6 +146,8 @@ export const ANDROID_LAYOUT: LayoutRoles = {
   pillsBarRoom: SPACING[2],
   chipBarEndFade: 56,
   headerEdgeFade: SPACING[4],
+  // Android's fast scroller is a thumb over the list's edge, not a column of letters: the rows keep their width.
+  letterIndexInset: 0,
   // M3 list items: 10 dp above and below the text, 12 dp after the leading element.
   rowPaddingV: 10,
   rowLeadingGap: SPACING[3],

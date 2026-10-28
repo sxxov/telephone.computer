@@ -237,17 +237,19 @@ function isOff(
 
 /**
  * The list with its letter control in its right margin (iOS's A–Z index,
- * Android's fast scroller), so the rows keep the edge of the search and the
- * help above them (AD0-41), ending `above` the bottom of the list (the bottom
- * action's room), never under the action.
+ * Android's fast scroller), ending `above` the bottom of the list (the bottom
+ * action's room), never under the action. The rows end `layout.letterIndexInset`
+ * short of the column, so the letters are not against their cards (S9); the
+ * search and the help above them keep the page's margin.
  */
 function Indexed(
   props: r<{ index: ReactNode; above: number; children: ReactNode }>,
 ) {
   const [room, setRoom] = useState<number | null>(null);
+  const inset = useTheme().layout.letterIndexInset;
   return (
     <View style={{ flex: 1 }}>
-      {props.children}
+      <View style={{ flex: 1, paddingRight: inset }}>{props.children}</View>
       <View
         pointerEvents="box-none"
         onLayout={(event: r<LayoutChangeEvent>) =>

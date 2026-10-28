@@ -11,8 +11,15 @@ import type { Layout } from "../../primitives/placement";
  */
 const WIDTH = 16;
 const LETTER_HEIGHT = 15;
-/** The tightest a letter is set when the strip has too little room for 15 each: the letters' own size. */
+/**
+ * The tightest a letter is set when the strip has too little room for 15 each: the letters' own size. Under it the strip
+ * shows every other letter with a dot between, as UIKit's section index does, rather than letters that touch (LT-6).
+ */
 const MIN_PITCH = 11;
+/** The tightest the slots are set when letters alternate with dots: a dot's own height. */
+const MIN_DOT_PITCH = 5;
+/** The mark between two letters when the strip is short of room for all of them. */
+const DOT = "\u2022";
 
 /**
  * Kit only: the height the strip has (its list's room above the bottom
@@ -21,11 +28,18 @@ const MIN_PITCH = 11;
  */
 export const IndexRoomContext = createContext<number | null>(null);
 
-/** How tall each letter is: 15, or less when the strip's room is short. */
-function usePitch(count: number): number {
+/**
+ * How tall each slot is: 15, or less when the strip's room is short; and whether the slots in between letters hold a
+ * dot instead (the room is under `MIN_PITCH` a letter).
+ */
+function usePitch(count: number): { pitch: number; alternate: boolean } {
   const room = useContext(IndexRoomContext);
-  if (room === null || count === 0) return LETTER_HEIGHT;
-  return Math.min(LETTER_HEIGHT, Math.max(MIN_PITCH, room / count));
+  if (room === null || count === 0)
+    return { pitch: LETTER_HEIGHT, alternate: false };
+  const each = room / count;
+  if (each >= MIN_PITCH)
+    return { pitch: Math.min(LETTER_HEIGHT, each), alternate: false };
+  return { pitch: Math.max(MIN_DOT_PITCH, each), alternate: true };
 }
 /** The strip takes touches this far to its left too, so it is 44 points wide to a finger. */
 const REACH = 28;
@@ -104,10 +118,10 @@ function useScrub(props: r<LetterIndexProps>, pitch: number) {
  */
 export function LetterIndex(props: r<LetterIndexProps>) {
   const theme = useTheme();
-  const pitch = usePitch(props.letters.length);
+  const { pitch, alternate } = usePitch(props.letters.length);
   const scrub = useScrub(props, pitch);
-  const style = theme.textStyle.micro;
-  const { maxFontSizeMultiplier, ...type } = style.rn;
+  // The letters keep the system index's size at every text size (LT-6): the column's room does not grow with the text.
+  const { maxFontSizeMultiplier, ...type } = theme.textStyle.micro.rn;
   return (
     <View
       {...scrub.responder.panHandlers}
@@ -132,7 +146,7 @@ export function LetterIndex(props: r<LetterIndexProps>) {
         props.layout,
       ]}
     >
-      {props.letters.map((letter: string) => (
+      {props.letters.map((letter: string, index: number) => (
         <View
           {...HIDDEN}
           key={letter}
@@ -145,11 +159,11 @@ export function LetterIndex(props: r<LetterIndexProps>) {
           }}
         >
           <NativeTextView
-            dynamicTypeRamp={style.ramp}
+            allowFontScaling={false}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
             style={[type, { color: theme.color.accent.fill }]}
           >
-            {letter}
+            {alternate && index % 2 === 1 ? DOT : letter}
           </NativeTextView>
         </View>
       ))}
