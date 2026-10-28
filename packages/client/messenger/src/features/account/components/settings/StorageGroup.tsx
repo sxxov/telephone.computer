@@ -20,7 +20,7 @@ export function StorageGroup(props: r<StorageViewProps>) {
       {...(props.result === "" ? {} : { footer: props.result })}
     >
       <FormRow
-        title="Cached photos and media"
+        title="Photos and media"
         subtitle={props.size === "" ? IDLE : props.size}
         leading={{ kind: "tile", icon: "photo" }}
         // R3-58: Clear is the row's destructive button, its trash glyph before its word.

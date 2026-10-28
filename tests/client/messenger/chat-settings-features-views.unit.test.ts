@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
-import { formRows, pressRow, rowOf, said } from "./space-native.support";
+import {
+  formRows,
+  placeholderLabels,
+  pressRow,
+  rowOf,
+  said,
+} from "./space-native.support";
 import { segmentedControl } from "./ui-native.support";
 import { feature } from "./chats.support";
 import { NO_FEATURES } from "./chat-features.support";
@@ -128,6 +134,7 @@ function members(
     total: 8,
     canViewAll: true,
     onViewAll: noop,
+    remember: "chat.members.test",
     ...extra,
   });
 }
@@ -162,9 +169,9 @@ test("an open list of members says when it is reading, could not be read and can
   for (const kind of KINDS) {
     useThemeKind(kind);
     const reading = members({}, { items: [], state: "pending" });
-    expect(said(reading)).toContain("Reading members…");
-    expect(rowOf(reading, "Reading members…").press).toBeUndefined();
-    expect(nodes(reading, spinner(kind))).toHaveLength(1);
+    // The rows' places are held by placeholder rows of the member's shape, not a sentence on a row (C146).
+    expect(placeholderLabels(reading)).toContain("Loading members");
+    expect(said(reading)).not.toContain("Reading members…");
     const retried: string[] = [];
     const failed = members(
       {},

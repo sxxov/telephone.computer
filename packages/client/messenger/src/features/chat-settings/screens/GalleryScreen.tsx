@@ -15,6 +15,7 @@ import {
   useConversationTarget,
   type ConversationTarget,
 } from "../../conversation/api";
+import { useRememberedShape } from "../../last-known";
 import { useGalleryOpen } from "../../media/gallery-open";
 import { openGalleryLink, useGallery } from "../api";
 import { GalleryScopes } from "../components/GalleryScopes";
@@ -41,16 +42,30 @@ const EMPTY: Record<GalleryTab, string> = {
   docs: "No files yet.",
 };
 
+/** What a link's or a file's row will be while the first page is read: its words and the line under them (C146). */
+const SHELF_ROWS = {
+  subtitle: true,
+  rows: 2,
+  label: "Loading",
+} as const;
+
 /** The links or files shelf, or the media shelf's state before its grid: the form's own rows, read a page at a time. */
 function TextShelf(
-  props: r<{ tab: GalleryTab; read: PagedSectionProps<TextRow>["read"] }>,
+  props: r<{
+    tab: GalleryTab;
+    /** The name this shelf's row count is kept under (C146). */
+    remember: string;
+    read: PagedSectionProps<TextRow>["read"];
+  }>,
 ) {
+  const skeleton = useRememberedShape(SHELF_ROWS, props.remember, props.read);
   return (
     <FormScreen>
       <PagedSection
         noun={NOUN[props.tab]}
         empty={EMPTY[props.tab]}
         read={props.read}
+        skeleton={skeleton}
         row={(row: r<TextRow>) => textRowContent(row, openGalleryLink)}
       />
     </FormScreen>
@@ -86,6 +101,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
   return (
     <TextShelf
       tab={tab}
+      remember={`chat.gallery.${tab}.${target.chatKey}`}
       read={{
         items: tab === "media" ? [] : items.map((item) => rowOf(item, now)),
         state,

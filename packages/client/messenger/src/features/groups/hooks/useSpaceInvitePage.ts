@@ -116,6 +116,7 @@ export function useSpaceInvitePage(account: ReadyAccount, group: r<GroupItem>) {
         loadMore: links.loadMore,
         retry: links.retry,
       },
+      remember: `invite.links.${group.groupId}`,
       busy: revokeLink.isPending,
       onRevoke: (linkId: string) =>
         askFirst(revokeLinkQuestion(() => revokeLink.mutate(linkId))),

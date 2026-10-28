@@ -55,7 +55,12 @@ export function MetaSignInWindow(
       }}
       reloads={frame.reloads}
       close={{ label: "Cancel sign-in", onPress: props.onCancel }}
-      done={{ label: "Done", disabled: props.busy, onPress: props.onFinish }}
+      done={{
+        label: "Done",
+        disabled: props.busy,
+        busy: props.busy,
+        onPress: props.onFinish,
+      }}
       {...(notice === undefined ? {} : { notice })}
       {...(frame.failed
         ? {

@@ -406,12 +406,15 @@ test("devices say when they are being read, could not be read, or are all shown"
   for (const kind of KINDS) {
     onPlatform(kind);
     const none = { items: [] };
-    expect(
-      placeholderLabels(devices({}, [], { ...none, state: "pending" })),
-    ).toEqual(["Loading devices"]);
-    expect(said(devices({}, [], { ...none, state: "empty" }))).toContain(
-      "No devices yet.",
-    );
+    // This phone is real from the first frame, with no server read; no other phone has a placeholder the account may not
+    // have (none the first time a group is drawn), and none is not an empty group (C146).
+    const pending = devices({}, [], { ...none, state: "pending" });
+    expect(said(pending)).toContain("This phone");
+    expect(said(pending)).toContain("This device");
+    expect(placeholderLabels(pending)).toEqual([]);
+    const alone = devices({}, [], { ...none, state: "empty" });
+    expect(said(alone)).toContain("This phone");
+    expect(said(alone)).not.toContain("No devices yet.");
     const calls: string[] = [];
     const failed = devices(
       { footer: "Could not reach the account service. Try again." },
@@ -518,7 +521,7 @@ test("storage shows what the cache holds, and Clear is a destructive button with
         ...extra,
       });
     const tree = draws({});
-    expect(said(tree)).toContain("Cached photos and media");
+    expect(said(tree)).toContain("Photos and media");
     expect(said(tree)).toContain("They load again when you open them.");
     call(pressable(tree, "Clear cached photos and media"));
     expect(cleared).toEqual(["clear"]);

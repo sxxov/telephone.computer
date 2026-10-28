@@ -14,15 +14,26 @@ import {
 /**
  * A row's end, its status: "Linked", "Unavailable" for an app that cannot be
  * linked now (AD0-114), or the kit's row button "+ Link" (R3-02, R3-04) for
- * an app that can.
+ * an app that can. While the phone's accounts are still being opened (`reading`) an app that can be linked
+ * may already be linked: its button waits, off, and never offers a link that is not there (a wrong final state).
  */
 function trailingOf(
   row: r<AppRow>,
   link: () => void,
+  reading: boolean,
 ): RowContent["trailing"] | undefined {
   if (row.state === "linked") return { kind: "value", value: "Linked" };
   if (row.state === "unavailable")
     return { kind: "value", value: "Unavailable" };
+  if (reading)
+    return {
+      kind: "button",
+      label: "Link",
+      icon: "add",
+      disabled: true,
+      accessibilityLabel: `${row.name}, reading what is linked`,
+      onPress: link,
+    };
   return {
     kind: "button",
     label: "Link",
@@ -44,6 +55,7 @@ export function LinkAppsScreen() {
   const router = useRouter();
   const linked = useLinkedAccounts();
   const firstRun = useFirstRunActive();
+  const reading = linked.inventory === "loading";
   const networks = linkedNetworks(linked.accounts);
   const action = linkAppsAction(networks.size, firstRun);
   return (
@@ -63,8 +75,10 @@ export function LinkAppsScreen() {
     >
       <FormSection footer="Your logins stay on this phone. You can link more apps any time in Settings.">
         {appRows(networks).map((row: r<AppRow>) => {
-          const trailing = trailingOf(row, () =>
-            router.push(LINK_ROUTES[row.network]),
+          const trailing = trailingOf(
+            row,
+            () => router.push(LINK_ROUTES[row.network]),
+            reading,
           );
           return (
             <FormRow
@@ -72,7 +86,10 @@ export function LinkAppsScreen() {
               leading={{ kind: "logo", network: row.network }}
               title={row.name}
               subtitle={row.detail}
-              disabled={row.state === "unavailable"}
+              disabled={
+                row.state === "unavailable" ||
+                (reading && row.state === "available")
+              }
               {...(trailing === undefined ? {} : { trailing })}
             />
           );

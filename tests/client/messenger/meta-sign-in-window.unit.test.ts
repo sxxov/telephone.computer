@@ -14,6 +14,7 @@ import {
   type Node,
 } from "./ui.support";
 import "./first-run-ui.support";
+import { everyNode } from "./ui-nodes.support";
 import { metaCopy } from "../../../packages/client/messenger/src/features/connections/meta-copy";
 import { SIGN_IN_SETTLE_MS } from "../../../packages/client/messenger/src/limits";
 
@@ -146,6 +147,23 @@ test("the window opens the connector's page and is titled by its host, with noth
   });
   expect(web.props.userAgent).toBeUndefined();
   expect(styleOf(web)).toMatchObject({ flex: 1 });
+});
+
+test("until the provider's page has loaded once a loader stands in its frame, and it goes with the first finished load (C146)", () => {
+  useThemeKind("ios-glass");
+  const { mounted } = window();
+  const loading = () =>
+    everyNode(mounted.tree).some(
+      (node: r<Node>) => node.props.accessibilityLabel === "Loading the page",
+    );
+  // Someone else's page, nothing of it on the phone: the blank body is not left to read as a dead page.
+  expect(loading()).toBe(true);
+  navigate(view(mounted), instagramStep.web.url, true);
+  mounted.flush();
+  expect(loading()).toBe(true);
+  navigate(view(mounted), instagramStep.web.url, false);
+  mounted.flush();
+  expect(loading()).toBe(false);
 });
 
 test("the connector's browser identity is used when it asks for one", () => {

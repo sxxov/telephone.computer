@@ -29,6 +29,7 @@ export function MembersSection(props: r<{ target: ConversationTarget }>) {
         retry: members.retry,
       }}
       total={total}
+      remember={`chat.members.${props.target.chatKey}`}
       canViewAll={!all && total > MEMBERS_SHOWN}
       onViewAll={() => setAll(true)}
     />

@@ -50,27 +50,50 @@ function deviceRow(device: r<DeviceView>, revoking: boolean) {
 }
 
 /**
- * What the rows will be while the devices are read: This phone, with no button, which is always there (the count is
- * remembered per phone after the first opening, so later openings draw as many as the account has; C146).
+ * What the other phones' rows will be while the devices are read: a phone's tile and words with its Revoke. This phone
+ * is not among them, it is drawn real at once; the count is how many other phones the account last had, none the first
+ * time, so the group never draws a row it may not have (C146).
  */
 const DEVICE_ROWS = {
   leading: "tile",
   subtitle: true,
-  trailing: [null, "button", "button"],
+  trailing: "button",
   button: { label: "Revoke", icon: "exit" },
-  rows: 1,
+  rows: 0,
   label: "Loading devices",
+} as const;
+
+/** This phone's own row: it is known without the server, so it is real from the first frame, with no button (signing out ends it). */
+const THIS_PHONE = {
+  title: "This phone",
+  subtitle: "This device",
+  lines: 1,
+  leading: { kind: "tile", icon: "phone" },
 } as const;
 
 /** The devices signed in to the account, read a page at a time, and a revoke for each other phone. */
 export function DevicesGroup(props: r<DevicesViewProps>) {
+  // This phone is the group's lead row; the paged read holds the other phones, and none of them is not an empty group.
+  const others = props.read.items.filter(
+    (device: r<DeviceView>) => !device.current,
+  );
+  const read = {
+    ...props.read,
+    items: others,
+    state: props.read.state === "empty" ? "ready" : props.read.state,
+  } as const;
   return (
     <PagedSection
       title="Devices"
       noun="devices"
       empty="No devices yet."
-      read={props.read}
-      skeleton={useRememberedShape(DEVICE_ROWS, "settings.devices", props.read)}
+      lead={THIS_PHONE}
+      read={read}
+      skeleton={useRememberedShape(
+        DEVICE_ROWS,
+        "settings.devices.others",
+        read,
+      )}
       row={(device: r<DeviceView>) => deviceRow(device, props.revoking)}
       {...(props.footer === "" ? {} : { footer: props.footer })}
     />

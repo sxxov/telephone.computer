@@ -133,10 +133,6 @@ export const SHEET_FLICK_MIN = 48;
 // the second distance.
 export const SWIPE_REPLY_AT = 64;
 export const SWIPE_REPLY_MAX = 96;
-// "Opening connections" on Chats is a transient notice over the list, never a block in it (OWN-6): the connections
-// open in a few hundred milliseconds on a normal start, and a notice that came and went in that time would only
-// flicker. The same 300 ms as the loader's (`loaderGate`) before it says anything.
-export const CONNECTIONS_NOTICE_AFTER_MS = 300;
 // The account, its Spaces, the phone's linked accounts and each account's source status change by an event that
 // invalidates their queries (a sign-in or out, a link or unlink, a sync status change, a Space edit) or by a return to
 // the foreground (focus refetches what is stale). Within this a screen that mounts reads the cache instead of asking

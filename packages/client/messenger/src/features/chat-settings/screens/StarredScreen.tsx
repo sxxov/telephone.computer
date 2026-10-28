@@ -6,19 +6,33 @@ import {
   useConversationTarget,
   type ConversationTarget,
 } from "../../conversation/api";
+import { useRememberedShape } from "../../last-known";
 import { openGalleryLink } from "../api";
 import { textRowContent, type TextRow } from "../rows";
 import { useStarredRows } from "../starred-rows";
 
+/** What a starred message's row will be while the first page is read: its words and the line under them (C146). */
+const STARRED_ROWS = {
+  subtitle: true,
+  rows: 2,
+  label: "Loading starred messages",
+} as const;
+
 /** The starred messages as native list rows, newest first, read a page at a time. */
 function Starred(props: r<{ target: ConversationTarget }>) {
   const read = useStarredRows(props.target);
+  const skeleton = useRememberedShape(
+    STARRED_ROWS,
+    `chat.starred.${props.target.chatKey}`,
+    read,
+  );
   return (
     <FormScreen>
       <PagedSection
         noun="starred messages"
         empty="No starred messages yet."
         read={read}
+        skeleton={skeleton}
         row={(row: r<TextRow>) => textRowContent(row, openGalleryLink)}
       />
     </FormScreen>

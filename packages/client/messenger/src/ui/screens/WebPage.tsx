@@ -1,8 +1,10 @@
 import { Stack as Router } from "expo-router";
+import { useEffect, useState } from "react";
 import { View, useWindowDimensions, type ColorValue } from "react-native";
 import { WebView } from "react-native-webview";
 import { useBarActions } from "../controls/BarActions";
 import { Callout } from "../feedback/Callout";
+import { Loader } from "../feedback/Loader";
 import { EmptyState } from "../lists/EmptyState";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import type { Action } from "../primitives/vocabulary";
@@ -74,6 +76,61 @@ function WebBar(
 }
 
 /**
+ * The provider's page in its frame. It is someone else's and nothing of it is on the phone: until it has loaded once
+ * (`loading` false) a loader stands in the frame, so a blank body is never mistaken for a dead page (C146). A reload
+ * shows it again.
+ */
+function Frame(props: r<WebPageProps & { page: ColorValue }>) {
+  const { source, page } = props;
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(false), [props.reloads]);
+  return (
+    <View style={{ flex: 1 }}>
+      <WebView
+        key={props.reloads}
+        {...(props.testID === undefined ? {} : { testID: props.testID })}
+        source={{ uri: source.url }}
+        {...(source.userAgent === undefined
+          ? {}
+          : { userAgent: source.userAgent })}
+        style={{ flex: 1, backgroundColor: page }}
+        originWhitelist={["*"]}
+        onShouldStartLoadWithRequest={props.admit}
+        onNavigationStateChange={(navigation: r<Navigation>) => {
+          if (!navigation.loading) setLoaded(true);
+          props.onNavigated(navigation);
+        }}
+        onError={() => props.onLoadError(true)}
+        onHttpError={(event: r<{ nativeEvent: { statusCode: number } }>) =>
+          props.onLoadError(event.nativeEvent.statusCode >= 500)
+        }
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled={false}
+        setSupportMultipleWindows={false}
+        allowsBackForwardNavigationGestures
+      />
+      {loaded ? null : (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Loader busy label="Loading the page" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
  * Someone else's page inside the app (a provider's own sign-in, C132): the
  * bar names its host, a close glyph leaves and Done finishes; a notice can
  * sit over the page, and a page that did not load says so with a way to
@@ -89,7 +146,6 @@ export function WebPage(props: r<WebPageProps>) {
     theme.layout.screenMargins,
     useWindowDimensions().width,
   ).list;
-  const { source } = props;
   return (
     <SurfaceContext value={pageSurface(theme, "page")}>
       <View style={{ flex: 1, backgroundColor: page }}>
@@ -115,27 +171,7 @@ export function WebPage(props: r<WebPageProps>) {
           </View>
         )}
         {props.failed === undefined ? (
-          <WebView
-            key={props.reloads}
-            {...(props.testID === undefined ? {} : { testID: props.testID })}
-            source={{ uri: source.url }}
-            {...(source.userAgent === undefined
-              ? {}
-              : { userAgent: source.userAgent })}
-            style={{ flex: 1, backgroundColor: page }}
-            originWhitelist={["*"]}
-            onShouldStartLoadWithRequest={props.admit}
-            onNavigationStateChange={props.onNavigated}
-            onError={() => props.onLoadError(true)}
-            onHttpError={(event: r<{ nativeEvent: { statusCode: number } }>) =>
-              props.onLoadError(event.nativeEvent.statusCode >= 500)
-            }
-            javaScriptEnabled
-            domStorageEnabled
-            sharedCookiesEnabled={false}
-            setSupportMultipleWindows={false}
-            allowsBackForwardNavigationGestures
-          />
+          <Frame {...props} page={page} />
         ) : (
           <EmptyState
             state="failed"

@@ -56,12 +56,20 @@ await mock.module(source("features/account/api.ts"), () => ({
       saves.push({ name, options: options ?? {} }),
   }),
 }));
-const linking: { firstRun: boolean; accounts: unknown[] } = {
+const linking: {
+  firstRun: boolean;
+  accounts: unknown[];
+  inventory: "loading" | "ready";
+} = {
   firstRun: true,
   accounts: [],
+  inventory: "ready",
 };
 await mock.module(source("features/connections/api.ts"), () => ({
-  useLinkedAccounts: () => ({ accounts: linking.accounts }),
+  useLinkedAccounts: () => ({
+    accounts: linking.accounts,
+    inventory: linking.inventory,
+  }),
 }));
 const security: { data: { passcodeSet: boolean } | undefined } = {
   data: { passcodeSet: true },
@@ -96,6 +104,7 @@ function reset() {
   save.error = null;
   linking.firstRun = true;
   linking.accounts = [];
+  linking.inventory = "ready";
   security.data = { passcodeSet: true };
 }
 
@@ -300,6 +309,29 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
         ...nodes(tree, "ButtonView").map((node) => node.props.label),
       ].filter((words) => words === "Link"),
     ).toHaveLength(1);
+  }
+});
+
+test("while the phone's accounts are being opened no app is offered for linking: the Link buttons wait, off, and say they are reading what is linked", () => {
+  for (const kind of ["ios", "android"] as const) {
+    reset();
+    useThemeKind(kind);
+    linking.inventory = "loading";
+    const tree = draw(LinkAppsScreen, {});
+    // WhatsApp may already be linked: its row does not offer to link it.
+    expect(() =>
+      linkButton(tree, "Link WhatsApp, Phone number and a pairing code"),
+    ).toThrow();
+    const waiting = pressable(tree, "WhatsApp, reading what is linked");
+    expect(waiting.props.disabled).toBe(true);
+    // Once the accounts are read the button offers the link again.
+    linking.inventory = "ready";
+    expect(
+      linkButton(
+        draw(LinkAppsScreen, {}),
+        "Link WhatsApp, Phone number and a pairing code",
+      ).words,
+    ).toBe("Link");
   }
 });
 
