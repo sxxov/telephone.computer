@@ -1,4 +1,5 @@
 import { useWindowDimensions, View } from "react-native";
+import { Reveal } from "../../feedback/Reveal";
 import { Shimmer } from "../../feedback/Shimmer";
 import { Skeleton } from "../../feedback/Skeleton";
 import { Icon } from "../../primitives/Icon";
@@ -45,24 +46,30 @@ export function RepliedQuote(props: r<RepliedQuoteProps>) {
         >
           <Icon name="reply" size="supporting" tone="accent" />
         </View>
-        <View style={{ flexShrink: 1, flexDirection: "row" }}>
-          <View style={{ flexShrink: 1 }}>
-            {props.name === null ? (
+        <View style={{ flexShrink: 1 }}>
+          {/* The whole label is one placeholder line until the name is read, then the label cross-fades in place: its words never reflow (V20). */}
+          <Reveal
+            ready={props.name !== null}
+            skeleton={
               <Shimmer>
                 <Skeleton.Line
                   textStyle="supporting"
-                  width={CONVERSATION.bubble.namePending}
+                  width={CONVERSATION.bubble.repliedPending}
                 />
               </Shimmer>
-            ) : (
+            }
+          >
+            <View style={{ flexDirection: "row" }}>
+              <View style={{ flexShrink: 1 }}>
+                <Text textStyle="supporting" strong lines={1}>
+                  {props.name ?? ""}
+                </Text>
+              </View>
               <Text textStyle="supporting" strong lines={1}>
-                {props.name}
+                {" already replied"}
               </Text>
-            )}
-          </View>
-          <Text textStyle="supporting" strong lines={1}>
-            {" already replied"}
-          </Text>
+            </View>
+          </Reveal>
         </View>
       </View>
       <QuoteFrame>

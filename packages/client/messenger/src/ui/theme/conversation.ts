@@ -23,6 +23,8 @@ export const CONVERSATION = {
     nameGap: 4,
     /** A sender's name that is still being read: the placeholder line is a typical name's width (a short first name and a surname), never the id. */
     namePending: 92,
+    /** The replied band's label ("Daniel already replied") while the name is still being read: one placeholder line the label's typical width, which the label then cross-fades over. */
+    repliedPending: 160,
     /** The room a sparkle keeps on the line it shares. */
     sparkleRoom: 30,
     /** The sparkle on the name line's middle: this far below the bubble's padding. */

@@ -1,3 +1,4 @@
+import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { expect, test } from "bun:test";
 import {
   draw,
@@ -52,13 +53,16 @@ test("a quote whose message is still being read is two placeholder lines in the 
   );
 });
 
-test("the real reply's name is a placeholder line while its sender's profile is being read, and the row keeps its verb and its quote", () => {
+test("the real reply's whole label is one placeholder line while its sender's profile is being read, and cross-fades in place to the finished label; the quote stays (V20)", () => {
   useThemeKind("ios-glass");
   const waiting = draw(RepliedQuote, { name: null, text: "On it" });
-  expect(text(waiting)).toBe(" already repliedOn it");
+  // No word of the label until the name is known, so its words never reflow when it lands.
+  expect(text(waiting)).toBe("On it");
   const supporting = env.theme.textStyle.supporting.rn.lineHeight;
   expect(lines(waiting, supporting)).toHaveLength(1);
-  expect(styleOf(lines(waiting, supporting)[0]!).width).toBe(92);
+  expect(styleOf(lines(waiting, supporting)[0]!).width).toBe(
+    CONVERSATION.bubble.repliedPending,
+  );
   expect(text(draw(RepliedQuote, { name: "Daniel", text: "On it" }))).toBe(
     "Daniel already repliedOn it",
   );
