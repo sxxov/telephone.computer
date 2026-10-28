@@ -61,6 +61,9 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
       <ChipBar {...(from ?? bar)} />
       {from === null ? null : (
         <Animated.View
+          // The incoming bar fades as one layer (Android: composited off screen), not each pill's fill and then its
+          // words at their own partial alpha: a pill that was already drawn keeps its exact pixels under it (T13).
+          needsOffscreenAlphaCompositing
           style={{
             position: "absolute",
             top: 0,

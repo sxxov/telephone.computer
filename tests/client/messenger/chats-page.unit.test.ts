@@ -21,6 +21,7 @@ import {
   nodes,
   pressable,
   styleOf,
+  symbols,
   text,
   useThemeKind,
   type Node,
@@ -207,6 +208,15 @@ test("the bar has the person's avatar, which opens Settings, and Compose; while 
   );
   expect(text(toolbar(unread, "left"))).toBe("");
   expect(pressable(toolbar(unread, "left"), "Settings")).toBeDefined();
+  // While the account is still read the button is the avatar's plate, empty, never the person glyph that becomes it (T13).
+  for (const kind of ["ios", "android"] as const) {
+    const reading = page(kind, { account: { name: "" } }).tree();
+    const left = toolbar(reading, "left");
+    expect(nodes(left, "Stack.Toolbar.View")).toHaveLength(1);
+    expect(nodes(left, "Stack.Toolbar.Button")).toHaveLength(0);
+    expect(text(left)).toBe("");
+    expect(symbols(left, "person")).toHaveLength(0);
+  }
   expect(nameOfEmail("sam_lee+work@example.com")).toBe("sam lee work");
   expect(nameOfEmail("@example.com")).toBe("@example.com");
   env.system.os = "ios";

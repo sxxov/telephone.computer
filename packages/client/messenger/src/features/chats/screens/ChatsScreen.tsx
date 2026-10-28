@@ -35,12 +35,19 @@ import type { ChatListRow } from "../merge";
 import { spacesDrawn, tabKey, viewOfTab } from "../tabs";
 import { useVisibleChats } from "../visible";
 
-/** The signed-in person, for the avatar that opens Settings; null while signed out. */
+/** The same plate while the account is read: an empty avatar at its final size, then the person's own (a stable object, so the bar is not drawn again for it). */
+const READING: ChatsAccount = { name: "", pending: true };
+
+/**
+ * The signed-in person, for the avatar that opens Settings; null once known to be signed out. While the account is
+ * still read (a first launch with no kept copy of it) the avatar's plate is there empty, so the bar's button never
+ * changes from a glyph to a plate (T13).
+ */
 function useIdentity(): ChatsAccount | null {
   const account = useAccount();
-  return account.data?.kind === "signed_in"
-    ? { name: account.data.name ?? nameOfEmail(account.data.email) }
-    : null;
+  if (account.data?.kind === "signed_in")
+    return { name: account.data.name ?? nameOfEmail(account.data.email) };
+  return account.data === undefined && account.isLoading ? READING : null;
 }
 
 /**

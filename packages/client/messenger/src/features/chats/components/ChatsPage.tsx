@@ -12,7 +12,8 @@ import type { ChatListRow } from "../merge";
 import { ChatItem } from "./ChatItem";
 
 /** The signed-in person, for the avatar that opens Settings. */
-export type ChatsAccount = { name: string };
+/** The signed-in person for the bar's avatar; `pending` while the account is still read (an empty plate, not a glyph). */
+export type ChatsAccount = { name: string; pending?: boolean };
 
 /** Where the chats are in being read, and how to read more. */
 type ChatsReading = {
@@ -30,7 +31,7 @@ type ChatsReading = {
 };
 
 export type ChatsPageProps = {
-  /** Null while signed out: the bar shows a person symbol. */
+  /** Null once known to be signed out: the bar shows a person symbol. */
   account: ChatsAccount | null;
   /** All, then each Space, with its unread count. */
   spaces: ChipBarProps["items"];

@@ -15,6 +15,7 @@ import {
 import {
   draw,
   env,
+  everyNode,
   load,
   mount,
   nodes,
@@ -386,6 +387,12 @@ test("pills that arrive once the bar is on screen fade in over the bar as it was
     mounted.flush();
     expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(2);
     expect(nodes(mounted.tree, "ChipView")).toHaveLength(4);
+    // The incoming bar is one layer composited off screen, so the pills already drawn keep their pixels under it.
+    expect(
+      everyNode(mounted.tree).filter(
+        (node: r<Node>) => node.props.needsOffscreenAlphaCompositing === true,
+      ),
+    ).toHaveLength(1);
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
     ).toEqual([]);
