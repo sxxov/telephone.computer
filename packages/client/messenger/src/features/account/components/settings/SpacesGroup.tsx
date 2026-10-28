@@ -17,6 +17,7 @@ const SPACE_ROWS = {
   subtitle: true,
   trailing: "chevron",
   rows: 2,
+  remember: "settings.spaces",
   label: "Loading Spaces",
 } as const;
 

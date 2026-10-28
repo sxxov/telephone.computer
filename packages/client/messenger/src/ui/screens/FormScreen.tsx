@@ -1,7 +1,6 @@
 import { useContext, type ReactNode } from "react";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { FormProfile } from "./FormProfile";
-import { FormProfileSkeleton } from "../patterns/ProfileSkeleton";
 import type { ProfileHeaderProps } from "../patterns/ProfileHeader";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { FormPlain } from "./form/FormPlain";
@@ -24,11 +23,6 @@ export type FormScreenProps = {
    * §0 R-13), drawn the way a native form holds them.
    */
   profile?: ProfileHeaderProps;
-  /**
-   * The profile is still being read (OWN-6, T13): its placeholder takes its place, the face and the row of action tiles
-   * at their final size, so the profile that replaces it moves nothing. Ignored once `profile` is given.
-   */
-  profileSkeleton?: { space?: boolean; actions?: number };
   /** Its `FormSection`s. */
   children: ReactNode;
   action?: ActionAreaProps;
@@ -67,11 +61,7 @@ function FormBody(props: r<FormScreenProps>) {
             <HeaderContent header={props.header} state={state} inForm />
           </FormPlain>
         ) : null}
-        {props.profile === undefined ? (
-          props.profileSkeleton === undefined ? null : (
-            <FormProfileSkeleton {...props.profileSkeleton} />
-          )
-        ) : (
+        {props.profile === undefined ? null : (
           <FormProfile {...props.profile} />
         )}
         {props.children}

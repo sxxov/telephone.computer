@@ -20,6 +20,8 @@ export type SharedChatsViewProps = {
   onToggle: (row: r<ChatListRow>) => void;
   /** What the section says when no chat fits: no match, or no chats. */
   empty: string;
+  /** The name this Space's shared chats' row count is kept under, so the next opening draws as many placeholders (C146). */
+  remember: string;
 };
 
 /** One shared chat: its own avatar, as Chats draws it (AD5-7), and the mark of its choice. */
@@ -72,7 +74,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       title="Shared chats"
       footer={`${FOOTER} ${props.caption}`}
       read={props.read}
-      skeleton={CHAT_ROWS}
+      skeleton={{ ...CHAT_ROWS, remember: props.remember }}
       noun="chats"
       empty={props.empty}
       lead={{

@@ -10,6 +10,7 @@ export function SharedChatsSection(
   return (
     <SharedChatsView
       {...useSharedChats(props.account, props.group, props.query)}
+      remember={`space.chats.${props.group.groupId}`}
     />
   );
 }

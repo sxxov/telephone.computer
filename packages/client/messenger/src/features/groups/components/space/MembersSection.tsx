@@ -65,6 +65,7 @@ export function MembersSection(
   return (
     <MembersView
       read={membersRead(members, rows)}
+      remember={`space.members.${group.groupId}`}
       onMember={(member: r<MemberRow>) =>
         chooseMemberAction(member, {
           ask: askFirst,

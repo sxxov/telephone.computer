@@ -1,7 +1,11 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { countText } from "../../../lib/format";
-import { FormScreen, type ProfileHeaderProps } from "../../../ui";
+import {
+  FormScreen,
+  ProfileHeader,
+  type ProfileHeaderProps,
+} from "../../../ui";
 import {
   useMembers,
   usePaidAccount,
@@ -22,13 +26,21 @@ import { accountText, SPACE_TITLE } from "../text";
 
 /**
  * The Space's profile header (AD0-113, §0 R-13): its icon (the owner's carries the (+) that opens the icon sheet),
- * its name and its member count, at the top of the page as Settings and a chat's profile put theirs.
+ * its name and its member count, at the top of the page as Settings and a chat's profile put theirs. Until the Space is
+ * known (`group` null: the list that holds it is still being read) it is the kit's pending profile, which the real one
+ * replaces in place (C146: a Space the phone already has shows at once).
  */
 function useSpaceProfile(
-  props: r<{ account: ReadyAccount; group: GroupItem; onIcon: () => void }>,
+  props: r<{
+    account: ReadyAccount;
+    groupId: string;
+    group: GroupItem | null;
+    onIcon: () => void;
+  }>,
 ): ProfileHeaderProps {
-  const { account, group, onIcon } = props;
-  const members = useMembers(account, group.groupId);
+  const { account, groupId, group, onIcon } = props;
+  const members = useMembers(account, groupId);
+  if (group === null) return ProfileHeader.pending({ space: true });
   const owner = group.role === "owner" && group.status !== "expired";
   return {
     name: group.name,
@@ -55,13 +67,16 @@ function useSpaceProfile(
  * is fixed words in every state, never the Space's own name (DR-17): the
  * name is what the owner typed, and it is the profile's.
  */
-function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
-  const { account, group } = props;
+function SpaceBody(
+  props: r<{ account: ReadyAccount; groupId: string; group: GroupItem | null }>,
+) {
+  const { account, groupId, group } = props;
   const [query, setQuery] = useState("");
   const [choosing, setChoosing] = useState(false);
   const searching = query.trim() !== "";
   const profile = useSpaceProfile({
     account,
+    groupId,
     group,
     onIcon: () => setChoosing(true),
   });
@@ -78,14 +93,22 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
         }}
         {...(searching ? {} : { profile })}
       >
-        {!searching && <SpaceStatusSection account={account} group={group} />}
-        {!searching && <SpaceBannersSection group={group} />}
-        {!searching && <MembersSection account={account} group={group} />}
-        {!searching && <SpaceSyncSection group={group} />}
-        <SharedChatsSection account={account} group={group} query={query} />
-        {!searching && <LeaveDeleteSection account={account} group={group} />}
+        {group !== null && !searching && (
+          <SpaceStatusSection account={account} group={group} />
+        )}
+        {group !== null && !searching && <SpaceBannersSection group={group} />}
+        {group !== null && !searching && (
+          <MembersSection account={account} group={group} />
+        )}
+        {group !== null && !searching && <SpaceSyncSection group={group} />}
+        {group !== null && (
+          <SharedChatsSection account={account} group={group} query={query} />
+        )}
+        {group !== null && !searching && (
+          <LeaveDeleteSection account={account} group={group} />
+        )}
       </FormScreen>
-      {profile.onPhotoPress === undefined ? null : (
+      {group === null || profile.onPhotoPress === undefined ? null : (
         <SpaceIconSheet
           account={account}
           group={group}
@@ -109,7 +132,7 @@ function SpaceReading() {
           placeholder: "Search chats",
         },
       }}
-      profileSkeleton={{ space: true }}
+      profile={ProfileHeader.pending({ space: true })}
     >
       {null}
     </FormScreen>
@@ -121,7 +144,12 @@ function noSearch(): void {}
 
 function ReadySpace(props: r<{ account: ReadyAccount; groupId: string }>) {
   const { group, settled } = usePaidGroup(props.account, props.groupId);
-  if (group === null && !settled) return <SpaceReading />;
+  // The list that holds the Space is still being read: the page is its frame, the profile pending, and the Space takes
+  // the same page in place when it is known (C146).
+  if (group === null && !settled)
+    return (
+      <SpaceBody account={props.account} groupId={props.groupId} group={null} />
+    );
   if (group === null)
     return (
       <SpaceNotice
@@ -130,7 +158,9 @@ function ReadySpace(props: r<{ account: ReadyAccount; groupId: string }>) {
         loading={false}
       />
     );
-  return <SpaceBody account={props.account} group={group} />;
+  return (
+    <SpaceBody account={props.account} groupId={props.groupId} group={group} />
+  );
 }
 
 /** `groups/[id]`: one Space, its members and the chats it shares. */

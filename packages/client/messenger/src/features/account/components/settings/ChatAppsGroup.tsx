@@ -60,10 +60,11 @@ const RESERVED_LINE = "\u00A0";
 
 /** What a linked app's row will be while the phone's accounts are read: its logo, name and account, and its state (OWN-6). */
 const CHAT_APP_ROWS = {
-  leading: "tile",
+  leading: "logo",
   subtitle: true,
   trailing: "value",
   rows: 1,
+  remember: "settings.chatApps",
   label: "Loading chat apps",
 } as const;
 

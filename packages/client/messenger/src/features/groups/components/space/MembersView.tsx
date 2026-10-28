@@ -12,6 +12,8 @@ export type MembersViewProps = {
   status: string;
   /** Opens the invite page (C137), for the owner or an admin of a Space that can admit people; null otherwise. */
   onInvite: (() => void) | null;
+  /** The name this Space's members' row count is kept under, so the next opening draws as many placeholders (C146). */
+  remember: string;
 };
 
 /** What a member's row will be while the members are read: the avatar, the name and the role line (OWN-6). */
@@ -40,7 +42,7 @@ export function MembersView(props: r<MembersViewProps>) {
     <PagedSection
       title="Members"
       read={props.read}
-      skeleton={MEMBER_ROWS}
+      skeleton={{ ...MEMBER_ROWS, remember: props.remember }}
       noun="members"
       empty="No members yet."
       {...(onInvite === null

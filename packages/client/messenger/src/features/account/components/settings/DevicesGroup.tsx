@@ -53,7 +53,9 @@ const DEVICE_ROWS = {
   leading: "tile",
   subtitle: true,
   trailing: [null, "button", "button"],
+  button: { label: "Revoke", icon: "exit" },
   rows: 3,
+  remember: "settings.devices",
   label: "Loading devices",
 } as const;
 

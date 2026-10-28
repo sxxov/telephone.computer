@@ -208,6 +208,13 @@ const isDeleted = await fn<(outcome: string | undefined) => boolean>(
   "isDeleted",
 );
 const FormScreen = await load("screens/FormScreen.tsx", "FormScreen");
+// `ProfileHeader.pending` is the profile of an account still being read (the kit's `pendingProfile`).
+const pendingProfile = (await load(
+  "patterns/ProfileSkeleton.tsx",
+  "pendingProfile",
+)) as unknown as (
+  shape: r<{ space?: boolean; actions?: number }>,
+) => r<Record<string, unknown>>;
 const DevicesGroup = await feature(
   "account/components/settings/DevicesGroup.tsx",
   "DevicesGroup",
@@ -622,7 +629,7 @@ test("while the account is read the form holds the profile's place with its plac
     onPlatform(kind);
     reset();
     const reading = draw(FormScreen, {
-      profileSkeleton: {},
+      profile: pendingProfile({}),
       children: null,
     });
     // The placeholder is the shimmering face and its two lines: no words, nothing that says it is reading.
@@ -632,7 +639,6 @@ test("while the account is read the form holds the profile's place with its plac
     const profile = { name: "Aisha Rahman", subtitle: "Signed in with Apple" };
     const read = draw(FormScreen, {
       profile,
-      profileSkeleton: {},
       children: null,
     });
     expect(said(read)).toContain("Aisha Rahman");

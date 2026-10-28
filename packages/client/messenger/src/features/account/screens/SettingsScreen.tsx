@@ -1,4 +1,4 @@
-import { FormScreen } from "../../../ui";
+import { FormScreen, ProfileHeader } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import { AccountGroup } from "../components/settings/AccountGroup";
 import {
@@ -26,13 +26,14 @@ export function SettingsScreen() {
   const linked = useLinkedAccounts();
   const top = useAccountTop();
   const signedIn = top.view.kind === "signed_in";
-  // Reading the account: the profile's placeholder holds the profile's place, and the rows under it never move.
+  // Reading the account: the profile is the kit's pending one (blank words at the profile's real height under its
+  // skeleton, which fades out over the profile that replaces it in place), and the rows under it never move.
   const checking = top.view.kind === "checking";
+  const profile = top.profile ?? (checking ? ProfileHeader.pending({}) : null);
   return (
     <FormScreen
       header={{ title: "Settings" }}
-      {...(top.profile === null ? {} : { profile: top.profile })}
-      {...(checking ? { profileSkeleton: {} } : {})}
+      {...(profile === null ? {} : { profile })}
     >
       {signedIn || checking ? null : <AccountGroup view={top.view} />}
       <ChatAppsSection linked={linked} />
