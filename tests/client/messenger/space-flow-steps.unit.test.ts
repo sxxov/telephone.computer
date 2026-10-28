@@ -28,7 +28,7 @@ import {
 } from "./ui.support";
 
 // The form steps of the new Space flow (ui.md 3.9, C132) on the kit's flow
-// page: Space Details and Invite People as native forms. The views are
+// page: Space Details and Invite people as native forms. The views are
 // render-only; the screens' hooks feed them. The plan steps and the gift are
 // in billing-plans-screens and billing-gift. Structure and behaviour, not looks.
 
@@ -181,7 +181,7 @@ function inviteView(extra: r<Record<string, unknown>> = {}) {
   };
 }
 
-test("Invite People: Skip in the bar, an address field with its add button, and the link that opens the share sheet, with Continue below", () => {
+test("Invite people: Skip in the bar, an address field with its add button, and the link that opens the share sheet, with Continue below", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = inviteView();
@@ -193,7 +193,7 @@ test("Invite People: Skip in the bar, an address field with its add button, and 
         ),
         text(tree),
       ].join("\n"),
-    ).toContain("Invite People");
+    ).toContain("Invite people");
     expect(said(tree)).toContain("Step 3 of 4");
     call(barButton(tree, "Skip"));
     // Skip is a text button at the end of the bar, and nothing at the start: back is the system's.

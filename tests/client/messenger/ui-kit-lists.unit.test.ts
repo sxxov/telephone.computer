@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import {
   draw,
   env,
+  mount,
   nodes,
   styleOf,
   useThemeKind,
   type Component,
 } from "./ui.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
+import { buttonOff } from "./space-native.support";
 
 // RFC §7.3: RowContent (types only), Row, FormRow, FormSection, ListSection, SelectionMark, PagedSection,
 // ListStatus, EmptyState; and LetterIndex (§5.1). GroupedList with ListHeader and ListFooter draw a long list
@@ -125,6 +127,8 @@ folderContract("lists", RFC, {
 });
 
 const ListStatus = (await kitModule("lists/index.ts")).ListStatus as Component;
+const PagedSection = (await kitModule("lists/index.ts"))
+  .PagedSection as Component;
 const { sectionMetrics } = (await kitModule("theme/rows.ts")) as {
   sectionMetrics: (theme: unknown, width: number) => { textInset: number };
 };
@@ -147,4 +151,86 @@ test("a list's status is left-aligned on its section headers' edge on both platf
     }
   }
   useThemeKind("ios");
+});
+
+test("a failed read asked again shows Try again's spinner by the button's busy state and the loader's rule: none under 300 ms, up at 300 ms, held 500 ms after the answer, never disabled, and a press during the retry does nothing (DEVICES-3)", () => {
+  const realNow = Date.now;
+  const realTimeout = globalThis.setTimeout;
+  let now = 1000;
+  const timers: { at: number; run: () => void }[] = [];
+  Date.now = () => now;
+  globalThis.setTimeout = ((run: () => void, wait: number) =>
+    timers.push({ at: now + wait, run })) as unknown as typeof setTimeout;
+  const advance = (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers[0];
+      if (next === undefined || next.at > end) break;
+      timers.shift();
+      now = Math.max(now, next.at);
+      next.run();
+    }
+    now = end;
+  };
+  try {
+    for (const kind of ["ios", "android"] as const) {
+      useThemeKind(kind);
+      const pressed: string[] = [];
+      const props = (retrying: boolean) => ({
+        title: "Devices",
+        read: {
+          ...read,
+          items: [],
+          state: "failed",
+          failed: true,
+          hasMore: false,
+          retrying,
+          retry: () => pressed.push("retry"),
+        },
+        row: () => ({ key: "none", title: "none" }),
+        noun: "devices",
+        empty: "No devices",
+      });
+      const spinning = (tree: unknown) =>
+        kind === "ios"
+          ? nodes(tree, "ProgressView").length > 0
+          : nodes(tree, "ButtonView").some(
+              (node) => node.props.label === "Try again" && node.props.busy,
+            );
+      const mounted = mount(PagedSection, props(false));
+      mounted.flush();
+      expect(spinning(mounted.tree), kind).toBe(false);
+      // The retry starts: the row and the button stay as they were, enabled, for the first 300 ms.
+      mounted.update(props(true));
+      mounted.flush();
+      advance(299);
+      mounted.flush();
+      expect(spinning(mounted.tree), kind).toBe(false);
+      advance(1);
+      mounted.flush();
+      expect(spinning(mounted.tree), kind).toBe(true);
+      // Busy, not disabled: the button keeps its colours; a press in flight asks nothing again.
+      expect(buttonOff(mounted.tree, "Try again"), kind).toBe(false);
+      const press = nodes(
+        mounted.tree,
+        kind === "ios" ? "SwiftButton" : "ButtonView",
+      )[0]?.props[kind === "ios" ? "onPress" : "onButtonPress"] as () => void;
+      press();
+      expect(pressed, kind).toEqual([]);
+      // The answer is in (failed again): the spinner stays for at least 500 ms after it came up.
+      advance(200);
+      mounted.update(props(false));
+      mounted.flush();
+      expect(spinning(mounted.tree), kind).toBe(true);
+      advance(300);
+      mounted.flush();
+      expect(spinning(mounted.tree), kind).toBe(false);
+      mounted.unmount();
+    }
+  } finally {
+    Date.now = realNow;
+    globalThis.setTimeout = realTimeout;
+    useThemeKind("ios");
+  }
 });

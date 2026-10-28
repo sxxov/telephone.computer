@@ -21,7 +21,7 @@ type LoaderProps = SpinnerProps & {
  * seen on Android for a 0.2 s wait. The turn lets the answer render first, and
  * the rule reads the wait's state then, by its own elapsed time.
  */
-function useLoaderVisible(busy: boolean): boolean {
+export function useLoaderVisible(busy: boolean): boolean {
   const times = useRef<LoaderTimes>({ busySince: null, shownSince: null });
   const [visible, setVisible] = useState(false);
   useEffect(() => {

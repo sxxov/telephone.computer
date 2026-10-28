@@ -78,7 +78,7 @@ test("the flow's stack declares each step with its title once, the gift as Your 
     "Create a Space",
     "Choose Chats",
     "Space Details",
-    "Invite People",
+    "Invite people",
     "Your Space",
     "All Plans",
     "Your Gift",

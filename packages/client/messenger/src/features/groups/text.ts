@@ -16,7 +16,7 @@ import {
  * invite page's back button.
  */
 export const SPACE_TITLE = "Space";
-export const INVITE_TITLE = "Invite People";
+export const INVITE_TITLE = "Invite people";
 
 /** Why Spaces cannot be shown, in words. */
 export function accountText(kind: Exclude<PaidAccount["kind"], "ready">) {

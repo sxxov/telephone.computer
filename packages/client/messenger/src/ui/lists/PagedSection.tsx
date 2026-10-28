@@ -14,6 +14,7 @@ import {
 } from "../../lib";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { useCoverFade, type CoverFade } from "../feedback/coverFade";
+import { useLoaderVisible } from "../feedback/Loader";
 import { FormBlock } from "./FormBlock";
 import { NativeRow } from "./native/NativeRow";
 import { useTheme } from "../theme/useTheme";
@@ -89,6 +90,9 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
 /** A row outside a slot has no skeleton to report to. */
 const NO_FRAME = () => undefined;
 
+/** A press that does nothing: Try again while its retry is in flight. */
+const NO_PRESS = () => undefined;
+
 /** The key of the row in a slot, placeholder or real. */
 const SLOT_ROW = "row";
 
@@ -146,6 +150,7 @@ function Slot(
 function statusRow<Item>(
   props: r<PagedSectionProps<Item>>,
   ios: boolean,
+  retryBusy: boolean,
 ): ReactElement | null {
   const { read, noun } = props;
   if (read.state === "pending" || (ios && read.loadingMore))
@@ -160,8 +165,9 @@ function statusRow<Item>(
         trailing={{
           kind: "button",
           label: TRY_AGAIN,
-          onPress: read.retry,
-          ...(read.retrying === true ? { disabled: true } : {}),
+          // A retry in flight takes no second press from its first frame; its spinner comes up by the loader's rule.
+          onPress: read.retrying === true ? NO_PRESS : read.retry,
+          ...(retryBusy ? { busy: true } : {}),
         }}
       />
     );
@@ -208,6 +214,9 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   const { read, skeleton } = props;
   const waiting = read.state === "pending" && skeleton !== undefined;
   const cover = useCoverFade(waiting);
+  // Try again's spinner is the button's own busy state (never `disabled`, which is "cannot"), by the loader's rule: not
+  // before the retry has taken 300 ms, then up at least 500 ms, so a quick answer shows no spinner and none flashes away.
+  const retryBusy = useLoaderVisible(read.retrying === true);
   // `r<>` of a type parameter is opaque to TypeScript: each item of `r<{ items: Item[] }>` is an `r<Item>`.
   const items = read.items as readonly r<Item>[];
   const readsOn = ios && read.hasMore && !read.loadingMore && !read.failed;
@@ -269,7 +278,7 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
         <NativeRow key="lead" {...props.lead} />
       )}
       {rows}
-      {waiting ? null : statusRow(props, ios)}
+      {waiting ? null : statusRow(props, ios, retryBusy)}
       {props.after}
     </FormSection>
   );

@@ -3,6 +3,7 @@ import "./ui.support";
 import {
   buttonOff,
   formRows,
+  pressButton,
   placeholderLabels,
   pressRow,
   rowOf,
@@ -169,7 +170,7 @@ test("a member draws the photo the phone holds, as the chat list does, and the m
   }
 });
 
-test("a failed read being asked again keeps its row, its glyph and its Try again on screen, and Try again waits for the answer", () => {
+test("a failed read being asked again keeps its row, its glyph and its Try again on screen, and a press waits for the answer", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const failed = members({}, { items: [], state: "failed", failed: true });
@@ -177,12 +178,23 @@ test("a failed read being asked again keeps its row, its glyph and its Try again
     // The kit's status glyph leads the row, in the container the rows' own glyphs sit in.
     expect(symbols(failed, "warning")).toHaveLength(1);
     expect(buttonOff(failed, "Try again")).toBe(false);
+    const asked: string[] = [];
     const again = members(
       {},
-      { items: [], state: "failed", failed: true, retrying: true },
+      {
+        items: [],
+        state: "failed",
+        failed: true,
+        retrying: true,
+        retry: () => asked.push("retry"),
+      },
     );
     expect(said(again)).toContain("Could not read members.");
-    expect(buttonOff(again, "Try again")).toBe(true);
+    // Waiting is the button's busy state (the spinner comes up by the loader's rule), not "cannot": it is not disabled,
+    // and a press while the retry is in flight asks nothing again.
+    expect(buttonOff(again, "Try again")).toBe(false);
+    pressButton(again, "Try again");
+    expect(asked).toEqual([]);
   }
 });
 

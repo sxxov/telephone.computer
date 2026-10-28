@@ -40,7 +40,8 @@ function Filter(
   return (
     <ChipView
       label={look.label}
-      {...(look.count === undefined ? {} : { count: look.count })}
+      // Always a string: a count that goes away must set "" (none), not leave the prop out, which the view sets to null and the dev client reports as "Cannot set prop 'count'".
+      count={look.count ?? ""}
       icon={props.icon}
       selected={look.selected === true}
       description={look.accessibilityLabel}

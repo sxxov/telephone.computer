@@ -383,6 +383,8 @@ test("ChipBar on Android: one Compose row of filter chips that scrolls sideways,
     countColor: env.theme.color.text.onAccentSecondary,
   });
   expect(chips[1]?.props.countColor).toBe(env.theme.color.text.secondary);
+  // A pill with no count says so with "": the prop is never left out, or a count that goes away would be set to null.
+  expect(chips[2]?.props.count).toBe("");
   // The add button: a tonal circle of the chips' height in their quiet fill, no outline (AD0-23).
   const [add] = nodes(tree, "IconButtonView");
   expect(add?.props).toMatchObject({

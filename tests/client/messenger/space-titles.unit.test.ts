@@ -20,9 +20,9 @@ const screen = (name: string) =>
     "utf8",
   );
 
-test("the Space screen's bar reads Space, and its invite page's Invite People", () => {
+test("the Space screen's bar reads Space, and its invite page's Invite people", () => {
   expect(SPACE_TITLE).toBe("Space");
-  expect(INVITE_TITLE).toBe("Invite People");
+  expect(INVITE_TITLE).toBe("Invite people");
   const space = screen("SpaceScreen");
   // The title is the page's header's (the kit's FormScreen sets the bar from it).
   expect(space).toContain("title: SPACE_TITLE");

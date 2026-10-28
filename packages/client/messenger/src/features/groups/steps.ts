@@ -49,7 +49,7 @@ export const FLOW_SCREENS = [
   { name: "index", title: "Create a Space" },
   { name: "chats", title: "Choose Chats" },
   { name: "details", title: "Space Details" },
-  { name: "invite", title: "Invite People" },
+  { name: "invite", title: "Invite people" },
   { name: "plan", title: "Your Space" },
   { name: "plans", title: "All Plans" },
   { name: "gift", title: "Your Gift", back: false },

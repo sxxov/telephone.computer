@@ -79,7 +79,7 @@ tags:
 - assertVisible: "You, Owner"
 - tapOn: "Invite people"
 - extendedWaitUntil:
-    visible: "Invite People"
+    visible: "Invite people"
     timeout: 10000
 - assertVisible: "Email"
 - assertVisible: "Share invite link"

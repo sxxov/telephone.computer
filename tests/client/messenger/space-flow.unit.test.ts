@@ -85,7 +85,7 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "Create a Space",
     "Choose Chats",
     "Space Details",
-    "Invite People",
+    "Invite people",
     "Your Space",
     "All Plans",
     "Your Gift",
