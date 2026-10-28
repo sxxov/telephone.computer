@@ -261,11 +261,12 @@ function fieldTextInset(theme: r<Theme>) {
 
 /**
  * iOS: the room under a group's own note. The system measures the gap to the next group from the end of the rows, so a
- * footer sat in that gap and left the next header 20 pt below its last line where a card leaves it 31: the header floated
- * between the note and its own group (CHATSETTINGS-6). The room puts the note's end where a card's end would be.
+ * footer sat in that gap and left the next header 24 pt below its last line where a card leaves it 32: the header floated
+ * between the note and its own group (CHATSETTINGS-6). The room puts the note's end where a card's end would be (measured
+ * on the Simulator: the note's last line to the header's top, 32 pt, as a card's bottom to a header's top).
  */
 function footerRoom(theme: r<Theme>) {
-  return [insetPadding({ bottom: theme.spacing[3] })];
+  return [insetPadding({ bottom: theme.spacing[2] })];
 }
 
 /** iOS: the section's footer: a field's line (in red when it says what is wrong) over the group's own note. */
