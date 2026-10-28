@@ -12,6 +12,8 @@ export type SelectionMarkProps = {
   kind: "single" | "multi";
   selected: boolean;
   disabled?: boolean;
+  /** A chosen mark in the accent, where the mark alone tells the chosen one (a choice card), not the label colour a row's mark takes. */
+  accent?: boolean;
 };
 
 /**
@@ -82,14 +84,10 @@ export function SelectionMark(props: r<SelectionMarkProps>) {
   const theme = useTheme();
   if (theme.platform === "android" && props.kind === "multi" && props.selected)
     return <TickedBox theme={theme} disabled={props.disabled === true} />;
+  const quiet = theme.platform === "ios" ? "tertiary" : "secondary";
+  const chosen = props.accent === true ? "accent" : "default";
   const tone =
-    props.disabled === true
-      ? "tertiary"
-      : props.selected
-        ? "default"
-        : theme.platform === "ios"
-          ? "tertiary"
-          : "secondary";
+    props.disabled === true ? "tertiary" : props.selected ? chosen : quiet;
   return (
     <Icon
       name={markSymbol(theme, props.kind, props.selected)}

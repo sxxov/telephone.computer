@@ -33,7 +33,6 @@ import {
   minimumScaleFactor,
   multilineTextAlignment,
   onGeometryChange,
-  opacity,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
@@ -48,6 +47,7 @@ import {
 } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useGlyphBox } from "../../primitives/iconSize";
+import { useArrival, wordsFade } from "../../feedback/arrival";
 import { screenMargin } from "../../theme/layout";
 import { tileLabels } from "./tileLabel";
 import { standaloneFont, useNativeSymbol } from "../../symbols";
@@ -95,8 +95,11 @@ function IosTile(props: r<{ look: TileLook }>) {
   const glyph = useGlyphBox("iconButton");
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
-  // While the tile's content is read the glass stands and the glyph and label are unseen, so the ink over them is all that changes on arrival.
-  const unseen = look.pending === true ? [opacity(0)] : [];
+  // While the tile's content is read the glass stands and the glyph and label are unseen under the ink; when it arrives
+  // they fade in on the one 200 ms ramp, on the glyph and the label themselves (the leaves; a stack's own opacity cut them
+  // in) so the glass stays whole. A tile whose actions never waited draws them plain.
+  const arrival = useArrival(look.pending === true);
+  const fade = wordsFade(arrival);
   const fill = iosGlass({
     outline: { roundedRectangle: theme.radius.card },
     interactive: !look.disabled,
@@ -115,7 +118,12 @@ function IosTile(props: r<{ look: TileLook }>) {
       <VStack
         spacing={theme.spacing[1]}
         modifiers={[
-          frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "top" }),
+          // Centred in the tile, so the room above the glyph and below the label is one (a row's tallest tile sets the height, and a tile with less to say sat high: 7 pt above, 14 below).
+          frame({
+            maxWidth: Infinity,
+            maxHeight: Infinity,
+            alignment: "center",
+          }),
           // A side inset as well as the vertical one, so the words never touch the tile's edge at the largest text.
           padding({ horizontal: theme.spacing[2], vertical: theme.spacing[2] }),
           ...fill,
@@ -127,7 +135,7 @@ function IosTile(props: r<{ look: TileLook }>) {
             standaloneFont(glyph),
             ink,
             frame({ width: glyph, height: glyph }),
-            ...unseen,
+            ...fade,
           ]}
         />
         <SwiftText
@@ -137,7 +145,7 @@ function IosTile(props: r<{ look: TileLook }>) {
             lineLimit(labelLines(look.label)),
             minimumScaleFactor(LABEL_MIN_SCALE),
             multilineTextAlignment("center"),
-            ...unseen,
+            ...fade,
           ]}
         >
           {look.label}

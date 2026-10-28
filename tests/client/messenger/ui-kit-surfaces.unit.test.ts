@@ -38,6 +38,7 @@ const ListFooter = await load("lists/ListSection.tsx", "ListFooter");
 const Sheet = await load("overlays/Sheet.tsx", "Sheet");
 const MemoryRow = await load("domain/memories/MemoryRow.tsx", "MemoryRow");
 const PageScroll = await load("catalogue/Demo.tsx", "PageScroll");
+const OnGroupedPage = await load("catalogue/Demo.tsx", "OnGroupedPage");
 const SheetScreen = await load("screens/SheetScreen.tsx", "SheetScreen");
 
 const KINDS: readonly ThemeKind[] = [
@@ -157,24 +158,20 @@ test("on the iOS plain page in light nothing is lighter than the white, so a rai
   }
 });
 
-test("a choice card is raised in both looks, never the inset grey whose direction flips: the page tone on the iOS plain page in light, where nothing is lighter than the white, and the raised step everywhere else (T14)", () => {
-  const cardFill = (kind: ThemeKind, page: "plain" | "page") => {
+test("a choice card on a grouped page is the raised step in both looks on both platforms, lighter than the page and never the inset grey whose direction flips; chosen or not it has one fill (T14, C147-2)", () => {
+  const cardFill = (kind: ThemeKind, selected: boolean) => {
     useThemeKind(kind);
     const { surface } = env.theme.color;
     const tree = draw(
       () =>
         createElement(SurfaceContext, {
-          value: {
-            scope: "screen",
-            level: "base",
-            fill: page === "plain" ? surface.plain : surface.screen.base,
-          },
+          value: { scope: "screen", level: "base", fill: surface.screen.base },
           children: createElement(ChoiceCard, {
             title: "Space",
             icon: "space",
             price: "RM 19.90 a month",
             bullets: ["Up to 10 members"],
-            selected: false,
+            selected,
             onPress: () => undefined,
           }),
         }),
@@ -189,14 +186,42 @@ test("a choice card is raised in both looks, never the inset grey whose directio
   };
   for (const kind of KINDS) {
     const { surface } = (useThemeKind(kind), env.theme.color);
-    // On the page tone a card is the raised step on every platform and look: white over it in light, the dark raised grey in dark.
-    expect(cardFill(kind, "page")).toEqual(surface.screen.raised);
-    // Never the inset grey: that is darker than the white in light and lighter than the black in dark.
-    for (const page of ["plain", "page"] as const)
-      expect(cardFill(kind, page)).not.toEqual(surface.screen.inset);
-    expect(cardFill(kind, "plain")).toEqual(
-      kind === "ios" ? surface.screen.base : surface.screen.raised,
+    expect(cardFill(kind, false)).toEqual(surface.screen.raised);
+    // The chosen card is told by its radio and the accent, never by a darker fill.
+    expect(cardFill(kind, true)).toEqual(surface.screen.raised);
+    expect(cardFill(kind, false)).not.toEqual(surface.screen.inset);
+    expect(cardFill(kind, false)).not.toEqual(surface.screen.base);
+  }
+});
+
+test("a plain catalogue page that shows a choice card hosts it on the grouped page tone, so the card is raised above its page on iOS in light too", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { surface } = env.theme.color;
+    const tree = draw(
+      () =>
+        createElement(SurfaceContext, {
+          value: { scope: "screen", level: "base", fill: surface.plain },
+          children: createElement(OnGroupedPage, {
+            children: createElement(ChoiceCard, {
+              title: "Team",
+              price: "RM 39.90 a month",
+              selected: false,
+              onPress: () => undefined,
+            }),
+          }),
+        }),
+      {},
     );
+    const views = everyNode(tree).filter((node) => node.type === "View");
+    const host = views.find(
+      (node) => styleOf(node).backgroundColor === surface.screen.base,
+    );
+    const card = views.find(
+      (node) => styleOf(node).borderRadius === env.theme.radius.card,
+    );
+    expect(host).toBeDefined();
+    expect(styleOf(card!).backgroundColor).toEqual(surface.screen.raised);
   }
 });
 

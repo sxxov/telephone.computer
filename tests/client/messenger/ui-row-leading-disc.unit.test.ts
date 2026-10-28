@@ -51,14 +51,32 @@ test("iOS: a tile that leads a row among avatars is as wide as an avatar", () =>
   expect(among).toHaveLength(2);
   expect(among[0]).toBe(env.theme.size.avatar.list);
   expect(among[1]).toBe(env.theme.size.avatar.list);
-  // A neutral tile alone keeps the row tile's size; an accent disc is the avatar's size wherever it stands.
-  const alone = discs([
+  // A tile with nothing else in its group keeps the row tile's size, accent or not.
+  const alone = discs([createElement(FormRow, tile)]);
+  expect(alone[0]).toBe(env.theme.size.tile.row);
+});
+
+test("iOS: an accent disc in a glyph list keeps the glyph column's disc, not the avatar's", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  const glyph = (key: string) =>
     createElement(FormRow, {
-      key: "link",
-      title: "Link a chat app",
-      leading: { kind: "tile", icon: "invite" },
+      key,
+      title: key,
+      leading: { kind: "tile", icon: "chats" },
+      onPress: noop,
+    });
+  const among = discs([
+    glyph("Spaces"),
+    glyph("Memories"),
+    createElement(FormRow, {
+      key: "new",
+      title: "New Space",
+      leading: { kind: "tile", icon: "add", tone: "accent" },
       onPress: noop,
     }),
   ]);
-  expect(alone[0]).toBe(env.theme.size.tile.row);
+  expect(among).toHaveLength(3);
+  // Every row's disc is the row tile's, so the column holds one size.
+  expect(new Set(among)).toEqual(new Set([env.theme.size.tile.row]));
 });

@@ -7,7 +7,7 @@ import { IconTile } from "../identity/IconTile";
 import { SelectionMark } from "../lists/SelectionMark";
 import { usePadding } from "../primitives/layout";
 import {
-  resolveCard,
+  resolveSurface,
   SurfaceContext,
   useSurface,
 } from "../primitives/surfaceContext";
@@ -100,6 +100,7 @@ function End(props: r<ChoiceCardProps>) {
     <View style={{ alignSelf: "center" }}>
       <SelectionMark
         kind="single"
+        accent
         selected={props.selected === true}
         {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
       />
@@ -193,16 +194,20 @@ function CardAction(props: r<Action & { pending: boolean }>) {
 
 /**
  * The card itself: the heading over what it includes, on a raised surface in
- * the page's margins (no ring: a chosen card is the chosen fill with its radio
- * on, AD0-80). It is raised in both looks on both platforms, never the inset
- * grey, which flips direction between them (T14): on the iOS plain page in
- * light, where nothing is lighter than the white, the page tone (`resolveCard`).
- * A disabled card keeps the raised fill; its words and marks take the disabled
- * label colour, so it is quieter than the others, never heavier.
+ * the page's margins. It is raised in both looks on both platforms (T14): it
+ * stands on a grouped page, whose tone is the page's, so the raised step is
+ * lighter than what holds it in light and in dark. A choice card on the plain
+ * page would follow the ladder to the inset grey, which flips direction between
+ * the looks, so the page that hosts one takes the grouped tone (the plan
+ * screens' flow page and form, the catalogue's `grouped` frame). The chosen card
+ * is marked by its radio in the accent and by nothing else: no ring, and never a
+ * darker fill, which reads as sunk in light (C147-2). A disabled card keeps the
+ * raised fill; its words and marks take the disabled label colour, so it is
+ * quieter than the others, never heavier.
  */
 function Card(props: r<ChoiceCardProps>) {
   const theme = useTheme();
-  const raised = resolveCard(theme, useSurface(theme));
+  const raised = resolveSurface(theme, useSurface(theme), "raised", undefined);
   const padding = usePadding({ horizontal: "screenMargin" });
   const column = hasColumn(props);
   return (
@@ -212,10 +217,7 @@ function Card(props: r<ChoiceCardProps>) {
           {
             borderRadius: theme.radius.card,
             overflow: "hidden",
-            backgroundColor:
-              props.selected === true
-                ? theme.color.state.selected
-                : raised.fill,
+            backgroundColor: raised.fill,
             paddingVertical: theme.spacing[4],
             gap: theme.spacing[3],
           },
@@ -250,8 +252,8 @@ function Card(props: r<ChoiceCardProps>) {
  * heading style, its radio at the end (a single choice, §0 R-5), and what it
  * includes as a checked list under them, so name, price and features read in
  * that order (R3-56, AD0-70). Glyph and checks share one column, name, price
- * and every point's words the next (AD0-36). The chosen card takes the chosen
- * fill (AD0-80). The whole card is the radio to a screen reader.
+ * and every point's words the next (AD0-36). The chosen card is told by its
+ * radio in the accent alone (C147-2). The whole card is the radio to a screen reader.
  * Without `onPress` it sums up the one plan a page is about, with no radio,
  * and may carry an action of its own (a Space's Plans page: Upgrade).
  */

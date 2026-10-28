@@ -12,6 +12,11 @@ export type ActionTile = {
   tone?: ActionTone;
   onPress: () => void;
   disabled?: boolean;
+  /**
+   * Its action waits on the profile's read (C146): the tile is drawn, its glass from the first frame, with its glyph and
+   * label in ink. A tile that does not wait (Invite, Share) is drawn whole from the first frame and never changes.
+   */
+  pending?: boolean;
   /** What a screen reader says when the label is not enough: "Open WhatsApp". */
   accessibilityLabel?: string;
 };

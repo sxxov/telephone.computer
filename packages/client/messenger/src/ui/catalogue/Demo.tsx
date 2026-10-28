@@ -38,6 +38,29 @@ export function Bleed(props: r<{ children: ReactNode }>) {
   );
 }
 
+/**
+ * What lives on a grouped page (a choice card), inside a page that is not one: the grouped page tone edge to edge under
+ * the page's side padding, publishing it as the surface, so a raised card is lighter than the page holding it.
+ */
+export function OnGroupedPage(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  const surface = pageSurface(theme, "page");
+  return (
+    <SurfaceContext value={surface}>
+      <View
+        style={{
+          marginHorizontal: -theme.spacing[4],
+          padding: theme.spacing[4],
+          gap: theme.spacing[3],
+          backgroundColor: surface.fill ?? undefined,
+        }}
+      >
+        {props.children}
+      </View>
+    </SurfaceContext>
+  );
+}
+
 /** Drawings side by side, wrapping onto the next line. */
 export function Cluster(props: r<{ children: ReactNode }>) {
   const theme = useTheme();

@@ -371,7 +371,7 @@ function cardOf(tree: unknown): Record<string, unknown> {
   return card === undefined ? {} : styleOf(card);
 }
 
-test("a choice card is one radio to a screen reader, with its radio mark; the chosen card takes the chosen fill, never a ring (AD0-80)", () => {
+test("a choice card is one radio to a screen reader, with its radio mark; the chosen card is told by the radio in the accent alone, never a ring or a darker fill (AD0-80, C147-2)", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     const pressed: string[] = [];
@@ -390,10 +390,26 @@ test("a choice card is one radio to a screen reader, with its radio mark; the ch
     expect(radio.props.accessibilityState).toMatchObject({ checked: true });
     expect(iconNames(chosen)).toContain("radioOn");
     expect(iconNames(card(false))).toContain("radioOff");
-    expect(cardOf(chosen).backgroundColor).toBe(env.theme.color.state.selected);
+    // Chosen or not, one fill: the raised step on the grouped page; only the radio changes, and only the chosen one takes the accent.
+    expect(cardOf(chosen).backgroundColor).toBe(
+      env.theme.color.surface.screen.raised,
+    );
     expect(cardOf(card(false)).backgroundColor).toBe(
       env.theme.color.surface.screen.raised,
     );
+    const radioTint = (tree: unknown) => {
+      // The symbols in document order are the ones `iconNames` names.
+      const symbols = everyNode(tree).filter(
+        (node: r<Node>) =>
+          node.type === "SymbolView" || node.type === "SwiftImage",
+      );
+      const at = iconNames(tree).findIndex((name: string) =>
+        name.startsWith("radio"),
+      );
+      return symbols[at]?.props.tintColor;
+    };
+    expect(radioTint(chosen)).toBe(env.theme.color.accent.fill);
+    expect(radioTint(card(false))).not.toBe(env.theme.color.accent.fill);
     // No view behind the card shows round its edge.
     expect(
       everyNode(chosen).filter(

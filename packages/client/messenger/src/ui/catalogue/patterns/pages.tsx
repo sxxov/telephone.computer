@@ -189,7 +189,7 @@ export function ChoiceCardPage() {
   const [plan, setPlan] = useState("space");
   return (
     <Variants>
-      <Variant name="Two plans, one chosen (the chosen fill and the radio)">
+      <Variant name="Two plans, one chosen (the radio in the accent; both cards raised)">
         <ChoiceCard
           title="Space"
           icon="space"

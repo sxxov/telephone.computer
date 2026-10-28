@@ -9,7 +9,7 @@ import {
   ProfileHeader,
   Stack,
 } from "../../index";
-import { Bleed, NOTHING, Variant, Variants } from "../Demo";
+import { Bleed, NOTHING, OnGroupedPage, Variant, Variants } from "../Demo";
 
 const SPACES = [
   { key: "all", label: "All", count: 12 },
@@ -119,14 +119,16 @@ export function PendingSlotsPage() {
         </Stack>
       </Variant>
       <Variant name="A plan card whose action is still read">
-        <ChoiceCard
-          icon="people"
-          title="Team"
-          price="RM 99.90 a month"
-          bullets={["Up to 10 members"]}
-          action={{ label: "Upgrade to Team", onPress: NOTHING }}
-          actionPending
-        />
+        <OnGroupedPage>
+          <ChoiceCard
+            icon="people"
+            title="Team"
+            price="RM 99.90 a month"
+            bullets={["Up to 10 members"]}
+            action={{ label: "Upgrade to Team", onPress: NOTHING }}
+            actionPending
+          />
+        </OnGroupedPage>
       </Variant>
       <Variant name="A profile whose subtitle and photo are still read">
         <ProfileHeader

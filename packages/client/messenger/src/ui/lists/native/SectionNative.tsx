@@ -11,6 +11,9 @@ import {
   foregroundStyle,
   headerProminence,
   listRowBackground,
+  listRowInsets,
+  listRowSeparator,
+  type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import {
   Children,
@@ -217,6 +220,24 @@ function iosFooter(
   );
 }
 
+/**
+ * iOS: what a group's rows sit on. A group of rows gives every row the ladder's raised fill in place of the system's
+ * tinted cell colour; a group of fields draws no plate at all (C147: each field is one glass capsule, never a capsule
+ * inside a white row), so its rows are clear, take no separator, run to the group's margins and sit `gap` apart.
+ */
+function rowPlate(
+  fields: boolean,
+  raised: r<ColorValue>,
+  gap: number,
+): ModifierConfig[] {
+  if (!fields) return [listRowBackground(raised)];
+  return [
+    listRowBackground("clear"),
+    listRowSeparator("hidden"),
+    listRowInsets({ top: gap / 2, leading: 0, bottom: gap / 2, trailing: 0 }),
+  ];
+}
+
 /** What a section drew in its last commit: the keys of its rows and the rows themselves. */
 type Drawn = { keys: readonly string[]; rows: readonly ReactNode[] };
 
@@ -240,7 +261,8 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 function IosSection(
   props: r<{
     section: FormSectionProps;
-    raised: ColorValue;
+    /** The rows' plate: the raised fill, or none for a group of fields (`rowPlate`). */
+    plate: ModifierConfig[];
     footer: ReactNode;
   }>,
 ) {
@@ -273,7 +295,7 @@ function IosSection(
   return (
     <Section
       modifiers={[
-        listRowBackground(props.raised),
+        ...props.plate,
         // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
         ...(title === undefined ? [] : [headerProminence("increased")]),
       ]}
@@ -305,7 +327,11 @@ export function FormSection(props: r<FormSectionProps>) {
         {theme.platform === "android" ? (
           <AndroidSection {...props} line={line} />
         ) : (
-          <IosSection section={props} raised={raised} footer={footer} />
+          <IosSection
+            section={props}
+            plate={rowPlate(props.fields === true, raised, theme.layout.item)}
+            footer={footer}
+          />
         )}
       </LeadingColumnContext>
     </FieldLineContext>

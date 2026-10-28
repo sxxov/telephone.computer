@@ -71,12 +71,21 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
     (action: r<ActionTile>, index: number) => ({
       ...tileLook(action),
       key: `tile-${String(index)}`,
-      ...(props.pending === true ? { pending: true } : {}),
     }),
   );
+  // The tiles whose actions wait on the read carry ink; the others (a header's Invite and Share) are whole from the first
+  // frame. The flags are the ones the header had while it was read: the real tiles that replace the stand-ins do not carry
+  // them, and the ink over the waiting tiles must stay through its hold and fade.
+  const waited = useRef<readonly boolean[]>([]);
+  if (props.pending === true)
+    waited.current = looks.map(
+      (look: r<{ pending?: boolean }>) => look.pending === true,
+    );
+  const waiting = waited.current;
   // The skeleton over the block while the profile is read and then fades out over it: the stand-ins and the profile are one tree.
   const shape = {
     actions: looks.length,
+    waiting,
     space: props.spaceLook !== undefined,
     ...(tileHeight === null ? {} : { tileHeight }),
   };
@@ -108,7 +117,7 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
         </VStack>
       </RevealSlot>
       {looks.length === 0 ? null : (
-        <RevealSlot cover={covering("tiles")}>
+        <RevealSlot cover={waiting.includes(true) ? covering("tiles") : null}>
           <VStack
             modifiers={[
               listRowBackground("clear"),

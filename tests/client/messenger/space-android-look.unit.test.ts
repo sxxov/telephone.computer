@@ -206,7 +206,7 @@ test("Your Space on Android has iOS's structure (§0 R-12): one flow page of blo
   );
 });
 
-test("All Plans on Android: every plan a card with its icon and a radio, the chosen one in the chosen fill, on the same plain page as iOS", () => {
+test("All Plans on Android: every plan a card with its icon and a radio, the chosen one told by its radio, on the same plain page as iOS", () => {
   for (const kind of ["android", "ios"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
@@ -236,11 +236,11 @@ test("All Plans on Android: every plan a card with its icon and a radio, the cho
           (card.props.accessibilityState as { checked?: boolean }).checked,
       ),
     ).toEqual([true, false, false]);
-    // The chosen card takes the chosen fill, the others the raised one; no ring (AD0-80).
+    // Every card is the raised one, the chosen one told by its radio alone: no ring, no darker fill (C147-2).
     expect(
       cards.map((card) => styleOf(nodes(card, "View")[0]!).backgroundColor),
     ).toEqual([
-      env.theme.color.state.selected,
+      env.theme.color.surface.screen.raised,
       env.theme.color.surface.screen.raised,
       env.theme.color.surface.screen.raised,
     ]);

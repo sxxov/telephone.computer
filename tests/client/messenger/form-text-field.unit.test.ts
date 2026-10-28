@@ -373,3 +373,66 @@ test("a section of fields draws each field as a filled segment of one card on An
     "We never message your contacts.",
   );
 });
+
+test("on iOS a field is one glass capsule: the label, the field and its action inside it, no glass of the field's own and no plate behind the capsule (C147, C147-2 inputs)", () => {
+  useThemeKind("ios");
+  for (const [name, props] of [
+    ["a labelled field", NAME],
+    [
+      "a field with a joined picker",
+      {
+        ...PHONE,
+        leadingPicker: {
+          label: "+60",
+          onPress: noop,
+          accessibilityLabel: "Country",
+        },
+      },
+    ],
+  ] as const) {
+    const tree = draw(TextField, props);
+    const glass = everyNode(tree).filter((node) =>
+      types(node).includes("glassEffect"),
+    );
+    // One surface: the capsule round the row's content, never a second one inside it.
+    expect(glass, name).toHaveLength(1);
+    const surface = glass[0]!;
+    expect(modifierOf(surface, "glassEffect"), name).toMatchObject({
+      shape: "capsule",
+      glass: { variant: "regular" },
+    });
+    expect(nodes(surface, "SwiftTextField"), name).toHaveLength(1);
+    const field = one(tree, "SwiftTextField");
+    expect(types(field), name).not.toContain("glassEffect");
+    expect(types(field), name).not.toContain("padding");
+    // The capsule is at least a search field's height, and its words sit inside it at the form's margin.
+    expect(modifierOf(surface, "frame").minHeight, name).toBeGreaterThanOrEqual(
+      44,
+    );
+    expect(modifierOf(surface, "padding").horizontal, name).toBeGreaterThan(0);
+  }
+  // The label leads inside the capsule in the secondary tone.
+  const labelled = one(draw(TextField, NAME), "LabeledContent");
+  expect(types(labelled)).toContain("glassEffect");
+  expect(types(labelled)).toContain("foregroundStyle");
+});
+
+test("on iOS a group of fields draws no row plate: the rows are clear, without separators and run to the group's margins, while a group of rows keeps its raised fill (C147)", () => {
+  useThemeKind("ios");
+  const section = (extra: r<Record<string, unknown>>) =>
+    draw(FormSection, {
+      title: "Contact",
+      children: [createElement(TextField, { ...NAME, key: "a" })],
+      ...extra,
+    });
+  const fields = one(section({ fields: true }), "Section");
+  expect(modifierOf(fields, "listRowBackground").color).toBe("clear");
+  expect(modifierOf(fields, "listRowSeparator").visibility).toBe("hidden");
+  expect(modifierOf(fields, "listRowInsets")).toMatchObject({
+    leading: 0,
+    trailing: 0,
+  });
+  const rows = one(section({}), "Section");
+  expect(modifierOf(rows, "listRowBackground").color).not.toBe("clear");
+  expect(types(rows)).not.toContain("listRowSeparator");
+});

@@ -14,6 +14,7 @@ import {
   buttonStyle,
   disabled as disabledModifier,
   font,
+  frame,
   foregroundStyle,
   keyboardType,
   onSubmit,
@@ -31,6 +32,7 @@ import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
 import { standaloneFont } from "../symbols";
+import type { Theme } from "../theme/theme";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useFieldText } from "./fieldText";
@@ -181,9 +183,22 @@ function Line(props: r<{ text: string; error: boolean }>) {
 }
 
 /**
- * iOS: the system's labelled form row, the label and then SwiftUI's
- * `TextField` in a glass capsule (C147), read as one; a prefix before the field and an action after it
- * share the row. A joined picker (a phone number's country) leads the row
+ * The field's one surface (C147, §0 R-3): the system's regular glass in a capsule at the row's height, the field's own
+ * words inside it at the form's margin. The group draws no row plate behind it (`IosSection` clears it for a group of
+ * fields), so the capsule is the field and nothing sits around it.
+ */
+function capsuleModifiers(theme: r<Theme>): ModifierConfig[] {
+  return [
+    padding({ horizontal: theme.spacing[4], vertical: theme.spacing[1.5] }),
+    frame({ minHeight: theme.size.control.search }),
+    ...iosGlass({ outline: "capsule", interactive: false }),
+  ];
+}
+
+/**
+ * iOS: the system's labelled form row, the label (in the secondary tone) and then SwiftUI's
+ * `TextField`, all inside one glass capsule (C147), read as one; a prefix before the field and an action after it
+ * share the capsule. A joined picker (a phone number's country) leads the row
  * instead, then the field with the label as its placeholder, the order
  * Android draws (AD1-5). Disabled, its label and value take the
  * disabled label colour (AD0-58). Its line (help, or what is wrong, in red)
@@ -211,12 +226,6 @@ export function TextFieldIos(props: r<TextFieldProps>) {
       modifiers={[
         ...fieldModifiers(props, () => submit.current?.()),
         foregroundStyle(ink),
-        // The input is Liquid Glass (C147, §0 R-3): the system's plain glass in a capsule around the editable text, with no fill of ours.
-        padding({
-          horizontal: theme.spacing[3],
-          vertical: theme.spacing[1.5],
-        }),
-        ...iosGlass({ outline: "capsule", interactive: false }),
       ]}
     />
   );
@@ -226,22 +235,29 @@ export function TextFieldIos(props: r<TextFieldProps>) {
       ? props.supporting
       : props.error;
   const line = grouped ? undefined : own;
+  const capsule = capsuleModifiers(theme);
   return (
     <VStack alignment="leading" spacing={theme.spacing[1]}>
       {/* A joined picker leads the row, as on Android, and the label is the field's placeholder (AD1-5): the page's title says what it is. */}
       {props.leadingPicker === undefined ? (
         <LabeledContent
           label={props.label}
-          modifiers={off ? [foregroundStyle(ink)] : []}
+          modifiers={[
+            // The label leads inside the capsule in the secondary tone; the field and its prefix keep their own ink.
+            foregroundStyle(off ? ink : theme.color.text.secondary),
+            ...capsule,
+          ]}
         >
           <FieldContent field={props} ink={ink}>
             {field}
           </FieldContent>
         </LabeledContent>
       ) : (
-        <FieldContent field={props} ink={ink}>
-          {field}
-        </FieldContent>
+        <HStack modifiers={capsule}>
+          <FieldContent field={props} ink={ink}>
+            {field}
+          </FieldContent>
+        </HStack>
       )}
       {line === undefined ? null : (
         <Line text={line} error={props.error !== undefined} />

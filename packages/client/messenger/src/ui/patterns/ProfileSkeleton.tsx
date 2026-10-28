@@ -7,6 +7,7 @@ import { screenMargin } from "../theme/layout";
 import { useFormSurface } from "../lists/native/level";
 import { useGlyphBox } from "../primitives/iconSize";
 import { useTheme } from "../theme/useTheme";
+import type { ActionTile } from "./ActionTiles";
 import type { ProfileHeaderProps } from "./ProfileHeader";
 
 type ProfileSkeletonProps = {
@@ -16,6 +17,8 @@ type ProfileSkeletonProps = {
   actions?: number;
   /** The real tiles' height once they have laid out under the cover (iOS): the skeleton's tiles are exactly that tall, at any text size. */
   tileHeight?: number;
+  /** Which tiles wait on the read (C146), in order: only these carry ink; the others are drawn whole and left clear. All wait when it is not given. */
+  waiting?: readonly boolean[];
 };
 
 /**
@@ -78,17 +81,23 @@ function TileSkeleton(props: r<{ height?: number }>) {
   );
 }
 
-/** The tiles' row: equal shares of the width, the gap the real row has. */
-function TilesSkeleton(props: r<{ count: number; height?: number }>) {
+/** The tiles' row: equal shares of the width, the gap the real row has. A tile that does not wait keeps its share, clear: the real tile is drawn whole under it. */
+function TilesSkeleton(
+  props: r<{ count: number; height?: number; waiting?: readonly boolean[] }>,
+) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: theme.layout.item }}>
-      {Array.from({ length: props.count }, (_, index: number) => (
-        <TileSkeleton
-          key={index}
-          {...(props.height === undefined ? {} : { height: props.height })}
-        />
-      ))}
+      {Array.from({ length: props.count }, (_, index: number) =>
+        props.waiting?.[index] === false ? (
+          <View key={index} style={{ flex: 1 }} />
+        ) : (
+          <TileSkeleton
+            key={index}
+            {...(props.height === undefined ? {} : { height: props.height })}
+          />
+        ),
+      )}
     </View>
   );
 }
@@ -107,7 +116,12 @@ function ProfileHeaderSkeletonView(props: r<ProfileSkeletonProps>) {
         <ProfileFaceSkeleton space={props.space === true} />
         {count === 0 ? null : (
           <View style={{ alignSelf: "stretch", marginTop: theme.spacing[4] }}>
-            <TilesSkeleton count={count} />
+            <TilesSkeleton
+              count={count}
+              {...(props.waiting === undefined
+                ? {}
+                : { waiting: props.waiting })}
+            />
           </View>
         )}
       </View>
@@ -129,7 +143,15 @@ const IGNORE = () => undefined;
  * `ProfileCover` over it while `pending`.
  */
 export function pendingProfile(
-  shape: r<ProfileSkeletonProps>,
+  shape: r<
+    Omit<ProfileSkeletonProps, "actions" | "waiting"> & {
+      /**
+       * How many stand-in tiles the header will have, all waiting; or the tiles themselves, for a header whose actions do
+       * not wait on the read (Invite, Share): they are the real tiles from the first frame, so they never change.
+       */
+      actions?: number | readonly ActionTile[];
+    }
+  >,
 ): ProfileHeaderProps {
   return {
     name: STAND_IN,
@@ -138,12 +160,16 @@ export function pendingProfile(
     ...(shape.space === true
       ? { spaceLook: { icon: "space" as const, tone: 0 } }
       : {}),
-    actions: Array.from({ length: shape.actions ?? 0 }, (_, index) => ({
-      key: `pending-${String(index)}`,
-      label: STAND_IN,
-      icon: "invite" as const,
-      onPress: IGNORE,
-    })),
+    actions:
+      typeof shape.actions === "object"
+        ? [...shape.actions]
+        : Array.from({ length: shape.actions ?? 0 }, (_, index) => ({
+            key: `pending-${String(index)}`,
+            label: STAND_IN,
+            icon: "invite" as const,
+            onPress: IGNORE,
+            pending: true,
+          })),
   };
 }
 
@@ -210,6 +236,9 @@ function ProfileCover(
               {...(props.shape.tileHeight === undefined
                 ? {}
                 : { height: props.shape.tileHeight })}
+              {...(props.shape.waiting === undefined
+                ? {}
+                : { waiting: props.shape.waiting })}
             />
           </View>
         )}

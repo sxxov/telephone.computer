@@ -94,12 +94,8 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
   return (
     <HStack modifiers={[frame({ width }), ...dim]}>
       <RNHostView matchContents>
-        {leadingView(leading, "list", {
-          // An accent tile is a filled disc: beside avatars (a member list's "Invite people", whose avatar rows are components the group cannot see) it is the avatar's size.
-          wide:
-            column === "wide" ||
-            (leading.kind === "tile" && leading.tone === "accent"),
-        })}
+        {/* A tile takes its group's leading column: an avatar's disc where the rows lead with avatars (Members), the glyph column's own disc in a glyph list. */}
+        {leadingView(leading, "list", { wide: column === "wide" })}
       </RNHostView>
     </HStack>
   );

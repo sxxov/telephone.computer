@@ -200,7 +200,11 @@ export function NativeRevealPage() {
       profile={
         ready
           ? SPACE_HEADER
-          : ProfileHeader.pending({ actions: 2, space: true })
+          : // Invite and Share do not wait on the read: they are whole from the first frame, and only the face carries ink.
+            ProfileHeader.pending({
+              actions: SPACE_HEADER.actions ?? [],
+              space: true,
+            })
       }
     >
       <Devices ready={ready} />

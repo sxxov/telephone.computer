@@ -33,15 +33,28 @@ const resolved = (specifier: string) =>
 /** React Native's `StyleSheet.absoluteFill`. */
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
 
+const listeners = new Map<string, Set<(on: boolean) => void>>();
+
 /** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, and a change is fired through `env.native.accessibility`. */
 const accessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(env.native.reduceMotion),
   announceForAccessibility: (words: string) => {
     env.native.announced.push(words);
   },
+  // Several components listen to one event (Reduce Motion): the entry for an event reaches all of them, as the system does.
   addEventListener: (event: string, listener: (on: boolean) => void) => {
-    env.native.accessibility.set(event, listener);
-    return { remove: () => env.native.accessibility.delete(event) };
+    const heard = listeners.get(event) ?? new Set<(on: boolean) => void>();
+    heard.add(listener);
+    listeners.set(event, heard);
+    env.native.accessibility.set(event, (on: boolean) => {
+      for (const each of heard) each(on);
+    });
+    return {
+      remove: () => {
+        heard.delete(listener);
+        if (heard.size === 0) env.native.accessibility.delete(event);
+      },
+    };
   },
 };
 

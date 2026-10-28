@@ -48,10 +48,13 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
  * title's baseline and 10 pt above the content). It draws nothing where it is
  * placed: the screen's header draws it. Focusing it hides the bar, so the
  * title gives way to the results, which stay usable (`obscureBackground`
- * off); Cancel ends the search. Its field is the system's own Liquid Glass
- * (C147), as the fields drawn in sheets and pickers are (`GlassPlate`), so
- * every search field on a page is the same material (§0 R-6, AD0-1). A value the app sets (a recent search, an
- * empty query) is written to the bar; its own echo is not.
+ * off); Cancel ends the search. Its field is the system's own: UIKit draws
+ * the stacked field under a large title with its default fill (the tertiary
+ * system fill, measured in UL-72's C147-2 check on the Space and Chats pages) and the glass only while search is active or the page pins it,
+ * and the bar has no prop for another material. So it is not yet the Liquid
+ * Glass of the fields drawn in sheets and pickers (`GlassPlate`, C147): that
+ * needs a native change (see UL-72's report, "Needs a build"). A value the app
+ * sets (a recent search, an empty query) is written to the bar; its own echo is not.
  */
 export function SearchHeaderIos(
   props: r<SearchFieldProps & { state: SearchState }>,

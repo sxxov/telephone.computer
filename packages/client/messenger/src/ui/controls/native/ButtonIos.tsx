@@ -80,9 +80,14 @@ type LabelProps = {
   bound: number;
 };
 
-/** The glyph and the words of a button, in its type style. */
-function Words(props: r<LabelProps>) {
+/**
+ * The glyph and the words of a button, in its type style. `fade` is the 200 ms ramp of words that arrive (`wordsFade`):
+ * it sits on the glyph and on the words themselves, the leaves that fade, not on the stack around them, so the glass
+ * round the stack stays whole and the words cross-fade with the ink (a stack's own opacity cut the words in).
+ */
+function Words(props: r<LabelProps & { fade?: readonly ModifierConfig[] }>) {
   const { look, theme } = props;
+  const fade = props.fade ?? [];
   // Every emphasis in the button style (semibold): with §0 R-3 a tertiary is drawn as a secondary (AD0-11).
   const style = labelStyleOf(look.size, "ios");
   const typeface = font(nativeFont(style, "ios"));
@@ -102,7 +107,7 @@ function Words(props: r<LabelProps>) {
         <Image
           systemName={ICONS[look.icon].ios}
           // One weight step heavier than the semibold label beside it (AD0-9).
-          modifiers={[symbolFont(style), colour]}
+          modifiers={[symbolFont(style), colour, ...fade]}
         />
       )}
       <SwiftText
@@ -111,6 +116,7 @@ function Words(props: r<LabelProps>) {
           colour,
           multilineTextAlignment("center"),
           ...room,
+          ...fade,
         ]}
       >
         {look.label}
@@ -145,8 +151,8 @@ function Label(props: r<LabelProps>) {
     // that cross-fades into them when they arrive (T13).
     return (
       <ZStack modifiers={[...wide, ...shape]}>
-        <HStack modifiers={[...wordsFade(arrival)]}>
-          <Words {...props} />
+        <HStack>
+          <Words {...props} fade={wordsFade(arrival)} />
         </HStack>
         {arrival.inked && (
           <RNHostView matchContents>
