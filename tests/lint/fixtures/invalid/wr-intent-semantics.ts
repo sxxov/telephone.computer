@@ -2,7 +2,7 @@ import type { WriteState } from "../wr-must-write/valid/cases";
 type WritableAlias<T> = wr<T>;
 type NestedAlias<T> = re<T>;
 
-// renamed wr alias hides intent from the readonly rule (agents.md §5)
+// renamed wr alias hides intent from the readonly rule (docs/agents/conventions.md)
 // expect-readonly-next
 declare function acceptAlias(value: WritableAlias<WriteState>): void;
 // rest container must be readonly
