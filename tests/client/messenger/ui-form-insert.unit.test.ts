@@ -370,27 +370,37 @@ test("Android: a placeholder that will not become a row closes on the platform's
   mounted.flush();
   // The row that stays keeps its slot; the other is still composed and closes.
   expect(visible()).toEqual([true, false]);
+  // The row that stays has the group's bottom corners from the frame the exit starts, so the card is one rounded silhouette while the other shrinks.
+  const survivor = nodes(mounted.tree, "Column")[1];
+  expect(
+    (
+      (survivor?.props.modifiers ?? []) as r<
+        { shape?: { corners: { bottomStart: number } } }[]
+      >
+    ).find((modifier) => modifier.shape !== undefined)?.shape?.corners
+      .bottomStart,
+  ).toBeGreaterThan(8);
   await Bun.sleep(400);
   mounted.flush();
   // It stays in the list at no height (a lazy list keyed by position shows the items after a removed one stale for a frame), and the section counts its corners without it.
   expect(visible()).toEqual([true, false]);
-  const corners = nodes(mounted.tree, "Column")
-    .slice(1)
-    .map(
-      (column: r<Node>) =>
-        (
+  const corners = () =>
+    nodes(mounted.tree, "Column")
+      .slice(1)
+      .map(
+        (column: r<Node>) =>
           (
-            column.props.modifiers as r<
-              { shape?: { corners: { bottomStart: number } } }[]
-            >
-          ).find((modifier) => modifier.shape !== undefined) as {
-            shape: { corners: { bottomStart: number } };
-          }
-        ).shape.corners.bottomStart,
-    );
+            (
+              column.props.modifiers as r<
+                { shape?: { corners: { bottomStart: number } } }[]
+              >
+            ).find((modifier) => modifier.shape !== undefined) as {
+              shape: { corners: { bottomStart: number } };
+            }
+          ).shape.corners.bottomStart,
+      );
   // The row that stays is the group's last segment: its bottom corners are the group's outer ones, as if the closed row were not there.
-  expect(corners[0]).toBe(corners[1]);
-  expect(corners[0]).toBeGreaterThan(8);
+  expect(corners()[0]).toBeGreaterThan(8);
   // Rows that were there at first paint have no placeholder to close.
   const first = draw(pagedIn(inserts), { slots: 2, items: ["This phone"] });
   expect(

@@ -131,12 +131,15 @@ function itemKey(row: r<ReactNode>, index: number): string {
   return isValidElement(row) && row.key !== null ? row.key : String(index);
 }
 
-/** Android: a row that has closed and takes no room (`Closing`'s `gone`): it is no segment of the group, so it takes none of its corners. */
+/**
+ * Android: a row that is closing or has closed (`Closing`'s props) is no segment of the group: the row above it takes the
+ * group's bottom corners from the frame the exit starts, so the card is one rounded silhouette while the leaving row shrinks
+ * under it (a closed placeholder stays in the list at no height).
+ */
 function isGone(row: r<ReactNode>): boolean {
-  return (
-    isValidElement(row) &&
-    (row.props as { gone?: boolean } | null)?.gone === true
-  );
+  if (!isValidElement(row)) return false;
+  const leaving = row.props as { gone?: boolean; closing?: boolean } | null;
+  return leaving?.gone === true || leaving?.closing === true;
 }
 
 /** Android: the group's header, 24 dp above it with its title 8 dp above the rows (M3 Expressive). */
