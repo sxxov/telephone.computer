@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 Android late value fixed (card open) — 2026-10-29
+
+- ace4a1f4: an Android row's late trailing value keeps the pill it drew while waiting and fades in over it inside the same box, so the row no longer collapses (the pill had redrawn at zero width and taken the row's width, squeezing the title to one letter); the late subtitle fades in the same way.
+- Art director UL-72-STALL-3 MERGE yes (row height, title and chevron fixed on the same pixels in every 10 fps frame, light and dark; no backlog). First fix under the new card loop: 13 minutes from start to request.
+- **Gate:** all 322 messenger, contracts and snapshot files each in its own process (73 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-72-r7 on main 1b1a0263 (`bin/merge-card.sh`).
+
 ## UL-72 kit round 6 merged (card open) — 2026-10-29
 
 - a1be2084…85e61865: the avatar plate is a step lighter than the surface it sits on (white on grey pages and the conversation canvas, the system grey on white cards, #303030 in dark); Android's pending subtitle bar is drawn by Compose, which ends the main-thread requestLayout loop that froze the app on the pending-rows page (and every later link); the disabled plus keeps the enabled tone for the system's dimming; Remove from Space has its own glyph.
