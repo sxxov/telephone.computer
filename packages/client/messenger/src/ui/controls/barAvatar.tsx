@@ -10,10 +10,9 @@ export type BarPerson = { name: string };
 
 /**
  * A person's avatar as a bar button, in the platform's touch target, round
- * so the press reads as the avatar's own: on iOS the avatar sits in the same
- * system glass circle every other bar button has (AD0-87: the bar's two
- * corners were a flat disc and a glass circle); on Android M3's 32 dp top app
- * bar avatar in its 48 dp target.
+ * so the press reads as the avatar's own: on iOS the avatar alone, a circle the size of the glass buttons beside it,
+ * with no glass behind it (C147: a profile picture is never glass; the system drew a capsule around it); on Android
+ * M3's 32 dp top app bar avatar in its 48 dp target.
  */
 export function barAvatarButton(
   theme: r<Theme>,
@@ -21,7 +20,7 @@ export function barAvatarButton(
 ): ReactElement {
   const target = theme.size.hit;
   return (
-    <Router.Toolbar.View>
+    <Router.Toolbar.View hidesSharedBackground>
       <View
         style={{
           width: target,

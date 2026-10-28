@@ -59,7 +59,9 @@ const ICON = "./assets/brand/icon.png";
 // The mark is black on transparency, which a dark page would hide, so the dark
 // splash has its own image in the light grey of the dark app icon.
 const SPLASH_DARK = "./assets/brand/splash-dark.png";
-const IOS_PAGE = "#F2F2F2";
+// iOS opens on Chats, the plain white page (the grouped pages' grey is for forms), so the splash is that white and the
+// page comes in under it without a step through grey.
+const IOS_PAGE = "#FFFFFF";
 const IOS_PAGE_DARK = "#000000";
 const ANDROID_PAGE = "#EEEEEE";
 const ANDROID_PAGE_DARK = "#000000";

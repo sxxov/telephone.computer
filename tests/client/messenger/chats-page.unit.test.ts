@@ -4,7 +4,10 @@ import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { mergeChats } from "../../../packages/client/messenger/src/features/chats/merge";
 import type { ChatListRow } from "../../../packages/client/messenger/src/features/chats/merge";
 import { nameOfEmail } from "../../../packages/client/messenger/src/features/chats/identity";
-import { chatTabs } from "../../../packages/client/messenger/src/features/chats/tabs";
+import {
+  chatTabs,
+  viewOfTab,
+} from "../../../packages/client/messenger/src/features/chats/tabs";
 import type { ChatSummary } from "@common/contracts/native/read-model";
 import {
   accessibilityLabelOf,
@@ -343,6 +346,35 @@ test("until the Spaces are known the bar is All alone, and the Spaces and New Sp
   expect(pillNames(waiting)).toEqual(["All, 5 unread"]);
   const known = draw(ChatsPage, pageProps([], { spaces: tabs }));
   expect(pillNames(known)).toEqual(["All, 5 unread", "Family", "New Space"]);
+  env.system.os = "ios";
+});
+
+test("two Spaces with the same name are two pills, each with its own key and count, and each selects its own Space", () => {
+  // The seeded account has two Spaces called "Falcon team": the pill bar tells them apart by their ids, never by name.
+  const twin = [
+    group("g-falcon-a", "Falcon team"),
+    group("g-falcon-b", "Falcon team"),
+  ];
+  const tabs = chatTabs(15, twin, { "g-falcon-a": 15, "g-falcon-b": 3 });
+  expect(tabs).toEqual([
+    { key: "all", label: "All", count: 15 },
+    { key: "group:g-falcon-a", label: "Falcon team", count: 15 },
+    { key: "group:g-falcon-b", label: "Falcon team", count: 3 },
+  ]);
+  expect(new Set(tabs.map((tab) => tab.key)).size).toBe(3);
+  expect(viewOfTab("group:g-falcon-b")).toEqual({
+    kind: "paid",
+    groupId: "g-falcon-b",
+  });
+  onPlatform("ios");
+  const log: string[] = [];
+  const drawn = draw(ChatsPage, pageProps(log, { spaces: tabs }));
+  expect(pillNames(drawn)).toEqual([
+    "All, 15 unread",
+    "Falcon team, 15 unread",
+    "Falcon team, 3 unread",
+    "New Space",
+  ]);
   env.system.os = "ios";
 });
 

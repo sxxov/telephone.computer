@@ -133,6 +133,19 @@ test("a route whose list scrolls under the bar asks for a transparent bar with t
   expect(android.largeTitle).toEqual({});
 });
 
+/** The root layout's source. */
+function layoutText(): string {
+  return readFileSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/app/_layout.tsx",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+}
+
 /** What the root layout declares for one route: the text of its `Stack.Screen`. */
 function routeOf(name: string): string {
   const layout = readFileSync(
@@ -151,8 +164,9 @@ function routeOf(name: string): string {
 
 test("Chats, the conversation and Update declare the native bar, and the routes not yet converted still draw their own header", () => {
   // Chats: its title and the large title that collapses; the bar items are the screen's, with labels and symbols.
-  expect(routeOf("chats/index")).toMatch(
-    /title: "Chats", \.\.\.bar\.largeTitle/,
+  expect(routeOf("chats/index")).toContain("chatsOptions(bar)");
+  expect(layoutText()).toMatch(
+    /title: "Chats",\s+\.\.\.\(bar\.largeTitle as BarOptions\)/,
   );
   expect(routeOf("chats/index")).not.toContain("headerShown");
   // The conversation: its title until the chat is known, and a transparent bar over the timeline.

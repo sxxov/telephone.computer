@@ -1,56 +1,18 @@
-import {
-  MAX_LINKED_ACCOUNT_PAGE,
-  type LinkedAccountPage,
-  type LocalConnection,
-} from "@common/contracts/connector";
+import type { LocalConnection } from "@common/contracts/connector";
 import type { SourceNetwork } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
-import {
-  infiniteQueryOptions,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
   closeConnector,
-  listLinkedAccounts,
-  openConnector,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
 import type { PagedState } from "../../lib/query/paged-read";
 import { useReadModel } from "../../native/context";
 import { removeRelayRegistration } from "../push/api";
-import { connectionKeys } from "./keys";
+import { accountsQuery, type AccountPage } from "./accounts-query";
 import { refreshAfterUnlink, unlinkAccount } from "./unlink";
-import { ACCOUNT_STALE_MS } from "../../limits";
-
-type AccountPage = {
-  /** The connector this page was read from, open whether or not an account is linked. */
-  connection: LocalConnection;
-  accounts: LinkedLocalAccount[];
-  next: string | null;
-};
-
-async function readAccountPage(
-  network: SourceNetwork,
-  after: string | null,
-): Promise<AccountPage> {
-  const connection: LocalConnection = await openConnector(network);
-  const page: LinkedAccountPage = await listLinkedAccounts(
-    connection,
-    after,
-    MAX_LINKED_ACCOUNT_PAGE,
-  );
-  return {
-    connection,
-    accounts: page.accounts.map((account: r<{ accountId: string }>) => ({
-      connection,
-      accountId: account.accountId,
-    })),
-    next: page.nextAfterAccountId ?? null,
-  };
-}
 
 // Connectors open one at a time, in this order, as they did before routing.
 function useNetworkAccounts(
@@ -58,14 +20,7 @@ function useNetworkAccounts(
   after: PagedState | null,
 ): NetworkAccounts {
   const read = usePagedRead(
-    infiniteQueryOptions({
-      queryKey: [...connectionKeys.accounts, network],
-      queryFn: ({ pageParam }) => readAccountPage(network, pageParam),
-      initialPageParam: null as string | null,
-      getNextPageParam: (last: r<AccountPage>) => last.next,
-      enabled: after !== "pending",
-      staleTime: ACCOUNT_STALE_MS,
-    }),
+    { ...accountsQuery(network), enabled: after !== "pending" },
     { pick: (page: r<AccountPage>) => page.accounts },
   );
   return { network, read };

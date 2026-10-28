@@ -74,8 +74,19 @@ function navigationTheme(scheme: Theme["scheme"]) {
   return scheme === "dark" ? DarkTheme : DefaultTheme;
 }
 
-/** The first route to focus lets the splash go (`firstRouteShown`): the page is up, not a bare window. */
-const FIRST_ROUTE = { focus: firstRouteShown } as const;
+/**
+ * The first page to focus lets the splash go (`firstRouteShown`): the page is up, not a bare window. The entry route
+ * (`index`) is not a page: it only sends the person on (Chats, or the first run), so its focus is not the page the
+ * splash waits for, or the splash would go before the first page is placed and the page would slide in over a bare window.
+ */
+const ENTRY_ROUTE = "index";
+function firstRoute(props: r<{ route: r<{ name: string }> }>) {
+  return {
+    focus: () => {
+      if (props.route.name !== ENTRY_ROUTE) firstRouteShown();
+    },
+  };
+}
 
 /**
  * The app's navigation: one expo-router stack, no tabs. Every screen shares
@@ -90,7 +101,7 @@ export function ShellStack(props: r<{ children: ReactNode }>) {
     <ThemeProvider value={navigationTheme(theme.scheme)}>
       <Stack
         screenOptions={shellOptions(theme, fontScale)}
-        screenListeners={FIRST_ROUTE}
+        screenListeners={firstRoute}
       >
         {props.children}
       </Stack>

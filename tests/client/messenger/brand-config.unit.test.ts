@@ -83,7 +83,8 @@ test("the splash shows the mark on each platform's page colour", () => {
   expect(image).toBe("./assets/brand/splash.png");
   expect(resizeMode).toBe("contain");
   expect(imageWidth).toBe(200);
-  expect(backgroundColor).toBe(COLOR_ROLES.surface.screen.base.ios.light);
+  // iOS opens on Chats, the plain page; Android's page is the screen's base.
+  expect(backgroundColor).toBe(COLOR_ROLES.surface.plain.ios.light);
   expect(android.backgroundColor).toBe(
     COLOR_ROLES.surface.screen.base.android.light,
   );
@@ -117,7 +118,7 @@ test("the splash and adaptive-icon backgrounds are the neutral page colours of t
     adaptiveIcon: config.android?.adaptiveIcon?.backgroundColor,
   };
   expect(colours).toEqual({
-    iosLight: COLOR_ROLES.surface.screen.base.ios.light,
+    iosLight: COLOR_ROLES.surface.plain.ios.light,
     iosDark: COLOR_ROLES.surface.screen.base.ios.dark,
     androidLight: COLOR_ROLES.surface.screen.base.android.light,
     androidDark: COLOR_ROLES.surface.screen.base.android.dark,

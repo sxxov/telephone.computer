@@ -161,6 +161,7 @@ export {
   ShellStack,
   WebPage,
   holdSplashForIcons,
+  isLaunching,
   useBar,
   type BrandPageProps,
   type FlowPageProps,

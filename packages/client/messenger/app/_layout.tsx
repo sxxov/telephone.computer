@@ -12,6 +12,7 @@ import { queryClient } from "../src/api/query";
 import { LAST_KNOWN_FORMAT } from "../src/data/last-known-keys";
 import { SQLiteLastKnownPersistence } from "../src/data/last-known-persistence";
 import { localDatabase } from "../src/db/local";
+import { FIRST_PAINT_BUDGET_MS } from "../src/limits";
 import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
 import { lastKnown } from "../src/features/last-known";
@@ -23,6 +24,10 @@ import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
+import {
+  holdForPhoneRead,
+  readPhoneAtLaunch,
+} from "../src/features/connections/launch-read";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
 import { flowPresentation } from "../src/features/groups/steps";
 import { MEDIA_VIEWER } from "../src/features/media/routes";
@@ -47,9 +52,14 @@ import {
   AppRoot,
   ShellStack,
   holdSplashForIcons,
+  isLaunching,
   useBar,
   useFlowScreens,
 } from "../src/ui";
+
+// A link that opens the app on a page (a Space, a chat, a join link) builds its stack from Chats up, so the page has the
+// back button and the large-title bar of a page pushed over Chats, not a lone first route (the art director's SPACE-2).
+export const unstable_settings = { initialRouteName: "chats/index" };
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
 startMonitoring();
@@ -73,6 +83,15 @@ const lastKnownReady = (async () => {
   lastKnown.restore(queryClient);
   lastKnown.follow(queryClient);
 })().catch(reportError);
+
+// The phone's own chats are read in parallel with that, and the first screen waits for them for at most the first-paint
+// budget: Chats then draws its rows in its first frame, and only a read that overruns shows a placeholder per row (C146).
+const phoneRead = readPhoneAtLaunch(queryClient, appReadModel).catch(
+  reportError,
+);
+const launchReady = lastKnownReady.then(() =>
+  holdForPhoneRead(phoneRead, FIRST_PAINT_BUDGET_MS),
+);
 
 /**
  * The screens that use the platform's own header, by route and title (M14).
@@ -194,6 +213,18 @@ function ChangeFeed() {
   return null;
 }
 
+/**
+ * Chats' route options: its title and large title; the first page is placed, not pushed in over the splash (the entry
+ * route redirects to it, which would slide it in), so it takes no animation until the app has shown its first page.
+ */
+function chatsOptions(bar: r<{ largeTitle: BarOptions }>): () => BarOptions {
+  return () => ({
+    title: "Chats",
+    ...(bar.largeTitle as BarOptions),
+    ...(isLaunching() ? { animation: "none" as const } : {}),
+  });
+}
+
 // The app's screens. Chats, the conversation, the update screen and the Space
 // routes use the platform's own bar (C132): the route says what is the same
 // every time (its title, a large title, a transparent bar over the list) and
@@ -214,10 +245,7 @@ function Routes() {
         options={{ headerShown: false, title: "Chats" }}
       />
       {/* The title also labels the back button of the next screen. */}
-      <Stack.Screen
-        name="chats/index"
-        options={{ title: "Chats", ...bar.largeTitle }}
-      />
+      <Stack.Screen name="chats/index" options={chatsOptions(bar)} />
       <Stack.Screen
         name="chats/[chatKey]"
         options={{ title: "Chat", ...bar.standard }}
@@ -282,9 +310,9 @@ function Routes() {
 function RootLayout() {
   const [stored, setStored] = useState(false);
   useEffect(() => {
-    void lastKnownReady.then(() => setStored(true));
+    void launchReady.then(() => setStored(true));
   }, []);
-  // The splash is still up: nothing is drawn until what the phone last knew is in the query cache.
+  // The splash is still up: nothing is drawn until what the phone last knew is in the query cache, and its chats are read.
   if (!stored) return null;
   return (
     <ApiContext value={appApi}>

@@ -172,6 +172,9 @@ await mock.module(resolved("expo-font"), () => ({
   },
 }));
 await mock.module(resolved("expo-splash-screen"), () => ({
+  setOptions: (options: unknown) => {
+    env.native.splashOptions.push(options);
+  },
   preventAutoHideAsync: () => {
     env.native.events.push("prevent");
     return Promise.resolve(true);
@@ -302,6 +305,8 @@ export const env = {
     /** The fonts loaded and what the splash was asked, in order ("font", "prevent", "hide"). */
     fonts: [] as unknown[],
     events: [] as string[],
+    /** What the splash was configured with (its fade), in order. */
+    splashOptions: [] as unknown[],
     /** What loading the font gives; a test replaces it to hold or fail it. */
     fontLoad: (): Promise<void> => Promise.resolve(),
     /** The system alerts with a text field that were shown, in order. */

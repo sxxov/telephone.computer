@@ -2,9 +2,13 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import { firstRouteShown } from "../../../packages/client/messenger/src/ui/splash";
-import { env, load } from "./ui.support";
+import {
+  firstRouteShown,
+  isLaunching,
+} from "../../../packages/client/messenger/src/ui/splash";
+import { draw, env, load, useThemeKind } from "./ui.support";
 
+const ShellStackForSplash = await load("shell/ShellStack.tsx", "ShellStack");
 const { holdSplashUntil } =
   await import("../../../packages/client/messenger/src/ui/splash");
 const holdSplashForIcons = (await load(
@@ -106,6 +110,48 @@ test("the root layout takes the splash hold at module scope, reporting a font th
   const hold = layout.indexOf("holdSplashForIcons(reportError)");
   expect(hold).toBeGreaterThan(-1);
   expect(hold).toBeLessThan(layout.indexOf("function RootLayout"));
+});
+
+test("the splash fades out over the first page, and only a page's focus lets it go, not the entry route that redirects to it", async () => {
+  useThemeKind("ios");
+  const stack = draw(ShellStackForSplash, {
+    children: null,
+  }) as {
+    props: {
+      screenListeners: (route: r<{ route: { name: string } }>) => {
+        focus: () => void;
+      };
+    };
+  };
+  const frames = globalThis as { requestAnimationFrame?: unknown };
+  const had = frames.requestAnimationFrame;
+  const scheduled: unknown[] = [];
+  frames.requestAnimationFrame = (draw: unknown) => scheduled.push(draw);
+  // The entry route focuses first and only redirects: it asks the splash for nothing, and the app is still launching.
+  stack.props.screenListeners({ route: { name: "index" } }).focus();
+  expect(scheduled).toHaveLength(0);
+  expect(isLaunching()).toBe(true);
+  // Chats focuses: the first page is up, and the splash may go once a frame has been drawn after it.
+  stack.props.screenListeners({ route: { name: "chats/index" } }).focus();
+  frames.requestAnimationFrame = had;
+  expect(scheduled).toHaveLength(1);
+  await on("android", async () => {
+    env.native.splashOptions.length = 0;
+    // A hold that never settles: only what it configures is looked at.
+    void holdSplashUntil(new Promise<void>(() => undefined), () => undefined);
+    expect(env.native.splashOptions).toEqual([{ duration: 250, fade: true }]);
+  });
+});
+
+test("the first page is placed, not pushed: Chats takes no animation while the app launches, and a link builds its stack from Chats up", () => {
+  const options = layout.slice(layout.indexOf("function chatsOptions"));
+  expect(options.slice(0, options.indexOf("\n}\n"))).toMatch(
+    /isLaunching\(\) \? \{ animation: "none" as const \}/,
+  );
+  // A link that opens the app on a page has Chats below it, so the page has its back button and bar.
+  expect(layout).toContain(
+    'export const unstable_settings = { initialRouteName: "chats/index" }',
+  );
 });
 
 test("holdSplashForIcons holds the splash for the icon font in the tick it is called, and reports a failed load", async () => {

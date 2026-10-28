@@ -148,6 +148,10 @@ export const ACCOUNT_STALE_MS = 30_000;
 // window between the splash and the first page (OWN-6, T13: 0.7 s of white or black on a cold open). Past this it hides
 // anyway: a route that never shows must not leave the splash up for good. A first estimate to measure on a device.
 export const SPLASH_FIRST_ROUTE_WAIT_MS = 4_000;
+// The iOS splash fades out over the first page, already in its place under it, rather than cutting to it (UL-73, the art
+// director's hand-off finding): about the length of the system's own cross-fade, short enough to be the app's, long
+// enough to be seen as one. A first estimate to judge on a device.
+export const SPLASH_FADE_MS = 250;
 // A conversation draws its first page the moment it is read, whatever else is still being read: the content arrives on the
 // push (OWN-6). The hook that holds a list back for other reads (`useFirstPaint`) waits at most this long for them once
 // the page is in; the conversation passes it none today (a cold open's server reads would come under it, with a persisted
