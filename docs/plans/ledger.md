@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 Chat Settings order merged (card open) — 2026-10-28
+
+- 86f377d4: Clear all memories ends the Memories section and Remove from Space ends the Space section (ui.md 3.5, decided by the orchestrator to follow the spec); Privacy & Security keeps only the source's own settings; PrivacySection.tsx removed; tests in chat-settings-section-actions.unit.test.ts.
+- Art director UL-73-CHATSETTINGS-5: MERGE yes. Open: iOS light/dark and Android dark of the new order, a chat in no Space, the shared layers glyph for View Space and Remove from Space (kit), the late arrivals (kit insert transition).
+- **Gate:** all 315 messenger, contracts and snapshot files each in its own process (94 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73f on main.
+
 ## UL-71 parts 7–8 merged (card open) — 2026-10-28
 
 - Three commits to 7bbef05b: the tap does no read work for a chat in hand; inline suggestion rows stay empty for 100 ms before they shimmer (clock injected, unit test); the memory sparkle takes no room from the words and fades in when late (V9); the reply sheet's three slots and the answer's placeholder row (R2/R3); a placeholder title for a chat being found (V7); reply quotes read by reference with their senders (V20).
