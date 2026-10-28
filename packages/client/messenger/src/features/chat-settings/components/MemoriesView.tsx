@@ -4,8 +4,8 @@ import { FormRow, FormSection } from "../../../ui";
 import { clearCaption, type ClearStep } from "../clear";
 import { countValue, hasMemories, type MemoryCount } from "../memory-count";
 
-/** One no-break space: the value's line held at the row's own style while the count is on its way (until the kit's value slot draws it as a skeleton). */
-const HELD = " ";
+/** How many characters the count will have ("12"), for the pending value's bar: the slot is the kit's, so the row is its final size and the count takes its place. */
+const COUNT_CHARS = 2;
 
 /** Clearing this chat's memories, and how far a clear has got. */
 export type MemoryClearView = {
@@ -90,7 +90,7 @@ export function MemoriesView(props: r<MemoriesViewProps>) {
         leading={{ kind: "tile", icon: "memory" }}
         trailing={
           waiting
-            ? { kind: "value", value: HELD, chevron: true }
+            ? { kind: "pending", chars: COUNT_CHARS, chevron: true }
             : value === undefined
               ? { kind: "chevron" }
               : { kind: "value", value, chevron: true }

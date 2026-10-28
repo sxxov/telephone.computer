@@ -25,17 +25,14 @@ export type SpaceStatusViewProps = {
 function progressRow(progress: r<MemoryProgress>): FormRowProps {
   const waiting = progress.state === "waiting";
   const count = `${grouped(progress.read)} of ${grouped(progress.found)}`;
-  // The title is final from the first frame; while nothing has been found the value line is held (one no-break space),
-  // so the row keeps its height and the figures take their line in place.
-  const subtitle = waiting
-    ? "\u00A0"
-    : progress.note === null
-      ? count
-      : `${count} · ${progress.note}`;
+  // The title is final from the first frame; while nothing has been found the value line is the kit's pending subtitle
+  // (a line of ink), so the row keeps its height and the figures take their line in place.
+  const subtitle =
+    progress.note === null ? count : `${count} · ${progress.note}`;
   return {
     title: "Messages read",
     leading: { kind: "tile", icon: "chats" },
-    subtitle,
+    ...(waiting ? { subtitlePending: true } : { subtitle }),
     trailing: { kind: "progress", value: waiting ? null : progress.fraction },
   };
 }

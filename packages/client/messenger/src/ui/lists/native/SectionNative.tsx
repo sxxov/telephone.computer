@@ -259,6 +259,15 @@ function fieldTextInset(theme: r<Theme>) {
   };
 }
 
+/**
+ * iOS: the room under a group's own note. The system measures the gap to the next group from the end of the rows, so a
+ * footer sat in that gap and left the next header 20 pt below its last line where a card leaves it 31: the header floated
+ * between the note and its own group (CHATSETTINGS-6). The room puts the note's end where a card's end would be.
+ */
+function footerRoom(theme: r<Theme>) {
+  return [insetPadding({ bottom: theme.spacing[3] })];
+}
+
 /** iOS: the section's footer: a field's line (in red when it says what is wrong) over the group's own note. */
 function iosFooter(
   theme: r<Theme>,
@@ -266,7 +275,7 @@ function iosFooter(
   line: r<FieldLine> | null,
   fields: boolean,
 ): ReactNode {
-  const inset = fields ? fieldTextInset(theme).footer : [];
+  const inset = fields ? fieldTextInset(theme).footer : footerRoom(theme);
   if (line === null)
     return footer === undefined ? undefined : (
       <Text modifiers={inset}>{tieEnd(footer)}</Text>

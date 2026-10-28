@@ -134,14 +134,11 @@ export function useNotificationsView(
           previews,
         })
       : "",
-    // The row is there from the first frame whenever there are connectors, its value held (a space that never breaks)
-    // until the count is read: the groups under it do not move down for it (OWN-6).
+    // The row is there from the first frame whenever there are connectors, its value the kit's pending slot until the
+    // count is read: the groups under it do not move down for it (OWN-6).
     muted:
-      connections.length === 0
-        ? null
-        : muted === undefined
-          ? "\u00A0"
-          : mutedText(muted),
+      connections.length === 0 || muted === undefined ? null : mutedText(muted),
+    mutedPending: connections.length > 0 && muted === undefined,
   };
 }
 

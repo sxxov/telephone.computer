@@ -16,7 +16,7 @@ export function useHeldTabs(
   useEffect(() => {
     if (!rowsRead) return;
     for (const tab of tabs)
-      if (tab.count !== undefined)
+      if (typeof tab.count === "number")
         lastKnown.setTally(`chats.unread.${tab.key}`, {
           count: tab.count,
           more: false,

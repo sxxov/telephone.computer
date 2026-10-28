@@ -32,7 +32,12 @@ export type NotificationsViewProps = {
   caption: string;
   /** How many chats the source muted, as the row shows it ("2", "2+"); null until known. */
   muted: string | null;
+  /** The count is still being read: the row is there with the kit's pending value (two digits of ink) in its place. */
+  mutedPending?: boolean;
 };
+
+/** How many characters the muted count will have ("12"), for the pending value's bar. */
+const MUTED_CHARS = 2;
 
 /**
  * The iOS row. Until the app has asked, it asks: iOS lists the app's
@@ -109,10 +114,14 @@ export function NotificationsGroup(props: r<NotificationsViewProps>) {
     >
       {system !== null && <System system={system} />}
       {preview !== null && <Preview preview={preview} />}
-      {props.muted !== null && (
+      {(props.muted !== null || props.mutedPending === true) && (
         <FormRow
           title="Muted chats"
-          trailing={{ kind: "value", value: props.muted }}
+          trailing={
+            props.muted === null
+              ? { kind: "pending", chars: MUTED_CHARS }
+              : { kind: "value", value: props.muted }
+          }
           // Titles in a section line up: the preview switch's row has no glyph, so this row has none beside it either.
           {...(system === null
             ? {}

@@ -5,8 +5,8 @@ import type { GroupView } from "../groups/view";
 export type ChatTab = {
   key: string;
   label: string;
-  /** Unread messages in the view; none shows no count. */
-  count?: number;
+  /** Unread messages in the view; none shows no count; `"pending"` is the count of a list not read yet (the kit's one-figure slot). */
+  count?: number | "pending";
 };
 
 const ALL_KEY = "all";
@@ -65,7 +65,11 @@ export function spacesDrawn(
   );
 }
 
-/** The tabs with the unread counts the phone last had until the chat list is read, so a pill is whole from the first frame (C146). */
+/**
+ * The tabs with the unread counts the phone last had until the chat list is read, so a pill is whole from the first frame
+ * (C146). All is always on screen, so with no count kept (a first launch) its count is the kit's pending slot, one figure
+ * wide, and the number replaces it in place: the pill is not drawn bare and then grown.
+ */
 export function withHeldCounts(
   tabs: readonly r<ChatTab>[],
   held: (key: string) => number | null,
@@ -74,6 +78,7 @@ export function withHeldCounts(
   if (rowsRead) return tabs;
   return tabs.map((tab: r<ChatTab>): ChatTab => {
     const count = held(tab.key);
-    return count === null ? tab : { ...tab, count };
+    if (count !== null) return { ...tab, count };
+    return tab.key === ALL_KEY ? { ...tab, count: "pending" } : tab;
   });
 }

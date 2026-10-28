@@ -393,15 +393,24 @@ test("pills that arrive once the bar is on screen fade in over the bar as it was
         (node: r<Node>) => node.props.needsOffscreenAlphaCompositing === true,
       ),
     ).toHaveLength(1);
+    // It is mounted at zero opacity, never whole for a frame before it fades.
+    const layer = everyNode(mounted.tree).find(
+      (node: r<Node>) => node.props.needsOffscreenAlphaCompositing === true,
+    );
+    expect(layer?.props.style).toContainEqual({ opacity: 0 });
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
     ).toEqual([]);
-    // Two frames after the commit the fade is one timing on the JS driver (a native opacity is reset at each draw of the page); when it ends the old bar is gone.
+    // Two frames after the commit the fade is one timing on the UI thread (the JS driver stalled with the page's own work on a
+    // launch and cut the pills in whole, LAUNCH-7): the layer is mounted at 0 and the timing is the only thing that moves it.
     for (const run of timers.splice(0)) run();
     mounted.flush();
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
-    ).toEqual(["timing 1 js"]);
+    ).toEqual(["timing 1 ui"]);
+    expect(
+      env.native.motion.filter((line: string) => line.startsWith("set")),
+    ).toEqual([]);
     // The fade is over, but the new bar stays on top, whole, while the one under it is brought up to date: the two are
     // never swapped in one commit (the pills blinked at that swap on a slow launch).
     expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(2);

@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { ChipBar, type ChipBarProps } from "../../controls/ChipBar";
 import { MOTION_ROLES } from "../../theme/motion";
 
@@ -23,6 +29,39 @@ function pillsOf(bar: r<ChipBarProps>): number {
 }
 
 /**
+ * The incoming bar: one layer, mounted invisible and brought in by one timing that runs on the UI thread, so a busy JS
+ * thread (the rest of a launch) can only start it late and never cut it: the pills of a launch whose Spaces arrive after
+ * the first frame cut in whole at 9.16 s on the JS driver, which stalled with the page (LAUNCH-7). It is composited off
+ * screen (Android), not each pill's fill and then its words at their own partial alpha: a pill that was already drawn
+ * keeps its exact pixels under it (T13).
+ */
+function Incoming(props: r<{ bar: ChipBarProps; onFaded: () => void }>) {
+  const { onFaded } = props;
+  const opacity = useSharedValue(0);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // However the fade ends (a backgrounded app can interrupt it), the new bar is whole and covers the old one.
+      opacity.set(
+        withTiming(1, { duration: MOTION_ROLES.loading.reveal }, () => {
+          "worklet";
+          scheduleOnRN(onFaded);
+        }),
+      );
+    }, START_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [opacity, onFaded]);
+  return (
+    <Animated.View
+      needsOffscreenAlphaCompositing
+      style={[{ position: "absolute", top: 0, left: 0, right: 0 }, style]}
+    >
+      <ChipBar {...props.bar} />
+    </Animated.View>
+  );
+}
+
+/**
  * The filter pills under the search, drawn at once with every pill the phone knows (C146): All, New Space and the
  * Spaces it already has by name. A count or a Space still being read is a slot of its own in the bar's pills
  * (`ChipBar`), never a reason to hide the bar or hold the others back.
@@ -36,37 +75,15 @@ function pillsOf(bar: r<ChipBarProps>): number {
 export function Filters(props: r<{ bar: ChipBarProps }>) {
   const { bar } = props;
   const last = useRef(bar);
-  const progress = useRef(new Animated.Value(1)).current;
   const [from, setFrom] = useState<r<ChipBarProps> | null>(null);
   // The fade is over: the new bar covers the old one, whole, and the old one is updated under it.
   const [covered, setCovered] = useState(false);
   if (last.current !== bar) {
-    if (pillsOf(bar) > pillsOf(last.current) && from === null) {
-      // Held at 0 before the commit, so the new bar is never drawn whole for a frame before it fades.
-      progress.setValue(0);
+    if (pillsOf(bar) > pillsOf(last.current) && from === null)
       setFrom(last.current);
-    }
     last.current = bar;
   }
-  useEffect(() => {
-    if (from === null || covered) return undefined;
-    let live = true;
-    const fade = Animated.timing(progress, {
-      toValue: 1,
-      duration: MOTION_ROLES.loading.reveal,
-      // On the JS driver: the page draws again while the fade runs (avatars, rows), and a native-driven opacity is set back to
-      // the JS value at each draw, which made the pills vanish for a frame in the capture; a short fade of one bar can be on JS.
-      useNativeDriver: false,
-    });
-    const timer = setTimeout(() => {
-      // However the fade ends (a backgrounded app can interrupt it), the new bar is whole and covers the old one.
-      if (live) fade.start(() => setCovered(true));
-    }, START_AFTER_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [from, covered, progress]);
+  const faded = useCallback(() => setCovered(true), []);
   useEffect(() => {
     if (!covered) return undefined;
     const timer = setTimeout(() => {
@@ -78,22 +95,7 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
   return (
     <View>
       <ChipBar {...(from === null || covered ? bar : from)} />
-      {from === null ? null : (
-        <Animated.View
-          // The incoming bar fades as one layer (Android: composited off screen), not each pill's fill and then its
-          // words at their own partial alpha: a pill that was already drawn keeps its exact pixels under it (T13).
-          needsOffscreenAlphaCompositing
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            opacity: progress,
-          }}
-        >
-          <ChipBar {...bar} />
-        </Animated.View>
-      )}
+      {from === null ? null : <Incoming bar={bar} onFaded={faded} />}
     </View>
   );
 }

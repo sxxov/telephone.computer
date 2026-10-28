@@ -98,6 +98,7 @@ export function SpaceSyncView(props: r<SpaceSyncViewProps>) {
     <>
       <PagedSection
         title="Sync status"
+        leadingColumn="glyph"
         noun="sync status"
         empty="Sync status is not available."
         read={readOf(props)}

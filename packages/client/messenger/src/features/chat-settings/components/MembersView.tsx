@@ -66,6 +66,7 @@ export function MembersView(props: r<MembersViewProps>) {
   return (
     <PagedSection
       title="Members"
+      leadingColumn="avatar"
       noun="members"
       empty="No members yet."
       read={props.read}

@@ -73,6 +73,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
   return (
     <PagedSection
       title="Shared chats"
+      leadingColumn="avatar"
       footer={`${FOOTER} ${props.caption}`}
       read={props.read}
       skeleton={useRememberedShape(CHAT_ROWS, props.remember, props.read)}

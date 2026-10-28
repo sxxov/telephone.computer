@@ -23,6 +23,7 @@ import {
   text,
   useThemeKind,
   logos,
+  type Node,
 } from "./ui.support";
 
 // The Settings screen's groups (ui.md 3.10) on the UI kit's native form
@@ -272,22 +273,27 @@ test("a linked app's row names its account, and says when its source holds it ba
   }
 });
 
-test("a linked app whose account is still being read keeps the line it will take, so its row is the same height when the number arrives (OWN-6)", () => {
+test("a linked app whose account is still being read has the kit's pending subtitle, so its row is the same height when the number arrives (OWN-6)", () => {
   for (const kind of KINDS) {
     onPlatform(kind);
     const calls: string[] = [];
-    // Whether the row draws the reserved line (a no-break space of its own, which nothing else in a row is).
-    const reserved = (tree: unknown) =>
-      JSON.stringify(
+    // Whether the row's subtitle is the kit's pending slot (a line of ink under its own shimmer, never words).
+    const pending = (tree: unknown) => {
+      const types = everyNode(
         rowOf(tree, "WhatsApp, Linked. Asks before unlinking WhatsApp").node,
-      ).includes("\u00A0");
+      ).map((node: r<Node>) => String(node.type));
+      // iOS draws the line's ink under the shimmer's animated view; Android's row has a supporting-content slot only for it.
+      return types.includes(
+        kind === "android" ? "ListItem.SupportingContent" : "Animated.View",
+      );
+    };
     const waiting = chatApps(calls, {}, [
       { ...app("WhatsApp", "whatsapp", calls), detailPending: true },
     ]);
-    // An empty line, never a missing one: the row is two lines from the first frame.
-    expect(reserved(waiting)).toBe(true);
+    // A line of ink, never a missing one: the row is two lines from the first frame.
+    expect(pending(waiting)).toBe(true);
     const none = chatApps(calls, {}, [app("WhatsApp", "whatsapp", calls)]);
-    expect(reserved(none)).toBe(false);
+    expect(pending(none)).toBe(false);
   }
 });
 

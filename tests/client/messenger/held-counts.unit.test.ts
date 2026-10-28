@@ -23,3 +23,11 @@ test("until the chat list is read each pill shows the count it last had; a pill 
 test("once the list is read the tabs are the fresh ones, untouched", () => {
   expect(withHeldCounts(tabs, held, true)).toBe(tabs);
 });
+
+test("with no count kept All's is the kit's pending slot (a first launch), and a Space with none shows none", () => {
+  expect(withHeldCounts(tabs, () => null, false)).toEqual([
+    { key: "all", label: "All", count: "pending" },
+    { key: "group:g1", label: "Falcon team", count: 2 },
+    { key: "group:g2", label: "Mum" },
+  ]);
+});

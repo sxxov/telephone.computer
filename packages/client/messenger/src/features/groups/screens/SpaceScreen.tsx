@@ -46,14 +46,15 @@ function spaceProfile(
   const owner = group.role === "owner" && group.status !== "expired";
   return {
     name: group.name,
-    // The member count's line is held (a space that never breaks) until the members are read, so the header is
+    // The member count's line is the kit's pending subtitle (a line of ink) until the members are read, so the header is
     // one height from its first frame and the count takes its place without the page moving (OWN-6).
-    subtitle:
-      tally === null
-        ? "\u00A0"
-        : tally.more
-          ? `${String(tally.count)}+ members`
-          : countText(tally.count, "member"),
+    ...(tally === null
+      ? { subtitlePending: true }
+      : {
+          subtitle: tally.more
+            ? `${String(tally.count)}+ members`
+            : countText(tally.count, "member"),
+        }),
     spaceLook: iconLook(group.icon),
     ...(owner ? { onPhotoPress: onIcon } : {}),
   };

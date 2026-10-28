@@ -30,6 +30,7 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
   return (
     <PagedSection
       title="Spaces"
+      leadingColumn="glyph"
       footer={SPACES_CAPTION}
       noun="Spaces"
       empty="No Spaces yet."

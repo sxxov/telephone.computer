@@ -16,8 +16,8 @@ export type LinkedAppView = {
   /** Which account it is, under the name: a number, a handle or a name; null when the device has none. */
   detail: string | null;
   /**
-   * The account's names are still being read: the row keeps the line they will take (empty), so the row is two lines
-   * tall from the first frame and the number takes its place without the rows below moving (OWN-6).
+   * The account's names are still being read: the row's subtitle is the kit's pending slot (a line of ink), so the row is two
+   * lines tall from the first frame and the number takes its place without the rows below moving (OWN-6).
    */
   detailPending?: boolean;
   /** What the account's source holds back or asks, by how much: null when nothing (M12). */
@@ -56,9 +56,6 @@ function appLabel(app: r<LinkedAppView>): string {
   return `${words}. Asks before unlinking ${app.name}`;
 }
 
-/** The line a row reserves for what is still being read: a space that is never broken, one line of the row's own style. */
-const RESERVED_LINE = "\u00A0";
-
 /** What a linked app's row will be while the phone's accounts are read: its logo, name and account, and its state (OWN-6). */
 const CHAT_APP_ROWS = {
   leading: "logo",
@@ -76,8 +73,9 @@ function appRow(
   return {
     key: app.key,
     title: app.name,
+    // The account's names are still being read: the row's subtitle is the kit's own slot, one line of ink under its shimmer.
     ...(app.detailPending === true
-      ? { subtitle: RESERVED_LINE }
+      ? { subtitlePending: true }
       : app.detail === null
         ? {}
         : { subtitle: app.detail }),
@@ -98,6 +96,7 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
   return (
     <PagedSection
       title="Chat apps"
+      leadingColumn="glyph"
       footer={props.caption}
       noun="apps"
       empty="No chat apps linked yet."

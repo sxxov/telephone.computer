@@ -2,6 +2,7 @@ import { layoutAnimations } from "./reanimated-layout.support";
 import { mock } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { env } from "./ui.support";
 
 // The kit's conversation parts (the timeline, the reply sheet, swipe to reply,
 // the photo viewer) load keyboard-controller, gesture-handler, Reanimated and
@@ -61,6 +62,17 @@ await mock.module(resolved("react-native-reanimated"), () => ({
   useAnimatedReaction: () => undefined,
   scrollTo: () => undefined,
   withSpring: (to: number) => to,
+  // A timing on the UI thread: recorded in `env.native.motion` ("timing 1 ui") and over at once, its callback called as the
+  // animation's end is (the pills' fade, `Filters`).
+  withTiming: (
+    to: number,
+    _config: unknown,
+    done?: (finished: boolean) => void,
+  ) => {
+    env.native.motion.push(`timing ${String(to)} ui`);
+    done?.(true);
+    return to;
+  },
 }));
 await mock.module(resolved("react-native-worklets"), () => ({
   scheduleOnRN: (

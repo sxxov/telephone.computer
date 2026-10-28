@@ -43,6 +43,7 @@ export function ActiveLinksView(props: r<ActiveLinksViewProps>) {
   return (
     <PagedSection
       title="Active links"
+      leadingColumn="glyph"
       footer={FOOTER}
       read={props.read}
       skeleton={skeleton}

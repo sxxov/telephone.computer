@@ -86,6 +86,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
   return (
     <PagedSection
       title="Devices"
+      leadingColumn="glyph"
       noun="devices"
       empty="No devices yet."
       lead={THIS_PHONE}

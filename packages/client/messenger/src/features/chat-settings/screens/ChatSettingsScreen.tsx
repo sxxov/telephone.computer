@@ -31,8 +31,8 @@ import { hasSettings } from "../source-features";
  * each have a headed section that ends in its action, Clear all memories and
  * Remove from Space (ui.md 3.5), and the source's privacy settings one of
  * their own (C137). Each confirmation is the app's dialog. The sections the
- * phone decides draw together in one frame; the Memories count is the only
- * server read, and it draws as a value still on its way.
+ * phone decides draw together with the profile in one frame; the Memories
+ * count is the only server read, and it draws as a value still on its way.
  */
 function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const { target } = props;
@@ -40,10 +40,12 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const features = useSourceFeatures(target);
   const profile = useChatProfile(target);
   const ready = useSettingsReady(target);
-  // Every phone-decided section is drawn together in one frame (C146): the profile from the first frame, then Media,
-  // Starred, the source's settings, Members and Leave as soon as the phone's own reads have answered (milliseconds). Only
-  // what the server answers waits: the Memories count in its value slot, the Space from the last-known cache.
-  if (!ready) return <FormScreen profile={profile}>{null}</FormScreen>;
+  // Every phone-decided section is drawn together with the profile in one frame (C146): the profile and then Media,
+  // Starred, the source's settings, Members and Leave as soon as the phone's own reads have answered (milliseconds, at most
+  // the first-paint budget), so the body never trails the header by the two frames the Android dark push showed
+  // (CHATSETTINGS-6). Only what the server answers waits: the Memories count in its value slot, the Space from the
+  // last-known cache.
+  if (!ready) return <FormScreen>{null}</FormScreen>;
   return (
     <FormScreen profile={profile}>
       {features.description !== undefined && (
