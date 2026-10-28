@@ -19,6 +19,12 @@ export type NativeRowProps = FormRowProps & {
    * A placeholder's own trailing button reports its drawn size (points on iOS, dp on Android), so the skeleton's pill is the
    * button's real frame at any text size and not a sum of its parts (`placeholderRow`).
    */
+  /**
+   * The least height the row has (points on iOS, dp on Android): a row that takes the place of a placeholder is as tall as the
+   * placeholder was (`slotHeight`), so the swap moves nothing under it. On iOS it is the row's content, inside the list's own
+   * insets.
+   */
+  minHeight?: number;
   placeholderFrame?: (box: {
     readonly width: number;
     readonly height: number;

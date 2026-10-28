@@ -18,11 +18,16 @@ import { useCoverFade, type CoverFade } from "../feedback/coverFade";
 import { useLoaderVisible } from "../feedback/useLoaderVisible";
 import { FormBlock } from "./FormBlock";
 import { NativeRow } from "./native/NativeRow";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
 import { ReadOnContext } from "./readOn";
-import { LoaderRowCover, withoutEnd } from "./native/LoaderRowCover";
+import {
+  LoaderRowCover,
+  slotHeight,
+  withoutEnd,
+} from "./native/LoaderRowCover";
 import { RevealSlot } from "./native/RevealSlot";
 import {
   Closing,
@@ -121,6 +126,8 @@ function Slot(
     cover: CoverFade;
     /** The words of the loader that stands over this slot in place of a skeleton (a group whose count is unknown). */
     loader?: string;
+    /** The loader's rule lets its indicator and words up (300 ms into the wait). */
+    loaderUp?: boolean;
     row: (onFrame: (box: ButtonFrame) => void) => ReactElement;
   }>,
 ) {
@@ -140,6 +147,7 @@ function Slot(
             shape={shape}
             label={props.loader}
             opacity={cover.opacity}
+            up={props.loaderUp === true}
           />
         ) : cover.covered ? (
           <SkeletonRowCover
@@ -169,6 +177,7 @@ function statusRow<Item>(
   props: r<PagedSectionProps<Item>>,
   ios: boolean,
   retryBusy: boolean,
+  minHeight?: number,
 ): ReactElement | null {
   const { read, noun } = props;
   if (read.state === "pending" || (ios && read.loadingMore))
@@ -178,6 +187,7 @@ function statusRow<Item>(
       <NativeRow
         key="status"
         title={couldNotRead(noun)}
+        {...(minHeight === undefined ? {} : { minHeight })}
         // The kit's status glyph in the container the rows' own glyphs sit in, so the title keeps their keyline.
         leading={{ kind: "tile", icon: "warning" }}
         trailing={{
@@ -259,10 +269,10 @@ function pagedRows<Item>(
     readsOn: boolean;
     /** The words of the loader row standing over slot 0, when the group's count was not known (`PagedSection`). */
     loader: string | undefined;
+    loaderUp: boolean;
     /** The first page's failure row, which takes slot 0 so the failed row replaces what stood there in place. */
     failure: ReactElement | null;
-    /** How many slots the answer fills: its rows, or the failure row. */
-    filled: number;
+    filled: number; // the slots the answer fills: its rows, or the failure row
     /** The slot under the loader has no trailing button: the platform draws a button's glass above the loader's cover. */
     bare: boolean;
   }>,
@@ -282,7 +292,9 @@ function pagedRows<Item>(
         index={index}
         cover={covering}
         row={row}
-        {...(plan.loader === undefined ? {} : { loader: plan.loader })}
+        {...(plan.loader === undefined
+          ? {}
+          : { loader: plan.loader, loaderUp: plan.loaderUp })}
       />
     );
     return plan.ios ? (
@@ -291,6 +303,7 @@ function pagedRows<Item>(
       <Closing
         key={`slot-${String(index)}`}
         closing={settling.closing && index >= plan.filled}
+        gone={settling.closed && index >= plan.filled}
       >
         {slot}
       </Closing>
@@ -336,11 +349,13 @@ function answerOf<Item>(
   ios: boolean,
   retryBusy: boolean,
   slots: number,
+  theme: r<Theme>,
 ) {
-  const { read } = props;
+  const { read, skeleton } = props;
+  // The failure row takes slot 0, so it is as tall as the placeholder row it replaces: nothing under it moves at the swap.
   const failure =
-    read.state === "failed" && slots > 0
-      ? statusRow(props, ios, retryBusy)
+    read.state === "failed" && slots > 0 && skeleton !== undefined
+      ? statusRow(props, ios, retryBusy, slotHeight(theme, skeleton))
       : null;
   return {
     failure,
@@ -379,8 +394,14 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   // `r<>` of a type parameter is opaque to TypeScript: each item of `r<{ items: Item[] }>` is an `r<Item>`.
   const items = read.items as readonly r<Item>[];
   const readsOn = ios && read.hasMore && !read.loadingMore && !read.failed;
-  const { slots, known } = useSlots(skeleton, waiting);
-  const { failure, filled, answered } = answerOf(props, ios, retryBusy, slots);
+  const { slots, unknown, loaderUp } = useSlots(skeleton, waiting);
+  const { failure, filled, answered } = answerOf(
+    props,
+    ios,
+    retryBusy,
+    slots,
+    theme,
+  );
   useRememberedCount(skeleton?.remember, answered, items.length);
   const waited = useRef(waiting);
   if (waiting) waited.current = true;
@@ -400,11 +421,12 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
     ios,
     waiting,
     readsOn,
-    loader: known === 0 ? reading(props.noun) : undefined,
+    loader: unknown ? reading(props.noun) : undefined,
+    loaderUp,
     failure,
     filled,
     // Past the text size where the button goes under the words (it then sets the row's height), the row keeps it.
-    bare: known === 0 && fontScale < theme.layout.largeTextFrom,
+    bare: unknown && fontScale < theme.layout.largeTextFrom,
   });
   const group = (
     <FormSection {...captions(props)}>

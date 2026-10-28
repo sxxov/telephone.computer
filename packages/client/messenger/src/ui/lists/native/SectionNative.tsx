@@ -131,6 +131,14 @@ function itemKey(row: r<ReactNode>, index: number): string {
   return isValidElement(row) && row.key !== null ? row.key : String(index);
 }
 
+/** Android: a row that has closed and takes no room (`Closing`'s `gone`): it is no segment of the group, so it takes none of its corners. */
+function isGone(row: r<ReactNode>): boolean {
+  return (
+    isValidElement(row) &&
+    (row.props as { gone?: boolean } | null)?.gone === true
+  );
+}
+
 /** Android: the group's header, 24 dp above it with its title 8 dp above the rows (M3 Expressive). */
 function AndroidHeader(props: r<{ title: string | undefined }>) {
   const theme = useTheme();
@@ -166,6 +174,8 @@ function AndroidSection(
   const inserts = useContext(FormInsertsContext);
   const [late] = useState(() => inserts.settled());
   const rows = Children.toArray(props.children);
+  // The segments that are drawn: the corners are by place among these (a closed placeholder stays in the list at no height).
+  const drawn = rows.filter((row: r<ReactNode>) => !isGone(row));
   const keys = [
     "header",
     ...rows.map(itemKey),
@@ -188,7 +198,13 @@ function AndroidSection(
             key={itemKey(row, index)}
             modifiers={segmentModifiers(
               theme,
-              { index, count: rows.length },
+              {
+                index: Math.min(
+                  rows.slice(0, index).filter((was) => !isGone(was)).length,
+                  drawn.length - 1,
+                ),
+                count: drawn.length,
+              },
               segment,
             )}
           >

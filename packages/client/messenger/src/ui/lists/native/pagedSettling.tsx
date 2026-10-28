@@ -10,24 +10,25 @@ import type { NativeSkeletonShape } from "./SkeletonRow";
 const SKELETON_ROWS = 2;
 
 /**
- * The slots a paged group's first page sits in, and the count it last had: fixed for the group's life, so the slots never
- * change shape when the real count arrives. A group with no row count known (a first-ever read, none remembered) has no
- * slot to hold: after the loader's 300 ms it takes one, the loader row's, in the next place, and the first row or the failed
- * row takes that slot under the loader, which fades out (`LoaderRowCover`).
+ * The slots a paged group's first page sits in, fixed for the group's life, so the slots never change shape when the real
+ * count arrives. A group with a row count (remembered, or declared: 0 is a count) holds that many. A group that never
+ * answered (`rows: "unknown"`) may have none, so it holds one slot, the loader row's, from its first frame: the cell, its
+ * separator and a row's height, under an opaque cover so nothing of the placeholder shows; only the loader's indicator and
+ * words wait for the loader's 300 ms (`loaderUp`). The first row or the failed row takes the slot, and a group that
+ * answers with none closes it.
  */
 export function useSlots(
   skeleton: r<NativeSkeletonShape> | undefined,
   waiting: boolean,
-): { slots: number; known: number } {
+): { slots: number; unknown: boolean; loaderUp: boolean } {
   const [known] = useState(() =>
     skeleton === undefined
       ? 0
       : lastRowCount(skeleton.remember, skeleton.rows ?? SKELETON_ROWS),
   );
-  const loaderUp = useLoaderVisible(waiting && known === 0);
-  const lone = useRef(false);
-  if (waiting && known === 0 && loaderUp) lone.current = true;
-  return { known, slots: known === 0 && lone.current ? 1 : known };
+  const unknown = known === "unknown";
+  const loaderUp = useLoaderVisible(waiting && unknown);
+  return { slots: unknown ? 1 : known, unknown, loaderUp };
 }
 
 /** Keeps the group's answer for its next first read (`rowCounts`). */
@@ -67,14 +68,19 @@ export function useSettling(
     !state.ios && state.waited && state.answered && state.count < state.slots;
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    if (!short) return undefined;
+    if (!short) {
+      setClosed(false);
+      return undefined;
+    }
     const timer = setTimeout(
       () => setClosed(true),
       MOTION_ROLES.duration.closeKept,
     );
     return () => clearTimeout(timer);
   }, [short]);
-  const open = holding || (short && !closed);
+  // Android keeps the closed placeholders in the list, at no height: a Compose lazy list keys its items by position, so one
+  // taken out of the middle shows the items after it a frame stale (a heading drawn twice, DR LOADER-1).
+  const open = holding || short;
   return {
     /** How many of the answer's rows are drawn now. */
     shown: holding ? Math.min(state.count, state.slots) : state.count,
@@ -82,6 +88,8 @@ export function useSettling(
     leaving: open ? Math.max(state.slots - state.count, 0) : 0,
     /** Android: the leaving placeholders are closing. */
     closing: short,
+    /** Android: the leaving placeholders have closed and take no room (the section counts its corners without them). */
+    closed: short && closed,
     whole,
   };
 }
@@ -89,10 +97,11 @@ export function useSettling(
 /**
  * Android: a slot's row closes on the platform's exit when its placeholder will not become a row (a Compose item that is
  * taken away has no exit of its own, so it stays composed, invisible, until it has closed). Every slot is inside one
- * from the first paint, so the one that leaves was composed visible.
+ * from the first paint, so the one that leaves was composed visible. It stays in the list after it has closed (`gone`,
+ * which the section reads to leave it out of its corners); a read asked again opens it with the placeholder.
  */
 export function Closing(
-  props: r<{ closing: boolean; children: ReactElement }>,
+  props: r<{ closing: boolean; gone: boolean; children: ReactElement }>,
 ) {
   return (
     <AnimatedVisibility

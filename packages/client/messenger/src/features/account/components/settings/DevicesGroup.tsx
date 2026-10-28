@@ -51,15 +51,16 @@ function deviceRow(device: r<DeviceView>, revoking: boolean) {
 
 /**
  * What the other phones' rows will be while the devices are read: a phone's tile and words with its Revoke. This phone
- * is not among them, it is drawn real at once; the count is how many other phones the account last had, none the first
- * time, so the group never draws a row it may not have (C146).
+ * is not among them, it is drawn real at once; the count is how many other phones the account last had. The first time it
+ * is unknown: the group holds one row's room in its first frame and closes it if there are none, and a remembered none
+ * holds no room (C146).
  */
 const DEVICE_ROWS = {
   leading: "tile",
   subtitle: true,
   trailing: "button",
   button: { label: "Revoke", icon: "exit" },
-  rows: 0,
+  rows: "unknown",
   label: "Loading devices",
 } as const;
 

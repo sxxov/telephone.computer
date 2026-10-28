@@ -1,28 +1,16 @@
+import { useEffect, useRef } from "react";
 import { Animated } from "react-native";
 import { SpinnerView } from "../../feedback/Spinner";
+import { MOTION_ROLES } from "../../theme/motion";
 import { rowMetrics } from "../../theme/rows";
+import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import type { NativeSkeletonShape } from "./SkeletonRow";
 import { useFormSurface } from "./level";
 
-/**
- * The loader row of a group whose count is not known (a first-ever read: no row count remembered, so no placeholder stands
- * for a row that may not exist), drawn over the row's own box like a skeleton (`RevealSlot`): a spinner with the words
- * that say what is read, on the group's raised fill so it hides the row under it whole, at the height the group's real
- * rows have (the row under it is the shape's own placeholder). It comes up by the loader's rule (not before the wait has
- * lasted 300 ms), and when the first row or the failed row arrives under it, it fades out over them (`opacity`).
- */
-export function LoaderRowCover(
-  props: r<{
-    shape: NativeSkeletonShape;
-    label: string;
-    opacity: Animated.Value;
-  }>,
-) {
-  const theme = useTheme();
-  const { raised } = useFormSurface();
-  const { shape } = props;
-  const metrics = rowMetrics(
+/** The row metrics of a slot's row: the shape's own lines and leading. */
+function slotMetrics(theme: r<Theme>, shape: r<NativeSkeletonShape>) {
+  return rowMetrics(
     theme,
     "setting",
     {
@@ -31,6 +19,54 @@ export function LoaderRowCover(
     },
     0,
   );
+}
+
+/**
+ * The least height of a row that takes a slot's place (the failure row): the height of the shape's own row, so the swap moves
+ * nothing under it. On iOS the number is the row's content, inside the list's own insets, so the insets come off.
+ */
+export function slotHeight(
+  theme: r<Theme>,
+  shape: r<NativeSkeletonShape>,
+): number {
+  const { minHeight } = slotMetrics(theme, shape);
+  return theme.platform === "ios"
+    ? minHeight - 2 * theme.spacing[2]
+    : minHeight;
+}
+
+/**
+ * The loader row of a group whose count is not known (a first-ever read: no row count remembered, so no placeholder stands
+ * for a row that may not exist): the slot is held from the group's first frame, drawn over the row's own box like a skeleton
+ * (`RevealSlot`) on the group's raised fill, which hides the row under it whole, at the height the group's real rows have
+ * (the row under it is the shape's own placeholder). Only its content, a spinner with the words that say what is read,
+ * waits: it fades in once the wait has lasted 300 ms (`up`, the loader's rule). When the first row or the failed row arrives
+ * under it, the cover fades out over them (`opacity`).
+ */
+export function LoaderRowCover(
+  props: r<{
+    shape: NativeSkeletonShape;
+    label: string;
+    /** The cover's own opacity: 1 until it gives way to the rows. */
+    opacity: Animated.Value;
+    /** The loader's rule has let the indicator and words up. */
+    up: boolean;
+  }>,
+) {
+  const theme = useTheme();
+  const { raised } = useFormSurface();
+  const metrics = slotMetrics(theme, props.shape);
+  const content = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!props.up) return undefined;
+    const fade = Animated.timing(content, {
+      toValue: 1,
+      duration: MOTION_ROLES.loading.reveal,
+      useNativeDriver: true,
+    });
+    fade.start();
+    return () => fade.stop();
+  }, [props.up, content]);
   return (
     // One offscreen layer, composited at the fade's opacity, as a skeleton's cover is.
     <Animated.View
@@ -44,7 +80,11 @@ export function LoaderRowCover(
         minHeight: theme.platform === "android" ? metrics.minHeight : undefined,
       }}
     >
-      <SpinnerView label={props.label} />
+      {props.up && (
+        <Animated.View style={{ opacity: content }}>
+          <SpinnerView label={props.label} />
+        </Animated.View>
+      )}
     </Animated.View>
   );
 }

@@ -17,6 +17,7 @@ import {
 import {
   alpha,
   clickable,
+  defaultMinSize,
   onSizeChanged,
   selectable,
   semantics,
@@ -329,6 +330,10 @@ function LeadingSlot(
   );
 }
 
+/** The row's least height, when it has one (a row that takes a placeholder's place is as tall as it was). */
+const leastHeight = (minHeight: number | undefined) =>
+  minHeight === undefined ? [] : [defaultMinSize({ minHeight })];
+
 /**
  * A row of a native form on Android: Material 3's `ListItem` on the
  * transparent container its section's segment gives it, drawn by Compose
@@ -367,6 +372,7 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
       }}
       modifiers={[
         ...pressOf(props),
+        ...leastHeight(props.minHeight),
         semantics({ contentDescription: rowSpoken(props) }),
       ]}
     >

@@ -37,8 +37,12 @@ export type NativeSkeletonShape = {
   trailing?: RowEnd | readonly (RowEnd | null)[];
   /** What a `button` end says (its words and glyph), so the placeholder pill is that button's width. Defaults to a plain "Revoke". */
   button?: { label: string; icon?: IconName };
-  /** How many rows stand for the read's first page (the section shows these until it knows). Defaults to 2. */
-  rows?: number;
+  /**
+   * How many rows stand for the read's first page (the section shows these until it knows). Defaults to 2. `"unknown"`:
+   * the group has never answered, so it may have none: it holds one slot, the height of a row, in its first frame, with
+   * a loader row over it after 300 ms. 0 is a count (the group answered with none): no slot is held.
+   */
+  rows?: number | "unknown";
   /** A name for this group: the count of its rows is remembered under it, and the next first read draws that many placeholders (`rows` is the count before it has answered once). */
   remember?: string;
   /** What a screen reader says while the rows are read: "Loading devices". */

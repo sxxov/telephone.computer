@@ -9,11 +9,13 @@ export const lastKnown = new LastKnownStore();
  * read number as many, so the rows that arrive take their places and nothing under the group moves. The count is
  * taken once, when the group is first drawn, and kept on the phone when the read answers.
  */
-export function useRememberedShape<Shape extends { readonly rows?: number }>(
+export function useRememberedShape<
+  Shape extends { readonly rows?: number | "unknown" },
+>(
   shape: Shape,
   name: string,
   read: r<{ state: string; items: readonly unknown[] }>,
-): Shape & { readonly rows: number; readonly remember: string } {
+): Shape & { readonly rows: number | "unknown"; readonly remember: string } {
   const [rows] = useState(() => lastKnown.rows(name, shape.rows ?? 1));
   const answered = read.state === "ready" || read.state === "empty";
   const count = read.items.length;

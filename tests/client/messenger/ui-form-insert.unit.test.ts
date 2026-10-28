@@ -355,7 +355,7 @@ test("iOS: a group that answers with fewer rows than it had placeholders keeps t
   expect(section(mounted.tree).props.children).toHaveLength(1);
 });
 
-test("Android: a placeholder that will not become a row closes on the platform's exit and is then taken away; a group that opened with its rows draws no placeholder", async () => {
+test("Android: a placeholder that will not become a row closes on the platform's exit and stays in the list, closed; a group that opened with its rows draws no placeholder", async () => {
   onPlatform("android");
   const { inserts } = calm(false);
   const mounted = mount(pagedIn(inserts), { slots: 2 });
@@ -372,7 +372,25 @@ test("Android: a placeholder that will not become a row closes on the platform's
   expect(visible()).toEqual([true, false]);
   await Bun.sleep(400);
   mounted.flush();
-  expect(visible()).toEqual([true]);
+  // It stays in the list at no height (a lazy list keyed by position shows the items after a removed one stale for a frame), and the section counts its corners without it.
+  expect(visible()).toEqual([true, false]);
+  const corners = nodes(mounted.tree, "Column")
+    .slice(1)
+    .map(
+      (column: r<Node>) =>
+        (
+          (
+            column.props.modifiers as r<
+              { shape?: { corners: { bottomStart: number } } }[]
+            >
+          ).find((modifier) => modifier.shape !== undefined) as {
+            shape: { corners: { bottomStart: number } };
+          }
+        ).shape.corners.bottomStart,
+    );
+  // The row that stays is the group's last segment: its bottom corners are the group's outer ones, as if the closed row were not there.
+  expect(corners[0]).toBe(corners[1]);
+  expect(corners[0]).toBeGreaterThan(8);
   // Rows that were there at first paint have no placeholder to close.
   const first = draw(pagedIn(inserts), { slots: 2, items: ["This phone"] });
   expect(
@@ -380,26 +398,26 @@ test("Android: a placeholder that will not become a row closes on the platform's
   ).toEqual([true]);
 });
 
-test("iOS: a group with no remembered count draws nothing while its first read is quick; past the loader's 300 ms one loader row stands in the next slot, and the first row takes that slot under it", async () => {
+test("iOS: a group whose count was never known holds one slot in its first frame, its loader's words coming up after 300 ms, and the first row takes that slot under it", async () => {
   onPlatform("ios");
   const inserts: Inserts = {
     settled: () => true,
     seen: () => undefined,
     announce: () => undefined,
   };
-  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  const mounted = mount(pagedIn(inserts), { slots: "unknown" });
   mounted.flush();
-  expect(section(mounted.tree).props.children).toHaveLength(0);
+  // One slot's room from the first frame (its row is the shape's own placeholder under an opaque cover), no words yet.
+  expect(section(mounted.tree).props.children).toHaveLength(1);
   expect(text(mounted.tree)).not.toContain("Reading devices");
   await Bun.sleep(450);
   mounted.flush();
-  // One slot: its row is the shape's own placeholder, and the loader's words stand over it.
   expect(section(mounted.tree).props.children).toHaveLength(1);
   expect(text(mounted.tree)).toContain("Reading devices");
   // The row under the loader has no Revoke button: the system draws a button's glass above the loader's cover.
   expect(text(mounted.tree)).not.toContain("Revoke");
   // The answer's first row takes the same slot (the same key, so the platform updates it in place); the loader fades out over it.
-  mounted.update({ slots: 0, items: ["Pixel 9"] });
+  mounted.update({ slots: "unknown", items: ["Pixel 9"] });
   mounted.flush();
   const slot = (section(mounted.tree).props.children as readonly r<Node>[])[0];
   expect(slot).toBeDefined();
@@ -410,16 +428,17 @@ test("iOS: a group with no remembered count draws nothing while its first read i
   expect(text(mounted.tree)).not.toContain("Reading devices");
 });
 
-test("iOS: a read that answers quickly with no remembered count never draws the loader row", async () => {
+test("iOS: a read that answers quickly with no remembered count never shows the loader's words", async () => {
   onPlatform("ios");
   const inserts: Inserts = {
     settled: () => true,
     seen: () => undefined,
     announce: () => undefined,
   };
-  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  const mounted = mount(pagedIn(inserts), { slots: "unknown" });
   mounted.flush();
-  mounted.update({ slots: 0, items: ["Pixel 9"] });
+  mounted.update({ slots: "unknown", items: ["Pixel 9"] });
+  mounted.flush();
   await Bun.sleep(450);
   mounted.flush();
   expect(text(mounted.tree)).not.toContain("Reading devices");
@@ -432,11 +451,11 @@ test("iOS: the first page's failure row takes the slot the loader row stood in, 
     seen: () => undefined,
     announce: () => undefined,
   };
-  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  const mounted = mount(pagedIn(inserts), { slots: "unknown" });
   mounted.flush();
   await Bun.sleep(450);
   mounted.flush();
-  mounted.update({ slots: 0, failed: true, items: [] });
+  mounted.update({ slots: "unknown", failed: true, items: [] });
   mounted.flush();
   expect(section(mounted.tree).props.children).toHaveLength(1);
   expect(text(mounted.tree)).toContain("Try again");
@@ -445,5 +464,21 @@ test("iOS: the first page's failure row takes the slot the loader row stood in, 
   mounted.flush();
   expect(section(mounted.tree).props.children).toHaveLength(1);
   expect(text(mounted.tree)).toContain("Try again");
+  expect(text(mounted.tree)).not.toContain("Reading devices");
+});
+
+test("a group that answered with none holds no slot: it draws nothing while it reads, and no loader", async () => {
+  onPlatform("ios");
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(0);
+  await Bun.sleep(450);
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(0);
   expect(text(mounted.tree)).not.toContain("Reading devices");
 });

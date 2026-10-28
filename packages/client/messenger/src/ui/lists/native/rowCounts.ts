@@ -10,11 +10,14 @@ const counts = new Map<string, number>();
 /** The most placeholders a group draws: about a screen of rows, however long the list it read is. */
 const MOST = 8;
 
-/** The rows the group `name` last had, or `fallback` when it has not answered yet. */
+/**
+ * The rows the group `name` last had in this session, or `fallback` when it has not answered yet. A group that answered
+ * with none has a count of 0, which is not the `"unknown"` of a group that never answered.
+ */
 export function lastRowCount(
   name: string | undefined,
-  fallback: number,
-): number {
+  fallback: number | "unknown",
+): number | "unknown" {
   return (name === undefined ? undefined : counts.get(name)) ?? fallback;
 }
 

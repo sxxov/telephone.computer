@@ -181,9 +181,13 @@ export class LastKnownStore {
   }
 
   /** How many rows the group `name` last had, or `fallback` when it never answered. */
-  rows(name: string, fallback: number): number {
-    const kept = Number(this.#entries.get(ROWS + name));
-    return Number.isInteger(kept) ? kept : fallback;
+  rows<Fallback extends number | "unknown">(
+    name: string,
+    fallback: Fallback,
+  ): number | Fallback {
+    const entry = this.#entries.get(ROWS + name);
+    const kept = Number(entry);
+    return entry !== undefined && Number.isInteger(kept) ? kept : fallback;
   }
 
   /** The group `name` answered with `count` rows. */

@@ -217,6 +217,9 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
       spacing={theme.layout.rowLeadingGap}
       modifiers={[
         ...whole,
+        ...(row.minHeight === undefined
+          ? []
+          : [frame({ minHeight: row.minHeight })]),
         contentShape(shapes.rectangle()),
         ...(count > 0 ? [badge(String(count))] : []),
       ]}

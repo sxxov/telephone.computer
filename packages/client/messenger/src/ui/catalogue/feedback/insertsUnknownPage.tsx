@@ -34,13 +34,13 @@ function readOf(answered: boolean, then: "one row" | "failure"): Read {
   };
 }
 
-/** No row count is known (`rows` 0, nothing remembered): the group draws nothing for its first page until the loader's 300 ms. */
+/** No row count is known (`rows` "unknown", nothing remembered): the group holds one row's room in its first frame; its loader comes up after 300 ms. */
 const UNKNOWN = {
   leading: "tile",
   subtitle: true,
   trailing: "button",
   button: { label: "Revoke", icon: "exit" },
-  rows: 0,
+  rows: "unknown",
   label: "Loading devices",
 } as const;
 
