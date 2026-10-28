@@ -13,6 +13,8 @@ class MotionValue {
     this.value = next;
     env.native.motion.push(`set ${String(Math.round(next * 100) / 100)}`);
   }
+  /** Stops what moves the value: the rig's animations end at once, so there is nothing running to stop. */
+  stopAnimation() {}
   /** A value read through a mapping: the mapping, and what it gives for the value now (clamped, linear between the stops). */
   interpolate(config: r<{ inputRange: number[]; outputRange: number[] }>) {
     const at = (value: number): number => {

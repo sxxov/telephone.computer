@@ -379,6 +379,43 @@ test("the timeline hands its anchor the padding the keyboard adds, and not the h
   onIos();
 });
 
+test("the list is shown as soon as FlashList reports its first layout (onLoad), not when its rows have been on screen for 250 ms (onViewableItemsChanged)", () => {
+  const { props } = timeline([message(1), message(2)]);
+  const mounted = mount(Timeline, props);
+  mounted.flush();
+  const shown = () =>
+    nodes(mounted.tree, "Animated.View")[0]?.props.pointerEvents;
+  // Ready data, rows not laid out yet: the placeholders still stand.
+  expect(shown()).toBe("none");
+  call(nodes(mounted.tree, "FlashList")[0]!, "onLoad", { elapsedTimeInMs: 5 });
+  mounted.flush();
+  expect(shown()).toBe("auto");
+  mounted.unmount();
+});
+
+test("a layout of a list whose data is not ready shows nothing, and an empty chat is shown at once", () => {
+  const shown = (overrides: r<Record<string, unknown>>) => {
+    const mounted = mount(Timeline, timeline([message(1)], overrides).props);
+    mounted.flush();
+    call(nodes(mounted.tree, "FlashList")[0]!, "onLoad", {
+      elapsedTimeInMs: 5,
+    });
+    mounted.flush();
+    const pointer = nodes(mounted.tree, "Animated.View")[0]?.props
+      .pointerEvents;
+    mounted.unmount();
+    return pointer;
+  };
+  expect(shown({ ready: false })).toBe("none");
+  expect(shown({})).toBe("auto");
+  const empty = mount(Timeline, timeline([]).props);
+  empty.flush();
+  expect(nodes(empty.tree, "Animated.View")[0]?.props.pointerEvents).toBe(
+    "auto",
+  );
+  empty.unmount();
+});
+
 test("on Android the timeline sits in a gesture area that drags the keyboard down with the finger; iOS does it itself", () => {
   onAndroid();
   const { element } = timeline([message(1)], {}, "android");

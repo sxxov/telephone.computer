@@ -297,8 +297,10 @@ function Framed(
 
 /**
  * Whether the list has drawn a row: FlashList draws none in its first cycle, and none until its rows have been laid out, so
- * a list shown as soon as its data is ready is shown empty and its rows pop in a frame or two after (OWN-6, T13). Its first
- * report of rows on screen (`onViewableItemsChanged`) is the sign that they are drawn.
+ * a list shown as soon as its data is ready is shown empty and its rows pop in a frame or two after (OWN-6, T13). Its
+ * `onLoad` (its first layout is complete, one frame later) is the sign that they are drawn. The first report of rows on
+ * screen (`onViewableItemsChanged`) is the same sign for a list that was laid out before it had rows, which `onLoad` does
+ * not report again; it comes `minimumViewTime` (250 ms) after the rows are on screen, so it is the later of the two.
  */
 function useDrawn() {
   const [drawn, setDrawn] = useState(false);
@@ -375,6 +377,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         viewabilityConfig={VIEWABILITY}
+        onLoad={() => arrived.mark(rows.length)}
         onViewableItemsChanged={({ viewableItems }) => {
           arrived.mark(viewableItems.length);
           visibleRange(viewableItems, props.onVisible);
