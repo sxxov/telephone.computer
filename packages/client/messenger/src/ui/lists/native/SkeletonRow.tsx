@@ -16,6 +16,7 @@ import { rowMetrics } from "../../theme/rows";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import type { NativeRowProps } from "./contentRow";
+import { largeText } from "./trailingUnder";
 import { tileLook } from "../../identity/tones";
 import { useFormSurface } from "./level";
 
@@ -280,11 +281,8 @@ function rowParts(
     end,
     gap,
     lead,
-    // From large text a value or a button goes under the words, as the real row does (`useTrailingUnder`).
-    under:
-      ios &&
-      fontScale >= theme.layout.largeTextFrom &&
-      (end === "button" || end === "value"),
+    // From large text a value or a button goes under the words on both platforms, as the real row does (`useTrailingUnder`).
+    under: largeText(theme, fontScale) && (end === "button" || end === "value"),
   };
 }
 

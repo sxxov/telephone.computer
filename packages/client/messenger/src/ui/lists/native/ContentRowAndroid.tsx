@@ -2,6 +2,7 @@ import {
   AnimatedVisibility,
   Box,
   Checkbox,
+  Column,
   EnterTransition,
   ExitTransition,
   LoadingIndicator,
@@ -52,6 +53,7 @@ import {
   type NativeRowProps,
 } from "./contentRow";
 import { useLeadingColumn, type LeadingColumn } from "./leadingColumn";
+import { useTrailingUnder } from "./trailingUnder";
 import { useGroupSurface } from "./groupSurface";
 
 /** The colours of a choice control: the accent when chosen, the secondary tone when not. */
@@ -267,14 +269,30 @@ function BusyMark() {
   );
 }
 
-/** What trails the row: a value, a count, a spinner or bar, M3's chevron, its button or a switch. */
+/**
+ * What trails the row: a value, a count, a spinner or bar, M3's chevron, its button or a switch. From large text (`under`) a
+ * value, bar or button is not at the row's end but under the words (`underOf`), so the title keeps the row's width and a
+ * button keeps its words whole (LT-2); the spinner of a busy row stays at the end, the button's place under the words kept.
+ */
 function trailingOf(
   row: r<NativeRowProps>,
   theme: r<Theme>,
   chevron: r<ReactElement> | null,
+  under: boolean,
 ): ReactElement | null {
   const trailing = row.trailing;
   if (row.busy === true) return <BusyMark />;
+  if (under) return null;
+  return trailingKindOf(row, trailing, theme, chevron);
+}
+
+/** One trailing kind, drawn at the row's end or under its words. */
+function trailingKindOf(
+  row: r<NativeRowProps>,
+  trailing: NativeRowProps["trailing"],
+  theme: r<Theme>,
+  chevron: r<ReactElement> | null,
+): ReactElement | null {
   switch (trailing?.kind) {
     case undefined:
       return null;
@@ -364,6 +382,24 @@ function LeadingSlot(
 const leastHeight = (minHeight: number | undefined) =>
   minHeight === undefined ? [] : [defaultMinSize({ minHeight })];
 
+/** The subtitle's line, or its ink while it is on its way: a line of ink at the line's final height (C146) that cross-fades into the words. */
+function subtitleOf(row: r<NativeRowProps>): ReactElement | null {
+  if (row.subtitle === undefined && row.subtitlePending !== true) return null;
+  return (
+    <ArrivingSlot
+      pending={row.subtitle === undefined}
+      ink={pendingSubtitle}
+      words={() =>
+        row.subtitle === undefined ? null : (
+          <ComposeText style={nativeFont("supporting", "android")}>
+            {tieLines(row.subtitle)}
+          </ComposeText>
+        )
+      }
+    />
+  );
+}
+
 /**
  * A row of a native form on Android: Material 3's `ListItem` on the
  * transparent container its section's segment gives it, drawn by Compose
@@ -377,17 +413,21 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
   const mark = markOf(props, theme);
   const words = titleParts(props);
   const leading = useLeading(props, theme);
-  const trailing = trailingOf(
-    props,
-    theme,
+  const under = useTrailingUnder(props);
+  const end = (
     // The chevron's slot is the glyph's own box whether or not its image has loaded: the icon takes no room until its image is
     // drawn (it came a frame after its row and pushed the value 32 dp left), so its box is reserved in the row's first layout.
     <Row modifiers={[size(chevron.size, chevron.size)]}>
       {chevron.android === null ? null : (
         <ComposeIcon source={chevron.android} size={chevron.size} />
       )}
-    </Row>,
+    </Row>
   );
+  const trailing = trailingOf(props, theme, end, under);
+  const underPart = under
+    ? trailingKindOf(props, props.trailing, theme, end)
+    : null;
+  const subtitle = subtitleOf(props);
   return (
     <ListItem
       colors={{
@@ -425,20 +465,20 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
           )}
         </ComposeText>
       </ListItem.HeadlineContent>
-      {(props.subtitle !== undefined || props.subtitlePending === true) && (
-        // Its words may be on their way: a line of ink at the line's final height (C146) that cross-fades into them.
+      {(subtitle !== null || underPart !== null) && (
         <ListItem.SupportingContent>
-          <ArrivingSlot
-            pending={props.subtitle === undefined}
-            ink={pendingSubtitle}
-            words={() =>
-              props.subtitle === undefined ? null : (
-                <ComposeText style={nativeFont("supporting", "android")}>
-                  {tieLines(props.subtitle)}
-                </ComposeText>
-              )
-            }
-          />
+          {underPart === null ? (
+            subtitle
+          ) : (
+            // A value, bar or button under the words, at its own width and a small gap below them (LT-2; iOS's stack).
+            <Column
+              verticalArrangement={{ spacedBy: theme.spacing[1] }}
+              horizontalAlignment="start"
+            >
+              {subtitle}
+              {underPart}
+            </Column>
+          )}
         </ListItem.SupportingContent>
       )}
       {(mark !== null || leading !== null) && (

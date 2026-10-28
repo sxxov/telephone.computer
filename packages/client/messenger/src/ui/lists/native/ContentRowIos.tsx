@@ -48,7 +48,8 @@ import {
 } from "./contentRow";
 import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
-import { Trailing, useTrailingUnder } from "./rowTrailingIos";
+import { Trailing } from "./rowTrailingIos";
+import { useTrailingUnder } from "./trailingUnder";
 import { useLeadingColumn } from "./leadingColumn";
 import { useGroupSurface } from "./groupSurface";
 import { useFormSurface } from "./level";

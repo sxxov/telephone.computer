@@ -16,7 +16,6 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
-import { useWindowDimensions } from "react-native";
 import { ICONS } from "../../icons";
 import { SwiftButtonPart } from "../../controls/native/ButtonIos";
 import type { Theme } from "../../theme/theme";
@@ -25,25 +24,6 @@ import { useTheme } from "../../theme/useTheme";
 import { progressDone, rowButtonLook, type NativeRowProps } from "./contentRow";
 import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
-
-/**
- * Whether a row's value, bar or button goes under its title (AD2-11): from
- * the layout's large-text threshold, as the system's accessibility layout
- * does, because beside a title it squeezes the title into a column or breaks
- * its own words ("Re-voke"). A row with nothing of those keeps one line.
- */
-export function useTrailingUnder(row: r<NativeRowProps>): boolean {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const kind = row.trailing?.kind;
-  return (
-    fontScale >= theme.layout.largeTextFrom &&
-    (kind === "value" ||
-      kind === "pending" ||
-      kind === "progress" ||
-      kind === "button")
-  );
-}
 
 type TrailingProps = { row: NativeRowProps; theme: Theme };
 
