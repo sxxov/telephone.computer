@@ -76,7 +76,7 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
   entry(
     "conversation-header",
     "Conversation header",
-    ["ConversationHeader"],
+    ["ConversationHeader", "TitleGlass"],
     ConversationHeaderPage,
   ),
   entry("composer", "Composer", ["Composer"], ComposerPage),
