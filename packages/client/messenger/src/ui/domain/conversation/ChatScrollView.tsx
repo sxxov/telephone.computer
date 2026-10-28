@@ -12,6 +12,7 @@ import {
   scrollTo,
   useAnimatedReaction,
   useAnimatedRef,
+  type AnimatedRef,
   useScrollOffset,
   useSharedValue,
   type SharedValue,
@@ -73,6 +74,75 @@ const NONE: ChatScroll = { offset: 0, onInsetChange: () => undefined };
 export const ChatScrollContext = createContext<ChatScroll>(NONE);
 
 /**
+ * The scroll view's ref and the offset the JS side heard of (`heard`), and what runs on the view's own thread: the hold's put back, the
+ * one writer of the list's offset while the dock's room moves, and where the list lands as the sheet goes. The offset a move starts
+ * from is the one the view's own events gave (`position`) when it has one, else `heard`.
+ */
+function useScrollHandles() {
+  const { hold, dock } = useContext(ChatScrollContext);
+  const view = useAnimatedRef<Reanimated.ScrollView>();
+  // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
+  // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
+  // screen as its push begins that is a frame the reader sees (UL-71).
+  const position = useScrollOffset(view);
+  // The offset the JS side last heard of from the list's own scroll events, which reach it whenever they are sent: `position` registers for the
+  // view's events in an effect after the view attaches, and a list that opened cold scrolled itself to its end a few hundred
+  // milliseconds after that (FlashList's first positioning, `startRenderingFromBottom`), once in a while before the registration, so its
+  // event was lost and `position` read 0 at the strip's arrival: the move wrote the offset from 0 and the list jumped to its start (UL-71).
+  const heard = useSharedValue(0);
+  useAnimatedReaction(
+    () => position.value,
+    (current, before) => {
+      if (hold === undefined) return;
+      const to = putBackTo(
+        { pinned: hold.pinned.value, end: hold.end.value },
+        before,
+        current,
+      );
+      if (to !== null) scrollTo(view, 0, to, false);
+    },
+  );
+  const offsetNow = () => {
+    "worklet";
+    return position.value > 0 ? position.value : heard.value;
+  };
+  // The one writer of the offset while the room moves: the offset the move began at, plus the room's change since, never a read that lags.
+  const written = useSharedValue(0);
+  const following = useSharedValue(false);
+  useAnimatedReaction(
+    () => dock?.room.value ?? 0,
+    (current, before) => {
+      if (dock === undefined || before === null || current === before) return;
+      const base = following.value ? written.value : offsetNow();
+      const asked = dock.landing.value;
+      const landing = landingOf(asked, dock.rest.value);
+      written.value =
+        landing >= 0 ? landing : Math.max(0, base + current - before);
+      if (landing >= 0) dock.landing.value = -1;
+      following.value = true;
+      scrollTo(view, 0, written.value, false);
+    },
+  );
+  useAnimatedReaction(
+    () => dock?.moving.value ?? false,
+    (moving, before) => {
+      // Not at mount: the list is not where it will rest yet (its offset is read 0), and a rest of 0 would land the next sheet's close at the start.
+      if (moving || before === null) return;
+      following.value = false;
+      if (dock === undefined) return;
+      // Where a move ended with no sheet up (the strip's arrival, a close): the offset to land at as the next sheet goes.
+      if (!dock.sheetUp.value) dock.rest.value = offsetNow();
+      // The move is over and nothing else writes: a landing still owed (the room's change came before it was known) lands now.
+      const asked = dock.landing.value;
+      const landing = landingOf(asked, dock.rest.value);
+      dock.landing.value = -1;
+      if (landing >= 0) scrollTo(view, 0, landing, false);
+    },
+  );
+  return { view, heard };
+}
+
+/**
  * The timeline's scroll view: it follows the keyboard frame by frame, pads
  * its bottom by the keyboard and moves its offset with it (Messages' own
  * behaviour: the newest message stays above the composer). It is a component
@@ -86,57 +156,19 @@ export const ChatScrollContext = createContext<ChatScroll>(NONE);
  * the list jumped to its start as the strip arrived). The state renders the component once the view is there.
  */
 export function ChatScrollView(props: r<ScrollViewProps>) {
-  const { offset, onInsetChange, extra, hold, dock } =
-    useContext(ChatScrollContext);
-  const view = useAnimatedRef<Reanimated.ScrollView>();
+  const { offset, onInsetChange, extra, dock } = useContext(ChatScrollContext);
+  const { view, heard } = useScrollHandles();
   const [, setNode] = useState<unknown>(null);
-  // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
-  // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
-  // screen as its push begins that is a frame the reader sees (UL-71).
-  const position = useScrollOffset(view);
-  useAnimatedReaction(
-    () => position.value,
-    (current, before) => {
-      if (hold === undefined) return;
-      const to = putBackTo(
-        { pinned: hold.pinned.value, end: hold.end.value },
-        before,
-        current,
+  const scrolled = useCallback(
+    (event: unknown) => {
+      heard.value = (
+        event as { nativeEvent: { contentOffset: { y: number } } }
+      ).nativeEvent.contentOffset.y;
+      props.onScroll?.(
+        event as Parameters<NonNullable<ScrollViewProps["onScroll"]>>[0],
       );
-      if (to !== null) scrollTo(view, 0, to, false);
     },
-  );
-  // The one writer of the offset while the room moves: the offset the move began at, plus the room's change since, never a read that lags.
-  const written = useSharedValue(0);
-  const following = useSharedValue(false);
-  useAnimatedReaction(
-    () => dock?.room.value ?? 0,
-    (current, before) => {
-      if (dock === undefined || before === null || current === before) return;
-      const base = following.value ? written.value : position.value;
-      const asked = dock.landing.value;
-      const landing = landingOf(asked, dock.rest.value);
-      written.value =
-        landing >= 0 ? landing : Math.max(0, base + current - before);
-      if (landing >= 0) dock.landing.value = -1;
-      following.value = true;
-      scrollTo(view, 0, written.value, false);
-    },
-  );
-  useAnimatedReaction(
-    () => dock?.moving.value ?? false,
-    (moving) => {
-      if (moving) return;
-      following.value = false;
-      if (dock === undefined) return;
-      // Where a move ended with no sheet up (the strip's arrival, a close): the offset to land at as the next sheet goes.
-      if (!dock.sheetUp.value) dock.rest.value = position.value;
-      // The move is over and nothing else writes: a landing still owed (the room's change came before it was known) lands now.
-      const asked = dock.landing.value;
-      const landing = landingOf(asked, dock.rest.value);
-      dock.landing.value = -1;
-      if (landing >= 0) scrollTo(view, 0, landing, false);
-    },
+    [heard, props.onScroll],
   );
   // The reader's drag moves the list off where the dock's last move left it: that offset is no longer the one to land at.
   const dragged = useCallback(
@@ -164,6 +196,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       // library's prop type is mutable, so they are asserted to it here.
       {...(props as ScrollViewProps)}
       ref={ref}
+      onScroll={scrolled}
       onScrollBeginDrag={dragged}
       keyboardLiftBehavior="always"
       freeze={dock?.moving ?? false}
