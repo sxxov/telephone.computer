@@ -12,6 +12,7 @@ import type { ShapeName } from "../identity/shape/shapeArt";
 import { HIDDEN } from "../primitives/a11y";
 import { grow } from "../theme/glyph";
 import type { Sizes } from "../theme/sizes";
+import type { Theme } from "../theme/theme";
 import { MOTION_ROLES } from "../theme/motion";
 import type { Radii } from "../theme/radius";
 import type { TypeStyleName } from "../theme/typeStyles";
@@ -50,6 +51,19 @@ const CAP_HEIGHT = 0.71;
 const SWIFTUI_LINE = 1.193;
 
 type Percent = `${number}%`;
+
+/**
+ * The height of a line's ink bar at the text size now on the device (the letters' height), for what hosts the bar in a box
+ * of its own size (a native row's slot).
+ */
+export function lineBar(
+  theme: r<Theme>,
+  textStyle: TypeStyleName,
+  fontScale: number,
+): number {
+  const { fontSize, maxFontSizeMultiplier } = theme.textStyle[textStyle].rn;
+  return CAP_HEIGHT * grow(theme, fontSize, maxFontSizeMultiplier, fontScale);
+}
 
 /** What every placeholder is drawn from: its shape and its ink, swept by the region's band. */
 type InkProps = {
@@ -201,8 +215,7 @@ function Line(props: r<SkeletonLineProps>) {
     theme.platform === "android"
       ? Math.ceil(drawn * PixelRatio.get()) / PixelRatio.get()
       : drawn;
-  const bar =
-    CAP_HEIGHT * grow(theme, fontSize, maxFontSizeMultiplier, fontScale);
+  const bar = lineBar(theme, props.textStyle, fontScale);
   if (props.bare === true)
     return (
       <View

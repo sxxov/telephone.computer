@@ -16,7 +16,10 @@ import {
 } from "@expo/ui/jetpack-compose";
 import {
   alpha,
+  background,
   clickable,
+  clip,
+  Shapes,
   defaultMinSize,
   onSizeChanged,
   selectable,
@@ -30,7 +33,7 @@ import { androidColor } from "../../primitives/nativeModifiers";
 import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
 import { ArrivingSlot } from "./arrivingSlot";
-import { Pending } from "../../feedback/pending";
+import { Pending, useSubtitleBox } from "../../feedback/pending";
 import { useLoaderVisible } from "../../feedback/useLoaderVisible";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
@@ -182,6 +185,27 @@ function valueOf(
   );
 }
 
+/**
+ * A subtitle's ink bar, drawn by Compose itself in the skeleton's ink at the bar's final size. It is not a hosted React
+ * Native view: two rows that each led with a hosted symbol and showed a hosted subtitle bar put the main thread into a
+ * requestLayout loop (`ExpoView.requestLayout` posting `measureAndLayout` inside the lazy list, 100 % of the thread, no
+ * frame drawn, and every later link stayed on the previous screen; the catalogue's "Pending rows" page was the case, UL-72
+ * rounds 4 to 6). The bar stands still: the one shimmer sweeps the bars that React Native draws.
+ */
+function SubtitleInk() {
+  const theme = useTheme();
+  const box = useSubtitleBox();
+  return (
+    <Box
+      modifiers={[
+        size(box.width, box.height),
+        clip(Shapes.RoundedCorner(box.height / 2)),
+        background(androidColor(theme.color.skeleton.ink)),
+      ]}
+    />
+  );
+}
+
 /** A subtitle still on its way (C146): its ink bar beside the unseen words that set the line's height. */
 function pendingSubtitle(): ReactElement {
   return (
@@ -192,9 +216,7 @@ function pendingSubtitle(): ReactElement {
       >
         {"\u00A0"}
       </ComposeText>
-      <RNHostView matchContents>
-        <Pending.Subtitle />
-      </RNHostView>
+      <SubtitleInk />
     </Box>
   );
 }

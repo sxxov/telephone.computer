@@ -1,6 +1,6 @@
 import { View, useWindowDimensions, type ColorValue } from "react-native";
 import { Shimmer } from "./Shimmer";
-import { Skeleton } from "./Skeleton";
+import { Skeleton, lineBar } from "./Skeleton";
 import { useGlyphBox, useGlyphGrowth } from "../primitives/iconSize";
 import { grow } from "../theme/glyph";
 import { CHECKBOX } from "../theme/rows";
@@ -31,6 +31,19 @@ function valueWidth(
   return (
     chars * CHAR_EM * grow(theme, fontSize, maxFontSizeMultiplier, fontScale)
   );
+}
+
+/** The size of a pending ink bar. */
+type InkBox = { width: number; height: number };
+
+/** The box of a pending subtitle's bar: a short phrase wide, the letters of the subtitle's line tall (what a native row draws it at without hosting a view). */
+export function useSubtitleBox(): InkBox {
+  const theme = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  return {
+    width: width * SUBTITLE_SHARE,
+    height: lineBar(theme, "supporting", fontScale),
+  };
 }
 
 /**

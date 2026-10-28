@@ -57,9 +57,34 @@ for (const kind of ["ios", "android"] as const) {
       title: "Muted chats",
       subtitlePending: true,
     });
-    expect(nodes(pending, HOST[kind])).toHaveLength(1);
-    expect(ink(pending)).toHaveLength(1);
-    expect(styleOf(ink(pending)[0]!).height).toBeGreaterThan(0);
+    if (kind === "ios") {
+      expect(nodes(pending, HOST[kind])).toHaveLength(1);
+      expect(ink(pending)).toHaveLength(1);
+      expect(styleOf(ink(pending)[0]!).height).toBeGreaterThan(0);
+    } else {
+      // Android draws the bar in Compose, never as a hosted view: two rows with a hosted symbol and a hosted bar each put the
+      // main thread into a requestLayout loop in the lazy list (UL-72 rounds 4 to 6, the "Pending rows" page).
+      expect(nodes(pending, HOST[kind])).toHaveLength(0);
+      const boxes = nodes(pending, "Box").filter((node: r<Node>) =>
+        (
+          (node.props.modifiers ?? []) as r<
+            { $type: string; color?: unknown }[]
+          >
+        ).some(
+          (modifier) =>
+            modifier.$type === "background" &&
+            modifier.color === env.theme.color.skeleton.ink,
+        ),
+      );
+      expect(boxes).toHaveLength(1);
+      const size = (
+        (boxes[0]?.props.modifiers ?? []) as r<
+          { $type: string; width?: number; height?: number }[]
+        >
+      ).find((modifier) => modifier.$type === "size");
+      expect(size?.height).toBeGreaterThan(0);
+      expect(size?.width).toBeGreaterThan(size?.height ?? 0);
+    }
     // Its words, once they arrive, take the slot: nothing is hosted, nothing is ink.
     const known = draw(FormRow, { title: "Muted chats", subtitle: "3 muted" });
     expect(nodes(known, HOST[kind])).toHaveLength(0);
