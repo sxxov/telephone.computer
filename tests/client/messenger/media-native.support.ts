@@ -167,6 +167,15 @@ await mock.module(resolved("react-native-reanimated"), () => ({
     media.springs.push(to);
     return to;
   },
+  // The kit's pills fade on the UI thread (`Filters`): over at once, its callback called as the animation's end is.
+  withTiming: (
+    to: number,
+    _config: unknown,
+    done?: (finished: boolean) => void,
+  ) => {
+    done?.(true);
+    return to;
+  },
 }));
 await mock.module(resolved("react-native-worklets"), () => ({
   scheduleOnRN: (

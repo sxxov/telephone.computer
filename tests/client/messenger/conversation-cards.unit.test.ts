@@ -185,7 +185,22 @@ test("a suggestion row still arriving is empty for its first 100 ms, then draws 
   timers.advance(60);
   early.flush();
   expect(drawnLines(early.tree)).toHaveLength(0);
-  early.update({ ...props, loading: false, suggestions: OPTIONS.slice(0, 2) });
+  // The cross-fade that replaces the empty rows starts two frames after its views mount (`Reveal`): its timer is run here.
+  const realTimeout = globalThis.setTimeout;
+  const frames: (() => void)[] = [];
+  globalThis.setTimeout = ((run: () => void) =>
+    frames.push(run)) as unknown as typeof setTimeout;
+  try {
+    early.update({
+      ...props,
+      loading: false,
+      suggestions: OPTIONS.slice(0, 2),
+    });
+    early.flush();
+    for (const run of frames.splice(0)) run();
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
   early.flush();
   timers.advance(1_000);
   early.flush();
