@@ -94,7 +94,12 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
   return (
     <HStack modifiers={[frame({ width }), ...dim]}>
       <RNHostView matchContents>
-        {leadingView(leading, "list", { wide: column === "wide" })}
+        {leadingView(leading, "list", {
+          // An accent tile is a filled disc: beside avatars (a member list's "Invite people", whose avatar rows are components the group cannot see) it is the avatar's size.
+          wide:
+            column === "wide" ||
+            (leading.kind === "tile" && leading.tone === "accent"),
+        })}
       </RNHostView>
     </HStack>
   );
@@ -151,7 +156,7 @@ function Subtitle(props: r<{ row: NativeRowProps; theme: Theme }>) {
   );
   if (arrival.plain) return words;
   return (
-    <ZStack>
+    <ZStack alignment="leading">
       {words}
       {arrival.inked && (
         <RNHostView matchContents>

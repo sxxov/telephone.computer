@@ -396,7 +396,9 @@ test("Revoke is a destructive button that says Revoke in words and names the pho
   expect(buttons).toHaveLength(1);
   expect(buttons[0]?.props).toMatchObject({
     label: "Revoke",
-    variant: "tonal",
+    // In a row the button is the extra-small outlined one, with no fill (T14: a tonal fill read as another plate).
+    variant: "outlined",
+    size: "xsmall",
     description: "Revoke iPhone 17",
     contentColor: env.theme.color.status.destructive,
   });

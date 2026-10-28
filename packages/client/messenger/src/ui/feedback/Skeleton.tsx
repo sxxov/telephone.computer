@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useId, useMemo, useRef, useState } from "react";
 import {
   Animated,
   PixelRatio,
@@ -60,9 +60,22 @@ type InkProps = {
   style: r<Record<string, number | string>>;
 };
 
+/** The band's falloff across its width: share of its full opacity at each stop, zero at both ends (a raised-cosine ramp, so no edge shows in light or dark). */
+const BAND_STOPS = [
+  { at: 0, share: 0 },
+  { at: 0.15, share: 0.15 },
+  { at: 0.3, share: 0.5 },
+  { at: 0.5, share: 1 },
+  { at: 0.7, share: 0.5 },
+  { at: 0.85, share: 0.15 },
+  { at: 1, share: 0 },
+] as const;
+
 /** The band over one placeholder: a gradient as wide as 40 % of the region, placed in the region's own coordinates. */
 function Band(props: r<{ region: ShimmerRegion; offset: number }>) {
   const theme = useTheme();
+  // One gradient id per band: bands in one tree must never share a definition.
+  const gradient = `band${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const { width } = props.region;
   const band = width * MOTION_ROLES.loading.shimmer.band;
   const position = useMemo(
@@ -87,25 +100,19 @@ function Band(props: r<{ region: ShimmerRegion; offset: number }>) {
     >
       <Svg width={band} height="100%">
         <Defs>
-          <LinearGradient id="band" x1="0" y1="0" x2="1" y2="0">
-            <Stop
-              offset="0"
-              stopColor={theme.skeleton.bandColor}
-              stopOpacity={0}
-            />
-            <Stop
-              offset="0.5"
-              stopColor={theme.skeleton.bandColor}
-              stopOpacity={theme.skeleton.bandOpacity}
-            />
-            <Stop
-              offset="1"
-              stopColor={theme.skeleton.bandColor}
-              stopOpacity={0}
-            />
+          <LinearGradient id={gradient} x1="0" y1="0" x2="1" y2="0">
+            {/* Zero at both ends and eased between, in both looks: a band that ends on a step draws a seam down the column. */}
+            {BAND_STOPS.map((stop: r<{ at: number; share: number }>) => (
+              <Stop
+                key={stop.at}
+                offset={String(stop.at)}
+                stopColor={theme.skeleton.bandColor}
+                stopOpacity={stop.share * theme.skeleton.bandOpacity}
+              />
+            ))}
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#band)" />
+        <Rect width="100%" height="100%" fill={`url(#${gradient})`} />
       </Svg>
     </Animated.View>
   );

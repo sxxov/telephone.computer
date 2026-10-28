@@ -51,7 +51,14 @@ test("iOS: a tile that leads a row among avatars is as wide as an avatar", () =>
   expect(among).toHaveLength(2);
   expect(among[0]).toBe(env.theme.size.avatar.list);
   expect(among[1]).toBe(env.theme.size.avatar.list);
-  // Alone with symbols, the tile keeps the row tile's size.
-  const alone = discs([createElement(FormRow, tile)]);
+  // A neutral tile alone keeps the row tile's size; an accent disc is the avatar's size wherever it stands.
+  const alone = discs([
+    createElement(FormRow, {
+      key: "link",
+      title: "Link a chat app",
+      leading: { kind: "tile", icon: "invite" },
+      onPress: noop,
+    }),
+  ]);
   expect(alone[0]).toBe(env.theme.size.tile.row);
 });

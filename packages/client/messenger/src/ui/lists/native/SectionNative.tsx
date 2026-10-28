@@ -262,7 +262,14 @@ function IosSection(
   });
   // A section arriving in view draws nothing yet; one whose rows changed draws the rows it had.
   if (changed && before === null) return null;
-  const shown = changed && before !== null ? before.rows : rows;
+  // The rows it had, in their order: those still there with their current content (so a placeholder becoming its row is drawn now, not inside the animation), those going as they were.
+  const shown =
+    changed && before !== null
+      ? before.keys.map((key: string, at: number) => {
+          const now = keys.indexOf(key);
+          return now < 0 ? before.rows[at] : rows[now];
+        })
+      : rows;
   return (
     <Section
       modifiers={[

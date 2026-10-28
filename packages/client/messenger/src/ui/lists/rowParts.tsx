@@ -12,6 +12,20 @@ import { Text } from "../primitives/Text";
 import type { Theme } from "../theme/theme";
 import type { RowLeading, RowTrailing } from "./RowContent";
 
+/** A tile that leads a row: in a column of avatars a disc of the avatar's size, so the column holds one size of disc. */
+function tileLeading(
+  leading: r<Extract<RowLeading, { kind: "tile" }>>,
+  wide: boolean,
+): ReactElement {
+  return (
+    <IconTile
+      icon={leading.icon}
+      size={wide ? "avatar" : "row"}
+      {...(leading.tone === undefined ? {} : { tone: leading.tone })}
+    />
+  );
+}
+
 /**
  * The element a row's leading slot draws, at the density's avatar size. A
  * symbol sits centred in the row's fixed leading column (`width`), so titles
@@ -47,14 +61,7 @@ export function leadingView(
         </View>
       );
     case "tile":
-      return (
-        <IconTile
-          icon={leading.icon}
-          // In a column of avatars the tile is a disc of the avatar's size, so the column holds one size of disc.
-          size={options.wide === true ? "avatar" : "row"}
-          {...(leading.tone === undefined ? {} : { tone: leading.tone })}
-        />
-      );
+      return tileLeading(leading, options.wide === true);
     case "logo":
       return <BrandLogo network={leading.network} size="row" />;
     case "space":

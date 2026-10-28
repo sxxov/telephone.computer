@@ -33,6 +33,7 @@ import {
   minimumScaleFactor,
   multilineTextAlignment,
   onGeometryChange,
+  opacity,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
@@ -55,7 +56,12 @@ import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 
 /** One tile, resolved once by the facade: the control's look and its glyph. */
-export type TileLook = ControlLook & { key: string; icon: IconName };
+export type TileLook = ControlLook & {
+  key: string;
+  icon: IconName;
+  /** The profile is still being read: the tile is drawn (its glass from the first frame) with its glyph and label unseen, under the skeleton's ink. */
+  pending?: boolean;
+};
 
 /**
  * The label's style: `supporting`, the normal size of a short label under a
@@ -89,6 +95,8 @@ function IosTile(props: r<{ look: TileLook }>) {
   const glyph = useGlyphBox("iconButton");
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
+  // While the tile's content is read the glass stands and the glyph and label are unseen, so the ink over them is all that changes on arrival.
+  const unseen = look.pending === true ? [opacity(0)] : [];
   const fill = iosGlass({
     outline: { roundedRectangle: theme.radius.card },
     interactive: !look.disabled,
@@ -119,6 +127,7 @@ function IosTile(props: r<{ look: TileLook }>) {
             standaloneFont(glyph),
             ink,
             frame({ width: glyph, height: glyph }),
+            ...unseen,
           ]}
         />
         <SwiftText
@@ -128,6 +137,7 @@ function IosTile(props: r<{ look: TileLook }>) {
             lineLimit(labelLines(look.label)),
             minimumScaleFactor(LABEL_MIN_SCALE),
             multilineTextAlignment("center"),
+            ...unseen,
           ]}
         >
           {look.label}
@@ -159,7 +169,7 @@ export function IosTileRow(
   props: r<{
     looks: readonly TileLook[];
     /** The row's drawn size, reported when it lays out: the skeleton that stands for it takes the real tiles' height (T13). */
-    onFrame?: (box: { width: number; height: number }) => void;
+    onFrame?: (box: r<{ width: number; height: number }>) => void;
   }>,
 ) {
   const theme = useTheme();

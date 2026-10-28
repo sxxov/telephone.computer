@@ -240,11 +240,11 @@ function trailingOf(
     case "button":
       // The kit's small button (UL-11): M3 Expressive's tonal button, its glyph before its words, red for a loss.
       return row.placeholderFrame === undefined ? (
-        <ComposeButtonPart look={rowButtonLook(trailing)} />
+        <ComposeButtonPart look={rowButtonLook(trailing)} inRow />
       ) : (
         // A placeholder's button reports its drawn size, which its skeleton's pill takes.
         <Box modifiers={[onSizeChanged(row.placeholderFrame)]}>
-          <ComposeButtonPart look={rowButtonLook(trailing)} />
+          <ComposeButtonPart look={rowButtonLook(trailing)} inRow />
         </Box>
       );
     case "switch":

@@ -71,7 +71,7 @@ function Value(props: r<TrailingProps>) {
   );
   if (arrival.plain) return words;
   return (
-    <ZStack>
+    <ZStack alignment="trailing">
       {words}
       {arrival.inked && (
         <RNHostView matchContents>

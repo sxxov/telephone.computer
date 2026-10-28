@@ -5,7 +5,6 @@ import {
   listRowBackground,
   listRowInsets,
   listRowSeparator,
-  opacity,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -72,6 +71,7 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
     (action: r<ActionTile>, index: number) => ({
       ...tileLook(action),
       key: `tile-${String(index)}`,
+      ...(props.pending === true ? { pending: true } : {}),
     }),
   );
   // The skeleton over the block while the profile is read and then fades out over it: the stand-ins and the profile are one tree.
@@ -119,8 +119,6 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
                 bottom: 0,
                 trailing: 0,
               }),
-              // The real tiles' glass (its rim and shadow) is held back while the skeleton stands for them, and shows as it fades (T14, C147).
-              ...(props.pending === true ? [opacity(0)] : []),
             ]}
           >
             <IosTileRow looks={looks} onFrame={reportTiles.current} />

@@ -67,7 +67,8 @@ function TileSkeleton(props: r<{ height?: number }>) {
         gap: theme.spacing[1],
         padding: theme.spacing[2],
         borderRadius: theme.radius.card,
-        backgroundColor: raised,
+        // iOS: the real tile's system glass is drawn from the first frame under the ink, so the skeleton draws no card of its own (the cover's material is the tile's).
+        ...(theme.platform === "ios" ? {} : { backgroundColor: raised }),
         ...(props.height === undefined ? {} : { height: props.height }),
       }}
     >
@@ -184,7 +185,10 @@ function ProfileCover(
       needsOffscreenAlphaCompositing
       style={{
         flexGrow: 1,
-        backgroundColor: base,
+        // The tiles' cover on iOS has no fill: the glass under it shows from the first frame.
+        ...(theme.platform === "ios" && part === "tiles"
+          ? {}
+          : { backgroundColor: base }),
         opacity: props.opacity,
         ...room,
       }}

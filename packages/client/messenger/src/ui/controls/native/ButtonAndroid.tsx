@@ -43,15 +43,24 @@ const VARIANT = {
  * one disabled fill and label itself, so it is quieter than every enabled
  * one and opaque (AD0-112); the tonal container is the surface's inset fill.
  */
-export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
+export function ComposeButtonPart(
+  props: r<{ look: ButtonLook; inRow?: boolean }>,
+) {
   const theme = useTheme();
   const { look } = props;
-  const icon = useModuleIcon(look.icon, glyphRoleOf(look.size, "android"));
   const quiet = useQuietFill(theme);
+  // A button in a row sits on the row's card, whose fill a tonal button's container is neither lighter nor darker than the same way in both looks (T14: #E2 on white, #30 on #1C, and the glyph plates' own tone): the in-row button is the extra-small outlined one, with no fill.
+  const outlined = props.inRow === true && look.emphasis === "secondary";
+  const { containerColor: _fill, ...ink } = materialColors(
+    theme,
+    look,
+    buttonQuietFill(theme, look, quiet),
+  );
+  const icon = useModuleIcon(look.icon, glyphRoleOf(look.size, "android"));
   const button = (
     <ButtonView
       label={look.label}
-      variant={VARIANT[look.emphasis]}
+      variant={outlined ? "outlined" : VARIANT[look.emphasis]}
       size={EXPRESSIVE[look.size]}
       // Always a string: the view's icon is not nullable, and "" draws none (a prop left out would be set to null).
       icon={icon}
@@ -61,7 +70,9 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
       {...(look.accessibilityLabel === look.label
         ? {}
         : { description: look.accessibilityLabel })}
-      {...materialColors(theme, look, buttonQuietFill(theme, look, quiet))}
+      {...(outlined
+        ? ink
+        : materialColors(theme, look, buttonQuietFill(theme, look, quiet)))}
       {...disabledColors(theme)}
       // A pending button's words are drawn clear, so it has its final frame, and their place is a shimmering slot (C146).
       {...(look.pending ? { contentColor: "transparent" } : {})}

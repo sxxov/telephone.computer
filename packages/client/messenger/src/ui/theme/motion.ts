@@ -65,6 +65,8 @@ export const MOTION_ROLES = {
      * before the cross-fade starts, so none of that is seen.
      */
     settle: 120,
+    /** How long the ink of a slot whose words arrived stays mounted: the cross-fade (`reveal`) and a margin (`settle`), then it is taken away. */
+    inkGone: 320,
     /**
      * How long after a view is created a native-driven animation on it may start, in milliseconds: two frames. An animation
      * started in the commit that creates its view runs on a view that is not on screen yet and ends at once.

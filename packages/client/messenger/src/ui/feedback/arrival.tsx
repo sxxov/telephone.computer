@@ -58,7 +58,7 @@ export function useArrival(pending: boolean): Arrival {
     }).start();
     const timer = setTimeout(
       () => setPhase("done"),
-      MOTION_ROLES.loading.reveal + MOTION_ROLES.loading.settle,
+      MOTION_ROLES.loading.inkGone,
     );
     return () => clearTimeout(timer);
   }, [pending, phase, fade]);

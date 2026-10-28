@@ -42,10 +42,7 @@ export function ArrivingSlot(
     const step =
       phase === "ink" || phase === "enter"
         ? setTimeout(() => setPhase("fade"), MOTION_ROLES.loading.nativeStart)
-        : setTimeout(
-            () => setPhase("done"),
-            MOTION_ROLES.loading.reveal + MOTION_ROLES.loading.settle,
-          );
+        : setTimeout(() => setPhase("done"), MOTION_ROLES.loading.inkGone);
     return () => clearTimeout(step);
   }, [props.pending, phase]);
   if (phase === "plain") return props.words();
