@@ -14,7 +14,7 @@ import { LARGE_TITLE_BACK } from "../../controls/native/barButtons";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import { useScrolledBarTone } from "../barTone";
-import { SearchVeil } from "./SearchVeil";
+import { BarVeil } from "./BarVeil";
 import type { HeaderState } from "./state";
 import type { ScreenHeaderProps } from "./types";
 
@@ -103,6 +103,19 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
   };
 }
 
+/** Whether the bar gets a veil (`BarVeil`): iOS, a bar that content scrolls under, and a search or a large title. */
+function veiled(
+  theme: r<Theme>,
+  header: r<ScreenHeaderProps>,
+  search: boolean,
+): boolean {
+  return (
+    theme.platform === "ios" &&
+    header.opaque !== true &&
+    (search || header.display !== "inline")
+  );
+}
+
 /**
  * The bar part of the header stack: the route's bar options, the bar's
  * buttons (`actions`) and, on iOS, the bar's own search stacked under the
@@ -154,10 +167,12 @@ export function HeaderBar(
       scrollEdgeAvailable() ? (
         <ScrollEdgeView edge="top" pointerEvents="none" style={TOP_MARK} />
       ) : null}
-      {theme.platform === "ios" &&
-      header.opaque !== true &&
-      state.search !== undefined ? (
-        <SearchVeil page={props.page} />
+      {veiled(theme, header, state.search !== undefined) ? (
+        <BarVeil
+          page={props.page}
+          large={header.display !== "inline"}
+          search={state.search !== undefined}
+        />
       ) : null}
       {theme.platform === "ios" && state.search !== undefined ? (
         <SearchField {...state.search} placement="header" />

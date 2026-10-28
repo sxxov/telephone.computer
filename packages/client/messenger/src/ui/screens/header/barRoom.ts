@@ -33,6 +33,22 @@ export function searchRoom(fontScale: number): number {
   return Math.round(SEARCH_ROOM + (fontScale - 1) * SEARCH_GROWTH);
 }
 
+/** What the bar has under its row once the large title has collapsed, in points (measured: 116 on a 62 pt inset, with or without a search). */
+const BAR_BELOW = 10;
+
+/**
+ * The bar's height once its large title has collapsed: the status bar's inset, the bar row and what the bar has
+ * under it, and under a stacked search the field's room too, in points (measured with a search at the default size,
+ * 170 on a 62 pt inset, and at the largest standard size, 184). A bar this high has nothing of a large title left in it.
+ */
+export function collapsedBarHeight(
+  top: number,
+  fontScale: number,
+  search: boolean,
+): number {
+  return top + BAR_ROW + BAR_BELOW + (search ? searchRoom(fontScale) : 0);
+}
+
 /**
  * How far a report of the bar's height may be from the declared one and still be the bar's own: the first reports of
  * a page opened by link over Search came out 68 pt short (before the large title) and 106 pt tall (with the search

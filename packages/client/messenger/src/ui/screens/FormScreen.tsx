@@ -8,6 +8,7 @@ import { FormScreen as NativeForm } from "./form/NativeForm";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { BarVeil } from "./header/BarVeil";
 import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
 import { leadTrack, useHeaderState } from "./header/state";
@@ -67,6 +68,12 @@ function FormBody(props: r<FormScreenProps>) {
         {props.children}
       </NativeForm>
       {props.action === undefined ? null : <ActionArea {...props.action} />}
+      {props.header === undefined &&
+      theme.platform === "ios" &&
+      scope !== "modal" ? (
+        // The route's own bar (a transparent one on iOS) has no `HeaderBar` to veil the words that scroll up under it.
+        <BarVeil page={page} large={false} search={false} />
+      ) : null}
     </>
   );
   // The bar's views come after the form, never before it (see `HeaderBar`).
