@@ -4,7 +4,7 @@ import {
   deviceErrorText,
   deviceName,
   lastActiveText,
-  readDevicesPage,
+  readDevicesWithin,
   revokeDevice,
   revokeText,
   revokeTitle,
@@ -14,6 +14,8 @@ import {
   type RevokeOutcome,
 } from "../../../packages/client/messenger/src/features/account/devices";
 import { ORIGIN, scriptedClient } from "./api.support";
+import { fakeTimers } from "./timers.support";
+import { DEVICES_READ_MS } from "../../../packages/client/messenger/src/limits";
 
 const DAY = 24 * 60 * 60_000;
 
@@ -46,11 +48,11 @@ test("device pages keep the declared fields and continue after the last device",
           next: phone.deviceId,
         }),
   );
-  expect(await readDevicesPage(client, null)).toEqual({
+  expect(await readDevicesWithin(client, null)).toEqual({
     items: [phone],
     next: phone.deviceId,
   });
-  expect(await readDevicesPage(client, phone.deviceId)).toEqual({
+  expect(await readDevicesWithin(client, phone.deviceId)).toEqual({
     items: [tablet],
     next: null,
   });
@@ -61,7 +63,7 @@ test("device pages keep the declared fields and continue after the last device",
   const signedOut = scriptedClient(() =>
     json({ kind: "unauthenticated" }, 401),
   );
-  const failure = await readDevicesPage(signedOut.client, null).catch(
+  const failure = await readDevicesWithin(signedOut.client, null).catch(
     (error: unknown) => error,
   );
   expect(failure).toBeInstanceOf(Error);
@@ -159,4 +161,34 @@ test("the words name the device by its model, and say when another was last acti
   expect(at(30 * DAY)).toBe(`Last active at ${String(now - 30 * DAY)}`);
   // A clock that runs behind the server's reads as just now, never as a time in the future.
   expect(at(-5 * 60_000)).toBe("Last active just now");
+});
+
+test("a devices read that is not answered within its short budget ends there, so the group can say it could not read (C146)", async () => {
+  const timers = fakeTimers();
+  const signals: (AbortSignal | undefined)[] = [];
+  const { client } = scriptedClient(
+    (_url, _sent, signal) => {
+      signals.push(signal);
+      return new Promise<Response>((_resolve, reject) =>
+        signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+      );
+    },
+    { timers, timeoutMs: 30_000 },
+  );
+  const read = readDevicesWithin(
+    client,
+    null,
+    new AbortController().signal,
+    timers,
+  ).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await Bun.sleep(0);
+  timers.advance(DEVICES_READ_MS - 1);
+  expect(signals[0]?.aborted).toBe(false);
+  timers.advance(1);
+  expect(await read).toBeInstanceOf(Error);
+  expect(signals[0]?.aborted).toBe(true);
+  expect(timers.pending()).toBe(0);
 });

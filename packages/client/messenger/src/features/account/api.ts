@@ -29,7 +29,7 @@ import { clearMediaCaches, refreshMediaReads } from "./cache";
 import { useDeletionMessageLoader } from "../billing/useDeletionMessageLoader";
 import { confirmAndDeleteAccount, type DeleteOutcome } from "./deletion";
 import {
-  readDevicesPage,
+  readDevicesWithin,
   revokeDevice,
   type Device,
   type DevicesPage,
@@ -42,7 +42,7 @@ import {
   type CacheSize,
   type MutedCount,
 } from "./storage";
-import { ACCOUNT_STALE_MS } from "../../limits";
+import { ACCOUNT_STALE_MS, DEVICES_RETRY_MS } from "../../limits";
 
 export const accountKeys = {
   all: ["account"] as const,
@@ -183,7 +183,10 @@ export function useDevices(account: r<SignedInAccount>) {
     infiniteQueryOptions({
       queryKey: accountKeys.devices(account.userId),
       queryFn: ({ pageParam, signal }) =>
-        readDevicesPage(account.api.client, pageParam, signal),
+        readDevicesWithin(account.api.client, pageParam, signal),
+      // One retry after a short pause, then the group says it could not read (the budget is `DEVICES_READ_MS` each).
+      retry: 1,
+      retryDelay: DEVICES_RETRY_MS,
       initialPageParam: null as string | null,
       getNextPageParam: (last: r<DevicesPage>) => last.next,
     }),

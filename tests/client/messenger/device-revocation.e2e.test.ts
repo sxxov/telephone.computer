@@ -8,7 +8,7 @@ import {
 import { routes } from "../../../packages/client/messenger/src/api/routes";
 import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
 import {
-  readDevicesPage,
+  readDevicesWithin,
   revokeDevice,
   type Device,
 } from "../../../packages/client/messenger/src/features/account/devices";
@@ -158,7 +158,7 @@ async function share(device: r<Phone>, groupId: string) {
 }
 
 async function devicesOf(device: r<Phone>): Promise<readonly Device[]> {
-  return (await readDevicesPage(device.client, null)).items;
+  return (await readDevicesWithin(device.client, null)).items;
 }
 
 function rows() {

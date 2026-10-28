@@ -6,7 +6,10 @@ import { DEVICE_PAGE_MAX } from "@common/contracts/limits";
 import { OpaqueId } from "@common/contracts/source";
 import { ApiError, type ApiClient } from "../../api/client";
 import { route } from "../../api/routes";
+import { deadline } from "../../api/deadline";
+import { DEVICES_READ_MS } from "../../limits";
 import { SESSION_ENDED, couldNotReach, updateTheApp } from "../../lib/copy";
+import type { Timers } from "../../timers";
 
 /** One of the account's devices that is not revoked. */
 export type Device = {
@@ -59,8 +62,26 @@ const deviceRoutes = {
     ),
 };
 
+/**
+ * The same page within `DEVICES_READ_MS`: a read that is not answered by then throws (the query then retries once and
+ * says it could not read the devices), so the Devices group never shimmers for the full request budget.
+ */
+export async function readDevicesWithin(
+  client: ApiClient,
+  after: string | null,
+  signal?: AbortSignal,
+  timers?: r<Timers>,
+): Promise<DevicesPage> {
+  const limit = deadline(DEVICES_READ_MS, { timers, outer: signal });
+  try {
+    return await readDevicesPage(client, after, limit.signal);
+  } finally {
+    limit.clear();
+  }
+}
+
 /** One page of the account's devices; an answer the app cannot use throws. */
-export async function readDevicesPage(
+async function readDevicesPage(
   client: ApiClient,
   after: string | null,
   signal?: AbortSignal,

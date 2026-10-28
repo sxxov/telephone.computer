@@ -240,7 +240,13 @@ export function useChatMembers(target: r<ConversationTarget>) {
     enabled: target.group === true && refs.length > 0,
     placeholderData: keepPreviousData,
   });
-  return { members, profiles: profiles.data ?? [] };
+  return {
+    members,
+    profiles: profiles.data ?? [],
+    // The members' names are still being read: a row drawn now would show a raw id for one frame (sweep V5).
+    profilesPending:
+      target.group === true && refs.length > 0 && profiles.isPending,
+  };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { rmSync } from "node:fs";
 import {
-  readDevicesPage,
+  readDevicesWithin,
   revokeDevice,
 } from "../../../packages/client/messenger/src/features/account/devices";
 import { route } from "../../../packages/client/messenger/src/api/routes";
@@ -92,7 +92,7 @@ export async function revokeThisDevice(world: r<World>): Promise<void> {
     );
     if (registered.kind !== "response" || registered.body.kind !== "registered")
       throw new Error(`registration ${registered.kind}`);
-    const page = await readDevicesPage(other.client, null);
+    const page = await readDevicesWithin(other.client, null);
     const mine = page.items.filter((device) => !device.current);
     if (mine.length !== 1)
       throw new Error(`${String(mine.length)} other devices`);

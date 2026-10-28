@@ -76,6 +76,11 @@ export const MEMBERS_SHOWN = 6;
 // verifies the provider's token; Space creation waits a few seconds for the Space to be provisioned), and short enough
 // that a stalled request shows its error and offers a retry within half a minute.
 export const API_REQUEST_TIMEOUT_MS = 30_000;
+// Settings' Devices group reads the account's devices with a shorter budget and one retry, so a server that does not answer
+// ends in "Could not read devices" with Try again in about ten seconds (5 s, a pause, 5 s) and never leaves its rows
+// shimmering for the client's 30 s times three retries (C146: shimmer is never an end state). A first estimate: the list is one small page.
+export const DEVICES_READ_MS = 5_000;
+export const DEVICES_RETRY_MS = 500;
 // WhatsApp pairing (C131). The Go side (go/mobile/pairing_limits.go) gives each step its own budget and reports
 // "WhatsApp did not answer" itself; these bound the native call that should have reported it, so a native layer that
 // went quiet still ends the wait. Each is Go's budget for the step plus ten seconds for it to answer first.
