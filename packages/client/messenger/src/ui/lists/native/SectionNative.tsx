@@ -35,7 +35,11 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { FieldLineContext, fieldLineOf, type FieldLine } from "./fieldLine";
-import { LeadingColumnContext, leadingColumnOf } from "./leadingColumn";
+import {
+  LeadingColumnContext,
+  leadingColumnOf,
+  type LeadingColumn,
+} from "./leadingColumn";
 import {
   EnteringRow,
   FormInsertsContext,
@@ -55,6 +59,12 @@ export type FormSectionProps = {
    * (AD0-71); the flag says what the group holds.
    */
   fields?: boolean;
+  /**
+   * What leads the group's rows, when the group declares it: `avatar` (a person's or a Space's picture, the list avatar's
+   * width: "Invite people" is a disc of that diameter) or `glyph` (a symbol, a tile or a logo, the row tile's width).
+   * A group that does not declare it is read from its rows' own `leading`, which a group of slots or item components hides.
+   */
+  leadingColumn?: "avatar" | "glyph";
   /** Rows: `FormRow`, `FormToggle`, `FormField` and `FormCustom` elements, or arrays of them. */
   children: ReactNode;
 };
@@ -348,6 +358,14 @@ function IosSection(
   );
 }
 
+/** The leading column a group declares, or null when it leaves it to be read from its rows. */
+function declaredColumn(
+  declared: FormSectionProps["leadingColumn"],
+): LeadingColumn | null {
+  if (declared === undefined) return null;
+  return declared === "avatar" ? "wide" : "symbol";
+}
+
 /**
  * A group of rows in a native form: SwiftUI's `Section` (inset grouped, with
  * its own header and footer) on iOS, a titled segmented list of Material 3 rows
@@ -360,7 +378,7 @@ export function FormSection(props: r<FormSectionProps>) {
   const theme = useTheme();
   const { raised } = useFormSurface();
   const line = fieldLineOf(props);
-  const column = leadingColumnOf(props);
+  const column = declaredColumn(props.leadingColumn) ?? leadingColumnOf(props);
   const fields = props.fields === true;
   const footer = iosFooter(theme, props.footer, line, fields);
   const header =

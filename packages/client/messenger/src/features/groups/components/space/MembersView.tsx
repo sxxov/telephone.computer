@@ -42,6 +42,7 @@ export function MembersView(props: r<MembersViewProps>) {
   return (
     <PagedSection
       title="Members"
+      leadingColumn="avatar"
       read={props.read}
       skeleton={useRememberedShape(MEMBER_ROWS, props.remember, props.read)}
       noun="members"

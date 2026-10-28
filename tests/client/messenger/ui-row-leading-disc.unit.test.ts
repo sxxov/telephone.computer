@@ -16,12 +16,16 @@ import "./ui-kit.support";
 
 const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const FormSection = await load("lists/FormSection.tsx", "FormSection");
+const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
 
 const noop = () => undefined;
 
 /** The widths of the hosted discs that lead the group's rows, in order. */
 function discs(rows: readonly unknown[]): number[] {
-  const tree = draw(FormSection, { children: rows });
+  return discsOf(draw(FormSection, { children: rows }));
+}
+
+function discsOf(tree: unknown): number[] {
   return nodes(tree, "SwiftRNHostView").flatMap((host: r<Node>) =>
     nodes(host, "View")
       .map((view: r<Node>) => styleOf(view).width)
@@ -79,4 +83,49 @@ test("iOS: an accent disc in a glyph list keeps the glyph column's disc, not the
   expect(among).toHaveLength(3);
   // Every row's disc is the row tile's, so the column holds one size.
   expect(new Set(among)).toEqual(new Set([env.theme.size.tile.row]));
+});
+
+test("iOS: a paged group declares its leading column, so its action row is the avatar's size beside rows the group cannot read (UL-72-SLOTS-6: Members)", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  // The rows are slots and item components: the group's children carry no `leading` to infer the column from.
+  const group = (extra: r<Record<string, unknown>>) =>
+    draw(PagedSection, {
+      title: "Members",
+      noun: "members",
+      empty: "No members",
+      lead: {
+        title: "Invite people",
+        leading: { kind: "tile", icon: "invite", tone: "accent" },
+        onPress: noop,
+      },
+      skeleton: {
+        leading: "avatar",
+        subtitle: true,
+        rows: 1,
+        label: "Loading",
+      },
+      read: {
+        items: ["You"],
+        state: "ready",
+        failed: false,
+        hasMore: false,
+        loadingMore: false,
+        loadMore: noop,
+        retry: noop,
+      },
+      row: (name: string) => ({
+        key: name,
+        title: name,
+        leading: { kind: "avatar", name },
+      }),
+      ...extra,
+    });
+  expect(discsOf(group({ leadingColumn: "avatar" }))[0]).toBe(
+    env.theme.size.avatar.list,
+  );
+  expect(discsOf(group({}))[0]).toBe(env.theme.size.tile.row); // undeclared: unreadable rows leave the glyph column
+  expect(discsOf(group({ leadingColumn: "glyph" }))[0]).toBe(
+    env.theme.size.tile.row,
+  );
 });

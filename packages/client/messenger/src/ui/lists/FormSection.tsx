@@ -11,6 +11,12 @@ export type FormSectionProps = {
    * around them; iOS's are the form's own rows either way.
    */
   fields?: boolean;
+  /**
+   * What leads its rows: `avatar` (a person's or a Space's picture) or `glyph` (a symbol, a tile or a logo). Declared by a
+   * group whose rows are not `FormRow`s the group can read (a paged list's slots, item components), so an action row in it
+   * ("Invite people") takes the column's disc size; left out, it is read from the rows' own `leading`.
+   */
+  leadingColumn?: "avatar" | "glyph";
   /** Its `FormRow`s, or its `TextField`s with `fields`. */
   children: ReactNode;
 };

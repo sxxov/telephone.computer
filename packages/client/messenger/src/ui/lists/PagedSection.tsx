@@ -80,6 +80,12 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   lead?: FormRowProps;
   /** `FormRow`s after the read's rows and its status: "New Space", "Link a chat app". */
   after?: ReactNode;
+  /**
+   * What leads the group's rows, declared by the group (a list of people: `avatar`; a list of symbols, tiles or logos:
+   * `glyph`): its action row (`lead`, `after`) is a disc of that column's size beside them. Never inferred from the rows,
+   * which are slots and item components the group cannot read.
+   */
+  leadingColumn?: "avatar" | "glyph";
   /** A callout under the group: what its last change failed with, as a `FormBlock` after it. */
   callout?: CalloutProps;
   /**
@@ -348,6 +354,9 @@ function captions<Item>(props: r<PagedSectionProps<Item>>) {
   return {
     ...(props.title === undefined ? {} : { title: props.title }),
     ...(props.footer === undefined ? {} : { footer: props.footer }),
+    ...(props.leadingColumn === undefined
+      ? {}
+      : { leadingColumn: props.leadingColumn }),
   };
 }
 
