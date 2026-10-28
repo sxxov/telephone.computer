@@ -143,7 +143,7 @@ test("a plain flow page leaves its top to the bar's own height, not to the syste
   env.system.os = "ios";
 });
 
-test("the room under the bar is the bar's height now until the page has scrolled: a bar measured twice as tall at first leaves no hole, and the tallest is kept once the large title can collapse (UL-61)", () => {
+test("the room under the bar is the bar's height now until the page has scrolled, and a report that is not the bar's own never reaches it: a bar measured 106 pt too tall (with Search's room) or too short (before its large title) leaves no hole and no overlap, and the tallest is kept once the large title can collapse (UL-61, UL-69)", () => {
   useThemeKind("ios");
   env.system.os = "ios";
   const room = (page: ReturnType<typeof mount>) =>
@@ -153,11 +153,18 @@ test("the room under the bar is the bar's height now until the page has scrolled
       }
     ).paddingTop;
   const was = HeaderHeightContext._currentValue;
-  // A page opened by link over Search: its bar is first reported 274 tall, then 168.
-  HeaderHeightContext._currentValue = 274;
+  // The declared header (the test window's 54 pt status bar, the 44 pt bar row and a 62 pt large title) is 160.
+  // A page opened by link over Search: its bar is first reported 266 tall (Search's room counted), then 168.
+  HeaderHeightContext._currentValue = 266;
   const page = mount(FlowPage, PAGE);
   page.flush();
-  expect(room(page)).toBe(274);
+  expect(room(page)).toBe(160);
+  // A report just before the bar's large title is counted is short: also not the bar's.
+  HeaderHeightContext._currentValue = 92;
+  page.update(PAGE);
+  page.flush();
+  expect(room(page)).toBe(160);
+  // The bar's own report, within a few points of the declared header, is the room.
   HeaderHeightContext._currentValue = 168;
   page.update(PAGE);
   page.flush();

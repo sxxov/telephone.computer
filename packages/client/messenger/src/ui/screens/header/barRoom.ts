@@ -9,28 +9,38 @@ import { useTheme } from "../../theme/useTheme";
 const BAR_ROW = 44;
 
 /**
- * The large title's region under the bar row: its line (a 34 pt title is 41 pt tall, the ratio holds as the title
- * grows with the text size) and 21 pt of the bar's own room around it, which is 62 pt at the default size.
+ * The large title's region under the bar row, in points: 62 at the default size (a 34 pt title in a 41 pt line and the
+ * bar's own room around it), and growing by a third of the title's growth after it: the system sets its large title
+ * in its own line, which grows with the text size much less than the font does (measured at the largest standard size,
+ * a 40 pt title: 64 pt, where scaling the line with the font said 69, the art director's check).
  */
-const LARGE_TITLE_LINE = 41 / 34;
-const LARGE_TITLE_ROOM = 21;
+const LARGE_TITLE_REGION = 62;
+const LARGE_TITLE_BASE = 34;
+const LARGE_TITLE_GROWTH = 1 / 3;
 
 /**
- * The least a bar reports once its large title is counted, above the bar row: the first report a page gets comes
- * before the large title and the back button are laid out and is shorter than this.
+ * How far a report of the bar's height may be from the declared one and still be the bar's own: the first reports of
+ * a page opened by link over Search came out 68 pt short (before the large title) and 106 pt tall (with the search
+ * field's extra height), and a page that believed either was laid out 68 pt high or 106 pt low and dropped into place
+ * (UL-69, the art director's first-run checks).
  */
-const LARGE_TITLE_LEAST = 20;
+const PLAUSIBLE = 12;
 
 /**
  * The bar's height the declared header will have, from its own metrics: the status bar's inset, the bar row and the
  * large title at this text size (`barTitleFonts`, the size the route's options give the title). It stands in for the
- * system's first report, which is short until the bar has laid out its large title (the body opened 66 pt too high
- * under its title and dropped into place one frame later, UL-69).
+ * system's reports where they are not the bar's own (the body opened 66 pt too high under its title and dropped into
+ * place one frame later, UL-69).
  */
 function declaredHeight(top: number, fontScale: number): number {
-  const title = barTitleFonts("ios", fontScale)?.largeTitle.fontSize ?? 34;
+  const title =
+    barTitleFonts("ios", fontScale)?.largeTitle.fontSize ?? LARGE_TITLE_BASE;
   return (
-    top + BAR_ROW + Math.round(LARGE_TITLE_ROOM + title * LARGE_TITLE_LINE)
+    top +
+    BAR_ROW +
+    Math.round(
+      LARGE_TITLE_REGION + (title - LARGE_TITLE_BASE) * LARGE_TITLE_GROWTH,
+    )
   );
 }
 
@@ -83,11 +93,11 @@ export function useBarRoom(
   const top = useSafeAreaInsets().top;
   const given = useContext(HeaderHeightContext) ?? 0;
   const ios = useTheme().platform === "ios";
-  // The first report, before the bar has counted its large title, is short: the declared header stands in for it.
+  // The declared header stands in for every report that is not the bar's own: short before the bar has counted its
+  // large title, tall when a search field's room was counted with it.
+  const declared = declaredHeight(top, fontScale);
   const reported =
-    ios && large && given < top + BAR_ROW + LARGE_TITLE_LEAST
-      ? declaredHeight(top, fontScale)
-      : given;
+    ios && large && Math.abs(given - declared) > PLAUSIBLE ? declared : given;
   const peak = useRef({ key: "", height: 0 });
   const scrolled = useRef(false);
   const key = `${String(fontScale)}|${String(window)}`;
