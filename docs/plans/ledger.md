@@ -1,5 +1,11 @@
 # Planning ledger
 
+## v0.1 installed on the owner's iPhone, staging backend — 2026-10-29
+
+- Release device build of main 430dc617 (real connector, staging control URL, Personal Team 98RTH74GX6, no Sign in with Apple, build 433404), installed over Wi-Fi on "phone" at 07:32 (`docs/scratch/agents/bin/v01-iphone-build.sh`). Checks: the profile lists the phone's UDID, no applesignin entitlement, the widget is embedded, the reversed client id scheme is present, the JS bundle is embedded with the staging URL.
+- Known issues in v0.1: the reply sheet's opening shows one wrong frame (S5 PUSH-10 MERGE no); the waiting notice's leave closes the room in one frame; Android not part of v0.1 (tonight's fixes unproven there); minors in `minor-backlog.md`. The 7-day profile needs a rebuild within a week.
+- Evidence type: physical device install only; no run on the device yet (owner: trust the profile, Google sign-in).
+
 ## UL-74 scroll-edge without KVO merged (v0.1) — 2026-10-29
 
 - 68117061: the scroll-edge module is told of a React Native page's scrolls through RN's own scroll listener (`ScrollWatch.swift`) instead of KVO on `contentOffset`/`contentSize`; KVO stays only for non-RN scroll views. Cause: 3 main-thread crashes today in KVO's swizzled setter during a programmatic `scrollTo` (`_NSSetPointValueAndNotify`), the app's only `contentOffset` observer.
