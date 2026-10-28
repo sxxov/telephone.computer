@@ -60,7 +60,12 @@ export function useChatAppsView(linked: r<LinkedAccounts>): ChatAppsViewProps {
   const lastName =
     unlink.variables === undefined ? "" : nameOf(unlink.variables);
   const status = unlinkText(lastName, unlink);
-  const caption = linkedCaption(linked.accounts.length);
+  // "No apps linked" is said only once the phone's accounts have answered; until then the footer holds its line (a space
+  // that never breaks), so the words neither read wrong over the placeholder nor move what is under them (OWN-6).
+  const caption =
+    linked.inventory === "loading"
+      ? "\u00A0"
+      : linkedCaption(linked.accounts.length);
   // What each held-back account says comes first: it is what needs doing.
   const lines = [
     ...distinctNotices(notices).map(

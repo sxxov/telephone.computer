@@ -142,6 +142,10 @@ export const CONNECTIONS_NOTICE_AFTER_MS = 300;
 // the bar shows what it has: a slow or lost network leaves the pills as they are, never as placeholders for good. A
 // first estimate to measure on a device; the Spaces list is one small request and a normal start has it well inside.
 export const PILLS_WAIT_MS = 2_500;
+// The splash stays up until the first route has been shown (and the icon font is loaded), so the root never shows a bare
+// window between the splash and the first page (OWN-6, T13: 0.7 s of white or black on a cold open). Past this it hides
+// anyway: a route that never shows must not leave the splash up for good. A first estimate to measure on a device.
+export const SPLASH_FIRST_ROUTE_WAIT_MS = 4_000;
 // A chat's settings draw their sections once what decides them has been read (its media, its starred messages, what its
 // source allows, its Space, its members), so no section arrives above one already drawn and moves it (OWN-6). The
 // reads are the phone's own database and the connector runtime, milliseconds each; past this the page shows the

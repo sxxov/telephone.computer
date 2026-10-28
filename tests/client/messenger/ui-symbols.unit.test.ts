@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import { firstRouteShown } from "../../../packages/client/messenger/src/ui/splash";
 import { env, load } from "./ui.support";
 
 const { holdSplashUntil } =
@@ -117,6 +118,15 @@ test("holdSplashForIcons holds the splash for the icon font in the tick it is ca
     holdSplashForIcons(() => undefined);
     expect(env.native.events).toEqual(["font", "prevent"]);
     loaded();
+    await settle();
+    // The font is loaded, but no route has been shown: the splash stays (a bare window must never show between them).
+    expect(env.native.events).toEqual(["font", "prevent"]);
+    // The first route focuses and a frame is drawn after it: now the splash goes.
+    const frames = globalThis as { requestAnimationFrame?: unknown };
+    const had = frames.requestAnimationFrame;
+    frames.requestAnimationFrame = (draw: (time: number) => void) => draw(0);
+    firstRouteShown();
+    frames.requestAnimationFrame = had;
     await settle();
     expect(env.native.events).toEqual(["font", "prevent", "hide"]);
   });

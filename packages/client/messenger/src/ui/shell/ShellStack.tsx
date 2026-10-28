@@ -13,6 +13,7 @@ import type { Theme } from "../theme/theme";
 import { barTitleFonts } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { LARGE_TITLE_BACK } from "../controls/native/barButtons";
+import { firstRouteShown } from "../splash";
 
 /**
  * The options every screen of the stack shares (C132):
@@ -73,6 +74,9 @@ function navigationTheme(scheme: Theme["scheme"]) {
   return scheme === "dark" ? DarkTheme : DefaultTheme;
 }
 
+/** The first route to focus lets the splash go (`firstRouteShown`): the page is up, not a bare window. */
+const FIRST_ROUTE = { focus: firstRouteShown } as const;
+
 /**
  * The app's navigation: one expo-router stack, no tabs. Every screen shares
  * `shellOptions`; a screen converted to the native bar declares its own
@@ -84,7 +88,10 @@ export function ShellStack(props: r<{ children: ReactNode }>) {
   const { fontScale } = useWindowDimensions();
   return (
     <ThemeProvider value={navigationTheme(theme.scheme)}>
-      <Stack screenOptions={shellOptions(theme, fontScale)}>
+      <Stack
+        screenOptions={shellOptions(theme, fontScale)}
+        screenListeners={FIRST_ROUTE}
+      >
         {props.children}
       </Stack>
     </ThemeProvider>

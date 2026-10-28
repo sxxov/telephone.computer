@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DialogHost, SnackbarHost } from "../overlays";
-import { holdSplashUntil } from "../splash";
+import { View } from "react-native";
+import { firstRouteOrTimeout, holdSplashUntil } from "../splash";
 import {
   BAR_SYMBOLS,
   loadSymbolFont,
@@ -20,7 +21,10 @@ import { useTheme } from "../theme/useTheme";
  * only after its entry has run, so the hold is in place before its own.
  */
 export function holdSplashForIcons(report: (error: unknown) => void): void {
-  void holdSplashUntil(loadSymbolFont(), report);
+  void holdSplashUntil(
+    Promise.all([loadSymbolFont(), firstRouteOrTimeout()]),
+    report,
+  );
 }
 
 /** The symbols a native row draws at its end: the disclosure chevron. */
@@ -54,12 +58,16 @@ function WarmBarSymbols() {
  * drawn over every route. The routes are its children, inside a `ShellStack`.
  */
 export function AppRoot(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
   return (
     <SafeAreaProvider>
-      <WarmBarSymbols />
-      <KeyboardProvider>{props.children}</KeyboardProvider>
-      <DialogHost />
-      <SnackbarHost />
+      {/* The page's tone under everything: before a route has drawn, the window is the page, never bare white or black. */}
+      <View style={{ flex: 1, backgroundColor: theme.color.surface.plain }}>
+        <WarmBarSymbols />
+        <KeyboardProvider>{props.children}</KeyboardProvider>
+        <DialogHost />
+        <SnackbarHost />
+      </View>
     </SafeAreaProvider>
   );
 }
