@@ -502,26 +502,26 @@ test("while the connections open or a Space's chats are checked the list is plac
   expect(words({ settling: false })).not.toContain("Loading chats");
 });
 
-test("while the Spaces or their counts are read a row of placeholder pills covers the bar and the pills take no touch; the pills are laid out underneath and fade in once known (OWN-6)", () => {
+test("while the Spaces or their counts are read the bar keeps its row with its pills hidden and untouchable, and the pills fade in once known (OWN-6)", () => {
   for (const kind of ["ios", "android"] as const) {
     const waiting = page(kind, { spacesPending: true }).tree();
-    expect(everyNode(waiting).map(accessibilityLabelOf)).toContain(
+    // No placeholder pill: its width would be a promise the pills that come cannot keep. The bar is there from the
+    // first frame, at its own height, under an opacity that is 0 until the answer.
+    expect(everyNode(waiting).map(accessibilityLabelOf)).not.toContain(
       "Loading Spaces",
     );
-    // The bar is there from the first frame, under the cover, so it never starts at no height.
     expect(
       (kind === "ios" ? pillNames(waiting) : chipNames(waiting)).length,
     ).toBeGreaterThan(0);
-    expect(
-      nodes(waiting, "View").some(
-        (node: r<Node>) => node.props.pointerEvents === "none",
-      ),
-    ).toBe(true);
-    // Pills that were there at first paint (a warm start) are drawn with no cover and no fade.
-    const known = page(kind).tree();
-    expect(everyNode(known).map(accessibilityLabelOf)).not.toContain(
-      "Loading Spaces",
-    );
+    // The bar's own box is the one view more that takes no touch and is hidden from a screen reader while it waits.
+    const untouchable = (tree: unknown) =>
+      nodes(tree, "View").filter(
+        (node: r<Node>) =>
+          node.props.pointerEvents === "none" &&
+          node.props.importantForAccessibility === "no-hide-descendants",
+      ).length;
+    // Pills that were there at first paint (a warm start) are drawn at once, touchable and spoken.
+    expect(untouchable(waiting)).toBe(untouchable(page(kind).tree()) + 1);
   }
   env.system.os = "ios";
 });

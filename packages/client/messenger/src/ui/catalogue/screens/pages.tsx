@@ -150,7 +150,7 @@ function useChatsPageHeader(): ListScreenProps<SampleChat>["header"] {
 /**
  * A list whose rows are still being read (OWN-6): the loaded page's own layout (its header, search and pills, and on
  * Android its container), with placeholder rows of the chat row's shape filling the window under one shimmer.
- * `pills`: the Spaces' pills are still being read too, so a row of placeholder pills covers the bar.
+ * `pills`: the Spaces' pills are still being read too, so the bar keeps its row with its pills hidden.
  */
 function LoadingList(props: r<{ pills: boolean }>) {
   const header = useChatsPageHeader();
@@ -206,7 +206,7 @@ function ArrivingList() {
 
 /**
  * `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the chats page's layout
- * with placeholder rows; `?state=pending`: the same with placeholder pills too; `?state=arrive`: it then receives its chats after 1.5 s; else the chats.
+ * with placeholder rows; `?state=pending`: the same with the pills' row reserved and hidden too; `?state=arrive`: it then receives its chats after 1.5 s; else the chats.
  */
 export function ListScreenPage() {
   const query = useQuery();

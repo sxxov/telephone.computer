@@ -34,7 +34,7 @@ export type ChatsPageProps = {
   account: ChatsAccount | null;
   /** All, then each Space, with its unread count. */
   spaces: ChipBarProps["items"];
-  /** The Spaces or their counts are still being read: placeholder pills stand in the bar until they are known. */
+  /** The Spaces or their counts are still being read: the bar keeps its row, its pills hidden, until they are known. */
   spacesPending: boolean;
   selected: string;
   onSelect: (key: string) => void;
