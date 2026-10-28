@@ -47,6 +47,9 @@ async function marker(path: string, name: string) {
 }
 
 const idle = { status: "idle", data: undefined, mutate: () => undefined };
+await stand("features/chats/api.ts", {
+  useChatList: () => ({ rows: [] }),
+});
 await stand("features/connections/api.ts", {
   useLinkedAccounts: () => ({
     accounts: [],
