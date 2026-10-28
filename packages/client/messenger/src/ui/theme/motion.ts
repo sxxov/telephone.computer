@@ -37,6 +37,8 @@ export const MOTION_ROLES = {
     insert: 300,
     /** An arriving iOS row draws no content for this long, the first third of the insert spring, while the rows below clear its place (`EnteringRow`). */
     insertShow: 100,
+    /** The latest an arriving iOS row shows its content when its appearance is never reported (`EnteringRow`). */
+    insertGuard: 400,
     /** An Android row that closes (a placeholder that will not become a row) stays composed this long: the insert spring and two frames. */
     closeKept: 340,
     /** A number counting up to its value. */

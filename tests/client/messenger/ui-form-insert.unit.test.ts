@@ -311,6 +311,7 @@ test("iOS: the rows that arrive in view are wrapped to show their content after 
   expect(modifiers.map((modifier) => modifier.$type)).toEqual([
     "opacity",
     "animation",
+    "onAppear",
   ]);
   mounted.update({ rows: ["This phone", "Pixel", "iPad"] });
   mounted.flush();

@@ -1,6 +1,11 @@
 import { AnimatedVisibility, EnterTransition } from "@expo/ui/jetpack-compose";
 import { VStack } from "@expo/ui/swift-ui";
-import { Animation, animation, opacity } from "@expo/ui/swift-ui/modifiers";
+import {
+  Animation,
+  animation,
+  onAppear,
+  opacity,
+} from "@expo/ui/swift-ui/modifiers";
 import {
   createContext,
   useEffect,
@@ -91,13 +96,25 @@ export { useInsertSpring as useInsertAnimation } from "../../feedback/arrival";
 export function EnteringRow(props: r<{ children: ReactElement }>) {
   const reduced = useReducedMotionNow();
   const [shown, setShown] = useState(false);
+  const appeared = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const timer = setTimeout(
+    // The row's own appearance starts the wait (the native insert comes after the commit that creates it); this is the latest it shows if that is never reported.
+    const latest = setTimeout(
+      () => setShown(true),
+      MOTION_ROLES.duration.insertGuard,
+    );
+    return () => {
+      clearTimeout(latest);
+      if (appeared.current !== null) clearTimeout(appeared.current);
+    };
+  }, []);
+  const onShown = () => {
+    if (appeared.current !== null) return;
+    appeared.current = setTimeout(
       () => setShown(true),
       MOTION_ROLES.duration.insertShow,
     );
-    return () => clearTimeout(timer);
-  }, []);
+  };
   if (reduced === true) return props.children;
   return (
     <VStack
@@ -109,6 +126,7 @@ export function EnteringRow(props: r<{ children: ReactElement }>) {
           Animation.smooth({ duration: seconds(MOTION_ROLES.loading.reveal) }),
           shown,
         ),
+        onAppear(onShown),
       ]}
     >
       {props.children}
