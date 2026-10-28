@@ -4,6 +4,8 @@ import { ConversationFrame, EmptyState } from "../../../ui";
 import { Conversation } from "../components/Conversation";
 import { ConversationOpening } from "../components/ConversationOpening";
 import { useLocalStores } from "../../../db/stores";
+import type { DraftStore } from "../../../data/drafts";
+import { useChatFeatureRead } from "../../chats/chat-features";
 import { useLinkedAccounts } from "../../connections/api";
 import { useMediaImage, type MediaImage } from "../../media/api";
 import { useNotificationFocus } from "../../push/api";
@@ -95,7 +97,12 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
   const linked = useLinkedAccounts();
   const stores = useLocalStores();
   const target = useConversationTarget(params, linked.accounts);
-  const chat = target?.chat ?? null;
+  // What the chat's source takes (reactions, stars) is read from the push's first frame, so it is in the cache when the first paint needs it (OWN-6).
+  useChatFeatureRead(
+    target?.connection ?? null,
+    target?.chatKey ?? "",
+    target?.chat?.ref ?? null,
+  );
   // This chat gets no notification while it is on screen (M4b).
   useNotificationFocus(target?.chatKey ?? null);
   // The chat's own Space binds suggestions and the wand, whichever tab opened it.
@@ -107,31 +114,58 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
     linked.status === "Opening connections",
     stores.isError,
   );
-  const ready =
-    props.opening !== true &&
+  return (
+    <ConversationFrame>
+      {/* A chat this phone does not list has no title view and no Search: the bar's own title, over the kit's empty state. */}
+      <Header
+        key={barRound}
+        target={target === null || target.unlisted ? null : target}
+      />
+      <Body
+        opening={props.opening === true}
+        target={target}
+        drafts={stores.data?.drafts ?? null}
+        said={said}
+        space={space}
+        onSelectionEnd={() => setBarRound((round: number) => round + 1)}
+      />
+    </ConversationFrame>
+  );
+}
+
+/** What fills the screen under the bar: the conversation, the kit's empty state for a chat that will not open, or the opening frame. */
+function Body(
+  props: r<{
+    opening: boolean;
+    target: ConversationTarget | null;
+    drafts: DraftStore | null;
+    said: { title: string } | null;
+    space: { groupId: string | null; pending: boolean };
+    onSelectionEnd: () => void;
+  }>,
+) {
+  const { target, drafts, said } = props;
+  const chat = target?.chat ?? null;
+  if (
+    !props.opening &&
     said === null &&
     target !== null &&
     chat !== null &&
-    stores.data !== undefined;
-  return (
-    <ConversationFrame>
-      <Header key={barRound} target={target} />
-      {ready ? (
-        <Conversation
-          account={chat.account}
-          chat={chat.ref}
-          chatKey={target.chatKey}
-          drafts={stores.data.drafts}
-          groupId={space.groupId}
-          groupPending={space.pending}
-          group={target.group}
-          onSelectionEnd={() => setBarRound((round: number) => round + 1)}
-        />
-      ) : props.opening !== true && said !== null ? (
-        <EmptyState icon="chats" title={said.title} />
-      ) : (
-        <ConversationOpening group={target?.group ?? null} />
-      )}
-    </ConversationFrame>
-  );
+    drafts !== null
+  )
+    return (
+      <Conversation
+        account={chat.account}
+        chat={chat.ref}
+        chatKey={target.chatKey}
+        drafts={drafts}
+        groupId={props.space.groupId}
+        groupPending={props.space.pending}
+        group={target.group}
+        onSelectionEnd={props.onSelectionEnd}
+      />
+    );
+  if (!props.opening && said !== null)
+    return <EmptyState icon="chats" title={said.title} />;
+  return <ConversationOpening group={target?.group ?? null} />;
 }

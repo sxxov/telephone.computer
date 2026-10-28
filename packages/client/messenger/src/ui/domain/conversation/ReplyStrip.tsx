@@ -34,6 +34,9 @@ import { composerGlass } from "./composer/glass";
 
 const { strip } = CONVERSATION;
 
+/** The glass count hugs its digit (OWN-2): a capsule this high, not the near-black disc the Android count is. */
+const COUNT_SIDE = 24;
+
 /** How long the strip takes to go back into the field: the effects spring settles in about this. */
 const EXIT_MS = 160;
 
@@ -101,7 +104,7 @@ function Controls(props: r<{ count: number }>) {
       }}
     >
       <Count count={props.count} />
-      <Icon name="up" size="iconButtonSmall" />
+      <Icon name="up" size="iconButtonSmall" tone="secondary" />
     </View>
   );
 }
@@ -209,7 +212,7 @@ function QuoteBar() {
  */
 function GlassCount(props: r<{ count: number; onPress: (() => void) | null }>) {
   const theme = useTheme();
-  const side = strip.countHeight;
+  const side = COUNT_SIDE;
   return (
     <SwiftText
       modifiers={[
@@ -232,7 +235,7 @@ function useIosParts(props: r<ReplyStripProps>, width: number) {
   const gap = theme.spacing[3];
   const chip = props.expand !== null && props.count > 0;
   const right = (props.expand === null ? 0 : chevron + gap) + theme.size.hit;
-  const left = width - right - gap - (chip ? strip.countHeight + gap : 0);
+  const left = width - right - gap - (chip ? COUNT_SIDE + gap : 0);
   return { gap, chip, right, left: Math.max(theme.size.hit, left) };
 }
 
@@ -294,7 +297,7 @@ function GlassStrip(props: r<ReplyStripProps>) {
                     importantForAccessibility="no-hide-descendants"
                     onPress={open}
                   >
-                    <Icon name="up" size="iconButtonSmall" />
+                    <Icon name="up" size="iconButtonSmall" tone="secondary" />
                   </Pressable>
                 )}
                 <IconButton
@@ -329,6 +332,7 @@ function useEmergence(
   const progress = useRef(new Animated.Value(0)).current;
   const [height, setHeight] = useState(0);
   const room = height + theme.layout.item;
+  const laid = height > 0;
   useEffect(() => {
     if (leaving) {
       Animated.timing(progress, {
@@ -338,20 +342,31 @@ function useEmergence(
       }).start();
       return;
     }
-    if (reduced.current === true) {
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: MOTION_ROLES.duration.fade,
-        useNativeDriver: true,
-      }).start();
-      return;
-    }
-    Animated.spring(progress, {
-      toValue: 1,
-      useNativeDriver: true,
-      ...physics(MOTION_ROLES.spatial.default),
-    }).start();
-  }, [leaving]);
+    if (!laid) return;
+    const start = () => {
+      if (reduced.current === true)
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: MOTION_ROLES.duration.fade,
+          useNativeDriver: true,
+        }).start();
+      else
+        Animated.spring(progress, {
+          toValue: 1,
+          useNativeDriver: true,
+          ...physics(MOTION_ROLES.spatial.default),
+        }).start();
+    };
+    // Invisible until the strip, whose glass host lays itself out after React Native has, is laid out: two frames, so no frame shows it half laid out.
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(start);
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [leaving, laid]);
   useEffect(() => {
     onRise?.(leaving || height === 0 ? 0 : room);
   }, [leaving, room]);

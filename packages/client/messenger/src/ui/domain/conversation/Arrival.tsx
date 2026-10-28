@@ -3,6 +3,9 @@ import { Animated, StyleSheet, View } from "react-native";
 import { MOTION_ROLES } from "../../theme/motion";
 import { systemTimers, type Timers } from "../../../timers";
 
+/** How long the placeholders take to fade out before the list fades in: under half of the cross-fade the convention gives a swap (`reveal`). */
+const LEAVE_MS = 80;
+
 type ArrivalProps = {
   /** What the list shows has arrived whole: its first page and everything its first paint needs. */
   ready: boolean;
@@ -24,7 +27,7 @@ type ArrivalProps = {
  * A list arriving (OWN-6, T13): the list is mounted at once, hidden, so it is laid out and measured while it waits.
  * Until `ready` the canvas shows nothing for the first moments (the local page is usually there inside 100 ms, and a
  * skeleton that flashed for 50 ms would be a jump of its own), then the skeleton fades in; when the list is ready it
- * fades in over the skeleton as the skeleton fades out, in place: one replacement, with no change of position or size.
+ * fades in once the skeleton has faded out: one replacement, no frame carries both layouts.
  * A list that is ready at first paint is drawn at once.
  */
 export function Arrival(props: r<ArrivalProps>) {
@@ -50,15 +53,16 @@ export function Arrival(props: r<ArrivalProps>) {
   useEffect(() => {
     if (!props.ready || phase === "done") return;
     skeleton.current.stopAnimation();
-    Animated.parallel([
-      Animated.timing(content.current, {
-        toValue: 1,
-        duration: MOTION_ROLES.loading.reveal,
-        useNativeDriver: true,
-      }),
+    // The placeholders go before the list comes: the two layouts are never in one frame (the placeholders are a pattern, not this chat's geometry).
+    Animated.sequence([
       Animated.timing(skeleton.current, {
         toValue: 0,
-        duration: MOTION_ROLES.loading.reveal,
+        duration: LEAVE_MS,
+        useNativeDriver: true,
+      }),
+      Animated.timing(content.current, {
+        toValue: 1,
+        duration: MOTION_ROLES.loading.reveal - LEAVE_MS,
         useNativeDriver: true,
       }),
     ]).start(() => setPhase("done"));
