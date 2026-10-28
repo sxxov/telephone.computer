@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 screens step 4 merged (card open) — 2026-10-28
+
+- Eleven commits to 77740403: a failed read keeps its row while retried, Try again on the kit Button's busy state; Chats rows in the first frame (launch read within the first-paint budget, splash fades over Chats, Chats placed not pushed, iOS light splash white, profile button without glass); the Space plan row from X1 with held lines, compact counts, "Company plan" with the pilot on its renewal line, Sync status from the first frame; no-record pills arrive once with New Space at one x; the invite form from the push; JN4, WE3, the Sources seed; "Invite people"; `isLaunching` moved to `src/lib/launching.ts`.
+- Art director MERGE yes: DEVICES-1…5, CHATSETTINGS-2…4, LAUNCH-1…4, SPACE-2…5. Open: All's count slot on the slow path, the profile placeholder swap, row avatar initials flash, Clear all memories / Remove from Space at their sections' ends (ui.md 3.5, decided), Try again spinner latency (marks run), kit items with UL-72 (insert, loader row, busy indicator, button tone), release-build launch and link launch.
+- **Gate:** all 313 messenger, contracts and snapshot files each in its own process (144 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73e on main.
+
 ## UL-71 cold step merged (card open) — 2026-10-28
 
 - Part 6 and one orchestrator commit to 93b73d36: the push never waits (router.push first, then the read chain); Chats reads its top 3 chats ahead 500 ms after it draws; first paint holds for names and reads within 300 ms, past it name lines and photo plates (never a raw id); the list mounts without the draft store; the skeleton-to-list hand-off one native cross-fade; the newest 50 chats' replyable target ids kept in X1; Select text draws the message in hand; iOS title in one glass capsule (`TitleGlass`, listed on the conversation-header catalogue page at merge).
