@@ -1,5 +1,10 @@
 # Planning ledger
 
+## `bun tc` touch mode and relative `down` — 2026-10-29
+
+- fbe8a6d5: the recorder puts the Android window back in touch mode before a capture (a window out of touch mode drew Android's focus highlight on the first focusable view, read as stuck press bands in the v0.1 captures: S3, which UL-72-PRESS-1 then passed with no app change); `tc down` accepts a relative worktree path.
+- **Gate:** 326 messenger, contracts and snapshot files each alone (76 s); `tests/scripts/tc-{metro,tools,cli}.unit.test.ts` (57 pass); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-73 consent and empty states; UL-71 Android composer (v0.1 blockers) — 2026-10-29
 
 - UL-73, ce46a0ae: the Link Instagram/Messenger consent line is the section-header role (`ListHeader` `flush`, a section gap above it) (S4); the gallery shelves, Starred, Message Info and Select Text compose the kit EmptyState (S7). S5 did not reproduce (the v01 gap came from a capture over a leftover sheet).
