@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import { Stack } from "../../primitives/Stack";
 import { useTheme } from "../../theme/useTheme";
 import { ComposerAbove, hasAbove } from "./composer/Above";
@@ -36,7 +36,15 @@ export function Composer(props: r<ComposerProps>) {
   return (
     <Stack gap="item">
       {hasAbove(props) ? <ComposerAbove {...props} /> : null}
-      <View style={props.asking === true ? { display: "none" } : undefined}>
+      <View
+        style={props.asking === true ? { display: "none" } : undefined}
+        {...(props.onRowHeight === undefined
+          ? {}
+          : {
+              onLayout: (event: r<LayoutChangeEvent>) =>
+                props.onRowHeight?.(event.nativeEvent.layout.height),
+            })}
+      >
         {ios ? <ComposerRowIos {...row} /> : <ComposerRowAndroid {...row} />}
       </View>
     </Stack>

@@ -91,7 +91,7 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
 /** Android: a row of the field's tonal fill, rising out of the field on the spatial spring with the timeline's room (`useEmergence`). */
 function ReplyStripAndroid(props: r<ReplyStripProps>) {
   const theme = useTheme();
-  const motion = useEmergence(props.leaving === true, props.onRise);
+  const motion = useEmergence(props.leaving === true);
   return (
     <Animated.View
       onLayout={motion.measure}

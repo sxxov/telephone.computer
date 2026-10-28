@@ -24,11 +24,6 @@ export type ReplyStripProps = {
   closeLabel: string;
   /** The reply has ended and the strip is going back into the field (the screen holds it for that): it takes no room at once. */
   leaving?: boolean;
-  /**
-   * The room the strip takes above the row (its height and the gap), told when it comes and when it goes, as the
-   * timeline rises and falls with it on the same spring (OWN-2); 0 when it is gone or leaving.
-   */
-  onRise?: (px: number) => void;
 };
 
 /** The message's clone: its sender and up to two lines (ui.md 3.4); it wraps or truncates in the width the trailing controls leave. */

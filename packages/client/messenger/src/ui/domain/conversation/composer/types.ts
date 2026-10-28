@@ -31,6 +31,8 @@ type ComposerAttach = {
 };
 
 export type ComposerProps = {
+  /** The row's own height (the field and its buttons), from its layout: the room above it is the dock's less this. */
+  onRowHeight?: (height: number) => void;
   text: string;
   onChange: (text: string) => void;
   /** What the empty field says and a screen reader names it: "Message". */

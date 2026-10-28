@@ -16,14 +16,12 @@ const EXIT_MS = 160;
 /**
  * How the strip comes and goes (OWN-2, T13): it rises out of the field on the spatial default spring, fading in as it
  * clears the field, and goes back into it, fading out, so it never pops in or out. Its height (and the gap above the
- * row) is told to the timeline as `onRise`, which rises on the same spring (the timeline's own `rise`), so the messages
- * make room as the strip does. A strip that is leaving takes no room at once (it is drawn above where it was, out of the
- * layout), so the timeline settles as the strip goes. Reduce Motion: a fade.
+ * row) is in the dock's height, which the timeline reads (`useFloatingLayout`), and the timeline's room above the composer
+ * rises on the same spring (its `rise`), so the messages make room as the strip does. A strip that is leaving takes no
+ * room at once (it is drawn above where it was, out of the layout), so the timeline settles as the strip goes. Reduce
+ * Motion: a fade.
  */
-export function useEmergence(
-  leaving: boolean,
-  onRise: ((px: number) => void) | undefined,
-) {
+export function useEmergence(leaving: boolean) {
   const theme = useTheme();
   const reduced = useReducedMotion();
   // Reanimated's value, not React Native's native-driven one: that one left the strip where its spring was at the last commit (13 pt
@@ -56,11 +54,6 @@ export function useEmergence(
       cancelAnimationFrame(second);
     };
   }, [leaving, laid]);
-  useEffect(() => {
-    onRise?.(leaving || height === 0 ? 0 : room);
-  }, [leaving, room]);
-  // Gone with the strip: the timeline's room goes too.
-  useEffect(() => () => onRise?.(0), []);
   const still = reduced.current === true;
   const style = useAnimatedStyle(() => ({
     opacity: progress.value,

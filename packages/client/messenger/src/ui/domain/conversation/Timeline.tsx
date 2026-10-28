@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -76,10 +77,11 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
   /** Where content starts below the floating bar, and ends above the floating composer. */
   inset: { top: number; bottom: number };
   /**
-   * The room the reply's strip takes above the composer's row: the list makes it as the strip comes, below its
-   * content, on the spatial default spring (a fade under Reduce Motion), the keyboard's own way, so the messages
-   * rise with the strip and never jump (OWN-2). It is not part of `inset.bottom`. While the reply sheet holds a
-   * message the room changes at once, as the sheet's own geometry always has.
+   * The room the dock holds above the composer's row, its one animated value (what the reply's strip or sheet takes):
+   * the list makes it below its content, on the spatial default spring as the strip comes and goes (a fade under Reduce
+   * Motion), the keyboard's own way, so the messages rise with the strip and never jump (OWN-2). It is not part of
+   * `inset.bottom`. While the reply sheet holds the list, and for the frames after it lets go, the room changes at once,
+   * as the sheet's own geometry always has, so the sheet's room hands over to the strip's with no frame between.
    */
   rise: number;
   /** How much less than its own height the keyboard lifts the list. */
@@ -144,6 +146,13 @@ const FROM_BOTTOM = {
 const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
 
 /**
+ * How long after the reply sheet lets the list go the room above the composer still changes at once: the sheet's room hands
+ * over to the strip's in one frame (the list's end is one value, never in between), and the strip's own measure settles within
+ * this. Longer than the glass host takes to lay itself out, shorter than any change the reader makes next.
+ */
+const HANDOVER_MS = 600;
+
+/**
  * The reply sheet's hold on the list (DR-17): while the sheet is up, its
  * message is held floating just over it; the rows after it, which the sheet
  * covers, are hidden so none shows between the message and the sheet, and
@@ -204,9 +213,22 @@ function useChatScroll(
   const pin = usePinnedEnd(anchor, theme.platform === "ios");
   const reduced = useReducedMotion();
   const extra = useSharedValue(rise);
-  useEffect(() => {
+  // The strip's room before the sheet came, and when the sheet last let the list go. The dock's layout reports the room the strip
+  // takes (in two steps: its glass host measures itself after React Native) a few frames after the sheet is gone, so the room
+  // goes back to the strip's own in the commit that removes the sheet, and each step of its measure after it is made at once.
+  const stripRoom = useRef(0);
+  const wasHeld = useRef(false);
+  const releasedAt = useRef(0);
+  // A layout effect: a passive one ran after the frame the sheet's panel was already gone in.
+  useLayoutEffect(() => {
+    const released = wasHeld.current && !held;
+    if (released) releasedAt.current = Date.now();
+    else if (!held) stripRoom.current = rise;
+    wasHeld.current = held;
+    const handedOver = Date.now() - releasedAt.current < HANDOVER_MS;
     // Reduce Motion: the room is made at once, with no travel (the strip itself fades).
-    if (held || reduced.current === true) extra.value = rise;
+    if (released) extra.value = stripRoom.current;
+    else if (held || handedOver || reduced.current === true) extra.value = rise;
     else extra.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
   }, [rise, held]);
   const insets = useSafeAreaInsets();

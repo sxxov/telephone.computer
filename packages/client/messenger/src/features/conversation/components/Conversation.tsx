@@ -156,7 +156,6 @@ function Floating(
         onAsking={setAsking}
         onSheetShown={model.setSheetShown}
         onFill={composer.setText}
-        onRise={layout.setStrip}
         // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
         onClose={() => {
           composer.cancelReply();
@@ -189,6 +188,7 @@ function Floating(
             model={composer}
             strip={shownStrip}
             hideRow={asking && sheet.state.expanded}
+            onRowHeight={layout.setRowHeight}
           />
         </ComposerDock>
       </FloatingLayer>

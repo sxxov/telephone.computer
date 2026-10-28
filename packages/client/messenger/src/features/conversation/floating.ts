@@ -48,8 +48,6 @@ export function useFloatingLayout(draft: string) {
   const window = useWindowDimensions();
   const ios = theme.platform === "ios";
   // The composer's height at one line, its own from the first frame (the measure then equals it): the placeholder messages and the list rest where they will, and nothing moves when the composer is first measured (OWN-6).
-  // The room the reply's strip takes in the dock (its height and the gap above the row): the timeline rises with it on the strip's own spring, so it is not part of the list's padding (OWN-2).
-  const [strip, setStrip] = useState(0);
   const [composerHeight, setComposerHeight] = useState(() =>
     fieldHeight(
       theme,
@@ -58,13 +56,18 @@ export function useFloatingLayout(draft: string) {
       ios ? theme.size.hit : COMPOSER.android.fieldHeight,
     ),
   );
+  // The row's own height (the field), from its own layout, which arrives in the same batch as the dock's: what is above the row (the reply's strip or sheet, the notices, the gap) is the dock's height less the row's, taken from one commit, never from a later report of the strip's own (UL-71-PUSH-6 item 2).
+  const [rowHeight, setRowHeight] = useState<number | null>(null);
   const soft = useSoftEdge();
   const dock = Math.max(insets.bottom, KEYBOARD_GAP);
   const bottom = composerHeight + dock + ABOVE_COMPOSER;
   // Where the newest message rests: above the glass, and above the soft edge that reaches over it.
   const rest = bottom + soft;
-  // The list's padding below its content is the dock without the strip: the strip's room is `rise`, spring-driven.
-  const padded = rest - strip;
+  // What the dock holds above its row: the room the timeline makes as one animated value (`rise`), on the strip's own spring as the strip comes and goes (OWN-2) and at once as the reply sheet comes and goes, so the list's end is the row's room plus that one value in every frame.
+  const above =
+    rowHeight === null ? 0 : Math.max(0, composerHeight - rowHeight);
+  // The list's padding below its content is the dock without what is above its row.
+  const padded = rest - above;
   return {
     notice: composerHeight + dock + NOTICE_ABOVE_COMPOSER,
     top: BELOW_HEADER,
@@ -73,8 +76,8 @@ export function useFloatingLayout(draft: string) {
     rest,
     keyboardOffset: dock - KEYBOARD_GAP,
     timelineBottom: ios ? padded - insets.bottom : padded,
-    rise: strip,
-    setStrip,
+    rise: above,
+    setRowHeight,
     setComposerHeight,
   };
 }

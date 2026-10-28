@@ -139,7 +139,7 @@ function GlassStrip(props: r<ReplyStripProps & { width: number }>) {
 export function ReplyStripIos(props: r<ReplyStripProps>): ReactNode {
   const theme = useTheme();
   const window = useWindowDimensions();
-  const motion = useEmergence(props.leaving === true, props.onRise);
+  const motion = useEmergence(props.leaving === true);
   const [width, setWidth] = useState(window.width - 2 * theme.spacing[4]);
   return (
     <Animated.View
