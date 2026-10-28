@@ -1,5 +1,15 @@
 # Planning ledger
 
+## UL-70 done — 2026-10-28
+
+# UL-70 ledger (Tap to content no slower than before, with the conversation's first paint)
+
+- 9e32e8ba The pushed screen's content mounts one frame after its first frame instead of at `transitionEnd` (which came 450–620 ms after the tap); `localZone()` cached for 60 s and re-read when the UTC offset changes (one `Intl.DateTimeFormat` per row and day label cost about 100 ms per open on Android); `parseResponse` derives the undeclared-key-ignoring schema once per schema (`WeakMap`; about 100 ms per response). 480f1164 the list counts as drawn on FlashList's first layout (`onLoad`), not after its 250 ms viewability wait. UL-67's six commits (75381376…3fea133c) carried over, `src/limits.ts` kept main's constants plus `FIRST_PAINT_BUDGET_MS`.
+- Measured with production JS on the dev clients (Metro `--no-dev`, JS marks, Hermes sampling profiles; marks never committed): JS press to push-called 2 ms, first frame +19–45 ms after the press on both platforms (main's "1 s pressed row" was Maestro's 0.2 s touch). Push to list drawn: iOS 237–378 ms, Android 438–788 ms (main, Android: 551–616 ms warm; UL-67 alone: 1.08–1.26 s). Target push ≤100 ms met; first rows ≤300 ms after the push not met on Android or with the fade included; not measured on a physical device.
+- Not done: the JS thread stays busy about 700 ms after the tap (Chats re-renders 5–6 times on `now={Date.now()}` and fresh closures, per-row `SwipeToReply` setup about 45 ms on iOS, a `Skeleton` `onLayout` state per element); staging the composer after the rows gave nothing (A/B, reverted).
+- Art director UL-70-OWN6-open-1: MERGE yes (first content after push start: iOS 0.4 s light and dark, Android 0.6 s light, 1.3 s dark (one run); owner 0.3 s, UL-67 1.7 s; no frame with two layouts). Open for UL-71: a reopened chat painted on the push (option C), per-element skeletons, a blank frame between skeleton and page, Android's frozen shimmer, the draft capture, three Android runs per look.
+- **Gate:** all 301 messenger, contracts and snapshot files each in its own process (74 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `b145da98`.
+
 ## UL-68 done — 2026-10-28
 
 # UL-68 ledger (Owner feedback 1, part 2: the kit)

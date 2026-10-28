@@ -264,7 +264,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
 | UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | done | 67af2cdb |
 | UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
-| UL-70 | Tap to content no slower than before, with the conversation's first paint | UL-69 | orch | todo | |
+| UL-70 | Tap to content no slower than before, with the conversation's first paint | UL-69 | orch | done | b145da98 |
 | UL-71 | Owner feedback 1, part 3: the conversation | UL-70 | orch | todo | |
 | UL-72 | Owner feedback 1, part 3: the kit | UL-68 | orch | todo | |
 | UL-73 | Owner feedback 1, part 3: screens | UL-69 | orch | todo | |
