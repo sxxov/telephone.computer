@@ -4,7 +4,7 @@ import {
   EnterTransition,
   ExitTransition,
 } from "@expo/ui/jetpack-compose";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MOTION_ROLES } from "../../theme/motion";
 
 /** Where the slot's content sits in the room the ink and the words share. */
@@ -22,6 +22,11 @@ type Phase = "plain" | "ink" | "enter" | "fade" | "done";
  * one cross-fade of about 200 ms in place, never a one-frame cut (T13; SLOTS-2 New 1). Compose has no cross-fade the
  * kit can reach, so both layers are `AnimatedVisibility` in one `Box` that is as big as the larger of them; the ink
  * stays mounted while it fades. A slot that never waited is its words alone, as before.
+ *
+ * The ink that fades is the ink the slot drew while it waited, kept from its last committed render: the arrival's own
+ * props no longer describe it (a value row has no pending width left), and an ink redrawn from them is a different size
+ * for the whole fade. A pill redrawn at no characters, hosted with `matchContents`, took the row's whole width and
+ * squeezed the title to a letter for 0.4 s (UL-72-STALL-2 N2).
  */
 export function ArrivingSlot(
   props: r<{
@@ -32,6 +37,10 @@ export function ArrivingSlot(
   }>,
 ) {
   const [phase, setPhase] = useState<Phase>(props.pending ? "ink" : "plain");
+  const waiting = useRef<ReactElement | null>(null);
+  useEffect(() => {
+    if (props.pending) waiting.current = props.ink();
+  });
   useEffect(() => {
     if (props.pending) {
       setPhase("ink");
@@ -47,6 +56,7 @@ export function ArrivingSlot(
   }, [props.pending, phase]);
   if (phase === "plain") return props.words();
   const words = props.pending ? null : props.words();
+  const ink = props.pending ? props.ink() : (waiting.current ?? props.ink());
   return (
     <Box contentAlignment={props.align ?? "centerStart"}>
       {phase === "done" ? null : (
@@ -54,10 +64,10 @@ export function ArrivingSlot(
           visible={phase === "ink" || phase === "enter"}
           exitTransition={ExitTransition.fadeOut()}
         >
-          {props.ink()}
+          {ink}
         </AnimatedVisibility>
       )}
-      {phase === "ink" || words === null ? null : (
+      {words === null ? null : (
         <AnimatedVisibility
           visible={phase === "fade" || phase === "done"}
           enterTransition={EnterTransition.fadeIn()}

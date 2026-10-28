@@ -307,6 +307,62 @@ test("an avatar whose photo is still read is a disc of ink in the shimmer, with 
   }
 });
 
+test("Android: a row's late value keeps its pill's box for the whole cross-fade, in one box with the value, so the title keeps its room (UL-72-STALL-2 N2)", async () => {
+  onPlatform("android");
+  const row = (trailing: r<Record<string, unknown>>) => ({
+    title: "Memories",
+    trailing,
+    onPress: noop,
+  });
+  const mounted = mount(
+    FormRow,
+    row({ kind: "pending", chars: 5, chevron: true }),
+  );
+  // The commit that drew the pill is the one the slot remembers it from.
+  mounted.flush();
+  const pillWidth = () => {
+    const hosts = nodes(mounted.tree, HOST.android);
+    expect(hosts).toHaveLength(1);
+    const line = nodes(hosts[0]!, "View").find(
+      (node: r<Node>) => typeof styleOf(node).width === "number",
+    );
+    return Number(styleOf(line!).width);
+  };
+  const layers = () =>
+    nodes(mounted.tree, "AnimatedVisibility").map(
+      (node: r<Node>) => node.props.visible,
+    );
+  // The one box that holds the pill and the value: its size is the larger of the two, never a share of the row.
+  const slotBox = () =>
+    nodes(mounted.tree, "Box").filter(
+      (node: r<Node>) =>
+        node.props.children !== undefined &&
+        nodes(node.props.children, "AnimatedVisibility").length ===
+          nodes(mounted.tree, "AnimatedVisibility").length,
+    );
+  const waiting = pillWidth();
+  expect(waiting).toBeGreaterThan(0);
+  expect(layers()).toEqual([true]);
+  mounted.update(row({ kind: "value", value: "12", chevron: true }));
+  mounted.flush();
+  // The arrival: the pill still whole at its own width (a pill redrawn for no characters, hosted to match its contents, took the
+  // whole row and left the title one letter wide), the value composed hidden beside it in the same box.
+  expect(pillWidth()).toBe(waiting);
+  expect(layers()).toEqual([true, false]);
+  expect(slotBox().length).toBeGreaterThan(0);
+  await Bun.sleep(80);
+  mounted.flush();
+  // The fade: the pill fades out at the same width as the value fades in.
+  expect(pillWidth()).toBe(waiting);
+  expect(layers()).toEqual([false, true]);
+  // Then the pill goes and the value stays in its wrapper, never mounted again; no hosted view is left to size the slot.
+  await Bun.sleep(400);
+  mounted.flush();
+  expect(layers()).toEqual([true]);
+  expect(nodes(mounted.tree, HOST.android)).toHaveLength(0);
+  expect(text(mounted.tree)).toContain("12");
+});
+
 test("a sign-in that runs inserts no row above the buttons: its wait is laid over the terms line, absolute in the explainer's slot", () => {
   for (const kind of ["ios", "android"] as const) {
     onPlatform(kind);

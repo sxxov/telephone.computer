@@ -196,7 +196,7 @@ test("Android: a row's subtitle replaces its ink by a cross-fade, the ink fading
   mounted.update(row({ subtitle: "3 chats muted" }));
   mounted.flush();
   // The words are composed hidden for two frames, the ink still whole: an animation started with its view would end at once.
-  expect(layers()).toEqual([{ visible: true }]);
+  expect(layers()).toEqual([{ visible: true }, { visible: false }]);
   await Bun.sleep(80);
   mounted.flush();
   // Then both layers change together: the ink fades out as the words fade in.
