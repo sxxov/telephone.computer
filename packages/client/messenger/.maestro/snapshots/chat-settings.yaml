@@ -13,13 +13,13 @@ tags:
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-settings--top
-# Clear all memories and Remove from Space are in the Privacy & Security section, under Memories and Space.
+# Clear all memories ends the Memories section and Remove from Space ends the Space section (ui.md 3.5).
 - scrollUntilVisible:
     element: "Remove from Space"
     direction: DOWN
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: chat-settings--privacy
+- takeScreenshot: chat-settings--memories-and-space
 - tapOn: "Clear all memories"
 - extendedWaitUntil:
     visible: "Clear all memories\\?"

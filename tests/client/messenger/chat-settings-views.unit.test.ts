@@ -220,12 +220,13 @@ function memories(extra: r<Record<string, unknown>> = {}) {
   const tree = draw(MemoriesView, {
     count: { kind: "ready", count: 12, more: false },
     onOpen: () => calls.push("open"),
+    clear: null,
     ...extra,
   });
   return { calls, tree };
 }
 
-test("Memories is a headed section whose one row, View memories, shows how many there are and opens them in Search", () => {
+test("Memories is a headed section whose first row, View memories, shows how many there are and opens them in Search", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = memories();
@@ -236,7 +237,7 @@ test("Memories is a headed section whose one row, View memories, shows how many 
     pressRow(tree, "View memories, 12");
     expect(calls).toEqual(["open"]);
     expect(symbols(tree, "memory")).toHaveLength(1);
-    // Clearing is a privacy action, in Privacy & Security.
+    // Clear all memories ends the section for a phone with an account (chat-settings-section-actions tests).
     expect(said(tree)).not.toContain("Clear");
     // A count that is not read shows no value, and a longer list reads as at least that many.
     const loading = memories({ count: { kind: "loading" } });
@@ -324,6 +325,7 @@ function space(extra: r<Record<string, unknown>> = {}) {
   const tree = draw(SpaceView, {
     name: "Family",
     onOpen: () => calls.push("open"),
+    removal: { status: "", removing: false, onAskRemove: () => undefined },
     ...extra,
   });
   return { calls, tree };
@@ -340,18 +342,17 @@ test("View memories and View Space are information and navigation rows: the quie
   useThemeKind("ios");
 });
 
-test("Space is a headed section whose one row, View Space, names the Space and opens it", () => {
+test("Space is a headed section whose first row, View Space, names the Space and opens it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = space();
     expect(said(tree)).toContain("Space");
     expect(formRows(tree).map((row) => row.label)).toEqual([
       "View Space, Family",
+      "Remove from Space",
     ]);
     pressRow(tree, "View Space, Family");
     expect(calls).toEqual(["open"]);
-    // Removing the chat is a privacy action, in Privacy & Security.
-    expect(said(tree)).not.toContain("Remove");
   }
 });
 

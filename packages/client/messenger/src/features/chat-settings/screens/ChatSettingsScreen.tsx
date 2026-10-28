@@ -11,7 +11,7 @@ import { LeaveSection } from "../components/LeaveSection";
 import { MediaSection } from "../components/MediaSection";
 import { MembersSection } from "../components/MembersSection";
 import { MemoriesSection } from "../components/MemoriesSection";
-import { PrivacySection } from "../components/PrivacySection";
+import { PrivacyView } from "../components/PrivacyView";
 import { SpaceSection } from "../components/SpaceSection";
 import {
   AboutView,
@@ -28,8 +28,9 @@ import { hasSettings } from "../source-features";
  * Search and Open in app under its photo on both platforms (§0 R-13), then
  * each option the source's connector reports, and nothing else (the group's
  * description and settings, its media, members, and Exit). Memories and Space
- * each have a headed section, and the chat's privacy settings and actions one
- * of their own (C137). Each confirmation is the app's dialog. The sections the
+ * each have a headed section that ends in its action, Clear all memories and
+ * Remove from Space (ui.md 3.5), and the source's privacy settings one of
+ * their own (C137). Each confirmation is the app's dialog. The sections the
  * phone decides draw together in one frame; the Memories count is the only
  * server read, and it draws as a value still on its way.
  */
@@ -50,9 +51,9 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
       )}
       <MediaSection target={target} />
       <StarredSection target={target} />
-      <MemoriesSection chat={chat} />
+      <MemoriesSection chat={chat} title={target.title} />
       <SpaceSection chat={chat} />
-      <PrivacySection chat={chat} title={target.title} features={features} />
+      <PrivacyView features={features} />
       {hasSettings(features) && <SettingsView features={features} />}
       <MembersSection target={target} />
       <LeaveSection

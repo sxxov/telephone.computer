@@ -1,117 +1,24 @@
-import type { ReactElement } from "react";
-import { grouped } from "../../../lib/format";
 import { FormRow, FormSection } from "../../../ui";
-import { clearCaption, type ClearStep } from "../clear";
-import { hasMemories, type MemoryCount } from "../memory-count";
 import type { SourceFeatures } from "../source-features";
-import { removeFromSpaceText } from "../text";
-
-/** Clearing this chat's memories, and how far a clear has got. */
-export type MemoryClearView = {
-  count: MemoryCount;
-  clear: ClearStep;
-  /** How many memories the running clear has removed so far; null before the server says. */
-  cleared: number | null;
-  /** Asks the confirmation in the app's dialog. */
-  onAskClear: () => void;
-};
-
-/** Taking this chat out of the Space it is shared with. */
-export type SpaceRemovalView = {
-  /** The Space the chat is shared with. */
-  name: string;
-  /** What the last removal said when it did not go through; "" otherwise. */
-  status: string;
-  removing: boolean;
-  /** Asks the confirmation in the app's dialog. */
-  onAskRemove: () => void;
-};
 
 export type PrivacyViewProps = {
   /** The source's disappearing messages and encryption, where it reports them. */
   features: Pick<SourceFeatures, "disappearing" | "encryption">;
-  /** Null without a signed-in account: there are no memories to clear. */
-  memories: MemoryClearView | null;
-  /** Null when the chat is in no Space. */
-  space: SpaceRemovalView | null;
 };
 
-/** The line under the waiting row: how far the clear has got, once the server says. */
-function clearedNote(cleared: number | null): { subtitle?: string } {
-  return cleared === null || cleared === 0
-    ? {}
-    : { subtitle: `${grouped(cleared)} cleared` };
-}
-
-/** The caption under the section: how the last clear went, then what removing from the Space does or why it did not. */
-function captionOf(props: r<PrivacyViewProps>): string | undefined {
-  const lines: string[] = [];
-  const clear =
-    props.memories === null || props.memories.clear === "clearing"
-      ? undefined
-      : clearCaption(props.memories.clear);
-  if (clear !== undefined) lines.push(clear);
-  if (props.space !== null)
-    lines.push(
-      props.space.status === ""
-        ? removeFromSpaceText(props.space.name)
-        : props.space.status,
-    );
-  return lines.length === 0 ? undefined : lines.join("\n\n");
-}
-
-/** The clear's rows: a waiting row while it runs, and Clear all memories once there is something to clear. */
-function clearRows(memories: r<MemoryClearView> | null): ReactElement[] {
-  if (memories === null) return [];
-  const clearing = memories.clear === "clearing";
-  const rows: ReactElement[] = [];
-  if (clearing)
-    rows.push(
-      <FormRow
-        key="clearing"
-        title="Clearing memories…"
-        busy
-        {...clearedNote(memories.cleared)}
-      />,
-    );
-  if (hasMemories(memories.count) || clearing)
-    rows.push(
-      <FormRow
-        key="clear"
-        title="Clear all memories"
-        tone="destructive"
-        disabled={clearing}
-        leading={{ kind: "tile", icon: "trash", tone: "destructive" }}
-        onPress={memories.onAskClear}
-      />,
-    );
-  return rows;
-}
-
 /**
- * Privacy & Security (C137): what keeps this chat private and what it shares.
- * First what the source app reports (disappearing messages, end-to-end
- * encryption), then the app's own actions, each asking first: Clear all
- * memories, which invalidates every memory that cites this chat as deleting a
- * source does (ui.md 3.5), and Remove from Space, which stops sharing its
- * memories with the Space's members. While a clear runs a waiting row says
- * how far it has got. A chat with none of these has no section.
+ * Privacy & Security (C137): what the source app reports about the chat's
+ * privacy, disappearing messages and end-to-end encryption. The app's own
+ * actions are not here: Clear all memories ends the Memories section and
+ * Remove from Space ends the Space section (ui.md 3.5). A source that reports
+ * neither has no section.
  */
 export function PrivacyView(props: r<PrivacyViewProps>) {
-  const { features, space } = props;
-  const clear = clearRows(props.memories);
-  const empty =
-    features.disappearing === undefined &&
-    features.encryption === undefined &&
-    clear.length === 0 &&
-    space === null;
-  if (empty) return null;
-  const caption = captionOf(props);
+  const { features } = props;
+  if (features.disappearing === undefined && features.encryption === undefined)
+    return null;
   return (
-    <FormSection
-      title="Privacy & Security"
-      {...(caption === undefined ? {} : { footer: caption })}
-    >
+    <FormSection title="Privacy & Security">
       {features.disappearing !== undefined && (
         <FormRow
           title="Disappearing messages"
@@ -124,17 +31,6 @@ export function PrivacyView(props: r<PrivacyViewProps>) {
           title="Encryption"
           subtitle={features.encryption}
           leading={{ kind: "tile", icon: "lock", tone: "neutral" }}
-        />
-      )}
-      {clear}
-      {space !== null && (
-        <FormRow
-          title="Remove from Space"
-          tone="destructive"
-          disabled={space.removing}
-          busy={space.removing}
-          leading={{ kind: "tile", icon: "space", tone: "destructive" }}
-          onPress={space.onAskRemove}
         />
       )}
     </FormSection>
