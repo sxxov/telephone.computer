@@ -35,7 +35,12 @@ import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { FieldLineContext, fieldLineOf, type FieldLine } from "./fieldLine";
 import { LeadingColumnContext, leadingColumnOf } from "./leadingColumn";
-import { FormInsertsContext, InsertedItem, useEntering } from "./insertMotion";
+import {
+  EnteringRow,
+  FormInsertsContext,
+  InsertedItem,
+  useEntering,
+} from "./insertMotion";
 import { useFormSurface } from "./level";
 
 export type FormSectionProps = {
@@ -272,6 +277,8 @@ function IosSection(
   const keys = rows.map(itemKey);
   const drawn = useRef<Drawn | null>(null);
   const [, redraw] = useState(0);
+  // The rows that arrived in view: each stays wrapped for its life (`EnteringRow`), so it is never mounted again.
+  const entered = useRef(new Set<string>());
   const settled = inserts.settled();
   const before = drawn.current;
   const changed = settled && (before === null || !sameKeys(before.keys, keys));
@@ -279,19 +286,29 @@ function IosSection(
     inserts.seen();
     drawn.current = { keys, rows };
     if (!changed) return;
+    for (const key of keys)
+      if (before === null || !before.keys.includes(key))
+        entered.current.add(key);
     inserts.announce();
     redraw((count: number) => count + 1);
   });
   // A section arriving in view draws nothing yet; one whose rows changed draws the rows it had.
   if (changed && before === null) return null;
   // The rows it had, in their order: those still there with their current content (so a placeholder becoming its row is drawn now, not inside the animation), those going as they were.
-  const shown =
+  const drawnRows =
     changed && before !== null
       ? before.keys.map((key: string, at: number) => {
           const now = keys.indexOf(key);
           return now < 0 ? before.rows[at] : rows[now];
         })
       : rows;
+  const shown = drawnRows.map((row) =>
+    isValidElement(row) && row.key !== null && entered.current.has(row.key) ? (
+      <EnteringRow key={row.key}>{row as ReactElement}</EnteringRow>
+    ) : (
+      row
+    ),
+  );
   return (
     <Section
       modifiers={[

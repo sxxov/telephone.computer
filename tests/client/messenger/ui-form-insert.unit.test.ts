@@ -225,3 +225,120 @@ test("iOS: a group that shrinks (placeholders giving way to a failure row) is th
   expect(told.announced).toBe(2);
   expect(section(mounted.tree).props.children).toHaveLength(1);
 });
+
+const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
+
+const DEVICES = ["This phone", "Pixel 9", "iPad"];
+
+/** A paged group of devices as the form holds it: `answered` rows or still pending, over `rows` placeholders. */
+function pagedIn(inserts: r<Inserts>) {
+  return (props: r<Record<string, unknown>>) =>
+    createElement(FormInsertsContext as never, {
+      value: inserts,
+      children: createElement(PagedSection as never, {
+        title: "Devices",
+        noun: "devices",
+        empty: "No devices",
+        skeleton: { leading: "tile", subtitle: true, rows: props.slots },
+        read: {
+          items: props.items ?? [],
+          state: props.items === undefined ? "pending" : "ready",
+          failed: false,
+          hasMore: false,
+          loadingMore: false,
+          loadMore: () => undefined,
+          retry: () => undefined,
+        },
+        row: (name: string) => ({ key: name, title: name }),
+      }),
+    });
+}
+
+/** Past the cover's hold and its fade. */
+const coverGone = () => Bun.sleep(400);
+
+test("iOS: while the cover of the rows that stay is up, the rows beyond the placeholders wait; they are inserted in a commit of their own once it is gone, so the anchor row is not part of the animated commit", async () => {
+  onPlatform("ios");
+  let settled = false;
+  const told = { announced: 0 };
+  const inserts: Inserts = {
+    settled: () => settled,
+    seen: () => undefined,
+    announce: () => {
+      told.announced += 1;
+    },
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 1 });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  settled = true;
+  // The answer has three rows over one placeholder: the first takes the slot; the others are not drawn, and nothing is announced.
+  mounted.update({ slots: 1, items: DEVICES });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  expect(told.announced).toBe(0);
+  // The cover is gone: now the two arrive, held one commit and drawn in the commit that raises the epoch.
+  await coverGone();
+  mounted.flush();
+  expect(told.announced).toBe(1);
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(3);
+});
+
+test("iOS: the rows that arrive in view are wrapped to show their content after the first third of the spring, for as long as they live; the row that was there is not", () => {
+  onPlatform("ios");
+  let settled = false;
+  const inserts: Inserts = {
+    settled: () => settled,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const mounted = mount(inForm(inserts), { rows: ["This phone"] });
+  mounted.flush();
+  settled = true;
+  mounted.update({ rows: ["This phone", "Pixel"] });
+  mounted.flush();
+  const wrapped = () =>
+    (section(mounted.tree).props.children as readonly r<Node>[]).map(
+      (child) => child.type === "VStack",
+    );
+  expect(wrapped()).toEqual([false, true]);
+  // The wrapper's content is invisible until it fades in.
+  const [, entering] = nodes(mounted.tree, "VStack");
+  const modifiers = (entering?.props.modifiers ?? []) as r<
+    { $type: string; opacity?: number }[]
+  >;
+  expect(modifiers.map((modifier) => modifier.$type)).toEqual([
+    "opacity",
+    "animation",
+  ]);
+  mounted.update({ rows: ["This phone", "Pixel", "iPad"] });
+  mounted.flush();
+  expect(wrapped()).toEqual([false, true, true]);
+});
+
+test("iOS: a group that answers with fewer rows than it had placeholders keeps the leaving placeholders under their whole cover until the rows that stay are revealed, then removes them in a commit of their own", async () => {
+  onPlatform("ios");
+  let settled = false;
+  const told = { announced: 0 };
+  const inserts: Inserts = {
+    settled: () => settled,
+    seen: () => undefined,
+    announce: () => {
+      told.announced += 1;
+    },
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 2 });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(2);
+  settled = true;
+  mounted.update({ slots: 2, items: ["This phone"] });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(2);
+  expect(told.announced).toBe(0);
+  await coverGone();
+  mounted.flush();
+  expect(told.announced).toBe(1);
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+});

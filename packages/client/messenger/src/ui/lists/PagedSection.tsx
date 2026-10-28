@@ -1,6 +1,7 @@
 import {
   cloneElement,
   useEffect,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -12,6 +13,7 @@ import {
   TRY_AGAIN,
   type PagedRead,
 } from "../../lib";
+import { Animated } from "react-native";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { useCoverFade, type CoverFade } from "../feedback/coverFade";
 import { useLoaderVisible } from "../feedback/useLoaderVisible";
@@ -204,6 +206,97 @@ function rowOf<Item>(
 }
 
 /**
+ * iOS: the list animates what is inserted or removed in the commit that raises the form's epoch, and that commit re-hosts the
+ * cover of a row that stays (the anchor row blinked, INSERT-1). So while the cover of the rows that stay is still up, the
+ * rows beyond the placeholders wait, and the placeholders that will leave stay as they are with their cover whole; both
+ * change once the cover is gone, in a commit of their own, and only those rows take the insert or the removal.
+ */
+function useSettling(
+  state: r<{
+    ios: boolean;
+    covered: boolean;
+    answered: boolean;
+    count: number;
+    slots: number;
+  }>,
+) {
+  // The cover of a placeholder that is leaving: whole until it goes.
+  const whole = useRef(new Animated.Value(1)).current;
+  const holding =
+    state.ios && state.covered && state.answered && state.count > 0;
+  return {
+    /** How many of the answer's rows are drawn now. */
+    shown: holding ? Math.min(state.count, state.slots) : state.count,
+    /** How many placeholders still stand for rows that did not come. */
+    leaving: holding ? Math.max(state.slots - state.count, 0) : 0,
+    whole,
+  };
+}
+
+/** The group's rows: placeholders while the first page is read, then its rows (the first page's in their slots). */
+function pagedRows<Item>(
+  props: r<PagedSectionProps<Item>>,
+  items: readonly r<Item>[],
+  plan: r<{
+    slots: number;
+    cover: CoverFade;
+    settling: ReturnType<typeof useSettling>;
+    waiting: boolean;
+    readsOn: boolean;
+  }>,
+): ReactElement[] {
+  const { skeleton, read } = props;
+  const { slots, cover, settling } = plan;
+  const inSlot = (
+    index: number,
+    row: (onFrame: (box: ButtonFrame) => void) => ReactElement,
+    covering: CoverFade = cover,
+  ) =>
+    skeleton === undefined || index >= slots ? (
+      row(NO_FRAME)
+    ) : (
+      <Slot
+        key={`slot-${String(index)}`}
+        shape={skeleton}
+        index={index}
+        cover={covering}
+        row={row}
+      />
+    );
+  const placeholder =
+    (index: number) => (onFrame: (box: ButtonFrame) => void) => (
+      <NativeRow
+        key={SLOT_ROW}
+        {...placeholderRow(skeleton as r<NativeSkeletonShape>, index, onFrame)}
+      />
+    );
+  if (plan.waiting)
+    return Array.from({ length: slots }, (_, index) =>
+      inSlot(index, placeholder(index)),
+    );
+  return [
+    ...items.slice(0, settling.shown).map((item: r<Item>, index: number) => {
+      const drawn = rowOf(props, item, index < slots);
+      const row =
+        !plan.readsOn || index !== items.length - 1 ? (
+          drawn
+        ) : (
+          <ReadOnContext key={drawn.key} value={read.loadMore}>
+            {drawn}
+          </ReadOnContext>
+        );
+      return inSlot(index, () => row);
+    }),
+    ...Array.from({ length: settling.leaving }, (_, at) =>
+      inSlot(items.length + at, placeholder(items.length + at), {
+        covered: true,
+        opacity: settling.whole,
+      }),
+    ),
+  ];
+}
+
+/**
  * A native group read a page at a time from `usePagedRead` (the account's
  * devices, Spaces and chat apps, a Space's members): its rows, then one row
  * for what the read is doing (`statusRow`). On iOS the last row's appearing
@@ -233,42 +326,20 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   useEffect(() => {
     if (answered) rememberRowCount(remember, answer);
   }, [answered, answer, remember]);
-  const inSlot = (
-    index: number,
-    row: (onFrame: (box: ButtonFrame) => void) => ReactElement,
-  ) =>
-    skeleton === undefined || index >= slots ? (
-      row(NO_FRAME)
-    ) : (
-      <Slot
-        key={`slot-${String(index)}`}
-        shape={skeleton}
-        index={index}
-        cover={cover}
-        row={row}
-      />
-    );
-  const rows = waiting
-    ? Array.from({ length: slots }, (_, index) =>
-        inSlot(index, (onFrame) => (
-          <NativeRow
-            key={SLOT_ROW}
-            {...placeholderRow(skeleton, index, onFrame)}
-          />
-        )),
-      )
-    : items.map((item: r<Item>, index: number) => {
-        const drawn = rowOf(props, item, index < slots);
-        const row =
-          !readsOn || index !== items.length - 1 ? (
-            drawn
-          ) : (
-            <ReadOnContext key={drawn.key} value={read.loadMore}>
-              {drawn}
-            </ReadOnContext>
-          );
-        return inSlot(index, () => row);
-      });
+  const settling = useSettling({
+    ios,
+    covered: cover.covered,
+    answered,
+    count: items.length,
+    slots,
+  });
+  const rows = pagedRows(props, items, {
+    slots,
+    cover,
+    settling,
+    waiting,
+    readsOn,
+  });
   const group = (
     <FormSection
       {...(props.title === undefined ? {} : { title: props.title })}

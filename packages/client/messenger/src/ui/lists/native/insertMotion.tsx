@@ -1,4 +1,6 @@
 import { AnimatedVisibility, EnterTransition } from "@expo/ui/jetpack-compose";
+import { VStack } from "@expo/ui/swift-ui";
+import { Animation, animation, opacity } from "@expo/ui/swift-ui/modifiers";
 import {
   createContext,
   useEffect,
@@ -8,7 +10,7 @@ import {
   type ReactElement,
 } from "react";
 import { useReducedMotionNow } from "../../feedback/motionPreference";
-import { MOTION_ROLES } from "../../theme/motion";
+import { MOTION_ROLES, seconds } from "../../theme/motion";
 
 /**
  * The kit's one insert transition (T13's correction rule): a row or a section
@@ -27,6 +29,8 @@ import { MOTION_ROLES } from "../../theme/motion";
  * `AnimatedVisibility` that opens two frames after it is composed (an
  * animation started in the commit that creates its view runs on a view that is
  * not on screen yet).
+ * An iOS row that arrives in view draws no content for the first third of the spring (`EnteringRow`): the rows below
+ * are still moving out of its way, and content drawn at once would show over them (INSERT-1).
  * Reduce Motion: iOS inserts at once; Android fades without growing.
  */
 
@@ -78,6 +82,39 @@ export function useFormInserts(): { inserts: FormInserts; epoch: number } {
 
 /** iOS: the list's change of `value` (the form's epoch) animates on the insert spring. */
 export { useInsertSpring as useInsertAnimation } from "../../feedback/arrival";
+
+/**
+ * iOS: one row that arrived in view (`IosSection`), its content invisible until the rows below have started to clear
+ * its place, then fading in over `loading.reveal`. It stays wrapped for as long as it lives, so it is never mounted
+ * again. Under Reduce Motion the row inserts at once and is drawn as it is.
+ */
+export function EnteringRow(props: r<{ children: ReactElement }>) {
+  const reduced = useReducedMotionNow();
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setShown(true),
+      MOTION_ROLES.duration.insertShow,
+    );
+    return () => clearTimeout(timer);
+  }, []);
+  if (reduced === true) return props.children;
+  return (
+    <VStack
+      alignment="leading"
+      spacing={0}
+      modifiers={[
+        opacity(shown ? 1 : 0),
+        animation(
+          Animation.smooth({ duration: seconds(MOTION_ROLES.loading.reveal) }),
+          shown,
+        ),
+      ]}
+    >
+      {props.children}
+    </VStack>
+  );
+}
 
 /** Android: what the items of a list have been, so an item that was not there is an insert. */
 type Seen = { known: Set<string>; entering: Set<string> };

@@ -35,6 +35,8 @@ export const MOTION_ROLES = {
     fade: 200,
     /** A row or section inserting in view grows on one spring this long at most (`insertMotion`), its content fading in. */
     insert: 300,
+    /** An arriving iOS row draws no content for this long, the first third of the insert spring, while the rows below clear its place (`EnteringRow`). */
+    insertShow: 100,
     /** A number counting up to its value. */
     countUp: 1200,
   },
