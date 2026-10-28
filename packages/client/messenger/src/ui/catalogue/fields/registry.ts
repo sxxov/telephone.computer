@@ -36,7 +36,7 @@ export const FIELD_PAGES: readonly CataloguePage[] = [
   entry(
     "address-field",
     "Address field",
-    ["AddressField", "AddressEntryRow"],
+    ["AddressField", "AddressEntries"],
     AddressFieldPage,
     "form",
   ),

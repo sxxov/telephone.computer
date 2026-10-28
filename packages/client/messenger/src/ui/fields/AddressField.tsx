@@ -1,5 +1,5 @@
 import { FIELD_WORDS } from "./copy";
-import { AddressEntryRow, type AddressEntry } from "./AddressEntry";
+import { AddressEntries, type AddressEntry } from "./AddressEntry";
 import { TextField } from "./TextField";
 
 export type AddressFieldProps = {
@@ -22,11 +22,11 @@ export type AddressFieldProps = {
 };
 
 /**
- * A field that adds addresses to the list under it, each one removable: rows
- * of one native form group, so the field and its list are joined with no gap
- * (`fieldToList`, R3-53): on iOS the field's row and one row per address in
- * the same section; on Android the outlined field and the addresses' list
- * items in the same segment. The add action is the field's trailing glyph,
+ * A field that adds addresses to the list under it, each one removable, all
+ * in one native form group (R3-53): on iOS the field's glass capsule and, under
+ * it, the addresses as one raised card with their words on the capsule's text
+ * inset (K-3); on Android the outlined field and the addresses' list items in
+ * the same segment. The add action is the field's trailing glyph,
  * named by `addLabel`, and the keyboard's return adds too.
  */
 export function AddressField(props: r<AddressFieldProps>) {
@@ -54,13 +54,7 @@ export function AddressField(props: r<AddressFieldProps>) {
           : { supporting: props.supporting })}
         {...(props.error === undefined ? {} : { error: props.error })}
       />
-      {props.entries.map((entry: r<AddressEntry>) => (
-        <AddressEntryRow
-          key={entry.key}
-          entry={entry}
-          onRemove={props.onRemove}
-        />
-      ))}
+      <AddressEntries entries={props.entries} onRemove={props.onRemove} />
     </>
   );
 }
