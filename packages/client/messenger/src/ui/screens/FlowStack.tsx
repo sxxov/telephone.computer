@@ -55,8 +55,8 @@ function flowOptions(theme: r<Theme>, fontScale: number): BarOptions {
   const shared: BarOptions = {
     contentStyle: { backgroundColor: page },
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: title, ...fonts.title },
-    headerLargeTitleStyle: { color: title, ...fonts.largeTitle },
+    headerTitleStyle: { color: title, ...fonts?.title },
+    headerLargeTitleStyle: { color: title, ...fonts?.largeTitle },
   };
   if (theme.platform === "ios") return shared;
   return {

@@ -194,27 +194,22 @@ test("an iOS section header is the native grouped list's, Title 3 bold, set abov
   );
 });
 
-test("the bar's titles grow with Dynamic Type on iOS (AD0-107): the large title on Large Title's ramp, the inline one on Headline's up to the largest standard size; Android's collapsed title is the title role in sp, so it grows with the system font as the rows do (UL-73-SPACE-4)", () => {
-  // The toolbar takes the size in sp, whatever the scale: the same role at every scale (a toolbar left to its default drew 16 dp at 2.0).
-  expect(barTitleFonts("android", 1.5).title).toEqual({
-    fontSize: ANDROID_TYPE_STYLES.heading.rn.fontSize,
-    fontWeight: ANDROID_TYPE_STYLES.heading.rn.fontWeight,
-  });
-  expect(barTitleFonts("android", 2)).toEqual(barTitleFonts("android", 1));
+test("the bar's titles grow with Dynamic Type on iOS (AD0-107): the large title on Large Title's ramp, the inline one on Headline's up to the largest standard size; Android's bar grows by itself", () => {
+  expect(barTitleFonts("android", 1.5)).toBeUndefined();
   expect(barTitleFonts("ios", 1)).toEqual({
     title: { fontSize: 17, fontWeight: "600" },
     largeTitle: { fontSize: 34, fontWeight: "700" },
   });
   // The largest standard size (xxxLarge), and the largest accessibility size.
-  expect(barTitleFonts("ios", 1.353).largeTitle.fontSize).toBe(40);
-  expect(barTitleFonts("ios", 1.353).title.fontSize).toBe(23);
-  expect(barTitleFonts("ios", 3.571).largeTitle.fontSize).toBe(60);
-  expect(barTitleFonts("ios", 3.571).title.fontSize).toBe(23);
-  expect(barTitleFonts("ios", 0.823).largeTitle.fontSize).toBe(31);
+  expect(barTitleFonts("ios", 1.353)?.largeTitle.fontSize).toBe(40);
+  expect(barTitleFonts("ios", 1.353)?.title.fontSize).toBe(23);
+  expect(barTitleFonts("ios", 3.571)?.largeTitle.fontSize).toBe(60);
+  expect(barTitleFonts("ios", 3.571)?.title.fontSize).toBe(23);
+  expect(barTitleFonts("ios", 0.823)?.largeTitle.fontSize).toBe(31);
   // It never shrinks as the text grows, and stays within the large title's own cap.
   let last = 0;
   for (const scale of [0.823, 0.941, 1, 1.118, 1.235, 1.786, 2.643, 3.571]) {
-    const size = barTitleFonts("ios", scale).largeTitle.fontSize;
+    const size = barTitleFonts("ios", scale)?.largeTitle.fontSize ?? 0;
     expect(size).toBeGreaterThanOrEqual(last);
     expect(size).toBeLessThanOrEqual(
       IOS_TYPE_STYLES.screenTitle.rn.fontSize *
