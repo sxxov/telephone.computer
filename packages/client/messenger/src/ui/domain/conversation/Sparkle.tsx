@@ -6,9 +6,21 @@ import { Icon } from "../../primitives/Icon";
 import { useGlyphBox } from "../../primitives/iconSize";
 import type { IconTone } from "../../primitives/tone";
 import { pressFeedback } from "../../primitives/press";
+import { CONVERSATION } from "../../theme/conversation";
 
 /** How far a second sparkle overlaps the first, as a share of a sparkle. */
 const OVERLAP = 0.45;
+
+/**
+ * The height of the line a sparkle takes in the corner of a bubble whose words are one line, measured from the top of the bubble's
+ * content (its padding): the sparkle stands `sparkleCorner` from the bubble's top, in the padding, and ends `sparkleToTime` above the
+ * time's line. It is the sparkle's own box, so it grows with the text size (LT-1).
+ */
+export function useSparkleLine(): number {
+  const box = useGlyphBox("caption");
+  const { padV, sparkleCorner, sparkleToTime } = CONVERSATION.bubble;
+  return Math.max(0, sparkleCorner + box - padV) + sparkleToTime;
+}
 
 /** The glyph tone each tone draws in. */
 const TONE_COLOR = {

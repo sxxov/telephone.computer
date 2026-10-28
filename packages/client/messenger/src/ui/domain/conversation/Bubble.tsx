@@ -17,6 +17,7 @@ import { CONVERSATION } from "../../theme/conversation";
 import { cornerStyle } from "../../theme/radius";
 import { useTheme } from "../../theme/useTheme";
 import { Meta, NameLine, QuoteBox, RemovedNotice } from "./BubbleParts";
+import { useSparkleLine } from "./Sparkle";
 import {
   photoCorners,
   sparkleRoom,
@@ -77,7 +78,10 @@ export type BubbleProps = {
  * the words already leaves free on the right, so the sparkle stands over it (`SparkleSlot`) and the words keep their measure
  * whether or not the message has memories (V9).
  */
-function TextRow(props: r<{ view: BubbleView; words: ReactNode }>) {
+function TextRow(
+  props: r<{ view: BubbleView; words: ReactNode; sparkleLine: boolean }>,
+) {
+  const line = useSparkleLine();
   return (
     <View
       style={{
@@ -90,7 +94,10 @@ function TextRow(props: r<{ view: BubbleView; words: ReactNode }>) {
       {props.words !== null && (
         <View style={{ flexShrink: 1, flexGrow: 1 }}>{props.words}</View>
       )}
-      <Meta view={props.view} />
+      {/* A message that is one line gives its sparkle a line of its own over the time (LT-1): the time's column is as tall as the sparkle's line and the time; a longer message is taller than that already, and its sparkle stands over the free column of its first line. */}
+      <View style={{ paddingTop: props.sparkleLine ? line : 0 }}>
+        <Meta view={props.view} />
+      </View>
     </View>
   );
 }
@@ -169,7 +176,7 @@ function PhotoBody(props: r<BodyProps>) {
             paddingBottom: padV,
           }}
         >
-          <TextRow view={view} words={props.words} />
+          <TextRow view={view} words={props.words} sparkleLine={false} />
         </View>
       )}
     </>
@@ -183,7 +190,11 @@ function TextBody(props: r<BodyProps>) {
     <>
       <Header view={view} room={props.room} />
       {props.media?.({ corners: view.corners, pill: null })}
-      <TextRow view={view} words={props.words} />
+      <TextRow
+        view={view}
+        words={props.words}
+        sparkleLine={props.room === "text" && props.media === null}
+      />
     </>
   );
 }
