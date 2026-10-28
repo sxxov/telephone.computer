@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { Pressable, View, type ViewStyle } from "react-native";
+import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
+import { systemTimers } from "../../../timers";
 import { FadeOut } from "./parts/FadeOut";
 import { Reveal } from "../../feedback/Reveal";
 import { Shimmer } from "../../feedback/Shimmer";
@@ -15,6 +17,20 @@ import { useTheme } from "../../theme/useTheme";
 import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
 
 const { group, bubble } = CONVERSATION;
+
+/**
+ * Whether a placeholder may draw yet: not until `CONVERSATION_SKELETON_AFTER_MS` after the row mounted (C146, T13). A read that
+ * lands within it replaces an empty row, never shimmer lines that come and go in one frame.
+ */
+function useGrace(): boolean {
+  const [over, setOver] = useState(false);
+  useEffect(
+    () =>
+      systemTimers.after(CONVERSATION_SKELETON_AFTER_MS, () => setOver(true)),
+    [],
+  );
+  return over;
+}
 
 export type InlineSuggestionsProps = {
   /** The message's own bubble, the top of the group. */
@@ -76,6 +92,28 @@ function useItemStyle(last: boolean, first = true) {
 const FILL_HINT = "Puts this reply in the message field";
 
 /**
+ * A row whose text is still on its way: its own shimmer region, mounted only while the placeholder is (the one clock they all read keeps
+ * every row's band in step). For the first 100 ms the row is empty, at its own size: an answer that lands in that time shimmers never.
+ */
+function PendingRow(
+  props: r<{ frame: ViewStyle; lay: ViewStyle; seed: 0 | 1 | 2 }>,
+) {
+  const graced = useGrace();
+  // The styles are the row's own, read here and never written: asserted to the native view's style type at the call (a deep-readonly style is not assignable to it).
+  return (
+    <Shimmer>
+      <View {...HIDDEN} style={props.frame as ViewStyle}>
+        <View style={props.lay as ViewStyle}>
+          <View style={{ opacity: graced ? 1 : 0 }}>
+            <Skeleton.Line textStyle="body" seed={props.seed} />
+          </View>
+        </View>
+      </View>
+    </Shimmer>
+  );
+}
+
+/**
  * A suggestion, the same row for the first and the second (OWN-5): its words
  * on one line, truncated (the whole reply is in the field once tapped, and in
  * the sheet), the Insert glyph at its end, and the whole row one target that
@@ -132,16 +170,7 @@ function Item(
     <View style={item}>
       <Reveal
         ready={text !== undefined}
-        skeleton={
-          // Its own shimmer region, mounted only while the placeholder is: the one clock they all read keeps every row's band in step.
-          <Shimmer>
-            <View {...HIDDEN} style={frame}>
-              <View style={lay}>
-                <Skeleton.Line textStyle="body" seed={props.seed} />
-              </View>
-            </View>
-          </Shimmer>
-        }
+        skeleton={<PendingRow frame={frame} lay={lay} seed={props.seed} />}
       >
         <Pressable
           accessibilityRole="button"

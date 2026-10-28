@@ -25,6 +25,7 @@ import { systemTimers } from "../../timers";
 import { reportStuck } from "../../stuck-report";
 import { useWaitBudget } from "../../useWaitBudget";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
+import { timelineInHand } from "../conversation/in-hand";
 import { readChatOpening } from "../conversation/open-read";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 import { chatTabs, type ChatTab } from "./tabs";
@@ -110,6 +111,9 @@ export function useStartChatRead(
     (row: r<ChatListRow>) => {
       const connection = connectionOf(accounts, row);
       if (connection === undefined) return;
+      // A chat whose page is in hand (read ahead, or opened before) was read whole: the tap does none of its work, so the push's
+      // first frame is the screen's alone.
+      if (timelineInHand(client, { connection, chatKey: row.chatKey })) return;
       void readChatOpening(client, readModel, {
         connection,
         chatKey: row.chatKey,
