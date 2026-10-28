@@ -95,10 +95,7 @@ function AndroidHeader(props: r<ContentProps>) {
       )}
       {pills && header.filters !== undefined ? (
         <View style={{ marginTop: pillsGap(theme, search, title) }}>
-          <Filters
-            bar={header.filters}
-            pending={header.filtersPending === true}
-          />
+          <Filters bar={header.filters} />
         </View>
       ) : null}
     </View>
@@ -117,7 +114,7 @@ function IosHeader(props: r<ContentProps>) {
   if (header.filters === undefined || state.searching) return null;
   return (
     <View style={{ paddingBottom: listGap(theme, true) }}>
-      <Filters bar={header.filters} pending={header.filtersPending === true} />
+      <Filters bar={header.filters} />
     </View>
   );
 }

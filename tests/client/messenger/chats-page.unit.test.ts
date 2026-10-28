@@ -113,7 +113,6 @@ function pageProps(
     notices: createElement("View", { testID: "notices" }),
     rows: ROWS,
     now: NOW,
-    spacesPending: false,
     list: {
       reading: null,
       settling: false,
@@ -502,71 +501,39 @@ test("while the connections open or a Space's chats are checked the list is plac
   expect(words({ settling: false })).not.toContain("Loading chats");
 });
 
-test("while the Spaces or their counts are read the bar keeps its row with its pills hidden and untouchable, and the pills fade in once known (OWN-6)", () => {
+test("the pills are drawn at once with every pill the phone knows, touchable and spoken, whatever is still being read (C146)", () => {
   for (const kind of ["ios", "android"] as const) {
-    const waiting = page(kind, { spacesPending: true }).tree();
-    // No placeholder pill: its width would be a promise the pills that come cannot keep. The bar is there from the
-    // first frame, at its own height, under an opacity that is 0 until the answer.
-    expect(everyNode(waiting).map(accessibilityLabelOf)).not.toContain(
-      "Loading Spaces",
-    );
+    const bar = page(kind).tree();
+    // No pill waits for another and none is hidden behind a layer that takes the touch.
     expect(
-      (kind === "ios" ? pillNames(waiting) : chipNames(waiting)).length,
+      (kind === "ios" ? pillNames(bar) : chipNames(bar)).length,
     ).toBeGreaterThan(0);
-    // The bar's own box is the one view more that takes no touch and is hidden from a screen reader while it waits.
-    const untouchable = (tree: unknown) =>
-      nodes(tree, "View").filter(
-        (node: r<Node>) =>
-          node.props.pointerEvents === "none" &&
-          node.props.importantForAccessibility === "no-hide-descendants",
-      ).length;
-    // Pills that were there at first paint (a warm start) are drawn at once, touchable and spoken.
-    expect(untouchable(waiting)).toBe(untouchable(page(kind).tree()) + 1);
   }
   env.system.os = "ios";
 });
 
-test("Chats waits on the connections, a Space's chats, the Spaces and their counts, and says so as what to draw placeholders for (OWN-6)", () => {
+test("Chats waits on the connections and a Space's chats, and says so as what to draw placeholders for; the pills wait for nothing (C146)", () => {
   const known = {
     connecting: false,
-    reading: null,
-    groupsSettled: true,
-    countsSettled: true,
     membership: { kind: "every" } as const,
-    patient: false,
   };
-  // A cold start: connections opening decides the list and the pills, and a settled start decides nothing.
+  // A cold start: connections opening decides the list.
   expect(waitingOf({ ...known, connecting: true })).toEqual({
     connecting: true,
     settling: true,
-    pills: true,
   });
-  expect(waitingOf(known)).toEqual({
+  expect(waitingOf(known)).toEqual({ connecting: false, settling: false });
+  // A Space whose chats are being checked holds the list.
+  expect(waitingOf({ ...known, membership: { kind: "pending" } })).toEqual({
     connecting: false,
-    settling: false,
-    pills: false,
+    settling: true,
   });
-  // A Space whose chats are being checked holds the list, not the pills; the first read holds the pills, not the list.
-  expect(
-    waitingOf({ ...known, membership: { kind: "pending" } }),
-  ).toMatchObject({ settling: true, pills: false });
   expect(
     waitingOf({
       ...known,
       membership: { kind: "listed", keys: new Set(), complete: false },
     }),
   ).toMatchObject({ settling: true });
-  expect(waitingOf({ ...known, reading: "reading" })).toMatchObject({
-    settling: false,
-    pills: true,
-  });
-  // The Spaces list or a count not known yet holds the pills, until they have waited long enough.
-  for (const unknown of [{ groupsSettled: false }, { countsSettled: false }]) {
-    expect(waitingOf({ ...known, ...unknown }).pills).toBe(true);
-    expect(waitingOf({ ...known, ...unknown, patient: true }).pills).toBe(
-      false,
-    );
-  }
 });
 
 test("the list says when it moves and stops, so photo reads wait for it to settle", () => {

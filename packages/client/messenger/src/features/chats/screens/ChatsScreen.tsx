@@ -132,12 +132,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const pills = useChatTabs(chats.rows, groups.items);
   const visible = useVisibleChats(view, chats.rows);
   const moreAccounts = linked.more.length > 0;
-  const waiting = useChatsWaiting(
-    linked.status,
-    chats.reading,
-    { groupsSettled: groups.settled, countsSettled: pills.settled },
-    visible.membership,
-  );
+  const waiting = useChatsWaiting(linked.status, visible.membership);
   const unlinked = linked.accounts.length === 0 && !waiting.connecting;
   return (
     <MediaReadsOpen.Provider value={!scrolling}>
@@ -150,7 +145,6 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
       <ChatsPage
         account={identity}
         spaces={pills.tabs}
-        spacesPending={waiting.pills}
         selected={tabKey(view)}
         onSelect={routes.select}
         onNewSpace={routes.newSpace}

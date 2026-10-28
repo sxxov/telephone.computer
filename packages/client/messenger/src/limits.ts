@@ -137,11 +137,6 @@ export const SWIPE_REPLY_MAX = 96;
 // open in a few hundred milliseconds on a normal start, and a notice that came and went in that time would only
 // flicker. The same 300 ms as the loader's (`loaderGate`) before it says anything.
 export const CONNECTIONS_NOTICE_AFTER_MS = 300;
-// The filter pills on Chats wait for what decides them (the chats read, the Spaces list and each Space's chat
-// selection, the last two from the server) and are drawn once, so they never grow as counts arrive (OWN-6). Past this
-// the bar shows what it has: a slow or lost network leaves the pills as they are, never as placeholders for good. A
-// first estimate to measure on a device; the Spaces list is one small request and a normal start has it well inside.
-export const PILLS_WAIT_MS = 2_500;
 // The account, its Spaces, the phone's linked accounts and each account's source status change by an event that
 // invalidates their queries (a sign-in or out, a link or unlink, a sync status change, a Space edit) or by a return to
 // the foreground (focus refetches what is stale). Within this a screen that mounts reads the cache instead of asking
@@ -152,11 +147,6 @@ export const ACCOUNT_STALE_MS = 30_000;
 // window between the splash and the first page (OWN-6, T13: 0.7 s of white or black on a cold open). Past this it hides
 // anyway: a route that never shows must not leave the splash up for good. A first estimate to measure on a device.
 export const SPLASH_FIRST_ROUTE_WAIT_MS = 4_000;
-// A chat's settings draw their sections once what decides them has been read (its media, its starred messages, what its
-// source allows, its Space, its members), so no section arrives above one already drawn and moves it (OWN-6). The
-// reads are the phone's own database and the connector runtime, milliseconds each; past this the page shows the
-// sections it has, so a source that never answers the features read never leaves the page as a spinner.
-export const CHAT_SETTINGS_WAIT_MS = 1_500;
 // A conversation draws its first page the moment it is read, whatever else is still being read: the content arrives on the
 // push (OWN-6). The hook that holds a list back for other reads (`useFirstPaint`) waits at most this long for them once
 // the page is in; the conversation passes it none today (a cold open's server reads would come under it, with a persisted

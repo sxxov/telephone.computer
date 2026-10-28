@@ -150,12 +150,12 @@ function useChatsPageHeader(): ListScreenProps<SampleChat>["header"] {
 /**
  * A list whose rows are still being read (OWN-6): the loaded page's own layout (its header, search and pills, and on
  * Android its container), with placeholder rows of the chat row's shape filling the window under one shimmer.
- * `pills`: the Spaces' pills are still being read too, so the bar keeps its row with its pills hidden.
+ * The pills are drawn at once (C146): a pill's count or a Space still being read is the bar's own slot.
  */
-function LoadingList(props: r<{ pills: boolean }>) {
+function LoadingList() {
   const header = useChatsPageHeader();
   const list: ListScreenProps<SampleChat> = {
-    header: { ...header, filtersPending: props.pills },
+    header,
     items: [],
     keyOf: (chat) => chat.id,
     renderItem: chatRow,
@@ -185,7 +185,7 @@ function ArrivingList() {
     return () => clearTimeout(timer);
   }, []);
   const list: ListScreenProps<SampleChat> = {
-    header: { ...header, filtersPending: !arrived },
+    header,
     items: arrived ? CHATS : [],
     keyOf: (chat) => chat.id,
     renderItem: chatRow,
@@ -206,13 +206,12 @@ function ArrivingList() {
 
 /**
  * `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the chats page's layout
- * with placeholder rows; `?state=pending`: the same with the pills' row reserved and hidden too; `?state=arrive`: it then receives its chats after 1.5 s; else the chats.
+ * with placeholder rows (its pills drawn at once); `?state=arrive`: it then receives its chats after 1.5 s; else the chats.
  */
 export function ListScreenPage() {
   const query = useQuery();
   if (query.state === "empty") return <EmptyList />;
-  if (query.state === "loading") return <LoadingList pills={false} />;
-  if (query.state === "pending") return <LoadingList pills />;
+  if (query.state === "loading") return <LoadingList />;
   if (query.state === "arrive") return <ArrivingList />;
   return query.surface === "page" ? <PeopleList /> : <ChatsList />;
 }

@@ -3,11 +3,8 @@ import { snackbar } from "../../ui";
 import { snackbarSlot } from "../../ui/overlays/snackbar";
 import { CONNECTIONS_NOTICE_AFTER_MS } from "../../limits";
 import { CONNECTIONS_OPENING } from "../connections/api";
-import { PILLS_WAIT_MS } from "../../limits";
 import { systemTimers, type Timers } from "../../timers";
-import { useWaitedPast } from "../../useWaitedPast";
 import type { Membership } from "../groups/view";
-import type { ChatList } from "./api";
 import { waitingOf, type ChatsWaiting } from "./waiting-state";
 
 /**
@@ -38,27 +35,12 @@ function useConnectionsNotice(
   }, [opening, timers]);
 }
 
-/** Whether the connections are opening, and what that and the Space's chats, the Spaces and their counts leave to wait for. */
+/** Whether the connections are opening, and what that and the Space's chats leave to wait for. */
 export function useChatsWaiting(
   status: string,
-  reading: ChatList["reading"],
-  spaces: r<{ groupsSettled: boolean; countsSettled: boolean }>,
   membership: r<Membership>,
 ): ChatsWaiting {
   const connecting = status === CONNECTIONS_OPENING;
   useConnectionsNotice(connecting);
-  const patient = useWaitedPast(
-    connecting ||
-      reading !== null ||
-      !spaces.groupsSettled ||
-      !spaces.countsSettled,
-    PILLS_WAIT_MS,
-  );
-  return waitingOf({
-    connecting,
-    reading,
-    ...spaces,
-    membership,
-    patient,
-  });
+  return waitingOf({ connecting, membership });
 }

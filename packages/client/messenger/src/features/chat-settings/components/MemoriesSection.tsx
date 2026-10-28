@@ -25,12 +25,26 @@ function Memories(props: r<{ account: ReadyAccount; chat: ChatRoute }>) {
   );
 }
 
+/** The row before the account is known: the same row, its count on its way. */
+function Waiting(props: r<{ chat: ChatRoute }>) {
+  const router = useRouter();
+  return (
+    <MemoriesView
+      count={{ kind: "loading" }}
+      onOpen={() => router.push(chatMemoriesRoute(props.chat))}
+    />
+  );
+}
+
 /**
  * This chat's memories. They are the person's own and live on their account,
- * so without a signed-in account there are none to show.
+ * so without a signed-in account there are none to show. While the account is
+ * still read the row is drawn at once with its count on its way (C146: nothing
+ * above or below it waits for it).
  */
 export function MemoriesSection(props: r<{ chat: ChatRoute }>) {
   const paid = usePaidAccount();
+  if (paid.kind === "checking") return <Waiting chat={props.chat} />;
   if (paid.kind !== "ready") return null;
   return <Memories account={paid.account} chat={props.chat} />;
 }

@@ -23,9 +23,15 @@ export type InSpace = Extract<ChatSpace, { kind: "in" }>;
 /** A phone with a signed-in account. */
 export type ReadyPaid = Extract<PaidAccount, { kind: "ready" }>;
 
+/** The row has nowhere to open until the Space is known. */
+function noOpen(): void {}
+
 function Located(props: r<{ paid: ReadyPaid; chat: ChatRoute }>) {
   const router = useRouter();
   const space = useChatSpace(props.paid, props.chat.chatKey);
+  // Which Space it is (or that it is in none) is the server's: the row is there while that is read, its value on its way.
+  if (space.kind === "loading")
+    return <SpaceView name={null} onOpen={noOpen} />;
   if (space.kind !== "in") return null;
   return (
     <SpaceView

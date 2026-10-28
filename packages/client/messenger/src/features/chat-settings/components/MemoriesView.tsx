@@ -1,7 +1,11 @@
 import { FormRow, FormSection } from "../../../ui";
 import { countValue, type MemoryCount } from "../memory-count";
 
+/** One no-break space: the value's line held at the row's own style while the count is on its way (until the kit's value slot draws it as a skeleton). */
+const HELD = "\u00A0";
+
 export type MemoriesViewProps = {
+  /** How many memories there are; `loading` while the server has not said, and the row is drawn at once with its value on its way. */
   count: MemoryCount;
   /** Opens this chat's memories in Search. */
   onOpen: () => void;
@@ -14,15 +18,19 @@ export type MemoriesViewProps = {
  */
 export function MemoriesView(props: r<MemoriesViewProps>) {
   const value = countValue(props.count);
+  const waiting = props.count.kind === "loading";
   return (
     <FormSection title="Memories">
       <FormRow
         title="View memories"
+        {...(waiting ? { accessibilityLabel: "View memories" } : {})}
         leading={{ kind: "tile", icon: "memory" }}
         trailing={
-          value === undefined
-            ? { kind: "chevron" }
-            : { kind: "value", value, chevron: true }
+          waiting
+            ? { kind: "value", value: HELD, chevron: true }
+            : value === undefined
+              ? { kind: "chevron" }
+              : { kind: "value", value, chevron: true }
         }
         onPress={props.onOpen}
       />

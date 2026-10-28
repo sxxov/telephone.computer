@@ -18,11 +18,6 @@ export type ScreenHeaderProps = {
   /** Filter pills under the search (§0 R-7). */
   filters?: ChipBarProps;
   /**
-   * The pills' counts or the Spaces they name are still being read: the bar keeps its row with its pills hidden until they are
-   * known, then the pills fade in (OWN-6). The bar keeps its height either way.
-   */
-  filtersPending?: boolean;
-  /**
    * The bar's buttons (`useBarActions`' options), drawn by the header so it
    * can take them away: on Android they give way, with the toolbar, while
    * search is active.

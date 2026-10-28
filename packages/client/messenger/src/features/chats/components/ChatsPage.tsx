@@ -34,8 +34,6 @@ export type ChatsPageProps = {
   account: ChatsAccount | null;
   /** All, then each Space, with its unread count. */
   spaces: ChipBarProps["items"];
-  /** The Spaces or their counts are still being read: the bar keeps its row, its pills hidden, until they are known. */
-  spacesPending: boolean;
   selected: string;
   onSelect: (key: string) => void;
   onNewSpace: () => void;
@@ -157,7 +155,6 @@ export function ChatsPage(props: r<ChatsPageProps>) {
           add: { label: "New Space", onPress: props.onNewSpace },
           accessibilityLabel: "Spaces",
         },
-        filtersPending: props.spacesPending,
       }}
       before={props.notices}
       searchResults={props.results}
