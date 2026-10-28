@@ -1,4 +1,5 @@
 import {
+  Box,
   Checkbox,
   CircularProgressIndicator,
   Icon as ComposeIcon,
@@ -13,6 +14,7 @@ import {
 import {
   alpha,
   clickable,
+  onSizeChanged,
   selectable,
   semantics,
   size,
@@ -174,7 +176,14 @@ function trailingOf(
         : progressOf(trailing.value, theme);
     case "button":
       // The kit's small button (UL-11): M3 Expressive's tonal button, its glyph before its words, red for a loss.
-      return <ComposeButtonPart look={rowButtonLook(trailing)} />;
+      return row.placeholderFrame === undefined ? (
+        <ComposeButtonPart look={rowButtonLook(trailing)} />
+      ) : (
+        // A placeholder's button reports its drawn size, which its skeleton's pill takes.
+        <Box modifiers={[onSizeChanged(row.placeholderFrame)]}>
+          <ComposeButtonPart look={rowButtonLook(trailing)} />
+        </Box>
+      );
     case "switch":
       return (
         <Switch

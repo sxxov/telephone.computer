@@ -15,6 +15,14 @@ export type NativeRowProps = FormRowProps & {
   onAppear?: () => void;
   /** A stand-in the kit lays out under a skeleton (`placeholderRow`): its words are blank, and it is never read or pressed. */
   placeholder?: boolean;
+  /**
+   * A placeholder's own trailing button reports its drawn size (points on iOS, dp on Android), so the skeleton's pill is the
+   * button's real frame at any text size and not a sum of its parts (`placeholderRow`).
+   */
+  placeholderFrame?: (box: {
+    readonly width: number;
+    readonly height: number;
+  }) => void;
 };
 
 /**

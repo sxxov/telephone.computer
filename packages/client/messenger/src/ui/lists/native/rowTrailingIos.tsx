@@ -1,11 +1,13 @@
-import { Image, ProgressView, Text } from "@expo/ui/swift-ui";
+import { HStack, Image, ProgressView, Text } from "@expo/ui/swift-ui";
 import {
   font,
   foregroundStyle,
   frame,
+  onGeometryChange,
   progressViewStyle,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import { useRef } from "react";
 import { useWindowDimensions } from "react-native";
 import { ICONS } from "../../icons";
 import { SwiftButtonPart } from "../../controls/native/ButtonIos";
@@ -66,11 +68,35 @@ function Bar(props: r<TrailingProps>) {
   );
 }
 
+/** A placeholder's button, reporting its drawn size to the skeleton that stands for it. */
+function MeasuredButton(
+  props: r<{
+    look: ReturnType<typeof rowButtonLook>;
+    report: NonNullable<NativeRowProps["placeholderFrame"]>;
+  }>,
+) {
+  const { report } = props;
+  const measure = useRef(
+    onGeometryChange((box: r<{ width: number; height: number }>) =>
+      report({ width: box.width, height: box.height }),
+    ),
+  );
+  return (
+    <HStack modifiers={[measure.current]}>
+      <SwiftButtonPart look={props.look} inRow />
+    </HStack>
+  );
+}
+
 /** The row's own button: the kit's small one, Liquid Glass (§0 R-3), its glyph before its words, red for a loss. */
 function RowButton(props: r<TrailingProps>) {
   const trailing = props.row.trailing;
   if (trailing?.kind !== "button") return null;
-  return <SwiftButtonPart look={rowButtonLook(trailing)} inRow />;
+  const look = rowButtonLook(trailing);
+  const report = props.row.placeholderFrame;
+  if (report !== undefined)
+    return <MeasuredButton look={look} report={report} />;
+  return <SwiftButtonPart look={look} inRow />;
 }
 
 /** Which part of a row's trailing content is drawn: all of it at the row's end, or the half that goes under the title, or the half that stays at the end. */

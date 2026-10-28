@@ -233,6 +233,11 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   ModalBottomSheet: host("ModalBottomSheet"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
+  // A placeholder button reports its drawn size.
+  onSizeChanged: (handler: () => void) => ({
+    $type: "onSizeChanged",
+    eventListener: handler,
+  }),
   ...sharedComposeModifiers,
   background: modifier("background", "color"),
   clickable: (handler: () => void, options?: unknown) => ({

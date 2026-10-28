@@ -1,8 +1,14 @@
-import { Animated, View, useWindowDimensions } from "react-native";
+import {
+  Animated,
+  Text as NativeText,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { glyphRoleOf, labelStyleOf } from "../../controls/look";
 import { Shimmer } from "../../feedback/Shimmer";
 import { Skeleton } from "../../feedback/Skeleton";
 import type { IconName } from "../../icons";
+import { HIDDEN } from "../../primitives/a11y";
 import { Icon } from "../../primitives/Icon";
 import { useGlyphBox } from "../../primitives/iconSize";
 import { Text } from "../../primitives/Text";
@@ -49,6 +55,14 @@ type SkeletonRowProps = {
   named: boolean;
   /** The cover's opacity: 1 while the rows wait and hold, then fading to 0. */
   opacity: Animated.Value;
+  /** The drawn size of the placeholder row's own button, once it reports it: the pill is that frame, at any text size. */
+  buttonFrame?: ButtonFrame | null;
+};
+
+/** The frame a placeholder row's real button is drawn in. */
+export type ButtonFrame = {
+  readonly width: number;
+  readonly height: number;
 };
 
 /**
@@ -60,16 +74,61 @@ const STAND_IN = "\u00A0";
 const DEFAULT_BUTTON = "Revoke";
 
 /**
+ * How far an Android small button's capsule grows beyond its label's line, in dp, for each step of font scale above 1:
+ * Compose sets the label in sp on the system's curve, which grows a little more than React Native's line does (measured at
+ * a font scale of 1.3: the capsule is 2.7 dp taller than the line and its room).
+ */
+const CAPSULE_GROWTH = 9;
+
+/**
  * A small button's pill, as wide as the button it stands for: its side padding, its glyph and gap, and its words, which
  * are laid out here (invisible) so the pill takes their width at the text size now.
  */
-function ButtonPill(props: r<{ button: NativeSkeletonShape["button"] }>) {
+function ButtonPill(
+  props: r<{
+    button: NativeSkeletonShape["button"];
+    frame: ButtonFrame | null;
+  }>,
+) {
   const theme = useTheme();
   const style = labelStyleOf("small", theme.platform);
   const glyph = useGlyphBox(glyphRoleOf("small", theme.platform));
   const label = props.button?.label ?? DEFAULT_BUTTON;
   const icon = props.button?.icon !== undefined;
   const height = theme.size.control.button.small;
+  const { fontScale } = useWindowDimensions();
+  const { maxFontSizeMultiplier: _cap, ...words } = theme.textStyle[style].rn;
+  // The row's own button, laid out under the cover, has said how big it is: the pill is that frame, whatever the text size (a sum of the glyph, gap and label does not scale as the button does).
+  // Its width is the frame's. Its height is the frame's on iOS; on Android the frame is the 48 dp touch target, taller than the capsule, whose height is its label's line and the capsule's own room above and below it, at least the small button's.
+  if (props.frame !== null)
+    return (
+      <View
+        style={{
+          width: props.frame.width,
+          minHeight: height,
+          justifyContent: "center",
+          ...(theme.platform === "ios" ? { height: props.frame.height } : {}),
+        }}
+      >
+        {theme.platform === "android" ? (
+          <View
+            {...HIDDEN}
+            style={{ paddingVertical: theme.spacing[1.5], opacity: 0 }}
+          >
+            {/* The label's line at the system's own scale, uncapped: Compose grows the capsule with the sp the label is set in, and the kit's capped text grew less. */}
+            <NativeText style={words} numberOfLines={1}>
+              {label}
+            </NativeText>
+            <View style={{ height: (fontScale - 1) * CAPSULE_GROWTH }} />
+          </View>
+        ) : null}
+        <View
+          style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
+        >
+          <Skeleton.Block width="100%" height="100%" corner="control" />
+        </View>
+      </View>
+    );
   return (
     <View style={{ height, justifyContent: "center" }}>
       <View
@@ -107,7 +166,13 @@ function ButtonPill(props: r<{ button: NativeSkeletonShape["button"] }>) {
 }
 
 /** The trailing end of a row: a line for a value, a small button's pill, or the chevron as it is drawn. */
-function Trailing(props: r<{ kind: RowEnd; shape: r<NativeSkeletonShape> }>) {
+function Trailing(
+  props: r<{
+    kind: RowEnd;
+    shape: r<NativeSkeletonShape>;
+    frame: ButtonFrame | null;
+  }>,
+) {
   const theme = useTheme();
   if (props.kind === "chevron")
     return (
@@ -118,7 +183,7 @@ function Trailing(props: r<{ kind: RowEnd; shape: r<NativeSkeletonShape> }>) {
       />
     );
   if (props.kind === "button")
-    return <ButtonPill button={props.shape.button} />;
+    return <ButtonPill button={props.shape.button} frame={props.frame} />;
   return (
     <Skeleton.Line
       textStyle="supporting"
@@ -170,6 +235,7 @@ function Words(
     shape: NativeSkeletonShape;
     seed: 0 | 1 | 2;
     under: RowEnd | null;
+    frame: ButtonFrame | null;
   }>,
 ) {
   const theme = useTheme();
@@ -188,7 +254,7 @@ function Words(
         <View
           style={{ alignItems: "flex-start", paddingTop: theme.spacing[1] }}
         >
-          <Trailing kind={props.under} shape={shape} />
+          <Trailing kind={props.under} shape={shape} frame={props.frame} />
         </View>
       )}
     </View>
@@ -227,6 +293,7 @@ function rowParts(
 export function placeholderRow(
   shape: r<NativeSkeletonShape>,
   index: number,
+  onFrame: NativeRowProps["placeholderFrame"],
 ): NativeRowProps {
   const end = endOf(shape.trailing, index);
   return {
@@ -253,11 +320,16 @@ export function placeholderRow(
       : {}),
     ...(end === "button"
       ? {
+          // The real button, label and glyph: it is laid out under the cover and reports its frame (`placeholderFrame`), which the pill takes.
           trailing: {
             kind: "button" as const,
-            label: STAND_IN,
+            label: shape.button?.label ?? DEFAULT_BUTTON,
             onPress: IGNORE,
+            ...(shape.button?.icon === undefined
+              ? {}
+              : { icon: shape.button.icon }),
           },
+          ...(onFrame === undefined ? {} : { placeholderFrame: onFrame }),
         }
       : {}),
   };
@@ -318,9 +390,14 @@ export function SkeletonRowCover(props: r<SkeletonRowProps>) {
             shape={shape}
             seed={props.seed}
             under={row.under ? row.end : null}
+            frame={props.buttonFrame ?? null}
           />
           {row.end === null || row.under ? null : (
-            <Trailing kind={row.end} shape={shape} />
+            <Trailing
+              kind={row.end}
+              shape={shape}
+              frame={props.buttonFrame ?? null}
+            />
           )}
         </View>
       </Shimmer>

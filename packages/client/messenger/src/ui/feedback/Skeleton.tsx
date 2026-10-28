@@ -250,7 +250,8 @@ function Circle(props: r<SkeletonCircleProps>) {
 type SkeletonBlockProps = {
   /** The block's size: a number, or a share of its room for the width. */
   width: number | Percent;
-  height: number;
+  /** A number, or a share of its room (a block that fills a box whose height is not known here). */
+  height: number | Percent;
   /** A corner radius of its own, in points, for a small shape that is neither (a symbol's rounded square). */
   radius?: number;
   /** The corner of what it stands for: a card, a thumbnail, a bubble. */

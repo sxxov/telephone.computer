@@ -25,6 +25,7 @@ import { lastRowCount, rememberRowCount } from "./native/rowCounts";
 import {
   placeholderRow,
   SkeletonRowCover,
+  type ButtonFrame,
   type NativeSkeletonShape,
 } from "./native/SkeletonRow";
 
@@ -82,22 +83,36 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   skeleton?: NativeSkeletonShape;
 };
 
+/** A row outside a slot has no skeleton to report to. */
+const NO_FRAME = () => undefined;
+
 /** The key of the row in a slot, placeholder or real. */
 const SLOT_ROW = "row";
 
 /** How many placeholder rows stand for the first page when the shape does not say. */
 const SKELETON_ROWS = 2;
 
-/** The slot a row of the first page sits in: one container throughout, with its skeleton over it until the reveal is over. */
+/**
+ * The slot a row of the first page sits in: one container throughout, with its skeleton over it until the reveal is
+ * over. `row` draws the slot's row; the placeholder's button reports its drawn size through the function it is given,
+ * and the skeleton's pill takes it.
+ */
 function Slot(
   props: r<{
     shape: NativeSkeletonShape;
     index: number;
     cover: CoverFade;
-    children: ReactElement;
+    row: (onFrame: (box: ButtonFrame) => void) => ReactElement;
   }>,
 ) {
   const { shape, index, cover } = props;
+  const [frame, setFrame] = useState<ButtonFrame | null>(null);
+  const report = (box: ButtonFrame) =>
+    setFrame((was: ButtonFrame | null) =>
+      was !== null && was.width === box.width && was.height === box.height
+        ? was
+        : { width: box.width, height: box.height },
+    );
   return (
     <RevealSlot
       cover={
@@ -108,11 +123,12 @@ function Slot(
             seed={(index % 3) as 0 | 1 | 2}
             named={index === 0}
             opacity={cover.opacity}
+            buttonFrame={frame}
           />
         ) : null
       }
     >
-      {props.children}
+      {props.row(report)}
     </RevealSlot>
   );
 }
@@ -198,25 +214,29 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   useEffect(() => {
     if (answered) rememberRowCount(remember, answer);
   }, [answered, answer, remember]);
-  const inSlot = (index: number, row: r<ReactElement>) =>
+  const inSlot = (
+    index: number,
+    row: (onFrame: (box: ButtonFrame) => void) => ReactElement,
+  ) =>
     skeleton === undefined || index >= slots ? (
-      row
+      row(NO_FRAME)
     ) : (
       <Slot
         key={`slot-${String(index)}`}
         shape={skeleton}
         index={index}
         cover={cover}
-      >
-        {row}
-      </Slot>
+        row={row}
+      />
     );
   const rows = waiting
     ? Array.from({ length: slots }, (_, index) =>
-        inSlot(
-          index,
-          <NativeRow key={SLOT_ROW} {...placeholderRow(skeleton, index)} />,
-        ),
+        inSlot(index, (onFrame) => (
+          <NativeRow
+            key={SLOT_ROW}
+            {...placeholderRow(skeleton, index, onFrame)}
+          />
+        )),
       )
     : items.map((item: r<Item>, index: number) => {
         const drawn = rowOf(props, item, index < slots);
@@ -228,7 +248,7 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
               {drawn}
             </ReadOnContext>
           );
-        return inSlot(index, row);
+        return inSlot(index, () => row);
       });
   const group = (
     <FormSection

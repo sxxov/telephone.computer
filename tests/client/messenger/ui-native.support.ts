@@ -105,7 +105,6 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Section: host("Section"),
   Toggle: host("Toggle"),
   RNHostView: host("SwiftRNHostView"),
-  // A row with its hosted skeleton laid over it while the row gives way.
   Overlay: compound("Overlay", ["Content"]),
   SwipeActions: compound("SwipeActions", ["Actions"]),
   TextField: host("SwiftTextField"),
@@ -383,6 +382,7 @@ await mock.module(ownModule("scroll-edge"), () => ({
   scrollEdgeAvailable: () => scrollEdge.available,
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
+  onSizeChanged: modifier("onSizeChanged", "eventListener"),
   alpha: modifier("alpha", "alpha"),
   background: modifier("background", "color"),
   clickable: (handler: () => void, options?: unknown) => ({
@@ -401,7 +401,6 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
   horizontalScroll: modifier("horizontalScroll"),
-  matchParentSize: modifier("matchParentSize"),
   // The native list's events the header reads its scroll from (AD5-4): the handler and the options as given.
   onGloballyPositioned: (handler: (layout: unknown) => void) => ({
     $type: "onGloballyPositioned",
