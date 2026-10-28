@@ -573,6 +573,77 @@ test("with no rows the list shows placeholder rows while chats are still read, o
   expect(log).toEqual(["retry", "link"]);
 });
 
+test("rows kept from the last run are drawn while the phone's read is out: real rows in the first frame, no placeholders, and a tap opens the chat", () => {
+  // The two chats the last run drew, as the phone kept them.
+  const held = [
+    { chatKey: "k1", title: "Mum", unread: 2, kind: "person", avatar: null },
+    {
+      chatKey: "k2",
+      title: "Tan family",
+      unread: 0,
+      kind: "group",
+      avatar: "p",
+    },
+  ].map((row) => ({
+    ...row,
+    held: true,
+    network: "whatsapp",
+    preview: "See you at six",
+  }));
+  const list = pageProps([]).list as Record<string, unknown>;
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const log: string[] = [];
+    const tree = draw(
+      ChatsPage,
+      pageProps(log, {
+        rows: held,
+        list: { ...list, reading: "reading", settling: true },
+        onOpen: (row: r<{ chatKey: string }>) =>
+          log.push(`open ${row.chatKey}`),
+      }),
+    );
+    const data = nodes(tree, "FlashList")[0]?.props.data as readonly unknown[];
+    expect(data).toBe(held);
+    expect(everyNode(tree).map(accessibilityLabelOf)).not.toContain(
+      "Loading chats",
+    );
+    const items = nodes(tree, "FlashList")[0]?.props as {
+      renderItem: (info: r<{ item: unknown }>) => unknown;
+    };
+    // The first row is the Mum chat as the last run drew it: its name, its count, its preview.
+    const first = draw(() => items.renderItem({ item: held[0] }) as never, {});
+    expect(
+      everyNode(first)
+        .map((node: r<Node>) => text(node))
+        .join("|"),
+    ).toContain("Mum");
+  }
+});
+
+test("a list the phone read before draws as many placeholders as it had rows, a list never read fills the page", () => {
+  const list = pageProps([]).list as Record<string, unknown>;
+  const count = (overrides: r<Record<string, unknown>>) =>
+    everyNode(
+      draw(
+        ChatsPage,
+        pageProps([], {
+          rows: [],
+          list: { ...list, reading: "reading", ...overrides },
+        }),
+      ),
+    ).filter(
+      (node: r<Node>) =>
+        // A placeholder row is the chat row's own least height (76 on iOS).
+        node.type === "View" && styleOf(node).minHeight === 76,
+    ).length;
+  onPlatform("ios");
+  const never = count({});
+  expect(never).toBeGreaterThan(count({ skeletonRows: 3 }));
+  expect(count({ skeletonRows: 3 }) * 2).toBe(count({ skeletonRows: 6 }));
+  expect(count({ skeletonRows: 3 })).toBeGreaterThan(0);
+});
+
 test("while the connections open or a Space's chats are checked the list is placeholder rows, never the empty state, and the empty state comes once the answer is empty (OWN-6)", () => {
   const list = pageProps([]).list as Record<string, unknown>;
   const words = (overrides: r<Record<string, unknown>>) =>

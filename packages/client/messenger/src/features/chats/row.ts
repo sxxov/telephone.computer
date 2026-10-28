@@ -10,7 +10,7 @@ import { previewText } from "./format";
 import type { ChatListRow } from "./merge";
 
 /** What the kit's chat row (`ChatRowProps`) shows of a chat, apart from its photo and its press. */
-type ChatRowData = {
+export type ChatRowData = {
   title: string;
   note?: string;
   account?: string;

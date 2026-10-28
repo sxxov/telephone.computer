@@ -8,7 +8,7 @@ import {
 } from "../../../ui";
 import { TRY_AGAIN } from "../../../lib";
 import type { ChatList } from "../api";
-import type { ChatListRow } from "../merge";
+import { listWaiting, rowKey, type ListRow } from "../held-rows";
 import { ChatItem } from "./ChatItem";
 
 /** The signed-in person, for the avatar that opens Settings. */
@@ -25,6 +25,8 @@ type ChatsReading = {
   loadingMore: boolean;
   /** What an empty view says once nothing is being read. */
   empty: string;
+  /** How many rows the list last had, for its placeholders when the phone has none to draw (a list never read has none: it fills the page). */
+  skeletonRows?: number;
   /** Asks again for a first read that never answered. */
   onRetry: () => void;
   onLoadMore: () => void;
@@ -50,16 +52,17 @@ export type ChatsPageProps = {
   results: ReactElement;
   /** Callouts above the chats. */
   notices: ReactElement;
-  rows: readonly ChatListRow[];
+  /** The phone's rows, or the first screen it kept from the last run until the read answers. */
+  rows: readonly r<ListRow>[];
   now: number;
   list: ChatsReading;
   /** No chat app is linked: the empty list offers to link one. */
   onLink?: () => void;
-  onOpen: (row: r<ChatListRow>) => void;
+  onOpen: (row: r<ListRow>) => void;
   onScrollingChange: (scrolling: boolean) => void;
 };
 
-/** What the rows will be like while they are read: the chat row's placeholders fill the room (OWN-6). */
+/** What the rows will be like while they are read: the chat row's placeholders, as many as the list last had (OWN-6). */
 const CHAT_ROWS = {
   density: "chat",
   leading: "avatar",
@@ -72,20 +75,9 @@ const CHAT_ROWS = {
 const OVERDUE =
   "Reading your chats from this phone is taking longer than it should.";
 
-/**
- * Whether the list's content is still being decided (the connections opening, a Space's chats being checked, the
- * first read, or pages the list waits on): placeholder rows then, and the empty state only once the answer is empty.
- */
+/** Whether the list's content is still being decided: placeholder rows then, the empty state only once the answer is empty. */
 function waiting(props: r<ChatsPageProps>): boolean {
-  const { list } = props;
-  return (
-    props.rows.length === 0 &&
-    list.reading !== "overdue" &&
-    (list.reading === "reading" ||
-      list.settling ||
-      list.hasMore ||
-      list.loadingMore)
-  );
+  return listWaiting(props.list, props.rows.length);
 }
 
 /**
@@ -161,12 +153,19 @@ export function ChatsPage(props: r<ChatsPageProps>) {
       before={props.notices}
       searchResults={props.results}
       items={props.rows}
-      keyOf={(row: r<ChatListRow>) => `${row.summary.network}:${row.chatKey}`}
-      renderItem={(row: r<ChatListRow>) => (
+      keyOf={rowKey}
+      renderItem={(row: r<ListRow>) => (
         <ChatItem row={row} now={props.now} onOpen={props.onOpen} />
       )}
       {...(waiting(props)
-        ? { skeleton: CHAT_ROWS }
+        ? {
+            skeleton: {
+              ...CHAT_ROWS,
+              ...(list.skeletonRows === undefined
+                ? {}
+                : { rows: list.skeletonRows }),
+            },
+          }
         : { empty: emptyOf(props) })}
       {...(status === undefined ? {} : { status })}
       {...(list.hasMore && !list.loadingMore

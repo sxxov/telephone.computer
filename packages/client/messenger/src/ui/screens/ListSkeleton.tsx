@@ -12,6 +12,8 @@ export type ListSkeletonShape = Omit<
 > & {
   /** What a screen reader says while the rows are read: "Loading chats". */
   label: string;
+  /** How many rows the list last had: that many placeholders, never more than fill the window. Omitted: the window's worth. */
+  rows?: number;
 };
 
 /**
@@ -22,14 +24,15 @@ export type ListSkeletonShape = Omit<
 export function ListSkeleton(props: r<{ shape: ListSkeletonShape }>) {
   const theme = useTheme();
   const { width, height } = useWindowDimensions();
-  const { label, ...row } = props.shape;
+  const { label, rows, ...row } = props.shape;
   const least = rowMetrics(
     theme,
     row.density,
     { lines: row.subtitle === true ? 2 : 1, leading: row.leading },
     width,
   ).minHeight;
-  const count = Math.ceil(height / least);
+  const fill = Math.ceil(height / least);
+  const count = rows === undefined ? fill : Math.min(rows, fill);
   return (
     <Shimmer label={label}>
       {Array.from({ length: count }, (_, index: number) => (

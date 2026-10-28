@@ -175,6 +175,13 @@ export const CHAT_OPEN_AHEAD = 8;
 // How long after Chats shows its top chats the reads above start: its own first draws are done by then, and the reads
 // (which run on the JS thread when they answer) do not take the first frames from them.
 export const CHAT_OPEN_AHEAD_DELAY_MS = 500;
+// The Chats list keeps this many of its top rows on the phone (`useHeldRows`): a screenful (a 6.9 in phone shows 10 chat rows
+// at the default text size; two more for the row under the fold), so the first frame of a cold start is real rows whatever
+// the length of the list the phone read. Each is about 250 bytes of names, preview and counts, local to this phone.
+export const HELD_CHAT_ROWS = 12;
+// A held row's preview is cut at this many characters: the row shows one line, and the full text is in the phone's own
+// message database, where the read finds it.
+export const HELD_PREVIEW_CHARS = 120;
 
 // How many chats' last-read replyable targets a running app keeps for a chat opened again (`useReplyableTargets`): the
 // chats a person moves between in a session are a few dozen, and an entry is a few hundred short records, so the newest

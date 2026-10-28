@@ -19,6 +19,8 @@ export interface ChatListRow {
   readonly account: r<LinkedLocalAccount>;
   /** The account, shown when one network has chats from several accounts. */
   readonly accountLabel: string | null;
+  /** Never set: the phone read this row (a `HeldChatRow` kept from the last run says `held: true`). */
+  readonly held?: undefined;
 }
 
 export interface MergedChats {

@@ -1,6 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { chatTitle } from "../../lib";
 import { useMediaImage } from "../media/api";
+import { isHeld, type ListRow } from "./held-rows";
 import type { ChatListRow } from "./merge";
 
 /** What the kit draws of a chat's avatar: its monogram, the network at the corner, its shape, and its photo once read. */
@@ -41,15 +42,19 @@ export function chatAvatarData(row: r<ChatListRow>): ChatAvatar {
  * the pickers, Search and the Space's shared chats draw the chat the same (AD5-7). A row not found (a key the list
  * no longer holds) has no photo.
  */
-export function useChatPhoto(row: r<ChatListRow> | undefined): ChatPhoto {
+export function useChatPhoto(row: r<ListRow> | undefined): ChatPhoto {
+  // A row kept from the last run has no connection yet: it reads nothing, and its photo is an empty plate until the phone's
+  // own row replaces it.
+  const held = row !== undefined && isHeld(row);
+  const handle =
+    row === undefined ? null : isHeld(row) ? row.avatar : row.summary.avatar;
   const image = useMediaImage(
-    row?.account.connection ?? null,
-    row?.summary.avatar ?? null,
+    row === undefined || held ? null : row.account.connection,
+    handle,
   );
   // A chat that has a photo and whose read has not answered draws its plate empty from the first frame: never its
   // initials, then an empty plate while the file loads, then the photo (a name and a photo are each one slot, T13).
-  const pending =
-    (row?.summary.avatar ?? null) !== null && image.state.kind === "waiting";
+  const pending = handle !== null && image.state.kind === "waiting";
   return {
     ...(image.uri === null ? {} : { photo: image.uri }),
     ...(pending ? { photoPending: true } : {}),

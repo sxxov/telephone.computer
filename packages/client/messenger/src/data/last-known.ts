@@ -9,6 +9,8 @@ const TALLY = "tally:";
 /** A chat's replyable targets (message and target ids, never a message's text): `targets:` and the chat's key. */
 const TARGETS = "targets:";
 const TARGETS_ORDER = `${TARGETS}order`;
+/** The first screen of a chat list's rows as the phone last drew them: `chatrows:` and the view's key. */
+const CHAT_ROWS = "chatrows:";
 const ACCOUNT_ENTRY = JSON.stringify(["account", "me"]);
 
 /** What the store needs of TanStack's query client (so it can be tested without one). */
@@ -36,7 +38,9 @@ interface QueryCacheHost {
  * group last had. A cold start puts the answers into the query cache as stale data (`restore`), so a screen draws
  * them at once and the same read revalidates and updates it in place; `follow` keeps each new answer. The replyable
  * targets of the newest chats are kept beside them (`setTargets`): a message once replyable stays so (C24), so a cold open
- * draws the suggestion groups' places on the push. It is read from
+ * draws the suggestion groups' places on the push. The first screen of the Chats list's rows is kept too (`setChatRows`:
+ * names, previews, times and counts as the phone drew them, never leaving the phone), so Chats draws real rows in its
+ * first frame while the phone's own read is out. It is read from
  * the local database when the app opens it (`open`); when the database cannot be read or written the session goes on
  * without it. Signing out, or another person signing in, removes the answers.
  */
@@ -136,16 +140,13 @@ export class LastKnownStore {
     return owner !== null;
   }
 
-  /** Removes every kept answer, Space count and chat's targets (sign-out); the groups' row counts stay, they say nothing about a person. */
+  /** Removes every kept answer, Space count, chat's targets and chat row (sign-out); the groups' row counts stay, they say nothing about a person. */
   forget(): void {
+    const personal = [QUERY, TALLY, TARGETS, CHAT_ROWS];
     for (const entry of [...this.#entries.keys()])
-      if (
-        entry.startsWith(QUERY) ||
-        entry.startsWith(TALLY) ||
-        entry.startsWith(TARGETS)
-      )
+      if (personal.some((prefix: string) => entry.startsWith(prefix)))
         this.#entries.delete(entry);
-    for (const prefix of [QUERY, TALLY, TARGETS])
+    for (const prefix of personal)
       this.#persistence
         ?.removePrefix(prefix)
         .catch((error: unknown) => this.#report(error));
@@ -183,6 +184,16 @@ export class LastKnownStore {
       this.#report(error);
       return [];
     }
+  }
+
+  /** The first screen of the rows the list for `view` last drew, as the JSON `setChatRows` wrote; null when none were. */
+  chatRows(view: string): string | null {
+    return this.#entries.get(CHAT_ROWS + view) ?? null;
+  }
+
+  /** The list for `view` answered and drew these rows (JSON). */
+  setChatRows(view: string, json: string): void {
+    this.#keep(CHAT_ROWS + view, json);
   }
 
   /** How many rows the group `name` last had, or `fallback` when it never answered. */

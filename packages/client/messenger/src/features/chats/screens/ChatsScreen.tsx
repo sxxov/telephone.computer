@@ -26,6 +26,13 @@ import {
   useStartChatRead,
 } from "../api";
 import { useHeldTabs } from "../held-counts";
+import {
+  isHeld,
+  listWaiting,
+  useHeldRows,
+  useRememberedRowCount,
+  type ListRow,
+} from "../held-rows";
 import { useChatsWaiting } from "../waiting";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
@@ -68,18 +75,23 @@ function statusLine(connections: string, moreAccounts: boolean): string {
 /** Opens a chat's conversation, its first paint reading from the tap and never holding the push (the push rule). */
 function useOpenChat(
   accounts: Parameters<typeof useStartChatRead>[0],
-): (row: r<ChatListRow>) => void {
+): (row: r<ListRow>) => void {
   const router = useRouter();
   const startRead = useStartChatRead(accounts);
   // The same function until the accounts change, so the rows that hold it are not drawn again for it.
   return useCallback(
-    (row: r<ChatListRow>) => {
+    (row: r<ListRow>) => {
+      const held = isHeld(row);
       router.push({
         pathname: "/chats/[chatKey]",
-        params: { chatKey: row.chatKey, network: row.summary.network },
+        params: {
+          chatKey: row.chatKey,
+          network: held ? row.network : row.summary.network,
+        },
       });
-      // After the push is called, never before: the push starts on the touch-up whatever the reads are doing (C146).
-      startRead(row);
+      // After the push is called, never before: the push starts on the touch-up whatever the reads are doing (C146). A row
+      // kept from the last run has no connection to read through: the conversation reads its own page.
+      if (!held) startRead(row);
     },
     [startRead, router],
   );
@@ -118,6 +130,48 @@ function GroupCounts(
   ));
 }
 
+/**
+ * The rows the list draws and what it reads more of (C146): the phone's own once read, else the first screen the last run kept
+ * (its first frame is real rows and the read replaces them in place), else placeholders at the count the list last had.
+ */
+function useShownChats(
+  input: r<{
+    view: Parameters<typeof useHeldRows>[0]["view"];
+    chats: ReturnType<typeof useChatList>;
+    visible: ReturnType<typeof useVisibleChats>;
+    waiting: ReturnType<typeof useChatsWaiting>;
+    linked: ReturnType<typeof useLinkedAccounts>;
+  }>,
+) {
+  const { chats, visible, waiting } = input;
+  const reading = {
+    reading: chats.reading,
+    settling: waiting.settling,
+    hasMore: chats.hasMore,
+    loadingMore: chats.loadingMore,
+  };
+  const shown = useHeldRows({
+    view: input.view,
+    rows: visible.rows,
+    waiting: listWaiting(reading, visible.rows.length),
+    trusted:
+      input.linked.status === CONNECTIONS_READY && chats.failed.length === 0,
+  });
+  const skeletonRows = useRememberedRowCount(
+    chats.reading !== "overdue" && !listWaiting(reading, 0),
+    visible.rows.length,
+  );
+  return {
+    rows: shown.rows,
+    list: {
+      // Held rows are a picture of the last run: the first screen they fill is no reason to read more pages.
+      hasMore: chats.hasMore && !shown.held,
+      loadingMore: chats.loadingMore && !shown.held,
+      ...(skeletonRows === undefined ? {} : { skeletonRows }),
+    },
+  };
+}
+
 export type ChatsScreenProps = {
   /** What a Space says above its chats about its history (the route draws it from the sync feature). */
   spaceNotice: (groupId: string) => ReactElement;
@@ -152,6 +206,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const moreAccounts = linked.more.length > 0;
   const waiting = useChatsWaiting(linked.status, visible.membership);
   const unlinked = linked.accounts.length === 0 && !waiting.connecting;
+  const shown = useShownChats({ view, chats, visible, waiting, linked });
   return (
     <MediaReadsOpen.Provider value={!scrolling}>
       <GroupCounts
@@ -191,13 +246,12 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
             />
           </>
         }
-        rows={visible.rows}
+        rows={shown.rows}
         now={minute}
         list={{
           reading: chats.reading,
           settling: waiting.settling,
-          hasMore: chats.hasMore,
-          loadingMore: chats.loadingMore,
+          ...shown.list,
           empty: emptyText(view, visible.membership, chats.rows.length),
           onRetry: chats.retry,
           onLoadMore: chats.loadMore,
