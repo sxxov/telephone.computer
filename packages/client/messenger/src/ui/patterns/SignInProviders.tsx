@@ -1,11 +1,15 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
-import { View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Animated, View } from "react-native";
 import { AppleSignInButton } from "./native/AppleSignInButton";
 import { GoogleSignInButton } from "./native/GoogleSignInButton";
 import { tieWords } from "../../lib/tie";
 import { LinkText } from "../controls/LinkText";
-import { Spinner } from "../feedback/Spinner";
+import { SpinnerView } from "../feedback/Spinner";
+import { useLoaderVisible } from "../feedback/useLoaderVisible";
+import { HIDDEN } from "../primitives/a11y";
 import { Text } from "../primitives/Text";
+import { MOTION_ROLES } from "../theme/motion";
 import { useTheme } from "../theme/useTheme";
 import { SIGN_IN_WORDS } from "./copy";
 
@@ -49,9 +53,62 @@ function Terms(props: r<{ onOpen: (page: LegalPage) => void }>) {
 }
 
 /**
+ * The explainer line's slot while a sign-in runs (C146): the wait ("Signing in…", the spinner) is drawn in the place
+ * of the terms line, cross-faded over it at the same height once the wait has lasted the loader's 300 ms, so no
+ * row is ever inserted above the buttons and they never move under a finger (nor does a fit sheet resize). A page with
+ * no terms line keeps the line's room, unseen, for the wait.
+ */
+function ExplainerSlot(props: r<{ signingIn: boolean; children: ReactNode }>) {
+  const waiting = useLoaderVisible(props.signingIn);
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(fade, {
+      toValue: waiting ? 1 : 0,
+      duration: MOTION_ROLES.loading.reveal,
+      useNativeDriver: true,
+    }).start();
+  }, [waiting, fade]);
+  const wait = props.signingIn ? (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { opacity: fade, justifyContent: "center" },
+        { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
+      ]}
+    >
+      <SpinnerView label={SIGN_IN_WORDS.signingIn} />
+    </Animated.View>
+  ) : null;
+  return (
+    <View>
+      {props.children === null ? (
+        // No terms line on this page: the wait's line is held, unseen, so the buttons never move when it comes.
+        <View {...HIDDEN}>
+          <Text textStyle="supporting" tone="secondary">
+            {SIGN_IN_WORDS.signingIn}
+          </Text>
+        </View>
+      ) : (
+        <Animated.View
+          style={{
+            opacity: fade.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 0],
+            }),
+          }}
+        >
+          {props.children}
+        </Animated.View>
+      )}
+      {wait}
+    </View>
+  );
+}
+
+/**
  * The sign-in buttons, one block wherever the app asks someone to sign in
  * (the welcome page and the sign-in sheet, DC-29): the terms line when the
- * page has one, the wait while a sign-in runs, then "Continue with Apple"
+ * page has one, with the wait while a sign-in runs in its place (`ExplainerSlot`), then "Continue with Apple"
  * where the phone has it and "Continue with Google", each in its provider's
  * own artwork (C137), or a line that this build has no Google. Both cover
  * new and returning people (C126); no email or password is asked.
@@ -61,8 +118,11 @@ export function SignInProviders(props: r<SignInProvidersProps>) {
   const { providers, signingIn } = props;
   return (
     <View style={{ gap: theme.layout.item }}>
-      {props.legal === undefined ? null : <Terms onOpen={props.legal.onOpen} />}
-      {signingIn ? <Spinner label={SIGN_IN_WORDS.signingIn} /> : null}
+      <ExplainerSlot signingIn={signingIn}>
+        {props.legal === undefined ? null : (
+          <Terms onOpen={props.legal.onOpen} />
+        )}
+      </ExplainerSlot>
       {providers.apple ? (
         <AppleSignInButton
           disabled={signingIn}

@@ -27,8 +27,10 @@ export type ControlLook = {
   icon: IconName | undefined;
   /** Its action runs: a spinner in place of the label or glyph. */
   busy: boolean;
-  /** It takes no press: disabled, or busy. */
+  /** It takes no press: disabled, busy, or pending. */
   blocked: boolean;
+  /** Its state is still being read (C146): drawn as it will be, its words a shimmering ink slot, taking no press. */
+  pending: boolean;
   /** Drawn in the system's disabled style. A busy control is not: it keeps its colours, and ignores a press. */
   disabled: boolean;
   /** What a screen reader says. */
@@ -46,6 +48,7 @@ type LookProps = {
   icon?: IconName | undefined;
   busy?: boolean | undefined;
   disabled?: boolean | undefined;
+  pending?: boolean | undefined;
   accessibilityLabel?: string | undefined;
 };
 
@@ -55,15 +58,17 @@ const IGNORE = () => undefined;
 export function controlLook(props: r<LookProps>): ControlLook {
   const busy = props.busy === true;
   const disabled = props.disabled === true;
+  const pending = props.pending === true;
   return {
     label: props.label,
-    // A busy control keeps its look, with its spinner, and its press does nothing.
-    onPress: busy ? IGNORE : props.onPress,
+    // A busy or pending control keeps its look, and its press does nothing.
+    onPress: busy || pending ? IGNORE : props.onPress,
     emphasis: props.emphasis ?? "secondary",
     tone: props.tone ?? "default",
     icon: props.icon,
     busy,
-    blocked: busy || disabled,
+    blocked: busy || disabled || pending,
+    pending,
     disabled,
     accessibilityLabel: props.accessibilityLabel ?? props.label,
   };

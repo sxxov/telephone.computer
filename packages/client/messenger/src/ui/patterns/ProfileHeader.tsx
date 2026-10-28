@@ -1,5 +1,6 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
+import { Pending } from "../feedback/pending";
 import { Avatar } from "../identity/Avatar";
 import { SpaceIcon, type SpaceIconProps } from "../identity/SpaceIcon";
 import { Text } from "../primitives/Text";
@@ -20,6 +21,13 @@ export type ProfileHeaderProps = {
   photo?: string;
   /** The photo could not be drawn: its owner may read the file again. */
   onPhotoError?: () => void;
+  /** The photo's file is still being read (C146): the plate in skeleton ink with no initials, then the photo (`PhotoRead`). */
+  photoPending?: boolean;
+  /**
+   * The subtitle ("12 members") has not arrived (C146): one line of ink at the subtitle's own size under its own
+   * shimmer, so the header is its final height and the words replace the bar in place.
+   */
+  subtitlePending?: boolean;
   /** A group chat's photo takes the group's shape on Android (`Avatar kind`). */
   kind?: "person" | "group";
   /** The network at the photo's corner. */
@@ -63,6 +71,7 @@ function Photo(props: r<ProfileHeaderProps>) {
         : { onPhotoError: props.onPhotoError })}
       {...(props.kind === undefined ? {} : { kind: props.kind })}
       {...(props.badge === undefined ? {} : { badge: props.badge })}
+      {...(props.photoPending === true ? { photoPending: true } : {})}
     />
   );
   if (props.onPhotoPress === undefined) return avatar;
@@ -120,11 +129,15 @@ export function ProfileFace(props: r<ProfileHeaderProps>) {
         <Text textStyle="heading" align="center" heading>
           {props.name}
         </Text>
-        {props.subtitle === undefined ? null : (
+        {props.subtitle !== undefined ? (
           <Text textStyle="supporting" tone="secondary" align="center">
             {props.subtitle}
           </Text>
-        )}
+        ) : props.subtitlePending === true ? (
+          <View style={{ alignItems: "center" }}>
+            <Pending.Subtitle />
+          </View>
+        ) : null}
       </View>
     </View>
   );

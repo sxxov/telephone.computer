@@ -113,23 +113,18 @@ export function ChipBarPage() {
           />
         </Bleed>
       </Variant>
-      <Variant name="The placeholder pills of the bar above, at the real pills' widths (All 12, Work 3, Family, School 120), the add disc last">
+      <Variant name="The room of the bar before its pills are known (no placeholder pills), then the pills that are known at once, the Spaces' counts still on their way (iOS: shimmering ink; Android: held room)">
         <Shimmer label="Loading Spaces">
           <Bleed>
-            <ChipBarSkeleton
-              pills={[
-                { label: "All", digits: 2 },
-                { label: "Work", digits: 1, icon: true },
-                { label: "Family", icon: true },
-                { label: "School", digits: 3, icon: true },
-              ]}
-              add
-            />
+            <ChipBarSkeleton />
           </Bleed>
         </Shimmer>
         <Bleed>
           <ChipBar
-            items={SPACES.slice(0, 4)}
+            items={SPACES.slice(0, 4).map(
+              (space: r<(typeof SPACES)[number]>) =>
+                space.key === "all" ? space : { ...space, count: "pending" },
+            )}
             selected="all"
             onChange={NOTHING}
             add={{ label: "New Space", onPress: NOTHING }}

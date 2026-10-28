@@ -45,6 +45,7 @@ import {
   titleParts,
   type NativeRowProps,
 } from "./contentRow";
+import { Pending } from "../../feedback/pending";
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
 import { useFormSurface } from "./level";
@@ -100,6 +101,12 @@ function Mark(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const { row, theme } = props;
   if (row.selection === undefined) return null;
   const { kind, selected } = row.selection;
+  if (row.selection.pending === true)
+    return (
+      <RNHostView matchContents>
+        <Pending.Mark />
+      </RNHostView>
+    );
   return (
     <Image
       systemName={ICONS[markSymbol(theme, kind, selected)].ios}
@@ -153,6 +160,12 @@ function Words(
         >
           {tieLines(row.subtitle)}
         </Text>
+      )}
+      {row.subtitle === undefined && row.subtitlePending === true && (
+        // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
+        <RNHostView matchContents>
+          <Pending.Subtitle />
+        </RNHostView>
       )}
     </VStack>
   );
@@ -268,6 +281,8 @@ function swipeButtons(actions: readonly r<RowSwipeAction>[]) {
   ));
 }
 
+const NOTHING = () => undefined;
+
 /** The row's own element: a switch, information, or a plain button over its content. */
 function RowBody(props: r<NativeRowProps>) {
   const theme = useTheme();
@@ -290,7 +305,8 @@ function RowBody(props: r<NativeRowProps>) {
     );
   return (
     <Button
-      onPress={props.onPress}
+      // A choice whose state is still being read takes no press, and is not dimmed for it (`RowSelection.pending`).
+      onPress={props.selection?.pending === true ? NOTHING : props.onPress}
       modifiers={[
         buttonStyle("plain"),
         disabledModifier(props.disabled === true || props.busy === true),

@@ -25,6 +25,7 @@ import type { ReactElement } from "react";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
+import { Pending } from "../../feedback/pending";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
@@ -88,6 +89,12 @@ function leadingOf(
  */
 function markOf(row: r<NativeRowProps>, theme: r<Theme>): ReactElement | null {
   if (row.selection === undefined) return null;
+  if (row.selection.pending === true)
+    return (
+      <RNHostView matchContents>
+        <Pending.Mark />
+      </RNHostView>
+    );
   const colors = choiceColors(theme);
   if (row.selection.kind === "multi")
     return (
@@ -132,6 +139,29 @@ function valueOf(
   );
 }
 
+/** A value still on its way (C146): its ink bar at the value's size, before M3's chevron when the row opens a page. */
+function pendingOf(
+  trailing: r<{ chars: number; chevron?: boolean }>,
+  theme: r<Theme>,
+  chevron: r<ReactElement> | null,
+): ReactElement {
+  const bar = (
+    <RNHostView matchContents>
+      <Pending.Value chars={trailing.chars} />
+    </RNHostView>
+  );
+  if (trailing.chevron !== true || chevron === null) return bar;
+  return (
+    <Row
+      verticalAlignment="center"
+      horizontalArrangement={{ spacedBy: theme.spacing[2] }}
+    >
+      {bar}
+      {chevron}
+    </Row>
+  );
+}
+
 /** M3's linear bar at the row's end: a share done, or moving while it cannot be told (`null`). */
 function progressOf(value: number | null, theme: r<Theme>): ReactElement {
   return (
@@ -162,6 +192,8 @@ function trailingOf(
       return null;
     case "value":
       return valueOf(trailing, theme, chevron);
+    case "pending":
+      return pendingOf(trailing, theme, chevron);
     case "badge":
       return (
         <RNHostView matchContents>
@@ -197,7 +229,12 @@ function trailingOf(
 /** The row's press: a radio or checkbox for a choice, a switch for a switch row, else a click; none when it is off. */
 function pressOf(row: r<NativeRowProps>) {
   const trailing = row.trailing;
-  if (row.disabled === true || row.busy === true) return [];
+  if (
+    row.disabled === true ||
+    row.busy === true ||
+    row.selection?.pending === true
+  )
+    return [];
   if (trailing?.kind === "switch") {
     if (trailing.disabled === true) return [];
     const { value, onChange } = trailing;
@@ -296,6 +333,14 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
           <ComposeText style={nativeFont("supporting", "android")}>
             {tieLines(props.subtitle)}
           </ComposeText>
+        </ListItem.SupportingContent>
+      )}
+      {props.subtitle === undefined && props.subtitlePending === true && (
+        // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
+        <ListItem.SupportingContent>
+          <RNHostView matchContents>
+            <Pending.Subtitle />
+          </RNHostView>
         </ListItem.SupportingContent>
       )}
       {(mark !== null || leading !== null) && (

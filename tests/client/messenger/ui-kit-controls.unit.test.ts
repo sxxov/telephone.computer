@@ -41,12 +41,7 @@ folderContract("controls", RFC, {
     },
     shows: "Work",
   },
-  ChipBarSkeleton: {
-    props: {
-      pills: [{ label: "All", digits: 2 }, { label: "Work" }],
-      add: true,
-    },
-  },
+  ChipBarSkeleton: { props: {} },
   ChipBar: {
     props: {
       items: [

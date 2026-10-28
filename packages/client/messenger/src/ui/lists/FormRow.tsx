@@ -1,6 +1,11 @@
 import { NativeRow } from "./native/NativeRow";
 import type { ActionTone } from "../primitives/vocabulary";
-import type { RowContent, RowTrailing, TrailingProgress } from "./RowContent";
+import type {
+  RowContent,
+  RowTrailing,
+  TrailingPending,
+  TrailingProgress,
+} from "./RowContent";
 
 /** An action a row's swipe shows. */
 export type RowSwipeAction = {
@@ -11,8 +16,13 @@ export type RowSwipeAction = {
 };
 
 export type FormRowProps = Omit<RowContent, "trailing"> & {
-  /** What sits at the row's end; a bar for how far something has come is a native row's only. */
-  trailing?: RowTrailing | TrailingProgress;
+  /** What sits at the row's end; a bar for how far something has come, and a value still on its way, are a native row's only. */
+  trailing?: RowTrailing | TrailingProgress | TrailingPending;
+  /**
+   * The subtitle has not arrived (C146): one line of ink at the subtitle's own size and line height, under its own
+   * shimmer, in the subtitle's place, so the row is as tall as it will be. Ignored when `subtitle` is set.
+   */
+  subtitlePending?: boolean;
   /**
    * The title's lines at most: `1` for a title that is a name given to a
    * thing (a device's name, AD0-40), which keeps one line and ends in an

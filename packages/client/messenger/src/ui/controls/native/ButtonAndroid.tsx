@@ -1,3 +1,4 @@
+import { Box, RNHostView } from "@expo/ui/jetpack-compose";
 import {
   ButtonView,
   type ExpressiveSize,
@@ -5,6 +6,7 @@ import {
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { useTheme } from "../../theme/useTheme";
+import { PendingLabel } from "./pendingLabel";
 import {
   buttonQuietFill,
   disabledColors,
@@ -46,7 +48,7 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
   const { look } = props;
   const icon = useModuleIcon(look.icon, glyphRoleOf(look.size, "android"));
   const quiet = useQuietFill(theme);
-  return (
+  const button = (
     <ButtonView
       label={look.label}
       variant={VARIANT[look.emphasis]}
@@ -61,8 +63,19 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
         : { description: look.accessibilityLabel })}
       {...materialColors(theme, look, buttonQuietFill(theme, look, quiet))}
       {...disabledColors(theme)}
+      // A pending button's words are drawn clear, so it has its final frame, and their place is a shimmering slot (C146).
+      {...(look.pending ? { contentColor: "transparent" } : {})}
       onButtonPress={look.onPress}
     />
+  );
+  if (!look.pending) return button;
+  return (
+    <Box contentAlignment="center">
+      {button}
+      <RNHostView matchContents>
+        <PendingLabel look={look} />
+      </RNHostView>
+    </Box>
   );
 }
 

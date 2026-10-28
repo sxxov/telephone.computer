@@ -47,8 +47,13 @@ type ChipBarItem = {
   key: string;
   label: string;
   icon?: IconName;
-  /** Unread items behind the pill, drawn after its label in a quieter tone ("Work 3"); zero draws none. */
-  count?: number;
+  /**
+   * Unread items behind the pill, drawn after its label in a quieter tone ("Work 3"); zero draws none. `"pending"`
+   * is a count still on its way (C146): its slot is a bar of ink two digits wide under its own shimmer, so the
+   * pill has its final width and the number replaces the bar in place (iOS; Android holds the room until its
+   * native pill draws the bar).
+   */
+  count?: number | "pending";
 };
 
 export type ChipBarProps = {
@@ -67,11 +72,13 @@ function itemLook(
   item: r<ChipBarItem>,
   props: r<ChipBarProps>,
 ): ChipLook & { key: string } {
-  const count = item.count ?? 0;
+  const pending = item.count === "pending";
+  const count = pending ? 0 : (item.count ?? 0);
   return {
     key: item.key,
     label: item.label,
     count: count > 0 ? badgeCap(count) : undefined,
+    countPending: pending,
     icon: item.icon,
     selected: item.key === props.selected,
     tone: "default",
@@ -296,93 +303,22 @@ function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
   );
 }
 
-type PillGhostProps = {
-  one: r<{ label: string; digits?: number; icon?: true }>;
-  side: number;
-  pill: number;
-  iconBox: number;
-};
-
 /**
- * One pill's placeholder, as wide as the pill of its words: its side padding, its glyph, and its words with the count
- * after them, laid out here in the pill's own type style (invisible) so the placeholder takes the width the words
- * take at the text size now, on both platforms, whatever the letters.
+ * The room of a `ChipBar` before its pills are known (C146): a row of the bar's own height (the pill's on iOS, the touch
+ * target's on Android) that draws nothing. It never draws placeholder pills: how many Spaces a person has is not known,
+ * and a placeholder for each would promise a number of them. The pills that are known are drawn at once by the bar, their
+ * late counts as `count: "pending"`, so the bar's room is held and nothing under it moves when the rest arrive.
  */
-function PillGhost(props: r<PillGhostProps>) {
+export function ChipBarSkeleton() {
   const theme = useTheme();
-  const { one } = props;
-  const words =
-    one.digits === undefined
-      ? one.label
-      : `${one.label} ${"0".repeat(one.digits)}`;
-  return (
-    <View style={{ height: props.pill, justifyContent: "center" }}>
-      <View
-        {...HIDDEN}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.spacing[1],
-          paddingHorizontal: props.side,
-          opacity: 0,
-        }}
-      >
-        {one.icon === true ? <View style={{ width: props.iconBox }} /> : null}
-        <Text textStyle="smallButton" lines={1}>
-          {words}
-        </Text>
-      </View>
-      <View style={{ position: "absolute", left: 0, right: 0, top: 0 }}>
-        <Skeleton.Block width="100%" height={props.pill} corner="control" />
-      </View>
-    </View>
-  );
-}
-
-type ChipBarSkeletonProps = {
-  /** The pills it will have, by their words: a Space's name, whether it leads with an icon, and, where it will show one, how many digits its count has. */
-  pills: readonly r<{ label: string; digits?: number; icon?: true }>[];
-  /** Draws the add button's disc last, as the real bar does. */
-  add?: boolean;
-};
-
-/**
- * The placeholder of a `ChipBar` (OWN-6, T13), at the bar's own size and in the
- * pills' own geometry: the row has the height the real bar has (the pill's on
- * iOS, the touch target's on Android), each placeholder is as wide as the pill
- * of those words (`PillGhost`), so the pills that replace them land on their
- * ghosts, and the add disc sits where the add button will. A bar that knows its
- * pills' names (they are local) passes them, so only the counts arrive late.
- */
-export function ChipBarSkeleton(props: r<ChipBarSkeletonProps>) {
-  const theme = useTheme();
-  const margin = useMargin(theme);
-  const ios = theme.platform === "ios";
-  const side = ios ? theme.spacing[3] : theme.spacing[4];
-  const pill = theme.size.control.chip;
-  const iconBox = useGlyphBox("smallButton");
   return (
     <View
       {...HIDDEN}
       style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.spacing[2],
-        paddingHorizontal: margin,
-        height: ios ? pill : theme.size.hit,
+        height:
+          theme.platform === "ios" ? theme.size.control.chip : theme.size.hit,
       }}
-    >
-      {props.pills.map((one: r<ChipBarSkeletonProps["pills"][number]>) => (
-        <PillGhost
-          key={one.label}
-          one={one}
-          side={side}
-          pill={pill}
-          iconBox={iconBox}
-        />
-      ))}
-      {props.add === true ? <Skeleton.Circle size={pill} /> : null}
-    </View>
+    />
   );
 }
 

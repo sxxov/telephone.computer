@@ -56,7 +56,7 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     },
     { job: "Filters as scrolling pills, add last", owner: "ChipBar" },
     {
-      job: "A chip bar's placeholder pills, at the pills' own widths",
+      job: "A chip bar's room before its pills are known (never placeholder pills)",
       owner: "ChipBarSkeleton",
     },
     { job: "An on/off control", owner: "Switch" },

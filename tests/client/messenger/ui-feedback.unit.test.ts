@@ -22,7 +22,8 @@ import {
 
 const Callout = await load("feedback/Callout.tsx", "Callout");
 const Progress = await load("feedback/Progress.tsx", "Progress");
-const Spinner = await load("feedback/Spinner.tsx", "Spinner");
+const Spinner = await load("feedback/Spinner.tsx", "SpinnerView");
+const GatedSpinner = await load("feedback/Spinner.tsx", "Spinner");
 const StepProgress = await load("feedback/StepProgress.tsx", "StepProgress");
 const PageDots = await load("feedback/PageDots.tsx", "PageDots");
 

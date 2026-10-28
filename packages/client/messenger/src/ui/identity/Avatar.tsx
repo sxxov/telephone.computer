@@ -21,6 +21,18 @@ export type AvatarSize =
   /** The person's own avatar as a bar button. */
   | "bar";
 
+/**
+ * What a hook that reads a photo for a list or a strip returns (C146): its file when read, the error handler to read it
+ * again, and `photoPending` while its file is still on its way, so the kit draws the plate in skeleton ink with no
+ * initials until the photo (or the real initials) replaces it. A caller passes what its media read says; every kit
+ * component that draws an avatar takes it from here.
+ */
+export type PhotoRead = {
+  photo?: string;
+  onPhotoError?: () => void;
+  photoPending?: boolean;
+};
+
 export type AvatarProps = {
   /**
    * The person's or chat's name, for the monogram. A name with no letter in

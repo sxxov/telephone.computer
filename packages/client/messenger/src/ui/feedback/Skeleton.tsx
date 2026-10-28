@@ -165,6 +165,8 @@ type SkeletonLineProps = {
   width?: Percent | number;
   /** The words are a native (SwiftUI or Compose) view's: on iOS its line is the system font's, not the style's line height. */
   native?: true;
+  /** The ink's own colour, for a line that stands over a fill of its own (a primary button's label on the accent). */
+  fill?: ColorValue;
 };
 
 /**
@@ -199,6 +201,7 @@ function Line(props: r<SkeletonLineProps>) {
     >
       <Ink
         radius={theme.radius.control}
+        {...(props.fill === undefined ? {} : { fill: props.fill })}
         style={{
           position: "absolute",
           left: 0,

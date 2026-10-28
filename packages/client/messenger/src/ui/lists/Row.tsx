@@ -22,6 +22,7 @@ import type {
 import { RowFrame } from "./rowFrame";
 import { useRowFill, useSegment } from "./segment";
 import { leadingView, trailingParts } from "./rowParts";
+import { Pending } from "../feedback/pending";
 import { SelectionMark } from "./SelectionMark";
 import { TitleAccount } from "./TitleAccount";
 import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
@@ -211,7 +212,9 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
       ? undefined
       : trailingParts(theme, row.trailing, row.title, fontScale);
   const mark =
-    selection === undefined || onAvatar ? null : (
+    selection === undefined || onAvatar ? null : selection.pending === true ? (
+      <Pending.Mark />
+    ) : (
       <SelectionMark
         kind={selection.kind}
         selected={selection.selected}
@@ -257,7 +260,9 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
 /** The row's press, with its role and state for a screen reader: a choice reads as a radio or a checkbox. */
 function Pressed(props: r<{ row: RowProps; children: ReactNode }>) {
   const { row } = props;
-  if (row.onPress === undefined) return <>{props.children}</>;
+  // A choice whose state is still being read takes no press (`RowSelection.pending`).
+  if (row.onPress === undefined || row.selection?.pending === true)
+    return <>{props.children}</>;
   return (
     <Touchable
       onPress={row.onPress}

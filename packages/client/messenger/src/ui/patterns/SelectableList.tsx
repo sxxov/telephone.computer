@@ -20,6 +20,7 @@ import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { SearchField, type SearchFieldProps } from "../fields/SearchField";
+import type { PhotoRead } from "../identity/Avatar";
 import { LetterIndex } from "../lists/LetterIndex";
 import { IndexRoomContext } from "../lists/native/LetterStrip";
 import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
@@ -91,12 +92,12 @@ export type SelectableListProps = {
    * The photo of an item's avatar, by its key, as a hook each row calls as it draws (a photo is read from its source
    * for the rows on screen only). Without it the rows draw the items' own `photo`s.
    */
-  usePhoto?: (key: string) => { photo?: string; onPhotoError?: () => void };
+  usePhoto?: (key: string) => PhotoRead;
   action?: ActionAreaProps;
 };
 
 /** A list with no photo reader draws what its items hold. */
-function noPhoto(): { photo?: string; onPhotoError?: () => void } {
+function noPhoto(): PhotoRead {
   return {};
 }
 
@@ -208,6 +209,7 @@ function ItemRow(
         ...(read.onPhotoError === undefined
           ? {}
           : { onPhotoError: read.onPhotoError }),
+        ...(read.photoPending === true ? { photoPending: true } : {}),
         ...(item.badge === undefined ? {} : { badge: item.badge }),
         ...(item.kind === "group" ? { group: true } : {}),
       }}

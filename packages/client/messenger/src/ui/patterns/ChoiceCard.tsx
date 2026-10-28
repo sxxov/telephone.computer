@@ -44,6 +44,11 @@ export type ChoiceCardProps = {
   current?: boolean;
   /** A summary card's own action, under what it includes: "Upgrade to Team" on a Space's Plans page. */
   action?: Action;
+  /**
+   * The action's state is still being read (C146): the button is drawn at its own frame, glass on iOS and tonal on Android,
+   * with its label a shimmering slot of ink, and takes no press; its words replace the ink in place. Needs `action`.
+   */
+  actionPending?: boolean;
 };
 
 /** Whether the card has a leading column: its glyph, or the checks of what it includes. */
@@ -166,7 +171,7 @@ function Heading(props: r<ChoiceCardProps>) {
 }
 
 /** The summary card's own action, a quiet button at the card's start. */
-function CardAction(props: r<Action>) {
+function CardAction(props: r<Action & { pending: boolean }>) {
   return (
     <View style={{ alignItems: "flex-start" }}>
       <Button
@@ -177,6 +182,7 @@ function CardAction(props: r<Action>) {
         {...(props.icon === undefined ? {} : { icon: props.icon })}
         {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
         {...(props.busy === undefined ? {} : { busy: props.busy })}
+        pending={props.pending}
         {...(props.accessibilityLabel === undefined
           ? {}
           : { accessibilityLabel: props.accessibilityLabel })}
@@ -223,7 +229,10 @@ function Card(props: r<ChoiceCardProps>) {
             style={{ flexDirection: "row", gap: theme.layout.rowLeadingGap }}
           >
             {column ? <View style={{ width: theme.size.tile.row }} /> : null}
-            <CardAction {...props.action} />
+            <CardAction
+              {...props.action}
+              pending={props.actionPending === true}
+            />
           </View>
         )}
       </View>

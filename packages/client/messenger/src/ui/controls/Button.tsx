@@ -18,6 +18,11 @@ export type ButtonProps = {
   icon?: IconName;
   /** Its action is running: a spinner in place of the label, no press. */
   busy?: boolean;
+  /**
+   * Whether it applies, or what it says, is still being read (C146): the button is drawn as it will be, at its final
+   * frame, with its label a shimmering slot of ink in place of its words, and takes no press. The words replace the ink in place.
+   */
+  pending?: boolean;
   disabled?: boolean;
   /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
   accessibilityLabel?: string;

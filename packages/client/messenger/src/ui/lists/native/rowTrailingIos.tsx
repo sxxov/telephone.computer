@@ -1,4 +1,10 @@
-import { HStack, Image, ProgressView, Text } from "@expo/ui/swift-ui";
+import {
+  HStack,
+  Image,
+  ProgressView,
+  RNHostView,
+  Text,
+} from "@expo/ui/swift-ui";
 import {
   font,
   foregroundStyle,
@@ -15,6 +21,7 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { progressDone, rowButtonLook, type NativeRowProps } from "./contentRow";
+import { Pending } from "../../feedback/pending";
 
 /**
  * Whether a row's value, bar or button goes under its title (AD2-11): from
@@ -28,15 +35,24 @@ export function useTrailingUnder(row: r<NativeRowProps>): boolean {
   const kind = row.trailing?.kind;
   return (
     fontScale >= theme.layout.largeTextFrom &&
-    (kind === "value" || kind === "progress" || kind === "button")
+    (kind === "value" ||
+      kind === "pending" ||
+      kind === "progress" ||
+      kind === "button")
   );
 }
 
 type TrailingProps = { row: NativeRowProps; theme: Theme };
 
-/** The row's value, in the title's size and the secondary tone. */
+/** The row's value, in the title's size and the secondary tone; a value still on its way is its placeholder (C146). */
 function Value(props: r<TrailingProps>) {
   const { row, theme } = props;
+  if (row.trailing?.kind === "pending")
+    return (
+      <RNHostView matchContents>
+        <Pending.Value chars={row.trailing.chars} />
+      </RNHostView>
+    );
   if (row.trailing?.kind !== "value") return null;
   return (
     <Text
@@ -122,7 +138,8 @@ export function Trailing(props: r<TrailingProps & { part: TrailingPart }>) {
       {under && <Bar row={row} theme={theme} />}
       {end &&
         (trailing?.kind === "chevron" ||
-          (trailing?.kind === "value" && trailing.chevron === true)) && (
+          ((trailing?.kind === "value" || trailing?.kind === "pending") &&
+            trailing.chevron === true)) && (
           <Image
             systemName={ICONS.forward.ios}
             modifiers={[

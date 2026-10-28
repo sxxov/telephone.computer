@@ -15,6 +15,8 @@ export type ChipLook = {
   accessibilityLabel: string;
   /** A count after the label, quieter than it so it never reads as part of the name (AD0-38): "Work 3". */
   count?: string | undefined;
+  /** The count has not arrived (C146): a bar of ink in its slot, two digits wide, in the pill's own type style, where the number will be. */
+  countPending?: boolean | undefined;
 };
 
 /**

@@ -1,6 +1,7 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import { LoaderPage, RevealPage, SkeletonPage } from "./loadingPages";
+import { PendingRowsPage, PendingSlotsPage } from "./pendingPage";
 import {
   CalloutPage,
   PageDotsPage,
@@ -13,7 +14,7 @@ import {
 export const FEEDBACK_PAGES: readonly CataloguePage[] = [
   entry("callout", "Callout", ["Callout", "CalloutPicture"], CalloutPage),
   entry("progress", "Progress", ["Progress", "Bar"], ProgressPage),
-  entry("spinner", "Spinner", ["Spinner"], SpinnerPage),
+  entry("spinner", "Spinner", ["Spinner", "SpinnerView"], SpinnerPage),
   entry(
     "skeleton",
     "Skeleton and shimmer",
@@ -22,6 +23,8 @@ export const FEEDBACK_PAGES: readonly CataloguePage[] = [
   ),
   entry("loader", "Loader", ["Loader"], LoaderPage),
   entry("reveal", "Reveal", ["Reveal"], RevealPage),
+  entry("pending", "Pending slots", ["Pending"], PendingSlotsPage),
+  entry("pending-rows", "Pending rows", [], PendingRowsPage, "form"),
   entry("step-progress", "Step progress", ["StepProgress"], StepProgressPage),
   entry("page-dots", "Page dots", ["PageDots"], PageDotsPage),
 ];

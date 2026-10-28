@@ -52,7 +52,15 @@ export type RowLeading =
  * platform (§0 R-5): a radio for a single choice; a leading round check on
  * iOS and a checkbox on Android for a multiple one. A screen never places it.
  */
-export type RowSelection = { kind: "single" | "multi"; selected: boolean };
+export type RowSelection = {
+  kind: "single" | "multi";
+  selected: boolean;
+  /**
+   * Which rows are chosen has not been read yet (C146): the mark is a disc of ink at the mark's own size, under its
+   * own shimmer, and the row takes no press, instead of drawing every row unchosen and then changing.
+   */
+  pending?: boolean;
+};
 
 export type TrailingValue = {
   kind: "value";
@@ -89,6 +97,17 @@ type TrailingBadge = { kind: "badge"; count: number };
  * animates. A screen reader hears the share in the row's words.
  */
 export type TrailingProgress = { kind: "progress"; value: number | null };
+
+/**
+ * A value that has not arrived (`FormRow` only, C146): a bar at the value's own size, `chars` characters wide ("12",
+ * "Linked"), under its own shimmer in the value's place, and the chevron after it when the row opens a page. The row
+ * is as wide and tall as with the value, so nothing moves when it arrives.
+ */
+export type TrailingPending = {
+  kind: "pending";
+  chars: number;
+  chevron?: boolean;
+};
 
 export type RowTrailing =
   | TrailingValue

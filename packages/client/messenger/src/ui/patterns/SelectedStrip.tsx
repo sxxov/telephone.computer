@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { HIDDEN } from "../primitives/a11y";
-import { Avatar } from "../identity/Avatar";
+import { Avatar, type PhotoRead } from "../identity/Avatar";
 import { Text } from "../primitives/Text";
 import { spaceOf } from "../primitives/layout";
 import { PATTERN_ROLES } from "../theme/patterns";
@@ -28,11 +28,11 @@ export type SelectedStripProps = {
    * The photo of a pick by its key, as a hook each pick calls as it draws: the same photo its row draws in the list
    * (a chat has one picture on every screen, AD5-7). Without it a pick draws its item's own `photo`.
    */
-  usePhoto?: (key: string) => { photo?: string; onPhotoError?: () => void };
+  usePhoto?: (key: string) => PhotoRead;
 };
 
 /** A strip with no photo reader draws what its items hold. */
-function noPhoto(): { photo?: string; onPhotoError?: () => void } {
+function noPhoto(): PhotoRead {
   return {};
 }
 
@@ -59,6 +59,7 @@ function Pick(
         {...(read.onPhotoError === undefined
           ? {}
           : { onPhotoError: read.onPhotoError })}
+        {...(read.photoPending === true ? { photoPending: true } : {})}
         {...(item.badge === undefined ? {} : { badge: item.badge })}
         {...(item.kind === undefined ? {} : { kind: item.kind })}
       />

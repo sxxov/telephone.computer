@@ -15,6 +15,7 @@ import type { Layout } from "../primitives/vocabulary";
 import { grow } from "../theme/glyph";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
+import { useLoaderVisible } from "./useLoaderVisible";
 
 type SpinnerSize = "small" | "large";
 
@@ -62,9 +63,10 @@ function Indicator(props: r<{ size: SpinnerSize }>) {
  * Waiting for something that cannot be measured, with the words that say
  * what: the small indicator beside them (under a list, in a row), or the
  * large one above them, alone on a page. One element for a screen reader, a
- * busy progress bar named by the words.
+ * busy progress bar named by the words. Drawn at once: the `Spinner` of a wait
+ * that may be quick is `Spinner`, which holds this back by the loader's rule.
  */
-export function Spinner(props: r<SpinnerProps>) {
+export function SpinnerView(props: r<SpinnerProps>) {
   const theme = useTheme();
   const placement = useLayout(props.layout);
   const { fontScale } = useWindowDimensions();
@@ -130,6 +132,23 @@ export function Spinner(props: r<SpinnerProps>) {
           {props.label}
         </Text>
       </View>
+    </View>
+  );
+}
+
+/**
+ * A spinner for a wait that starts when it is drawn (a list's last line, an
+ * empty state, an action's status line), inside the loader's 300 ms gate
+ * (C146, `useLoaderVisible`): not drawn until the wait has lasted 300 ms, and
+ * once up not hidden before 500 ms, so a quick answer never flashes it. It
+ * keeps its room whether or not it shows, so its coming moves nothing. A
+ * region whose wait is a flag that comes and goes passes it to `Loader`.
+ */
+export function Spinner(props: r<SpinnerProps>) {
+  const visible = useLoaderVisible(true);
+  return (
+    <View style={{ opacity: visible ? 1 : 0 }} {...(visible ? {} : HIDDEN)}>
+      <SpinnerView {...props} />
     </View>
   );
 }

@@ -3,6 +3,7 @@ import {
   HStack,
   Image,
   ProgressView,
+  RNHostView,
   Text as SwiftText,
   ZStack,
 } from "@expo/ui/swift-ui";
@@ -42,6 +43,7 @@ import {
   type ButtonSize,
 } from "../look";
 import { iosDisabledFill, iosFill } from "./iosFill";
+import { PendingLabel } from "./pendingLabel";
 
 /**
  * The fill of a disabled button (AD0-10, AD0-104), on the button itself and
@@ -154,6 +156,18 @@ function Label(props: r<LabelProps>) {
   const { look, theme } = props;
   const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
   const shape = capsule(theme, look, props.colors);
+  if (look.pending)
+    // The words are laid out unseen, so the button has its final frame, and their place is a shimmering slot (C146).
+    return (
+      <ZStack modifiers={[...wide, ...shape]}>
+        <HStack modifiers={[opacity(0)]}>
+          <Words {...props} />
+        </HStack>
+        <RNHostView matchContents>
+          <PendingLabel look={look} />
+        </RNHostView>
+      </ZStack>
+    );
   if (!look.busy)
     return (
       <HStack modifiers={[...wide, ...shape]}>

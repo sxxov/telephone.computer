@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   Image,
@@ -19,6 +19,9 @@ import {
   ExpressiveShape,
 } from "./shape/ExpressiveShape";
 import type { ShapeName } from "./shape/shapeArt";
+import { Shimmer } from "../feedback/Shimmer";
+import { ShimmerContext } from "../feedback/shimmerContext";
+import { Skeleton } from "../feedback/Skeleton";
 import { marks } from "../theme/marks";
 import { MOTION_ROLES } from "../theme/motion";
 import { useTheme } from "../theme/useTheme";
@@ -188,6 +191,22 @@ function stateOf(
   return SHOWN.has(uri) ? "loaded" : "loading";
 }
 
+/**
+ * The plate of a photo that is on its way, as a placeholder (C146): a disc of the skeleton's ink in the face's own box,
+ * swept by the band of the screen's shimmer, so every avatar, row and bar waiting at once shows one band in sync. A
+ * face outside a shimmer region takes a region of its own, which runs on the same clock (`shimmerClock`), so its band is
+ * in step with the screen's.
+ */
+function PendingPlate(props: r<{ size: number }>) {
+  const region = useContext(ShimmerContext);
+  const disc = <Skeleton.Circle size={props.size} />;
+  return (
+    <View {...HIDDEN} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {region === null ? <Shimmer>{disc}</Shimmer> : disc}
+    </View>
+  );
+}
+
 /** The initials (or glyph) show for a face with no photo coming, and for one whose photo failed. */
 function monogramShown(state: PhotoState | "none", pending: boolean): boolean {
   return (state === "none" && !pending) || state === "failed";
@@ -242,10 +261,8 @@ export function Face(props: r<FaceProps>) {
     : null;
   const shape = props.shape ?? "circle";
   // The plate of a photo that is on its way is the skeleton's ink, so a pending face and a skeleton row are one tone (T14).
-  const fill =
-    props.pending === true || photoState === "loading"
-      ? theme.color.skeleton.ink
-      : props.fill;
+  const waiting = props.pending === true || photoState === "loading";
+  const fill = waiting ? theme.color.skeleton.ink : props.fill;
   if (shape !== "circle" || cuts.length > 0)
     return (
       <View {...HIDDEN} style={{ width: props.size, height: props.size }}>
@@ -277,12 +294,14 @@ export function Face(props: r<FaceProps>) {
         width: props.size,
         height: props.size,
         borderRadius: theme.radius.control,
-        backgroundColor: fill,
+        // A waiting face's plate is the shimmering disc below; the plate of a settled one is its fill.
+        backgroundColor: waiting ? undefined : fill,
         overflow: "hidden",
         alignItems: "center",
         justifyContent: "center",
       }}
     >
+      {waiting ? <PendingPlate size={props.size} /> : null}
       {content}
       {props.photo === undefined || photoState === "failed" ? null : (
         <Photo

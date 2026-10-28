@@ -2,6 +2,7 @@ import {
   Button as SwiftButton,
   HStack,
   Image,
+  RNHostView,
   Text as SwiftText,
 } from "@expo/ui/swift-ui";
 import {
@@ -15,6 +16,7 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
+import { Pending } from "../../feedback/pending";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { iosHitArea } from "../../primitives/nativeModifiers";
@@ -64,7 +66,12 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
         />
       )}
       <SwiftText modifiers={[typeface, ink]}>{look.label}</SwiftText>
-      {look.count === undefined ? null : (
+      {look.countPending === true ? (
+        // The count is on its way: its ink at the count's own size, two digits wide, so the pill is its final width (C146).
+        <RNHostView matchContents>
+          <Pending.Value chars={2} textStyle="smallButton" />
+        </RNHostView>
+      ) : look.count === undefined ? null : (
         <SwiftText
           modifiers={[typeface, foregroundStyle(countInk(theme, look))]}
         >
