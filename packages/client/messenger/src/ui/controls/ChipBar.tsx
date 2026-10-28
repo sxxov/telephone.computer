@@ -51,8 +51,8 @@ type ChipBarItem = {
   /**
    * Unread items behind the pill, drawn after its label in a quieter tone ("Work 3"); zero draws none. `"pending"`
    * is a count still on its way (C146): its slot is a bar of ink two digits wide under its own shimmer, so the
-   * pill has its final width and the number replaces the bar in place (iOS; Android holds the room until its
-   * native pill draws the bar).
+   * pill has its final width and the number replaces the bar in place (Android's native pill draws it from
+   * `countPending`: Kotlin, a build away).
    */
   count?: number | "pending";
 };

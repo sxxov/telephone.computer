@@ -114,6 +114,8 @@ export type ChipViewProps = {
   label: string;
   /** A count after the label, in a slot of its own in the quieter `countColor`. */
   count?: string;
+  /** The count has not arrived (C146): its slot is a bar of ink two digits wide in `countColor`, until `count` replaces it. */
+  countPending?: boolean;
   /** The leading icon. */
   icon?: NativeIcon;
   selected: boolean;

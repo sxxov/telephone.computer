@@ -113,7 +113,7 @@ export function ChipBarPage() {
           />
         </Bleed>
       </Variant>
-      <Variant name="The room of the bar before its pills are known (no placeholder pills), then the pills that are known at once, the Spaces' counts still on their way (iOS: shimmering ink; Android: held room)">
+      <Variant name="The room of the bar before its pills are known (no placeholder pills), then the pills that are known at once, the Spaces' counts still on their way (shimmering ink on iOS; Android's ink bar is Kotlin, a build away)">
         <Shimmer label="Loading Spaces">
           <Bleed>
             <ChipBarSkeleton />

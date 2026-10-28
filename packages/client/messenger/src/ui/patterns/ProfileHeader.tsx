@@ -135,7 +135,7 @@ export function ProfileFace(props: r<ProfileHeaderProps>) {
           </Text>
         ) : props.subtitlePending === true ? (
           <View style={{ alignItems: "center" }}>
-            <Pending.Subtitle />
+            <Pending.Subtitle box />
           </View>
         ) : null}
       </View>

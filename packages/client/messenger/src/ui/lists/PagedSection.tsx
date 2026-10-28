@@ -14,7 +14,7 @@ import {
 } from "../../lib";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { useCoverFade, type CoverFade } from "../feedback/coverFade";
-import { useLoaderVisible } from "../feedback/Loader";
+import { useLoaderVisible } from "../feedback/useLoaderVisible";
 import { FormBlock } from "./FormBlock";
 import { NativeRow } from "./native/NativeRow";
 import { useTheme } from "../theme/useTheme";

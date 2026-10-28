@@ -28,13 +28,6 @@ import { useModuleIcon, useQuietFill } from "../look";
 const NOTHING = () => undefined;
 
 /**
- * A count still on its way (C146), until the native chip can draw its ink bar (Kotlin: listed under "Needs a build"): two
- * figure spaces, which are as wide as two digits and draw nothing, so the pill is its final width and the number replaces
- * them in place.
- */
-const PENDING_COUNT = "\u2007\u2007";
-
-/**
  * A filter: Material's filter chip from the app's module, in the full (pill)
  * shape with no outline (§0 R-7): the chosen one in the accent (C135), the
  * rest a quiet fill, the inset tone of the surface the pill sits on. A count

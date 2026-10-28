@@ -1,4 +1,4 @@
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   Image,
@@ -9,7 +9,14 @@ import {
 } from "react-native";
 import { initials } from "../../lib/names";
 import { HIDDEN } from "../primitives/a11y";
-import Svg, { Defs, Image as SvgImage } from "react-native-svg";
+import Svg, {
+  Defs,
+  G,
+  Image as SvgImage,
+  LinearGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 import type { Cut } from "./cutout";
 import {
   ART,
@@ -21,6 +28,7 @@ import {
 import type { ShapeName } from "./shape/shapeArt";
 import { Shimmer } from "../feedback/Shimmer";
 import { ShimmerContext } from "../feedback/shimmerContext";
+import { shimmerClock } from "../feedback/shimmerClock";
 import { Skeleton } from "../feedback/Skeleton";
 import { marks } from "../theme/marks";
 import { MOTION_ROLES } from "../theme/motion";
@@ -197,12 +205,103 @@ function stateOf(
  * face outside a shimmer region takes a region of its own, which runs on the same clock (`shimmerClock`), so its band is
  * in step with the screen's.
  */
-function PendingPlate(props: r<{ size: number }>) {
+function PendingPlate(props: r<{ active: boolean; size: number }>) {
   const region = useContext(ShimmerContext);
+  if (!props.active) return null;
   const disc = <Skeleton.Circle size={props.size} />;
   return (
     <View {...HIDDEN} pointerEvents="none" style={StyleSheet.absoluteFill}>
       {region === null ? <Shimmer>{disc}</Shimmer> : disc}
+    </View>
+  );
+}
+
+/**
+ * The shimmer over a plate that is not a circle (Android's cookie, C146): the band of the screen's clock, clipped by the
+ * shape's own path (React Native cannot clip a view to a path, so the band is drawn in the SVG that holds the clip), or,
+ * under Reduce Motion, the breath. The clock's value is native-driven and cannot move an SVG prop, so the plate listens
+ * to it and draws the band where it is; only a pending cookie does, one at a time on a screen.
+ */
+function ShapeBand(
+  props: r<{ shape: ShapeName; size: number; cuts: readonly Cut[] }>,
+) {
+  const theme = useTheme();
+  const region = useContext(ShimmerContext);
+  const motion = region?.motion ?? "still";
+  const [phase, setPhase] = useState(0);
+  useEffect(() => {
+    const clock = shimmerClock();
+    const value = motion === "breath" ? clock.breath : clock.sweep;
+    const id = value.addListener((state: r<{ value: number }>) =>
+      setPhase(state.value),
+    );
+    return () => value.removeListener(id);
+  }, [motion]);
+  if (motion === "still") return null;
+  const { bandColor, bandOpacity } = theme.skeleton;
+  const band = ART * MOTION_ROLES.loading.shimmer.band;
+  return (
+    <Svg
+      {...HIDDEN}
+      width={props.size}
+      height={props.size}
+      viewBox={`0 0 ${ART} ${ART}`}
+      style={StyleSheet.absoluteFill}
+    >
+      <Defs>
+        <Holes shape={props.shape} size={props.size} cuts={props.cuts} />
+        <LinearGradient id="cookieBand" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={bandColor} stopOpacity={0} />
+          <Stop offset="0.5" stopColor={bandColor} stopOpacity={bandOpacity} />
+          <Stop offset="1" stopColor={bandColor} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <G clipPath={`url(#${CLIP})`}>
+        {motion === "sweep" ? (
+          <Rect
+            x={-band + phase * (ART + band)}
+            y={0}
+            width={band}
+            height={ART}
+            fill="url(#cookieBand)"
+          />
+        ) : (
+          // Reduce Motion: the whole plate breathes with the same clock as every other placeholder.
+          <Rect
+            x={0}
+            y={0}
+            width={ART}
+            height={ART}
+            fill={bandColor}
+            opacity={(1 - phase) * 2.5 * bandOpacity}
+          />
+        )}
+      </G>
+    </Svg>
+  );
+}
+
+/** A shaped plate waiting for its photo: the band over it, in the screen's shimmer or one of its own on the same clock. */
+function PendingShape(
+  props: r<{
+    active: boolean;
+    shape: ShapeName;
+    size: number;
+    cuts: readonly Cut[];
+  }>,
+) {
+  const region = useContext(ShimmerContext);
+  if (!props.active) return null;
+  const band = <ShapeBand {...props} />;
+  return (
+    <View {...HIDDEN} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {region === null ? (
+        <Shimmer>
+          <View style={{ width: props.size, height: props.size }}>{band}</View>
+        </Shimmer>
+      ) : (
+        band
+      )}
     </View>
   );
 }
@@ -274,6 +373,12 @@ export function Face(props: r<FaceProps>) {
         >
           {content}
         </ExpressiveShape>
+        <PendingShape
+          active={waiting}
+          shape={shape}
+          size={props.size}
+          cuts={cuts}
+        />
         {props.photo === undefined || photoState === "failed" ? null : (
           <ShapePhoto
             key={props.photo}
@@ -301,7 +406,7 @@ export function Face(props: r<FaceProps>) {
         justifyContent: "center",
       }}
     >
-      {waiting ? <PendingPlate size={props.size} /> : null}
+      <PendingPlate active={waiting} size={props.size} />
       {content}
       {props.photo === undefined || photoState === "failed" ? null : (
         <Photo

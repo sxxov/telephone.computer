@@ -139,16 +139,37 @@ function valueOf(
   );
 }
 
+/** A subtitle still on its way (C146): its ink bar beside the unseen words that set the line's height. */
+function pendingSubtitle(): ReactElement {
+  return (
+    <Box contentAlignment="centerStart">
+      <ComposeText
+        style={nativeFont("supporting", "android")}
+        modifiers={[alpha(0)]}
+      >
+        {"\u00A0"}
+      </ComposeText>
+      <RNHostView matchContents>
+        <Pending.Subtitle />
+      </RNHostView>
+    </Box>
+  );
+}
+
 /** A value still on its way (C146): its ink bar at the value's size, before M3's chevron when the row opens a page. */
 function pendingOf(
   trailing: r<{ chars: number; chevron?: boolean }>,
   theme: r<Theme>,
   chevron: r<ReactElement> | null,
 ): ReactElement {
+  // The words' own line sets the height: an unseen no-break space, the bar beside it.
   const bar = (
-    <RNHostView matchContents>
-      <Pending.Value chars={trailing.chars} />
-    </RNHostView>
+    <Box contentAlignment="centerEnd">
+      <ComposeText modifiers={[alpha(0)]}>{"\u00A0"}</ComposeText>
+      <RNHostView matchContents>
+        <Pending.Value chars={trailing.chars} />
+      </RNHostView>
+    </Box>
   );
   if (trailing.chevron !== true || chevron === null) return bar;
   return (
@@ -338,9 +359,7 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
       {props.subtitle === undefined && props.subtitlePending === true && (
         // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
         <ListItem.SupportingContent>
-          <RNHostView matchContents>
-            <Pending.Subtitle />
-          </RNHostView>
+          {pendingSubtitle()}
         </ListItem.SupportingContent>
       )}
       {(mark !== null || leading !== null) && (

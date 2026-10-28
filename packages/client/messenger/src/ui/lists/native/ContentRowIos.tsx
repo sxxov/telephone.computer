@@ -8,6 +8,7 @@ import {
   Toggle,
   VStack,
   SwipeActions,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityAddTraits,
@@ -163,9 +164,14 @@ function Words(
       )}
       {row.subtitle === undefined && row.subtitlePending === true && (
         // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
-        <RNHostView matchContents>
-          <Pending.Subtitle />
-        </RNHostView>
+        <ZStack>
+          <Text modifiers={[font(nativeFont("supporting", "ios")), opacity(0)]}>
+            {"\u00A0"}
+          </Text>
+          <RNHostView matchContents>
+            <Pending.Subtitle />
+          </RNHostView>
+        </ZStack>
       )}
     </VStack>
   );

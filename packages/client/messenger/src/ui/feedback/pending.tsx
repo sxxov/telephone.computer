@@ -34,20 +34,22 @@ function valueWidth(
 }
 
 /**
- * A native row's late subtitle (C146): the ink of one line of the subtitle's
- * own style, at that line's final height (the system font's on iOS), under its
- * own shimmer, so the row is as tall as it will be and only the words that
- * are not here yet are drawn as waiting. Hosted by the native row in the
- * subtitle's slot.
+ * A late subtitle (C146): the ink bar of one line of the subtitle's own style
+ * under its own shimmer. A native row hosts the bar beside its own unseen
+ * words (a no-break space in the subtitle's font), which set the line's height
+ * at the text size now on the device exactly as the subtitle that replaces
+ * the bar will; a React Native header (`box`) draws the line's whole box.
  */
-function PendingSubtitle() {
+function PendingSubtitle(props: r<{ box?: true }>) {
   const { width } = useWindowDimensions();
   return (
     <Shimmer>
       <Skeleton.Line
         textStyle="supporting"
         width={width * SUBTITLE_SHARE}
-        native
+        {...(props.box === true
+          ? { native: true as const }
+          : { bare: true as const })}
       />
     </Shimmer>
   );
@@ -63,6 +65,8 @@ function PendingValue(
   props: r<{
     chars: number;
     textStyle?: TypeStyleName;
+    /** The line's whole box, for a React Native view with no unseen words of its own beside it. */
+    box?: true;
     /** The ink's colour over a fill of its own (the label slot of a primary button). */
     fill?: ColorValue;
   }>,
@@ -76,7 +80,9 @@ function PendingValue(
       <Skeleton.Line
         textStyle={style}
         width={valueWidth(theme, style, props.chars, fontScale)}
-        native
+        {...(props.box === true
+          ? { native: true as const }
+          : { bare: true as const })}
         {...(props.fill === undefined ? {} : { fill: props.fill })}
       />
     </Shimmer>
@@ -107,6 +113,7 @@ function PendingMark() {
   const ios = theme.platform === "ios";
   const slot = ios ? SYMBOL_SLOT * em : glyph;
   const disc = ios ? SYMBOL_DISC * em : CHECKBOX.box * grown;
+  // iOS draws a disc where the radio or check circle lands; Android a rounded square where Material's checkbox does.
   return (
     <Shimmer>
       <View
@@ -117,7 +124,15 @@ function PendingMark() {
           justifyContent: "center",
         }}
       >
-        <Skeleton.Circle size={disc} />
+        {ios ? (
+          <Skeleton.Circle size={disc} />
+        ) : (
+          <Skeleton.Block
+            width={disc}
+            height={disc}
+            radius={CHECKBOX.corner * grown}
+          />
+        )}
       </View>
     </Shimmer>
   );

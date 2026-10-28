@@ -4,12 +4,14 @@ import {
   ProgressView,
   RNHostView,
   Text,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   font,
   foregroundStyle,
   frame,
   onGeometryChange,
+  opacity,
   progressViewStyle,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
@@ -49,9 +51,15 @@ function Value(props: r<TrailingProps>) {
   const { row, theme } = props;
   if (row.trailing?.kind === "pending")
     return (
-      <RNHostView matchContents>
-        <Pending.Value chars={row.trailing.chars} />
-      </RNHostView>
+      // The words' own line sets the height: an unseen no-break space in the value's font, the bar beside it.
+      <ZStack>
+        <Text modifiers={[font(nativeFont("rowTitle", "ios")), opacity(0)]}>
+          {"\u00A0"}
+        </Text>
+        <RNHostView matchContents>
+          <Pending.Value chars={row.trailing.chars} />
+        </RNHostView>
+      </ZStack>
     );
   if (row.trailing?.kind !== "value") return null;
   return (

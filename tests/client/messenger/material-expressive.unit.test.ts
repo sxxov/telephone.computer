@@ -188,6 +188,7 @@ test("a pill-shaped filter chip has no outline, and every prop and value is read
   const props: Required<ChipViewProps> = {
     label: "Family",
     count: "7",
+    countPending: false,
     icon: "file:///group.png",
     selected: true,
     description: "Family, 7 unread",
@@ -202,6 +203,8 @@ test("a pill-shaped filter chip has no outline, and every prop and value is read
   // The count is a slot of its own after the words, in its own tone (AD0-38).
   expect(source).toContain("color = tone");
   expect(source).toContain("Text(text = props.count");
+  // A count still on its way is a bar of ink two digits wide, the height of capital letters, in the count's tone (C146).
+  expect(source).toContain("if (props.countPending) CountInk(style, ink)");
   // The full shape and no border: an unchosen filter is a quiet fill, the chosen one the accent (R-7).
   expect(source).toContain("shape = CircleShape");
   expect(source).toContain("border = null");

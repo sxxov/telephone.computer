@@ -16,7 +16,12 @@ export function SignInProvidersPage() {
           <SignInProviders {...BOTH} legal={{ onOpen: NOTHING }} />
         </Stack>
       </Variant>
-      <Variant name="Signing in: the wait shows, the buttons hold">
+      <Variant name="Signing in with the terms line: after 300 ms the wait cross-fades over the terms, in their place, and nothing moves">
+        <Stack padding={{ horizontal: "screenMargin" }}>
+          <SignInProviders {...BOTH} legal={{ onOpen: NOTHING }} signingIn />
+        </Stack>
+      </Variant>
+      <Variant name="Signing in with no terms line (the sheet): the line's room is held, the wait takes it, the buttons hold">
         <Stack padding={{ horizontal: "screenMargin" }}>
           <SignInProviders {...BOTH} signingIn />
         </Stack>

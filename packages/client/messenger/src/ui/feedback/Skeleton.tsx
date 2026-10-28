@@ -167,6 +167,11 @@ type SkeletonLineProps = {
   native?: true;
   /** The ink's own colour, for a line that stands over a fill of its own (a primary button's label on the accent). */
   fill?: ColorValue;
+  /**
+   * The ink bar alone, with no line box: for a native view that lays out its own unseen words beside it, which then
+   * set the line's height at the text size now on the device, exactly as the words that replace the bar will.
+   */
+  bare?: true;
 };
 
 /**
@@ -191,6 +196,28 @@ function Line(props: r<SkeletonLineProps>) {
       : drawn;
   const bar =
     CAP_HEIGHT * grow(theme, fontSize, maxFontSizeMultiplier, fontScale);
+  if (props.bare === true)
+    return (
+      <View
+        style={{
+          width: props.width ?? LINE_WIDTHS[props.seed ?? 0],
+          height: bar,
+        }}
+        {...HIDDEN}
+      >
+        <Ink
+          radius={theme.radius.control}
+          {...(props.fill === undefined ? {} : { fill: props.fill })}
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            height: bar,
+          }}
+        />
+      </View>
+    );
   return (
     <View
       style={{

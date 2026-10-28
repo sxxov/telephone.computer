@@ -129,7 +129,7 @@ for (const kind of ["ios", "android"] as const) {
   });
 }
 
-test("iOS: a pill whose count is on its way holds the count's slot as ink two digits wide; Android holds two figure spaces until its native pill draws the bar", () => {
+test("iOS: a pill whose count is on its way holds the count's slot as ink two digits wide; Android's native pill draws the bar (`countPending`)", () => {
   const items = [
     { key: "all", label: "All" },
     { key: "work", label: "Work", count: "pending" },
@@ -149,7 +149,8 @@ test("iOS: a pill whose count is on its way holds the count's slot as ink two di
   const chips = everyNode(android).filter(
     (node: r<Node>) => node.props.label === "Work",
   );
-  expect(chips[0]?.props.count).toBe("  ");
+  expect(chips[0]?.props.countPending).toBe(true);
+  expect(chips[0]?.props.count).toBeUndefined();
   // A count that has arrived is the number, with no slot held.
   const known = draw(ChipBar, {
     ...props,
