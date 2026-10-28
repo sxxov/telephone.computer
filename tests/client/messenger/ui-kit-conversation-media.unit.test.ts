@@ -131,7 +131,7 @@ test("a drawn photo is labelled, one still drawing is not, and a new version loa
   const drawing = draw(MessagePhoto, photo({ uri: FILE }));
   const [loading] = nodes(drawing, "Image");
   expect(loading?.props).toMatchObject({
-    source: { uri: FILE, cacheKey: "0" },
+    source: { uri: FILE, cacheKey: `${FILE}#0` },
     recyclingKey: FILE,
     contentFit: "cover",
     accessible: false,
@@ -145,9 +145,24 @@ test("a drawn photo is labelled, one still drawing is not, and a new version loa
   const again = draw(MessagePhoto, photo({ uri: FILE, version: 1 }));
   expect(nodes(again, "Image")[0]?.props.source).toEqual({
     uri: FILE,
-    cacheKey: "1",
+    cacheKey: `${FILE}#1`,
   });
   expect(nodes(again, "Image")[0]?.props.key).toBeUndefined();
+});
+
+test("two photos at the same version are two cache entries, so each draws its own picture and not the first one cached", () => {
+  useThemeKind("ios");
+  const keyOf = (uri: string, version?: number) =>
+    (
+      nodes(draw(MessagePhoto, photo({ uri, version })), "Image")[0]?.props
+        .source as { cacheKey: string }
+    ).cacheKey;
+  const first = keyOf("file:///cache/a.jpg", 0);
+  const second = keyOf("file:///cache/b.jpg", 0);
+  expect(second).not.toBe(first);
+  // No version is version 0, and a photo read again is a new entry of the same file.
+  expect(keyOf("file:///cache/b.jpg")).toBe(second);
+  expect(keyOf("file:///cache/a.jpg", 1)).not.toBe(first);
 });
 
 test("the picture tells its owner when it drew and when it failed", () => {

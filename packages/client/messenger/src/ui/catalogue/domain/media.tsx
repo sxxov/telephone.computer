@@ -12,7 +12,7 @@ import {
 import { useBar } from "../../shell/ShellStack";
 import { corners } from "../../theme/radius";
 import { NOTHING, Variant, Variants } from "../Demo";
-import { SAMPLE_PICTURE } from "../sampleImage";
+import { SAMPLE_PICTURE, SAMPLE_PICTURE_MOON } from "../sampleImage";
 import { sampleClock } from "../sampleTime";
 
 const VIEWERS: Readonly<Record<string, MediaViewerProps>> = {
@@ -85,9 +85,9 @@ const PHOTOS: readonly (MessagePhotoProps & { name: string })[] = [
     onOpen: NOTHING,
   },
   {
-    name: "With a caption: no pill",
+    name: "With a caption: no pill, and its own picture",
     frame: { ...FRAME, pill: null },
-    uri: SAMPLE_PICTURE,
+    uri: SAMPLE_PICTURE_MOON,
     drawn: true,
     label: "Photo",
     openLabel: "Open photo",

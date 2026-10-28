@@ -657,7 +657,7 @@ test("a photo's frame keeps one size while it is read and once it draws, and a p
   expect(size(drawn)).toEqual(size(waiting));
   expect(nodes(drawing, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/a.jpg",
-    cacheKey: "0",
+    cacheKey: "file:///cache/a.jpg#0",
   });
   // A photo read again is a new source, so it loads again: no remount is needed.
   const retried = draw(MessageMedia, {
@@ -667,7 +667,7 @@ test("a photo's frame keeps one size while it is read and once it draws, and a p
   });
   expect(nodes(retried, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/a.jpg",
-    cacheKey: "1",
+    cacheKey: "file:///cache/a.jpg#1",
   });
   expect(nodes(retried, "Image")[0]?.props.key).toBeUndefined();
   const failedTwice = draw(MessageMedia, {

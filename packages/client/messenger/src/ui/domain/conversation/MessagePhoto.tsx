@@ -7,6 +7,7 @@ import { MEDIA } from "../../theme/media";
 import { concentric, cornerStyle } from "../../theme/radius";
 import { useTheme } from "../../theme/useTheme";
 import type { PhotoFrame } from "./bubbleTypes";
+import { pictureCacheKey } from "./pictureKey";
 
 export type MessagePhotoProps = {
   /** The frame it fills in its bubble: its corners, and the time drawn on it when no caption carries it. */
@@ -99,7 +100,7 @@ export function MessagePhoto(props: r<MessagePhotoProps>) {
       ) : (
         <Image
           // A new version is a new source, so a failed file is loaded again; a recycled row never shows the last photo.
-          source={{ uri, cacheKey: String(props.version ?? 0) }}
+          source={{ uri, cacheKey: pictureCacheKey(uri, props.version) }}
           recyclingKey={uri}
           style={StyleSheet.absoluteFill}
           contentFit="cover"

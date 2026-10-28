@@ -343,7 +343,7 @@ test("the viewer shows the photo fitted to the screen on the page tone, in the p
   expect(nodes(ios, "Animated.View")).toHaveLength(0);
   const [image] = nodes(ios, "Image");
   expect(image?.props).toMatchObject({
-    source: { uri: "file:///cache/a.jpg", cacheKey: "0" },
+    source: { uri: "file:///cache/a.jpg", cacheKey: "file:///cache/a.jpg#0" },
     contentFit: "contain",
     accessibilityLabel: "Photo",
   });
@@ -363,7 +363,7 @@ test("the viewer shows the photo fitted to the screen on the page tone, in the p
   const again = draw(MediaViewer, viewerProps({ version: 1 }));
   expect(nodes(again, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/a.jpg",
-    cacheKey: "1",
+    cacheKey: "file:///cache/a.jpg#1",
   });
   useThemeKind("ios-glass");
 });

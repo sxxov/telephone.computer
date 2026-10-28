@@ -6,6 +6,7 @@ import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
 import { MediaZoomAndroid } from "./MediaZoomAndroid";
 import { MediaZoomIos } from "./MediaZoomIos";
+import { pictureCacheKey } from "./pictureKey";
 
 export type MediaViewerProps = {
   /** The photo's file; null while it is being read. */
@@ -55,7 +56,10 @@ export function MediaViewer(props: r<MediaViewerProps>) {
       ) : (
         <Zoom size={size} onClose={props.onClose}>
           <Image
-            source={{ uri: props.uri, cacheKey: String(props.version ?? 0) }}
+            source={{
+              uri: props.uri,
+              cacheKey: pictureCacheKey(props.uri, props.version),
+            }}
             style={{ width: size.width, height: size.height }}
             contentFit="contain"
             accessibilityRole="image"

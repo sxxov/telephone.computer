@@ -158,7 +158,7 @@ test("the viewer's bar has Close, which goes back, and Share once the photo is r
   ]);
   // The photo is the kit's viewer, fitted to the screen.
   expect(nodes(tree, "Image")[0]?.props).toMatchObject({
-    source: { uri: FILE, cacheKey: "0" },
+    source: { uri: FILE, cacheKey: `${FILE}#0` },
     accessibilityLabel: "Photo",
   });
 });
