@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 parts 7–8 merged (card open) — 2026-10-28
+
+- Three commits to 7bbef05b: the tap does no read work for a chat in hand; inline suggestion rows stay empty for 100 ms before they shimmer (clock injected, unit test); the memory sparkle takes no room from the words and fades in when late (V9); the reply sheet's three slots and the answer's placeholder row (R2/R3); a placeholder title for a chat being found (V7); reply quotes read by reference with their senders (V20).
+- Art director: UL-71-OWN6-part7-1, -part7-2, -part8-1 MERGE yes. Open: iOS push latency (touch-down to push 440–800 ms against 280), the newest message inside the composer's soft edge (iOS, major), the reply sheet's placeholder rows two lines tall (fixed in part 10, unchecked), the Android cold cloud mark, the band label reflow, Search from the first frame, the light avatar plate, AskField glass (kit).
+- **Gate:** all 314 messenger, contracts and snapshot files each in its own process (65 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71d on main.
+
 ## UL-73 screens step 4 merged (card open) — 2026-10-28
 
 - Eleven commits to 77740403: a failed read keeps its row while retried, Try again on the kit Button's busy state; Chats rows in the first frame (launch read within the first-paint budget, splash fades over Chats, Chats placed not pushed, iOS light splash white, profile button without glass); the Space plan row from X1 with held lines, compact counts, "Company plan" with the pilot on its renewal line, Sync status from the first frame; no-record pills arrive once with New Space at one x; the invite form from the push; JN4, WE3, the Sources seed; "Invite people"; `isLaunching` moved to `src/lib/launching.ts`.
