@@ -271,6 +271,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-74 | The second suggestion fades out again | UL-70 | orch | done | 2109bb20 |
 | UL-75 | Skeletons only where content is missing: the sweep | UL-70 | orch | todo | |
 | UL-76 | Tap to push within 280 ms on a quiet host | UL-71 | orch | todo | |
+| AX-01 | Pick tests by what changed (C149) | — | orch | todo | |
+| AX-02 | One dev CLI, `bun tc` (C149) | — | orch | todo | |
+| AX-03 | A short AGENTS.md (C149) | AX-01, AX-02 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4477,6 +4480,44 @@ Acceptance: the frame table before and after on both platforms on release builds
 the gate green.
 
 Commit: `Push the conversation within 280 ms of the tap`
+
+
+### AX-01 Pick tests by what changed (C149)
+
+Added by the orchestrator, 2026-10-29, from the owner's approval of `speed-proposal` item 6. Files: `scripts/test-affected.ts`
+(new) and its helpers, `package.json` (`test:affected`), `tests/scripts/**`. Steps: build the import graph of the test files
+(static imports, re-exports, and the UI tests' string loads such as `load("lists/FormRow.tsx", …)` through
+`tests/client/messenger/*.support.ts`), map the changed files (`git diff main...HEAD` plus the working tree) to the tests
+whose closure reaches them, always add the tests that read source as text and the changed test files themselves, and run
+the selection each file alone, printing the list and its size; `--list` prints only. A change to a support or config file
+the graph can't place selects the whole mirrored folder, never nothing.
+
+Acceptance: unit tests of the selector over a fixture graph; for five recent kit, screen and server commits, the selection
+and its run time beside the full gate's; a deliberate break in three kit files is caught by the selected tests; the gate.
+
+### AX-02 One dev CLI, `bun tc` (C149)
+
+Added by the orchestrator, 2026-10-29, from `speed-proposal` item 8. Files: `scripts/tc.ts`, `scripts/tc/**` (new),
+`package.json` (`tc`), `tests/scripts/**`. Steps: one entry with `--help`, `--dry-run` and defaults that are safe without a
+terminal, over the shared tools now in `docs/scratch/agents/bin` (`rec.sh`, `rec-all.sh`, `rec-ios-driver.sh`, `rec-ui.py`,
+`device.sh`, `gate3.sh`, `merge-card.sh`, `prune-captures.sh`, `backlog-collect.sh`): `tc up <worktree>` (Metro on a free
+port with the e2e flags read from one place, bundle warmed, prints `REC_METRO`), `tc down`, `tc rec`, `tc look`, `tc
+devices`, `tc gate [--affected|--full]`, `tc merge`, `tc stack up|status|prepare`, `tc prune`, `tc backlog`. Device ids,
+ports and paths in one config module; outputs stay in `docs/scratch`. The XCTest runner is extracted from the installed
+Maestro on first use, never committed.
+
+Acceptance: `tc --help` and each command's `--help`; unit tests of argument handling through an injected process runner; a
+`tc rec` still and a `tc up` on a real worktree; the gate.
+
+### AX-03 A short AGENTS.md (C149)
+
+Added by the orchestrator, 2026-10-29, from `speed-proposal` item 7. Files: `AGENTS.md`, `docs/agents/**` (new). Steps:
+AGENTS.md in about 80 lines: what to read for which task (a table), the task loop, the gate (AX-01), the non-negotiable rules
+and product invariants by reference, git; procedures (mailbox, conventions, evidence types, the device loop) move to
+`docs/agents/`. Nothing the owner decided is dropped: every rule keeps a home, cited by id.
+
+Acceptance: AGENTS.md under 100 lines; every rule id and owner instruction in the old file found in the new set (a
+checked list in the ledger entry).
 
 ### UL-31 Both platforms captured for the fourth review
 
