@@ -1,13 +1,13 @@
 import { VStack } from "@expo/ui/swift-ui";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import {
+  Keyboard,
   View,
   useWindowDimensions,
   type ColorValue,
   type LayoutChangeEvent,
 } from "react-native";
-import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ScrollEdgeView,
@@ -128,8 +128,25 @@ function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
   );
 }
 
-/** iOS: where the area floats, at the screen's bottom over the content; `KeyboardStickyView` carries it up with the keyboard. */
+/** Where the area floats, at the screen's bottom over the content. */
 const FLOAT = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
+
+/**
+ * iOS: how far the keyboard stands up from the screen's bottom, 0 while it is down, from the frame the system is
+ * moving it to. The area is laid out above it, not translated with it: a translated native view takes the press (it
+ * shows it) but the SwiftUI button never answered it (keyboard-controller's sticky view, v0.1 first-run).
+ */
+function useKeyboardRise(): number {
+  const [rise, setRise] = useState(0);
+  const window = useWindowDimensions().height;
+  useEffect(() => {
+    const frame = Keyboard.addListener("keyboardWillChangeFrame", (event) =>
+      setRise(Math.max(0, window - event.endCoordinates.screenY)),
+    );
+    return () => frame.remove();
+  }, [window]);
+  return rise;
+}
 
 /** Where the area sits: at the screen's bottom, over the content; iOS pads and fills it in `IosArea`, Android here, in the page's own colour. */
 function areaStyle(
@@ -225,6 +242,7 @@ export function ActionArea(props: r<ActionAreaProps>) {
   const page = useSurface(theme).fill;
   const fade = actionFade(theme);
   const [reach, setReach] = useState(0);
+  const rise = useKeyboardRise();
   useFocusEffect(
     useCallback(
       () => (reach > 0 ? snackbar.liftAbove(reach) : undefined),
@@ -257,9 +275,14 @@ export function ActionArea(props: r<ActionAreaProps>) {
   );
   // The keyboard's top replaces the home indicator's inset, which it covers: the buttons stand a step above it.
   return theme.platform === "ios" ? (
-    <KeyboardStickyView style={FLOAT} offset={{ opened: insets.bottom }}>
+    <View
+      style={{
+        ...FLOAT,
+        bottom: rise > insets.bottom ? rise - insets.bottom : 0,
+      }}
+    >
       {area}
-    </KeyboardStickyView>
+    </View>
   ) : (
     area
   );

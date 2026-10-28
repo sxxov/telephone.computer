@@ -719,21 +719,44 @@ test("ActionArea: on both platforms a list under the area fades into it, in the 
   }
 });
 
-test("ActionArea: on iOS it stands on the keyboard while a field is focused, a step above its top, so Continue is never under the number pad; Android's window resizes above its keyboard (v0.1 first-run keyboard)", () => {
+test("ActionArea: on iOS it is laid out on the keyboard while a field is focused, a step above its top, so Continue is never under the number pad and its press is answered; Android's window resizes above its keyboard (v0.1 first-run keyboard)", () => {
   const props = { primary: { label: "Continue", onPress: noop } };
+  const floating = (tree: unknown) =>
+    nodes(tree, "View").find(
+      (node) =>
+        styleOf(node).position === "absolute" &&
+        styleOf(node).bottom !== undefined,
+    );
   useThemeKind("ios");
-  const ios = draw(ActionArea, props);
-  const [sticky] = nodes(ios, "KeyboardStickyView");
-  // Floating at the screen's bottom, translated with the keyboard, less the home indicator's inset it covers.
-  expect(sticky?.props.style).toMatchObject({
-    position: "absolute",
+  const area = mount(ActionArea, props);
+  area.flush();
+  expect(styleOf(floating(area.tree)!)).toMatchObject({
     left: 0,
     right: 0,
     bottom: 0,
   });
-  expect(sticky?.props.offset).toEqual({ opened: env.insets.bottom });
+  // The pad rises: the area is laid out above it, less the home indicator's inset the keyboard covers.
+  const pad = 336;
+  (
+    env.native.keyboard.get("keyboardWillChangeFrame") as unknown as (
+      event: unknown,
+    ) => void
+  )({ endCoordinates: { screenY: env.window.height - pad } });
+  area.update(props);
+  area.flush();
+  expect(styleOf(floating(area.tree)!).bottom).toBe(pad - env.insets.bottom);
+  // It goes down again with the keyboard.
+  (
+    env.native.keyboard.get("keyboardWillChangeFrame") as unknown as (
+      event: unknown,
+    ) => void
+  )({ endCoordinates: { screenY: env.window.height } });
+  area.update(props);
+  area.flush();
+  expect(styleOf(floating(area.tree)!).bottom).toBe(0);
+  expect(nodes(area.tree, "KeyboardStickyView")).toHaveLength(0);
   useThemeKind("android");
-  expect(nodes(draw(ActionArea, props), "KeyboardStickyView")).toHaveLength(0);
+  expect(floating(draw(ActionArea, props))).toBeDefined();
   useThemeKind("ios");
 });
 
