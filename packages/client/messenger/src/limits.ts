@@ -152,3 +152,18 @@ export const CHAT_SETTINGS_WAIT_MS = 1_500;
 // the page is in; the conversation passes it none today (a cold open's server reads would come under it, with a persisted
 // listing for a reopened chat).
 export const FIRST_PAINT_BUDGET_MS = 300;
+// The list-wide skeleton of a conversation that is not ready when it opens (a cold open: no page of its messages in hand)
+// appears this long after the screen opened and not before: the phone's own database answers in about 100 ms on a normal
+// open, and a skeleton that came and went in less than that would be a jump of its own (OWN-6, the art director's
+// "after 100 ms"). A chat opened again, whose page is in hand, never shows one.
+export const CONVERSATION_SKELETON_AFTER_MS = 100;
+
+// How many chats' last-read replyable targets a running app keeps for a chat opened again (`useReplyableTargets`): the
+// chats a person moves between in a session are a few dozen, and an entry is a few hundred short records, so the newest
+// 50 hold every chat a person returns to without the list growing with a long session.
+export const KNOWN_CHATS_MAX = 50;
+
+// How long a chat's first pages of messages and its replyable targets stay in the running app after its screen closes
+// (TanStack's default is 5 minutes): a person goes back to a chat within the half hour, and the native change events keep
+// the cached pages current, so a chat opened again draws its page on the push instead of reading it (OWN-6).
+export const CHAT_KEEP_MS = 30 * 60_000;

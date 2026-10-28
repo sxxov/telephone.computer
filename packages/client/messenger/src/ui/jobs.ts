@@ -283,6 +283,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "The conversation's placeholder messages while its first page is read",
       owner: "MessageListSkeleton",
     },
+    {
+      job: "A list arriving over its placeholders: none for the first 100 ms, then one fade-through; a list in hand is drawn at once",
+      owner: "Arrival",
+    },
     { job: "Swipe a message right to reply", owner: "SwipeToReply" },
     { job: "A message's memory sparkle", owner: "Sparkle" },
     { job: "The reply sheet, drawn above the composer", owner: "ReplySheet" },

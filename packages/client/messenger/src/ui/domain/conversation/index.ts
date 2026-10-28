@@ -3,6 +3,7 @@ export { Bubble, type BubbleAction } from "./Bubble";
 export { useBarUnder } from "./barUnder";
 export { useBubbleWidth } from "./bubbleBudget";
 export type { BubbleView, PhotoFrame } from "./bubbleTypes";
+export { Arrival } from "./Arrival";
 export { AskField } from "./AskField";
 export { Composer, type ComposerProps } from "./Composer";
 export {

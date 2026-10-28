@@ -200,6 +200,7 @@ export {
 
 export { ChatRow, type ChatRowProps } from "./domain/chats";
 export {
+  Arrival,
   AskField,
   Bubble,
   Composer,

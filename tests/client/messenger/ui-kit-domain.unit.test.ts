@@ -32,6 +32,7 @@ folderContract("domain/chats", ["ChatRow"], {
 folderContract(
   "domain/conversation",
   [
+    "Arrival",
     "AskField",
     "Bubble",
     "Composer",
@@ -60,6 +61,16 @@ folderContract(
     "useBubbleWidth",
   ],
   {
+    Arrival: {
+      props: {
+        ready: true,
+        drawn: true,
+        skeleton: "Loading messages",
+        skeletonAfter: 100,
+        children: "Hello",
+      },
+      shows: "Hello",
+    },
     AskField: {
       props: {
         text: "",

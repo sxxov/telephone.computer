@@ -2,6 +2,7 @@ import type { ListReplyableResult } from "@common/contracts/http/groups";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { infiniteQueryOptions } from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
+import { CHAT_KEEP_MS } from "../../limits";
 import { call } from "../groups/requests";
 import { groupRoutes, type ReplyableRange } from "../groups/routes";
 
@@ -122,5 +123,32 @@ export function replyableQuery(
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<ReplyablePage>) =>
       last.kind === "replyable" ? last.next : null,
+    // Kept as long as the chat's messages are, so a chat opened again has its groups' places on the push.
+    gcTime: CHAT_KEEP_MS,
   });
+}
+
+/**
+ * The replyable targets last read for each chat (the account, Space and chat in the key), the newest `max` chats: a
+ * chat opened again draws its suggestion groups' places on the push while its range is read again (the range moves when
+ * a message arrives, and the read is keyed by it), because a message once replyable stays so (C24) and a list that grew
+ * only adds. Kept in the process; the read that follows replaces it, and an access change (the live pages list none)
+ * replaces it with none.
+ */
+export function targetMemo(max: number) {
+  const known = new Map<string, ReadonlyMap<string, ReplyableTarget>>();
+  return {
+    remember(key: string, targets: ReadonlyMap<string, ReplyableTarget>): void {
+      // The newest entries stay: a Map keeps its insertion order.
+      known.delete(key);
+      known.set(key, targets);
+      for (const oldest of known.keys()) {
+        if (known.size <= max) break;
+        known.delete(oldest);
+      }
+    },
+    recall(key: string): ReadonlyMap<string, ReplyableTarget> | undefined {
+      return known.get(key);
+    },
+  };
 }

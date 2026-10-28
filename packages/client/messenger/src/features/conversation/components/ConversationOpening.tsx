@@ -1,7 +1,9 @@
 import type { CanonicalChatRef } from "@common/contracts/source";
 import type { DraftStore } from "../../../data/drafts";
 import { useDraft } from "../../composer/api";
+import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
 import {
+  Arrival,
   Composer,
   ComposerDock,
   FloatingLayer,
@@ -44,19 +46,35 @@ function Drafted(props: r<DraftSource>) {
 }
 
 /**
- * A chat as it opens (OWN-6, the push rule): its first frame is the conversation's own, the placeholder messages
- * where the timeline will be (under one shimmer, newest above the composer) and the composer at its final height,
- * the enabled "Message" field, never a line of words about loading and never a state the screen will not end in.
- * The conversation takes its place once the push has ended and the chat's rows have been read; the header is
- * the chat's own from the first frame (the screen sets it from the chat's list row).
+ * A chat as it opens when its page is not in hand (OWN-6, the push rule; a chat opened again skips this frame, its page
+ * is drawn on the push): the first frame is the conversation's own, its canvas and the composer at its final height,
+ * the enabled "Message" field with the chat's draft, never a line of words about loading and never a state the screen
+ * will not end in. The placeholder messages come in under one shimmer only once the screen has been open
+ * `CONVERSATION_SKELETON_AFTER_MS` (`Arrival`, the same one the conversation's list draws, so the hand-over carries the
+ * fade on). The conversation takes its place once the chat's rows have been read; the header is the chat's own from the
+ * first frame (the screen sets it from the chat's list row).
  */
 export function ConversationOpening(
-  props: r<{ group: boolean | null; draft: DraftSource | null }>,
+  props: r<{
+    group: boolean | null;
+    draft: DraftSource | null;
+    openedAt: number;
+  }>,
 ) {
   const layout = useFloatingLayout();
   return (
     <>
-      <MessageListSkeleton bottom={layout.bottom} group={props.group} />
+      <Arrival
+        ready={false}
+        drawn={false}
+        skeletonAfter={CONVERSATION_SKELETON_AFTER_MS}
+        openedAt={props.openedAt}
+        skeleton={
+          <MessageListSkeleton bottom={layout.bottom} group={props.group} />
+        }
+      >
+        {null}
+      </Arrival>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
         <ComposerDock
           bottom={layout.dock}

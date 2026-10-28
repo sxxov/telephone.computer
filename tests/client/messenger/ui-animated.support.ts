@@ -52,9 +52,19 @@ const looped = (kind: string) => () => ({
   },
 });
 
+/** Two values multiplied (native-driven in the real thing): the product's current value, from each one's own. */
+const multiply = (
+  a: r<{ value?: number; current?: number }>,
+  b: r<{ value?: number; current?: number }>,
+) => ({
+  product: [a, b],
+  current: (a.current ?? a.value ?? 0) * (b.current ?? b.value ?? 0),
+});
+
 export const animated = {
   View: "Animated.View",
   Value: MotionValue,
+  multiply,
   timing: animate("timing"),
   spring: animate("spring"),
   sequence: looped("sequence"),

@@ -13,9 +13,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { KNOWN_CHATS_MAX } from "../../limits";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { chatTitle } from "../../lib/names";
-import { usePagedRead } from "../../lib/query/usePagedRead";
+import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
 import { useReadModel } from "../../native/context";
 import {
   profilesQuery,
@@ -35,10 +36,12 @@ import { useChatSummary } from "../chats/api";
 import { usePaidAccount } from "../groups/api";
 import { useGroupView } from "../groups/hooks/useGroupView";
 import { useSearchedChat } from "../search/api";
+import { timelineInHand } from "./in-hand";
 import { indexReplies, type Replies } from "./replies";
 import {
   replyableQuery,
   replyableTargets,
+  targetMemo,
   timelineRange,
   type ReplyablePage,
   type ReplyableTarget,
@@ -160,6 +163,21 @@ export function useTimeline(
   };
 }
 
+/**
+ * Whether a chat's first page of messages is already in hand (it was opened before, or read at the tap): the
+ * conversation draws it on the push's first frame and no skeleton is ever shown for it (OWN-6, the art director's
+ * option C). Asked once the target is known and kept once true, so the screen never goes back to its opening frame.
+ */
+export function useTimelineInHand(
+  target: r<Pick<ConversationTarget, "connection" | "chatKey">> | null,
+): boolean {
+  const cache = useQueryClient();
+  const inHand = useRef(false);
+  if (!inHand.current && target !== null)
+    inHand.current = timelineInHand(cache, target);
+  return inHand.current;
+}
+
 export type ConversationTarget = {
   readonly chatKey: string;
   readonly connection: r<LocalConnection>;
@@ -270,6 +288,41 @@ export type ReplyableRead = {
 
 const NO_RANGE = { chatKey: "", from: "", to: "" } as const;
 
+const lastKnown = targetMemo(KNOWN_CHATS_MAX);
+
+/** Which chat a last read belongs to: the account, the Space and the chat. */
+function knownKey(
+  userId: string | undefined,
+  groupId: string | null,
+  chatKey: string,
+): string {
+  return `${userId ?? ""}|${groupId ?? ""}|${chatKey}`;
+}
+
+/**
+ * The targets of the pages read, or, while this read has no page (a chat opened again whose range moved), what the
+ * chat's last read said (`targetMemo`); a read that has answered replaces it.
+ */
+function useKnownTargets(
+  key: string,
+  reading: r<
+    Pick<
+      PagedRead<ReplyablePage, ReplyableTarget>,
+      "pages" | "placeholder" | "state"
+    >
+  >,
+): ReadonlyMap<string, ReplyableTarget> {
+  const live = useMemo(
+    () => (reading.pages.length === 0 ? null : replyableTargets(reading.pages)),
+    [reading.pages],
+  );
+  const settled = !reading.placeholder && reading.state !== "pending";
+  useEffect(() => {
+    if (live !== null && settled) lastKnown.remember(key, live);
+  }, [live, key, settled]);
+  return live ?? lastKnown.recall(key) ?? NO_TARGETS;
+}
+
 /**
  * The chat's replyable targets by source message id, from the group's
  * replyable listing (P2-06) over the loaded timeline's time range. Pages are
@@ -305,10 +358,9 @@ export function useReplyableTargets(
         pages.some((page: r<ReplyablePage>) => page.kind === "access_changed"),
     },
   );
-  const targets = useMemo(
-    () =>
-      reading.pages.length === 0 ? NO_TARGETS : replyableTargets(reading.pages),
-    [reading.pages],
+  const targets = useKnownTargets(
+    knownKey(account?.userId, groupId, chatKey),
+    reading,
   );
   // Nothing to wait for outside a paid group, and nothing is read until the timeline has events to read a range for.
   const reads = account !== null && groupId !== null && range !== null;

@@ -19,6 +19,7 @@ import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { MOTION_ROLES, physics } from "../../theme/motion";
 import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
+import { systemTimers } from "../../../timers";
 import { Arrival } from "./Arrival";
 import { BarUnderContext } from "./barUnder";
 import { MessageListSkeleton } from "./MessageSkeleton";
@@ -46,6 +47,14 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
    * of messages stands in after a moment, so nothing arrives into a drawn list and moves it (OWN-6).
    */
   ready: boolean;
+  /**
+   * How long after the screen opened (`openedAt`) the list-wide skeleton may appear, for a list that is not ready when it
+   * mounts: the local page is usually there inside this, and a skeleton that flashed for less would be a jump of its own.
+   * A list that is ready at its first frame (a chat opened again) shows no skeleton at all.
+   */
+  skeletonAfter: number;
+  /** When the screen opened, on the system clock; the skeleton's wait counts from there. Left out: from the list's mount. */
+  openedAt?: number;
   /** Whether the chat is a group (its placeholder messages carry an avatar column); null while no list row says. */
   group: boolean | null;
   /** A row's kind for the list's recycling: "text", "media". */
@@ -262,6 +271,9 @@ function Framed(
   props: r<{
     list: ReactElement;
     ready: boolean;
+    drawn: boolean;
+    skeletonAfter: number;
+    openedAt?: number;
     group: boolean | null;
     bottom: number;
   }>,
@@ -280,8 +292,9 @@ function Framed(
     <View style={{ flex: 1 }}>
       <Arrival
         ready={props.ready}
-        // The conversation is always entered through its opening skeleton, which the first frame already shows (`ConversationOpening`).
-        skeletonAfter={0}
+        drawn={props.drawn}
+        skeletonAfter={props.skeletonAfter}
+        {...(props.openedAt === undefined ? {} : { openedAt: props.openedAt })}
         skeleton={
           <MessageListSkeleton bottom={props.bottom} group={props.group} />
         }
@@ -296,20 +309,66 @@ function Framed(
 }
 
 /**
- * Whether the list has drawn a row: FlashList draws none in its first cycle, and none until its rows have been laid out, so
- * a list shown as soon as its data is ready is shown empty and its rows pop in a frame or two after (OWN-6, T13). Its
- * `onLoad` (its first layout is complete, one frame later) is the sign that they are drawn. The first report of rows on
- * screen (`onViewableItemsChanged`) is the same sign for a list that was laid out before it had rows, which `onLoad` does
- * not report again; it comes `minimumViewTime` (250 ms) after the rows are on screen, so it is the later of the two.
+ * Whether the list has mounted a row: FlashList mounts none in its first cycle, and none until it has measured its
+ * window, so a list shown as soon as its data is ready may show its canvas empty for a frame (OWN-6, T13). A cell's
+ * `renderItem` is the sign that rows are mounted, and the next commit's layout effect (`onCommit`) says they are in the
+ * tree: the reveal starts there, a frame before the cells' paint, instead of on `onLoad` or on the first report of rows
+ * on screen (`onViewableItemsChanged`, which waits for the viewability delay). Both stay as the fallback for a list that
+ * was laid out before it had rows.
  */
 function useDrawn() {
   const [drawn, setDrawn] = useState(false);
+  const rendered = useRef(false);
   return {
     drawn,
+    /** `renderItem` ran: a cell is being mounted. */
+    rendering: () => {
+      rendered.current = true;
+    },
+    /** A commit's layout effect ran: its cells are mounted. */
+    committed: () => {
+      if (rendered.current) setDrawn(true);
+    },
     mark: (rows: number) => {
       if (rows > 0) setDrawn(true);
     },
   };
+}
+
+/** What sits above the oldest message and below the newest: the start line and the screen's footer, dimmed or covered while the reply sheet holds a message. */
+function listEnds<Message extends { kind: "message"; key: string }>(
+  props: r<TimelineProps<Message>>,
+  held: number | null,
+  side: number,
+) {
+  return {
+    header: (
+      <Held place={held === null ? "none" : "dimmed"} side={side}>
+        <View style={{ paddingTop: props.inset.top }}>
+          <StartLine {...props.start} />
+        </View>
+      </Held>
+    ),
+    footer:
+      props.footer === null ? null : (
+        <Held place={held === null ? "none" : "covered"} side={side}>
+          {props.footer}
+        </Held>
+      ),
+  };
+}
+
+/** How long after the list's rows are mounted it is taken to have settled at its end: the opening scroll (two commands, the second on the next turn, FlashList's own) is long over. */
+const SETTLE_MS = 700;
+
+/** True once the list has been drawn for `SETTLE_MS`; never false again. */
+function useSettled(drawn: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!drawn || settled) return;
+    return systemTimers.after(SETTLE_MS, () => setSettled(true));
+  }, [drawn, settled]);
+  return settled;
 }
 
 /**
@@ -339,6 +398,9 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
     [props.extraData, held],
   );
   const side = theme.spacing[4];
+  const ends = listEnds(props, held, side);
+  // The scroll indicator waits until the list has settled at its end: the platform shows it for any scroll, and the list's own scroll to its end as it opens (a position it is put at, not one the reader made) flashed it (Android, T13).
+  const indicator = useSettled(arrived.drawn);
   const list = (
     <ChatScrollContext value={chat.scroll}>
       <FlashList
@@ -354,18 +416,24 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         onScroll={chat.onScroll}
         onLayout={anchor.onLayout}
         onContentSizeChange={anchor.onContentSizeChange}
-        onCommitLayoutEffect={anchor.onCommit}
+        onCommitLayoutEffect={() => {
+          anchor.onCommit();
+          arrived.committed();
+        }}
         data={rows}
         keyExtractor={(row) => row.key}
         getItemType={(row) =>
           row.kind === "day" ? "day" : props.typeOf(row as r<Message>)
         }
         extraData={extraData}
-        renderItem={({ item, index }) => (
-          <Held place={placeOf(held, index)} side={side}>
-            <Entry item={item} render={props.renderMessage} />
-          </Held>
-        )}
+        renderItem={({ item, index }) => {
+          arrived.rendering();
+          return (
+            <Held place={placeOf(held, index)} side={side}>
+              <Entry item={item} render={props.renderMessage} />
+            </Held>
+          );
+        }}
         // React Native's scroll to the end, which FlashList and the anchor use and which the list rests at, reaches the content and the scroll view's own inset, not the adjusted inset the home indicator adds on iOS (AD1-32): the list rested that far short of the true end, the home indicator's height, and its last row sat under the composer (AD4-11). That room is content too, so the end React Native scrolls to is clear of the composer.
         contentContainerStyle={{
           paddingBottom: props.inset.bottom + chat.automatic,
@@ -382,28 +450,20 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
           arrived.mark(viewableItems.length);
           visibleRange(viewableItems, props.onVisible);
         }}
-        ListHeaderComponent={
-          <Held place={held === null ? "none" : "dimmed"} side={side}>
-            <View style={{ paddingTop: props.inset.top }}>
-              <StartLine {...props.start} />
-            </View>
-          </Held>
-        }
-        ListFooterComponent={
-          props.footer === null ? null : (
-            <Held place={held === null ? "none" : "covered"} side={side}>
-              {props.footer}
-            </Held>
-          )
-        }
+        showsVerticalScrollIndicator={indicator}
+        ListHeaderComponent={ends.header}
+        ListFooterComponent={ends.footer}
       />
     </ChatScrollContext>
   );
   return (
     <Framed
       list={list}
-      // Shown once its data is ready and its rows are drawn (an empty chat has none to wait for).
-      ready={props.ready && (arrived.drawn || rows.length === 0)}
+      // The data is in; the list is shown at once when it was in at the first frame, else once its rows are mounted (an empty chat has none to wait for).
+      ready={props.ready}
+      drawn={arrived.drawn || rows.length === 0}
+      skeletonAfter={props.skeletonAfter}
+      {...(props.openedAt === undefined ? {} : { openedAt: props.openedAt })}
       group={props.group}
       // The skeleton rests where the content ends: above the composer (iOS's own inset adds the home indicator's room to the list's padding).
       bottom={props.inset.bottom + chat.automatic}

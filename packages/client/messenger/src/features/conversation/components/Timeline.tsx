@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
 import { Timeline as MessageList } from "../../../ui";
 import type { BottomAnchor } from "../anchor";
 import type { MessageRow, TimelineRow } from "../bubbles";
@@ -10,6 +11,8 @@ export type TimelineProps = {
   rows: readonly TimelineRow[];
   /** The first page and what its first paint holds have arrived (`useFirstPaint`): the list is drawn whole. */
   ready: boolean;
+  /** When the screen opened, on the system clock: the list-wide skeleton of a cold open comes this long after (`CONVERSATION_SKELETON_AFTER_MS`). */
+  openedAt: number;
   /** Whether the chat is a group, from its list row; null while no row has it yet. */
   group: boolean | null;
   failed: boolean;
@@ -77,6 +80,8 @@ export function Timeline(props: r<TimelineProps>) {
     <MessageList<MessageRow>
       rows={props.rows}
       ready={props.ready}
+      skeletonAfter={CONVERSATION_SKELETON_AFTER_MS}
+      openedAt={props.openedAt}
       group={props.group}
       typeOf={typeOf}
       renderMessage={props.renderMessage}

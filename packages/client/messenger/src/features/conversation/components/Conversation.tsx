@@ -31,7 +31,11 @@ import { Timeline } from "./Timeline";
 
 /** The messages, with the user's sends the chat does not show yet below them. */
 function TimelineLayer(
-  props: r<{ chat: ConversationProps; model: ConversationModel }>,
+  props: r<{
+    chat: ConversationProps;
+    model: ConversationModel;
+    openedAt: number;
+  }>,
 ) {
   const { model } = props;
   const { timeline, layout } = model;
@@ -58,6 +62,7 @@ function TimelineLayer(
         <Timeline
           rows={model.rows}
           ready={ready}
+          openedAt={props.openedAt}
           group={props.chat.group}
           failed={timeline.failed}
           hasOlder={timeline.hasOlder}
@@ -181,7 +186,9 @@ function Floating(
  * the bar over, has ended.
  */
 export function Conversation(
-  props: r<ConversationProps & { onSelectionEnd: () => void }>,
+  props: r<
+    ConversationProps & { onSelectionEnd: () => void; openedAt: number }
+  >,
 ) {
   const model = useConversation(props);
   return (
@@ -199,7 +206,11 @@ export function Conversation(
             canReply={model.composer.canReply}
             onReply={model.flow.reply}
           >
-            <TimelineLayer chat={props} model={model} />
+            <TimelineLayer
+              chat={props}
+              model={model}
+              openedAt={props.openedAt}
+            />
             <Floating
               chat={props}
               model={model}

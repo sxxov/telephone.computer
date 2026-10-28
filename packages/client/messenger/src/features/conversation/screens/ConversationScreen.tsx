@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConversationFrame, EmptyState } from "../../../ui";
 import { Conversation } from "../components/Conversation";
 import { ConversationOpening } from "../components/ConversationOpening";
@@ -12,6 +12,7 @@ import { useNotificationFocus } from "../../push/api";
 import {
   useChatGroupId,
   useConversationTarget,
+  useTimelineInHand,
   type ConversationTarget,
 } from "../api";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../components/ConversationHeader";
 import { chatSearchRoute, chatSettingsRoute } from "../routes";
 import { notOnThisPhone } from "../../../lib/copy";
+import { systemTimers } from "../../../timers";
 
 /** The bar's title: the chat's name and network, and its avatar's photo. */
 function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
@@ -100,6 +102,22 @@ function useDrawnTwice(): boolean {
 }
 
 /**
+ * Whether the screen is still its opening frame, and when the push began. It is the opening frame (`PushedScreen`'s
+ * first frame) until two frames are drawn, unless the chat's first page is in hand (it was opened before): its
+ * conversation is the push's first frame then (the art director's option C). The cold open's list-wide skeleton counts its
+ * 100 ms from `openedAt`, in this frame and in the conversation's.
+ */
+function useOpeningFrame(
+  wanted: boolean,
+  target: r<ConversationTarget> | null,
+): { opening: boolean; openedAt: number } {
+  const drawn = useDrawnTwice();
+  const inHand = useTimelineInHand(target);
+  const openedAt = useRef(systemTimers.now()).current;
+  return { opening: wanted && !drawn && !inHand, openedAt };
+}
+
+/**
  * One chat's timeline and composer, opened from the chat list or a search.
  * The bar is the system's (iOS 26 draws it over the timeline, Android's top
  * app bar takes its own row); its route declares it, and the header here adds
@@ -129,7 +147,7 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
   const space = useChatGroupId(params.chatKey);
   // Android's selection mode takes the bar over; when it ends the bar is drawn again, whole (AD5-10).
   const [barRound, setBarRound] = useState(0);
-  const drawn = useDrawnTwice();
+  const { opening, openedAt } = useOpeningFrame(props.opening === true, target);
   const said = ending(
     target,
     linked.status === "Opening connections",
@@ -143,7 +161,8 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
         target={target === null || target.unlisted ? null : target}
       />
       <Body
-        opening={props.opening === true && !drawn}
+        opening={opening}
+        openedAt={openedAt}
         target={target}
         drafts={stores.data?.drafts ?? null}
         said={said}
@@ -158,6 +177,7 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
 function Body(
   props: r<{
     opening: boolean;
+    openedAt: number;
     target: ConversationTarget | null;
     drafts: DraftStore | null;
     said: { title: string } | null;
@@ -183,6 +203,7 @@ function Body(
         groupId={props.space.groupId}
         groupPending={props.space.pending}
         group={target.group}
+        openedAt={props.openedAt}
         onSelectionEnd={props.onSelectionEnd}
       />
     );
@@ -191,6 +212,7 @@ function Body(
   return (
     <ConversationOpening
       group={target?.group ?? null}
+      openedAt={props.openedAt}
       draft={
         drafts === null || target === null || chat === null
           ? null

@@ -28,7 +28,7 @@ import {
   queryOptions,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { CHAT_PAGE } from "../limits";
+import { CHAT_KEEP_MS, CHAT_PAGE } from "../limits";
 import {
   readModelKeys,
   type ReadConnection,
@@ -90,6 +90,8 @@ export function timelineQuery(
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<TimelinePage>) => last.nextBeforeSeq,
     staleTime: Infinity,
+    // A chat left and opened again within this is drawn from its pages on the push (OWN-6); native changes keep them current.
+    gcTime: CHAT_KEEP_MS,
   });
 }
 

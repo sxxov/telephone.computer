@@ -77,6 +77,7 @@ function timeline(
   const props = {
     rows,
     ready: true,
+    skeletonAfter: 100,
     group: null,
     rise: 0,
     failed: false,
@@ -379,27 +380,20 @@ test("the timeline hands its anchor the padding the keyboard adds, and not the h
   onIos();
 });
 
-test("the list is shown as soon as FlashList reports its first layout (onLoad), not when its rows have been on screen for 250 ms (onViewableItemsChanged)", () => {
+test("a list whose data is in at its first frame is drawn at once: no skeleton, no wait for its rows (a chat opened again)", () => {
   const { props } = timeline([message(1), message(2)]);
   const mounted = mount(Timeline, props);
   mounted.flush();
-  const shown = () =>
-    nodes(mounted.tree, "Animated.View")[0]?.props.pointerEvents;
-  // Ready data, rows not laid out yet: the placeholders still stand.
-  expect(shown()).toBe("none");
-  call(nodes(mounted.tree, "FlashList")[0]!, "onLoad", { elapsedTimeInMs: 5 });
-  mounted.flush();
-  expect(shown()).toBe("auto");
+  const views = nodes(mounted.tree, "Animated.View");
+  // The list's own layer only, shown and touchable at the first frame; the skeleton layer was never drawn.
+  expect(views).toHaveLength(1);
+  expect(views[0]?.props.pointerEvents).toBe("auto");
   mounted.unmount();
 });
 
-test("a layout of a list whose data is not ready shows nothing, and an empty chat is shown at once", () => {
+test("a list whose data is not in when it mounts shows nothing, and is touchable once it is; an empty chat is shown at once", () => {
   const shown = (overrides: r<Record<string, unknown>>) => {
     const mounted = mount(Timeline, timeline([message(1)], overrides).props);
-    mounted.flush();
-    call(nodes(mounted.tree, "FlashList")[0]!, "onLoad", {
-      elapsedTimeInMs: 5,
-    });
     mounted.flush();
     const pointer = nodes(mounted.tree, "Animated.View")[0]?.props
       .pointerEvents;

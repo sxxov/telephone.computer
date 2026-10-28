@@ -211,6 +211,7 @@ export function TimelinePage() {
       <Timeline<Sample>
         rows={ROWS}
         ready
+        skeletonAfter={100}
         group={false}
         rise={0}
         typeOf={() => "text"}
