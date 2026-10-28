@@ -11,7 +11,7 @@ import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
-import { MemoriesContext, MemoriesProvider } from "../memories";
+import { MemoriesProvider } from "../memories";
 import { useFirstPaint } from "../first-paint";
 import { useLeaving } from "../leaving";
 import {
@@ -38,17 +38,14 @@ function TimelineLayer(
   // A selected message's reactions stand above it: the list shows them with it, not under the bar (AD4-19).
   const state = useContext(MessageStateContext);
   const { selection } = state;
-  const marks = useContext(MemoriesContext);
   const selected = selection?.event.messageId ?? null;
-  // The list is drawn once its first page and what its first paint holds have answered (names, the groups' places,
-  // reactions, marks), so nothing arrives into it and moves it (OWN-6).
+  // The list is drawn once its first page and the phone's own reads (names, reactions) have answered, so none of them
+  // arrives into it and moves it (OWN-6). The server's reads (the Space, the replyable messages, the marks) are not
+  // waited for: the content arrives on the push, and they come in after it.
   const { waitingFor } = model;
   const ready = useFirstPaint(!timeline.loading, [
     !waitingFor.senders,
-    !waitingFor.group,
-    !waitingFor.replyable,
     state.read,
-    !marks.pending,
   ]);
   const { anchor } = model;
   useEffect(() => {

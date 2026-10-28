@@ -57,6 +57,9 @@ function lineAt(
   return Math.ceil(drawn * density) / density;
 }
 
+/** The width of an average character as a share of the font size, for the rough count of lines before the words are read. */
+const ROUGH_CHAR = 0.5;
+
 /** The longest the field keeps whole-arrival words hidden while it reads how tall they need it to be. */
 const HIDDEN_MS = 250;
 
@@ -72,8 +75,24 @@ const NO_READ: LinesRead = { value: "", typed: 0, probed: 0 };
  * field as tall as before), and until the new words are read the field keeps the height it had.
  */
 function useLines(value: string, range: r<{ min: number; max: number }>) {
+  const theme = useTheme();
+  const window = useWindowDimensions();
   const [read, setRead] = useState<LinesRead>(NO_READ);
-  const kept = useRef(0);
+  const rough = Math.ceil(
+    (value.length *
+      theme.textStyle.body.rn.fontSize *
+      ROUGH_CHAR *
+      window.fontScale) /
+      Math.max(
+        1,
+        window.width -
+          2 * theme.size.hit -
+          4 * theme.spacing[4] -
+          2 * theme.layout.item,
+      ),
+  );
+  // Until the words are read, the field is as tall as a rough count of their lines says (its width is guessed from the window's): a draft that is there at the first frame is not one line that then grows.
+  const kept = useRef(rough);
   const fresh = read.value === value;
   // Words that arrive whole (a draft, a suggestion put in, a paste: more than a keystroke at once) are not drawn until the
   // field has the height they need, so no frame shows them clipped to the lines it had.

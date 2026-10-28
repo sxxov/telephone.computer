@@ -165,7 +165,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     replyTo: draft.replyTo ?? null,
     state: sendState(draft, note, account?.state),
     accountNotice: accountNotice(chat.network, account, Date.now()),
-    canSend: sends && drafts.canSend(owner, chat),
+    // Until the runtime answers what the chat takes, Send is drawn as it will be for a chat that takes messages (a draft is there at the first frame, and Send does not change after it, OWN-6).
+    canSend: (sends || !isKnown) && drafts.canSend(owner, chat),
     sends,
     known: isKnown,
     canReply: taken.canReply,

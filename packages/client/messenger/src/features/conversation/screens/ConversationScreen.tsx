@@ -167,5 +167,14 @@ function Body(
     );
   if (!props.opening && said !== null)
     return <EmptyState icon="chats" title={said.title} />;
-  return <ConversationOpening group={target?.group ?? null} />;
+  return (
+    <ConversationOpening
+      group={target?.group ?? null}
+      draft={
+        drafts === null || target === null || chat === null
+          ? null
+          : { drafts, owner: target.connection.connectionId, chat: chat.ref }
+      }
+    />
+  );
 }
