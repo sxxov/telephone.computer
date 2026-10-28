@@ -444,12 +444,11 @@ test("the dock is a native view that carries the name the screen gives it, so th
       dimmed: false,
       children: null,
     }).tree as Node;
-    // iOS: the soft edge's container reaches above the glass, so the name is the glass's own box inside it, not the dock's (the menu's card would stop above the soft edge's room); Android: the dock.
-    const [dock] =
-      kind === "android"
-        ? nodes(named, "View")
-        : nodes(nodes(named, "ScrollEdgeView")[0], "View");
-    expect(dock?.props.nativeID).toBe("composer-dock");
+    // iOS: the soft edge reaches above the glass, so the name is the glass's own box inside the dock, not the dock's (the menu's card would stop above the soft edge's room); Android: the dock.
+    const dock = nodes(named, "View").find(
+      (node) => node.props.nativeID === "composer-dock",
+    );
+    expect(dock).toBeDefined();
     expect(dock?.props.collapsable).toBe(false);
     expect(nodes(dockOf(), "View")[0]?.props.nativeID).toBeUndefined();
   }
@@ -566,13 +565,17 @@ test("the composer's dock puts the reply area above the composer's field, in the
     nodes(tree, "View").some((node) => node.props.testID === "strip");
   const withStrip = dockOf({ strip: marker });
   expect(holds(withStrip)).toBe(true);
-  // The composer's own field is still there, below the strip: after it in the dock.
-  const inOrder = everyNode(withStrip);
-  const at = (match: (node: r<Node>) => boolean) => inOrder.findIndex(match);
-  const strip = at((node) => node.props.testID === "strip");
-  const field = at((node) => node.props.accessibilityLabel === "Message");
-  expect(strip).toBeGreaterThan(-1);
-  expect(field).toBeGreaterThan(strip);
+  // The strip stands in a slot above the composer's own content and out of its flow (UL-71 S2), so the dock's height is the row's: the
+  // slot is absolute, its bottom edge at the composer's top, and the composer's field is not in it.
+  const slot = nodes(withStrip, "View").find(
+    (node) =>
+      styleOf(node).position === "absolute" &&
+      styleOf(node).bottom === "100%" &&
+      nodes(node, "View").some((inner) => inner.props.testID === "strip"),
+  );
+  expect(slot).toBeDefined();
+  expect(nodes(slot!, "TextInput")).toHaveLength(0);
+  expect(nodes(withStrip, "TextInput")).toHaveLength(1);
   const without = dockOf();
   expect(holds(without)).toBe(false);
   expect(nodes(without, "TextInput")).toHaveLength(1);
@@ -581,7 +584,7 @@ test("the composer's dock puts the reply area above the composer's field, in the
 test("on Android the composer sits on the page colour, which runs past the dock's sides and down to the screen's bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", () => {
   reset();
   const backdrop = (tree: unknown) =>
-    nodes(tree, "View").find(
+    nodes(tree, "Animated.View").find(
       (node) =>
         node.props.pointerEvents === "none" &&
         styleOf(node).position === "absolute",
@@ -656,11 +659,16 @@ test("on iOS the dock sits in the scroll edge container, so the timeline fades o
   const ios = dockOf({ strip: marker });
   const [edge] = nodes(ios, "ScrollEdgeView");
   expect(edge).toBeDefined();
-  expect(
-    nodes(edge, "View").some((node) => node.props.testID === "strip"),
-  ).toBe(true);
-  // The container reaches above the glass, so the soft edge covers the whole layer and a margin above it (OWN-2).
-  expect(styleOf(edge!).paddingTop).toBe(COMPOSER.ios.softAbove);
+  // The edge is a layer of its own behind the dock's content, reaching up by the room of the strip or sheet (one animated top), so the
+  // dock's height never contains it.
+  expect(styleOf(edge!).flex).toBe(1);
+  // The dock's content stands a margin below the layer's top, so the soft edge covers the glass and a margin above it (OWN-2).
+  const content = nodes(ios, "View").find(
+    (node) =>
+      styleOf(node).paddingTop === COMPOSER.ios.softAbove &&
+      nodes(node, "View").some((inner) => inner.props.testID === "strip"),
+  );
+  expect(content).toBeDefined();
   useThemeKind("android");
   expect(nodes(dockOf({ strip: marker }), "ScrollEdgeView")).toHaveLength(0);
 });

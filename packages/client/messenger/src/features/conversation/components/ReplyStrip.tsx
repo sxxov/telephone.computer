@@ -6,6 +6,7 @@ import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
 import type { SuggestionTarget } from "../../suggestions/requests";
 import type { Original, RepliedRow } from "../replied";
 import type { ReplySheet as Sheet } from "../reply-sheet";
+import type { Dock } from "../useDock";
 import { ReplySheet } from "./ReplySheet";
 
 export type ReplyStripProps = {
@@ -18,6 +19,8 @@ export type ReplyStripProps = {
   /** The reply the draft carries; null when the person is not replying. */
   reply: ReplyContext | null;
   drafts: DraftStore;
+  /** The dock the strip is drawn by: its room, and where the strip tells it the room it takes. */
+  dock: Dock;
   /** How tall the sheet may be (`sheetRoom`). */
   maxHeight: number;
   /** Fills the composer with a suggestion; it never sends (C104). */
@@ -47,9 +50,10 @@ function CollapsedStrip(
     onExpand: (() => void) | null;
     onClose: () => void;
     leaving: boolean;
+    dock: Dock;
   }>,
 ) {
-  const { onExpand } = props;
+  const { onExpand, dock } = props;
   return (
     <Strip
       name={props.name}
@@ -64,6 +68,11 @@ function CollapsedStrip(
       onClose={props.onClose}
       closeLabel="Cancel reply"
       leaving={props.leaving}
+      dock={{
+        room: dock,
+        onMeasured: (room: number) =>
+          dock.send({ kind: "strip-measured", room, native: true }),
+      }}
     />
   );
 }
@@ -84,6 +93,7 @@ function Counted(
       onExpand={props.sheet.expand}
       onClose={props.onClose}
       leaving={props.leaving === true}
+      dock={props.dock}
     />
   );
 }
@@ -124,6 +134,7 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
       onExpand={null}
       onClose={props.onClose}
       leaving={props.leaving === true}
+      dock={props.dock}
     />
   );
 }

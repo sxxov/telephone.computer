@@ -24,6 +24,7 @@ import {
 import { MessageStateContext, MessageStateProvider } from "../message-state";
 import { COMPOSER_DOCK_ID } from "../view-ids";
 import { RememberProvider } from "../remember";
+import { useDockEvents } from "../useDock";
 import { MemoriesSheet } from "./MemoriesSheet";
 import { RememberNotice } from "./MessageMenu";
 import { ReplyStrip } from "./ReplyStrip";
@@ -89,11 +90,9 @@ function TimelineLayer(
           anchor={model.anchor}
           inset={{ top: layout.top, bottom: layout.timelineBottom }}
           rise={layout.rise}
+          dock={model.dock}
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
-          sheetUp={
-            model.sheet.state.target !== null && model.sheet.state.expanded
-          }
           footer={
             <SendFooter
               account={props.chat.account}
@@ -152,6 +151,7 @@ function Floating(
           timeline.senders,
         )}
         drafts={drafts}
+        dock={model.dock}
         maxHeight={model.sheetHeight}
         onAsking={setAsking}
         onSheetShown={model.setSheetShown}
@@ -172,6 +172,8 @@ function Floating(
     (leaving && last.current !== null
       ? cloneElement(last.current, { leaving: true })
       : null);
+  const { dock } = model;
+  useDockEvents(dock, live !== null, asSheet);
   return (
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
@@ -179,6 +181,7 @@ function Floating(
           id={COMPOSER_DOCK_ID}
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
+          room={dock.room}
           // The page dims with the sheet's first frame: its panel and the dim are one layer (UL-71-PUSH-5 N3), the hold lifting the message after.
           dimmed={model.lift !== null || asSheet}
           // The phone's draft store is still opening: the composer is drawn and takes no touch until it has (NO_DRAFTS).
@@ -189,6 +192,9 @@ function Floating(
             strip={shownStrip}
             hideRow={asking && sheet.state.expanded}
             onRowHeight={layout.setRowHeight}
+            onSlotLayout={(room: number) =>
+              dock.send({ kind: "sheet-measured", room })
+            }
           />
         </ComposerDock>
       </FloatingLayer>

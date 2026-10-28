@@ -7,6 +7,11 @@ import {
 } from "../../../../modules/scroll-edge";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useScrolledBarTone } from "../../screens/barTone";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
@@ -54,8 +59,70 @@ export type ComposerDockProps = {
   dimmed: boolean;
   /** The composer is drawn and takes no touch: what it needs (the phone's draft store) is still opening. */
   idle?: boolean;
+  /**
+   * The room the dock holds above its own content (the reply's strip or sheet, which stand in a slot out of the dock's flow): the
+   * soft edge and the page's tone reach up by it, in the frame it is written, so they never lead or trail the strip (UL-71 S2).
+   */
+  room?: SharedValue<number>;
   children: ReactNode;
 };
+
+/**
+ * What the dock draws behind its own content, each as one function of the room the strip or sheet holds above it (the room is
+ * one value, written in the frame the strip or sheet appears): Android's opaque page tone behind it, iOS's page tone from the glass's top
+ * edge (the strip's, when it is up) to the screen's bottom (OWN-2), and iOS's soft scroll edge, so none leads or trails the strip
+ * (UL-71 S2). With the reply sheet up (`still`), the scrim starts above the sheet, so the ramp that would fade the timeline into the
+ * glass is left out: the page above the sheet is one even dim. The soft edge's container is a layer of its own behind the content,
+ * so the dock's height never contains it; it reaches above the glass by the soft edge's room too (OWN-2), and the timeline fades
+ * out under the composer as under the system's own bars, so no message reads through or beside it (AD1-26).
+ */
+function DockBehind(
+  props: r<{
+    room: SharedValue<number>;
+    extent: number;
+    still: boolean;
+    side: number;
+    bottom: number;
+  }>,
+) {
+  const theme = useTheme();
+  const { room } = props;
+  const reach = useAnimatedStyle(() => ({ top: 0 - room.value }));
+  const reachAndroid = useAnimatedStyle(() => ({
+    top: -float.backdropAbove - room.value,
+  }));
+  const behind = {
+    position: "absolute",
+    left: -props.side,
+    right: -props.side,
+    bottom: -props.bottom,
+  } as const;
+  if (theme.platform === "android")
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          behind,
+          { backgroundColor: theme.color.surface.conversation.canvas },
+          reachAndroid,
+        ]}
+      />
+    );
+  if (props.extent <= 0) return null;
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[behind, reach]}>
+        <PageFade edge={props.extent} still={props.still} />
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, reach]}
+      >
+        <ScrollEdgeView pointerEvents="none" style={{ flex: 1 }} />
+      </Animated.View>
+    </>
+  );
+}
 
 /**
  * The floating bottom area (ui.md 3.2): the reply's strip or sheet, and the
@@ -73,6 +140,8 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   const soft = extent > 0;
   // The composer floats on the page's 16 pt margins (OWN-2), as every other row of the screen.
   const side = theme.spacing[4];
+  const none = useSharedValue(0);
+  const room = props.room ?? none;
   const behind = {
     position: "absolute",
     left: -side,
@@ -95,25 +164,13 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         bottom: props.bottom,
       }}
     >
-      {theme.platform === "android" && (
-        <View
-          pointerEvents="none"
-          style={[
-            behind,
-            {
-              top: -float.backdropAbove,
-              backgroundColor: theme.color.surface.conversation.canvas,
-            },
-          ]}
-        />
-      )}
-      {soft && (
-        // The page's tone, whole, from the glass's top edge to the screen's bottom (OWN-2). With the reply sheet up, the scrim starts above
-        // the sheet, so the ramp that would fade the timeline into the glass is left out: the page above the sheet is one even dim.
-        <View pointerEvents="none" style={[behind, { top: 0 }]}>
-          <PageFade edge={extent} still={props.dimmed} />
-        </View>
-      )}
+      <DockBehind
+        room={room}
+        extent={extent}
+        still={props.dimmed}
+        side={side}
+        bottom={props.bottom}
+      />
       {props.dimmed && (
         <View
           pointerEvents="none"
@@ -129,9 +186,7 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         />
       )}
       {soft ? (
-        // The timeline fades out under the composer, as under the system's own bars, so no message reads through or beside it (AD1-26).
-        // The container reaches above the glass, so the soft edge does too (OWN-2): the whole composer layer, the strip included.
-        <ScrollEdgeView style={{ paddingTop: extent }}>
+        <View style={{ paddingTop: extent }}>
           <View
             collapsable={false}
             pointerEvents="box-none"
@@ -139,7 +194,7 @@ export function ComposerDock(props: r<ComposerDockProps>) {
           >
             {props.children}
           </View>
-        </ScrollEdgeView>
+        </View>
       ) : (
         props.children
       )}

@@ -262,11 +262,15 @@ test("the composer draws no reply bar of its own: the reply's strip above it is 
       { strip },
       kind,
     );
-    const drawn = everyNode(withStrip.tree);
-    const stripAt = drawn.findIndex((v) => v.props.testID === "reply-strip");
-    const fieldAt = drawn.findIndex((v) => v.type === "TextInput");
-    expect(stripAt).toBeGreaterThanOrEqual(0);
-    expect(stripAt).toBeLessThan(fieldAt);
+    // It stands in a slot above the row and out of the dock's flow: absolute, its bottom edge at the composer's top (UL-71 S2).
+    const slot = nodes(withStrip.tree, "View").find(
+      (v) =>
+        styleOf(v).position === "absolute" &&
+        styleOf(v).bottom === "100%" &&
+        nodes(v, "View").some((inner) => inner.props.testID === "reply-strip"),
+    );
+    expect(slot).toBeDefined();
+    expect(nodes(slot!, "TextInput")).toHaveLength(0);
   }
 });
 

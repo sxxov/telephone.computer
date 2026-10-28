@@ -139,13 +139,16 @@ function GlassStrip(props: r<ReplyStripProps & { width: number }>) {
 export function ReplyStripIos(props: r<ReplyStripProps>): ReactNode {
   const theme = useTheme();
   const window = useWindowDimensions();
-  const motion = useEmergence(props.leaving === true);
+  const motion = useEmergence(
+    props.leaving === true,
+    props.dock?.room,
+    props.dock?.onMeasured,
+  );
   const [width, setWidth] = useState(window.width - 2 * theme.spacing[4]);
   return (
     <Animated.View
-      onLayout={motion.measure}
       pointerEvents={props.leaving === true ? "none" : "auto"}
-      style={[motion.style, motion.leavingStyle]}
+      style={motion.style}
     >
       <View
         onLayout={(event: r<LayoutChangeEvent>) =>
@@ -156,6 +159,10 @@ export function ReplyStripIos(props: r<ReplyStripProps>): ReactNode {
           colorScheme={theme.scheme}
           matchContents={{ vertical: true }}
           style={{ alignSelf: "stretch" }}
+          // The glass host's own layout is the strip's height: React Native's, taken before it, is a placeholder (93, then 76).
+          onLayoutContent={(event: r<{ nativeEvent: { height: number } }>) =>
+            motion.measure(event.nativeEvent.height)
+          }
         >
           <GlassEffectContainer spacing={theme.layout.item}>
             <GlassStrip {...props} width={width} />

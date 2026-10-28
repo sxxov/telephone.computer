@@ -4,6 +4,7 @@ import { pressFeedback } from "../../../primitives/press";
 import { Text } from "../../../primitives/Text";
 import { CONVERSATION } from "../../../theme/conversation";
 import { useTheme } from "../../../theme/useTheme";
+import type { DockRoom } from "../dockRoom";
 
 const { strip } = CONVERSATION;
 
@@ -24,6 +25,11 @@ export type ReplyStripProps = {
   closeLabel: string;
   /** The reply has ended and the strip is going back into the field (the screen holds it for that): it takes no room at once. */
   leaving?: boolean;
+  /**
+   * The screen's dock, whose room the strip is drawn by; left out (the kit's own pages), the strip springs a room of its own.
+   * `onMeasured` tells the dock the room the strip takes (its height and the gap) once its host has laid itself out.
+   */
+  dock?: { room: DockRoom; onMeasured: (room: number) => void };
 };
 
 /** The message's clone: its sender and up to two lines (ui.md 3.4); it wraps or truncates in the width the trailing controls leave. */

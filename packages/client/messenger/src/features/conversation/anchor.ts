@@ -284,6 +284,33 @@ function unpinning<Args extends readonly unknown[]>(
   };
 }
 
+/** A list nothing is known of yet: pinned to its end until it settles or is scrolled. */
+function emptyGeometry(): ListGeometry {
+  return {
+    offset: 0,
+    height: 0,
+    contentHeight: 0,
+    padding: 0,
+    automatic: 0,
+    behind: 0,
+    atEnd: false,
+    pinned: true,
+  };
+}
+
+/** Takes in a change of the list's size and scrolls nothing; whether it is at its end is judged again. */
+function takeSize(
+  geometry: wr<ListGeometry>,
+  height: number,
+  contentHeight: number,
+): boolean {
+  const changed =
+    height !== geometry.height || contentHeight !== geometry.contentHeight;
+  geometry.height = height;
+  geometry.contentHeight = contentHeight;
+  return changed;
+}
+
 /**
  * One timeline list's anchor. It follows the list's geometry from the
  * list's own events and scrolls it at once (no animation) when a change of
@@ -294,28 +321,25 @@ function unpinning<Args extends readonly unknown[]>(
  * - a list that follows scrolls to its end as the native view finds it when
  *   the command runs, not to an offset computed from numbers that a later
  *   change may have outdated.
+ * While the conversation's dock is moving the room above the composer (`busy`: the reply's strip is arriving, the sheet is up or
+ * going) the dock is the one writer of the offset: the anchor takes in what changed and scrolls nothing, so the list is never put
+ * at its end in a frame of the dock's own (UL-71).
  */
-export function bottomAnchor(): BottomAnchor {
+export function bottomAnchor(
+  busy: () => boolean = () => false,
+  land?: (offset: number) => void,
+): BottomAnchor {
   let list: r<ScrollTarget> | null = null;
-  const geometry: ListGeometry = {
-    offset: 0,
-    height: 0,
-    contentHeight: 0,
-    padding: 0,
-    automatic: 0,
-    behind: 0,
-    atEnd: false,
-    pinned: true,
-  };
-  const lifted = lifter(geometry, () => list);
+  const geometry = emptyGeometry();
+  const lifted = lifter(geometry, () => list, land);
   const revealing = revealer(geometry, () => list, lifted.holding);
   const settle = (height: number, contentHeight: number) => {
     if (lifted.holding()) {
-      const changed =
-        height !== geometry.height || contentHeight !== geometry.contentHeight;
-      geometry.height = height;
-      geometry.contentHeight = contentHeight;
-      if (changed) lifted.hold(false);
+      if (takeSize(geometry, height, contentHeight)) lifted.hold(false);
+      return;
+    }
+    if (busy()) {
+      takeSize(geometry, height, contentHeight);
       return;
     }
     const { offset, follow, moves } = settled(geometry, height, contentHeight);
@@ -331,7 +355,13 @@ export function bottomAnchor(): BottomAnchor {
     onScroll: (event) => {
       const wasAtEnd = geometry.atEnd;
       scrolled(geometry, event);
-      if (geometry.pinned && wasAtEnd && !geometry.atEnd && !lifted.holding())
+      if (
+        geometry.pinned &&
+        wasAtEnd &&
+        !geometry.atEnd &&
+        !lifted.holding() &&
+        !busy()
+      )
         putBackAtEnd(geometry, list);
       revealing.scrolled();
       lifted.scrolled();

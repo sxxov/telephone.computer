@@ -19,7 +19,9 @@ import { NO_DRAFTS } from "./no-drafts";
 import { useMemoryWindow } from "./memory-window";
 import { sheetMessage } from "./replied";
 import { useReplyUi } from "./reply-flow";
+import type { SheetState } from "./reply-sheet";
 import { sheetRoom } from "./use-sheet-drag";
+import { useDock, type Dock } from "./useDock";
 
 export type ConversationProps = {
   account: LinkedLocalAccount;
@@ -73,6 +75,29 @@ function useSheetHeight(area: number, expanded: boolean): number {
   });
 }
 
+/** The dock and the list's anchor, which leaves the offset to the dock while it moves. */
+function useDockAnchor() {
+  const dock = useDock();
+  const [anchor] = useState(() => bottomAnchor(dock.busy, dock.land));
+  return { dock, anchor };
+}
+
+/** The message is held over the sheet from the sheet's own first layout, whose room (its height and gap) is the dock's. */
+function heldLift(
+  rows: readonly r<TimelineRow>[],
+  sheet: r<SheetState>,
+  shown: string | null,
+  dock: r<Pick<Dock, "sheetRoom">>,
+  bottom: number,
+) {
+  return sheetLift(
+    rows,
+    sheet,
+    dock.sheetRoom === null ? null : shown,
+    bottom + (dock.sheetRoom ?? 0),
+  );
+}
+
 /**
  * Everything one open chat is made of, for the layers the conversation draws:
  * its timeline and composer, the reply sheet and how it is driven, and the room
@@ -112,7 +137,7 @@ export function useConversation(props: r<ConversationProps>) {
     replyable,
     sheet: flow.opener,
   });
-  const [anchor] = useState(bottomAnchor);
+  const { dock, anchor } = useDockAnchor();
   const rows = useTimelineRows(timeline.events, account.accountId, props.group);
   const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);
   const { target } = sheet.state;
@@ -143,7 +168,8 @@ export function useConversation(props: r<ConversationProps>) {
     rows,
     sheetHeight,
     setSheetShown,
-    lift: sheetLift(rows, sheet.state, sheetShown, layout.bottom),
+    dock,
+    lift: heldLift(rows, sheet.state, sheetShown, dock, layout.bottom),
     renderMessage,
     shown:
       target === null

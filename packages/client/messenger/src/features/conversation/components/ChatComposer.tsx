@@ -11,6 +11,8 @@ type ComposerProps = {
   hideRow?: boolean;
   /** The row's own height, from its layout (`useFloatingLayout`). */
   onRowHeight?: (height: number) => void;
+  /** The slot's height with its gap, from its layout: the room a sheet takes. */
+  onSlotLayout?: (height: number) => void;
 };
 
 /**
@@ -26,6 +28,9 @@ export function ChatComposer(props: r<ComposerProps>) {
       {...(props.onRowHeight === undefined
         ? {}
         : { onRowHeight: props.onRowHeight })}
+      {...(props.onSlotLayout === undefined
+        ? {}
+        : { onSlotLayout: props.onSlotLayout })}
     />
   );
 }

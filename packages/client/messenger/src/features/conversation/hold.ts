@@ -143,13 +143,57 @@ function goBack(to: r<HoldTarget>, place: r<Place>): void {
   else to.scrollToOffset({ offset: place.offset, animated: true });
 }
 
+/** The offset that puts a held row on the edge, from its layout as the list has it; null for a row it has no layout for. */
+function targetOf(
+  room: r<Room>,
+  floor: number,
+  to: r<HoldTarget>,
+  at: r<Held>,
+): number | null {
+  const row = to.getLayout(at.index);
+  if (row === undefined) return null;
+  return edgeOffset(room, at, row, to.getFirstItemOffset(), floor);
+}
+
+/** Scrolls to a held row the list has no layout for: its bottom `above` points (and the padding) over the list's bottom edge. */
+function byIndex(
+  to: r<HoldTarget>,
+  at: r<Held>,
+  padding: number,
+  animated: boolean,
+): void {
+  void to.scrollToIndex({
+    index: at.index,
+    animated,
+    viewPosition: 1,
+    viewOffset: at.above + padding,
+  });
+}
+
+/**
+ * Where the list goes as the sheet goes: the screen's dock, which moves the room back in the same frames, lands it where it was
+ * before the hold (`land`); without one the list glides there.
+ */
+function giveBack(
+  to: r<HoldTarget>,
+  place: r<Place>,
+  land: ((offset: number) => void) | undefined,
+): void {
+  if (land === undefined) goBack(to, place);
+  else land(place.offset);
+}
+
 /**
  * The hold of one list (`BottomAnchor.lift`): the row it holds, where the
  * list was before, and the scrolls that put the row on the sheet's edge or go
  * back. `floor` is the list's start (0, or iOS's offset under its bar when the
  * hold began); `way` is the last scroll; `owed` is the corrections left.
  */
-export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
+export function lifter(
+  room: r<Room>,
+  list: () => r<HoldTarget> | null,
+  land?: (offset: number) => void,
+) {
   let held: r<Held> | null = null;
   let before: Place | null = null;
   let floor = 0;
@@ -164,11 +208,8 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
     owed -= 1;
     to.scrollToOffset({ offset, animated: animate });
   };
-  const target = (to: r<HoldTarget>, at: r<Held>): number | null => {
-    const row = to.getLayout(at.index);
-    if (row === undefined) return null;
-    return edgeOffset(room, at, row, to.getFirstItemOffset(), floor);
-  };
+  const target = (to: r<HoldTarget>, at: r<Held>) =>
+    targetOf(room, floor, to, at);
   const hold = (animate: boolean) => {
     const to = list();
     if (held === null || to === null) return;
@@ -180,12 +221,7 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
       to.scrollToOffset({ offset, animated: animate });
       return;
     }
-    void to.scrollToIndex({
-      index: held.index,
-      animated: animate,
-      viewPosition: 1,
-      viewOffset: held.above + room.padding,
-    });
+    byIndex(to, held, room.padding, animate);
   };
   return {
     holding: () => held !== null,
@@ -208,10 +244,7 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
       if (way.last !== null && Math.abs(offset - way.last) <= SLACK) return;
       steer(to, offset, animated);
     },
-    /**
-     * Scrolled off its own scroll's way (FlashList going to its end, or back
-     * to the offset it knew): the row goes back at once.
-     */
+    /** Scrolled off its own scroll's way (FlashList going to its end, or back to the offset it knew): the row goes back at once. */
     scrolled: () => {
       const to = list();
       const back = way.last;
@@ -231,7 +264,7 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
       before = null;
       owed = 0;
       if (place === null || to === null) return false;
-      goBack(to, place);
+      giveBack(to, place, land);
       return place.atEnd;
     },
   };

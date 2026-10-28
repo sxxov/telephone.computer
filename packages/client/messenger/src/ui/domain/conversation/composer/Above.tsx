@@ -6,29 +6,23 @@ import type { ComposerProps } from "./types";
 
 /** Whether the composer has anything to draw above its row. */
 export function hasAbove(
-  props: r<Pick<ComposerProps, "strip" | "notices" | "attachment">>,
+  props: r<Pick<ComposerProps, "notices" | "attachment">>,
 ): boolean {
-  return (
-    (props.strip !== undefined && props.strip !== null) ||
-    (props.notices?.length ?? 0) > 0 ||
-    props.attachment !== undefined
-  );
+  return (props.notices?.length ?? 0) > 0 || props.attachment !== undefined;
 }
 
 /**
- * What floats above the composer's row, one piece over the next: the reply's
- * strip, what the person is told (a callout each: a send waiting for the
+ * What floats above the composer's row, one piece over the next: what the person is told (a callout each: a send waiting for the
  * network, a refusal, a problem) and what is attached (a chip whose press
  * takes it off). A notice's last two words are tied, so none ends a line alone
  * ("MB.", AD0-52).
  */
 export function ComposerAbove(
-  props: r<Pick<ComposerProps, "strip" | "notices" | "attachment">>,
+  props: r<Pick<ComposerProps, "notices" | "attachment">>,
 ): ReactNode {
   const { attachment } = props;
   return (
     <>
-      {props.strip}
       {props.notices?.map((notice) => (
         <Callout
           key={notice.key}

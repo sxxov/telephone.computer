@@ -1,0 +1,166 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { scheduleOnRN } from "react-native-worklets";
+import {
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { useReducedMotion } from "../../ui/hooks/useReducedMotion";
+import { MOTION_ROLES, physics } from "../../ui/theme/motion";
+import {
+  DOCK_REST,
+  dockBusy,
+  dockStep,
+  type DockEvent,
+  type DockMove,
+  type DockState,
+} from "./dock";
+
+/** What the conversation's dock is, for the screen: the shared values the kit draws from and the list scrolls by. */
+export type Dock = {
+  /** The room the dock holds above the composer's row: 0, the strip's room or the sheet's. Written only by the dock's moves. */
+  room: SharedValue<number>;
+  /** The strip's own room, once its host measured it. */
+  stripRoom: SharedValue<number>;
+  /** A move of `room` is running: the list's keyboard handling is frozen, and the scroll view follows the room itself. */
+  moving: SharedValue<boolean>;
+  /** Where the list lands as the sheet goes (its offset before the hold), -1 for none: the room's next change writes it. */
+  landing: SharedValue<number>;
+  /** Tells the dock where the list lands as the sheet goes. */
+  land: (offset: number) => void;
+  /** The sheet's room once its panel measured itself; null while it has not (the list's hold waits for it). */
+  sheetRoom: number | null;
+  /** Whether the list's anchor must leave the offset alone (the dock is moving it, or about to). */
+  busy: () => boolean;
+  send: (event: r<DockEvent>) => void;
+};
+
+/**
+ * An at-once move: a timing too short to see, so it lands in the next frame, after the scroll view is told it is moving, then held
+ * for a few frames at the room it reached: the move is over (and the keyboard handling unfrozen) only after the frame the room
+ * arrived in, or the keyboard controller added the same change to the offset a second time from a stale read.
+ */
+const AT_ONCE_MS = 1;
+const SETTLE_MS = 48;
+
+/** The move on the UI thread: the room written by a spring, a timing or an at-once step, `done` when it ends. */
+function writeRoom(
+  move: r<DockMove>,
+  room: wr<SharedValue<number>>,
+  done: (finished?: boolean) => void,
+): void {
+  switch (move.kind) {
+    case "arrive":
+      room.value = move.still
+        ? withTiming(move.room, { duration: MOTION_ROLES.duration.fade }, done)
+        : withSpring(move.room, physics(MOTION_ROLES.spatial.default), done);
+      return;
+    case "leave":
+      room.value = move.still
+        ? withTiming(0, { duration: MOTION_ROLES.duration.fade }, done)
+        : withSpring(0, physics(MOTION_ROLES.spatial.default), done);
+      return;
+    case "retarget":
+    case "open":
+    case "close":
+      room.value = withSequence(
+        withTiming(move.room, { duration: AT_ONCE_MS }),
+        withTiming(move.room, { duration: SETTLE_MS }, done),
+      );
+      return;
+  }
+}
+
+/**
+ * The conversation's dock (UL-71): the reducer's phase in a ref, the shared values on the UI thread, and the moves that write
+ * the room. The strip and the list never read a layout report for the room: the strip's host measures itself once, the sheet's
+ * panel once, and the moves land in the frame the machine names (`dock.ts`).
+ */
+export function useDock(): Dock {
+  const room = useSharedValue(0);
+  const stripRoom = useSharedValue(0);
+  const moving = useSharedValue(false);
+  const landing = useSharedValue(-1);
+  const state = useRef<DockState>(DOCK_REST);
+  const [sheetRoom, setSheetRoom] = useState<number | null>(null);
+  const send = useRef<(event: r<DockEvent>) => void>(() => undefined);
+  const run = useCallback(
+    (move: r<DockMove>) => {
+      const settled = () => send.current({ kind: "settled" });
+      const done = (finished?: boolean) => {
+        "worklet";
+        moving.value = false;
+        if (finished === true) scheduleOnRN(settled);
+      };
+      moving.value = true;
+      writeRoom(move, room, done);
+    },
+    [room, moving],
+  );
+  send.current = (event: r<DockEvent>) => {
+    const step = dockStep(state.current, event);
+    state.current = step.state;
+    if (event.kind === "strip-measured" && event.native)
+      stripRoom.value = event.room;
+    if (event.kind === "sheet-measured" && step.state.phase === "sheetOpen")
+      setSheetRoom(event.room);
+    if (event.kind === "sheet" && !event.up) setSheetRoom(null);
+    if (step.move !== null) run(step.move);
+  };
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (reduced.current !== null)
+      send.current({ kind: "reduced", on: reduced.current });
+  }, [reduced.current]);
+  const busy = useCallback(() => {
+    const current = state.current;
+    // A reply that began and whose strip has not arrived yet is the dock's too: nothing moves the list before the strip.
+    return (
+      dockBusy(current.phase) || (current.reply && current.phase === "rest")
+    );
+  }, []);
+  const land = useCallback(
+    (offset: number) => {
+      landing.value = offset;
+    },
+    [landing],
+  );
+  const stable = useCallback((event: r<DockEvent>) => send.current(event), []);
+  return useMemo(
+    () => ({
+      room,
+      stripRoom,
+      moving,
+      landing,
+      land,
+      sheetRoom,
+      busy,
+      send: stable,
+    }),
+    [room, stripRoom, moving, landing, land, sheetRoom, busy, stable],
+  );
+}
+
+/**
+ * Tells the dock's machine of the reply and the sheet in the commit they happen in (its moves land in the next frame): a reply
+ * began or ended, the sheet was asked for or put away, and the field's lines are read from its first frame (`firstFrameLines`).
+ */
+export function useDockEvents(
+  dock: r<Pick<Dock, "send">>,
+  reply: boolean,
+  sheet: boolean,
+): void {
+  const { send } = dock;
+  useLayoutEffect(() => send({ kind: "line-read" }), [send]);
+  useLayoutEffect(() => send({ kind: "reply", on: reply }), [send, reply]);
+  useLayoutEffect(() => send({ kind: "sheet", up: sheet }), [send, sheet]);
+}

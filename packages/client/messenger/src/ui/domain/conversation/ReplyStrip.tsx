@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated from "react-native-reanimated";
 import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
@@ -91,12 +91,18 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
 /** Android: a row of the field's tonal fill, rising out of the field on the spatial spring with the timeline's room (`useEmergence`). */
 function ReplyStripAndroid(props: r<ReplyStripProps>) {
   const theme = useTheme();
-  const motion = useEmergence(props.leaving === true);
+  const motion = useEmergence(
+    props.leaving === true,
+    props.dock?.room,
+    props.dock?.onMeasured,
+  );
   return (
     <Animated.View
-      onLayout={motion.measure}
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        motion.measure(event.nativeEvent.layout.height)
+      }
       pointerEvents={props.leaving === true ? "none" : "auto"}
-      style={[motion.style, motion.leavingStyle]}
+      style={motion.style}
     >
       <View
         style={{

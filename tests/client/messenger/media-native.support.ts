@@ -158,11 +158,18 @@ await mock.module(resolved("react-native-reanimated"), () => ({
       },
     }).current,
   useAnimatedStyle: (style: () => unknown) => style(),
+  // The timeline's list end is the sum of two shared values: read when asked.
+  useDerivedValue: <T>(read: () => T) => ({
+    get value() {
+      return read();
+    },
+  }),
   // The timeline's scroll view reads its offset on its own thread (`ChatScrollView`): inert here.
   useAnimatedRef: () => Object.assign(() => undefined, { current: null }),
   useScrollOffset: () => ({ value: 0 }),
   useAnimatedReaction: () => undefined,
   scrollTo: () => undefined,
+  withSequence: (...steps: readonly number[]) => steps.at(-1),
   withSpring: (to: number) => {
     media.springs.push(to);
     return to;

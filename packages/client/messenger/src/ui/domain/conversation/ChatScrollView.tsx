@@ -7,7 +7,7 @@ import {
   useAnimatedReaction,
   useAnimatedRef,
   useScrollOffset,
-  type AnimatedRef,
+  useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
 import { putBackTo } from "./putBack";
@@ -31,6 +31,21 @@ export type ChatScroll = {
   extra?: SharedValue<number>;
   /** iOS: where the list's end is and whether it is held there while it opens, for the view's own thread (`useEndPutBack`). */
   hold?: EndHold;
+  /**
+   * The dock's room and whether a move of it runs. The scroll view moves its offset by the room's change itself, from the offset
+   * the move started at, in the frame the room is written, and leaves the keyboard handling alone for the move: the keyboard
+   * controller adds each frame's change to the offset it last heard of, which lags a frame behind its own writes and loses part of
+   * every spring (UL-71 S0: the list rose 44 pt of 84 on one arrival, and 84 on another).
+   */
+  dock?: {
+    room: SharedValue<number>;
+    moving: SharedValue<boolean>;
+    /**
+     * Where the list lands as the sheet goes (its offset before the hold; -1 for none): the room's next change writes this
+     * offset instead of its own change, so the hold's displacement is undone with the room and the list returns to where it was.
+     */
+    landing: SharedValue<number>;
+  };
 };
 
 const NONE: ChatScroll = { offset: 0, onInsetChange: () => undefined };
@@ -47,7 +62,8 @@ export const ChatScrollContext = createContext<ChatScroll>(NONE);
  * again.
  */
 export function ChatScrollView(props: r<ScrollViewProps>) {
-  const { offset, onInsetChange, extra, hold } = useContext(ChatScrollContext);
+  const { offset, onInsetChange, extra, hold, dock } =
+    useContext(ChatScrollContext);
   const view = useAnimatedRef<Reanimated.ScrollView>();
   // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
   // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
@@ -63,6 +79,34 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
         current,
       );
       if (to !== null) scrollTo(view, 0, to, false);
+    },
+  );
+  // The one writer of the offset while the room moves: the offset the move began at, plus the room's change since, never a read that lags.
+  const written = useSharedValue(0);
+  const following = useSharedValue(false);
+  useAnimatedReaction(
+    () => dock?.room.value ?? 0,
+    (current, before) => {
+      if (dock === undefined || before === null || current === before) return;
+      const base = following.value ? written.value : position.value;
+      const landing = dock.landing.value;
+      written.value =
+        landing >= 0 ? landing : Math.max(0, base + current - before);
+      if (landing >= 0) dock.landing.value = -1;
+      following.value = true;
+      scrollTo(view, 0, written.value, false);
+    },
+  );
+  useAnimatedReaction(
+    () => dock?.moving.value ?? false,
+    (moving) => {
+      if (moving) return;
+      following.value = false;
+      if (dock === undefined) return;
+      // The move is over and nothing else writes: a landing still owed (the room's change came before it was known) lands now.
+      const landing = dock.landing.value;
+      dock.landing.value = -1;
+      if (landing >= 0) scrollTo(view, 0, landing, false);
     },
   );
   // FlashList's own handle on the view, and this one's.
@@ -83,6 +127,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       {...(props as ScrollViewProps)}
       ref={ref}
       keyboardLiftBehavior="always"
+      freeze={dock?.moving ?? false}
       offset={offset}
       onContentInsetChange={onInsetChange}
       {...(extra === undefined ? {} : { extraContentPadding: extra })}

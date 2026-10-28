@@ -33,20 +33,42 @@ export function Composer(props: r<ComposerProps>) {
     ...(props.pending === undefined ? {} : { pending: props.pending }),
     ...(props.attach === undefined ? {} : { attach: props.attach }),
   };
+  const slot = props.strip !== undefined && props.strip !== null;
   return (
-    <Stack gap="item">
-      {hasAbove(props) ? <ComposerAbove {...props} /> : null}
-      <View
-        style={props.asking === true ? { display: "none" } : undefined}
-        {...(props.onRowHeight === undefined
-          ? {}
-          : {
-              onLayout: (event: r<LayoutChangeEvent>) =>
-                props.onRowHeight?.(event.nativeEvent.layout.height),
-            })}
-      >
-        {ios ? <ComposerRowIos {...row} /> : <ComposerRowAndroid {...row} />}
-      </View>
-    </Stack>
+    <View>
+      <Stack gap="item">
+        {hasAbove(props) ? <ComposerAbove {...props} /> : null}
+        <View
+          style={props.asking === true ? { display: "none" } : undefined}
+          {...(props.onRowHeight === undefined
+            ? {}
+            : {
+                onLayout: (event: r<LayoutChangeEvent>) =>
+                  props.onRowHeight?.(event.nativeEvent.layout.height),
+              })}
+        >
+          {ios ? <ComposerRowIos {...row} /> : <ComposerRowAndroid {...row} />}
+        </View>
+      </Stack>
+      {slot ? (
+        // The slot: above the dock's own content, out of its flow, so the dock's height (and the list's padding) never contains the strip or the sheet.
+        // Its gap above the row is its own padding (none where the row gives way to the sheet's Ask field).
+        <View
+          pointerEvents="box-none"
+          onLayout={(event: r<LayoutChangeEvent>) =>
+            props.onSlotLayout?.(event.nativeEvent.layout.height)
+          }
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: "100%",
+            paddingBottom: props.asking === true ? 0 : theme.layout.item,
+          }}
+        >
+          {props.strip}
+        </View>
+      ) : null}
+    </View>
   );
 }

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import type { LayoutChangeEvent } from "react-native";
+import { useEffect, useState } from "react";
 import {
   useAnimatedStyle,
   useSharedValue,
@@ -9,63 +8,59 @@ import {
 import { useReducedMotion } from "../../../hooks/useReducedMotion";
 import { MOTION_ROLES, physics } from "../../../theme/motion";
 import { useTheme } from "../../../theme/useTheme";
+import { stripLook, type DockRoom } from "../dockRoom";
 
-/** How long the strip takes to go back into the field: the effects spring settles in about this. */
+/** How long the strip takes to go back into the field when no dock moves it (the kit's own pages). */
 const EXIT_MS = 160;
 
 /**
- * How the strip comes and goes (OWN-2, T13): it rises out of the field on the spatial default spring, fading in as it
- * clears the field, and goes back into it, fading out, so it never pops in or out. Its height (and the gap above the
- * row) is in the dock's height, which the timeline reads (`useFloatingLayout`), and the timeline's room above the composer
- * rises on the same spring (its `rise`), so the messages make room as the strip does. A strip that is leaving takes no
- * room at once (it is drawn above where it was, out of the layout), so the timeline settles as the strip goes. Reduce
+ * How the strip comes and goes (OWN-2, T13): it is drawn as a function of the room alone (`stripLook`): it rises out of the field
+ * as the room grows, fading in as it clears the field, and goes back into it, fading out, so it never pops in or out. In the
+ * conversation the screen's dock owns the room (`DockRoom`: one value that the list, the soft edge and the strip all follow in
+ * the frame it is written) and the strip only tells it how much room it takes once its host has laid itself out (`onMeasured`,
+ * its height and the gap above the row). On the kit's own pages, with no dock, the strip springs a room of its own. Reduce
  * Motion: a fade.
  */
-export function useEmergence(leaving: boolean) {
+export function useEmergence(
+  leaving: boolean,
+  dock: r<DockRoom> | undefined,
+  onMeasured: ((room: number) => void) | undefined,
+) {
   const theme = useTheme();
   const reduced = useReducedMotion();
-  // Reanimated's value, not React Native's native-driven one: that one left the strip where its spring was at the last commit (13 pt
-  // above its slot) until the next touch committed it again (UL-71-PUSH-6 N5); this one is the view's own, whatever commits.
-  const progress = useSharedValue(0);
+  const own = {
+    room: useSharedValue(0),
+    stripRoom: useSharedValue(0),
+  };
+  const ruled = dock ?? own;
   const [height, setHeight] = useState(0);
-  const room = height + theme.layout.item;
   const laid = height > 0;
+  const gap = theme.layout.item;
+  // Without a dock: the room the strip takes is its own, sprung in once laid out and out as it leaves.
   useEffect(() => {
+    if (dock !== undefined) return;
     if (leaving) {
-      progress.value = withTiming(0, { duration: EXIT_MS });
+      own.room.value = withTiming(0, { duration: EXIT_MS });
       return;
     }
     if (!laid) return;
-    const start = () => {
-      if (reduced.current === true)
-        progress.value = withTiming(1, {
-          duration: MOTION_ROLES.duration.fade,
-        });
-      else
-        progress.value = withSpring(1, physics(MOTION_ROLES.spatial.default));
-    };
-    // Invisible until the strip, whose glass host lays itself out after React Native has, is laid out: two frames, so no frame shows it half laid out.
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(start);
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [leaving, laid]);
+    own.stripRoom.value = height + gap;
+    own.room.value =
+      reduced.current === true
+        ? withTiming(height + gap, { duration: MOTION_ROLES.duration.fade })
+        : withSpring(height + gap, physics(MOTION_ROLES.spatial.default));
+  }, [dock, leaving, laid, height, gap]);
   const still = reduced.current === true;
-  const style = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    // A layout offset, not a transform: a glass host under a transformed view stayed where its spring left it (UL-71-PUSH-6 N5).
-    top: (1 - progress.value) * (still ? 0 : room),
-  }));
+  // A layout offset, not a transform: a glass host under a transformed view stayed where its spring left it (UL-71-PUSH-6 N5).
+  const style = useAnimatedStyle(() =>
+    stripLook(ruled.room.value, ruled.stripRoom.value, still),
+  );
   return {
-    measure: (event: r<LayoutChangeEvent>) =>
-      setHeight(event.nativeEvent.layout.height),
+    /** The strip's own height, from its host's own layout (never React Native's placeholder before it). */
+    measure: (next: number) => {
+      setHeight(next);
+      onMeasured?.(next + gap);
+    },
     style,
-    leavingStyle: leaving
-      ? ({ position: "absolute", left: 0, right: 0, top: -room } as const)
-      : null,
   };
 }

@@ -5,6 +5,7 @@ import type { BottomAnchor } from "../anchor";
 import type { MessageRow, TimelineRow } from "../bubbles";
 import type { SheetLift } from "../lift";
 import type { DragHandlers } from "../reply-sheet";
+import type { Dock } from "../useDock";
 
 export type TimelineProps = {
   /** Oldest first; the list opens at the newest, at the bottom. */
@@ -33,14 +34,14 @@ export type TimelineProps = {
   anchor: BottomAnchor;
   /** Where content starts below the floating header, and ends above the floating composer. */
   inset: { top: number; bottom: number };
-  /** The room the reply's strip takes above the composer's row: the list makes it as the strip comes, on the same spring (OWN-2). */
+  /** The room the composer's notices take above its row: the list makes it as they come, on a spring (OWN-2). */
   rise: number;
+  /** The room the dock holds for the reply's strip or sheet: written by the dock's moves only. */
+  dock: Dock;
   /** How much less than its own height the keyboard lifts the list. */
   keyboardOffset: number;
   /** The reply sheet's message, held floating over the sheet; null while the sheet is down. */
   lift: SheetLift | null;
-  /** The sheet has replaced the strip and has not measured itself yet: the list's strip room goes at once. */
-  sheetUp?: boolean;
 };
 
 /** What sits above the oldest loaded message: what is happening, or a button that reads on. */
@@ -100,9 +101,9 @@ export function Timeline(props: r<TimelineProps>) {
       anchor={props.anchor}
       inset={props.inset}
       rise={props.rise}
+      dock={props.dock}
       keyboardOffset={props.keyboardOffset}
       lift={props.lift}
-      {...(props.sheetUp === true ? { sheetUp: true } : {})}
     />
   );
 }

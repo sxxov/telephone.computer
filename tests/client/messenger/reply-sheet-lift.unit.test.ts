@@ -306,6 +306,7 @@ test("a drag hands the list back to the reader: the row is let go, and the sheet
 /** The timeline with a recording anchor. */
 function timeline(
   lift: r<{ key: string; index: number; above: number }> | null,
+  dock?: r<{ room: { value: number }; moving: { value: boolean } }>,
 ) {
   const told: string[] = [];
   const real = bottomAnchor();
@@ -339,6 +340,8 @@ function timeline(
     anchor,
     inset: { top: 134, bottom: 100 },
     keyboardOffset: 26,
+    rise: 0,
+    ...(dock === undefined ? {} : { dock }),
     lift,
   };
   const shown = mount(Timeline, props);
@@ -439,24 +442,29 @@ test("the message the sheet is up for casts no shadow (the scrim sets it apart),
   onIos();
 });
 
-test("the strip's room goes at once from the commit the sheet replaces the strip, and springs away only when the strip goes by itself", () => {
+test("the notices' room springs on the timeline's own spring, and the dock's room, written by its moves, makes none", () => {
   useThemeKind("ios-glass");
-  // The strip is up with its room; the sheet has not measured itself, so no message is held yet.
-  const strip = timeline(null);
-  strip.shown.update({ ...strip.props, rise: 60 });
-  strip.shown.flush();
+  const room = { value: 0 };
+  const dock = {
+    room,
+    moving: { value: false },
+  } as unknown as NonNullable<Parameters<typeof timeline>[1]>;
+  const list = timeline(null, dock);
   media.springs.length = 0;
-  // The sheet replaces the strip: the strip's room is gone at once, in the commit the sheet is up in, not on a spring that runs out
-  // while the sheet's own room has come (the list rose, fell back and rose again).
-  strip.shown.update({ ...strip.props, rise: 0, sheetUp: true });
-  strip.shown.flush();
+  // The notices' room is the timeline's spring, as before.
+  list.shown.update({ ...list.props, rise: 60 });
+  list.shown.flush();
+  expect(media.springs).toEqual([60]);
+  // The dock's room is its own: the strip's arrival, the sheet's opening and the closing are the dock's moves, and the timeline springs nothing for them.
+  media.springs.length = 0;
+  room.value = 84;
+  list.shown.update({ ...list.props, rise: 60 });
+  list.shown.flush();
+  list.shown.update({ ...list.props, rise: 60, lift: null });
+  list.shown.flush();
   expect(media.springs).toEqual([]);
-  // The strip going away with no sheet (the reply cancelled) is the spring as before.
-  const alone = timeline(null);
-  alone.shown.update({ ...alone.props, rise: 60 });
-  alone.shown.flush();
-  media.springs.length = 0;
-  alone.shown.update({ ...alone.props, rise: 0 });
-  alone.shown.flush();
+  // The notices going away is the spring as before.
+  list.shown.update({ ...list.props, rise: 0 });
+  list.shown.flush();
   expect(media.springs).toEqual([0]);
 });

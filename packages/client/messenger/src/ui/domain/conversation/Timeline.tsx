@@ -12,7 +12,12 @@ import {
 } from "react";
 import { View } from "react-native";
 import { KeyboardGestureArea } from "react-native-keyboard-controller";
-import { useSharedValue, withSpring } from "react-native-reanimated";
+import {
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../controls/Button";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
@@ -77,23 +82,25 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
   /** Where content starts below the floating bar, and ends above the floating composer. */
   inset: { top: number; bottom: number };
   /**
-   * The room the dock holds above the composer's row, its one animated value (what the reply's strip or sheet takes):
-   * the list makes it below its content, on the spatial default spring as the strip comes and goes (a fade under Reduce
-   * Motion), the keyboard's own way, so the messages rise with the strip and never jump (OWN-2). It is not part of
-   * `inset.bottom`. While the reply sheet holds the list, and for the frames after it lets go, the room changes at once,
-   * as the sheet's own geometry always has, so the sheet's room hands over to the strip's with no frame between.
+   * What the composer's own content holds above its row besides the reply's strip or sheet (the notices, an attachment),
+   * which the list makes room for on the spatial default spring (a fade under Reduce Motion), the keyboard's own way (OWN-2).
+   * It is not part of `inset.bottom`.
    */
   rise: number;
+  /**
+   * The room the dock holds for the reply's strip or sheet, one value written only by the dock's moves (UL-71): the list makes it
+   * below its content and moves its offset by its change in the same frame, so the messages rise with the strip and with the
+   * sheet and never jump. `moving` is true while a move runs.
+   */
+  dock?: {
+    room: SharedValue<number>;
+    moving: SharedValue<boolean>;
+    landing: SharedValue<number>;
+  };
   /** How much less than its own height the keyboard lifts the list. */
   keyboardOffset: number;
   /** The reply sheet's message, held over the sheet; null while the sheet is down. */
   lift: TimelineLift | null;
-  /**
-   * The reply sheet has replaced the strip: it is up, but its message is not held yet (the sheet measures itself first). The
-   * strip's room goes at once from this commit, as it does under a hold, instead of springing down while the sheet's room
-   * comes in one frame (the list then rose with the sheet's room, fell back as the spring ran out and rose again to the hold).
-   */
-  sheetUp?: boolean;
 };
 
 /** A line above the oldest message: what is happening, or a button that reads on. */
@@ -138,19 +145,13 @@ function Day(props: r<{ label: string }>) {
  */
 const FROM_BOTTOM = {
   startRenderingFromBottom: true,
-  autoscrollToBottomThreshold: 0.2,
+  // No autoscroll of FlashList's own: it was one more writer of the offset on its own clock beside the anchor's and the dock's
+  // (UL-71 S0). The anchor follows new messages, and only while the dock is at rest.
   animateAutoScrollToBottom: false,
 };
 
 // A row counts as on screen once any of it shows; fixed for the list's life.
 const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
-
-/**
- * How long after the reply sheet lets the list go the room above the composer still changes at once: the sheet's room hands
- * over to the strip's in one frame (the list's end is one value, never in between), and the strip's own measure settles within
- * this. Longer than the glass host takes to lay itself out, shorter than any change the reader makes next.
- */
-const HANDOVER_MS = 600;
 
 /**
  * The reply sheet's hold on the list (DR-17): while the sheet is up, its
@@ -169,7 +170,9 @@ function useLift(
   const holding = lift !== null && freed !== key;
   const index = lift?.index ?? -1;
   const above = lift?.above ?? 0;
-  useEffect(() => {
+  // A layout effect: in the commit that brings the sheet or takes it away, before the dock's own moves of that commit are sent on to the UI
+  // thread, so the list's landing is known when the room moves back (a passive effect ran a frame or more after it).
+  useLayoutEffect(() => {
     if (lift === null) anchor.release();
     else if (holding) anchor.lift({ index, above });
   }, [anchor, key, holding, index, above]);
@@ -202,35 +205,29 @@ function useChatScroll(
   spec: r<
     Pick<
       TimelineProps<never>,
-      "keyboardOffset" | "rise" | "lift" | "sheetUp" | "ready"
+      "keyboardOffset" | "rise" | "lift" | "dock" | "ready"
     >
   >,
 ) {
+  // The dock's shared values are library handles, handed on as they are and never written here; `r<>` made them read-only deep.
+  const dock = spec.dock as TimelineProps<never>["dock"];
   const { keyboardOffset, rise } = spec;
-  const held = spec.lift !== null || spec.sheetUp === true;
   const theme = useTheme();
   // The anchor, told through to the scroll view's own thread (`usePinnedEnd`).
   const pin = usePinnedEnd(anchor, theme.platform === "ios");
   const reduced = useReducedMotion();
-  const extra = useSharedValue(rise);
-  // The strip's room before the sheet came, and when the sheet last let the list go. The dock's layout reports the room the strip
-  // takes (in two steps: its glass host measures itself after React Native) a few frames after the sheet is gone, so the room
-  // goes back to the strip's own in the commit that removes the sheet, and each step of its measure after it is made at once.
-  const stripRoom = useRef(0);
-  const wasHeld = useRef(false);
-  const releasedAt = useRef(0);
-  // A layout effect: a passive one ran after the frame the sheet's panel was already gone in.
+  // The notices' room on its own spring; the dock's room (the strip's or the sheet's) is written by the dock's own moves, and the
+  // list's end is their sum in every frame.
+  const inflow = useSharedValue(rise);
+  // Without a dock (the kit's own pages) there is no room beyond the notices'.
+  const none = useSharedValue(0);
+  const room = dock?.room ?? none;
+  const extra = useDerivedValue(() => inflow.value + room.value);
   useLayoutEffect(() => {
-    const released = wasHeld.current && !held;
-    if (released) releasedAt.current = Date.now();
-    else if (!held) stripRoom.current = rise;
-    wasHeld.current = held;
-    const handedOver = Date.now() - releasedAt.current < HANDOVER_MS;
-    // Reduce Motion: the room is made at once, with no travel (the strip itself fades).
-    if (released) extra.value = stripRoom.current;
-    else if (held || handedOver || reduced.current === true) extra.value = rise;
-    else extra.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
-  }, [rise, held]);
+    // Reduce Motion: the room is made at once, with no travel.
+    if (reduced.current === true) inflow.value = rise;
+    else inflow.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
+  }, [rise]);
   const insets = useSafeAreaInsets();
   const automatic = theme.platform === "ios" ? insets.bottom : 0;
   const onInsetChange = useCallback(
@@ -238,8 +235,14 @@ function useChatScroll(
     [anchor],
   );
   const scroll = useMemo(
-    () => ({ offset: keyboardOffset, onInsetChange, extra, hold: pin.hold }),
-    [keyboardOffset, onInsetChange, extra, pin.hold],
+    () => ({
+      offset: keyboardOffset,
+      onInsetChange,
+      extra,
+      hold: pin.hold,
+      ...(dock === undefined ? {} : { dock }),
+    }),
+    [keyboardOffset, onInsetChange, extra, pin.hold, dock],
   );
   // The anchor reads the list's scroll events, and the frame's bar is told how far it has scrolled, so it steps to its
   // scrolled tone once messages run under it (Android).
@@ -480,9 +483,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         viewabilityConfig={VIEWABILITY}
-        onLoad={() => arrived.mark(rows.length)}
         onViewableItemsChanged={({ viewableItems }) => {
-          arrived.mark(viewableItems.length);
           visibleRange(viewableItems, props.onVisible);
         }}
         showsVerticalScrollIndicator={indicator}
