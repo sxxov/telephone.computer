@@ -8,23 +8,25 @@ import {
   type TextFieldColors,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { TextField } from "@expo/ui/swift-ui";
+import { HStack, Host, RNHostView, TextField } from "@expo/ui/swift-ui";
 import {
   accessibilityHint,
   accessibilityIdentifier,
   accessibilityLabel,
+  frame,
   onSubmit,
+  padding,
   submitLabel,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
 import { View } from "react-native";
-import { Icon } from "../../primitives/Icon";
 import { NativeHost } from "../../primitives/NativeHost";
 import { FieldClear } from "../../fields/FieldClear";
 import { Text } from "../../primitives/Text";
 import type { ColorRoles } from "../../theme/palette";
 import { useNativeSymbol } from "../../symbols";
 import { useTheme } from "../../theme/useTheme";
+import { composerGlass } from "./composer/glass";
 import { useEchoedText } from "./echoedText";
 
 /** Where the ask is: nothing asked, waiting for the pause, asking, or failed (with why, when it is known). */
@@ -74,8 +76,9 @@ function Note(props: r<{ state: AskState }>) {
 }
 
 /**
- * iOS: SwiftUI's `TextField` in the sheet's filled capsule, after the wand,
- * with the clear button once it has text. The return key reads Search.
+ * iOS (C147, T18): SwiftUI's `TextField` in the system's Liquid Glass, the composer's field shape in a host of its own, with
+ * nothing drawn by the app (no fill, no rim) and no icon inside it: the text and, once there is text, the system's clear
+ * button. The return key reads Search.
  */
 function IosAsk(props: r<AskFieldProps>) {
   const theme = useTheme();
@@ -84,19 +87,20 @@ function IosAsk(props: r<AskFieldProps>) {
   const submit = useRef(props.onSubmit);
   submit.current = props.onSubmit;
   return (
-    <View
-      style={{
-        minHeight: theme.size.hit,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.spacing[2],
-        paddingLeft: theme.spacing[3],
-        borderRadius: theme.radius.control,
-        backgroundColor: theme.color.surface.modal.inset,
-      }}
+    <Host
+      colorScheme={theme.scheme}
+      matchContents={{ vertical: true }}
+      ignoreSafeArea="keyboard"
+      style={{ alignSelf: "stretch" }}
     >
-      <Icon name="wand" size="body" tone="secondary" />
-      <NativeHost layout={{ flex: 1 }} matchContents={{ vertical: true }}>
+      <HStack
+        spacing={0}
+        modifiers={[
+          padding({ leading: theme.spacing[3], trailing: theme.spacing[2] }),
+          frame({ minHeight: theme.size.hit }),
+          composerGlass(theme, "field"),
+        ]}
+      >
         <TextField
           text={field.text}
           onTextChange={field.report}
@@ -112,13 +116,13 @@ function IosAsk(props: r<AskFieldProps>) {
             onSubmit(() => submit.current()),
           ]}
         />
-      </NativeHost>
-      {props.text === "" ? (
-        <View style={{ width: theme.spacing[2] }} />
-      ) : (
-        <FieldClear label="Clear" onPress={() => props.onChange("")} />
-      )}
-    </View>
+        {props.text === "" ? null : (
+          <RNHostView matchContents>
+            <FieldClear label="Clear" onPress={() => props.onChange("")} />
+          </RNHostView>
+        )}
+      </HStack>
+    </Host>
   );
 }
 
@@ -135,8 +139,6 @@ function askColors(color: r<ColorRoles>): TextFieldColors {
     unfocusedTextColor: color.text.primary,
     focusedPlaceholderColor: color.text.secondary,
     unfocusedPlaceholderColor: color.text.secondary,
-    focusedLeadingIconColor: color.text.secondary,
-    unfocusedLeadingIconColor: color.text.secondary,
     focusedTrailingIconColor: color.text.secondary,
     unfocusedTrailingIconColor: color.text.secondary,
     cursorColor: color.accent.fill,
@@ -144,14 +146,12 @@ function askColors(color: r<ColorRoles>): TextFieldColors {
 }
 
 /**
- * Android: Material 3's filled `TextField`, single line, as a pill: the wand
- * in its leading slot, a clear icon button in its trailing slot once it has
- * text, and the keyboard's Search action asking at once.
+ * Android: Material 3's filled `TextField`, single line, as a pill, holding its text only (T18): a clear icon button in its
+ * trailing slot once it has text, and the keyboard's Search action asking at once.
  */
 function AndroidAsk(props: r<AskFieldProps>) {
   const { color } = useTheme();
   const field = useEchoedText(props.text, props.onChange);
-  const wand = useNativeSymbol("wand", "body", "secondary");
   const close = useNativeSymbol("close", "iconButton", "secondary");
   return (
     <NativeHost matchContents={{ vertical: true }} minHeight={FIELD}>
@@ -174,11 +174,6 @@ function AndroidAsk(props: r<AskFieldProps>) {
         <ComposeTextField.Placeholder>
           <ComposeText>{PLACEHOLDER}</ComposeText>
         </ComposeTextField.Placeholder>
-        <ComposeTextField.LeadingIcon>
-          {wand.android === null ? null : (
-            <ComposeIcon source={wand.android} size={wand.size} />
-          )}
-        </ComposeTextField.LeadingIcon>
         {props.text !== "" && (
           <ComposeTextField.TrailingIcon>
             <ComposeIconButton

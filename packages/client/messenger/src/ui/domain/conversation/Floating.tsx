@@ -8,11 +8,11 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useScrolledBarTone } from "../../screens/barTone";
-import { COMPOSER } from "../../theme/composer";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
 import { PageFade } from "./parts/PageFade";
+import { useSoftEdge } from "./softEdge";
 
 const { float } = CONVERSATION;
 
@@ -71,8 +71,8 @@ export type ComposerDockProps = {
 export function ComposerDock(props: r<ComposerDockProps>) {
   const theme = useTheme();
   // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height and the scrim's top leave it out.
-  const soft = theme.platform === "ios" && scrollEdgeAvailable();
-  const extent = soft ? COMPOSER.ios.softAbove : 0;
+  const extent = useSoftEdge();
+  const soft = extent > 0;
   // The composer floats on the page's 16 pt margins (OWN-2), as every other row of the screen.
   const side = theme.spacing[4];
   const behind = {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSoftEdge } from "../../ui/domain/conversation/softEdge";
 import { fieldHeight, firstFrameLines } from "../../ui/fields/MessageInput";
 import { COMPOSER } from "../../ui/theme/composer";
 import { useTheme } from "../../ui/theme/useTheme";
@@ -33,6 +34,10 @@ const NOTICE_ABOVE_COMPOSER = 16;
  * both already stand `dock` off the bottom but are to sit only `KEYBOARD_GAP`
  * above the keyboard.
  *
+ * On iOS the system's soft scroll edge reaches `useSoftEdge()` above the composer's glass, and the list's end room includes it
+ * (`timelineBottom`, `rest`): the newest message at rest sits wholly above the edge, so none of it is faded or blurred, and only
+ * what is scrolled under the edge softens. The reply sheet's and the notice's measures (`bottom`, `notice`) stay the glass's own.
+ *
  * `draft` is the text the field holds when the screen opens: the composer's height in the first frame is the field's
  * for those words (`firstFrameLines`, the count the field itself starts from), so the list's room above it and the
  * field are laid out in one commit and the history does not move a draft's lines when the field is measured.
@@ -53,15 +58,19 @@ export function useFloatingLayout(draft: string) {
       ios ? theme.size.hit : COMPOSER.android.fieldHeight,
     ),
   );
+  const soft = useSoftEdge();
   const dock = Math.max(insets.bottom, KEYBOARD_GAP);
   const bottom = composerHeight + dock + ABOVE_COMPOSER;
+  // Where the newest message rests: above the glass, and above the soft edge that reaches over it.
+  const rest = bottom + soft;
   // The list's padding below its content is the dock without the strip: the strip's room is `rise`, spring-driven.
-  const padded = bottom - strip;
+  const padded = rest - strip;
   return {
     notice: composerHeight + dock + NOTICE_ABOVE_COMPOSER,
     top: BELOW_HEADER,
     dock,
     bottom,
+    rest,
     keyboardOffset: dock - KEYBOARD_GAP,
     timelineBottom: ios ? padded - insets.bottom : padded,
     rise: strip,

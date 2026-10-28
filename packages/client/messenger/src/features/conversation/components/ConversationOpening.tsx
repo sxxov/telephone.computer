@@ -97,7 +97,7 @@ function OpeningFrame(
         skeletonAfter={CONVERSATION_SKELETON_AFTER_MS}
         openedAt={props.openedAt}
         skeleton={
-          <MessageListSkeleton bottom={layout.bottom} group={props.group} />
+          <MessageListSkeleton bottom={layout.rest} group={props.group} />
         }
       >
         {null}

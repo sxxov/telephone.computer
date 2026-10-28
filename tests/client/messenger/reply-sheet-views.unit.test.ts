@@ -575,10 +575,26 @@ test('the Ask field is the platform\'s own text field, "Ask…", with no button:
   (modifierOf(field, "onSubmit").eventListener as () => void)();
   call(field, "onFocusChange", true);
   expect(ios.calls).toEqual(["type shorter", "submit", "focus true"]);
-  // No Refine button; the wand marks it as the composer's wand does.
+  // No Refine button and no icon inside the field (T18): its text and, with text, the system's clear button only.
   expect(text(ios.tree)).not.toContain("Refine");
-  expect(glyphs(ios.tree)).toEqual(["wand"]);
+  expect(glyphs(ios.tree)).toEqual([]);
   expect(nodes(ios.tree, "GlassView")).toHaveLength(0);
+  // The field is the system's Liquid Glass (C147): the composer's field shape on the row that holds the text, no fill of the app's own.
+  const glass = nodes(ios.tree, "HStack").filter((row) =>
+    modifiersOf(row).some((modifier) => modifier.$type === "glassEffect"),
+  );
+  expect(glass).toHaveLength(1);
+  expect(modifierOf(glass[0]!, "glassEffect")).toMatchObject({
+    shape: "roundedRectangle",
+    cornerRadius: env.theme.radius.messageField,
+  });
+  expect(nodes(glass[0]!, "SwiftTextField")).toHaveLength(1);
+  expect(
+    nodes(ios.tree, "View").filter(
+      (view) =>
+        styleOf(view).backgroundColor === env.theme.color.surface.modal.inset,
+    ),
+  ).toHaveLength(0);
   // Android: Material 3's filled TextField as a pill, single line, its Search key asking at once.
   const android = ask({}, "android");
   expect(nodes(android.tree, "TextInput")).toHaveLength(0);
@@ -591,7 +607,7 @@ test('the Ask field is the platform\'s own text field, "Ask…", with no button:
     keyboardOptions: { imeAction: "search" },
   });
   expect(text(nodes(android.tree, "TextField.Placeholder")[0])).toBe("Ask…");
-  expect(nodes(android.tree, "TextField.LeadingIcon")).toHaveLength(1);
+  expect(nodes(android.tree, "TextField.LeadingIcon")).toHaveLength(0);
   expect(nodes(android.tree, "TextField.TrailingIcon")).toHaveLength(0);
   call(material, "onValueChange", "warmer");
   (material.props.keyboardActions as { onSearch: () => void }).onSearch();

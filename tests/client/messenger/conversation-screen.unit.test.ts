@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
+import { scrollEdge } from "./ui-native-modules.support";
 import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
 import { timelineRows } from "../../../packages/client/messenger/src/features/conversation/bubbles";
 import {
@@ -642,12 +644,22 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   expect(seen.current.bottom).toBe(oneLine + 34 + 8);
   // A snackbar rests 16 above the composer, the room of its own side margins (AD5-5).
   expect(seen.current.notice).toBe(oneLine + 34 + 16);
-  expect(seen.current.timelineBottom).toBe(oneLine + 8);
+  // The system's soft scroll edge reaches above the glass, and the newest message rests above the edge, not inside it (T10): the list's room includes the edge's whole reach, and the sheet's and the notice's measures do not.
+  const softAbove = COMPOSER.ios.softAbove;
+  expect(seen.current.rest).toBe(oneLine + 34 + 8 + softAbove);
+  expect(seen.current.timelineBottom).toBe(oneLine + 8 + softAbove);
   // The reply's strip takes room besides, which the list makes on its own spring, so it is no part of the list's padding.
   expect(seen.current.rise).toBe(0);
   // The keyboard moves the composer and the list by its own height less this: the room the composer already stands off the bottom, less its gap above the keyboard.
   expect(seen.current.keyboardOffset).toBe(34 - 8);
   shown.unmount();
+  // A build without the scroll-edge module draws no soft edge, so the list keeps no room for one.
+  scrollEdge.available = false;
+  const plain = floating();
+  expect(plain.seen.current.timelineBottom).toBe(oneLine + 8);
+  expect(plain.seen.current.rest).toBe(oneLine + 34 + 8);
+  plain.shown.unmount();
+  scrollEdge.available = true;
   // Android has no automatic inset: the list's padding is the whole of it.
   useThemeKind("android");
   env.insets.bottom = 24;
@@ -726,9 +738,11 @@ test("the composer and the list follow the keyboard frame by frame and settle a 
         lastComposer = composerBottom;
         if (progress === 0) expect(composerBottom).toBe(grown.dock);
         if (progress === 1) expect(composerBottom).toBeCloseTo(height + 8);
-        // At rest, up or down, the newest message ends 8 above the composer.
+        // At rest, up or down, the newest message ends 8 above the composer, and above the soft edge that reaches over it on iOS.
         if (progress === 0 || progress === 1)
-          expect(contentBottom - composerBottom - composer).toBeCloseTo(8);
+          expect(contentBottom - composerBottom - composer).toBeCloseTo(
+            8 + (os === "ios" ? COMPOSER.ios.softAbove : 0),
+          );
       }
     }
     shown.unmount();
