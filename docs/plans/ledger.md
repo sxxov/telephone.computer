@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 reveal step merged (card open) — 2026-10-28
+
+- 1057f880 native-row reveal: `PagedSection skeleton` keeps each first-page row in a slot (`lists/native/RevealSlot.tsx`) with a placeholder built from the row's own parts under a hosted cover (120 ms hold, 200 ms fade); rows replace placeholders in the same slot and commit; a read answered at first paint draws none. `ProfileHeader.pending` replaces `FormProfileSkeleton`. ca111e5c the Revoke placeholder sized from the real button's frame.
+- Art director UL-72-REVEAL-4: PASS, MERGE yes (pill within 1 pt/dp at default and largest text, Android tiles 255/28 on every frame, no regressions). Open: header tile skeletons 1.1–1.7 pt short at the largest text, Android pill height computed not measured, KIT-3 items, the count-change animation, counts across launches.
+- **Gate:** all 301 messenger, contracts and snapshot files each in its own process (60 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, on the rebased tree in part/UL-72.
+
 ## UL-67 done — 2026-10-28
 
 - Carried into main by UL-70 (its six commits cherry-picked, merged at b145da98): the conversation's final header, composer and draft from the first frame, send capability "not known yet" kept apart from "no", the arrival and strip work. Its open items (option C, per-element skeletons, the strip morph) moved to UL-71.
