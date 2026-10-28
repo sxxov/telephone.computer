@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 busy buttons and in-row buttons (v0.1 majors) — 2026-10-29
+
+- b0c9942d's change (00872676 rebased): Android Button and IconButton busy draw the M3 Expressive loading indicator at the label's cap height, keeping the button's size (K-5); a busy control is dimmed with no pressed band, so MessageFile's "Opening…" holds no slab (K-6); in-row buttons (Clear, Revoke, + Link) are a flat tonal fill or red wash on both platforms, no stroke, rim or shadow (S8).
+- Art director UL-72-BUSY-1/-2 and -INROW-1/-2 MERGE yes (labelled and busy pills identical in size; light and dark); PRESS-1 MERGE yes (S3 was the capture's focus highlight; the recorder now keeps touch mode, fbe8a6d5). The judged files were checked identical between 00872676 and b0c9942d and absent from the worktree's uncommitted diff.
+- **Gate:** 326 messenger, contracts and snapshot files each alone; guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## `bun tc` touch mode and relative `down` — 2026-10-29
 
 - fbe8a6d5: the recorder puts the Android window back in touch mode before a capture (a window out of touch mode drew Android's focus highlight on the first focusable view, read as stuck press bands in the v0.1 captures: S3, which UL-72-PRESS-1 then passed with no app change); `tc down` accepts a relative worktree path.
