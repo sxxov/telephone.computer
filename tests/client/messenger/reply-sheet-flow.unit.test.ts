@@ -284,6 +284,9 @@ test("a tap on the handle shrinks the sheet back", () => {
   reset();
   const { shown, calls } = area(OPEN);
   press(shown.tree, "Hide reply suggestions");
+  // The sheet is drawn once more without its rows' own exits, and then told to go (UL-71-PUSH-6 N2).
+  expect(calls).toEqual([]);
+  shown.flush();
   expect(calls).toEqual(["collapse"]);
 });
 
@@ -304,18 +307,32 @@ test("a drag down of about 300 points, or a flick, shrinks the sheet back; a sho
   release(120, 200);
   expect(calls).toEqual([]);
   release(300, 0);
+  shown.flush();
   expect(calls).toEqual(["collapse"]);
-  release(60, 1500);
-  expect(calls).toEqual(["collapse", "collapse"]);
-  // A drag the system cancelled does nothing.
-  release(400, 0, true);
-  expect(calls).toEqual(["collapse", "collapse"]);
+  // A flick goes the same way, and a drag the system cancelled does nothing.
+  const flicked = area(OPEN);
+  const [flick] = nodes(flicked.shown.tree, "GestureDetector");
+  (
+    (flick?.props.gesture as { config: Record<string, unknown> }).config
+      .onDeactivate as (event: r<Record<string, unknown>>) => void
+  )({ translationY: 60, velocityY: 1500, canceled: false });
+  flicked.shown.flush();
+  expect(flicked.calls).toEqual(["collapse"]);
+  const cancelled = area(OPEN);
+  const [system] = nodes(cancelled.shown.tree, "GestureDetector");
+  (
+    (system?.props.gesture as { config: Record<string, unknown> }).config
+      .onDeactivate as (event: r<Record<string, unknown>>) => void
+  )({ translationY: 400, velocityY: 0, canceled: true });
+  cancelled.shown.flush();
+  expect(cancelled.calls).toEqual([]);
 });
 
 test("a tapped suggestion fills the composer and shrinks the sheet back to its strip; nothing is sent", () => {
   reset();
   const { shown, calls } = area(OPEN);
   press(shown.tree, OPTIONS[2]!);
+  shown.flush();
   expect(calls).toEqual([`fill ${OPTIONS[2]}`, "collapse"]);
 });
 

@@ -13,12 +13,12 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useState, type ReactNode } from "react";
 import {
-  Animated,
   Pressable,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { IconButton } from "../../../controls/IconButton";
 import { Icon } from "../../../primitives/Icon";
 import { useGlyphBox } from "../../../primitives/iconSize";

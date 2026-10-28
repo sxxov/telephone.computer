@@ -52,6 +52,11 @@ export type SuggestionListProps = {
    * ("Asking…"), where it had a spinner line under the field.
    */
   asking?: boolean;
+  /**
+   * The sheet is going (it was told one commit before it is removed): its rows have no exit of their own then. A row's exit that
+   * ran as the whole panel went played outside the panel, over the composer's field, for its fade (UL-71-PUSH-6 N2).
+   */
+  closing?: boolean;
 };
 
 /** How many rows the sheet lists (C104's common set is three): the placeholders stand for as many. */
@@ -252,7 +257,7 @@ export function SuggestionList(props: r<SuggestionListProps>) {
                 style={{ zIndex: rowLayer(order, key, index) }}
                 layout={STEP}
                 entering={ARRIVE}
-                exiting={LEAVE}
+                {...(props.closing === true ? {} : { exiting: LEAVE })}
               >
                 <View style={fill}>
                   <Reveal

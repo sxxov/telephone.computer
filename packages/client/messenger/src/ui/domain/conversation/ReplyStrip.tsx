@@ -1,4 +1,5 @@
-import { Animated, View } from "react-native";
+import { View } from "react-native";
+import Animated from "react-native-reanimated";
 import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";

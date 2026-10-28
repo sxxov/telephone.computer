@@ -10,23 +10,27 @@ import { View } from "react-native";
  */
 export type HeldPlace = "none" | "covered";
 
+/** A covered row is in its place and not drawn. */
+const COVERED = { opacity: 0 } as const;
+
 /**
  * One timeline row inside the list's side margins. The row spans the list's width; the row's own content keeps the margins.
+ * The row's tree is the same whether it is covered or not, so its bubble is never mounted again when the sheet goes: a
+ * bubble that was rebuilt in the closing's frame drew its name and time and no words (UL-71-PUSH-6 N4).
  */
 export function Held(
   props: r<{ place: HeldPlace; side: number; children: ReactNode }>,
 ) {
-  const content = (
-    <View style={{ paddingHorizontal: props.side }}>{props.children}</View>
-  );
-  if (props.place === "none") return content;
+  const covered = props.place === "covered";
   return (
     <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      pointerEvents={covered ? "none" : "auto"}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
     >
-      <View style={{ opacity: 0 }}>{content}</View>
+      <View style={covered ? COVERED : undefined}>
+        <View style={{ paddingHorizontal: props.side }}>{props.children}</View>
+      </View>
     </View>
   );
 }

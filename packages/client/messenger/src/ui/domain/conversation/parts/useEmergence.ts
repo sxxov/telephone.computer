@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, type LayoutChangeEvent } from "react-native";
+import type { LayoutChangeEvent } from "react-native";
+import {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useReducedMotion } from "../../../hooks/useReducedMotion";
 import { MOTION_ROLES, physics } from "../../../theme/motion";
 import { useTheme } from "../../../theme/useTheme";
@@ -20,33 +26,25 @@ export function useEmergence(
 ) {
   const theme = useTheme();
   const reduced = useReducedMotion();
-  const progress = useRef(new Animated.Value(0)).current;
+  // Reanimated's value, not React Native's native-driven one: that one left the strip where its spring was at the last commit (13 pt
+  // above its slot) until the next touch committed it again (UL-71-PUSH-6 N5); this one is the view's own, whatever commits.
+  const progress = useSharedValue(0);
   const [height, setHeight] = useState(0);
   const room = height + theme.layout.item;
   const laid = height > 0;
   useEffect(() => {
     if (leaving) {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: EXIT_MS,
-        useNativeDriver: true,
-      }).start();
+      progress.value = withTiming(0, { duration: EXIT_MS });
       return;
     }
     if (!laid) return;
     const start = () => {
       if (reduced.current === true)
-        Animated.timing(progress, {
-          toValue: 1,
+        progress.value = withTiming(1, {
           duration: MOTION_ROLES.duration.fade,
-          useNativeDriver: true,
-        }).start();
+        });
       else
-        Animated.spring(progress, {
-          toValue: 1,
-          useNativeDriver: true,
-          ...physics(MOTION_ROLES.spatial.default),
-        }).start();
+        progress.value = withSpring(1, physics(MOTION_ROLES.spatial.default));
     };
     // Invisible until the strip, whose glass host lays itself out after React Native has, is laid out: two frames, so no frame shows it half laid out.
     let second = 0;
@@ -64,20 +62,15 @@ export function useEmergence(
   // Gone with the strip: the timeline's room goes too.
   useEffect(() => () => onRise?.(0), []);
   const still = reduced.current === true;
+  const style = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    // A layout offset, not a transform: a glass host under a transformed view stayed where its spring left it (UL-71-PUSH-6 N5).
+    top: (1 - progress.value) * (still ? 0 : room),
+  }));
   return {
     measure: (event: r<LayoutChangeEvent>) =>
       setHeight(event.nativeEvent.layout.height),
-    style: {
-      opacity: progress,
-      transform: [
-        {
-          translateY: progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [still ? 0 : room, 0],
-          }),
-        },
-      ],
-    },
+    style,
     leavingStyle: leaving
       ? ({ position: "absolute", left: 0, right: 0, top: -room } as const)
       : null,

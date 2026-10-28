@@ -36,6 +36,8 @@ type ReplySheetViewProps = {
   onCollapse: () => void;
   /** The sheet has been laid out, at its height. */
   onLayout: () => void;
+  /** The sheet has been told to go and is drawn once more without its rows' own exits. */
+  closing: boolean;
 };
 
 /**
@@ -66,6 +68,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
           onPick={props.onPick}
           onOpenSource={props.onOpenSource}
           onRetry={props.onRetry}
+          closing={props.closing}
         />
       }
       ask={
@@ -139,6 +142,12 @@ export function ReplySheet(props: r<ReplySheetProps>) {
     scope.connection.connectionId,
     scope.chat,
   );
+  // Going is two commits: the first draws the sheet without its rows' own exits, the second removes it, so no row's exit runs
+  // outside its panel (UL-71-PUSH-6 N2).
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (closing) onCollapse();
+  }, [closing, onCollapse]);
   const [askText, setAskText] = useState("");
   const [askFocused, setAskFocused] = useState(false);
   useAskingReport(askFocused, askText, props.onAsking);
@@ -165,7 +174,10 @@ export function ReplySheet(props: r<ReplySheetProps>) {
       autoFocus={props.ask}
       maxHeight={props.maxHeight}
       onPick={(text: string) =>
-        pickSuggestion(text, { fill: props.onFill, close: onCollapse })
+        pickSuggestion(text, {
+          fill: props.onFill,
+          close: () => setClosing(true),
+        })
       }
       onOpenSource={(source: r<SuggestionSource>) =>
         router.push(
@@ -183,7 +195,8 @@ export function ReplySheet(props: r<ReplySheetProps>) {
       onAskNow={() => asking.now(request(askText))}
       onAskFocus={setAskFocused}
       onLayout={() => onShown(target.targetKey)}
-      onCollapse={onCollapse}
+      onCollapse={() => setClosing(true)}
+      closing={closing}
     />
   );
 }

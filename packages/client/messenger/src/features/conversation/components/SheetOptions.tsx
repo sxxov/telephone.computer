@@ -75,6 +75,8 @@ export type SheetOptionsProps = {
   onPick: (text: string) => void;
   onOpenSource: (source: r<SuggestionSource>) => void;
   onRetry: () => void;
+  /** The sheet is going: its rows leave with it, not on their own. */
+  closing?: boolean;
 };
 
 /**
@@ -119,6 +121,7 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
       }}
       loading={waiting}
       asking={asking}
+      {...(props.closing === true ? { closing: true } : {})}
       {...(status === null ? {} : { status })}
     />
   );
