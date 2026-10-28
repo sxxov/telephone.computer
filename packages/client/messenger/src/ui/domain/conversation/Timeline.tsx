@@ -1,5 +1,4 @@
 import { FlashList } from "@shopify/flash-list";
-import { HeaderHeightContext } from "expo-router/react-navigation";
 import {
   useCallback,
   useContext,
@@ -23,7 +22,7 @@ import { systemTimers } from "../../../timers";
 import { Arrival } from "./Arrival";
 import { BarUnderContext } from "./barUnder";
 import { MessageListSkeleton } from "./MessageSkeleton";
-import { PageFade } from "./parts/PageFade";
+import { usePinnedEnd } from "./usePinnedEnd";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { Held, type HeldPlace } from "./Held";
 import type {
@@ -192,6 +191,8 @@ function useChatScroll(
   const { keyboardOffset, rise } = spec;
   const held = spec.lift !== null;
   const theme = useTheme();
+  // The anchor, told through to the scroll view's own thread (`usePinnedEnd`).
+  const pin = usePinnedEnd(anchor, theme.platform === "ios");
   const reduced = useReducedMotion();
   const extra = useSharedValue(rise);
   useEffect(() => {
@@ -206,8 +207,8 @@ function useChatScroll(
     [anchor],
   );
   const scroll = useMemo(
-    () => ({ offset: keyboardOffset, onInsetChange, extra }),
-    [keyboardOffset, onInsetChange, extra],
+    () => ({ offset: keyboardOffset, onInsetChange, extra, hold: pin.hold }),
+    [keyboardOffset, onInsetChange, extra, pin.hold],
   );
   // The anchor reads the list's scroll events, and the frame's bar is told how far it has scrolled, so it steps to its
   // scrolled tone once messages run under it (Android).
@@ -223,7 +224,7 @@ function useChatScroll(
   useEffect(() => {
     if (spec.ready) bar.report(offset.current);
   }, [spec.ready]);
-  return { scroll, automatic, onScroll };
+  return { scroll, automatic, onScroll, anchor: pin.anchor };
 }
 
 /** One row of the timeline: a day's label, or the message the screen draws. */
@@ -265,9 +266,10 @@ function visibleRange<Message extends { kind: "message" }>(
 }
 
 /**
- * The list in its frame: Android's gesture area that drags the keyboard down with the finger, the arrival of the list
- * over its placeholder (`Arrival`), and on iOS the page's tone down to the bar's foot with a ramp below it, the same
- * rule as the composer's edge (OWN-2).
+ * The list in its frame: Android's gesture area that drags the keyboard down with the finger, and the arrival of the list
+ * over its placeholder (`Arrival`). On iOS nothing is drawn over the top of the list: the messages run under the bar and
+ * fade out under the system's soft scroll edge, a gradient with a progressive blur as in Messages (C147; the page's own
+ * band down to the bar's foot covered them opaquely).
  */
 function Framed(
   props: r<{
@@ -281,7 +283,6 @@ function Framed(
   }>,
 ) {
   const theme = useTheme();
-  const header = useContext(HeaderHeightContext) ?? 0;
   const placed =
     theme.platform === "android" ? (
       <KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
@@ -303,9 +304,6 @@ function Framed(
       >
         {placed}
       </Arrival>
-      {theme.platform === "ios" && header > 0 && (
-        <PageFade side="top" edge={header} />
-      )}
     </View>
   );
 }
@@ -394,8 +392,8 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   props: r<TimelineProps<Message>>,
 ) {
   const theme = useTheme();
-  const { anchor } = props;
-  const chat = useChatScroll(anchor, props);
+  const chat = useChatScroll(props.anchor, props);
+  const { anchor } = chat;
   const { held, letGo } = useLift(anchor, props.lift);
   const arrived = useDrawn();
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.

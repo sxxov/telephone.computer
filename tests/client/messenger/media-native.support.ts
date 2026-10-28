@@ -156,6 +156,11 @@ await mock.module(resolved("react-native-reanimated"), () => ({
       },
     }).current,
   useAnimatedStyle: (style: () => unknown) => style(),
+  // The timeline's scroll view reads its offset on its own thread (`ChatScrollView`): inert here.
+  useAnimatedRef: () => Object.assign(() => undefined, { current: null }),
+  useScrollOffset: () => ({ value: 0 }),
+  useAnimatedReaction: () => undefined,
+  scrollTo: () => undefined,
   withSpring: (to: number) => {
     media.springs.push(to);
     return to;
