@@ -240,6 +240,25 @@ const addFirstRunProgress: Migration = (db, _driver, commit) =>
     );`),
   );
 
+/**
+ * Migration 7 (C146, X1): what the phone last knew of the server's answers that carry no message or memory text, so a
+ * cold start draws them at once and revalidates (the account's name, email and providers, the Spaces with their plans
+ * and roles, each Space's chat selection, a chat's memory count) and how many rows each native group last had. One
+ * row per entry: `entry` is `q:` and the query's key, or `rows:` and a group's name; `value` is its JSON; `app_version`
+ * discards what an older build wrote in another shape. Sign-out removes every `q:` row.
+ */
+const addLastKnown: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`CREATE TABLE last_known (
+      entry TEXT NOT NULL PRIMARY KEY,
+      value TEXT NOT NULL,
+      app_version TEXT NOT NULL,
+      CHECK (length(entry) BETWEEN 1 AND 512),
+      CHECK (length(value) <= 1048576),
+      CHECK (length(app_version) BETWEEN 1 AND 32)
+    );`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
 export const migrations: readonly Migration[] = [
   adoptLegacyTables,
@@ -248,4 +267,5 @@ export const migrations: readonly Migration[] = [
   addRecentSearches,
   addSpaceCreation,
   addFirstRunProgress,
+  addLastKnown,
 ];

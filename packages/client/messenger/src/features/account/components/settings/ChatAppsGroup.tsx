@@ -5,6 +5,7 @@ import {
   type FormRowProps,
   type PagedSectionProps,
 } from "../../../../ui";
+import { useRememberedShape } from "../../../last-known";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {
@@ -64,7 +65,6 @@ const CHAT_APP_ROWS = {
   subtitle: true,
   trailing: "value",
   rows: 1,
-  remember: "settings.chatApps",
   label: "Loading chat apps",
 } as const;
 
@@ -102,7 +102,11 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
       noun="apps"
       empty="No chat apps linked yet."
       read={props.read}
-      skeleton={CHAT_APP_ROWS}
+      skeleton={useRememberedShape(
+        CHAT_APP_ROWS,
+        "settings.chatApps",
+        props.read,
+      )}
       row={(app: r<LinkedAppView>) => appRow(app, props.unlinking)}
       after={
         <FormRow

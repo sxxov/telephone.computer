@@ -4,13 +4,17 @@ import {
   useRouter,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
-import { useEffect } from "react";
-import { apiEvents, appApi } from "../src/api/app";
+import { useEffect, useState } from "react";
+import { APP_VERSION, apiEvents, appApi } from "../src/api/app";
 import type { ApiEvent } from "../src/api/client";
 import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
+import { LAST_KNOWN_FORMAT } from "../src/data/last-known-keys";
+import { SQLiteLastKnownPersistence } from "../src/data/last-known-persistence";
+import { localDatabase } from "../src/db/local";
 import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
+import { lastKnown } from "../src/features/last-known";
 import { SIGN_IN_SHEET } from "../src/features/account/components/settings/sign-in-sheet";
 import { FirstRunGate } from "../src/features/auth/FirstRunGate";
 import { FIRST_RUN_ROUTES } from "../src/features/auth/routes";
@@ -55,6 +59,20 @@ startMonitoring();
 // runs when the module loads, before expo-router asks the splash to stay up. A
 // failure is reported, and the splash hides anyway.
 holdSplashForIcons(reportError);
+
+// What the phone last knew of the server's content-free answers goes into the query cache before the first screen is
+// drawn (behind the splash), so a cold start draws the account, the Spaces and their selections at once and revalidates
+// (C146, X1). A database that cannot be read leaves the session without them.
+const lastKnownReady = (async () => {
+  const persistence = new SQLiteLastKnownPersistence(await localDatabase());
+  await lastKnown.open(
+    persistence,
+    `${APP_VERSION}+${LAST_KNOWN_FORMAT}`,
+    reportError,
+  );
+  lastKnown.restore(queryClient);
+  lastKnown.follow(queryClient);
+})().catch(reportError);
 
 /**
  * The screens that use the platform's own header, by route and title (M14).
@@ -262,6 +280,12 @@ function Routes() {
 }
 
 function RootLayout() {
+  const [stored, setStored] = useState(false);
+  useEffect(() => {
+    void lastKnownReady.then(() => setStored(true));
+  }, []);
+  // The splash is still up: nothing is drawn until what the phone last knew is in the query cache.
+  if (!stored) return null;
   return (
     <ApiContext value={appApi}>
       <ReadModelContext value={appReadModel}>

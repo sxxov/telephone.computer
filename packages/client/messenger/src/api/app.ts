@@ -38,6 +38,9 @@ export type AppApi = {
   readonly cookies: SessionCookies;
 };
 
+/** The build's version, as the app's config says it. */
+export const APP_VERSION = Constants.expoConfig?.version ?? "0.0.0";
+
 export const apiEvents = createApiEvents();
 
 function createAppApi(): AppApi | null {
@@ -49,7 +52,7 @@ function createAppApi(): AppApi | null {
     cookies,
     client: createApiClient({
       origin,
-      appVersion: Constants.expoConfig?.version ?? "0.0.0",
+      appVersion: APP_VERSION,
       fetch: nativeFetch,
       cookies,
       onEvent: apiEvents.emit,

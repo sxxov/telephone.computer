@@ -1,3 +1,4 @@
+import { useRememberedShape } from "../../../last-known";
 import { PagedSection, type PagedSectionProps } from "../../../../ui";
 import type { MemberRow } from "../../members";
 
@@ -42,7 +43,7 @@ export function MembersView(props: r<MembersViewProps>) {
     <PagedSection
       title="Members"
       read={props.read}
-      skeleton={{ ...MEMBER_ROWS, remember: props.remember }}
+      skeleton={useRememberedShape(MEMBER_ROWS, props.remember, props.read)}
       noun="members"
       empty="No members yet."
       {...(onInvite === null

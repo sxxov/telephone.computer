@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { useRememberedShape } from "../../../last-known";
 import { FormRow, PagedSection, type PagedSectionProps } from "../../../../ui";
 import type { GroupItem } from "../../../groups/requests";
 import { SPACES_CAPTION } from "../../settings-text";
@@ -16,8 +17,7 @@ const SPACE_ROWS = {
   leading: "tile",
   subtitle: true,
   trailing: "chevron",
-  rows: 2,
-  remember: "settings.spaces",
+  rows: 1,
   label: "Loading Spaces",
 } as const;
 
@@ -34,7 +34,7 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
       noun="Spaces"
       empty="No Spaces yet."
       read={props.read}
-      skeleton={SPACE_ROWS}
+      skeleton={useRememberedShape(SPACE_ROWS, "settings.spaces", props.read)}
       item={props.space}
       after={
         <FormRow

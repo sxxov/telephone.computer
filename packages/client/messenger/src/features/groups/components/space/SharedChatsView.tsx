@@ -1,3 +1,4 @@
+import { useRememberedShape } from "../../../last-known";
 import { chatTitle } from "../../../../lib/names";
 import { FormRow, PagedSection, type PagedSectionProps } from "../../../../ui";
 import { useChatAvatar } from "../../../chats/avatar";
@@ -74,7 +75,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       title="Shared chats"
       footer={`${FOOTER} ${props.caption}`}
       read={props.read}
-      skeleton={{ ...CHAT_ROWS, remember: props.remember }}
+      skeleton={useRememberedShape(CHAT_ROWS, props.remember, props.read)}
       noun="chats"
       empty={props.empty}
       lead={{

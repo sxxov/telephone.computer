@@ -1,3 +1,4 @@
+import { useRememberedShape } from "../../../last-known";
 import { PagedSection, type PagedSectionProps } from "../../../../ui";
 
 /** One of the account's devices. This phone has no revoke: signing out ends it. */
@@ -48,14 +49,16 @@ function deviceRow(device: r<DeviceView>, revoking: boolean) {
   };
 }
 
-/** What the rows will be while the devices are read: This phone first, with no button, then two other phones' with their Revoke (OWN-6). */
+/**
+ * What the rows will be while the devices are read: This phone, with no button, which is always there (the count is
+ * remembered per phone after the first opening, so later openings draw as many as the account has; C146).
+ */
 const DEVICE_ROWS = {
   leading: "tile",
   subtitle: true,
   trailing: [null, "button", "button"],
   button: { label: "Revoke", icon: "exit" },
-  rows: 3,
-  remember: "settings.devices",
+  rows: 1,
   label: "Loading devices",
 } as const;
 
@@ -67,7 +70,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
       noun="devices"
       empty="No devices yet."
       read={props.read}
-      skeleton={DEVICE_ROWS}
+      skeleton={useRememberedShape(DEVICE_ROWS, "settings.devices", props.read)}
       row={(device: r<DeviceView>) => deviceRow(device, props.revoking)}
       {...(props.footer === "" ? {} : { footer: props.footer })}
     />

@@ -91,7 +91,9 @@ test("migration 6 adds the first run's record to a database from before it and k
     "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
   );
   // The database as migration 5 left it.
-  await db.execAsync("DROP TABLE first_run_progress; PRAGMA user_version = 5;");
+  await db.execAsync(
+    "DROP TABLE first_run_progress; DROP TABLE last_known; PRAGMA user_version = 5;",
+  );
   await db.closeAsync();
   db = await openLocalDatabase(fileSqliteDriver(directory));
   expect(await db.getAllAsync("SELECT draft_key FROM composer_drafts")).toEqual(
