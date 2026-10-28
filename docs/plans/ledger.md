@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 Chat Settings privacy group merged (card open) — 2026-10-28
+
+- 231753c9: Group permissions is a segment of Chat Settings' Privacy & Security section with Disappearing messages and Encryption (ui.md 3.5), not a card of its own; the Space caption keeps the Space's name together with no-break spaces.
+- Art director UL-73-CHATSETTINGS-6 MERGE yes (both platforms, both looks). Open, minor: a chat in no Space not captured (unit-covered), the Android dark push's two bare frames before the body, the iOS caption-to-header gap. The branch's launch work (kept Chats rows) failed LAUNCH-7 and stays on rebuild/UL-73.
+- **Gate:** all 320 messenger, contracts and snapshot files each in its own process (87 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73-cs6 on main e3333c13.
+
 ## UL-72 kit branch merged (card open) — 2026-10-28
 
 - Twenty-six commits to 78927189: C147 iOS Liquid Glass controls (buttons, icon buttons, tiles, chips and pills, form fields as one glass capsule, search in sheets, the large-title search through the `search-glass` native module), ChoiceCard raised on the grouped page; the C146 slot APIs (row subtitle/value/selection pending, pill count, Avatar/Face pending in the shimmer, Button and ChoiceCard pending, Spinner in the 300 ms gate); the insert/remove spring (iOS epoch hold, Android expand/close kept in the list at zero height), the unknown-count slot held from frame 1, the failure row at the slot's height; declared leading column (Members avatar disc); the outline warning glyph; the Android outlined in-row button and busy LoadingIndicator; the bar's profile placeholder.
