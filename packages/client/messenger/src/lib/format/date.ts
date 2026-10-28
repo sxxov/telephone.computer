@@ -22,11 +22,29 @@ const MS_PER_DAY = 86_400_000;
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 /**
- * The phone's own time zone, read when asked: it changes while the app runs (travel, a setting), and a
- * formatter built for the old zone would keep it.
+ * How long the phone's zone is trusted while its offset from UTC has not changed: a zone that has the same offset
+ * today but other rules is followed within this time (a trip, a setting).
+ */
+const ZONE_TRUST_MS = 60_000;
+let knownZone: { name: string; offset: number; at: number } | null = null;
+
+/**
+ * The phone's own time zone, read when asked: it changes while the app runs (travel, a setting), and a formatter
+ * built for the old zone would keep it. Reading it builds a formatter, which costs about 5 ms on a phone and every
+ * row of a list asks, so it is read again when the offset from UTC changes or after `ZONE_TRUST_MS`.
  */
 function localZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = Date.now();
+  const offset = new Date(now).getTimezoneOffset();
+  if (
+    knownZone !== null &&
+    knownZone.offset === offset &&
+    now - knownZone.at < ZONE_TRUST_MS
+  )
+    return knownZone.name;
+  const name = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  knownZone = { name, offset, at: now };
+  return name;
 }
 
 /** The zone named, else the phone's own, so a formatter is always cached under the zone it really uses. */

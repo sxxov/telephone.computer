@@ -123,3 +123,18 @@ test("app version contracts add a strict upgrade response without policy", () =>
     }),
   ).toBe(false);
 });
+
+test("a schema is derived once to ignore additions, however many responses it reads (deriving cost ~100 ms on a phone)", () => {
+  const Reply = type({ "+": "reject", kind: "'ready'", count: "number" });
+  let derived = 0;
+  const original = Reply.onDeepUndeclaredKey.bind(Reply);
+  Reply.onDeepUndeclaredKey = ((behavior: "ignore" | "delete" | "reject") => {
+    derived += 1;
+    return original(behavior);
+  }) as typeof Reply.onDeepUndeclaredKey;
+  for (let i = 0; i < 5; i += 1)
+    expect(
+      parseResponse(Reply, { kind: "ready", count: i, extra: 1 }),
+    ).toMatchObject({ kind: "ready", count: i });
+  expect(derived).toBe(1);
+});

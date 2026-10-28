@@ -128,3 +128,26 @@ test("a change of the phone's time zone is followed, not remembered from the fir
   expect(inZone("Asia/Kuala_Lumpur")).toBe("13 Oct");
   expect(inZone("America/Los_Angeles")).toBe("12 Oct");
 });
+
+test("the phone's zone is asked for once for the rows of a list, not once per row (a formatter costs about 5 ms on a phone)", () => {
+  const real = Intl.DateTimeFormat;
+  let built = 0;
+  const counting = new Proxy(real, {
+    construct(target, args) {
+      built += 1;
+      return Reflect.construct(target, args);
+    },
+  });
+  Intl.DateTimeFormat = counting;
+  try {
+    formatClock("2026-10-12T09:03:00Z"); // warms the formatters and the zone
+    const before = built;
+    for (let i = 0; i < 20; i += 1) {
+      formatClock(`2026-10-12T09:0${i % 10}:00Z`);
+      formatTimeOrDay("2026-10-11T09:05:00Z", { now });
+    }
+    expect(built - before).toBeLessThanOrEqual(1);
+  } finally {
+    Intl.DateTimeFormat = real;
+  }
+});

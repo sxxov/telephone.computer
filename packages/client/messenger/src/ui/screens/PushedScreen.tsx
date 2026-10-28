@@ -1,4 +1,3 @@
-import { useNavigation } from "expo-router";
 import { useEffect, useState, type ReactElement } from "react";
 import { View } from "react-native";
 import { systemTimers, type Timers } from "../../timers";
@@ -11,46 +10,29 @@ import { pageColor } from "./surfaces";
  */
 type PushedTone = "page" | "conversation";
 
-/** The stack's event a screen's transition ends with, as far as the push rule reads it. */
-type Transitions = {
-  addListener: (
-    type: "transitionEnd",
-    listener: (event: r<{ data?: { closing?: boolean } }>) => void,
-  ) => () => void;
-};
-
 /**
- * How long a screen that mounted without a push (a cold start, a replaced route, a restored one) waits for a
- * `transitionEnd` that never comes: a push's own animation takes about 350 ms on both platforms.
+ * How long the content waits after the screen's first frame: one frame, so the first frame (the skeleton) is
+ * committed and its push is on its way before the content's own, longer render starts. The content then mounts while
+ * the screen slides in (about 300 ms) instead of after it: a push's animation runs on the platform's UI thread and
+ * keeps its frames while the JS thread renders (60 fps recordings, both platforms, UL-70), and a wait for its end
+ * (`transitionEnd` arrived 450 to 600 ms after the tap, behind the content it was waiting to start) put the
+ * conversation's rows about 500 ms later than they could be.
  */
-const NO_PUSH_MS = 450;
+const FIRST_FRAME_MS = 16;
 
-/**
- * Whether the push that mounted this screen has ended, or none was coming. A screen with heavy content draws its own
- * skeleton until then (`PushedScreen`).
- */
-function usePushSettled(timers: r<Timers>): boolean {
-  const navigation = useNavigation<Transitions>();
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const done = () => setSettled(true);
-    const stop = timers.after(NO_PUSH_MS, done);
-    const off = navigation.addListener("transitionEnd", (event) => {
-      if (event.data?.closing !== true) done();
-    });
-    return () => {
-      stop();
-      off();
-    };
-  }, [navigation, timers]);
-  return settled;
+/** Whether the screen's first frame has been committed, so its content may mount. */
+function useFirstFrameDone(timers: r<Timers>): boolean {
+  const [done, setDone] = useState(false);
+  useEffect(() => timers.after(FIRST_FRAME_MS, () => setDone(true)), [timers]);
+  return done;
 }
 
 /**
  * The push rule (C145, OWN-6): a tap navigates within 100 ms to the destination's skeleton. The screen's first frame
  * is its `skeleton`, light enough to commit at once, so the native push starts in the frame after the tap and the
- * source never waits pressed while the destination's content mounts; the content takes its place once the push has
- * ended. The skeleton is the screen's own, in the content's final geometry, so nothing moves when it is replaced.
+ * source never waits pressed while the destination's content mounts; the content takes its place one frame later, while
+ * the screen slides in. The skeleton is the screen's own, in the content's final geometry, so nothing moves when it is
+ * replaced.
  */
 export function PushedScreen(
   props: r<{
@@ -61,11 +43,11 @@ export function PushedScreen(
      */
     tone?: PushedTone;
     children: ReactElement;
-    /** The clock the wait for a push that is not coming runs on: the system's, and a test's own. */
+    /** The clock the one-frame wait runs on: the system's, and a test's own. */
     timers?: Timers;
   }>,
 ): ReactElement | null {
-  const settled = usePushSettled(props.timers ?? systemTimers);
+  const settled = useFirstFrameDone(props.timers ?? systemTimers);
   const theme = useTheme();
   if (settled) return props.children;
   // A screen with no skeleton of its own yet still draws its destination's tone from the first frame (never the route's

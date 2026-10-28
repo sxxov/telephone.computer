@@ -36,27 +36,7 @@ function handTimers() {
   };
 }
 
-test("a pushed screen draws its skeleton at once and its content when the push has ended", () => {
-  transitions.clear();
-  const screen = mount(PushedScreen, {
-    skeleton: "skeleton",
-    children: "content",
-  });
-  screen.flush();
-  // The first frame, and every frame while the screen slides in, is the skeleton: the content is not mounted.
-  expect(screen.tree).toBe("skeleton");
-  // A pop's end (closing) is not the push's.
-  transitions.get("transitionEnd")?.({ data: { closing: true } });
-  screen.flush();
-  expect(screen.tree).toBe("skeleton");
-  transitions.get("transitionEnd")?.({ data: { closing: false } });
-  screen.flush();
-  expect(screen.tree).toBe("content");
-  screen.unmount();
-  expect(transitions.size).toBe(0);
-});
-
-test("a screen that mounted without a push settles by itself, and a settled screen keeps no timer or listener", () => {
+test("a pushed screen draws its skeleton at once and its content one frame later, without waiting for the push to end", () => {
   transitions.clear();
   const hand = handTimers();
   const screen = mount(PushedScreen, {
@@ -65,14 +45,27 @@ test("a screen that mounted without a push settles by itself, and a settled scre
     timers: hand.timers,
   });
   screen.flush();
+  // The first frame is the skeleton: the content is not mounted, and the push's own events are not waited for.
   expect(screen.tree).toBe("skeleton");
+  expect(transitions.size).toBe(0);
   expect(hand.armed()).toBe(1);
   hand.fire();
   screen.flush();
   expect(screen.tree).toBe("content");
   screen.unmount();
   expect(hand.armed()).toBe(0);
-  expect(transitions.size).toBe(0);
+});
+
+test("a screen that is unmounted before its first frame is over never mounts its content", () => {
+  const hand = handTimers();
+  const screen = mount(PushedScreen, {
+    skeleton: "skeleton",
+    children: "content",
+    timers: hand.timers,
+  });
+  screen.flush();
+  screen.unmount();
+  expect(hand.armed()).toBe(0);
 });
 
 test("a pushed screen with no skeleton of its own draws the destination's tone from its first frame: the page's, or the conversation's canvas", () => {
