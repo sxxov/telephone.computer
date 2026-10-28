@@ -10,11 +10,9 @@ import {
   type Node,
 } from "./ui.support";
 
-// A quiet control sits on the inset fill of the surface it is on (AD2-1), and
-// where that surface is the inset grey itself it takes the one role set apart
-// from it (`surface.onInset`): a callout on the iOS plain page in light, whose
-// raised tone is the inset grey, left its buttons the same grey, so a button
-// read as loose bold text. The tests pin the rule, not a look.
+// A quiet control on iOS is plain Liquid Glass (C147), so it has no fill that could vanish into the surface it is on
+// (AD2-1: a callout on the plain page in light is the inset grey itself, which left a flat button the same grey, read as
+// loose bold text): the system draws the glass over whatever is under it. The tests pin the rule, not a look.
 
 const { SurfaceContext } =
   (await import("../../../packages/client/messenger/src/ui/primitives/surfaceContext")) as {
@@ -26,19 +24,25 @@ const Surface = await load("primitives/Surface.tsx", "Surface");
 
 const noop = () => undefined;
 
-/** The fills a capsule draws, behind its words. */
-function capsuleFills(tree: unknown): unknown[] {
+/** What a button draws behind its words on iOS: its glass (none for a flat fill of its own, which no button has). */
+function capsuleLook(tree: unknown) {
   const capsule = nodes(tree, "HStack").find((node: r<Node>) =>
-    modifiersOf(node).some((modifier) => modifier.$type === "background"),
+    modifiersOf(node).some((modifier) => modifier.$type === "glassEffect"),
   );
-  return capsule === undefined
-    ? []
-    : modifiersOf(capsule)
-        .filter((modifier) => modifier.$type === "background")
-        .map((modifier) => modifier.style);
+  return {
+    glass:
+      capsule === undefined
+        ? undefined
+        : modifiersOf(capsule).find((m) => m.$type === "glassEffect")?.glass,
+    flat: nodes(tree, "HStack").some((node: r<Node>) =>
+      modifiersOf(node).some((modifier) => modifier.$type === "background"),
+    ),
+  };
 }
 
-test("a button on the iOS plain page's callout takes the on-inset fill in light, where its container is the inset grey; in dark, and on the page, the inset fill of its surface (AD2-1)", () => {
+const PLAIN = { glass: { variant: "regular", interactive: true }, flat: false };
+
+test("a button on the iOS plain page's callout, where the container is the inset grey in light, is plain glass, as on the page itself: no fill of its own to lose against the container (AD2-1, C147)", () => {
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const { surface } = env.theme.color;
@@ -51,22 +55,18 @@ test("a button on the iOS plain page's callout takes the on-inset fill in light,
       () => createElement(SurfaceContext, { value: plain, children: callout }),
       {},
     );
-    // Light: the callout is the inset grey itself, so its button is not. Dark: the callout is raised, its button inset.
-    expect(capsuleFills(onPlain), kind).toEqual([
-      kind === "ios" ? surface.onInset : surface.screen.inset,
-    ]);
+    expect(capsuleLook(onPlain), kind).toEqual(PLAIN);
     const onPage = draw(Surface, {
       level: "base",
       children: createElement(Button, { label: "Continue", onPress: noop }),
     });
-    expect(capsuleFills(onPage), kind).toEqual([surface.screen.inset]);
+    expect(capsuleLook(onPage), kind).toEqual(PLAIN);
   }
 });
 
-test("a button inside any inset surface is set apart from it, in both appearances and both contexts (AD2-1)", () => {
+test("a button inside any inset surface is the same plain glass, in both appearances and both contexts (AD2-1, C147)", () => {
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
-    const { surface } = env.theme.color;
     for (const context of [undefined, "modal"] as const) {
       const tree = draw(Surface, {
         level: "inset",
@@ -76,9 +76,7 @@ test("a button inside any inset surface is set apart from it, in both appearance
           onPress: noop,
         }),
       });
-      expect(capsuleFills(tree), `${kind} ${String(context)}`).toEqual([
-        surface.onInset,
-      ]);
+      expect(capsuleLook(tree), `${kind} ${String(context)}`).toEqual(PLAIN);
     }
   }
 });

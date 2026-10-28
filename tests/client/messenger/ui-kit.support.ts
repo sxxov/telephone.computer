@@ -11,6 +11,7 @@ import {
   text,
   useThemeKind,
   type Component,
+  type Modifier,
   type Node,
   type ThemeKind,
 } from "./ui.support";
@@ -146,28 +147,47 @@ export function folderContract(
 export const noop = () => undefined;
 
 /**
- * The emphasis an iOS kit control draws, read from its fill: "prominent" for a
- * fill in the accent or the destructive red, "quiet" for any other fill (the
- * surface's inset, the disabled fill), else the button's own style
- * ("borderless", "plain"). The kit draws each control's fill itself, flat
- * (AD0-3, AD1-1), so a test reads the emphasis from what is drawn.
+ * The emphasis an iOS kit control draws, read from its glass (C147): "prominent"
+ * for glass tinted with the accent or the destructive red, "quiet" for any other
+ * glass (plain, or a disabled control's), else the button's own style
+ * ("borderless", "plain"). The kit draws each control's glass itself, so a test
+ * reads the emphasis from what is drawn.
  */
 export function iosStyleOf(button: unknown): string {
   const node = button as Node;
-  const filled = everyNode(node).find((candidate: r<Node>) =>
-    modifiersOf(candidate).some((m) => m.$type === "background"),
-  );
-  if (filled === undefined)
-    return String(modifierOf(node, "buttonStyle").style);
-  const fill = modifiersOf(filled).find((m) => m.$type === "background")?.style;
+  const glass = everyNode(node)
+    .flatMap((candidate: r<Node>) => modifiersOf(candidate))
+    .find((m: r<Modifier>) => m.$type === "glassEffect");
+  if (glass === undefined) return String(modifierOf(node, "buttonStyle").style);
   const { accent, status } = env.theme.color;
-  // A prominent control is the accent or the destructive fill (the system red on iOS, AD0-4).
-  return fill === accent.fill || fill === status.destructiveFill
+  const { tint } = (glass.glass ?? {}) as { tint?: unknown };
+  // A prominent control is the accent's or the destructive red's tinted glass (the system red on iOS, AD0-4).
+  return tint === accent.fill || tint === status.destructiveFill
     ? "prominent"
     : "quiet";
 }
 
-/** Whether anything a control draws on iOS is Liquid Glass: the kit's fills are flat (AD1-1), so none is. */
+/** The glass a control draws on iOS (C147): the first `glassEffect` among the modifiers of the node and its children. */
+export type DrawnGlass = {
+  glass: { variant: string; interactive?: boolean; tint?: unknown };
+  shape: string;
+  cornerRadius?: number;
+};
+export function glassOf(tree: unknown): DrawnGlass | undefined {
+  const found = everyNode(tree as Node)
+    .flatMap((candidate: r<Node>) => modifiersOf(candidate))
+    .find((m: r<Modifier>) => m.$type === "glassEffect");
+  return found === undefined ? undefined : (found as unknown as DrawnGlass);
+}
+
+/** Whether a control draws a flat fill of its own on iOS: none does (C147), its material is glass. */
+export function drawsFlatFill(tree: unknown): boolean {
+  return everyNode(tree as Node).some((candidate: r<Node>) =>
+    modifiersOf(candidate).some((m: r<Modifier>) => m.$type === "background"),
+  );
+}
+
+/** Whether anything a control draws on iOS is Liquid Glass: every control the kit draws is (C147). */
 export function drawsGlass(tree: unknown): boolean {
   return everyNode(tree as Node).some((candidate: r<Node>) =>
     modifiersOf(candidate).some((m) => m.$type === "glassEffect"),

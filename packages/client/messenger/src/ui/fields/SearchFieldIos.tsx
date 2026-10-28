@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { caretProps } from "./caret";
 import { IconButton } from "../controls/IconButton";
 import { useLayout } from "../primitives/layout";
+import { GlassPlate } from "../primitives/GlassPlate";
 import { Icon } from "../primitives/Icon";
 import { useGlyphBox } from "../primitives/iconSize";
 import { Text } from "../primitives/Text";
@@ -72,7 +73,7 @@ function Placeholder(props: r<{ words: string }>) {
 /**
  * iOS, in a sheet or above a picker's list: the system search field's look,
  * drawn where it is placed, so it matches the bar's own under a large title
- * (§0 R-6): a 44 pt capsule on the inset fill of its surface, the magnifier
+ * (§0 R-6): a 44 pt capsule of Liquid Glass (C147), the magnifier
  * the system field's own, in the 22 pt column the system's field gives it (so
  * the placeholder starts where the bar's does, AD2-15), the placeholder in the secondary
  * role (ending in an ellipsis when it does not fit) and the system clear button while
@@ -118,10 +119,10 @@ export function SearchFieldIos(
           alignItems: "center",
           gap: theme.spacing[1.5],
           paddingHorizontal: theme.spacing[3],
-          borderRadius: theme.radius.control,
-          backgroundColor: colors.container,
         }}
       >
+        {/* The field's material is Liquid Glass (C147): the system's, behind the input. */}
+        <GlassPlate radius={theme.radius.control} />
         <Magnifier />
         {props.value === "" ? <Placeholder words={props.placeholder} /> : null}
         <TextInput

@@ -17,6 +17,7 @@ import {
   foregroundStyle,
   keyboardType,
   onSubmit,
+  padding,
   submitLabel,
   textContentType,
   textInputAutocapitalization,
@@ -24,6 +25,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef, type ReactNode } from "react";
 import type { ColorValue } from "react-native";
+import { iosGlass } from "../controls/native/iosGlass";
 import { ICONS } from "../icons";
 import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
@@ -180,7 +182,7 @@ function Line(props: r<{ text: string; error: boolean }>) {
 
 /**
  * iOS: the system's labelled form row, the label and then SwiftUI's
- * `TextField`, read as one; a prefix before the field and an action after it
+ * `TextField` in a glass capsule (C147), read as one; a prefix before the field and an action after it
  * share the row. A joined picker (a phone number's country) leads the row
  * instead, then the field with the label as its placeholder, the order
  * Android draws (AD1-5). Disabled, its label and value take the
@@ -209,6 +211,12 @@ export function TextFieldIos(props: r<TextFieldProps>) {
       modifiers={[
         ...fieldModifiers(props, () => submit.current?.()),
         foregroundStyle(ink),
+        // The input is Liquid Glass (C147, §0 R-3): the system's plain glass in a capsule around the editable text, with no fill of ours.
+        padding({
+          horizontal: theme.spacing[3],
+          vertical: theme.spacing[1.5],
+        }),
+        ...iosGlass({ outline: "capsule", interactive: false }),
       ]}
     />
   );

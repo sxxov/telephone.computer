@@ -162,11 +162,12 @@ const TILES = [
   { key: "open", label: "Open in app", icon: "openInApp", onPress: noop },
 ];
 
-test("iOS draws the tiles as flat raised buttons with the card's corners in one host, no glass, rim or shadow, each an equal share of the row (AD1-1)", () => {
+test("iOS draws the tiles as glass buttons with the card's corners in one host and one glass container, each an equal share of the row (C147)", () => {
   onPlatform("ios");
   const tree = draw(ActionTiles, { actions: TILES });
   expect(nodes(tree, "SwiftHost")).toHaveLength(1);
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
+  // The tiles are neighbours: their glass shares one container.
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
   const buttons = nodes(tree, "SwiftButton");
   expect(buttons).toHaveLength(3);
   for (const button of buttons) {
@@ -177,21 +178,15 @@ test("iOS draws the tiles as flat raised buttons with the card's corners in one 
   }
   for (const stack of nodes(tree, "VStack")) {
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
-    // The surface's raised tone (the grouped rows', lighter than the page in both looks, T14), in the card's corners, and nothing else behind it.
-    const fills = modifiersOf(stack).filter(
-      (modifier) => modifier.$type === "background",
-    );
-    expect(fills).toHaveLength(1);
-    expect(fills[0]).toMatchObject({
-      style: env.theme.color.surface.screen.raised,
-      extra: {
-        shape: "roundedRectangle",
-        params: { cornerRadius: env.theme.radius.card },
-      },
-    });
+    // The system's plain glass in the card's corners, answering the touch, and no fill of the app's own behind it.
     expect(modifiersOf(stack).map((modifier) => modifier.$type)).not.toContain(
-      "glassEffect",
+      "background",
     );
+    expect(modifierOf(stack, "glassEffect")).toMatchObject({
+      glass: { variant: "regular", interactive: true },
+      shape: "roundedRectangle",
+      cornerRadius: env.theme.radius.card,
+    });
   }
 });
 
@@ -300,13 +295,10 @@ test("a tile presses its action, a destructive one is red and a disabled one tak
       expect(
         invite === undefined ? null : modifierOf(invite, "disabled").disabled,
       ).toBe(true);
-      // A disabled tile is the one pale disabled fill over the surface, quieter than every enabled tile (AD1-3).
-      // Each background goes behind the one before it: the disabled fill first, the surface's own colour behind it.
-      const [disabledFill, behind] = modifiersOf(
-        nodes(invite!, "VStack")[0]!,
-      ).filter((modifier) => modifier.$type === "background");
-      expect(disabledFill?.style).toBe(env.theme.color.state.disabledFill);
-      expect(behind?.style).toBe(env.theme.color.surface.screen.base);
+      // A disabled tile is the same glass at rest (not interactive), its glyph and words dimmed by the system (C147).
+      expect(
+        modifierOf(nodes(invite!, "VStack")[0]!, "glassEffect").glass,
+      ).toEqual({ variant: "regular" });
     } else {
       const [, exit, invite] = nodes(tree, "FilledTonalButton");
       // Tonal in the raised tone of the grouped rows (T14), red when it loses something.

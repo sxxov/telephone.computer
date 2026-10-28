@@ -2,11 +2,7 @@ import { useContext } from "react";
 import type { ColorValue, ImageSourcePropType } from "react-native";
 import type { IconName } from "../icons";
 import type { IconRole } from "../primitives/iconSize";
-import {
-  resolveSurface,
-  SurfaceContext,
-  useSurface,
-} from "../primitives/surfaceContext";
+import { resolveSurface, SurfaceContext } from "../primitives/surfaceContext";
 import type { ActionTone, Emphasis } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
@@ -239,15 +235,6 @@ export function buttonQuietFill(
 export function useRaisedFill(theme: r<Theme>): ColorValue {
   const container = useContext(SurfaceContext);
   return resolveSurface(theme, container, "raised", undefined).fill;
-}
-
-/**
- * The one disabled look of every control (AD0-10, AD0-112): the disabled
- * fill, drawn over the colour of the surface the control sits on, so it is
- * opaque and content never shows through it (AD0-104). Lowest first.
- */
-export function useDisabledFills(theme: r<Theme>): readonly ColorValue[] {
-  return [useSurface(theme).fill, theme.color.state.disabledFill];
 }
 
 /** The file a Material Symbol was drawn to, as the Material module's views take an icon ("" until drawn). */

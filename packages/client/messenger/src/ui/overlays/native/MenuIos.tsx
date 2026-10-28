@@ -21,7 +21,7 @@ import type { ReactElement } from "react";
 import type { Layout as Placement } from "../../primitives/placement";
 import { useGlyphBox } from "../../primitives/iconSize";
 import { NativeHost } from "../../primitives/NativeHost";
-import { iosFill } from "../../controls/native/iosFill";
+import { iosGlass } from "../../controls/native/iosGlass";
 import { labelStyleOf, useQuietFill } from "../../controls/look";
 import { ICONS } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
@@ -64,17 +64,15 @@ function itemOf(item: r<MenuItem>, spec: r<MenuSpec>): ReactElement {
 }
 
 /**
- * The trigger of a menu: the same flat fill as the kit's secondary buttons,
- * the surface's inset tone with no rim or shadow (AD1-1): a circle with the
- * glyph, or a capsule with the words and glyph, at the sizes of the icon
- * button and the medium button beside it.
+ * The trigger of a menu: the same Liquid Glass as the kit's secondary
+ * buttons (C147): a circle with the glyph, or a capsule with the words and
+ * glyph, at the sizes of the icon button and the medium button beside it.
  */
 function SwiftMenuTrigger(
   props: r<{ spec: MenuSpec; circle?: readonly ModifierConfig[] }>,
 ) {
   const theme = useTheme();
   const iconSize = useGlyphBox("iconButton");
-  const fill = useQuietFill(theme);
   const { spec } = props;
   const words = spec.label;
   const glyph = spec.icon === undefined ? undefined : ICONS[spec.icon].ios;
@@ -89,8 +87,9 @@ function SwiftMenuTrigger(
           standaloneFont(iconSize),
           ink,
           frame({ width: side, height: side }),
-          // A row's own material for the circle (the composer's glass), or the kit's flat fill.
-          ...(props.circle ?? iosFill(fill, "circle")),
+          // A row's own material for the circle (the composer's glass), or the kit's plain glass.
+          ...(props.circle ??
+            iosGlass({ outline: "circle", interactive: true })),
         ]}
       />
     );
@@ -102,7 +101,7 @@ function SwiftMenuTrigger(
       modifiers={[
         padding({ horizontal: theme.spacing[4] }),
         frame({ minHeight: theme.size.control.button.medium }),
-        ...iosFill(fill, "capsule"),
+        ...iosGlass({ outline: "capsule", interactive: true }),
       ]}
     >
       {glyph === undefined ? null : (
@@ -117,7 +116,7 @@ function SwiftMenuTrigger(
 }
 
 /**
- * The system menu (ui.md 6.7) on the kit's flat trigger (§0 R-3, AD1-1): a
+ * The system menu (ui.md 6.7) on the kit's glass trigger (§0 R-3, C147): a
  * circle with the glyph, or a capsule with the words and glyph. Each group of
  * items is a section, which the system sets apart with a divider. The system
  * places the menu at its trigger and draws its own material and shadow (§0

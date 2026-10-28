@@ -15,6 +15,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Button as SwiftButton,
+  GlassEffectContainer,
   HStack,
   Image,
   Text as SwiftText,
@@ -22,7 +23,6 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  background,
   buttonStyle,
   disabled as disabledModifier,
   fixedSize,
@@ -33,14 +33,13 @@ import {
   minimumScaleFactor,
   multilineTextAlignment,
   padding,
-  shapes,
 } from "@expo/ui/swift-ui/modifiers";
-import { useWindowDimensions, type ColorValue } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
+import { iosGlass } from "../../controls/native/iosGlass";
 import {
   iosInk,
   materialColors,
-  useDisabledFills,
   useRaisedFill,
   type ControlLook,
 } from "../../controls/look";
@@ -76,33 +75,22 @@ function labelLines(label: string): number {
   return label.trim().includes(" ") ? LABEL_LINES : 1;
 }
 
-/** The tile's capsule: the card's corners, as wide and tall as the row gives it. */
-function tileShape(theme: r<Theme>) {
-  return shapes.roundedRectangle({ cornerRadius: theme.radius.card });
-}
-
 /**
- * iOS: one flat tile, the glyph at the icon button role over its label, as
- * wide as its share of the row. Its fill is the surface's raised tone, the
- * grouped rows' own (white in light, the dark raised step in dark: a tappable
- * control is lighter than its page in both looks, T14), with no glass, rim or shadow under
- * it (AD1-1); a disabled tile takes the disabled fill over the surface's own
- * colour, quieter than every enabled tile (AD1-3).
+ * iOS: one glass tile (C147, §0 R-3), the glyph at the icon button role over
+ * its label, as wide as its share of the row. Its material is the system's
+ * plain Liquid Glass in the card's corners, drawn by the system with no rim or
+ * shadow of the app's own, answering the touch while it can be pressed; a
+ * disabled tile is the same glass at rest with its glyph and words dimmed.
  */
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const glyph = useGlyphBox("iconButton");
-  const raised = useRaisedFill(theme);
-  const fills = useDisabledFills(theme);
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
-  const shape = tileShape(theme);
-  // Each background goes behind the one before it, so the disabled fills are drawn reversed.
-  const fill = look.disabled
-    ? [...fills]
-        .reverse()
-        .map((colour: r<ColorValue>) => background(colour, shape))
-    : [background(raised, shape)];
+  const fill = iosGlass({
+    outline: { roundedRectangle: theme.radius.card },
+    interactive: !look.disabled,
+  });
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -148,8 +136,8 @@ function IosTile(props: r<{ look: TileLook }>) {
 }
 
 /**
- * iOS: the tiles as flat raised tiles in one host, in equal shares of the
- * content's width: the same look as Android's tonal tiles (AD1-1).
+ * iOS: the tiles as glass tiles in one host, in equal shares of the
+ * content's width (C147; Android's are M3's tonal tiles).
  */
 export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
   return (
@@ -168,15 +156,17 @@ export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
 export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
   const theme = useTheme();
   return (
-    // As tall as its tallest tile, which every tile then fills.
-    <HStack
-      spacing={theme.layout.item}
-      modifiers={[fixedSize({ horizontal: false, vertical: true })]}
-    >
-      {props.looks.map((look: r<TileLook>) => (
-        <IosTile key={look.key} look={look} />
-      ))}
-    </HStack>
+    // The tiles are neighbours: one glass container for them. As tall as its tallest tile, which every tile then fills.
+    <GlassEffectContainer spacing={theme.spacing[1]}>
+      <HStack
+        spacing={theme.layout.item}
+        modifiers={[fixedSize({ horizontal: false, vertical: true })]}
+      >
+        {props.looks.map((look: r<TileLook>) => (
+          <IosTile key={look.key} look={look} />
+        ))}
+      </HStack>
+    </GlassEffectContainer>
   );
 }
 

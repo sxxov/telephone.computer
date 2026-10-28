@@ -12,6 +12,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
+import { drawsFlatFill, glassOf } from "./ui-kit.support";
 
 // The control rules of the art director's round 0 (C142, AD-B): one disabled
 // look at every emphasis, one label weight, the destructive label, labels
@@ -63,7 +64,7 @@ const backgrounds = (node: r<Node> | undefined, key: "style" | "color") =>
     .filter((m) => m.$type === "background")
     .map((m) => m[key]);
 
-test("a disabled button is one look at every emphasis: the disabled fill over its surface's colour, never the system's dimmed glass (AD0-10, AD0-104, AD0-112)", async () => {
+test("a disabled button is one look at every emphasis: plain glass at rest, not interactive and not tinted, its words in the disabled colour (C147, AD0-112)", async () => {
   for (const emphasis of ["primary", "secondary"] as const) {
     for (const kind of IOS) {
       const tree = await drawOn(kind, Button, {
@@ -76,13 +77,10 @@ test("a disabled button is one look at every emphasis: the disabled fill over it
       expect(modifierOf(button, "buttonStyle").style).toBe("plain");
       expect(modifierOf(button, "disabled").disabled).toBe(true);
       expect(modifiersOf(button).some((m) => m.$type === "tint")).toBe(false);
-      const { state, surface, text } = env.theme.color;
-      // The fill is on the button itself, not in its label: the system dims a disabled button's label, which made a fill inside it see-through (AD0-104).
-      expect(backgrounds(nodes(tree, "HStack")[0], "style")).toEqual([]);
-      expect(backgrounds(button, "style")).toEqual([
-        state.disabledFill,
-        surface.screen.base,
-      ]);
+      const { text } = env.theme.color;
+      // The same glass as every button, at rest: not interactive, and not tinted even for the primary.
+      expect(glassOf(tree)?.glass).toEqual({ variant: "regular" });
+      expect(drawsFlatFill(tree)).toBe(false);
       expect(
         modifierOf(nodes(tree, "SwiftText")[0]!, "foregroundStyle").style,
       ).toBe(text.disabled);
@@ -233,7 +231,7 @@ test("iOS: a tertiary icon button's glyph is the secondary grey, never louder th
   }
 });
 
-test("a disabled filled icon button is the disabled circle on both platforms (AD0-10)", async () => {
+test("a disabled filled icon button is a plain glass circle at rest on iOS and the disabled circle on Android (AD0-10, C147)", async () => {
   const props = {
     icon: "send",
     accessibilityLabel: "Send",
@@ -243,12 +241,9 @@ test("a disabled filled icon button is the disabled circle on both platforms (AD
   };
   const ios = await drawOn("ios", IconButton, props);
   expect(modifierOf(swiftButton(ios), "buttonStyle").style).toBe("plain");
-  // The circle is the button's, not its label's, which the system dims (AD0-10).
-  expect(backgrounds(nodes(ios, "SwiftImage")[0], "style")).toEqual([]);
-  expect(backgrounds(swiftButton(ios), "style")).toEqual([
-    env.theme.color.state.disabledFill,
-    env.theme.color.surface.screen.base,
-  ]);
+  // Plain glass at rest: not interactive, not tinted, and no flat disc behind it (C147).
+  expect(glassOf(ios)?.glass).toEqual({ variant: "regular" });
+  expect(drawsFlatFill(ios)).toBe(false);
   const android = await drawOn("android", IconButton, props);
   const [view] = nodes(android, "IconButtonView");
   // Material's icon button draws the disabled fill itself (AD0-112), so there is no disc behind it.

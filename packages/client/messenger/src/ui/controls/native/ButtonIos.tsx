@@ -21,7 +21,7 @@ import {
   tint,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { useWindowDimensions, type ColorValue } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { iosHitArea } from "../../primitives/nativeModifiers";
@@ -32,32 +32,15 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import {
-  buttonQuietFill,
   iosInk,
   labelStyleOf,
   labelWraps,
   prominentFill,
-  useDisabledFills,
-  useQuietFill,
   type ButtonLook,
   type ButtonSize,
 } from "../look";
-import { iosDisabledFill, iosFill } from "./iosFill";
+import { iosGlass } from "./iosGlass";
 import { PendingLabel } from "./pendingLabel";
-
-/**
- * The fill of a disabled button (AD0-10, AD0-104), on the button itself and
- * not in its label: SwiftUI dims a disabled button's label to a fraction of
- * its opacity, which turned a fill drawn inside it into a see-through one,
- * and the page's rows ran through it. Outside, the disabled fill over the
- * surface's colour stays whole, and only the words are dimmed.
- */
-function disabledFill(
-  look: r<ButtonLook>,
-  colors: r<Colors>,
-): ModifierConfig[] {
-  return look.disabled ? iosDisabledFill(colors.fills, "capsule") : [];
-}
 
 /** The side padding of each button size: a row's capsule, content's, and the bottom action's. */
 const SIDE = {
@@ -66,35 +49,24 @@ const SIDE = {
   large: 5,
 } as const satisfies Record<ButtonSize, keyof Theme["spacing"]>;
 
-type Colors = { quiet: ColorValue; fills: readonly ColorValue[] };
-
 /**
  * A button's capsule: the theme's height for its size and its side padding,
- * then its fill (AD0-3, AD0-10): the accent (or the destructive red) for
- * the primary and the surface's inset fill for the rest, each over Liquid
- * Glass (§0 R-3); a disabled button of any emphasis the disabled fill over
- * the surface's colour, with no glass, so it is opaque (AD0-104) and quieter
- * than every enabled control. The same capsule at every state, so nothing
- * moves when a button turns on.
+ * then its glass (C147, §0 R-3): the screen's one primary in the accent (or
+ * the destructive red) tinted glass, every other button plain glass, each
+ * answering the touch while it can be pressed. A disabled button is the same
+ * glass at rest with its words dimmed. The same capsule at every state, so
+ * nothing moves when a button turns on.
  */
-function capsule(
-  theme: r<Theme>,
-  look: r<ButtonLook>,
-  colors: r<Colors>,
-): ModifierConfig[] {
-  // A disabled button's fill is drawn outside the button (`disabledFill`): inside it the system's dimming would make it see-through.
-  const fill = look.disabled
-    ? []
-    : iosFill(
-        look.emphasis === "primary"
-          ? prominentFill(theme, look.tone)
-          : colors.quiet,
-        "capsule",
-      );
+function capsule(theme: r<Theme>, look: r<ButtonLook>): ModifierConfig[] {
+  const primary = look.emphasis === "primary" && !look.disabled;
   return [
     padding({ horizontal: theme.spacing[SIDE[look.size]] }),
     frame({ minHeight: theme.size.control.button[look.size] }),
-    ...fill,
+    ...iosGlass({
+      outline: "capsule",
+      interactive: !look.disabled,
+      ...(primary ? { tint: prominentFill(theme, look.tone) } : {}),
+    }),
   ];
 }
 
@@ -105,7 +77,6 @@ type LabelProps = {
   wide: boolean;
   /** The most a compact button's words may take before they wrap: the width of the page's content. */
   bound: number;
-  colors: Colors;
 };
 
 /** The glyph and the words of a button, in its type style. */
@@ -155,7 +126,7 @@ function Words(props: r<LabelProps>) {
 function Label(props: r<LabelProps>) {
   const { look, theme } = props;
   const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
-  const shape = capsule(theme, look, props.colors);
+  const shape = capsule(theme, look);
   if (look.pending)
     // The words are laid out unseen, so the button has its final frame, and their place is a shimmering slot (C146).
     return (
@@ -201,11 +172,6 @@ export function SwiftButtonPart(
   const { look } = props;
   const { width } = useWindowDimensions();
   const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
-  const quiet = useQuietFill(theme);
-  const colors = {
-    quiet: buttonQuietFill(theme, look, quiet),
-    fills: useDisabledFills(theme),
-  };
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -213,7 +179,6 @@ export function SwiftButtonPart(
       modifiers={[
         buttonStyle("plain"),
         disabledModifier(look.disabled),
-        ...disabledFill(look, colors),
         accessibilityLabel(look.accessibilityLabel),
         // A small or content button is shorter than 44 pt: it sits in a frame of the touch target, which presses it.
         ...(look.size === "large"
@@ -231,7 +196,6 @@ export function SwiftButtonPart(
         theme={theme}
         wide={props.wide ?? look.size === "large"}
         bound={bound}
-        colors={colors}
       />
     </SwiftButton>
   );

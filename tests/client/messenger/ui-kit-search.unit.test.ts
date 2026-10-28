@@ -13,8 +13,7 @@ import {
   type Node,
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
-import { kitModule } from "./ui-kit.support";
-import { searchBarFill } from "./ui-ios-search.support";
+import { glassOf, kitModule } from "./ui-kit.support";
 
 // The kit's one search field (ui-library.md §7.4, §0 R-6): its placements on
 // both platforms, its one active state, and a controlled query that a native
@@ -68,12 +67,12 @@ test("under a large title, iOS's search is the bar's own, stacked and kept at re
     placement: "stacked",
     hideWhenScrolling: false,
     obscureBackground: false,
-    // The same flat fill as the fields drawn in place, never a rimmed glass capsule beside them (AD0-1).
-    barTintColor: env.theme.color.surface.screen.inset,
     textColor: env.theme.color.text.primary,
     // The caret and the close button are the text's colour, never the system's blue (AD1-1).
     tintColor: env.theme.color.text.primary,
   });
+  // The bar's field is the system's own Liquid Glass (C147), with no fill of ours over it.
+  expect(one(ios, "Stack.SearchBar").props.barTintColor).toBeUndefined();
   expect(nodes(ios, "TextInput")).toHaveLength(0);
   for (const placement of ["header", "inSheet", "inPicker"]) {
     useThemeKind("android");
@@ -98,7 +97,7 @@ test("under a large title, iOS's search is the bar's own, stacked and kept at re
   }
 });
 
-test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt capsule on the inset fill of its surface, with the magnifier", () => {
+test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt capsule of Liquid Glass (C147), with the magnifier", () => {
   for (const placement of ["inSheet", "inPicker"]) {
     useThemeKind("ios");
     const tree = draw(SearchField, {
@@ -117,12 +116,13 @@ test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt 
     const capsule = nodes(tree, "View").find(
       (node) => styleOf(node).minHeight !== undefined,
     );
-    const { surface } = env.theme.color;
-    expect(styleOf(capsule!)).toMatchObject({
-      minHeight: 44,
-      borderRadius: env.theme.radius.control,
-      backgroundColor:
-        placement === "inSheet" ? surface.modal.inset : surface.screen.inset,
+    // The capsule has no fill of its own: the glass is the system's, behind the input.
+    expect(styleOf(capsule!)).toMatchObject({ minHeight: 44 });
+    expect(styleOf(capsule!).backgroundColor).toBeUndefined();
+    expect(glassOf(tree)).toMatchObject({
+      glass: { variant: "regular" },
+      shape: "roundedRectangle",
+      cornerRadius: env.theme.radius.control,
     });
     expect(nodes(tree, "SymbolView")[0]?.props.name).toBeDefined();
     // The magnifier is the bar's own: the `field` role's size and weight, at the start of the 22 pt column (AD4-4).
@@ -456,7 +456,7 @@ test("the in-place iOS search field grows with the text as the bar's own does, s
   env.window.fontScale = 1;
 });
 
-test("a native observer keeps the bar's field on the kit's fill whenever the system draws over it, and a build without the module draws the bar as before (AD1-1, AD1-26)", () => {
+test("the bar's search field on iOS is the system's own glass: no tint and no observer of a fill (C147)", () => {
   const props = {
     value: "",
     onChange: () => undefined,
@@ -465,25 +465,8 @@ test("a native observer keeps the bar's field on the kit's fill whenever the sys
   };
   useThemeKind("ios");
   const ios = draw(SearchField, props);
-  const observer = one(ios, "SearchBarFillView");
-  expect(observer.props).toMatchObject({
-    fill: env.theme.color.surface.screen.inset,
-    pointerEvents: "none",
-  });
-  // It draws nothing and takes no room beside the bar.
-  expect(styleOf(observer)).toMatchObject({
-    position: "absolute",
-    width: 0,
-    height: 0,
-  });
-  // The bar is still given the fill, for a build that has no observer.
-  searchBarFill.available = false;
-  const without = draw(SearchField, props);
-  expect(nodes(without, "SearchBarFillView")).toHaveLength(0);
-  expect(one(without, "Stack.SearchBar").props.barTintColor).toBe(
-    env.theme.color.surface.screen.inset,
-  );
-  searchBarFill.available = true;
+  expect(nodes(ios, "SearchBarFillView")).toHaveLength(0);
+  expect(one(ios, "Stack.SearchBar").props.barTintColor).toBeUndefined();
   useThemeKind("android");
   expect(nodes(draw(SearchField, props), "SearchBarFillView")).toHaveLength(0);
 });

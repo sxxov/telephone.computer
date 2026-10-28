@@ -15,7 +15,6 @@ import {
   padding,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import type { ColorValue } from "react-native";
 import { Pending } from "../../feedback/pending";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
@@ -26,22 +25,25 @@ import { symbolFont } from "../../symbols";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { chipInk, countInk, removeLabel, type ChipLook } from "../chipLook";
-import { useQuietFill } from "../look";
-import { iosFill, type IosOutline } from "./iosFill";
+import { iosGlass, type IosOutline } from "./iosGlass";
 
 /**
- * The fill of a pill (AD0-3, AD0-22, AD1-1): the chosen filter is the flat
- * accent (§0 R-7); every other pill is the surface's inset fill, flat as well,
- * so on white it reads as a filled control, as Android's quiet fill does, with
- * no rim or shadow, and a pressed pill keeps its shape (AD1-33).
+ * The glass of a pill (C147, §0 R-3): the chosen filter is the accent's
+ * tinted glass (§0 R-7), every other pill plain Liquid Glass, so on white and
+ * on black it reads as a control floating above the page. `interactive` is
+ * off for an entry, whose own marks take the touch.
  */
-export function pillFill(
+export function pillGlass(
   theme: r<Theme>,
   chosen: boolean,
-  quiet: r<ColorValue>,
-  outline: IosOutline,
+  outline: r<IosOutline>,
+  interactive = true,
 ): ModifierConfig[] {
-  return iosFill(chosen ? theme.color.accent.fill : quiet, outline);
+  return iosGlass({
+    outline,
+    interactive,
+    ...(chosen ? { tint: theme.color.accent.fill } : {}),
+  });
 }
 
 /** The pill's frame: the chip height of the theme, its words a step in from the ends. */
@@ -82,8 +84,8 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
   );
 }
 
-/** A filter pill: one press, its quiet fill or the chosen accent around its words. */
-function FilterPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
+/** A filter pill: one press, its plain glass or the chosen accent's tinted glass around its words. */
+function FilterPill(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
   const onPress = look.onPress ?? (() => undefined);
@@ -102,7 +104,7 @@ function FilterPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
         spacing={theme.spacing[1]}
         modifiers={[
           ...pillFrame(theme),
-          ...pillFill(theme, chosen, props.quiet, "capsule"),
+          ...pillGlass(theme, chosen, "capsule"),
         ]}
       >
         <Words look={look} theme={theme} />
@@ -117,7 +119,7 @@ function FilterPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
  * words. The words press the entry (or remove it, when it has no press of
  * its own); the mark removes it.
  */
-function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
+function EntryPill(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
   const onRemove = look.onRemove ?? (() => undefined);
@@ -127,7 +129,7 @@ function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
       spacing={theme.spacing[1]}
       modifiers={[
         ...pillFrame(theme),
-        ...pillFill(theme, false, props.quiet, "capsule"),
+        ...pillGlass(theme, false, "capsule", false),
       ]}
     >
       <SwiftButton
@@ -162,15 +164,14 @@ function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
 
 /**
  * The SwiftUI part of a pill that takes a press, for a host of its own
- * (`IosChip`) or the chip bar's one row: a filter in the surface's inset fill
- * or, chosen, the flat accent; or an entry with its remove mark inside it.
+ * (`IosChip`) or the chip bar's one row: a filter in plain glass
+ * or, chosen, the accent's tinted glass; or an entry with its remove mark inside it.
  */
 export function SwiftChipPart(props: r<{ look: ChipLook }>) {
-  const quiet = useQuietFill(useTheme());
   return props.look.onRemove === undefined ? (
-    <FilterPill look={props.look} quiet={quiet} />
+    <FilterPill look={props.look} />
   ) : (
-    <EntryPill look={props.look} quiet={quiet} />
+    <EntryPill look={props.look} />
   );
 }
 

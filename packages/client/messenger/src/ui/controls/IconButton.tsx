@@ -19,7 +19,7 @@ import type { Layout as Placement } from "../primitives/placement";
 import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
-import { iosDisabledFill, iosFill } from "./native/iosFill";
+import { iosGlass } from "./native/iosGlass";
 import { useGlyphBox } from "../primitives/iconSize";
 import { standaloneFont } from "../symbols";
 import { useLayout } from "../primitives/layout";
@@ -37,7 +37,6 @@ import {
   iosInk,
   materialColors,
   prominentFill,
-  useDisabledFills,
   useModuleIcon,
   useQuietFill,
   type ControlLook,
@@ -64,8 +63,8 @@ export type IconButtonProps = IconButtonPress & {
   /** Required: the button shows no words, so this is all a screen reader has. */
   accessibilityLabel: string;
   /**
-   * `primary` is filled (Send); `secondary` (the default) is the inset fill on
-   * iOS and tonal on Android, a quiet button with a visible fill (the suggestion's
+   * `primary` is filled (Send), in the tinted glass on iOS; `secondary` (the default) is
+   * plain Liquid Glass on iOS and tonal on Android, a quiet button with a visible shape (the suggestion's
    * Fill, R3-27); `tertiary` is the glyph alone, for a mark inside a field or a pill.
    */
   emphasis?: Emphasis;
@@ -91,46 +90,31 @@ function iosGlyphInk(theme: r<Theme>, look: r<IconLook>): ColorValue {
 }
 
 /**
- * iOS: an icon button's circle (AD0-3, AD0-10, AD0-28, AD1-1): the theme's size
- * for its size, filled flat with the accent (the primary) or the surface's
- * inset fill (a secondary), so at both sizes it is a visible filled circle with
- * no rim and no shadow; disabled, the disabled fill over the surface's colour.
- * A tertiary is the glyph alone.
+ * iOS: an icon button's circle (C147, §0 R-3): the theme's size for its size,
+ * drawn as Liquid Glass, the accent (or destructive red) tinted for the primary
+ * and plain for a secondary, so at both sizes it is a visible circle drawn by
+ * the system; disabled, the same glass at rest with its glyph dimmed. A
+ * tertiary is the glyph alone.
  */
-function iosCircle(
-  theme: r<Theme>,
-  look: r<IconLook>,
-  colors: r<{ quiet: ColorValue; fills: readonly ColorValue[] }>,
-): ModifierConfig[] {
+function iosCircle(theme: r<Theme>, look: r<IconLook>): ModifierConfig[] {
   if (look.emphasis === "tertiary") return [];
   const side = look.small
     ? theme.size.control.iconButtonSmall
     : theme.size.control.iconButton;
-  // A disabled one's fill is drawn on the button itself (`iosDisabledCircle`): the system dims a disabled button's label, and a fill inside it went see-through.
-  const fill = look.disabled
-    ? []
-    : iosFill(
-        look.emphasis === "primary"
-          ? prominentFill(theme, look.tone)
-          : colors.quiet,
-        "circle",
-      );
-  return [frame({ width: side, height: side }), ...fill];
-}
-
-/** The fill of a disabled icon button's circle, on the button (AD0-10): whole, where the dimmed label's would be see-through. */
-function iosDisabledCircle(
-  look: r<IconLook>,
-  fills: readonly ColorValue[],
-): ModifierConfig[] {
-  return look.disabled && look.emphasis !== "tertiary"
-    ? iosDisabledFill(fills, "circle")
-    : [];
+  const primary = look.emphasis === "primary" && !look.disabled;
+  return [
+    frame({ width: side, height: side }),
+    ...iosGlass({
+      outline: "circle",
+      interactive: !look.disabled,
+      ...(primary ? { tint: prominentFill(theme, look.tone) } : {}),
+    }),
+  ];
 }
 
 /**
- * The SwiftUI button of an icon button on iOS: a filled circle in the accent
- * or the quiet fill, or the glyph alone (tertiary) in the secondary grey. It
+ * The SwiftUI button of an icon button on iOS: a glass circle, tinted with the accent
+ * for the primary, or the glyph alone (tertiary) in the secondary grey. It
  * has no host of its own here: alone it gets one from `IosIconButton`.
  */
 function SwiftIconButton(props: r<{ look: IconLook }>) {
@@ -138,15 +122,13 @@ function SwiftIconButton(props: r<{ look: IconLook }>) {
   const { look } = props;
   const ink = iosGlyphInk(theme, look);
   const glyph = useGlyphBox(look.small ? "iconButtonSmall" : "iconButton");
-  const fills = useDisabledFills(theme);
-  const circle = iosCircle(theme, look, { quiet: useQuietFill(theme), fills });
+  const circle = iosCircle(theme, look);
   return (
     <SwiftButton
       onPress={look.onPress}
       modifiers={[
         buttonStyle("plain"),
         disabledModifier(look.disabled),
-        ...iosDisabledCircle(look, fills),
         accessibilityLabel(look.accessibilityLabel),
         ...iosHitArea(theme.size.hit, look.onPress, !look.blocked),
       ]}
@@ -241,7 +223,7 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
 
 /**
  * A button that is a glyph, in the platform's touch target (44 pt, 48 dp)
- * whatever its drawn size: a filled circle on iOS (AD1-1), M3
+ * whatever its drawn size: a glass circle on iOS (C147), M3
  * Expressive's icon button on Android. With `menu` in place of `onPress` it
  * opens that menu: the hook-in is the kit's `Menu`, which owns the trigger
  * of every menu (UL-14), so emphasis, size and busy do not apply to it.

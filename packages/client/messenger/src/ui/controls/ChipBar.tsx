@@ -7,6 +7,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Button as SwiftButton,
+  GlassEffectContainer,
   HStack,
   Image,
   ScrollView,
@@ -37,7 +38,7 @@ import type { Theme } from "../theme/theme";
 import { symbolFont } from "../symbols";
 import { useTheme } from "../theme/useTheme";
 import { ComposeChipPart } from "./native/ChipAndroid";
-import { pillFill, SwiftChipPart } from "./native/ChipIos";
+import { pillGlass, SwiftChipPart } from "./native/ChipIos";
 import type { ChipLook } from "./chipLook";
 import { useModuleIcon, useQuietFill } from "./look";
 import { Skeleton } from "../feedback/Skeleton";
@@ -91,11 +92,10 @@ function itemLook(
 
 /**
  * iOS: the add button, last in the bar (AD0-23): a circle of the pills'
- * height in an unchosen pill's quiet fill, its plus 1em of the pills' words.
+ * height in an unchosen pill's plain glass, its plus 1em of the pills' words.
  */
 function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
   const theme = useTheme();
-  const quiet = useQuietFill(theme);
   const { add } = props;
   const side = theme.size.control.chip;
   return (
@@ -113,7 +113,7 @@ function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
           symbolFont("smallButton"),
           foregroundStyle(theme.color.text.primary),
           frame({ width: side, height: side }),
-          ...pillFill(theme, false, quiet, "circle"),
+          ...pillGlass(theme, false, "circle"),
         ]}
       />
     </SwiftButton>
@@ -182,8 +182,8 @@ function TrailingFade(
 }
 
 /**
- * iOS: one SwiftUI host, a horizontal scroll view of flat capsules, the
- * chosen one the accent; the scroll does not clip at its edges. While pills
+ * iOS: one SwiftUI host, a horizontal scroll view of glass capsules in one
+ * glass container (C147), the chosen one the accent's tinted glass; the scroll does not clip at its edges. While pills
  * run past its trailing edge that edge fades into the surface (AD3-9).
  */
 function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
@@ -221,16 +221,19 @@ function IosPills(
         showsIndicators={false}
         modifiers={[scrollClipDisabled(), ...props.extra]}
       >
-        <HStack
-          spacing={theme.spacing[2]}
-          modifiers={[padding({ horizontal: props.margin })]}
-        >
-          {props.items.map((item: r<ChipBarItem>) => {
-            const look = itemLook(item, props);
-            return <SwiftChipPart key={look.key} look={look} />;
-          })}
-          {props.add === undefined ? null : <SwiftAddPill add={props.add} />}
-        </HStack>
+        {/* The pills are neighbours: one glass container, so their glass merges and morphs together. */}
+        <GlassEffectContainer spacing={theme.spacing[1]}>
+          <HStack
+            spacing={theme.spacing[2]}
+            modifiers={[padding({ horizontal: props.margin })]}
+          >
+            {props.items.map((item: r<ChipBarItem>) => {
+              const look = itemLook(item, props);
+              return <SwiftChipPart key={look.key} look={look} />;
+            })}
+            {props.add === undefined ? null : <SwiftAddPill add={props.add} />}
+          </HStack>
+        </GlassEffectContainer>
       </ScrollView>
     </NativeHost>
   );

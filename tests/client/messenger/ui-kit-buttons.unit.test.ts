@@ -17,7 +17,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
-import { drawsGlass, iosStyleOf } from "./ui-kit.support";
+import { drawsFlatFill, glassOf, iosStyleOf } from "./ui-kit.support";
 import { scrollEdge } from "./ui-native.support";
 import { warmRoles } from "./ui-glyph.support";
 
@@ -76,7 +76,7 @@ function swiftButton(tree: unknown): Node {
 /** The drawn tree as text, without functions, so two drawings can be compared. */
 const shape = (tree: unknown): string => JSON.stringify(tree);
 
-test("iOS: every button is a flat fill, the primary prominent in the accent, the rest the inset fill, and none draws glass, a rim or a shadow (R-3, AD1-1)", async () => {
+test("iOS: every button is Liquid Glass drawn by the system, the primary tinted with the accent and interactive, the rest plain, with no fill, rim or shadow of the app's own (R-3, C147)", async () => {
   for (const kind of IOS) {
     const primary = swiftButton(
       await drawOn(kind, Button, {
@@ -86,10 +86,15 @@ test("iOS: every button is a flat fill, the primary prominent in the accent, the
       }),
     );
     expect(iosStyleOf(primary)).toBe("prominent");
-    expect(drawsGlass(primary)).toBe(false);
-    expect(modifierOf(nodes(primary, "HStack")[0]!, "background").style).toBe(
-      env.theme.color.accent.fill,
-    );
+    expect(glassOf(primary)).toMatchObject({
+      glass: {
+        variant: "regular",
+        interactive: true,
+        tint: env.theme.color.accent.fill,
+      },
+      shape: "capsule",
+    });
+    expect(drawsFlatFill(primary)).toBe(false);
     for (const emphasis of ["secondary", "tertiary", undefined]) {
       const other = swiftButton(
         await drawOn(kind, Button, {
@@ -102,11 +107,12 @@ test("iOS: every button is a flat fill, the primary prominent in the accent, the
         emphasis,
         style: iosStyleOf(other),
       }).toEqual({ emphasis, style: "quiet" });
-      // The quiet fill alone, so on white it reads as a filled control, not a bordered pill with a shadow (AD0-3, AD1-1).
-      expect(drawsGlass(other)).toBe(false);
-      expect(modifierOf(nodes(other, "HStack")[0]!, "background").style).toBe(
-        env.theme.color.surface.screen.inset,
-      );
+      // Plain glass, answering the touch: no tint, and no flat fill behind it.
+      expect(glassOf(other)?.glass).toEqual({
+        variant: "regular",
+        interactive: true,
+      });
+      expect(drawsFlatFill(other)).toBe(false);
     }
   }
 });
@@ -297,7 +303,7 @@ test("every visual prop of Button changes what it draws, on both platforms (§9.
   }
 });
 
-test("IconButton: a flat filled circle on iOS, prominent for the primary, the glyph alone for the tertiary; Material's icon buttons on Android", async () => {
+test("IconButton: a glass circle on iOS, prominent for the primary, the glyph alone for the tertiary; Material's icon buttons on Android", async () => {
   const styles = {
     primary: "prominent",
     secondary: "quiet",
@@ -314,9 +320,17 @@ test("IconButton: a flat filled circle on iOS, prominent for the primary, the gl
     );
     expect(iosStyleOf(button)).toBe(style);
     if (emphasis !== "tertiary")
-      expect(
-        modifierOf(nodes(button, "SwiftImage")[0]!, "background").extra,
-      ).toEqual({ shape: "circle" });
+      expect(glassOf(button)).toMatchObject({
+        glass: {
+          variant: "regular",
+          interactive: true,
+          ...(emphasis === "primary"
+            ? { tint: env.theme.color.accent.fill }
+            : {}),
+        },
+        shape: "circle",
+      });
+    else expect(glassOf(button)).toBeUndefined();
     // Whatever it draws, its touch target is 44 pt.
     expect(modifierOf(button, "frame")).toMatchObject({
       minWidth: 44,
@@ -447,9 +461,9 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
     secondary: { label: "See all plans", onPress: noop },
   };
   const ios = await drawOn("ios", ActionArea, props);
-  // Both in one host, the secondary first, flat fills.
+  // Both in one host, the secondary first, each a glass capsule.
   expect(nodes(ios, "SwiftHost")).toHaveLength(1);
-  expect(drawsGlass(ios)).toBe(false);
+  expect(drawsFlatFill(ios)).toBe(false);
   const buttons = nodes(ios, "SwiftButton");
   expect(buttons.map((b) => iosStyleOf(b))).toEqual(["quiet", "prominent"]);
   expect(buttons.map((b) => capsuleHeight(b))).toEqual([
@@ -585,11 +599,11 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
   };
   const ios = swiftButton(await drawOn("ios", ActionArea, props));
   expect(iosStyleOf(ios)).toBe("prominent");
-  // The destructive fill: the system red of iOS's own menus and alerts (AD0-4).
-  // A busy button's capsule is a stack of its unseen words and its spinner.
-  expect(modifierOf(nodes(ios, "ZStack")[0]!, "background").style).toBe(
-    env.theme.color.status.destructiveFill,
-  );
+  // The destructive tint: the system red of iOS's own menus and alerts (AD0-4), on the glass of the busy button's capsule,
+  // a stack of its unseen words and its spinner.
+  expect(
+    modifierOf(nodes(ios, "ZStack")[0]!, "glassEffect").glass,
+  ).toMatchObject({ tint: env.theme.color.status.destructiveFill });
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
   // Its label is white on the red in both appearances, never the accent's dark ink.
   const idle = await drawOn("ios", ActionArea, {

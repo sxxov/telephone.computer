@@ -84,8 +84,8 @@ test("a list draws its bar's views after its rows, never before them", () => {
   });
   const content = firstAt(tree, "FlashList");
   expect(content).toBeGreaterThanOrEqual(0);
-  // The observer of the bar's search field and the mark of the page's top.
-  expect(firstAt(tree, "SearchBarFillView")).toBeGreaterThan(content);
+  // The bar's search field and the mark of the page's top.
+  expect(firstAt(tree, "Stack.SearchBar")).toBeGreaterThan(content);
   expect(firstAt(tree, "ScrollEdgeView")).toBeGreaterThan(content);
 });
 
@@ -93,7 +93,7 @@ test("a form draws its bar's views after the form, and a screen header after its
   onPlatform("ios");
   const page = draw(FormScreen, form({ title: "Space", search }));
   expect(firstAt(page, "Form")).toBeGreaterThanOrEqual(0);
-  expect(firstAt(page, "SearchBarFillView")).toBeGreaterThan(
+  expect(firstAt(page, "Stack.SearchBar")).toBeGreaterThan(
     firstAt(page, "Form"),
   );
   expect(firstAt(page, "ScrollEdgeView")).toBeGreaterThan(
@@ -106,7 +106,7 @@ test("a form draws its bar's views after the form, and a screen header after its
   });
   const pills = firstAt(header, "SwiftHost");
   expect(pills).toBeGreaterThanOrEqual(0);
-  expect(firstAt(header, "SearchBarFillView")).toBeGreaterThan(pills);
+  expect(firstAt(header, "Stack.SearchBar")).toBeGreaterThan(pills);
 });
 
 test("a flow page draws its bar's top mark after its body and its action area", () => {

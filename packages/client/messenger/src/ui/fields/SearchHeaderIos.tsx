@@ -1,9 +1,5 @@
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
-import {
-  SearchBarFillView,
-  searchBarFillAvailable,
-} from "../../../modules/search-bar-fill";
 import { useTheme } from "../theme/useTheme";
 import { searchColors } from "./colors";
 import { attachSearch } from "./searchHandle";
@@ -52,10 +48,9 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
  * title's baseline and 10 pt above the content). It draws nothing where it is
  * placed: the screen's header draws it. Focusing it hides the bar, so the
  * title gives way to the results, which stay usable (`obscureBackground`
- * off); Cancel ends the search. Its field takes the kit's search fill and
- * text colour (the pure inset grey, §0 R-2), so it is the same flat capsule
- * as the fields drawn in sheets and pickers, never a rimmed glass one beside
- * a flat one (§0 R-6, AD0-1). A value the app sets (a recent search, an
+ * off); Cancel ends the search. Its field is the system's own Liquid Glass
+ * (C147), as the fields drawn in sheets and pickers are (`GlassPlate`), so
+ * every search field on a page is the same material (§0 R-6, AD0-1). A value the app sets (a recent search, an
  * empty query) is written to the bar; its own echo is not.
  */
 export function SearchHeaderIos(
@@ -89,28 +84,17 @@ export function SearchHeaderIos(
     [state.begin, state.end, state.submit, report],
   );
   return (
-    <>
-      <Stack.SearchBar
-        ref={bar}
-        placeholder={props.placeholder}
-        placement="stacked"
-        hideWhenScrolling={false}
-        obscureBackground={false}
-        barTintColor={colors.container}
-        textColor={colors.text}
-        // The caret and the close button take the text's own colour, never the system's blue (AD1-1).
-        tintColor={colors.text}
-        autoCapitalize="none"
-        {...handlers}
-      />
-      {searchBarFillAvailable() ? (
-        // Keeps the field on that fill whenever the system draws its glass over it: as search starts, and as a scrolled page pins the field (AD1-1, AD1-26).
-        <SearchBarFillView
-          fill={colors.container}
-          pointerEvents="none"
-          style={{ position: "absolute", width: 0, height: 0 }}
-        />
-      ) : null}
-    </>
+    <Stack.SearchBar
+      ref={bar}
+      placeholder={props.placeholder}
+      placement="stacked"
+      hideWhenScrolling={false}
+      obscureBackground={false}
+      textColor={colors.text}
+      // The caret and the close button take the text's own colour, never the system's blue (AD1-1).
+      tintColor={colors.text}
+      autoCapitalize="none"
+      {...handlers}
+    />
   );
 }

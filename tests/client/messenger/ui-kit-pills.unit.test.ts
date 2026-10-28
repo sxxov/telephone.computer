@@ -71,13 +71,13 @@ async function drawOn(
 const style = (node: r<Node> | undefined) =>
   node === undefined ? undefined : modifierOf(node, "buttonStyle").style;
 
-/** The fill a pill's frame draws on iOS: its colour, flat; a pill with glass under it (AD1-1) is a failure. */
-const iosFill = (node: r<Node> | undefined) => {
+/** What a pill's frame draws on iOS (C147): its Liquid Glass, and whether a flat fill of its own sits under it (none should). */
+const iosGlass = (node: r<Node> | undefined) => {
   const modifiers = modifiersOf(node!);
-  const fill = modifiers.find((m) => m.$type === "background")?.style;
-  return modifiers.some((m) => m.$type === "glassEffect")
-    ? { glass: fill }
-    : { flat: fill };
+  return {
+    glass: modifiers.find((m) => m.$type === "glassEffect")?.glass,
+    flat: modifiers.some((m) => m.$type === "background"),
+  };
 };
 
 test("Chip: a fact is a label, with no host and no container: its words and glyph in the secondary grey (AD0-7)", async () => {
@@ -91,7 +91,7 @@ test("Chip: a fact is a label, with no host and no container: its words and glyp
   }
 });
 
-test("Chip: a pill's quiet fill is the inset tone of the surface it sits on, so in a sheet it takes the modal pair's", async () => {
+test("Chip: on Android a pill's quiet fill is the inset tone of the surface it sits on, so in a sheet it takes the modal pair's; on iOS it is plain glass on every surface (C147)", async () => {
   for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
     useThemeKind(kind);
     const { surface } = env.theme.color;
@@ -107,14 +107,24 @@ test("Chip: a pill's quiet fill is the inset tone of the surface it sits on, so 
         }),
       });
       if (android) return nodes(tree, "ChipView")[0]?.props.containerColor;
-      return iosFill(nodes(tree, "HStack")[0]).flat;
+      return iosGlass(nodes(tree, "HStack")[0]);
     };
-    expect(await fillOn(undefined)).toBe(surface.screen.inset);
-    expect(await fillOn("modal")).toBe(surface.modal.inset);
+    if (android) {
+      expect(await fillOn(undefined)).toBe(surface.screen.inset);
+      expect(await fillOn("modal")).toBe(surface.modal.inset);
+    } else {
+      // The system draws the glass over whatever is under it: the same on a page and in a sheet, with no fill of the app's own.
+      const plain = {
+        glass: { variant: "regular", interactive: true },
+        flat: false,
+      };
+      expect(await fillOn(undefined)).toEqual(plain);
+      expect(await fillOn("modal")).toEqual(plain);
+    }
   }
 });
 
-test("Chip: the chosen filter is the flat accent; the others are the flat quiet fill; no pill draws glass, a rim or a shadow (R-7, AD0-3, AD0-22, AD1-1)", async () => {
+test("Chip: the chosen filter is the accent's tinted glass; the others are plain glass; no pill has a fill, rim or shadow of its own (R-7, C147)", async () => {
   const chosen = { label: "Work", selected: true, onPress: noop };
   const ios = await drawOn("ios", Chip, chosen);
   const [button] = nodes(ios, "SwiftButton");
@@ -122,15 +132,21 @@ test("Chip: the chosen filter is the flat accent; the others are the flat quiet 
   expect(modifierOf(button!, "accessibilityAddTraits").traits).toEqual([
     "isSelected",
   ]);
-  expect(iosFill(nodes(ios, "HStack")[0])).toEqual({
-    flat: env.theme.color.accent.fill,
+  expect(iosGlass(nodes(ios, "HStack")[0])).toEqual({
+    glass: {
+      variant: "regular",
+      interactive: true,
+      tint: env.theme.color.accent.fill,
+    },
+    flat: false,
   });
   expect(modifierOf(nodes(ios, "SwiftText")[0]!, "foregroundStyle").style).toBe(
     env.theme.color.text.onAccent,
   );
   const quiet = await drawOn("ios", Chip, { ...chosen, selected: false });
-  expect(iosFill(nodes(quiet, "HStack")[0])).toEqual({
-    flat: env.theme.color.surface.screen.inset,
+  expect(iosGlass(nodes(quiet, "HStack")[0])).toEqual({
+    glass: { variant: "regular", interactive: true },
+    flat: false,
   });
   // Android: the module's pill-shaped chip, the chosen one in the accent, an unchosen one a quiet fill with no outline.
   const [filter] = nodes(await drawOn("android", Chip, chosen), "ChipView");
@@ -191,10 +207,13 @@ test("Chip: an entry's remove mark sits inside the pill, is its own button, and 
   const ios = await drawOn("ios", Chip, entry);
   const buttons = nodes(ios, "SwiftButton");
   expect(buttons).toHaveLength(2);
-  // One flat pill holds both: the words and the mark.
+  // One glass pill holds both: the words and the mark, which take the touch, so the glass itself does not.
   const [pill] = nodes(ios, "HStack");
   expect(nodes(pill, "SwiftButton")).toHaveLength(2);
-  expect(iosFill(pill).flat).toBe(env.theme.color.surface.screen.inset);
+  expect(iosGlass(pill)).toEqual({
+    glass: { variant: "regular" },
+    flat: false,
+  });
   expect(modifierOf(buttons[1]!, "accessibilityLabel").label).toBe(
     "Remove Mei",
   );
@@ -225,7 +244,7 @@ const SPACES = [
   { key: "family", label: "Family", icon: "home" },
 ];
 
-test("ChipBar on iOS: one host, a sideways scroll of flat pills, unclipped, the add pill last", async () => {
+test("ChipBar on iOS: one host, a sideways scroll of glass pills in one glass container, unclipped, the add pill last (C147)", async () => {
   const chosen: string[] = [];
   const tree = await drawOn("ios", ChipBar, {
     items: SPACES,
@@ -243,9 +262,10 @@ test("ChipBar on iOS: one host, a sideways scroll of flat pills, unclipped, the 
   expect(modifiersOf(scroll!).map((m) => m.$type)).toContain(
     "scrollClipDisabled",
   );
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
+  // The pills are neighbours: their glass shares one container, so it merges and morphs together.
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
   const buttons = nodes(tree, "SwiftButton");
-  // A count follows its label in the quieter grey (AD0-38); the chosen pill is the flat accent.
+  // A count follows its label in the quieter grey (AD0-38); the chosen pill is the accent's tinted glass.
   expect(buttons.map((b) => modifierOf(b, "accessibilityLabel").label)).toEqual(
     ["All, 12 unread", "Work", "Family", "New Space"],
   );
@@ -255,23 +275,30 @@ test("ChipBar on iOS: one host, a sideways scroll of flat pills, unclipped, the 
     env.theme.color.text.secondary,
   );
   expect(
-    buttons.slice(0, 3).map((b) => iosFill(nodes(b, "HStack")[0])),
+    buttons.slice(0, 3).map((b) => iosGlass(nodes(b, "HStack")[0])),
   ).toEqual([
-    { flat: env.theme.color.surface.screen.inset },
-    { flat: env.theme.color.accent.fill },
-    { flat: env.theme.color.surface.screen.inset },
+    { glass: { variant: "regular", interactive: true }, flat: false },
+    {
+      glass: {
+        variant: "regular",
+        interactive: true,
+        tint: env.theme.color.accent.fill,
+      },
+      flat: false,
+    },
+    { glass: { variant: "regular", interactive: true }, flat: false },
   ]);
-  // The add pill: a circle of the pills' height in an unchosen pill's flat fill (AD0-23).
+  // The add pill: a circle of the pills' height in an unchosen pill's plain glass (AD0-23).
   const [plus] = nodes(buttons[3], "SwiftImage");
   expect(modifierOf(plus!, "frame")).toMatchObject({
     width: env.theme.size.control.chip,
     height: env.theme.size.control.chip,
   });
-  expect(modifierOf(plus!, "background")).toMatchObject({
-    style: env.theme.color.surface.screen.inset,
-    extra: { shape: "circle" },
+  expect(modifierOf(plus!, "glassEffect")).toMatchObject({
+    glass: { variant: "regular", interactive: true },
+    shape: "circle",
   });
-  expect(modifiersOf(plus!).map((m) => m.$type)).not.toContain("glassEffect");
+  expect(modifiersOf(plus!).map((m) => m.$type)).not.toContain("background");
   (buttons[2]?.props.onPress as () => void)();
   expect(chosen).toEqual(["family"]);
 });
