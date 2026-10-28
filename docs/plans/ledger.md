@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 opening step merged (card open) — 2026-10-28
+
+- b0ac36c7 a chat opened again is drawn on the push's first frame (timeline and replyable queries kept 30 min, last replyable targets per chat); 92a98c22 the draft's first-frame height (`MessageInput.firstFrameLines`); ccf9dfc6 the iOS reply strip in the composer's SwiftUI host; b606b428 a list opened at its end stays there on iOS. 1fb9f0c7 (orchestrator, at merge) the own native modules' test stand-ins split into `ui-native-modules.support.ts` (the merged support file counted 401 lines).
+- Art director UL-71-OWN6-open-4: MERGE yes (all four iOS warm reopens rest at the end, main's position to the pixel; the draft five lines from the push's first frame in both looks). Open: iOS light frame 007 intermittently shows the short position for one frame (native insets before FlashList's first scroll), the cold path under C146, the C147 top edge, the strip morph on the Simulator.
+- **Gate:** all 303 messenger, contracts and snapshot files each in its own process (210 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, on the rebased tree in part/UL-71.
+
 ## UL-74 done — 2026-10-28
 
 - UL-74 `aca1d75f`: the second suggestion's fade starts at its words' top (itemPadV in points from the row's top) and runs to the bubble's tone at the row's bottom across the words, the Insert glyph solid above it; `fadeFrom`/`faded` tokens gone, `FadeOut` takes no `from`, ui.md 3.2 line updated. Unit test through `InlineSuggestions` holds the start above the baseline at 0.85x/1x/1.3x/2x on both platforms (`conversation-cards.unit.test.ts`, 19 pass; fails on the old 70 % start).
