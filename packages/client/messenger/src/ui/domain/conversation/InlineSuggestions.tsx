@@ -112,7 +112,8 @@ function Item(
     minHeight: theme.size.hit,
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: theme.spacing[3],
+    // The words start the page's margin from the row's edge, as the sheet's rows do (16 at both ends); iOS's rows are concentric with the group and keep 12.
+    paddingLeft: theme.platform === "ios" ? theme.spacing[3] : inset,
     paddingRight: inset + glyph + theme.spacing[3],
   } as const;
   const lay = { flex: 1, paddingVertical: group.itemPadV } as const;

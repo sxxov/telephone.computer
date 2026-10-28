@@ -40,7 +40,7 @@ export function OnConversation(props: r<{ children: ReactNode }>) {
         style={{
           padding: theme.spacing[3],
           borderRadius: theme.radius.card,
-          backgroundColor: theme.color.surface.screen.base,
+          backgroundColor: theme.color.surface.conversation.canvas,
         }}
       >
         {props.children}
@@ -288,7 +288,7 @@ export function InlineSuggestionsPage() {
             onFill={NOTHING}
           />
         </Variant>
-        <Variant name="No suggestions yet">
+        <Variant name="Could not prepare suggestions (the failure state)">
           <InlineSuggestions
             bubble={bubble}
             shown

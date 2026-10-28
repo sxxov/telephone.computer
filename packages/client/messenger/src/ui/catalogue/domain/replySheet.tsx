@@ -85,13 +85,7 @@ export function ReplySheetPage() {
             onCollapse={NOTHING}
             collapseLabel="Hide reply suggestions"
             replied={null}
-            suggestions={
-              <SuggestionList
-                items={[]}
-                onPick={NOTHING}
-                status={{ text: "Preparing suggestions…" }}
-              />
-            }
+            suggestions={<SuggestionList items={[]} onPick={NOTHING} loading />}
             ask={
               <AskField
                 text="What about Friday?"

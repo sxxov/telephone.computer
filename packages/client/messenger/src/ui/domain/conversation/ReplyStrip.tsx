@@ -66,26 +66,15 @@ export type ReplyStripProps = {
 
 /**
  * The suggestions' count in a capsule: the number alone, no decoration
- * (AD0-49, AD0-33). Android: the accent with its own ink on the tonal strip. iOS draws its chip as a
+ * (AD0-49, AD0-33). Android: the number alone in the secondary tone. iOS draws its chip as a
  * glass shape of the strip's own container (`GlassCount`), never an app fill.
  */
 function Count(props: r<{ count: number }>) {
-  const theme = useTheme();
   if (props.count <= 0) return null;
+  // Text in the secondary tone: a filled disc of the accent was the same fill and shape as Send beside it, a second primary button (Android).
   return (
-    <View
-      accessible={false}
-      style={{
-        minWidth: strip.countHeight,
-        height: strip.countHeight,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: theme.spacing[3],
-        borderRadius: strip.countHeight / 2,
-        backgroundColor: theme.color.accent.fill,
-      }}
-    >
-      <Text textStyle="caption" strong tone="onAccent">
+    <View accessible={false}>
+      <Text textStyle="caption" strong tone="secondary">
         {String(props.count)}
       </Text>
     </View>
