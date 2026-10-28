@@ -626,24 +626,24 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     const held = dockOf({ dimmed: true, strip: marker });
     const [dim] = scrim(held);
     expect(scrim(held)).toHaveLength(1);
-    // It takes no touches, spans the dock's width and bottom from the gap above the dock (where the held message ends, so no bright line shows between them, and no second scrim covers the message, AD1-32), and is drawn before (under) the strip and the field.
+    // It takes no touches, spans the dock's width and bottom, and starts a screen's height above the dock's top: one dim over the whole page behind the sheet, the message it answers and the gaps between rows included (UL-71-BAND-1), drawn before (under) the strip and the field.
     expect(styleOf(dim!).position).toBe("absolute");
-    // It starts where the held message ends: the gap above the glass; on iOS the dock's own top is the soft edge's room above it.
-    expect(styleOf(dim!).top).toBe(
-      (kind === "android" ? 0 : COMPOSER.ios.softAbove) -
-        CONVERSATION.float.backdropAbove,
-    );
+    expect(styleOf(dim!).top).toBe(-env.window.height);
     expect(Number(styleOf(dim!).left)).toBeLessThan(0);
     expect(Number(styleOf(dim!).right)).toBeLessThan(0);
     const views = nodes(held, "View");
     const strip = views.find((node) => node.props.testID === "strip")!;
     expect(views.indexOf(dim!)).toBeLessThan(views.indexOf(strip));
     expect(scrim(dockOf({ strip: marker }))).toHaveLength(0);
-    // iOS: the page's ramp over the 24 pt above the glass is left out while the scrim is up, so no ramp lies lit over the dim above the sheet
-    // (UL-71-BAND-1); it is there at rest. The tone below the glass stays either way.
-    const ramp = (tree: unknown) => nodes(tree, "Svg").length;
-    expect(ramp(held)).toBe(0);
-    expect(ramp(dockOf({ strip: marker }))).toBe(kind === "ios-glass" ? 1 : 0);
+    // iOS: the page's ramp over the 24 pt above the glass is clear while the scrim is up, so no ramp lies lit over the dim above the sheet
+    // (UL-71-BAND-1); it is drawn at rest. It stays mounted either way, so it goes and comes in the same update as the scrim (no frame
+    // of it over the dim). The tone below the glass stays either way.
+    const ramp = (tree: unknown) =>
+      nodes(tree, "Svg").map((node) => styleOf(node).opacity);
+    expect(ramp(held)).toEqual(kind === "ios-glass" ? [0] : []);
+    expect(ramp(dockOf({ strip: marker }))).toEqual(
+      kind === "ios-glass" ? [1] : [],
+    );
   }
 });
 

@@ -253,9 +253,7 @@ function Entry<Message extends { kind: "message"; key: string }>(
 
 /** Where a row stands in the hold: none while nothing is held. */
 function placeOf(held: number | null, index: number): HeldPlace {
-  if (held === null) return "none";
-  if (index < held) return "dimmed";
-  return index === held ? "held" : "covered";
+  return held !== null && index > held ? "covered" : "none";
 }
 
 /** Reports the on-screen range of messages; day labels are not messages. */
@@ -344,7 +342,7 @@ function useDrawn() {
   };
 }
 
-/** What sits above the oldest message and below the newest: the start line and the screen's footer, dimmed or covered while the reply sheet holds a message. */
+/** What sits above the oldest message and below the newest: the start line and the screen's footer, covered while the reply sheet holds a message. */
 function listEnds<Message extends { kind: "message"; key: string }>(
   props: r<TimelineProps<Message>>,
   held: number | null,
@@ -352,7 +350,7 @@ function listEnds<Message extends { kind: "message"; key: string }>(
 ) {
   return {
     header: (
-      <Held place={held === null ? "none" : "dimmed"} side={side}>
+      <Held place="none" side={side}>
         <View style={{ paddingTop: props.inset.top }}>
           <StartLine {...props.start} />
         </View>
@@ -407,7 +405,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const arrived = useDrawn();
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
-  // The rows draw again when the hold changes which of them are dimmed or hidden.
+  // The rows draw again when the hold changes which of them are hidden.
   const extraData = useMemo(
     () => ({ env: props.extraData, held }),
     [props.extraData, held],

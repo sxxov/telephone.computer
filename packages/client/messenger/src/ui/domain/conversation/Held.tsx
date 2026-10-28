@@ -1,62 +1,32 @@
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { useTheme } from "../../theme/useTheme";
+import { View } from "react-native";
 
 /**
- * Where a timeline row stands while the reply sheet holds a message (§0 R-9):
- * `held` is the message the sheet answers, which rests just over the sheet and is
- * dimmed with every other row above it (UL-71-BAND-1: a message lit over the dim,
- * its bottom corners cut by the page's soft edge, read as a half-lit shelf; until
- * the owner decides a lifted target it takes the same scrim); `dimmed` rows
- * above it are drawn under the modal scrim; `covered` rows after it, which the
- * sheet covers, keep their place but are not drawn or touched, and carry no
- * scrim of their own: the composer's dock dims everything under the sheet
- * with its one scrim, and a second one here stacked a darker band over it
- * (AD1-32); `none` while nothing is held.
+ * Where a timeline row stands while the reply sheet holds a message (§0 R-9): `covered` rows after the held message, which the
+ * sheet covers, keep their place but are not drawn or touched; every other row is as it is, and the one even dim over the page
+ * is the composer dock's scrim (`ComposerDock`), not a scrim row by row: a scrim per row left the gaps between rows and the
+ * timeline's end room lit for the frames before the hold had placed the message (UL-71-PUSH-3, the opening's first dim frame).
+ * `none` while nothing is held.
  */
-export type HeldPlace = "none" | "held" | "dimmed" | "covered";
-
-/** The modal scrim over or under a row: the long-press menu's dimming (R3-26). */
-function Scrim() {
-  const theme = useTheme();
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        { backgroundColor: theme.color.scrim.modal },
-      ]}
-    />
-  );
-}
+export type HeldPlace = "none" | "covered";
 
 /**
- * One timeline row inside the list's side margins, with the hold's scrim. The
- * row spans the list's width, so the scrim reaches the screen's edges; the
- * row's own content keeps the margins.
+ * One timeline row inside the list's side margins. The row spans the list's width; the row's own content keeps the margins.
  */
 export function Held(
   props: r<{ place: HeldPlace; side: number; children: ReactNode }>,
 ) {
-  const { place } = props;
   const content = (
     <View style={{ paddingHorizontal: props.side }}>{props.children}</View>
   );
-  if (place === "none") return content;
-  if (place === "covered")
-    return (
-      <View
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={{ opacity: 0 }}>{content}</View>
-      </View>
-    );
+  if (props.place === "none") return content;
   return (
-    <View>
-      {content}
-      <Scrim />
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <View style={{ opacity: 0 }}>{content}</View>
     </View>
   );
 }

@@ -348,10 +348,10 @@ function timeline(
 
 const flashList = (tree: unknown): Node => nodes(tree, "FlashList")[0]!;
 
-/** Where a row stands in the hold, as the kit's `Held` draws it: the modal scrim over its content, or the row hidden. */
-type Place = "none" | "dimmed" | "covered";
+/** Where a row stands in the hold, as the kit's `Held` draws it: as it is, or hidden. The one dim is the dock's (UL-71-BAND-1), so no row has a scrim. */
+type Place = "none" | "covered";
 
-/** Each row as the list draws it: its place in the hold, read from the scrim and the content it wraps. */
+/** Each row as the list draws it: its place in the hold, read from the opacity and the scrim it wraps. */
 function drawnRows(tree: unknown): Place[] {
   const list = flashList(tree);
   const renderItem = list.props.renderItem as (
@@ -361,35 +361,27 @@ function drawnRows(tree: unknown): Place[] {
   return rows.map((item, index): Place => {
     const element = draw(() => renderItem({ item, index }), {}) as Node;
     const views = nodes(element, "View");
-    const scrims = views.filter(
-      (node) => styleOf(node).backgroundColor === scrim,
-    );
-    // The rows after the held one keep their place but are not drawn, touched or read out, and carry no scrim of their own: the dock's one scrim dims what is under the sheet (AD1-32).
+    // No row carries a scrim of its own: the dock's one scrim dims the page, the held message included, with no gap between rows.
+    expect(
+      views.filter((node) => styleOf(node).backgroundColor === scrim),
+    ).toHaveLength(0);
+    // The rows after the held one keep their place but are not drawn, touched or read out.
     const covered = views.find((node) => styleOf(node).opacity === 0);
-    if (covered !== undefined) {
-      expect(scrims).toHaveLength(0);
-      const row = views.find((node) => node.props.pointerEvents === "none");
-      expect(row?.props.accessibilityElementsHidden).toBe(true);
-      expect(row?.props.importantForAccessibility).toBe("no-hide-descendants");
-      return "covered";
-    }
-    if (scrims.length === 0) return "none";
-    // Every row above the sheet, the held message included, has the scrim over its content: the one even dim (UL-71-BAND-1).
-    const content = views.findIndex(
-      (node) => node.props.testID !== undefined || text(node) !== "",
-    );
-    expect(views.indexOf(scrims[0]!)).toBeGreaterThan(content);
-    return "dimmed";
+    if (covered === undefined) return "none";
+    const row = views.find((node) => node.props.pointerEvents === "none");
+    expect(row?.props.accessibilityElementsHidden).toBe(true);
+    expect(row?.props.importantForAccessibility).toBe("no-hide-descendants");
+    return "covered";
   });
 }
 
-test("the timeline holds the sheet's message: the modal scrim over the held message and the rows above it, the rows after it hidden with no scrim of their own; it lets go when the reader drags, and goes back when the sheet goes", () => {
+test("the timeline holds the sheet's message: no row has a scrim of its own (the dock's one scrim dims the page), the rows after it hidden; it lets go when the reader drags, and goes back when the sheet goes", () => {
   useThemeKind("ios-glass");
   const index = indexOf(second.messageId);
   const held = timeline({ key: second.targetKey, index, above: 320 });
   expect(held.told).toEqual([`lift ${index} 320`]);
   expect(drawnRows(held.shown.tree)).toEqual(
-    rows.map((_row, at): Place => (at <= index ? "dimmed" : "covered")),
+    rows.map((_row, at): Place => (at <= index ? "none" : "covered")),
   );
   // The reader drags: the list is theirs again, and every row shows with no scrim.
   call(flashList(held.shown.tree), "onScrollBeginDrag", {

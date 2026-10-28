@@ -1,6 +1,6 @@
 import { Stack as Router } from "expo-router";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   ScrollEdgeView,
   scrollEdgeAvailable,
@@ -46,13 +46,10 @@ export type ComposerDockProps = {
   /** The dock's height, the reply's strip or sheet included: the timeline pads its end by it. */
   onHeight: (height: number) => void;
   /**
-   * The reply sheet is up: the dock's surroundings take the modal scrim, as
-   * the timeline around the held message does (§0 R-9, R3-26), so the sheet
-   * and the composer stand out by tone, with no shadow. It starts where the
-   * held message ends, the gap above the dock (`backdropAbove`, the room the
-   * timeline keeps between its content and the composer) included: one scrim
-   * over the page, with no bright line between the message and the sheet and
-   * never a second scrim over the message or its band (AD1-32).
+   * The reply sheet is up: the whole page behind it takes the modal scrim (§0 R-9, R3-26), so the sheet and the composer stand
+   * out by tone, with no shadow. It is one scrim from the screen's top to its bottom, the message the sheet answers included
+   * (UL-71-BAND-1): no row has a scrim of its own, so no gap between rows, no room under the list and no ramp lies lit over it,
+   * whatever the list's position while the hold places its message.
    */
   dimmed: boolean;
   /** The composer is drawn and takes no touch: what it needs (the phone's draft store) is still opening. */
@@ -70,7 +67,8 @@ export type ComposerDockProps = {
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   const theme = useTheme();
-  // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height and the scrim's top leave it out.
+  const window = useWindowDimensions();
+  // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height leaves it out.
   const extent = useSoftEdge();
   const soft = extent > 0;
   // The composer floats on the page's 16 pt margins (OWN-2), as every other row of the screen.
@@ -122,7 +120,9 @@ export function ComposerDock(props: r<ComposerDockProps>) {
           style={[
             behind,
             {
-              top: extent - float.backdropAbove,
+              // The one dim of the page: from the screen's top (the dock is drawn from its bottom, so a screen's height above its top reaches it) to
+              // the screen's bottom, whole rows, the gaps between them, the message the sheet answers and the room under the list alike.
+              top: -window.height,
               backgroundColor: theme.color.scrim.modal,
             },
           ]}
