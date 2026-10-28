@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 Settings step 2 merged (card open) — 2026-10-28
+
+- Two commits to d2720efa: "This phone" real at first paint with the other devices from the remembered count; no snackbar for opening the connections; the web page, link apps, starred, gallery, members and invite links hold their places; "Photos and media" on one line; a Space's member count kept on the phone so "Owner · N members" draws whole.
+- Art director UL-73-SETTINGS-5 (Android) and -6 (iOS): MERGE yes. Open: the first-ever opening of Devices (142–145 pt drop: the kit's group spring, UL-72), Devices offline end state (a retry of one and a status line), the Android launch splash, C147 glass on Revoke/Clear (UL-72).
+- **Gate:** all 306 messenger, contracts and snapshot files each in its own process (90 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73b on main.
+
 ## UL-71 top-edge step merged (card open) — 2026-10-28
 
 - daecaf42 the scroll view's own thread puts the offset back when it falls more than 48 pt from the end while the opened list is held (`ChatScrollView`, `putBack.ts`, `usePinnedEnd.ts`; the JS pin stays as backstop); C147 top edge: the page-tone band over the messages removed, the system soft top scroll edge shows.
