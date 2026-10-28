@@ -264,6 +264,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
 | UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | done | 67af2cdb |
 | UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
+| UL-70 | Tap to content no slower than before, with the conversation's first paint | UL-69 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4339,6 +4340,27 @@ screen's loading sample is the loaded layout with skeleton rows.
 Acceptance: each step passes an art director check with its load sequence; the gate green.
 
 Commit: `Load every screen without jumps`
+
+### UL-70 Tap to content no slower than before, with the conversation's first paint (C145)
+
+Added by the orchestrator, 2026-10-28. Measured on main (6a4494c5) at 10 fps on iOS: a tapped chat row stays pressed
+about 1.0 s before the push (the owner's recording of the 04:00 build: 0.4 s), and the messages arrive about 0.6 s after
+the push behind a skeleton (owner's recording: 0.3 s); tap to content is about 1.8 s against 0.8 s. UL-67's branch
+(`rebuild/UL-67`, tip 0b1ee894, not merged) draws the conversation's final header, composer and draft from the first
+frame and removes the jumps, but its rows arrive about 1.4 s after the push (FlashList's first row report 1.1–1.3 s
+after mount; the cause not found). Files: whatever the measurement shows is slow, across `packages/client/messenger/`
+(the only card running). Steps: measure at 60 fps (`simctl io recordVideo`, `adb shell screenrecord`) and with the
+Hermes profiler where it helps, on both platforms, warm and cold; find what holds the JS thread between the tap and the
+push and what delays the rows' first render (suspects to rule in or out: a shimmer driven by React state per frame,
+Text's balance pass laid out twice and hidden until it settles, per-row native hosts, the photo cache, the Chats reveal);
+fix them so a tap pushes within 100 ms and the first local page of messages shows within 300 ms of the push on the warm
+path on both platforms; then bring UL-67's branch in (rebase it onto main, keep its first-paint work) without adding
+any delay, and prove the result against the owner's recordings.
+
+Acceptance: 60 fps recordings before and after on both platforms with the numbers; an art director check of the
+conversation's opening sequence; the gate green.
+
+Commit: `Make the tap to content fast again`
 
 ### UL-31 Both platforms captured for the fourth review
 
