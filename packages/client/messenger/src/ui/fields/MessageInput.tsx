@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PixelRatio,
   Text as NativeText,
@@ -57,6 +57,9 @@ function lineAt(
   return Math.ceil(drawn * density) / density;
 }
 
+/** The longest the field keeps whole-arrival words hidden while it reads how tall they need it to be. */
+const HIDDEN_MS = 250;
+
 /** What was read of the field's text: for which words, the lines the text view says its content has, and the lines a hidden copy of the words measures. */
 type LinesRead = { value: string; typed: number; probed: number };
 const NO_READ: LinesRead = { value: "", typed: 0, probed: 0 };
@@ -72,6 +75,24 @@ function useLines(value: string, range: r<{ min: number; max: number }>) {
   const [read, setRead] = useState<LinesRead>(NO_READ);
   const kept = useRef(0);
   const fresh = read.value === value;
+  // Words that arrive whole (a draft, a suggestion put in, a paste: more than a keystroke at once) are not drawn until the
+  // field has the height they need, so no frame shows them clipped to the lines it had.
+  const before = useRef(value);
+  const whole = useRef<string | null>(value === "" ? null : value);
+  if (before.current !== value) {
+    if (Math.abs(value.length - before.current.length) > 1)
+      whole.current = value;
+    before.current = value;
+  }
+  // Never for long: a field whose words were not read in a quarter of a second shows them as they are.
+  const [late, setLate] = useState<string | null>(null);
+  const hidden =
+    whole.current === value && !fresh && value !== "" && late !== value;
+  useEffect(() => {
+    if (!hidden) return;
+    const timer = setTimeout(() => setLate(value), HIDDEN_MS);
+    return () => clearTimeout(timer);
+  }, [hidden, value]);
   const wanted =
     value === ""
       ? range.min
@@ -85,7 +106,7 @@ function useLines(value: string, range: r<{ min: number; max: number }>) {
       ...(before.value === value ? before : { ...NO_READ, value }),
       ...part,
     }));
-  return { lines, reading };
+  return { lines, reading, hidden };
 }
 
 /**
@@ -184,7 +205,7 @@ export function MessageInput(props: r<MessageInputProps>) {
   const max = Math.max(min, props.lines?.max ?? LINES.max);
   // One line sits in the middle of the touch target; more lines keep that padding.
   const padding = Math.max(0, (theme.size.hit - body.lineHeight) / 2);
-  const { lines, reading } = useLines(props.value, { min, max });
+  const { lines, reading, hidden } = useLines(props.value, { min, max });
   const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
   if (props.disabled === true && props.value === "")
     return (
@@ -242,6 +263,7 @@ export function MessageInput(props: r<MessageInputProps>) {
           minHeight: min * line,
           maxHeight: max * line,
           height: lines * line,
+          opacity: hidden ? 0 : 1,
           paddingVertical: 0,
           // The field holds its text and its placeholder only (OWN-3, T18): they run to the trailing inset, 12 on both platforms.
           paddingLeft: theme.spacing[4],
