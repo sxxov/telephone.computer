@@ -3,6 +3,7 @@ import type { CataloguePage } from "../types";
 import { BrandPagePage, FlowPagePage, WebPagePage } from "./flow";
 import { PushedScreenPage } from "./pushed";
 import { SearchScopesPage } from "./scopes";
+import { UnderBarPage } from "./underBar";
 import {
   FormScreenPage,
   ListScreenPage,
@@ -52,6 +53,7 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
     SheetScreenPage,
     "screen",
   ),
+  entry("under-bar", "Under bar", ["UnderBar"], UnderBarPage, "screen"),
   entry(
     "selection-bar",
     "Selection bar",

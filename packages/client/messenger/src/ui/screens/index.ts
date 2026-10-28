@@ -11,5 +11,6 @@ export { ScreenHeader, type ScreenHeaderProps } from "./ScreenHeader";
 export { SearchScopes } from "./SearchScopes";
 export { SelectionBar, type SelectionBarProps } from "./SelectionBar";
 export { SheetScreen, type SheetScreenProps } from "./SheetScreen";
+export { UnderBar } from "./UnderBar";
 export { WebPage, type WebPageProps } from "./WebPage";
 export { ShellStack, useBar } from "../shell/ShellStack";

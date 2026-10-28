@@ -3,12 +3,12 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { notOnThisPhone } from "../../../lib/copy";
 import {
-  Box,
   EmptyState,
   FormScreen,
   MediaGrid,
   PagedSection,
   Surface,
+  UnderBar,
   type EmptyStateProps,
   type PagedSectionProps,
 } from "../../../ui";
@@ -144,10 +144,12 @@ function Gallery(props: r<{ target: ConversationTarget }>) {
   const [tab, setTab] = useState<GalleryTab>("media");
   const counts = galleryCounts(useGallery(props.target, tab).pages);
   return (
-    <Box layout={{ flex: "fill" }}>
-      <GalleryScopes tab={tab} counts={counts} onSelect={setTab} />
+    <Surface level="base" context="screen" layout={{ flex: "fill" }}>
+      <UnderBar>
+        <GalleryScopes tab={tab} counts={counts} onSelect={setTab} />
+      </UnderBar>
       <Shelf target={props.target} tab={tab} />
-    </Box>
+    </Surface>
   );
 }
 

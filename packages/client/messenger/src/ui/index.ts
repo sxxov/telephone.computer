@@ -159,6 +159,7 @@ export {
   SelectionBar,
   SheetScreen,
   ShellStack,
+  UnderBar,
   WebPage,
   holdSplashForIcons,
   useBar,
