@@ -262,7 +262,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | done | 6f9b1d91 |
 | UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
 | UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
-| UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | todo | |
+| UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | done | 67af2cdb |
 | UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
