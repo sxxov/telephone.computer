@@ -10,11 +10,13 @@ import { ChipBar, type ChipBarProps } from "../../controls/ChipBar";
 import { MOTION_ROLES } from "../../theme/motion";
 
 /**
- * How long after pills have been added the fade starts, in milliseconds: two frames. The views of the new bar are
- * created in the commit that brings it, and a fade started in that same commit may not reach views that are not yet
- * on screen (`useCoverReveal` met the same).
+ * How long after pills have been added the fade starts, in milliseconds: the kit's settle for native content that
+ * mounts under a cover (`MOTION_ROLES.loading.settle`). The new bar is Compose or SwiftUI, drawn a frame or two after
+ * React hands its views over, and on a loaded phone the first composition took longer than a short fade: a fade
+ * started with the views (34 ms) ran its 200 ms before the pills were drawn once, and they cut in whole (LAUNCH-8). The
+ * bar is invisible until the fade starts, so the wait is never seen.
  */
-const START_AFTER_MS = 34;
+const START_AFTER_MS = MOTION_ROLES.loading.settle;
 
 /**
  * How long the incoming bar stays on top, whole, after its fade, while the bar under it is brought up to date: six
