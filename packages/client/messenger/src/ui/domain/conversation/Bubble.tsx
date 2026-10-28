@@ -17,6 +17,7 @@ import { CONVERSATION } from "../../theme/conversation";
 import { cornerStyle } from "../../theme/radius";
 import { useTheme } from "../../theme/useTheme";
 import { Meta, NameLine, QuoteBox, RemovedNotice } from "./BubbleParts";
+import { useLineGrowth } from "./lineGrowth";
 import { useSparkleLine } from "./Sparkle";
 import {
   photoCorners,
@@ -82,6 +83,8 @@ function TextRow(
   props: r<{ view: BubbleView; words: ReactNode; sparkleLine: boolean }>,
 ) {
   const line = useSparkleLine();
+  // A sparkle that arrives after the bubble was drawn opens its line on one spring, not in one frame (LT-1).
+  const above = useLineGrowth(props.sparkleLine ? line : 0);
   return (
     <View
       style={{
@@ -95,9 +98,9 @@ function TextRow(
         <View style={{ flexShrink: 1, flexGrow: 1 }}>{props.words}</View>
       )}
       {/* A message that is one line gives its sparkle a line of its own over the time (LT-1): the time's column is as tall as the sparkle's line and the time; a longer message is taller than that already, and its sparkle stands over the free column of its first line. */}
-      <View style={{ paddingTop: props.sparkleLine ? line : 0 }}>
+      <Animated.View style={{ paddingTop: above }}>
         <Meta view={props.view} />
-      </View>
+      </Animated.View>
     </View>
   );
 }

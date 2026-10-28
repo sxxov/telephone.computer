@@ -1,13 +1,13 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import {
-  BubblePage,
   ComposerDockPage,
   InlineSuggestionsPage,
   ReplyStripPage,
   SendRowPage,
   TimelinePage,
 } from "./conversation";
+import { BubblePage } from "./bubblePage";
 import { MessageSkeletonPage } from "./loading";
 import { ReplySheetPage } from "./replySheet";
 import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";

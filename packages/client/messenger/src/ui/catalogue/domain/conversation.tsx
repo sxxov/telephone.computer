@@ -16,7 +16,6 @@ import {
   ReplyStrip,
   SendAttachment,
   SendRow,
-  Sparkle,
   SwipeToReply,
   Text,
   Timeline,
@@ -51,7 +50,12 @@ export function OnConversation(props: r<{ children: ReactNode }>) {
 
 /** A bubble's corners: the outside 18, the tail 6. */
 const IN = { topLeft: 18, topRight: 18, bottomRight: 18, bottomLeft: 6 };
-const OUT = { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 };
+export const OUT = {
+  topLeft: 18,
+  topRight: 18,
+  bottomRight: 6,
+  bottomLeft: 18,
+};
 /** A run of two: tight where they touch, and the last carries the tail. */
 const FIRST_IN = IN;
 const LAST_IN = { topLeft: 6, topRight: 18, bottomRight: 18, bottomLeft: 6 };
@@ -59,7 +63,7 @@ const LAST_IN = { topLeft: 6, topRight: 18, bottomRight: 18, bottomLeft: 6 };
 /** When the sample messages were sent, as the phone writes a time. */
 const SENT = sampleClock(8, 44);
 
-function view(overrides: r<Partial<BubbleView>>): BubbleView {
+export function view(overrides: r<Partial<BubbleView>>): BubbleView {
   return {
     mine: false,
     corners: IN,
@@ -78,93 +82,11 @@ function view(overrides: r<Partial<BubbleView>>): BubbleView {
 }
 
 /** The words of a sample bubble, as the conversation draws them. */
-function words(text: string, tone: "default" | "onMine" | "secondary") {
+export function words(text: string, tone: "default" | "onMine" | "secondary") {
   return () => (
     <Text textStyle="body" tone={tone}>
       {text}
     </Text>
-  );
-}
-
-const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
-  [
-    { name: "Incoming: raised, lighter than the page", view: view({}) },
-    {
-      name: "A short message with a memory: the sparkle stands in the corner over the time's column, above the time",
-      view: view({ text: "Okay" }),
-      sparkle: 1,
-    },
-    {
-      name: "A long message with two memories: the same corner, and the words keep the lines they have without them (V9)",
-      view: view({
-        text: "Can someone pick up Ah Ma from the clinic at 11? I am stuck in a meeting until twelve, sorry",
-      }),
-      sparkle: 2,
-    },
-    {
-      name: "In a group, with its name, a quote and two memories",
-      view: view({
-        name: { text: "Wei Jie", note: null },
-        quote: { kind: "quote", sender: "Mum", text: "Who can pick up Ah Ma?" },
-        text: "Can someone pick up Ah Ma from the clinic at 11?",
-      }),
-      sparkle: 2,
-    },
-    {
-      name: "A reply whose quoted message is still being read: two placeholder lines in the quote's own box",
-      view: view({
-        name: { text: "Wei Jie", note: null },
-        quote: { kind: "pending" },
-        text: "Can someone pick up Ah Ma from the clinic at 11?",
-      }),
-    },
-    {
-      name: "The person's own: the accent, sent",
-      view: view({
-        mine: true,
-        corners: OUT,
-        text: "On my way",
-        status: "sent",
-      }),
-    },
-    {
-      name: "Removed: the notice, in the secondary label with the removed mark",
-      view: view({ removed: true, text: "This message was deleted" }),
-    },
-    {
-      name: "The person's own, removed",
-      view: view({
-        mine: true,
-        corners: OUT,
-        removed: true,
-        text: "You deleted this message",
-      }),
-    },
-  ];
-
-export function BubblePage() {
-  return (
-    <OnConversation>
-      <Variants>
-        {BUBBLES.map((sample) => (
-          <Variant key={sample.name} name={sample.name}>
-            <Bubble
-              view={sample.view}
-              words={words(
-                sample.view.text ?? "",
-                sample.view.mine ? "onMine" : "default",
-              )}
-              media={null}
-              sparkle={
-                sample.sparkle === undefined ? null : (
-                  <Sparkle count={sample.sparkle} tone="tint" />
-                )
-              }
-            />
-          </Variant>
-        ))}
-      </Variants>
-    </OnConversation>
   );
 }
 

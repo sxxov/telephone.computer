@@ -12,7 +12,7 @@ import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
-import { MemoriesProvider } from "../memories";
+import { MemoriesContext, MemoriesProvider } from "../memories";
 import { useFirstPaint } from "../first-paint";
 import { useLeaving } from "../leaving";
 import { NO_DRAFTS } from "../no-drafts";
@@ -49,10 +49,13 @@ function TimelineLayer(
   // (the phone's reads, a few milliseconds after the page and started with it at the tap, `readChatOpening`), and FlashList has
   // drawn rows: the content arrives on the push whole (C146). A read that overruns `FIRST_PAINT_BUDGET_MS` lets the rows
   // draw without it (a name placeholder, a reaction row arriving after, which the anchor rule keeps still).
+  // The memories of the newest block are read with them (a short message's sparkle gives it a line, so its size is known at the first paint, LT-1); one that answers after the budget arrives on a spring.
+  const memories = useContext(MemoriesContext);
   const ready = useFirstPaint(!timeline.loading, [
     !timeline.sendersPending,
     !timeline.quotesPending,
     state.read,
+    !memories.pending,
   ]);
   const { anchor } = model;
   useEffect(() => {

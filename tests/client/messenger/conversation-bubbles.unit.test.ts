@@ -205,6 +205,45 @@ test("a reply shows its quote with a 3 pt bar in the secondary label, and an unr
   expect(text(earlier)).toContain("Reply to an earlier message");
 });
 
+test("a short bubble whose memory arrives after it was drawn gains the sparkle's line on one spring, not in one frame; one drawn with its memory never moves (LT-1)", () => {
+  useThemeKind("ios-glass");
+  const sparkle = createElement(Sparkle, {
+    count: 1,
+    onPress: () => undefined,
+  });
+  const props = (known: boolean) => ({
+    view: bubbleFixture(),
+    media: null,
+    sparkle: known ? sparkle : null,
+    sparkleLate: !known,
+  });
+  // The line the words' last row leaves for the sparkle, as the bubble's own length: an Animated value, from its first frame.
+  const line = (tree: unknown) =>
+    nodes(tree, "Animated.View")
+      .map((node) => styleOf(node).paddingTop as { value: number } | undefined)
+      .find((value) => value !== undefined);
+  env.native.motion.length = 0;
+  const known = mount(Bubble, props(true));
+  known.flush();
+  expect(line(known.tree)?.value).toBeGreaterThan(0);
+  expect(env.native.motion.filter((step) => step.startsWith("spring"))).toEqual(
+    [],
+  );
+  known.unmount();
+  const late = mount(Bubble, props(false));
+  late.flush();
+  expect(line(late.tree)?.value).toBe(0);
+  late.update(props(true));
+  // The frame the sparkle arrives in is still the old height; the spring then carries it to the line's.
+  expect(line(late.tree)?.value).toBe(0);
+  late.flush();
+  const springs = env.native.motion.filter((step) => step.startsWith("spring"));
+  expect(springs).toHaveLength(1);
+  expect(springs[0]).toBe(`spring ${String(line(late.tree)?.value)} js`);
+  expect(line(late.tree)?.value).toBeGreaterThan(0);
+  late.unmount();
+});
+
 test("the memory sparkle sits inside the bubble's top-right corner and takes no room from the words, so its arrival changes no line (V9): one memory one sparkle, several two", () => {
   useThemeKind("ios-glass");
   const withSparkle = (count: number, view = bubbleFixture(incoming)) =>
