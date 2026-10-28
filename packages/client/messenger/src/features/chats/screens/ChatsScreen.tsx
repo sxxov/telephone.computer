@@ -20,6 +20,7 @@ import {
   useGroupView,
 } from "../../groups/hooks/useGroupView";
 import { useChatList, useChatTabs, useStartChatRead } from "../api";
+import { useHeldTabs } from "../held-counts";
 import { useChatsWaiting } from "../waiting";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
@@ -130,6 +131,8 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const [scrolling, setScrolling] = useState(false);
   useExistingView(view, groups);
   const pills = useChatTabs(chats.rows, groups.items);
+  // The counts of the last run draw until the chat list is read, so no pill grows when its count lands.
+  const tabs = useHeldTabs(pills.tabs, chats.reading !== "reading");
   const visible = useVisibleChats(view, chats.rows);
   const moreAccounts = linked.more.length > 0;
   const waiting = useChatsWaiting(linked.status, visible.membership);
@@ -144,12 +147,9 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
       />
       <ChatsPage
         account={identity}
-        spaces={pills.tabs}
-        // The Spaces come from the last-known cache at once, or when the list is read; All's count is the phone's.
-        spacesKnown={
-          chats.reading !== "reading" &&
-          (groups.settled || groups.items.length > 0)
-        }
+        spaces={tabs}
+        // The Spaces come from the last-known cache at once (with their held counts), or when the list is read.
+        spacesKnown={groups.settled || groups.items.length > 0}
         selected={tabKey(view)}
         onSelect={routes.select}
         onNewSpace={routes.newSpace}

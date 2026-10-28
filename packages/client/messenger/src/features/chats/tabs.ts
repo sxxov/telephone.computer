@@ -46,3 +46,16 @@ export function chatTabs(
     }),
   ];
 }
+
+/** The tabs with the unread counts the phone last had until the chat list is read, so a pill is whole from the first frame (C146). */
+export function withHeldCounts(
+  tabs: readonly r<ChatTab>[],
+  held: (key: string) => number | null,
+  rowsRead: boolean,
+): readonly ChatTab[] {
+  if (rowsRead) return tabs;
+  return tabs.map((tab: r<ChatTab>): ChatTab => {
+    const count = held(tab.key);
+    return count === null ? tab : { ...tab, count };
+  });
+}
