@@ -14,6 +14,8 @@ import { barButton, waitFor } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   draw,
+  loadSource,
+  mount,
   nodes,
   pressable,
   text,
@@ -251,4 +253,58 @@ test("while it joins the page waits with nothing to press; a refused link goes t
       "Ask its owner to make room or upgrade the plan, then try again.",
     );
   }
+});
+
+test("an account that cannot be read ends the join's wait: the held link fails with Try again, and trying again holds it again (JN2)", async () => {
+  const useJoinUnreachable = (await loadSource(
+    "features/groups/hooks/useJoinUnreachable.ts",
+    "useJoinUnreachable",
+  )) as unknown as (unreachable: boolean) => void;
+  const Probe = (props: r<Record<string, unknown>>) => {
+    useJoinUnreachable(props.unreachable === true);
+    return null;
+  };
+  pendingInvite.dismiss();
+  pendingInvite.hold(TOKEN);
+  // The account is being read: the link stays held, the page says it is joining.
+  const probe = mount(Probe, { unreachable: false });
+  probe.flush();
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("joining");
+  // The read failed and none is under way: the page says so, with the answer that offers Try again.
+  probe.update({ unreachable: true });
+  probe.flush();
+  expect(pendingInvite.getState()).toEqual({
+    kind: "failed",
+    token: TOKEN,
+    reason: "error",
+  });
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("error");
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const view = draw(JoinLinkView, {
+      state: "error",
+      onRetry: () => pendingInvite.retry(),
+      onChats: () => undefined,
+      onClose: () => undefined,
+    });
+    expect(text(view)).toContain("Could not join the Space");
+    call(pressable(view, "Try again"));
+    expect(pendingInvite.getState()).toEqual({ kind: "held", token: TOKEN });
+  }
+  // The read is under way again: the link stays held. Another read that fails says so again.
+  probe.update({ unreachable: false });
+  probe.flush();
+  expect(pendingInvite.getState().kind).toBe("held");
+  probe.update({ unreachable: true });
+  probe.flush();
+  expect(pendingInvite.getState().kind).toBe("failed");
+  // A link that is already joining is not failed by a late failed read.
+  pendingInvite.retry();
+  expect(pendingInvite.start()).toBe(TOKEN);
+  probe.update({ unreachable: false });
+  probe.flush();
+  probe.update({ unreachable: true });
+  probe.flush();
+  expect(pendingInvite.getState().kind).toBe("joining");
+  pendingInvite.dismiss();
 });

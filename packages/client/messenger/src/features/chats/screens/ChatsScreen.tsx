@@ -145,6 +145,11 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
       <ChatsPage
         account={identity}
         spaces={pills.tabs}
+        // The Spaces come from the last-known cache at once, or when the list is read; All's count is the phone's.
+        spacesKnown={
+          chats.reading !== "reading" &&
+          (groups.settled || groups.items.length > 0)
+        }
         selected={tabKey(view)}
         onSelect={routes.select}
         onNewSpace={routes.newSpace}

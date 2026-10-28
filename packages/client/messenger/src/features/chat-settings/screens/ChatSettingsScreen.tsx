@@ -20,6 +20,7 @@ import {
 } from "../components/SourceViews";
 import { StarredSection } from "../components/StarredSection";
 import { useChatProfile } from "../profile";
+import { useSettingsReady } from "../ready";
 import { hasSettings } from "../source-features";
 
 /**
@@ -28,18 +29,20 @@ import { hasSettings } from "../source-features";
  * each option the source's connector reports, and nothing else (the group's
  * description and settings, its media, members, and Exit). Memories and Space
  * each have a headed section, and the chat's privacy settings and actions one
- * of their own (C137). Each confirmation is the app's dialog. No section waits
- * for another: the Memories count and the Space's name are the only server
- * reads, and each draws as a value still on its way.
+ * of their own (C137). Each confirmation is the app's dialog. The sections the
+ * phone decides draw together in one frame; the Memories count is the only
+ * server read, and it draws as a value still on its way.
  */
 function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const { target } = props;
   const chat = { chatKey: target.chatKey, network: target.connection.network };
   const features = useSourceFeatures(target);
   const profile = useChatProfile(target);
-  // Every section is drawn at once (C146): what is on the phone (the profile, Media, Starred, the source's settings,
-  // Members, Leave) is there from the first frame as each local read lands, and only what the server answers (the
-  // Memories count, the Space) waits, in its own value slot.
+  const ready = useSettingsReady(target);
+  // Every phone-decided section is drawn together in one frame (C146): the profile from the first frame, then Media,
+  // Starred, the source's settings, Members and Leave as soon as the phone's own reads have answered (milliseconds). Only
+  // what the server answers waits: the Memories count in its value slot, the Space from the last-known cache.
+  if (!ready) return <FormScreen profile={profile}>{null}</FormScreen>;
   return (
     <FormScreen profile={profile}>
       {features.description !== undefined && (

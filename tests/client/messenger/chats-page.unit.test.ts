@@ -111,6 +111,7 @@ function pageProps(
     },
     results: createElement("View", { testID: "results" }),
     notices: createElement("View", { testID: "notices" }),
+    spacesKnown: true,
     rows: ROWS,
     now: NOW,
     list: {
@@ -329,6 +330,19 @@ test("a pill switches the Space and New Space opens the flow; the counts cap at 
   const capped = draw(ChatsPage, pageProps([], { spaces: busy }));
   expect(pillNames(capped)).toEqual(["All, 99+ unread", "Family", "New Space"]);
   (pressableByModifier(capped, "New Space").props.onPress as () => void)();
+  env.system.os = "ios";
+});
+
+test("until the Spaces are known the bar is All alone, and the Spaces and New Space then arrive together, so nothing drawn slides (C146)", () => {
+  onPlatform("ios");
+  const tabs = chatTabs(5, [group("g-family", "Family")], {});
+  const waiting = draw(
+    ChatsPage,
+    pageProps([], { spaces: tabs, spacesKnown: false }),
+  );
+  expect(pillNames(waiting)).toEqual(["All, 5 unread"]);
+  const known = draw(ChatsPage, pageProps([], { spaces: tabs }));
+  expect(pillNames(known)).toEqual(["All, 5 unread", "Family", "New Space"]);
   env.system.os = "ios";
 });
 

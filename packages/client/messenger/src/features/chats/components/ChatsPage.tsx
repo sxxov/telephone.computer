@@ -34,6 +34,11 @@ export type ChatsPageProps = {
   account: ChatsAccount | null;
   /** All, then each Space, with its unread count. */
   spaces: ChipBarProps["items"];
+  /**
+   * The Spaces and New Space are known, so they draw with All (C146). Until then the bar is All alone: New Space is the
+   * last pill, and drawn before the Spaces it would slide right as they arrive. They come together, All never moves.
+   */
+  spacesKnown: boolean;
   selected: string;
   onSelect: (key: string) => void;
   onNewSpace: () => void;
@@ -149,10 +154,12 @@ export function ChatsPage(props: r<ChatsPageProps>) {
         },
         search: props.search,
         filters: {
-          items: props.spaces,
+          items: props.spacesKnown ? props.spaces : props.spaces.slice(0, 1),
           selected: props.selected,
           onChange: props.onSelect,
-          add: { label: "New Space", onPress: props.onNewSpace },
+          ...(props.spacesKnown
+            ? { add: { label: "New Space", onPress: props.onNewSpace } }
+            : {}),
           accessibilityLabel: "Spaces",
         },
       }}

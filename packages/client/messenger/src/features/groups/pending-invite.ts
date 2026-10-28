@@ -80,6 +80,16 @@ class PendingInvite {
       this.#set({ kind: "failed", token: now.token, reason: "error" });
   }
 
+  /**
+   * The account could not be read, so the held link cannot be joined: the join screen says "Could not join" with Try
+   * again, and does not wait on a spinner for good. A link not held (joining, failed, none) is left alone.
+   */
+  unreachable(): void {
+    const now = this.#state;
+    if (now.kind === "held")
+      this.#set({ kind: "failed", token: now.token, reason: "error" });
+  }
+
   /** Tries a failed join again, unless the link itself was refused; a full Space may have room by then. */
   retry(): void {
     const now = this.#state;
