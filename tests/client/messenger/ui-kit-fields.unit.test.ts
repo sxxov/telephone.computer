@@ -16,6 +16,7 @@ import {
   type Node,
 } from "./ui.support";
 import { nativeTexts } from "./ui-native.support";
+import { glyphOf } from "./ui-glyph.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.4: TextField, MessageInput, SearchField, AddressField, PhoneNumberField; and the search field's handle (UL-20).
@@ -137,6 +138,12 @@ test("a text field is the system's labelled row on iOS: the prefix, the field an
   });
   const add = pressable(tree, "Add number");
   expect(one(add, "SwiftImage").props.systemName).toBe("plus");
+  // The mark is subordinate to the words (C147-3 New C): the trailing size (ink about 0.6 em) in the secondary tone.
+  const mark = one(add, "SwiftImage");
+  expect(modifierOf(mark, "font").size).toBe(glyphOf("trailing").box);
+  expect(modifierOf(mark, "foregroundStyle").style).toBe(
+    env.theme.color.text.secondary,
+  );
   press(add);
   expect(pressed).toEqual(["add"]);
   const line = (extra: r<Record<string, unknown>>) =>

@@ -13,6 +13,7 @@ import {
   listRowBackground,
   listRowInsets,
   listRowSeparator,
+  padding as insetPadding,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import {
@@ -207,16 +208,36 @@ function AndroidSection(
   );
 }
 
+/**
+ * iOS: where a group of fields' header and footer start and how far the next group sits (C147-3 New A and B, T9, T4).
+ * A field is a glass capsule that runs to the form's margin with its words one text inset inside it, so the group's
+ * title, a field's line (help, or what is wrong) and the group's note start at that inset, on the field's own words,
+ * never on the capsule's outer edge. The system measures the gap to the next group from the end of the rows, so a
+ * footer line would shrink it to half; its bottom room puts the end of the block where the end of the rows is.
+ */
+function fieldTextInset(theme: r<Theme>) {
+  return {
+    header: [insetPadding({ leading: theme.spacing[4] })],
+    footer: [
+      insetPadding({ leading: theme.spacing[4], bottom: theme.spacing[4] }),
+    ],
+  };
+}
+
 /** iOS: the section's footer: a field's line (in red when it says what is wrong) over the group's own note. */
 function iosFooter(
   theme: r<Theme>,
   footer: string | undefined,
   line: r<FieldLine> | null,
+  fields: boolean,
 ): ReactNode {
+  const inset = fields ? fieldTextInset(theme).footer : [];
   if (line === null)
-    return footer === undefined ? undefined : <Text>{tieEnd(footer)}</Text>;
+    return footer === undefined ? undefined : (
+      <Text modifiers={inset}>{tieEnd(footer)}</Text>
+    );
   return (
-    <VStack alignment="leading" spacing={theme.layout.item}>
+    <VStack alignment="leading" spacing={theme.layout.item} modifiers={inset}>
       <Text modifiers={[foregroundStyle(lineColor(theme, line))]}>
         {tieEnd(line.text)}
       </Text>
@@ -268,6 +289,8 @@ function IosSection(
     section: FormSectionProps;
     /** The rows' plate: the raised fill, or none for a group of fields (`rowPlate`). */
     plate: ModifierConfig[];
+    /** The title's own view, for a group of fields (it starts at the fields' text inset); else the system's title. */
+    header: ReactNode;
     footer: ReactNode;
   }>,
 ) {
@@ -316,7 +339,8 @@ function IosSection(
         // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
         ...(title === undefined ? [] : [headerProminence("increased")]),
       ]}
-      {...(title === undefined ? {} : { title })}
+      {...(title === undefined || props.header !== undefined ? {} : { title })}
+      {...(props.header === undefined ? {} : { header: props.header })}
       {...(props.footer === undefined ? {} : { footer: props.footer })}
     >
       {shown}
@@ -337,7 +361,12 @@ export function FormSection(props: r<FormSectionProps>) {
   const { raised } = useFormSurface();
   const line = fieldLineOf(props);
   const column = leadingColumnOf(props);
-  const footer = iosFooter(theme, props.footer, line);
+  const fields = props.fields === true;
+  const footer = iosFooter(theme, props.footer, line, fields);
+  const header =
+    fields && props.title !== undefined ? (
+      <Text modifiers={fieldTextInset(theme).header}>{props.title}</Text>
+    ) : undefined;
   return (
     <FieldLineContext value={line !== null}>
       <LeadingColumnContext value={column}>
@@ -346,7 +375,8 @@ export function FormSection(props: r<FormSectionProps>) {
         ) : (
           <IosSection
             section={props}
-            plate={rowPlate(props.fields === true, raised, theme.layout.item)}
+            plate={rowPlate(fields, raised, theme.layout.item)}
+            header={header}
             footer={footer}
           />
         )}

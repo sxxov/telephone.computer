@@ -12,6 +12,7 @@ import {
   accessibilityIdentifier,
   accessibilityLabel,
   buttonStyle,
+  contentShape,
   disabled as disabledModifier,
   font,
   frame,
@@ -19,6 +20,7 @@ import {
   keyboardType,
   onSubmit,
   padding,
+  shapes,
   submitLabel,
   textContentType,
   textInputAutocapitalization,
@@ -31,7 +33,7 @@ import { ICONS } from "../icons";
 import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
-import { standaloneFont } from "../symbols";
+import { trailingFont } from "../symbols";
 import type { Theme } from "../theme/theme";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
@@ -63,13 +65,19 @@ function fieldModifiers(
   ];
 }
 
-/** The action at the field's end: its glyph at the icon button size, or its label, named either way. */
+/**
+ * The action at the field's end: its glyph as a subordinate mark (the trailing size and weight, in the secondary tone,
+ * C147-3 New C), or its label, named either way.
+ */
 function Trailing(props: r<{ action: Action; field: boolean }>) {
   const theme = useTheme();
-  const glyph = useGlyphBox("iconButton");
+  const glyph = useGlyphBox("trailing");
   const { action } = props;
   const blocked = action.disabled === true || action.busy === true;
   const tint = blocked ? theme.color.text.disabled : theme.color.text.primary;
+  const markTint = blocked
+    ? theme.color.text.disabled
+    : theme.color.text.secondary;
   return (
     <Button
       onPress={action.onPress}
@@ -91,7 +99,13 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
       ) : (
         <Image
           systemName={ICONS[action.icon].ios}
-          modifiers={[standaloneFont(glyph), foregroundStyle(tint)]}
+          modifiers={[
+            trailingFont(glyph),
+            foregroundStyle(markTint),
+            // The mark is small; the touch target is not: as wide as a control, the mark at its end.
+            frame({ minWidth: theme.size.hit, alignment: "trailing" }),
+            contentShape(shapes.rectangle()),
+          ]}
         />
       )}
     </Button>

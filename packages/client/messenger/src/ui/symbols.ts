@@ -57,6 +57,18 @@ export function standaloneFont(size: number): ModifierConfig {
   return font({ size, weight: STANDALONE_WEIGHT });
 }
 
+/**
+ * iOS: the font of an SF Symbol at the end of a field (the action's glyph, C147-3 New C, T15) at a size from
+ * `useGlyphBox("trailing")`: a subordinate mark, its ink about 0.6em and at the stem of the words beside it, so it never
+ * outweighs them (the standalone weight and size made the "+" 1.07em of ink, 1.4 times the cap height).
+ */
+export function trailingFont(size: number): ModifierConfig {
+  return font({
+    size,
+    weight: symbolWeight(nativeFont("body", "ios").weight),
+  });
+}
+
 /** The symbols bars and toolbars draw, drawn at start; add one when a bar item uses it. */
 export const BAR_SYMBOLS: readonly IconName[] = [
   "back",

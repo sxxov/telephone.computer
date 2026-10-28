@@ -78,6 +78,15 @@ const LABEL = "supporting";
 const LABEL_LINES = 2;
 const LABEL_MIN_SCALE = 0.75;
 
+/**
+ * iOS: how far the tile's content (the glyph over its label) moves down from the middle of its layout boxes, as a share of
+ * the label's em (C147-3 SLOTS-5 item 4, T4). Boxes are not ink: the label's box runs below its baseline by the font's
+ * descent (about 0.21 em, and a short label like "Invite" has no letter that reaches it), while the symbol's ink fills its
+ * frame or overhangs it; so the content looked 3.4 pt high at the larger text. Half the descent, less the symbol's
+ * overhang, centres the ink of the tiles (measured on the Simulator at the default and the largest text).
+ */
+const INK_SHIFT = 0.125;
+
 /** The lines a label may take: two for words, one for a single word, which never breaks inside. */
 function labelLines(label: string): number {
   return label.trim().includes(" ") ? LABEL_LINES : 1;
@@ -93,6 +102,8 @@ function labelLines(label: string): number {
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const glyph = useGlyphBox("iconButton");
+  // The label's em at the text size now: the ink's shift follows it (`INK_SHIFT`).
+  const shift = useGlyphBox(LABEL) * INK_SHIFT;
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
   // While the tile's content is read the glass stands and the glyph and label are unseen under the ink; when it arrives
@@ -124,8 +135,12 @@ function IosTile(props: r<{ look: TileLook }>) {
             maxHeight: Infinity,
             alignment: "center",
           }),
-          // A side inset as well as the vertical one, so the words never touch the tile's edge at the largest text.
-          padding({ horizontal: theme.spacing[2], vertical: theme.spacing[2] }),
+          // A side inset as well as the vertical one, so the words never touch the tile's edge at the largest text. The vertical one is uneven by the ink's shift, the tile's height unchanged: the ink is centred, not the boxes.
+          padding({
+            top: theme.spacing[2] + shift,
+            bottom: theme.spacing[2] - shift,
+            horizontal: theme.spacing[2],
+          }),
           ...fill,
         ]}
       >

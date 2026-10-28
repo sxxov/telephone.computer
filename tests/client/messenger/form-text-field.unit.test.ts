@@ -367,11 +367,25 @@ test("a section of fields draws each field as a filled segment of one card on An
   const ios = section({ fields: true });
   expect(nodes(ios, "Section")).toHaveLength(1);
   const sheet = nodes(ios, "Section")[0];
-  expect(sheet?.props.title).toBe("Your WhatsApp number");
+  // The title, the field's line and the note start at the capsule's text inset, not on its outer edge (C147-3 New A), and
+  // the footer's bottom room keeps the next group as far away as after a bare field (New B).
+  expect(sheet?.props.title).toBeUndefined();
+  expect(text(sheet?.props.header)).toBe("Your WhatsApp number");
+  expect(modifierOf(sheet?.props.header as Node, "padding")).toMatchObject({
+    leading: 16,
+  });
   expect(text(sheet?.props.footer)).toContain("Shown to people you invite.");
   expect(text(sheet?.props.footer)).toContain(
     "We never message your contacts.",
   );
+  expect(modifierOf(sheet?.props.footer as Node, "padding")).toMatchObject({
+    leading: 16,
+    bottom: 16,
+  });
+  // A group of rows keeps the system's own title and footer.
+  const rows = nodes(section({}), "Section")[0];
+  expect(rows?.props.title).toBe("Your WhatsApp number");
+  expect(rows?.props.header).toBeUndefined();
 });
 
 test("on iOS a field is one glass capsule: the label, the field and its action inside it, no glass of the field's own and no plate behind the capsule (C147, C147-2 inputs)", () => {
