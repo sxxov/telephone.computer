@@ -12,7 +12,7 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
-import { iosStyleOf } from "./ui-kit.support";
+import { drawsFlatFill, glassOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 
 // The native row renderer's contract (ui-library.md §5.4, §7.3, §9.4):
@@ -132,11 +132,12 @@ test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the
       onPress: noop,
     },
   });
-  // The kit's small button (UL-11): the quiet flat fill, red for a loss.
+  // The kit's small button (UL-11) in a row: a flat tonal fill with no glass, rim or shadow (C145, T6), red for a loss.
   const button = nodes(revoke, "SwiftButton").find((node) =>
     text(node).includes("Revoke"),
   )!;
-  expect(iosStyleOf(button)).toBe("quiet");
+  expect(glassOf(button)).toBeUndefined();
+  expect(drawsFlatFill(button)).toBe(true);
   expect(button.props.role).toBe("destructive");
   expect(
     nodes(draw(FormRow, { title: "Exporting", busy: true }), "ProgressView")

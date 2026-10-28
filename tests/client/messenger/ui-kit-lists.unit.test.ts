@@ -223,8 +223,10 @@ test("a failed read asked again shows Try again's spinner by the button's busy s
         kind === "ios"
           ? nodes(tree, "ProgressView").length > 0
           : nodes(tree, "ButtonView").some(
-              (node) => node.props.label === "Try again" && node.props.busy,
-            );
+              (node) =>
+                node.props.label === "Try again" &&
+                node.props.contentColor === "transparent",
+            ) && nodes(tree, "LoadingIndicator").length > 0;
       const mounted = mount(PagedSection, props(false));
       mounted.flush();
       expect(spinning(mounted.tree), kind).toBe(false);

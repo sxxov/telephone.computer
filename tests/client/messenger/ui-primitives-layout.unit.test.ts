@@ -376,20 +376,22 @@ test("Touchable: pressed is the platform's layer: iOS highlights a row and dims 
   });
 });
 
-test("Touchable: busy takes no press and holds the pressed layer; it is not drawn as disabled", () => {
+test("Touchable: busy takes no press and dims the control on both platforms, with no pressed band held (K-6); it is not drawn as disabled", () => {
   onEach((kind) => {
     const { pressable, colour } = touchable({ busy: true, feedback: "row" });
     expect({
       kind,
       blocked: pressable.props.disabled,
       state: pressable.props.accessibilityState,
-      held: styleOf(pressable).backgroundColor,
+      band: styleOf(pressable).backgroundColor,
+      dim: styleOf(pressable).opacity,
       colour,
     }).toEqual({
       kind,
       blocked: true,
       state: { disabled: false, busy: true },
-      held: env.theme.color.state.pressed,
+      band: undefined,
+      dim: env.theme.state.pressedOpacity,
       colour: env.theme.color.text.primary,
     });
   });

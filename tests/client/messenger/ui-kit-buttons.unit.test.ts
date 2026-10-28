@@ -236,14 +236,18 @@ test("busy shows a spinner in place of the label, keeps its colours and ignores 
   expect(iosStyleOf(button)).toBe("prominent");
   expect(modifiersOf(button).map((m) => m.$type)).not.toContain("onTapGesture");
   (button.props.onPress as () => void)();
-  // The module draws the spinner in the button's own fill, and a press does nothing.
+  // The loading indicator sits over the button's unseen words, which keep its width, in its own fill (K-5), and a press does nothing.
   const android = await drawOn("android", Button, busy);
   const [filled] = nodes(android, "ButtonView");
   expect(filled?.props).toMatchObject({
-    busy: true,
+    label: "Saving",
+    contentColor: "transparent",
     disabled: false,
     containerColor: env.theme.color.accent.fill,
   });
+  expect(nodes(android, "LoadingIndicator")[0]?.props.color).toBe(
+    env.theme.color.text.onAccent,
+  );
   (filled?.props.onButtonPress as () => void)();
   const off = await drawOn("android", Button, {
     label: "Go",
@@ -384,23 +388,22 @@ test("the suggestion's Fill is a quiet icon button with a visible fill, its glyp
   expect(view?.props.containerColor).toBe(env.theme.color.surface.screen.inset);
 });
 
-test("a busy IconButton keeps its fill and its spoken label on Android: the module draws the spinner in place of the glyph", async () => {
-  const [view] = nodes(
-    await drawOn("android", IconButton, {
-      icon: "send",
-      accessibilityLabel: "Send",
-      emphasis: "primary",
-      busy: true,
-      onPress: noop,
-    }),
-    "IconButtonView",
-  );
+test("a busy IconButton keeps its fill and its spoken label on Android: the loading indicator is drawn over its unseen glyph (K-5)", async () => {
+  const tree = await drawOn("android", IconButton, {
+    icon: "send",
+    accessibilityLabel: "Send",
+    emphasis: "primary",
+    busy: true,
+    onPress: noop,
+  });
+  const [view] = nodes(tree, "IconButtonView");
   expect(view?.props).toMatchObject({
     variant: "filled",
-    busy: true,
+    contentColor: "transparent",
     description: "Send",
     containerColor: env.theme.color.accent.fill,
   });
+  expect(nodes(tree, "LoadingIndicator")).toHaveLength(1);
 });
 
 /** The looks a busy control can be in: each with the ink its words or glyph take, and the spinner must take the same. */
@@ -472,7 +475,7 @@ test("a busy Button and a busy IconButton draw their spinner in the ink of their
       "tint",
     ).tint,
   ).toBe(env.theme.color.text.secondary);
-  // Android's module draws the spinner in the content colour it is given, the same as the idle button's words.
+  // Android draws the loading indicator in the content colour the idle button's words have, over words and glyph laid out unseen (K-5).
   for (const kind of ANDROID)
     for (const { ink, ...look } of BUSY_LOOKS) {
       const colour = ink(
@@ -484,7 +487,10 @@ test("a busy Button and a busy IconButton draw their spinner in the ink of their
         busy: true,
         ...look,
       });
-      expect(nodes(busy, "ButtonView")[0]?.props.contentColor).toBe(colour);
+      expect(nodes(busy, "ButtonView")[0]?.props.contentColor).toBe(
+        "transparent",
+      );
+      expect(nodes(busy, "LoadingIndicator")[0]?.props.color).toBe(colour);
       const icon = await drawOn(kind, IconButton, {
         icon: "trash",
         accessibilityLabel: "Delete",
@@ -492,7 +498,10 @@ test("a busy Button and a busy IconButton draw their spinner in the ink of their
         busy: true,
         ...look,
       });
-      expect(nodes(icon, "IconButtonView")[0]?.props.contentColor).toBe(colour);
+      expect(nodes(icon, "IconButtonView")[0]?.props.contentColor).toBe(
+        "transparent",
+      );
+      expect(nodes(icon, "LoadingIndicator")[0]?.props.color).toBe(colour);
     }
 });
 
@@ -766,8 +775,10 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
   ).toBe(env.theme.color.text.onDestructive);
   const android = await drawOn("android", ActionArea, props);
   expect(nodes(android, "ButtonView")[0]?.props).toMatchObject({
-    busy: true,
     containerColor: env.theme.color.status.destructiveFill,
-    contentColor: env.theme.color.text.onDestructive,
+    contentColor: "transparent",
   });
+  expect(nodes(android, "LoadingIndicator")[0]?.props.color).toBe(
+    env.theme.color.text.onDestructive,
+  );
 });

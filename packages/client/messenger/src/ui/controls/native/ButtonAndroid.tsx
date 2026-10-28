@@ -1,16 +1,20 @@
 import { Box, RNHostView } from "@expo/ui/jetpack-compose";
+import { useWindowDimensions } from "react-native";
 import {
   ButtonView,
   type ExpressiveSize,
 } from "../../../../modules/material-expressive";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
+import { dpForSp } from "../../theme/fontScale";
 import { useTheme } from "../../theme/useTheme";
+import { BusyMark } from "./busyMark";
 import { PendingLabel } from "./pendingLabel";
 import {
   buttonQuietFill,
   disabledColors,
   glyphRoleOf,
+  labelStyleOf,
   materialColors,
   useModuleIcon,
   useQuietFill,
@@ -25,6 +29,9 @@ const EXPRESSIVE: Record<ButtonSize, ExpressiveSize> = {
   large: "medium",
 };
 
+/** The height of a capital letter in the label's font (Roboto), as a share of its size: what a busy button's indicator is as tall as. */
+const CAP_HEIGHT = 0.711;
+
 /** Material's variant for each emphasis: filled, tonal and text. */
 const VARIANT = {
   primary: "filled",
@@ -38,47 +45,56 @@ const VARIANT = {
  * M3 Expressive's filled, tonal or text button at its token size (XS, S or
  * M) from the app's Material module, with the size's padding, label style,
  * icon and pressed-shape morph. A bottom action spans its room, a busy
- * button shows its spinner, and a spoken label that differs from the words
+ * button shows the loading indicator in the label's place at the label's
+ * width, and a spoken label that differs from the words
  * is what TalkBack says. A disabled button of any emphasis draws the kit's
  * one disabled fill and label itself, so it is quieter than every enabled
  * one and opaque (AD0-112); the tonal container is the surface's inset fill.
  */
-export function ComposeButtonPart(
-  props: r<{ look: ButtonLook; inRow?: boolean }>,
-) {
+export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { look } = props;
   const quiet = useQuietFill(theme);
-  // A button in a row sits on the row's card, whose fill a tonal button's container is neither lighter nor darker than the same way in both looks (T14: #E2 on white, #30 on #1C, and the glyph plates' own tone): the in-row button is the extra-small outlined one, with no fill.
-  const outlined = props.inRow === true && look.emphasis === "secondary";
-  const { containerColor: _fill, ...ink } = materialColors(
+  // A button in a row is the tonal one, a flat fill with no stroke (C145, T6): the inset fill, or the red wash of a destructive one.
+  const colors = materialColors(
     theme,
     look,
     buttonQuietFill(theme, look, quiet),
   );
+  const busy = look.busy && !look.pending;
   const icon = useModuleIcon(look.icon, glyphRoleOf(look.size, "android"));
   const button = (
     <ButtonView
       label={look.label}
-      variant={outlined ? "outlined" : VARIANT[look.emphasis]}
+      variant={VARIANT[look.emphasis]}
       size={EXPRESSIVE[look.size]}
       // Always a string: the view's icon is not nullable, and "" draws none (a prop left out would be set to null).
       icon={icon}
       disabled={look.disabled}
       fillWidth={look.size === "large"}
-      busy={look.busy}
       {...(look.accessibilityLabel === look.label
         ? {}
         : { description: look.accessibilityLabel })}
-      {...(outlined
-        ? ink
-        : materialColors(theme, look, buttonQuietFill(theme, look, quiet)))}
+      {...colors}
       {...disabledColors(theme)}
-      // A pending button's words are drawn clear, so it has its final frame, and their place is a shimmering slot (C146).
-      {...(look.pending ? { contentColor: "transparent" } : {})}
+      // A pending button's words are drawn clear, so it has its final frame, and their place is a shimmering slot (C146); a busy one's, its loading indicator (K-5).
+      {...(look.pending || busy ? { contentColor: "transparent" } : {})}
       onButtonPress={look.onPress}
     />
   );
+  if (busy) {
+    const label = theme.textStyle[labelStyleOf(look.size, "android")].rn;
+    return (
+      <Box contentAlignment="center">
+        {button}
+        <BusyMark
+          ink={dpForSp(label.fontSize, fontScale) * CAP_HEIGHT}
+          color={colors.contentColor ?? theme.color.text.primary}
+        />
+      </Box>
+    );
+  }
   if (!look.pending) return button;
   return (
     <Box contentAlignment="center">

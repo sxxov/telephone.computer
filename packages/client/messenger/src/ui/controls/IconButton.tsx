@@ -1,3 +1,4 @@
+import { Box } from "@expo/ui/jetpack-compose";
 import { Button as SwiftButton, Image, ProgressView } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -19,6 +20,7 @@ import type { Layout as Placement } from "../primitives/placement";
 import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
+import { BusyMark } from "./native/busyMark";
 import { iosGlass } from "./native/iosGlass";
 import { useGlyphBox, useIconButtonSide } from "../primitives/iconSize";
 import { standaloneFont } from "../symbols";
@@ -187,18 +189,31 @@ function androidColors(
 }
 
 /**
- * The Material icon button in its 48 dp touch target; a busy one shows its
- * spinner in the same fill. A disabled filled or tonal one draws the kit's
- * disabled fill itself.
+ * The Material icon button in its 48 dp touch target; a busy one draws the
+ * loading indicator (K-5) as tall as its glyph's box, over the glyph laid out
+ * unseen, in the button's own fill. A disabled filled or tonal one draws the
+ * kit's disabled fill itself.
  */
 function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
   const theme = useTheme();
   const { look } = props;
-  const icon = useModuleIcon(
-    look.icon,
-    look.small ? "iconButtonSmall" : "iconButton",
-  );
+  const role = look.small ? "iconButtonSmall" : "iconButton";
+  const icon = useModuleIcon(look.icon, role);
+  const glyph = useGlyphBox(role);
   const quiet = useQuietFill(theme);
+  const colors = androidColors(theme, look, quiet);
+  const button = (
+    <IconButtonView
+      icon={icon}
+      description={look.accessibilityLabel}
+      variant={VARIANT[look.emphasis]}
+      size={look.small ? "xsmall" : "small"}
+      disabled={look.disabled}
+      {...colors}
+      {...(look.busy ? { contentColor: "transparent" } : {})}
+      onButtonPress={look.onPress}
+    />
+  );
   return (
     <NativeHost
       layout={props.layout}
@@ -207,17 +222,16 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
       {icon === "" ? (
         // Drawn once its symbol is: the touch target keeps its room meanwhile.
         <></>
+      ) : look.busy ? (
+        <Box contentAlignment="center">
+          {button}
+          <BusyMark
+            ink={glyph}
+            color={colors.contentColor ?? theme.color.text.secondary}
+          />
+        </Box>
       ) : (
-        <IconButtonView
-          icon={icon}
-          description={look.accessibilityLabel}
-          variant={VARIANT[look.emphasis]}
-          size={look.small ? "xsmall" : "small"}
-          disabled={look.disabled}
-          busy={look.busy}
-          {...androidColors(theme, look, quiet)}
-          onButtonPress={look.onPress}
-        />
+        button
       )}
     </NativeHost>
   );

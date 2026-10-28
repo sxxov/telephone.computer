@@ -9,6 +9,7 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
+  background,
   buttonStyle,
   disabled as disabledModifier,
   font,
@@ -18,10 +19,11 @@ import {
   opacity,
   padding,
   progressViewStyle,
+  shapes,
   tint,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { useWindowDimensions } from "react-native";
+import { useWindowDimensions, type ColorValue } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { iosHitArea } from "../../primitives/nativeModifiers";
@@ -32,10 +34,12 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import {
+  buttonQuietFill,
   iosInk,
   labelStyleOf,
   labelWraps,
   prominentFill,
+  useQuietFill,
   type ButtonLook,
   type ButtonSize,
 } from "../look";
@@ -56,19 +60,41 @@ const SIDE = {
  * the destructive red) tinted glass, every other button plain glass, each
  * answering the touch while it can be pressed. A disabled button is the same
  * glass at rest with its words dimmed. The same capsule at every state, so
- * nothing moves when a button turns on.
+ * nothing moves when a button turns on. A button in a row sits on an opaque
+ * card, where nothing is glass (C145, T6): its capsule is the flat `flat`
+ * fill, with no rim or shadow.
  */
-function capsule(theme: r<Theme>, look: r<ButtonLook>): ModifierConfig[] {
+function capsule(
+  theme: r<Theme>,
+  look: r<ButtonLook>,
+  flat?: r<ColorValue>,
+): ModifierConfig[] {
   const primary = look.emphasis === "primary" && !look.disabled;
-  return [
+  const size = [
     padding({ horizontal: theme.spacing[SIDE[look.size]] }),
     frame({ minHeight: theme.size.control.button[look.size] }),
+  ];
+  if (flat !== undefined) return [...size, background(flat, shapes.capsule())];
+  return [
+    ...size,
     ...iosGlass({
       outline: "capsule",
       interactive: !look.disabled,
       ...(primary ? { tint: prominentFill(theme, look.tone) } : {}),
     }),
   ];
+}
+
+/** The flat fill of a button in a row: the inset fill (the red wash of a destructive one), the disabled fill when it is off; the primary keeps its glass. */
+function flatFill(
+  theme: r<Theme>,
+  look: r<ButtonLook>,
+  quiet: r<ColorValue>,
+): ColorValue | undefined {
+  if (look.emphasis === "primary") return undefined;
+  return look.disabled
+    ? theme.color.state.disabledFill
+    : buttonQuietFill(theme, look, quiet);
 }
 
 type LabelProps = {
@@ -78,6 +104,8 @@ type LabelProps = {
   wide: boolean;
   /** The most a compact button's words may take before they wrap: the width of the page's content. */
   bound: number;
+  /** The flat fill of a button in a row, in place of glass. */
+  flat: ColorValue | undefined;
 };
 
 /**
@@ -134,7 +162,7 @@ function Label(props: r<LabelProps>) {
   const { look, theme } = props;
   const arrival = useArrival(look.pending);
   const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
-  const shape = capsule(theme, look);
+  const shape = capsule(theme, look, props.flat);
   if (look.busy && !look.pending)
     return (
       <ZStack modifiers={[...wide, ...shape]}>
@@ -185,6 +213,8 @@ export function SwiftButtonPart(
   const { look } = props;
   const { width } = useWindowDimensions();
   const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
+  const quiet = useQuietFill(theme);
+  const flat = props.inRow === true ? flatFill(theme, look, quiet) : undefined;
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -209,6 +239,7 @@ export function SwiftButtonPart(
         theme={theme}
         wide={props.wide ?? look.size === "large"}
         bound={bound}
+        flat={flat}
       />
     </SwiftButton>
   );

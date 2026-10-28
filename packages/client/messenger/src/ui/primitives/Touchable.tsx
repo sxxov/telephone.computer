@@ -35,19 +35,21 @@ const ENABLED = { disabled: false };
 /**
  * The state layer over a control, from `color.state` (DC-30). Pressed: on
  * iOS a row shows the highlight behind it and any other control dims, as the
- * system's do; on Android the ripple draws it. Busy holds the pressed layer
- * for as long as the action runs (on Android as the ripple's colour, which a
- * ripple cannot hold), so the control reads as taken, not as disabled.
+ * system's do; on Android the ripple draws it. Busy dims the control on both
+ * platforms and holds nothing behind it: a ripple cannot be held, and a
+ * pressed band held for the length of a wait read as a slab (K-6), so the
+ * control reads as taken, not as disabled.
  */
 function stateLayer(
   theme: r<Theme>,
   row: boolean,
-  held: boolean,
+  state: r<{ busy: boolean; pressed: boolean }>,
 ): r<{ backgroundColor: ColorValue }> | { opacity: number } | false {
-  if (!held) return false;
-  if (theme.platform === "android" || row)
-    return { backgroundColor: theme.color.state.pressed };
-  return { opacity: theme.state.pressedOpacity };
+  if (state.busy) return { opacity: theme.state.pressedOpacity };
+  if (!state.pressed) return false;
+  return row
+    ? { backgroundColor: theme.color.state.pressed }
+    : { opacity: theme.state.pressedOpacity };
 }
 
 /**
@@ -70,7 +72,7 @@ export function Touchable(props: r<TouchableProps>) {
     <ControlStateContext value={disabled ? DISABLED : ENABLED}>
       <Pressable
         style={(state: r<PressableStateCallbackType>) => [
-          stateLayer(theme, row, busy || (ios && state.pressed)),
+          stateLayer(theme, row, { busy, pressed: ios && state.pressed }),
           placement,
         ]}
         android_ripple={ios ? undefined : { color: theme.color.state.pressed }}
