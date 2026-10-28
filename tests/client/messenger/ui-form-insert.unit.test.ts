@@ -6,6 +6,7 @@ import {
   load,
   mount,
   nodes,
+  text,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -242,8 +243,13 @@ function pagedIn(inserts: r<Inserts>) {
         skeleton: { leading: "tile", subtitle: true, rows: props.slots },
         read: {
           items: props.items ?? [],
-          state: props.items === undefined ? "pending" : "ready",
-          failed: false,
+          state:
+            props.failed === true
+              ? "failed"
+              : props.items === undefined
+                ? "pending"
+                : "ready",
+          failed: props.failed === true,
           hasMore: false,
           loadingMore: false,
           loadMore: () => undefined,
@@ -367,4 +373,70 @@ test("Android: a placeholder that will not become a row closes on the platform's
   expect(
     nodes(first, "AnimatedVisibility").map((n: r<Node>) => n.props.visible),
   ).toEqual([true]);
+});
+
+test("iOS: a group with no remembered count draws nothing while its first read is quick; past the loader's 300 ms one loader row stands in the next slot, and the first row takes that slot under it", async () => {
+  onPlatform("ios");
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(0);
+  expect(text(mounted.tree)).not.toContain("Reading devices");
+  await Bun.sleep(450);
+  mounted.flush();
+  // One slot: its row is the shape's own placeholder, and the loader's words stand over it.
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  expect(text(mounted.tree)).toContain("Reading devices");
+  // The answer's first row takes the same slot (the same key, so the platform updates it in place); the loader fades out over it.
+  mounted.update({ slots: 0, items: ["Pixel 9"] });
+  mounted.flush();
+  const slot = (section(mounted.tree).props.children as readonly r<Node>[])[0];
+  expect(slot).toBeDefined();
+  expect(text(mounted.tree)).toContain("Pixel 9");
+  expect(text(mounted.tree)).toContain("Reading devices");
+  await coverGone();
+  mounted.flush();
+  expect(text(mounted.tree)).not.toContain("Reading devices");
+});
+
+test("iOS: a read that answers quickly with no remembered count never draws the loader row", async () => {
+  onPlatform("ios");
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  mounted.flush();
+  mounted.update({ slots: 0, items: ["Pixel 9"] });
+  await Bun.sleep(450);
+  mounted.flush();
+  expect(text(mounted.tree)).not.toContain("Reading devices");
+});
+
+test("iOS: the first page's failure row takes the slot the loader row stood in, under the loader, so nothing is blank between them", async () => {
+  onPlatform("ios");
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const mounted = mount(pagedIn(inserts), { slots: 0 });
+  mounted.flush();
+  await Bun.sleep(450);
+  mounted.flush();
+  mounted.update({ slots: 0, failed: true, items: [] });
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  expect(text(mounted.tree)).toContain("Try again");
+  expect(text(mounted.tree)).toContain("Reading devices");
+  await coverGone();
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  expect(text(mounted.tree)).toContain("Try again");
+  expect(text(mounted.tree)).not.toContain("Reading devices");
 });
