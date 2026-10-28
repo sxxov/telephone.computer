@@ -121,9 +121,11 @@ export function ChipBarPage() {
         </Shimmer>
         <Bleed>
           <ChipBar
-            items={SPACES.slice(0, 4).map(
-              (space: r<(typeof SPACES)[number]>) =>
-                space.key === "all" ? space : { ...space, count: "pending" },
+            items={SPACES.slice(0, 4).map((space: r<(typeof SPACES)[number]>) =>
+              // Only a Space that settles with a count pends one: a pill whose count is known, or that never has one, never draws the ink (UL-72-C147PILL-1 item 6).
+              space.count === undefined
+                ? space
+                : { ...space, count: "pending" },
             )}
             selected="all"
             onChange={NOTHING}
