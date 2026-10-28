@@ -238,14 +238,20 @@ function AndroidSection(
  * iOS: where a group of fields' header and footer start and how far the next group sits (C147-3 New A and B, T9, T4).
  * A field is a glass capsule that runs to the form's margin with its words one text inset inside it, so the group's
  * title, a field's line (help, or what is wrong) and the group's note start at that inset, on the field's own words,
- * never on the capsule's outer edge. The system measures the gap to the next group from the end of the rows, so a
+ * never on the capsule's outer edge, and wrap by the same inset at the end (C147-4 New F). The system measures the gap to the next group from the end of the rows, so a
  * footer line would shrink it to half; its bottom room puts the end of the block where the end of the rows is.
  */
 function fieldTextInset(theme: r<Theme>) {
   return {
-    header: [insetPadding({ leading: theme.spacing[4] })],
+    header: [
+      insetPadding({ leading: theme.spacing[4], trailing: theme.spacing[4] }),
+    ],
     footer: [
-      insetPadding({ leading: theme.spacing[4], bottom: theme.spacing[4] }),
+      insetPadding({
+        leading: theme.spacing[4],
+        trailing: theme.spacing[4],
+        bottom: theme.spacing[4],
+      }),
     ],
   };
 }

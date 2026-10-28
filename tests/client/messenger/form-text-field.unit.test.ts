@@ -378,6 +378,7 @@ test("a section of fields draws each field as a filled segment of one card on An
   expect(text(sheet?.props.header)).toBe("Your WhatsApp number");
   expect(modifierOf(sheet?.props.header as Node, "padding")).toMatchObject({
     leading: 16,
+    trailing: 16,
   });
   expect(text(sheet?.props.footer)).toContain("Shown to people you invite.");
   expect(text(sheet?.props.footer)).toContain(
@@ -385,6 +386,7 @@ test("a section of fields draws each field as a filled segment of one card on An
   );
   expect(modifierOf(sheet?.props.footer as Node, "padding")).toMatchObject({
     leading: 16,
+    trailing: 16,
     bottom: 16,
   });
   // A group of rows keeps the system's own title and footer.

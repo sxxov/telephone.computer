@@ -197,6 +197,15 @@ test("a group's row count is kept up to a screen of rows and falls back when it 
   expect(second.store.rows("space.members.g1", 1)).toBe(8);
 });
 
+test("a group that answered with none is a count of 0, not the unknown of a group that never answered", async () => {
+  const first = await start();
+  expect(first.store.rows("settings.devices", "unknown")).toBe("unknown");
+  first.store.setRows("settings.devices", 0);
+  await settle();
+  const second = await start();
+  expect(second.store.rows("settings.devices", "unknown")).toBe(0);
+});
+
 test("a list's count is kept with its more-behind mark, so a subtitle draws whole before the read answers", async () => {
   const first = await start();
   expect(first.store.tally("space.g1")).toBeNull();

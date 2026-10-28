@@ -80,8 +80,9 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   const { action } = props;
   const blocked = action.disabled === true || action.busy === true;
   const tint = blocked ? theme.color.text.disabled : theme.color.text.primary;
+  // A mark that cannot be pressed is as quiet as the field's own placeholder in both looks (C147-4 New G), not the disabled tone, which nearly vanishes on the capsule in dark.
   const markTint = blocked
-    ? theme.color.text.disabled
+    ? theme.color.text.tertiary
     : theme.color.text.secondary;
   return (
     <Button

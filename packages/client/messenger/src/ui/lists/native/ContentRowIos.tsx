@@ -212,6 +212,8 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const whole = useWholePixels();
   // Nothing on the row's right: no spacer and no trailing slot take any of its width from the words.
   const bare = row.trailing === undefined && row.busy !== true && count === 0;
+  // A button at the end is as wide as its words: the title takes the rest of the line, so it breaks only when it must (the failure row's "Could not read devices.").
+  const buttonEnd = row.trailing?.kind === "button";
   return (
     <HStack
       spacing={theme.layout.rowLeadingGap}
@@ -232,7 +234,7 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
           <Trailing row={row} theme={theme} part="under" />
         </VStack>
       ) : (
-        <Words row={row} theme={theme} fullWidth={bare} />
+        <Words row={row} theme={theme} fullWidth={bare || buttonEnd} />
       )}
       {bare ? null : <Spacer />}
       {bare ? null : (

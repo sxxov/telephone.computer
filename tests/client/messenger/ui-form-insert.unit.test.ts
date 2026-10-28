@@ -482,3 +482,30 @@ test("a group that answered with none holds no slot: it draws nothing while it r
   expect(section(mounted.tree).props.children).toHaveLength(0);
   expect(text(mounted.tree)).not.toContain("Reading devices");
 });
+
+test("the failure row that takes a slot is as tall as the slot's row (the shape's lines), so the swap moves nothing under it", async () => {
+  onPlatform("ios");
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => undefined,
+  };
+  const least = (tree: unknown) =>
+    nodes(tree, "HStack")
+      .flatMap(
+        (node: r<Node>) =>
+          (node.props.modifiers ?? []) as r<
+            { $type: string; minHeight?: number }[]
+          >,
+      )
+      .map((modifier) => modifier.minHeight ?? 0)
+      // The buttons' own frames are far smaller than a row's.
+      .filter((height: number) => height > 40);
+  const mounted = mount(pagedIn(inserts), { slots: 2 });
+  mounted.flush();
+  expect(least(mounted.tree)).toEqual([]);
+  mounted.update({ slots: 2, failed: true, items: [] });
+  mounted.flush();
+  // Two lines (the shape has a subtitle) at the setting role's height, less the list's own insets.
+  expect(least(mounted.tree)).toEqual([44]);
+});
