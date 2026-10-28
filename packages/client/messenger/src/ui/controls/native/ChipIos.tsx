@@ -4,6 +4,7 @@ import {
   Image,
   RNHostView,
   Text as SwiftText,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityAddTraits,
@@ -15,7 +16,12 @@ import {
   padding,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { useInsertSpring } from "../../feedback/arrival";
+import {
+  ArrivalInk,
+  useArrival,
+  useInsertSpring,
+  wordsFade,
+} from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
@@ -62,6 +68,44 @@ function pillFrame(theme: r<Theme>): ModifierConfig[] {
   ];
 }
 
+/**
+ * A pill's quieter count, or while it is on its way its ink, one figure wide (a pill whose count is known never draws
+ * it, so the ink is the narrowest a count is; the pill grows on a spring if more digits arrive), cross-fading into it
+ * in place (`useArrival`).
+ */
+function Count(
+  props: r<{ look: ChipLook; theme: Theme; typeface: ReturnType<typeof font> }>,
+) {
+  const { look, theme } = props;
+  const arrival = useArrival(look.countPending === true);
+  if (look.count === undefined && look.countPending !== true && arrival.plain)
+    return null;
+  const words = (
+    <SwiftText
+      modifiers={[
+        props.typeface,
+        foregroundStyle(countInk(theme, look)),
+        ...wordsFade(arrival),
+      ]}
+    >
+      {look.count ?? "0"}
+    </SwiftText>
+  );
+  if (arrival.plain) return words;
+  return (
+    <ZStack>
+      {words}
+      {arrival.inked && (
+        <RNHostView matchContents>
+          <ArrivalInk fade={arrival.fade}>
+            <Pending.Value chars={1} textStyle="smallButton" />
+          </ArrivalInk>
+        </RNHostView>
+      )}
+    </ZStack>
+  );
+}
+
 /** A pill's glyph and words, and its quieter count. */
 function Words(props: r<{ look: ChipLook; theme: Theme }>) {
   const { look, theme } = props;
@@ -76,18 +120,7 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
         />
       )}
       <SwiftText modifiers={[typeface, ink]}>{look.label}</SwiftText>
-      {look.countPending === true ? (
-        // The count is on its way: its ink at the count's own size, one figure wide (a pill whose count is known never draws it, so the ink is the narrowest a count is; the pill grows on a spring if more digits arrive).
-        <RNHostView matchContents>
-          <Pending.Value chars={1} textStyle="smallButton" />
-        </RNHostView>
-      ) : look.count === undefined ? null : (
-        <SwiftText
-          modifiers={[typeface, foregroundStyle(countInk(theme, look))]}
-        >
-          {look.count}
-        </SwiftText>
-      )}
+      <Count look={look} theme={theme} typeface={typeface} />
     </>
   );
 }

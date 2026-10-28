@@ -23,6 +23,7 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { progressDone, rowButtonLook, type NativeRowProps } from "./contentRow";
+import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 
 /**
@@ -46,31 +47,42 @@ export function useTrailingUnder(row: r<NativeRowProps>): boolean {
 
 type TrailingProps = { row: NativeRowProps; theme: Theme };
 
-/** The row's value, in the title's size and the secondary tone; a value still on its way is its placeholder (C146). */
+/**
+ * The row's value, in the title's size and the secondary tone; a value still on its way is its placeholder (C146) that
+ * cross-fades into it in place (`useArrival`): the words are laid out unseen while the ink stands, so the slot has its
+ * final size.
+ */
 function Value(props: r<TrailingProps>) {
   const { row, theme } = props;
-  if (row.trailing?.kind === "pending")
-    return (
-      // The words' own line sets the height: an unseen no-break space in the value's font, the bar beside it.
-      <ZStack>
-        <Text modifiers={[font(nativeFont("rowTitle", "ios")), opacity(0)]}>
-          {"\u00A0"}
-        </Text>
-        <RNHostView matchContents>
-          <Pending.Value chars={row.trailing.chars} />
-        </RNHostView>
-      </ZStack>
-    );
-  if (row.trailing?.kind !== "value") return null;
-  return (
+  const trailing = row.trailing;
+  const arrival = useArrival(trailing?.kind === "pending");
+  if (trailing?.kind !== "value" && trailing?.kind !== "pending") return null;
+  const words = (
     <Text
       modifiers={[
         font(nativeFont("rowTitle", "ios")),
+        // The words' own line sets the height of the slot; before they arrive it is an unseen no-break space.
         foregroundStyle(theme.color.text.secondary),
+        ...wordsFade(arrival),
       ]}
     >
-      {row.trailing.value}
+      {trailing.kind === "value" ? trailing.value : "\u00A0"}
     </Text>
+  );
+  if (arrival.plain) return words;
+  return (
+    <ZStack>
+      {words}
+      {arrival.inked && (
+        <RNHostView matchContents>
+          <ArrivalInk fade={arrival.fade}>
+            <Pending.Value
+              chars={trailing.kind === "pending" ? trailing.chars : 2}
+            />
+          </ArrivalInk>
+        </RNHostView>
+      )}
+    </ZStack>
   );
 }
 

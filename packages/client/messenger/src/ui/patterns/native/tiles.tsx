@@ -32,8 +32,10 @@ import {
   lineLimit,
   minimumScaleFactor,
   multilineTextAlignment,
+  onGeometryChange,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
+import { useRef } from "react";
 import { useWindowDimensions } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
 import { iosGlass } from "../../controls/native/iosGlass";
@@ -153,14 +155,29 @@ export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
  * Each tile keeps its own plain button style, so a form row presses only the
  * tile under the finger.
  */
-export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
+export function IosTileRow(
+  props: r<{
+    looks: readonly TileLook[];
+    /** The row's drawn size, reported when it lays out: the skeleton that stands for it takes the real tiles' height (T13). */
+    onFrame?: (box: { width: number; height: number }) => void;
+  }>,
+) {
   const theme = useTheme();
+  // One modifier for the row's life: its listener only reports, so a render never makes the row report again.
+  const measure = useRef(
+    onGeometryChange((box: r<{ width: number; height: number }>) =>
+      props.onFrame?.({ width: box.width, height: box.height }),
+    ),
+  );
   return (
     // The tiles are neighbours: one glass container for them. As tall as its tallest tile, which every tile then fills.
     <GlassEffectContainer spacing={theme.spacing[1]}>
       <HStack
         spacing={theme.layout.item}
-        modifiers={[fixedSize({ horizontal: false, vertical: true })]}
+        modifiers={[
+          fixedSize({ horizontal: false, vertical: true }),
+          ...(props.onFrame === undefined ? [] : [measure.current]),
+        ]}
       >
         {props.looks.map((look: r<TileLook>) => (
           <IosTile key={look.key} look={look} />

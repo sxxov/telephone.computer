@@ -46,7 +46,7 @@ import {
   titleParts,
   type NativeRowProps,
 } from "./contentRow";
-import { useArrivalFade } from "../../feedback/arrival";
+import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
@@ -93,7 +93,9 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
     );
   return (
     <HStack modifiers={[frame({ width }), ...dim]}>
-      <RNHostView matchContents>{leadingView(leading, "list")}</RNHostView>
+      <RNHostView matchContents>
+        {leadingView(leading, "list", { wide: column === "wide" })}
+      </RNHostView>
     </HStack>
   );
 }
@@ -117,6 +119,48 @@ function Mark(props: r<{ row: NativeRowProps; theme: Theme }>) {
         foregroundStyle(markColor(theme, selected, row.disabled === true)),
       ]}
     />
+  );
+}
+
+/** The row's second line: its words, or while they are on their way a line of ink at their final height that cross-fades into them (C146). */
+function Subtitle(props: r<{ row: NativeRowProps; theme: Theme }>) {
+  const { row, theme } = props;
+  const arrival = useArrival(
+    row.subtitle === undefined && row.subtitlePending === true,
+  );
+  if (
+    row.subtitle === undefined &&
+    row.subtitlePending !== true &&
+    arrival.plain
+  )
+    return null;
+  const words = (
+    <Text
+      modifiers={[
+        font(nativeFont("supporting", "ios")),
+        foregroundStyle(
+          row.disabled === true
+            ? theme.color.text.disabled
+            : theme.color.text.secondary,
+        ),
+        ...wordsFade(arrival),
+      ]}
+    >
+      {row.subtitle === undefined ? "\u00A0" : tieLines(row.subtitle)}
+    </Text>
+  );
+  if (arrival.plain) return words;
+  return (
+    <ZStack>
+      {words}
+      {arrival.inked && (
+        <RNHostView matchContents>
+          <ArrivalInk fade={arrival.fade}>
+            <Pending.Subtitle />
+          </ArrivalInk>
+        </RNHostView>
+      )}
+    </ZStack>
   );
 }
 
@@ -149,31 +193,7 @@ function Words(
           </Text>
         )}
       </Text>
-      {row.subtitle !== undefined && (
-        <Text
-          modifiers={[
-            font(nativeFont("supporting", "ios")),
-            foregroundStyle(
-              row.disabled === true
-                ? theme.color.text.disabled
-                : theme.color.text.secondary,
-            ),
-          ]}
-        >
-          {tieLines(row.subtitle)}
-        </Text>
-      )}
-      {row.subtitle === undefined && row.subtitlePending === true && (
-        // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
-        <ZStack>
-          <Text modifiers={[font(nativeFont("supporting", "ios")), opacity(0)]}>
-            {"\u00A0"}
-          </Text>
-          <RNHostView matchContents>
-            <Pending.Subtitle />
-          </RNHostView>
-        </ZStack>
-      )}
+      <Subtitle row={row} theme={theme} />
     </VStack>
   );
 }
@@ -189,12 +209,6 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const count = row.trailing?.kind === "badge" ? row.trailing.count : 0;
   const under = useTrailingUnder(row);
   const whole = useWholePixels();
-  // A slot whose words are still on their way (subtitle, value, mark) cross-fades into them in place.
-  const arrival = useArrivalFade(
-    (row.subtitlePending === true ? 1 : 0) +
-      (row.trailing?.kind === "pending" ? 2 : 0) +
-      (row.selection?.pending === true ? 4 : 0),
-  );
   // Nothing on the row's right: no spacer and no trailing slot take any of its width from the words.
   const bare = row.trailing === undefined && row.busy !== true && count === 0;
   return (
@@ -202,7 +216,6 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
       spacing={theme.layout.rowLeadingGap}
       modifiers={[
         ...whole,
-        ...arrival,
         contentShape(shapes.rectangle()),
         ...(count > 0 ? [badge(String(count))] : []),
       ]}

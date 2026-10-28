@@ -1,8 +1,9 @@
-import { Animated, View } from "react-native";
+import { Animated, View, useWindowDimensions } from "react-native";
 import { useRaisedFill } from "../controls/look";
 import { Shimmer } from "../feedback/Shimmer";
 import { Skeleton } from "../feedback/Skeleton";
 import { SHAPE_OF } from "../theme/expressive";
+import { screenMargin } from "../theme/layout";
 import { useFormSurface } from "../lists/native/level";
 import { useGlyphBox } from "../primitives/iconSize";
 import { useTheme } from "../theme/useTheme";
@@ -13,6 +14,8 @@ type ProfileSkeletonProps = {
   space?: boolean;
   /** How many action tiles the header will have (a Space's: Invite, Share and so on; none draws no row). */
   actions?: number;
+  /** The real tiles' height once they have laid out under the cover (iOS): the skeleton's tiles are exactly that tall, at any text size. */
+  tileHeight?: number;
 };
 
 /**
@@ -52,7 +55,7 @@ function ProfileFaceSkeleton(props: r<{ space?: boolean }>) {
  * so the row of tiles that replaces it is the same height (a label that wraps
  * at the largest text makes a real tile taller; the row grows to it then).
  */
-function TileSkeleton() {
+function TileSkeleton(props: r<{ height?: number }>) {
   const theme = useTheme();
   const raised = useRaisedFill(theme);
   const glyph = useGlyphBox("iconButton");
@@ -65,6 +68,7 @@ function TileSkeleton() {
         padding: theme.spacing[2],
         borderRadius: theme.radius.card,
         backgroundColor: raised,
+        ...(props.height === undefined ? {} : { height: props.height }),
       }}
     >
       <Skeleton.Circle size={glyph} />
@@ -74,12 +78,15 @@ function TileSkeleton() {
 }
 
 /** The tiles' row: equal shares of the width, the gap the real row has. */
-function TilesSkeleton(props: r<{ count: number }>) {
+function TilesSkeleton(props: r<{ count: number; height?: number }>) {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: theme.layout.item }}>
       {Array.from({ length: props.count }, (_, index: number) => (
-        <TileSkeleton key={index} />
+        <TileSkeleton
+          key={index}
+          {...(props.height === undefined ? {} : { height: props.height })}
+        />
       ))}
     </View>
   );
@@ -158,13 +165,29 @@ function ProfileCover(
 ) {
   const theme = useTheme();
   const { base } = useFormSurface();
+  const { width } = useWindowDimensions();
   const count = props.shape.actions ?? 0;
   const { part } = props;
+  // iOS: a hosted view is laid out at the window's width, not its row's, and sits at the row's leading edge, so a centred disc
+  // was drawn half a margin to the right of the photo it stands for. The cover is the row's own width (the window less the
+  // list margins, as `FormCustom` lays the face out), so the disc, the bars and the tiles are where the real ones are.
+  const room =
+    theme.platform === "ios"
+      ? {
+          width:
+            width - 2 * screenMargin(theme.layout.screenMargins, width).list,
+        }
+      : {};
   return (
     // One offscreen layer, composited at the fade's opacity: the page-tone fill and the tiles' cards drawn each at the opacity would blend over each other (the tiles dipped to 22 on 28).
     <Animated.View
       needsOffscreenAlphaCompositing
-      style={{ flexGrow: 1, backgroundColor: base, opacity: props.opacity }}
+      style={{
+        flexGrow: 1,
+        backgroundColor: base,
+        opacity: props.opacity,
+        ...room,
+      }}
     >
       <Shimmer {...(part === "tiles" ? {} : { label: "Loading" })}>
         {part === "tiles" ? null : (
@@ -178,7 +201,12 @@ function ProfileCover(
               marginTop: part === "all" ? theme.spacing[4] : 0,
             }}
           >
-            <TilesSkeleton count={count} />
+            <TilesSkeleton
+              count={count}
+              {...(props.shape.tileHeight === undefined
+                ? {}
+                : { height: props.shape.tileHeight })}
+            />
           </View>
         )}
       </Shimmer>

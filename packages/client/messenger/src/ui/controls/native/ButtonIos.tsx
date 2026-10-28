@@ -40,7 +40,7 @@ import {
   type ButtonSize,
 } from "../look";
 import { iosGlass } from "./iosGlass";
-import { useArrivalFade } from "../../feedback/arrival";
+import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { PendingLabel } from "./pendingLabel";
 
 /** The side padding of each button size: a row's capsule, content's, and the bottom action's. */
@@ -126,35 +126,41 @@ function Words(props: r<LabelProps>) {
  */
 function Label(props: r<LabelProps>) {
   const { look, theme } = props;
+  const arrival = useArrival(look.pending);
   const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
   const shape = capsule(theme, look);
-  if (look.pending)
-    // The words are laid out unseen, so the button has its final frame, and their place is a shimmering slot (C146).
+  if (look.busy && !look.pending)
     return (
       <ZStack modifiers={[...wide, ...shape]}>
         <HStack modifiers={[opacity(0)]}>
           <Words {...props} />
         </HStack>
-        <RNHostView matchContents>
-          <PendingLabel look={look} />
-        </RNHostView>
+        <ProgressView
+          modifiers={[progressViewStyle("circular"), tint(iosInk(theme, look))]}
+        />
       </ZStack>
     );
-  if (!look.busy)
+  if (look.pending || !arrival.plain)
+    // The words are laid out unseen, so the button has its final frame, and their place is a shimmering slot (C146)
+    // that cross-fades into them when they arrive (T13).
     return (
-      <HStack modifiers={[...wide, ...shape]}>
-        <Words {...props} />
-      </HStack>
+      <ZStack modifiers={[...wide, ...shape]}>
+        <HStack modifiers={[...wordsFade(arrival)]}>
+          <Words {...props} />
+        </HStack>
+        {arrival.inked && (
+          <RNHostView matchContents>
+            <ArrivalInk fade={arrival.fade}>
+              <PendingLabel look={look} />
+            </ArrivalInk>
+          </RNHostView>
+        )}
+      </ZStack>
     );
   return (
-    <ZStack modifiers={[...wide, ...shape]}>
-      <HStack modifiers={[opacity(0)]}>
-        <Words {...props} />
-      </HStack>
-      <ProgressView
-        modifiers={[progressViewStyle("circular"), tint(iosInk(theme, look))]}
-      />
-    </ZStack>
+    <HStack modifiers={[...wide, ...shape]}>
+      <Words {...props} />
+    </HStack>
   );
 }
 
@@ -173,15 +179,12 @@ export function SwiftButtonPart(
   const { look } = props;
   const { width } = useWindowDimensions();
   const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
-  // The words replacing their placeholder (or the spinner) cross-fade in place, never in one frame (T13).
-  const arrival = useArrivalFade((look.pending ? 1 : 0) + (look.busy ? 2 : 0));
   return (
     <SwiftButton
       onPress={look.onPress}
       {...(look.tone === "destructive" ? { role: "destructive" as const } : {})}
       modifiers={[
         buttonStyle("plain"),
-        ...arrival,
         disabledModifier(look.disabled),
         accessibilityLabel(look.accessibilityLabel),
         // A small or content button is shorter than 44 pt: it sits in a frame of the touch target, which presses it.

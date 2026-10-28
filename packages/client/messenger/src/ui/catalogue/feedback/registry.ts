@@ -24,7 +24,12 @@ export const FEEDBACK_PAGES: readonly CataloguePage[] = [
   ),
   entry("loader", "Loader", ["Loader"], LoaderPage),
   entry("reveal", "Reveal", ["Reveal"], RevealPage),
-  entry("pending", "Pending slots", ["Pending"], PendingSlotsPage),
+  entry(
+    "pending",
+    "Pending slots",
+    ["Pending", "ArrivalInk"],
+    PendingSlotsPage,
+  ),
   entry("pending-rows", "Pending rows", [], PendingRowsPage, "form"),
   entry("inserts", "Inserts", [], InsertsPage, "form"),
   entry("step-progress", "Step progress", ["StepProgress"], StepProgressPage),

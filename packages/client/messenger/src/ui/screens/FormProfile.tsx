@@ -5,7 +5,9 @@ import {
   listRowBackground,
   listRowInsets,
   listRowSeparator,
+  opacity,
 } from "@expo/ui/swift-ui/modifiers";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { useCoverFade } from "../feedback/coverFade";
 import { FormCustom } from "../lists/native/FormCustom";
@@ -34,7 +36,13 @@ function Face(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
   return (
     <FormCustom bare>
-      <View style={{ paddingTop: theme.spacing[4] }}>
+      <View
+        style={{
+          paddingTop: theme.spacing[4],
+          // While the profile is read its stand-in lays out the block but draws nothing: no tinted disc can show under (or beside) the skeleton that stands for it (UL-73-SPACE-2 New 2).
+          ...(props.pending === true ? { opacity: 0 } : {}),
+        }}
+      >
         <ProfileFace {...props} />
       </View>
     </FormCustom>
@@ -52,6 +60,13 @@ function Face(props: r<ProfileHeaderProps>) {
 export function FormProfile(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
   const cover = useCoverFade(props.pending === true);
+  // The real tiles' height, reported by the tiles under the cover: the skeleton's tiles are exactly as tall (1 to 2 pt short at the largest text before).
+  const [tileHeight, setTileHeight] = useState<number | null>(null);
+  const reportTiles = useRef((box: r<{ height: number }>) =>
+    setTileHeight((was: number | null) =>
+      was === box.height ? was : box.height,
+    ),
+  );
   // A tile is keyed by its place, so the stand-in tile becomes the real one in place and is not built again under the skeleton (a tile built again fades in on its own and the page shows through it).
   const looks = (props.actions ?? []).map(
     (action: r<ActionTile>, index: number) => ({
@@ -60,7 +75,11 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
     }),
   );
   // The skeleton over the block while the profile is read and then fades out over it: the stand-ins and the profile are one tree.
-  const shape = { actions: looks.length, space: props.spaceLook !== undefined };
+  const shape = {
+    actions: looks.length,
+    space: props.spaceLook !== undefined,
+    ...(tileHeight === null ? {} : { tileHeight }),
+  };
   const covering = (part: ProfilePart) =>
     cover.covered ? (
       <ProfileHeaderSkeleton.Cover
@@ -100,9 +119,11 @@ export function FormProfile(props: r<ProfileHeaderProps>) {
                 bottom: 0,
                 trailing: 0,
               }),
+              // The real tiles' glass (its rim and shadow) is held back while the skeleton stands for them, and shows as it fades (T14, C147).
+              ...(props.pending === true ? [opacity(0)] : []),
             ]}
           >
-            <IosTileRow looks={looks} />
+            <IosTileRow looks={looks} onFrame={reportTiles.current} />
           </VStack>
         </RevealSlot>
       )}

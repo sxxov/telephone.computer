@@ -21,7 +21,7 @@ import type { RowLeading, RowTrailing } from "./RowContent";
 export function leadingView(
   leading: r<RowLeading>,
   avatar: AvatarSize = "list",
-  options: r<{ width?: number; circled?: boolean }> = {},
+  options: r<{ width?: number; circled?: boolean; wide?: boolean }> = {},
 ): ReactElement {
   switch (leading.kind) {
     case "avatar":
@@ -50,7 +50,8 @@ export function leadingView(
       return (
         <IconTile
           icon={leading.icon}
-          size="row"
+          // In a column of avatars the tile is a disc of the avatar's size, so the column holds one size of disc.
+          size={options.wide === true ? "avatar" : "row"}
           {...(leading.tone === undefined ? {} : { tone: leading.tone })}
         />
       );

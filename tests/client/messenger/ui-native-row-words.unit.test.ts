@@ -43,3 +43,23 @@ test("a member's title draws as its own view with a note and as another without 
   useThemeKind("ios");
   env.system.os = "ios";
 });
+
+test("Android: a row that opens a page reserves the chevron's box in its first layout, whether or not the glyph's image has been drawn", () => {
+  useThemeKind("android");
+  env.system.os = "android";
+  const tree = draw(FormRow, {
+    title: "View Space",
+    trailing: { kind: "value", value: "Falcon team", chevron: true },
+    onPress: noop,
+  });
+  const [trailing] = nodes(tree, "ListItem.TrailingContent");
+  // The value, then the chevron's box: a Row of the glyph's size that holds the icon once it is drawn.
+  const boxes = nodes(trailing, "Row").filter((row: r<Node>) =>
+    (
+      (row.props.modifiers ?? []) as r<{ $type: string; width?: number }[]>
+    ).some((modifier) => modifier.$type === "size"),
+  );
+  expect(boxes).toHaveLength(1);
+  useThemeKind("ios");
+  env.system.os = "ios";
+});

@@ -73,13 +73,31 @@ const animatedValue = (node: r<Node>) =>
     ) as { extra?: number } | undefined
   )?.extra;
 
-test("iOS: a section animates on its row count, so rows that arrive are inserted on the spring, not in one frame", () => {
+test("iOS: rows that arrive after the form settled are held back one commit and drawn in the commit that raises the form's epoch, so the list inserts them on the spring", () => {
   onPlatform("ios");
-  const { inserts } = calm(false);
+  let settled = false;
+  const told = { announced: 0 };
+  const inserts: Inserts = {
+    settled: () => settled,
+    seen: () => undefined,
+    announce: () => {
+      told.announced += 1;
+    },
+  };
   const mounted = mount(inForm(inserts), { rows: ["This phone"] });
-  expect(animatedValue(section(mounted.tree))).toBe(1);
+  mounted.flush();
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  settled = true;
   mounted.update({ rows: ["This phone", "Pixel", "iPad"] });
-  expect(animatedValue(section(mounted.tree))).toBe(3);
+  // The commit that brings the rows draws the row it had and no more; its effect raises the epoch and admits the rest.
+  expect(section(mounted.tree).props.children).toHaveLength(1);
+  mounted.flush();
+  expect(told.announced).toBe(1);
+  expect(section(mounted.tree).props.children).toHaveLength(3);
+  // The same rows again are not an arrival.
+  mounted.update({ rows: ["This phone", "Pixel", "iPad"] });
+  mounted.flush();
+  expect(told.announced).toBe(1);
 });
 
 test("iOS: a section that arrives after its form settled is drawn in the commit that raises the form's epoch", () => {
@@ -94,8 +112,8 @@ test("iOS: a section that arrives after its form settled is drawn in the commit 
   // A section there at the first paint is drawn at once and announces nothing.
   const first = calm(false);
   const at = mount(inForm(first.inserts), { rows: ["Space"] });
-  at.flush();
   expect(nodes(at.tree, "Section")).toHaveLength(1);
+  at.flush();
   expect(first.told.announced).toBe(0);
   expect(first.told.seen).toBeGreaterThan(0);
 });
@@ -158,4 +176,52 @@ test("iOS: a pill's count arriving changes the animated value of the bar and of 
   // The bar's value is the same for two counts of the same width, and differs when a digit is added.
   expect(animatedValues(bar(4))).toEqual(settled);
   expect(animatedValues(bar(30))).not.toEqual(settled);
+});
+
+test("Android: a row's subtitle replaces its ink by a cross-fade, the ink fading out as the words fade in, never in one frame", async () => {
+  onPlatform("android");
+  const row = (extra: r<Record<string, unknown>>) => ({
+    title: "Muted chats",
+    onPress: () => undefined,
+    ...extra,
+  });
+  const mounted = mount(FormRow, row({ subtitlePending: true }));
+  const layers = () =>
+    nodes(mounted.tree, "AnimatedVisibility").map((node: r<Node>) => ({
+      visible: node.props.visible,
+    }));
+  // Waiting: the ink alone, whole.
+  expect(layers()).toEqual([{ visible: true }]);
+  mounted.update(row({ subtitle: "3 chats muted" }));
+  mounted.flush();
+  // The words are composed hidden for two frames, the ink still whole: an animation started with its view would end at once.
+  expect(layers()).toEqual([{ visible: true }]);
+  await Bun.sleep(80);
+  mounted.flush();
+  // Then both layers change together: the ink fades out as the words fade in.
+  expect(layers()).toEqual([{ visible: false }, { visible: true }]);
+  // A subtitle there at first paint is the words alone, with no wrapper.
+  const settled = draw(FormRow, row({ subtitle: "3 chats muted" }));
+  expect(nodes(settled, "AnimatedVisibility")).toHaveLength(0);
+});
+
+test("iOS: a group that shrinks (placeholders giving way to a failure row) is the same mechanism: the rows it had stay for one commit, then the list removes them on the epoch's spring", () => {
+  onPlatform("ios");
+  const told = { announced: 0 };
+  const inserts: Inserts = {
+    settled: () => true,
+    seen: () => undefined,
+    announce: () => {
+      told.announced += 1;
+    },
+  };
+  const mounted = mount(inForm(inserts), { rows: ["slot-0", "slot-1"] });
+  mounted.flush();
+  expect(told.announced).toBe(1);
+  expect(section(mounted.tree).props.children).toHaveLength(2);
+  mounted.update({ rows: ["status"] });
+  expect(section(mounted.tree).props.children).toHaveLength(2);
+  mounted.flush();
+  expect(told.announced).toBe(2);
+  expect(section(mounted.tree).props.children).toHaveLength(1);
 });

@@ -11,6 +11,7 @@ import {
   warmNativeSymbols,
 } from "../symbols";
 import type { IconName } from "../icons";
+import { selectTheme, type Scheme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
 /**
@@ -30,6 +31,9 @@ export function holdSplashForIcons(report: (error: unknown) => void): void {
 /** The symbols a native row draws at its end: the disclosure chevron. */
 const ROW_SYMBOLS: readonly IconName[] = ["forward"];
 
+/** The two appearances the app draws in. */
+const APPEARANCES: readonly Scheme[] = ["light", "dark"];
+
 /**
  * The symbols bars, toolbars and native rows draw, drawn once at start (Android): the bar's in the bar's colour, a
  * row's disclosure chevron in the row's quiet one, so the first bar and the first row find theirs drawn. A row
@@ -39,14 +43,21 @@ function WarmBarSymbols() {
   const theme = useTheme();
   const size = useGlyphSize("iconButton");
   const rowSize = useGlyphSize("row");
-  const color = theme.color.text.primary;
-  const quiet = theme.color.text.secondary;
+  // Both appearances' colours, so the first bar and row after the system switches between light and dark find theirs drawn (a row's chevron came a frame late).
+  const colors = APPEARANCES.map((scheme: Scheme) => {
+    const { color } = selectTheme(theme.platform, scheme);
+    return { bar: color.text.primary, quiet: color.text.secondary };
+  });
+  const bars = colors.map((pair) => pair.bar).join("|");
+  const quiets = colors.map((pair) => pair.quiet).join("|");
   useEffect(() => {
-    void warmNativeSymbols(BAR_SYMBOLS, size, color);
-  }, [size, color]);
+    for (const bar of bars.split("|"))
+      void warmNativeSymbols(BAR_SYMBOLS, size, bar);
+  }, [size, bars]);
   useEffect(() => {
-    void warmNativeSymbols(ROW_SYMBOLS, rowSize, quiet);
-  }, [rowSize, quiet]);
+    for (const quiet of quiets.split("|"))
+      void warmNativeSymbols(ROW_SYMBOLS, rowSize, quiet);
+  }, [rowSize, quiets]);
   return null;
 }
 

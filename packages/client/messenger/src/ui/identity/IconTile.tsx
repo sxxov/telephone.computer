@@ -15,8 +15,12 @@ export type IconTileProps = (
   /** A short label in place of a glyph: a step's number. */
   | { label: string; icon?: never }
 ) & {
-  /** `row` leads a row; `hero` heads a page, in the platform's hero shape (`HeroIcon`). */
-  size: "row" | "hero";
+  /**
+   * `row` leads a row; `hero` heads a page, in the platform's hero shape (`HeroIcon`); `avatar` leads a row in a column
+   * of avatars (a member list's "Invite people"), a disc of the avatar's own diameter with the row glyph on it, so one
+   * column holds one size of disc.
+   */
+  size: "row" | "hero" | "avatar";
   tone?: TileTone;
   /** The glyph sits beside a name in the strong weight (a plan's glyph beside its semibold name): on iOS it takes the step above (AD3-1). */
   strong?: boolean;
@@ -50,7 +54,7 @@ function Content(props: r<IconTileProps & { look: TileLook; bare: boolean }>) {
   return (
     <Icon
       name={props.icon}
-      size={props.size}
+      size={props.size === "avatar" ? "row" : props.size}
       tone={props.bare ? BARE_GLYPH[props.tone ?? "neutral"] : props.look.glyph}
       {...(props.strong === true ? { strong: true } : {})}
       {...(props.matched === true ? { matched: true } : {})}
@@ -72,8 +76,10 @@ export function IconTile(props: r<IconTileProps>) {
   // A hero glyph is the one hero of the app, in its platform's shape (AD0-34).
   if (props.size === "hero" && props.icon !== undefined)
     return <HeroIcon icon={props.icon} tone={tone} />;
-  const look = tileLook(theme, tone, props.size);
-  const box = theme.size.tile[props.size];
+  const role = props.size === "avatar" ? "row" : props.size;
+  const look = tileLook(theme, tone, role);
+  const box =
+    props.size === "avatar" ? theme.size.avatar.list : theme.size.tile[role];
   const fill = filled(theme, props);
   return (
     <View

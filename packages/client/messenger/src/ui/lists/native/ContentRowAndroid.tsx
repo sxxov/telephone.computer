@@ -25,6 +25,7 @@ import type { ReactElement } from "react";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
+import { ArrivingSlot } from "./arrivingSlot";
 import { Pending } from "../../feedback/pending";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
@@ -89,51 +90,88 @@ function leadingOf(
  */
 function markOf(row: r<NativeRowProps>, theme: r<Theme>): ReactElement | null {
   if (row.selection === undefined) return null;
-  if (row.selection.pending === true)
-    return (
-      <RNHostView matchContents>
-        <Pending.Mark />
-      </RNHostView>
-    );
+  const selection = row.selection;
   const colors = choiceColors(theme);
-  if (row.selection.kind === "multi")
-    return (
-      <Checkbox
-        value={row.selection.selected}
-        enabled={row.disabled !== true}
-        colors={{
-          checkedColor: colors.selected,
-          checkmarkColor: androidColor(theme.color.text.onAccent),
-          uncheckedColor: colors.unselected,
-        }}
-      />
-    );
+  // The mark still being read is its ink, which cross-fades into the radio or checkbox when it is known.
   return (
-    <RadioButton
-      selected={row.selection.selected}
-      enabled={row.disabled !== true}
-      colors={{
-        selectedColor: colors.selected,
-        unselectedColor: colors.unselected,
-      }}
+    <ArrivingSlot
+      pending={selection.pending === true}
+      ink={() => (
+        <RNHostView matchContents>
+          <Pending.Mark />
+        </RNHostView>
+      )}
+      words={() =>
+        selection.kind === "multi" ? (
+          <Checkbox
+            value={selection.selected}
+            enabled={row.disabled !== true}
+            colors={{
+              checkedColor: colors.selected,
+              checkmarkColor: androidColor(theme.color.text.onAccent),
+              uncheckedColor: colors.unselected,
+            }}
+          />
+        ) : (
+          <RadioButton
+            selected={selection.selected}
+            enabled={row.disabled !== true}
+            colors={{
+              selectedColor: colors.selected,
+              unselectedColor: colors.unselected,
+            }}
+          />
+        )
+      }
+      align="center"
     />
   );
 }
 
-/** A value at the row's end, before M3's chevron when the row opens a page. */
+/** A value still on its way (C146): its ink bar at the value's size. */
+function valueInk(chars: number): ReactElement {
+  // The words' own line sets the height: an unseen no-break space, the bar beside it.
+  return (
+    <Box contentAlignment="centerEnd">
+      <ComposeText modifiers={[alpha(0)]}>{"\u00A0"}</ComposeText>
+      <RNHostView matchContents>
+        <Pending.Value chars={chars} />
+      </RNHostView>
+    </Box>
+  );
+}
+
+/**
+ * A value at the row's end, or its ink while it is on its way, before M3's chevron when the row opens a page. The
+ * chevron is outside the slot that cross-fades, so it stays whole as the ink gives way to the words.
+ */
 function valueOf(
-  trailing: r<{ value: string; chevron?: boolean }>,
+  trailing: r<
+    | { kind: "value"; value: string; chevron?: boolean }
+    | { kind: "pending"; chars: number; chevron?: boolean }
+  >,
   theme: r<Theme>,
   chevron: r<ReactElement> | null,
 ): ReactElement {
-  if (trailing.chevron !== true || chevron === null)
-    return <ComposeText>{trailing.value}</ComposeText>;
+  const slot = (
+    <ArrivingSlot
+      pending={trailing.kind === "pending"}
+      ink={() => valueInk(trailing.kind === "pending" ? trailing.chars : 0)}
+      words={() =>
+        trailing.kind === "value" ? (
+          <ComposeText>{trailing.value}</ComposeText>
+        ) : null
+      }
+      align="centerEnd"
+    />
+  );
+  if (trailing.chevron !== true || chevron === null) return slot;
   return (
     <Row
       verticalAlignment="center"
       horizontalArrangement={{ spacedBy: theme.spacing[2] }}
     >
-      <ComposeText>{trailing.value}</ComposeText>
+      {slot}
       {chevron}
     </Row>
   );
@@ -153,33 +191,6 @@ function pendingSubtitle(): ReactElement {
         <Pending.Subtitle />
       </RNHostView>
     </Box>
-  );
-}
-
-/** A value still on its way (C146): its ink bar at the value's size, before M3's chevron when the row opens a page. */
-function pendingOf(
-  trailing: r<{ chars: number; chevron?: boolean }>,
-  theme: r<Theme>,
-  chevron: r<ReactElement> | null,
-): ReactElement {
-  // The words' own line sets the height: an unseen no-break space, the bar beside it.
-  const bar = (
-    <Box contentAlignment="centerEnd">
-      <ComposeText modifiers={[alpha(0)]}>{"\u00A0"}</ComposeText>
-      <RNHostView matchContents>
-        <Pending.Value chars={trailing.chars} />
-      </RNHostView>
-    </Box>
-  );
-  if (trailing.chevron !== true || chevron === null) return bar;
-  return (
-    <Row
-      verticalAlignment="center"
-      horizontalArrangement={{ spacedBy: theme.spacing[2] }}
-    >
-      {bar}
-      {chevron}
-    </Row>
   );
 }
 
@@ -212,9 +223,8 @@ function trailingOf(
     case undefined:
       return null;
     case "value":
-      return valueOf(trailing, theme, chevron);
     case "pending":
-      return pendingOf(trailing, theme, chevron);
+      return valueOf(trailing, theme, chevron);
     case "badge":
       return (
         <RNHostView matchContents>
@@ -310,12 +320,13 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
   const trailing = trailingOf(
     props,
     theme,
-    chevron.android === null ? (
-      // The chevron is drawn to an image a moment after the row: its slot is part of the first paint, so the row's value never moves left when it arrives.
-      <Row modifiers={[size(chevron.size, chevron.size)]}>{null}</Row>
-    ) : (
-      <ComposeIcon source={chevron.android} size={chevron.size} />
-    ),
+    // The chevron's slot is the glyph's own box whether or not its image has loaded: the icon takes no room until its image is
+    // drawn (it came a frame after its row and pushed the value 32 dp left), so its box is reserved in the row's first layout.
+    <Row modifiers={[size(chevron.size, chevron.size)]}>
+      {chevron.android === null ? null : (
+        <ComposeIcon source={chevron.android} size={chevron.size} />
+      )}
+    </Row>,
   );
   return (
     <ListItem
@@ -353,17 +364,20 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
           )}
         </ComposeText>
       </ListItem.HeadlineContent>
-      {props.subtitle !== undefined && (
+      {(props.subtitle !== undefined || props.subtitlePending === true) && (
+        // Its words may be on their way: a line of ink at the line's final height (C146) that cross-fades into them.
         <ListItem.SupportingContent>
-          <ComposeText style={nativeFont("supporting", "android")}>
-            {tieLines(props.subtitle)}
-          </ComposeText>
-        </ListItem.SupportingContent>
-      )}
-      {props.subtitle === undefined && props.subtitlePending === true && (
-        // Its words are on their way: a line of ink at the line's final height, so the row is its final height (C146).
-        <ListItem.SupportingContent>
-          {pendingSubtitle()}
+          <ArrivingSlot
+            pending={props.subtitle === undefined}
+            ink={pendingSubtitle}
+            words={() =>
+              props.subtitle === undefined ? null : (
+                <ComposeText style={nativeFont("supporting", "android")}>
+                  {tieLines(props.subtitle)}
+                </ComposeText>
+              )
+            }
+          />
         </ListItem.SupportingContent>
       )}
       {(mark !== null || leading !== null) && (

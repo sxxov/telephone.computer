@@ -18,13 +18,15 @@ import { MOTION_ROLES } from "../../theme/motion";
  * Rows and sections there at the form's first paint, and the placeholders that
  * become real rows in their slots, are not inserts and draw at once.
  *
- * iOS: the form's SwiftUI list animates its own inserts when the commit that
- * inserts them also changes an animated value: a section's row count (rows
- * arriving in it), and the form's epoch, which a section arriving late raises
- * in the very commit that draws it. Android: the rows are Compose items, which
- * do not animate their arrival; a late item is wrapped in `AnimatedVisibility`
- * that opens two frames after it is composed (an animation started in the
- * commit that creates its view runs on a view that is not on screen yet).
+ * iOS: the form's SwiftUI list animates what is inserted into it only when the
+ * commit that inserts it also changes an animated value of the whole list (an
+ * animation modifier on a section does not reach its rows): the form's epoch.
+ * A row or section arriving in view is held back one commit and drawn in the
+ * commit that raises the epoch (`SectionNative`). Android: the rows are Compose
+ * items, which do not animate their arrival; a late item is wrapped in
+ * `AnimatedVisibility` that opens two frames after it is composed (an
+ * animation started in the commit that creates its view runs on a view that is
+ * not on screen yet).
  * Reduce Motion: iOS inserts at once; Android fades without growing.
  */
 
@@ -74,7 +76,7 @@ export function useFormInserts(): { inserts: FormInserts; epoch: number } {
   return { inserts, epoch };
 }
 
-/** iOS: the list's change of `value` (a row count, the form's epoch) animates on the insert spring. */
+/** iOS: the list's change of `value` (the form's epoch) animates on the insert spring. */
 export { useInsertSpring as useInsertAnimation } from "../../feedback/arrival";
 
 /** Android: what the items of a list have been, so an item that was not there is an insert. */

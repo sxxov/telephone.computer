@@ -17,6 +17,7 @@ import {
   isValidElement,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -31,12 +32,7 @@ import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { FieldLineContext, fieldLineOf, type FieldLine } from "./fieldLine";
 import { LeadingColumnContext, leadingColumnOf } from "./leadingColumn";
-import {
-  FormInsertsContext,
-  InsertedItem,
-  useEntering,
-  useInsertAnimation,
-} from "./insertMotion";
+import { FormInsertsContext, InsertedItem, useEntering } from "./insertMotion";
 import { useFormSurface } from "./level";
 
 export type FormSectionProps = {
@@ -221,10 +217,25 @@ function iosFooter(
   );
 }
 
+/** What a section drew in its last commit: the keys of its rows and the rows themselves. */
+type Drawn = { keys: readonly string[]; rows: readonly ReactNode[] };
+
+/** Whether two lists of keys are the same rows in the same order. */
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  return (
+    a.length === b.length && a.every((key: string, at: number) => key === b[at])
+  );
+}
+
 /**
- * iOS: the group as SwiftUI's `Section`. Its rows arriving animate on the insert spring (the animated value is its row count,
- * which changes in the commit that inserts them); a section that itself arrives while the form is on screen is drawn in the
- * commit that also raises the form's epoch, which the form's list animates on (`insertMotion`).
+ * iOS: the group as SwiftUI's `Section`. SwiftUI's list animates what is inserted into or removed from it only when the
+ * commit that changes it also changes an animated value of the form (`insertMotion`: the form's epoch, which an animation
+ * modifier on the whole list takes; a modifier on the section does not reach its rows). So when the rows of a section
+ * that is on screen change (rows arrive, placeholders give way to fewer rows or to a failure row) or the section itself
+ * arrives, the commit that brings the change draws what was drawn before, and the commit after it, which raises the
+ * epoch, draws the change: the list inserts or removes on the insert spring, keeping the rows above where they are. A
+ * section there at the form's first paint, and a change before the form has settled, is drawn at once. A slot whose row
+ * keeps its key (a placeholder becoming its row) is no change.
  */
 function IosSection(
   props: r<{
@@ -234,28 +245,35 @@ function IosSection(
   }>,
 ) {
   const inserts = useContext(FormInsertsContext);
-  const [entered, setEntered] = useState(() => !inserts.settled());
+  const { title, children } = props.section;
+  const rows = Children.toArray(children);
+  const keys = rows.map(itemKey);
+  const drawn = useRef<Drawn | null>(null);
+  const [, redraw] = useState(0);
+  const settled = inserts.settled();
+  const before = drawn.current;
+  const changed = settled && (before === null || !sameKeys(before.keys, keys));
   useLayoutEffect(() => {
     inserts.seen();
-    if (entered) return;
+    drawn.current = { keys, rows };
+    if (!changed) return;
     inserts.announce();
-    setEntered(true);
-  }, [entered, inserts]);
-  const { title, children } = props.section;
-  const rows = useInsertAnimation(Children.toArray(children).length);
-  if (!entered) return null;
+    redraw((count: number) => count + 1);
+  });
+  // A section arriving in view draws nothing yet; one whose rows changed draws the rows it had.
+  if (changed && before === null) return null;
+  const shown = changed && before !== null ? before.rows : rows;
   return (
     <Section
       modifiers={[
         listRowBackground(props.raised),
         // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
         ...(title === undefined ? [] : [headerProminence("increased")]),
-        ...rows,
       ]}
       {...(title === undefined ? {} : { title })}
       {...(props.footer === undefined ? {} : { footer: props.footer })}
     >
-      {children}
+      {shown}
     </Section>
   );
 }

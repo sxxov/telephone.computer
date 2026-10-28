@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import {
+  createElement,
+  draw,
+  env,
+  load,
+  nodes,
+  styleOf,
+  useThemeKind,
+  type Node,
+} from "./ui.support";
+import "./ui-kit.support";
+
+// One size of leading disc in a column (UL-73-SPACE-2 New 6): in a member list "Invite people" led with a 30 pt tile beside
+// 40 pt avatars. A tile in a column of avatars is a disc of the avatar's diameter; alone in its group it stays a row tile.
+
+const FormRow = await load("lists/FormRow.tsx", "FormRow");
+const FormSection = await load("lists/FormSection.tsx", "FormSection");
+
+const noop = () => undefined;
+
+/** The widths of the hosted discs that lead the group's rows, in order. */
+function discs(rows: readonly unknown[]): number[] {
+  const tree = draw(FormSection, { children: rows });
+  return nodes(tree, "SwiftRNHostView").flatMap((host: r<Node>) =>
+    nodes(host, "View")
+      .map((view: r<Node>) => styleOf(view).width)
+      .filter((width): width is number => typeof width === "number")
+      .slice(0, 1),
+  );
+}
+
+test("iOS: a tile that leads a row among avatars is as wide as an avatar", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  const tile = {
+    key: "invite",
+    title: "Invite people",
+    leading: { kind: "tile", icon: "invite", tone: "accent" },
+    onPress: noop,
+  } as const;
+  const member = {
+    key: "you",
+    title: "You",
+    leading: { kind: "avatar", name: "You" },
+  } as const;
+  const among = discs([
+    createElement(FormRow, tile),
+    createElement(FormRow, member),
+  ]);
+  expect(among).toHaveLength(2);
+  expect(among[0]).toBe(env.theme.size.avatar.list);
+  expect(among[1]).toBe(env.theme.size.avatar.list);
+  // Alone with symbols, the tile keeps the row tile's size.
+  const alone = discs([createElement(FormRow, tile)]);
+  expect(alone[0]).toBe(env.theme.size.tile.row);
+});
