@@ -41,7 +41,8 @@ export const ICONS = {
   radioOn: { ios: "largecircle.fill.circle", android: "radio_button_checked" },
   radioOff: { ios: "circle", android: "radio_button_unchecked" },
   clock: { ios: "clock", android: "schedule" },
-  warning: { ios: "exclamationmark.circle.fill", android: "error" },
+  // The outline circle on both platforms, like every other row glyph: a solid disc carries far more ink than its siblings (UL-73-DEVICES-3).
+  warning: { ios: "exclamationmark.circle", android: "error" },
   // A bare "!" for a glyph that already sits in a shape (a failed empty state's hero, AD0-35).
   alert: { ios: "exclamationmark", android: "priority_high" },
   info: { ios: "info.circle", android: "info" },

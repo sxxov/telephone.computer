@@ -355,7 +355,10 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   // A late item of the native list opening on the platform's spring: its transitions are the names it was given.
   AnimatedVisibility: host("AnimatedVisibility"),
   EnterTransition: ENTER,
-  ExitTransition: { fadeOut: () => enter(["fadeOut"]) },
+  ExitTransition: {
+    fadeOut: () => enter(["fadeOut"]),
+    shrinkVertically: () => enter(["shrinkVertically"]),
+  },
   Shape: SHAPES,
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({

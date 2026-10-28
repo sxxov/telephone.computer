@@ -342,3 +342,28 @@ test("iOS: a group that answers with fewer rows than it had placeholders keeps t
   mounted.flush();
   expect(section(mounted.tree).props.children).toHaveLength(1);
 });
+
+test("Android: a placeholder that will not become a row closes on the platform's exit and is then taken away; a group that opened with its rows draws no placeholder", async () => {
+  onPlatform("android");
+  const { inserts } = calm(false);
+  const mounted = mount(pagedIn(inserts), { slots: 2 });
+  mounted.flush();
+  const visible = () =>
+    nodes(mounted.tree, "AnimatedVisibility").map(
+      (node: r<Node>) => node.props.visible,
+    );
+  // Both placeholders are in a slot that can close, visible.
+  expect(visible()).toEqual([true, true]);
+  mounted.update({ slots: 2, items: ["This phone"] });
+  mounted.flush();
+  // The row that stays keeps its slot; the other is still composed and closes.
+  expect(visible()).toEqual([true, false]);
+  await Bun.sleep(400);
+  mounted.flush();
+  expect(visible()).toEqual([true]);
+  // Rows that were there at first paint have no placeholder to close.
+  const first = draw(pagedIn(inserts), { slots: 2, items: ["This phone"] });
+  expect(
+    nodes(first, "AnimatedVisibility").map((n: r<Node>) => n.props.visible),
+  ).toEqual([true]);
+});

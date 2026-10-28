@@ -13,12 +13,14 @@ import {
   TRY_AGAIN,
   type PagedRead,
 } from "../../lib";
+import { AnimatedVisibility, ExitTransition } from "@expo/ui/jetpack-compose";
 import { Animated } from "react-native";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { useCoverFade, type CoverFade } from "../feedback/coverFade";
 import { useLoaderVisible } from "../feedback/useLoaderVisible";
 import { FormBlock } from "./FormBlock";
 import { NativeRow } from "./native/NativeRow";
+import { MOTION_ROLES } from "../theme/motion";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
@@ -215,6 +217,8 @@ function useSettling(
   state: r<{
     ios: boolean;
     covered: boolean;
+    /** The group drew placeholders while its first page was read. */
+    waited: boolean;
     answered: boolean;
     count: number;
     slots: number;
@@ -224,13 +228,46 @@ function useSettling(
   const whole = useRef(new Animated.Value(1)).current;
   const holding =
     state.ios && state.covered && state.answered && state.count > 0;
+  // Android: the placeholders that will not become rows close on the platform's exit and are then taken away.
+  const short =
+    !state.ios && state.waited && state.answered && state.count < state.slots;
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    if (!short) return undefined;
+    const timer = setTimeout(
+      () => setClosed(true),
+      MOTION_ROLES.duration.closeKept,
+    );
+    return () => clearTimeout(timer);
+  }, [short]);
+  const open = holding || (short && !closed);
   return {
     /** How many of the answer's rows are drawn now. */
     shown: holding ? Math.min(state.count, state.slots) : state.count,
     /** How many placeholders still stand for rows that did not come. */
-    leaving: holding ? Math.max(state.slots - state.count, 0) : 0,
+    leaving: open ? Math.max(state.slots - state.count, 0) : 0,
+    /** Android: the leaving placeholders are closing. */
+    closing: short,
     whole,
   };
+}
+
+/**
+ * Android: a slot's row closes on the platform's exit when its placeholder will not become a row (a Compose item that is
+ * taken away has no exit of its own, so it stays composed, invisible, until it has closed). Every slot is inside one
+ * from the first paint, so the one that leaves was composed visible.
+ */
+function Closing(props: r<{ closing: boolean; children: ReactElement }>) {
+  return (
+    <AnimatedVisibility
+      visible={!props.closing}
+      exitTransition={ExitTransition.shrinkVertically().plus(
+        ExitTransition.fadeOut(),
+      )}
+    >
+      {props.children}
+    </AnimatedVisibility>
+  );
 }
 
 /** The group's rows: placeholders while the first page is read, then its rows (the first page's in their slots). */
@@ -241,6 +278,7 @@ function pagedRows<Item>(
     slots: number;
     cover: CoverFade;
     settling: ReturnType<typeof useSettling>;
+    ios: boolean;
     waiting: boolean;
     readsOn: boolean;
   }>,
@@ -251,10 +289,9 @@ function pagedRows<Item>(
     index: number,
     row: (onFrame: (box: ButtonFrame) => void) => ReactElement,
     covering: CoverFade = cover,
-  ) =>
-    skeleton === undefined || index >= slots ? (
-      row(NO_FRAME)
-    ) : (
+  ) => {
+    if (skeleton === undefined || index >= slots) return row(NO_FRAME);
+    const slot = (
       <Slot
         key={`slot-${String(index)}`}
         shape={skeleton}
@@ -263,6 +300,17 @@ function pagedRows<Item>(
         row={row}
       />
     );
+    return plan.ios ? (
+      slot
+    ) : (
+      <Closing
+        key={`slot-${String(index)}`}
+        closing={settling.closing && index >= items.length}
+      >
+        {slot}
+      </Closing>
+    );
+  };
   const placeholder =
     (index: number) => (onFrame: (box: ButtonFrame) => void) => (
       <NativeRow
@@ -326,9 +374,12 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   useEffect(() => {
     if (answered) rememberRowCount(remember, answer);
   }, [answered, answer, remember]);
+  const waited = useRef(waiting);
+  if (waiting) waited.current = true;
   const settling = useSettling({
     ios,
     covered: cover.covered,
+    waited: waited.current,
     answered,
     count: items.length,
     slots,
@@ -337,6 +388,7 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
     slots,
     cover,
     settling,
+    ios,
     waiting,
     readsOn,
   });
