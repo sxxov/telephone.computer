@@ -19,6 +19,7 @@ const RFC = [
   "SelectionBar",
   "SheetScreen",
   "ShellStack",
+  "UnderBar",
   "WebPage",
   "holdSplashForIcons",
   "useBar",
@@ -156,4 +157,6 @@ folderContract("screens", RFC, {
     props: { title: "Sources", children: "Rows" },
     shows: "Rows",
   },
+  // Pinned content under a transparent bar: it draws its children, below the bar's room.
+  UnderBar: { props: { children: "Media" }, shows: "Media" },
 });
