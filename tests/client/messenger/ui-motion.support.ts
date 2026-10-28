@@ -36,7 +36,17 @@ await mock.module(resolved("react-native-keyboard-controller"), () => ({
   useKeyboardState: <T>(
     select: (state: r<{ isVisible: boolean; height: number }>) => T,
   ): T => select({ ...keyboard }),
-  KeyboardController: { dismiss: () => Promise.resolve() },
+  // The animated keyboard as it stands: `height` is negative while the pad is up, as the library's is.
+  useReanimatedKeyboardAnimation: () => ({
+    height: { value: -keyboard.height },
+    progress: { value: keyboard.isVisible ? 1 : 0 },
+  }),
+  // The handler that follows the keyboard's start: inert here, a test sets what the keyboard is.
+  useKeyboardHandler: () => undefined,
+  KeyboardController: {
+    dismiss: () => Promise.resolve(),
+    isVisible: () => keyboard.isVisible,
+  },
 }));
 
 const react = (await import(resolved("react"))) as {

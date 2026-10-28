@@ -19,6 +19,7 @@ import {
 } from "./ui.support";
 import { drawsFlatFill, glassOf, iosStyleOf } from "./ui-kit.support";
 import { scrollEdge } from "./ui-native.support";
+import { keyboard } from "./ui-motion.support";
 import { warmRoles } from "./ui-glyph.support";
 
 // The kit's button family (ui-library.md §7.2): Button, IconButton, LinkText
@@ -719,44 +720,58 @@ test("ActionArea: on both platforms a list under the area fades into it, in the 
   }
 });
 
-test("ActionArea: on iOS it is laid out on the keyboard while a field is focused, a step above its top, so Continue is never under the number pad and its press is answered; Android's window resizes above its keyboard (v0.1 first-run keyboard)", () => {
+test("ActionArea: on iOS its bottom is the keyboard's animated height a step above the pad's top, never below its own foot, in every frame of the pad's rise and fall, as a layout offset so its press is answered; Android's window resizes above its keyboard (v0.1 first-run keyboard)", () => {
   const props = { primary: { label: "Continue", onPress: noop } };
   const floating = (tree: unknown) =>
-    nodes(tree, "View").find(
+    nodes(tree, "Animated.View").find(
       (node) =>
         styleOf(node).position === "absolute" &&
         styleOf(node).bottom !== undefined,
     );
+  // Where the area's bottom is while the pad stands this high, as the keyboard's shared value gives it.
+  const bottomAt = (pad: number): number => {
+    keyboard.height = pad;
+    keyboard.isVisible = pad > 0;
+    const area = mount(ActionArea, props);
+    area.flush();
+    const lifted = floating(area.tree)!;
+    // A layout offset, not a transform: the native button of a translated view never answered its press.
+    expect(styleOf(lifted).transform).toBeUndefined();
+    expect(nodes(area.tree, "KeyboardStickyView")).toHaveLength(0);
+    return styleOf(lifted).bottom as number;
+  };
   useThemeKind("ios");
-  const area = mount(ActionArea, props);
-  area.flush();
-  expect(styleOf(floating(area.tree)!)).toMatchObject({
-    left: 0,
-    right: 0,
-    bottom: 0,
-  });
-  // The pad rises: the area is laid out above it, less the home indicator's inset the keyboard covers.
-  const pad = 336;
-  (
-    env.native.keyboard.get("keyboardWillChangeFrame") as unknown as (
-      event: unknown,
-    ) => void
-  )({ endCoordinates: { screenY: env.window.height - pad } });
-  area.update(props);
-  area.flush();
-  expect(styleOf(floating(area.tree)!).bottom).toBe(pad - env.insets.bottom);
-  // It goes down again with the keyboard.
-  (
-    env.native.keyboard.get("keyboardWillChangeFrame") as unknown as (
-      event: unknown,
-    ) => void
-  )({ endCoordinates: { screenY: env.window.height } });
-  area.update(props);
-  area.flush();
-  expect(styleOf(floating(area.tree)!).bottom).toBe(0);
-  expect(nodes(area.tree, "KeyboardStickyView")).toHaveLength(0);
+  // At rest the area stands at the screen's bottom with its own padding: the inset and a step.
+  const foot = env.insets.bottom + 8;
+  const step = 16;
+  expect(bottomAt(0)).toBe(0);
+  // Every frame of the rise (and, run backwards, of the fall): the buttons stand a step above the pad's top once it
+  // is above the foot, and rest on the foot before; the gap to the pad's top is never anything else, and never negative.
+  for (const pad of [0, 4, 12, 26, 27, 60, 150, 250, 300, 336]) {
+    const bottom = bottomAt(pad);
+    const buttons = bottom + foot;
+    expect(buttons).toBe(Math.max(foot, pad + step));
+    if (pad > foot - step) expect(buttons - pad).toBe(step);
+  }
+  // A page that mounts while the pad is leaving (the next step after a Continue) stays at its foot as the pad slides
+  // away over it, so its buttons never move after their first frame; one that mounts under a pad that stays follows it.
+  keyboard.height = 153;
+  keyboard.isVisible = false;
+  const leaving = mount(ActionArea, props);
+  leaving.flush();
+  expect(styleOf(floating(leaving.tree)!).bottom).toBe(0);
+  keyboard.isVisible = true;
+  const staying = mount(ActionArea, props);
+  staying.flush();
+  expect(styleOf(floating(staying.tree)!).bottom).toBe(153 + step - foot);
+  keyboard.height = 0;
+  keyboard.isVisible = false;
   useThemeKind("android");
-  expect(floating(draw(ActionArea, props))).toBeDefined();
+  expect(
+    nodes(draw(ActionArea, props), "View").find(
+      (node) => styleOf(node).position === "absolute",
+    ),
+  ).toBeDefined();
   useThemeKind("ios");
 });
 

@@ -61,11 +61,30 @@ function Step() {
   );
 }
 
-/** A page of native groups: a lead block the person uses (a photo), a text field, and the footnote. */
+/**
+ * A page of native groups: a lead block the person uses (a photo), a text field, and the footnote. Continue goes on to a
+ * second stage with two actions, so the action's press with the keyboard up, and the next stage's actions as the keyboard
+ * leaves, can be seen here and not only on a first-run page whose Continue changes the account.
+ */
 function FormStep() {
   const [name, setName] = useState("Aisha Rahman");
+  const [saved, setSaved] = useState(false);
+  if (saved)
+    return (
+      <FlowPage
+        key="saved"
+        title="Name Saved"
+        subtitle={`${name} will see the Spaces you invite them to.`}
+        illustration={<HeroIcon icon="check" />}
+        action={{
+          primary: { label: "Done", onPress: NOTHING },
+          secondary: { label: "Change Name", onPress: () => setSaved(false) },
+        }}
+      />
+    );
   return (
     <FlowPage
+      key="form"
       title="About You"
       subtitle="We filled in your name from Apple. Add a photo if you like."
       form
@@ -75,7 +94,7 @@ function FormStep() {
         </Stack>
       }
       note="Your name is shown to people you invite to a Space."
-      action={{ primary: { label: "Continue", onPress: NOTHING } }}
+      action={{ primary: { label: "Continue", onPress: () => setSaved(true) } }}
     >
       <FormSection fields>
         <TextField label="Name" kind="name" value={name} onChange={setName} />

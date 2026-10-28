@@ -1,13 +1,26 @@
 import { VStack } from "@expo/ui/swift-ui";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState, type ReactElement } from "react";
 import {
-  Keyboard,
+  useCallback,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
   View,
   useWindowDimensions,
   type ColorValue,
   type LayoutChangeEvent,
 } from "react-native";
+import {
+  KeyboardController,
+  useKeyboardHandler,
+  useReanimatedKeyboardAnimation,
+} from "react-native-keyboard-controller";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ScrollEdgeView,
@@ -68,6 +81,11 @@ export function actionFade(theme: r<Theme>): number {
   return theme.spacing[6];
 }
 
+/** iOS: how far the buttons stand above the screen's bottom at rest: the home indicator's inset and a step. */
+function iosFoot(theme: r<Theme>, inset: number): number {
+  return inset + theme.spacing[2];
+}
+
 /**
  * iOS: the buttons inside the layout margins just above the home indicator
  * (ui.md 1.7), both in one SwiftUI host, on an opaque area of the page's own
@@ -94,7 +112,7 @@ function IosArea(
     gap: theme.spacing[2],
     paddingHorizontal: props.margin,
     paddingTop: theme.layout.actionArea,
-    paddingBottom: props.bottom + theme.spacing[2],
+    paddingBottom: iosFoot(theme, props.bottom),
     backgroundColor: props.page,
   } as const;
   const buttons = (
@@ -132,20 +150,39 @@ function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
 const FLOAT = { position: "absolute", left: 0, right: 0, bottom: 0 } as const;
 
 /**
- * iOS: how far the keyboard stands up from the screen's bottom, 0 while it is down, from the frame the system is
- * moving it to. The area is laid out above it, not translated with it: a translated native view takes the press (it
- * shows it) but the SwiftUI button never answered it (keyboard-controller's sticky view, v0.1 first-run).
+ * iOS: the area laid out on the keyboard, frame by frame. Its `bottom` is the keyboard's own animated height (the
+ * keyboard-controller's shared value, which follows the system's curve and a drag that puts it away) a step above its
+ * top, never less than the area's own foot (the home indicator's inset and the area's bottom padding, `rest`), so the
+ * buttons rise and fall with the pad's top edge, with no band between them and no second hop at the foot. It is a layout
+ * offset, not a transform: a translated native view showed the press but its SwiftUI button never answered it
+ * (keyboard-controller's sticky view, v0.1 first-run). A page that mounts while the keyboard is leaving (a step's
+ * Continue puts the field away and the next step's buttons come in) stays at its foot, as the pad slides away over it,
+ * until the keyboard comes again: its buttons are in their place from their first frame and never move after it,
+ * instead of riding down with a pad they were not above.
  */
-function useKeyboardRise(): number {
-  const [rise, setRise] = useState(0);
-  const window = useWindowDimensions().height;
-  useEffect(() => {
-    const frame = Keyboard.addListener("keyboardWillChangeFrame", (event) =>
-      setRise(Math.max(0, window - event.endCoordinates.screenY)),
-    );
-    return () => frame.remove();
-  }, [window]);
-  return rise;
+function KeyboardLift(
+  props: r<{ rest: number; gap: number; children: ReactNode }>,
+) {
+  const { height, progress } = useReanimatedKeyboardAnimation();
+  const { rest, gap } = props;
+  const follows = useSharedValue(KeyboardController.isVisible());
+  useKeyboardHandler(
+    {
+      onStart: (event) => {
+        "worklet";
+        if (event.height > 0) follows.value = true;
+      },
+    },
+    [],
+  );
+  const lift = useAnimatedStyle(() => ({
+    // A pad that has come up always carries the buttons, whatever the page missed of its start.
+    bottom:
+      follows.value || progress.value >= 0.99
+        ? Math.max(0, gap - rest - height.value)
+        : 0,
+  }));
+  return <Animated.View style={[FLOAT, lift]}>{props.children}</Animated.View>;
 }
 
 /** Where the area sits: at the screen's bottom, over the content; iOS pads and fills it in `IosArea`, Android here, in the page's own colour. */
@@ -242,7 +279,6 @@ export function ActionArea(props: r<ActionAreaProps>) {
   const page = useSurface(theme).fill;
   const fade = actionFade(theme);
   const [reach, setReach] = useState(0);
-  const rise = useKeyboardRise();
   useFocusEffect(
     useCallback(
       () => (reach > 0 ? snackbar.liftAbove(reach) : undefined),
@@ -275,14 +311,9 @@ export function ActionArea(props: r<ActionAreaProps>) {
   );
   // The keyboard's top replaces the home indicator's inset, which it covers: the buttons stand a step above it.
   return theme.platform === "ios" ? (
-    <View
-      style={{
-        ...FLOAT,
-        bottom: rise > insets.bottom ? rise - insets.bottom : 0,
-      }}
-    >
+    <KeyboardLift rest={iosFoot(theme, insets.bottom)} gap={theme.spacing[4]}>
       {area}
-    </View>
+    </KeyboardLift>
   ) : (
     area
   );
