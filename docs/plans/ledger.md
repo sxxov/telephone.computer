@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 reply sheet parts 16–17 merged (card open) — 2026-10-28
+
+- 3a9b310b, 7a4f731d: the reply sheet's rows draw by generation, so a leaving row is under every row that stays or enters, forward and on the reset, in any slot; every entering row waits 80 ms; with the sheet up the iOS page-tone ramp is left out and the message the sheet answers is dimmed with the rest (ui.md: a modal dims everything behind it), so there is no lit band.
+- Art director UL-71-PUSH-3 MERGE yes (reset order, forward step, 80 ms wait, answer cross-fade, band at rest: PASS on both platforms and looks). Owed: the sheet's opening and closing over a real conversation at 10 fps; the conversation's jump as the sheet opens; the first row's two empty frames; the iOS empty-composer rest frames.
+- **Gate:** 321 messenger, contracts and snapshot files each in its own process; 320 passed in the batch and `e2e-sign-in-bundle.e2e.test.ts` timed out at 180 s under host load (load average 76–119, three cards bundling at once), then passed alone on the same tree (73 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71-p17 on main 4eaa8ceb.
+
 ## UL-71 conversation parts 9–15 merged (card open) — 2026-10-28
 
 - 1825f2ee…9e9851f5: a tap on any of Chats' eight visible rows opens whole (the first paint is read ahead); the reply sheet's placeholder rows are one line and its options step down one slot on a spring as an ask goes out, with the answer taking its placeholder's row; the Ask field is system glass; the newest message rests 32 pt above the composer's soft edge; the replied band's label is one placeholder line; the tap reads nothing from the server.
