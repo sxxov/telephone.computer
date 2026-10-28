@@ -1,6 +1,6 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
 import { useRouter } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { dialogs } from "../../../ui";
 import { useSignInWithProvider } from "../../account/api";
 import { errorText } from "../../account/messages";
@@ -12,7 +12,7 @@ import { firstRun } from "../first-run";
 import { LEGAL_NOT_YET, type LegalPage } from "../legal";
 import { profileDraft } from "../profile";
 import { signInProviders } from "../providers";
-import { afterSignIn } from "../sign-in-step";
+import { afterSignIn, waitsForLinkedApps } from "../sign-in-step";
 
 /** A legal page the person asked for, which is not published yet: says when it will be. */
 function showLegal(page: LegalPage): void {
@@ -24,6 +24,11 @@ export function WelcomeScreen() {
   const router = useRouter();
   const signIn = useSignInWithProvider();
   const linked = useLinkedAccounts();
+  // A sign-in that answered before the phone read its linked chat apps decides when it has (WE3).
+  const [waiting, setWaiting] = useState<{
+    outcome: r<SignInOutcome>;
+    provider: AuthProvider;
+  } | null>(null);
   useEffect(() => {
     firstRun.begin();
   }, []);
@@ -43,9 +48,18 @@ export function WelcomeScreen() {
         return;
     }
   };
+  useEffect(() => {
+    if (waiting === null || linked.inventory === "loading") return;
+    setWaiting(null);
+    finished(waiting.outcome, waiting.provider);
+  }, [waiting, linked.inventory]);
   const choose = (provider: AuthProvider) => {
     signIn.mutate(provider, {
-      onSuccess: (outcome: r<SignInOutcome>) => finished(outcome, provider),
+      onSuccess: (outcome: r<SignInOutcome>) => {
+        if (waitsForLinkedApps(outcome, linked.inventory))
+          setWaiting({ outcome, provider });
+        else finished(outcome, provider);
+      },
       onError: (error: unknown) => tellSignInFailure(errorText(error)),
     });
   };

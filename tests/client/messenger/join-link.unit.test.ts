@@ -107,6 +107,49 @@ test("an opened link is held until the phone can use it: a token waits out the f
   stop();
 });
 
+test('the join page keeps "Joining…" until the Spaces list holds the Space, so the Space opens on its real profile, and a refusal does not wait for it', async () => {
+  pendingInvite.dismiss();
+  pendingInvite.hold(TOKEN);
+  let listedGroup = "";
+  let release: () => void = () => undefined;
+  const states: string[] = [];
+  const stop = pendingInvite.subscribe(() =>
+    states.push(pendingInvite.getState().kind),
+  );
+  const opened = runHeldJoin(
+    async () => joined,
+    () => undefined,
+    (groupId: string) => {
+      listedGroup = groupId;
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    },
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  // The join answered and the list is being read: still joining, nothing to open yet.
+  expect(listedGroup).toBe("group-a");
+  expect(pendingInvite.getState().kind).toBe("joining");
+  release();
+  expect(await opened).toBe("group-a");
+  expect(pendingInvite.getState()).toEqual({ kind: "idle" });
+  // A link that no longer works never reads the list.
+  pendingInvite.hold(TOKEN);
+  let read = 0;
+  await runHeldJoin(
+    async () => ({ kind: "invalid_invitation" }),
+    () => undefined,
+    async () => {
+      read += 1;
+    },
+  );
+  expect(read).toBe(0);
+  pendingInvite.dismiss();
+  stop();
+  expect(states).toContain("joining");
+});
+
 test("a link that no longer works, a busy service and a call that did not get through are each kept and said", async () => {
   const reported: unknown[] = [];
   const report = (error: unknown) => reported.push(error);

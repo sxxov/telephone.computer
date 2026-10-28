@@ -1,9 +1,11 @@
 import * as Sentry from "@sentry/react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { useFirstRunActive } from "../../auth/api";
 import { useAccountMutation, type ReadyAccount } from "../api";
 import { readyToJoin, runHeldJoin } from "../pending-invite";
+import { groupsQuery } from "../queries";
 import { joinSpace } from "../requests";
 import { usePendingInvite } from "./usePendingInvite";
 
@@ -13,6 +15,7 @@ import { usePendingInvite } from "./usePendingInvite";
  */
 export function useJoinWhenReady(account: ReadyAccount): void {
   const router = useRouter();
+  const client = useQueryClient();
   const firstRunActive = useFirstRunActive();
   const token = readyToJoin(usePendingInvite(), firstRunActive);
   const join = useAccountMutation(account, (held: string) =>
@@ -20,8 +23,23 @@ export function useJoinWhenReady(account: ReadyAccount): void {
   );
   useEffect(() => {
     if (token === null) return;
-    void runHeldJoin(join.mutateAsync, (error: unknown) =>
-      Sentry.captureException(error),
+    // The Spaces list is read again once the join is answered, so the Space is in it when its page opens.
+    const listed = (): Promise<void> =>
+      client
+        .fetchInfiniteQuery({
+          ...groupsQuery(account.api.client, account.userId),
+          staleTime: 0,
+        })
+        .then(
+          () => undefined,
+          (error: unknown) => {
+            Sentry.captureException(error);
+          },
+        );
+    void runHeldJoin(
+      join.mutateAsync,
+      (error: unknown) => Sentry.captureException(error),
+      listed,
     ).then((groupId: string | null) => {
       if (groupId === null) return;
       // Chats below, the Space above, as after creating one.

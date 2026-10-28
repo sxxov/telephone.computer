@@ -1,5 +1,6 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { MemoryResult } from "../memories/results";
+import { holdMemoryForSources } from "../memories/sources-seed";
 import type { SearchRow } from "./merge";
 
 /** The screens Search opens: a message's chat, and a memory's sources. */
@@ -49,6 +50,8 @@ export function searchNavigation(
     },
     openSources: (memory: r<MemoryResult>) => {
       bar.blur();
+      // The sheet draws the memory Search holds at once and reads it by id behind it.
+      holdMemoryForSources(memory);
       router.push({
         pathname: "/memories/sources",
         params: {

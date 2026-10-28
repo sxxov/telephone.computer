@@ -1,5 +1,5 @@
 import { OpaqueId } from "@common/contracts/source";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { chatTitle, reading } from "../../lib";
 import { useChatSummary } from "../chats/api";
@@ -8,6 +8,7 @@ import type { PaidAccount, ReadyAccount } from "../groups/api";
 import { useSearchedChat } from "../search/api";
 import type { FoundMemory } from "./found";
 import { chatOfFound, memoryResultOf, type MemoryResult } from "./results";
+import { heldMemoryFor, memoryToShow } from "./sources-seed";
 import { sourceEntries } from "./sources";
 import { useMemoryById, useSourceMessages } from "./sources-api";
 
@@ -53,15 +54,18 @@ function useFirstRead(found: FoundMemory | null): FoundMemory | null {
  * phone lists the chat, else as the network does; and the connection that
  * holds the chat, which the cited messages are looked for through.
  */
-function useSourcesChat(found: FoundMemory | null) {
+function useSourcesChat(
+  found: FoundMemory | null,
+  seed: r<MemoryResult> | null,
+) {
   const linked = useLinkedAccounts();
-  const network = found?.chat.network ?? null;
+  const network = found?.chat.network ?? seed?.chat.network ?? null;
   const connection =
     linked.accounts.find(
       (candidate: r<LinkedLocalAccount>) =>
         candidate.connection.network === network,
     )?.connection ?? null;
-  const chatKey = found?.chat.key ?? "";
+  const chatKey = found?.chat.key ?? seed?.chat.chatKey ?? "";
   const listed = useChatSummary(connection, chatKey).summary;
   const searched = useSearchedChat(connection, chatKey);
   const title = listed === null ? (searched?.title ?? null) : chatTitle(listed);
@@ -85,7 +89,11 @@ export function useSourcesModel(props: r<SourcesProps>) {
   const found = useFirstRead(
     read.data?.kind === "memory" ? read.data.memory : null,
   );
-  const { connection, chatKey, memory } = useSourcesChat(found);
+  // What Search held of the memory draws until the read answers.
+  const [seed] = useState(() => heldMemoryFor(route.memoryId));
+  const sought = useSourcesChat(found, seed);
+  const { connection, chatKey } = sought;
+  const memory = memoryToShow(read.data !== undefined, sought.memory, seed);
   // Only the person's own memory's messages are on this phone to look for.
   const ids = useMemo(
     () =>

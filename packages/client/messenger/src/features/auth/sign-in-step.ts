@@ -2,6 +2,7 @@ import type { AuthProvider } from "@common/contracts/http/auth";
 import { SOMETHING_WENT_WRONG } from "../../lib/copy";
 import { failureText } from "../account/messages";
 import type { SignInOutcome } from "../account/sign-in";
+import type { InventoryState } from "../connections/api";
 import { pathAfterSignIn } from "./first-run";
 
 /** What the welcome screen does once a sign-in has answered. */
@@ -50,4 +51,16 @@ export function afterSignIn(
       };
     }
   }
+}
+
+/**
+ * Whether the step waits: a finished sign-in decides between the first run and Chats by the chat apps this phone has
+ * linked, and the phone reads them (a few milliseconds, one network after another), so a sign-in that answers first must
+ * not take a returning person who has one through the first run (WE3). Anything else needs no inventory.
+ */
+export function waitsForLinkedApps(
+  outcome: r<SignInOutcome>,
+  inventory: InventoryState,
+): boolean {
+  return outcome.kind === "done" && inventory === "loading";
 }

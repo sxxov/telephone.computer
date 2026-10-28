@@ -124,11 +124,18 @@ export function readyToJoin(
 export function runHeldJoin(
   join: (token: string) => Promise<JoinGroupResult>,
   report: (error: unknown) => void,
+  listed: (groupId: string) => Promise<void> = () => Promise.resolve(),
 ): Promise<string | null> {
   const token = pendingInvite.start();
   if (token === null) return Promise.resolve(null);
   return join(token).then(
-    (result: r<JoinGroupResult>) => pendingInvite.settle(result),
+    async (result: r<JoinGroupResult>) => {
+      // The join page keeps "Joining…" until the Spaces list holds the Space, so the Space opens on its real profile
+      // and not on a second wait for what the join has just made known (JN4, C146).
+      if (result.kind === "joined" || result.kind === "existing")
+        await listed(result.groupId);
+      return pendingInvite.settle(result);
+    },
     (error: unknown) => {
       report(error);
       pendingInvite.fail();

@@ -13,7 +13,10 @@ import {
   type EntryInput,
 } from "../../../packages/client/messenger/src/features/auth/first-run";
 import { profileDraft } from "../../../packages/client/messenger/src/features/auth/profile";
-import { afterSignIn } from "../../../packages/client/messenger/src/features/auth/sign-in-step";
+import {
+  afterSignIn,
+  waitsForLinkedApps,
+} from "../../../packages/client/messenger/src/features/auth/sign-in-step";
 
 // The first run's flow state machine (UI-08): which screen follows which, when
 // the app opens it, the pager and the profile draft. The permission step is in first-run-pages.
@@ -354,4 +357,14 @@ test("a cancelled provider prompt changes nothing, and a failure says why in wor
     kind: "failed",
     message: "Something went wrong. Try again.",
   });
+});
+
+test("a finished sign-in waits for the phone to read its linked chat apps, and nothing else does (WE3)", () => {
+  expect(waitsForLinkedApps({ kind: "done" }, "loading")).toBe(true);
+  expect(waitsForLinkedApps({ kind: "done" }, "ready")).toBe(false);
+  expect(waitsForLinkedApps({ kind: "done" }, "failed")).toBe(false);
+  expect(waitsForLinkedApps({ kind: "cancelled" }, "loading")).toBe(false);
+  expect(
+    waitsForLinkedApps({ kind: "failed", code: "unavailable" }, "loading"),
+  ).toBe(false);
 });

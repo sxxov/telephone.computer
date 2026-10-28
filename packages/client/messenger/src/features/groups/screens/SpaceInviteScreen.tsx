@@ -41,15 +41,26 @@ function InvitePage(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   );
 }
 
+/** The page while the Space is read: the page's own bar and an empty form, which the invite page takes in place (C146). */
+function InviteReading() {
+  return (
+    <FormScreen header={{ title: INVITE_TITLE, display: "inline" }}>
+      {null}
+    </FormScreen>
+  );
+}
+
 function ReadyInvite(props: r<{ account: ReadyAccount; groupId: string }>) {
   const { group, settled } = usePaidGroup(props.account, props.groupId);
   if (group === null)
-    return (
+    return settled ? (
       <SpaceNotice
         title={INVITE_TITLE}
-        text={settled ? "This Space is not in your Spaces." : "Loading Space…"}
-        loading={!settled}
+        text="This Space is not in your Spaces."
+        loading={false}
       />
+    ) : (
+      <InviteReading />
     );
   return <InvitePage account={props.account} group={group} />;
 }
