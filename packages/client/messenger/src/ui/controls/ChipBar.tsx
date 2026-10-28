@@ -1,3 +1,10 @@
+import { Row } from "@expo/ui/jetpack-compose";
+import {
+  fillMaxWidth,
+  horizontalScroll,
+  padding as composePadding,
+  semantics,
+} from "@expo/ui/jetpack-compose/modifiers";
 import {
   Button as SwiftButton,
   HStack,
@@ -15,15 +22,7 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef, useState } from "react";
-import {
-  Animated,
-  ScrollView as NativeScroll,
-  useWindowDimensions,
-  View,
-  type ColorValue,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-} from "react-native";
+import { useWindowDimensions, View, type ColorValue } from "react-native";
 import { badgeCap } from "../../lib/format";
 import { IconButtonView } from "../../../modules/material-expressive";
 import { HIDDEN } from "../primitives/a11y";
@@ -174,33 +173,6 @@ function TrailingFade(
   );
 }
 
-/** The trailing fade at an opacity that follows the scroll: whole while a label runs on under it, gone at the end. */
-function ScrollFade(
-  props: r<{
-    opacity: number | Animated.AnimatedInterpolation<number>;
-    fill: ColorValue;
-    length: number;
-    band: number;
-  }>,
-) {
-  return (
-    <Animated.View
-      {...HIDDEN}
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        top: 0,
-        bottom: 0,
-        right: 0,
-        width: props.length,
-        opacity: props.opacity,
-      }}
-    >
-      <TrailingFade fill={props.fill} length={props.length} band={props.band} />
-    </Animated.View>
-  );
-}
-
 /**
  * iOS: one SwiftUI host, a horizontal scroll view of flat capsules, the
  * chosen one the accent; the scroll does not clip at its edges. While pills
@@ -291,66 +263,30 @@ function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
   const surface = useSurface(theme);
   const fade = theme.layout.chipBarEndFade;
   const plus = useModuleIcon("add", "iconButtonSmall");
-  const offset = useRef(new Animated.Value(0)).current;
-  const [sizes, setSizes] = useState({ content: 0, layout: 0 });
-  // How far the row can scroll; the fade follows the distance left of it.
-  const range = sizes.content - sizes.layout;
-  const opacity =
-    range <= MORE_AHEAD
-      ? 0
-      : offset.interpolate({
-          inputRange: [Math.max(range - fade, 0), range],
-          outputRange: [1, 0],
-          extrapolate: "clamp",
-        });
   return (
     <View>
-      <NativeScroll
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        // A sideways drag scrolls the bar and is never the page's swipe between filters.
-        nestedScrollEnabled
-        onScroll={(event: r<{ nativeEvent: NativeScrollEvent }>) =>
-          offset.setValue(event.nativeEvent.contentOffset.x)
-        }
-        scrollEventThrottle={16}
-        onLayout={(event: r<LayoutChangeEvent>) => {
-          const { width } = event.nativeEvent.layout;
-          setSizes((was: r<typeof sizes>) => ({ ...was, layout: width }));
-        }}
-        onContentSizeChange={(width: number) =>
-          setSizes((was: r<typeof sizes>) => ({ ...was, content: width }))
-        }
-        contentContainerStyle={{
-          alignItems: "center",
-          gap: theme.spacing[2],
-          paddingHorizontal: props.margin,
-        }}
-        accessibilityLabel={props.accessibilityLabel}
-      >
-        {props.items.map((item: r<ChipBarItem>) => {
-          const look = itemLook(item, props);
-          return (
-            <NativeHost
-              key={look.key}
-              minHeight={theme.size.hit}
-              matchContents={{ horizontal: true }}
-            >
-              <ComposeChipPart look={look} />
-            </NativeHost>
-          );
-        })}
-        {props.add === undefined ? null : (
-          <NativeHost
-            minHeight={theme.size.hit}
-            matchContents={{ horizontal: true }}
-          >
+      <NativeHost minHeight={theme.size.hit} matchContents={{ vertical: true }}>
+        <Row
+          horizontalArrangement={{ spacedBy: theme.spacing[2] }}
+          verticalAlignment="center"
+          modifiers={[
+            // The row is as wide as the bar, so its pills start at its start and scroll inside it.
+            fillMaxWidth(),
+            horizontalScroll(),
+            composePadding(props.margin, 0, fade, 0),
+            semantics({ contentDescription: props.accessibilityLabel }),
+          ]}
+        >
+          {props.items.map((item: r<ChipBarItem>) => {
+            const look = itemLook(item, props);
+            return <ComposeChipPart key={look.key} look={look} />;
+          })}
+          {props.add === undefined ? null : (
             <ComposeAddPill add={props.add} icon={plus} />
-          </NativeHost>
-        )}
-      </NativeScroll>
-      <ScrollFade
-        opacity={opacity}
+          )}
+        </Row>
+      </NativeHost>
+      <TrailingFade
         fill={surface.fill}
         length={fade}
         band={theme.spacing[0.5]}
