@@ -147,9 +147,8 @@ export const PILLS_WAIT_MS = 2_500;
 // reads are the phone's own database and the connector runtime, milliseconds each; past this the page shows the
 // sections it has, so a source that never answers the features read never leaves the page as a spinner.
 export const CHAT_SETTINGS_WAIT_MS = 1_500;
-// A conversation draws its first page once the phone's own reads its first paint holds have answered (the senders'
-// names and avatars, the reactions and stars), so none of them arrives into a drawn list and moves it (OWN-6). The
-// server's reads (the Space, the replyable messages, the memory marks) are not waited for: the content arrives on the
-// push, as the local page does, and they come in after it. A local read that has not answered within this long after
-// the first page is drawn without.
+// A conversation draws its first page the moment it is read, whatever else is still being read: the content arrives on the
+// push (OWN-6). The hook that holds a list back for other reads (`useFirstPaint`) waits at most this long for them once
+// the page is in; the conversation passes it none today (a cold open's server reads would come under it, with a persisted
+// listing for a reopened chat).
 export const FIRST_PAINT_BUDGET_MS = 300;

@@ -39,14 +39,10 @@ function TimelineLayer(
   const state = useContext(MessageStateContext);
   const { selection } = state;
   const selected = selection?.event.messageId ?? null;
-  // The list is drawn once its first page and the phone's own reads (names, reactions) have answered, so none of them
-  // arrives into it and moves it (OWN-6). The server's reads (the Space, the replyable messages, the marks) are not
-  // waited for: the content arrives on the push, and they come in after it.
-  const { waitingFor } = model;
-  const ready = useFirstPaint(!timeline.loading, [
-    !waitingFor.senders,
-    state.read,
-  ]);
+  // The list is drawn the moment its first local page is in and FlashList has drawn rows: the content arrives on the push, and
+  // names, reactions, groups and marks come in after it (the owner's rule is that the content is there on the push; the
+  // anchor rule for what lands after it is not done, OWN-6).
+  const ready = useFirstPaint(!timeline.loading, []);
   const { anchor } = model;
   useEffect(() => {
     if (selected === null) return;

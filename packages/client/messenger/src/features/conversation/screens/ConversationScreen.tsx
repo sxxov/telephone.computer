@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ConversationFrame, EmptyState } from "../../../ui";
 import { Conversation } from "../components/Conversation";
 import { ConversationOpening } from "../components/ConversationOpening";
@@ -80,6 +80,26 @@ function ending(
 }
 
 /**
+ * Whether two frames have been drawn: the conversation's own opening frame is on screen and the push has started, and
+ * the timeline is mounted then, not when the push's animation has ended (about half a second later): the animation is
+ * the system's and does not wait for this thread, and the content arrives with the push (OWN-6).
+ */
+function useDrawnTwice(): boolean {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setDrawn(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, []);
+  return drawn;
+}
+
+/**
  * One chat's timeline and composer, opened from the chat list or a search.
  * The bar is the system's (iOS 26 draws it over the timeline, Android's top
  * app bar takes its own row); its route declares it, and the header here adds
@@ -109,6 +129,7 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
   const space = useChatGroupId(params.chatKey);
   // Android's selection mode takes the bar over; when it ends the bar is drawn again, whole (AD5-10).
   const [barRound, setBarRound] = useState(0);
+  const drawn = useDrawnTwice();
   const said = ending(
     target,
     linked.status === "Opening connections",
@@ -122,7 +143,7 @@ export function ConversationScreen(props: r<{ opening?: boolean }>) {
         target={target === null || target.unlisted ? null : target}
       />
       <Body
-        opening={props.opening === true}
+        opening={props.opening === true && !drawn}
         target={target}
         drafts={stores.data?.drafts ?? null}
         said={said}

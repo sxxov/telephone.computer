@@ -94,10 +94,10 @@ function useLines(value: string, range: r<{ min: number; max: number }>) {
   // Until the words are read, the field is as tall as a rough count of their lines says (its width is guessed from the window's): a draft that is there at the first frame is not one line that then grows.
   const kept = useRef(rough);
   const fresh = read.value === value;
-  // Words that arrive whole (a draft, a suggestion put in, a paste: more than a keystroke at once) are not drawn until the
-  // field has the height they need, so no frame shows them clipped to the lines it had.
+  // Words that arrive whole after the field is there (a suggestion put in, a paste, a draft read late: more than a keystroke at once) are not drawn until the
+  // field has the height they need, so no frame shows them clipped to the lines it had. Words it is mounted with are drawn at once, at the rough height.
   const before = useRef(value);
-  const whole = useRef<string | null>(value === "" ? null : value);
+  const whole = useRef<string | null>(null);
   if (before.current !== value) {
     if (Math.abs(value.length - before.current.length) > 1)
       whole.current = value;
