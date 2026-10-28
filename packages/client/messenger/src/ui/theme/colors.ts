@@ -84,6 +84,8 @@ export const COLOR_ROLES = {
       canvas: tone("canvas"),
       bubble: tone("bubble"),
       reply: tone("reply"),
+      /** A quiet fill on the canvas (the message field, a letter avatar, the reply strip): 4.5 L* below it in light. */
+      quiet: tone("quiet"),
     },
     /**
      * A top app bar while content is under it (OWN-8): one step lighter than the

@@ -16,7 +16,7 @@ import {
   type SpaceIconPickerProps,
   type SpaceIconProps,
 } from "../../index";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Cluster, NOTHING, Variant, Variants } from "../Demo";
 import { SAMPLE_PICTURE } from "../sampleImage";
 
@@ -76,9 +76,41 @@ const MARKED: readonly (AvatarProps & { variant: string })[] = [
   },
 ];
 
+/** How long the photo is on its way in the loading variant. */
+const PHOTO_ARRIVES_MS = 2500;
+
+/** An avatar whose photo is being read: the plate with no initials, then the photo in its place (never initials, then the photo). */
+function ArrivingAvatars(props: r<{ size: AvatarProps["size"] }>) {
+  const [photo, setPhoto] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const timer = setTimeout(() => setPhoto(SAMPLE_PICTURE), PHOTO_ARRIVES_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Cluster>
+      <Avatar
+        name="Project Falcon"
+        size={props.size}
+        photoPending={photo === undefined}
+        {...(photo === undefined ? {} : { photo })}
+      />
+      <Avatar
+        name="Tan family"
+        size={props.size}
+        kind="group"
+        photoPending={photo === undefined}
+        {...(photo === undefined ? {} : { photo })}
+      />
+    </Cluster>
+  );
+}
+
 export function AvatarPage() {
   return (
     <Variants>
+      <Variant name="A photo on its way (2.5 s): no initials meanwhile, then the photo fades in over the plate">
+        <ArrivingAvatars size="chatRow" />
+      </Variant>
       {AVATAR_SIZES.map((size) => (
         <Variant key={size} name={size}>
           <Cluster>

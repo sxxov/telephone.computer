@@ -41,6 +41,7 @@ import {
   markColor,
   rowSpoken,
   titleColor,
+  titleParts,
   type NativeRowProps,
 } from "./contentRow";
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
@@ -110,10 +111,20 @@ function Mark(props: r<{ row: NativeRowProps; theme: Theme }>) {
 }
 
 /** The title over its subtitle. */
-function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
+function Words(
+  props: r<{ row: NativeRowProps; theme: Theme; fullWidth?: boolean }>,
+) {
   const { row, theme } = props;
+  const parts = titleParts(row);
   return (
-    <VStack alignment="leading" spacing={theme.spacing[0.5]}>
+    <VStack
+      alignment="leading"
+      spacing={theme.spacing[0.5]}
+      // A row with nothing on its right gives its words the whole column, so a caption never breaks short of it.
+      {...(props.fullWidth === true
+        ? { modifiers: [frame({ maxWidth: Infinity, alignment: "leading" })] }
+        : {})}
+    >
       <Text
         modifiers={[
           font(nativeFont("rowTitle", "ios")),
@@ -121,7 +132,12 @@ function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
           ...(row.lines === 1 ? [lineLimit(1), truncationMode("tail")] : []),
         ]}
       >
-        {row.title}
+        {parts.words}
+        {parts.note === null ? null : (
+          <Text modifiers={[foregroundStyle(theme.color.text.secondary)]}>
+            {` ${parts.note}`}
+          </Text>
+        )}
       </Text>
       {row.subtitle !== undefined && (
         <Text
@@ -152,6 +168,8 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const count = row.trailing?.kind === "badge" ? row.trailing.count : 0;
   const under = useTrailingUnder(row);
   const whole = useWholePixels();
+  // Nothing on the row's right: no spacer and no trailing slot take any of its width from the words.
+  const bare = row.trailing === undefined && row.busy !== true && count === 0;
   return (
     <HStack
       spacing={theme.layout.rowLeadingGap}
@@ -169,10 +187,12 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
           <Trailing row={row} theme={theme} part="under" />
         </VStack>
       ) : (
-        <Words row={row} theme={theme} />
+        <Words row={row} theme={theme} fullWidth={bare} />
       )}
-      <Spacer />
-      <Trailing row={row} theme={theme} part={under ? "end" : "all"} />
+      {bare ? null : <Spacer />}
+      {bare ? null : (
+        <Trailing row={row} theme={theme} part={under ? "end" : "all"} />
+      )}
     </HStack>
   );
 }

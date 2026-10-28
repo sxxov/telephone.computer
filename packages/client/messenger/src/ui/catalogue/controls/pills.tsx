@@ -4,6 +4,8 @@ import { useTheme } from "../../theme/useTheme";
 import {
   Chip,
   ChipBar,
+  ChipBarSkeleton,
+  Shimmer,
   SegmentedControl,
   Surface,
   Switch,
@@ -106,6 +108,30 @@ export function ChipBarPage() {
             items={SPACES}
             selected={selected}
             onChange={setSelected}
+            add={{ label: "New Space", onPress: NOTHING }}
+            accessibilityLabel="Spaces"
+          />
+        </Bleed>
+      </Variant>
+      <Variant name="The placeholder pills of the bar above, at the real pills' widths (All 12, Work 3, Family, School 120), the add disc last">
+        <Shimmer label="Loading Spaces">
+          <Bleed>
+            <ChipBarSkeleton
+              pills={[
+                { label: "All", digits: 2 },
+                { label: "Work", digits: 1, icon: true },
+                { label: "Family", icon: true },
+                { label: "School", digits: 3, icon: true },
+              ]}
+              add
+            />
+          </Bleed>
+        </Shimmer>
+        <Bleed>
+          <ChipBar
+            items={SPACES.slice(0, 4)}
+            selected="all"
+            onChange={NOTHING}
             add={{ label: "New Space", onPress: NOTHING }}
             accessibilityLabel="Spaces"
           />

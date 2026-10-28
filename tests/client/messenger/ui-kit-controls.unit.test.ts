@@ -6,6 +6,7 @@ const RFC = [
   "Button",
   "Chip",
   "ChipBar",
+  "ChipBarSkeleton",
   "IconButton",
   "LinkText",
   "SegmentedControl",
@@ -39,6 +40,12 @@ folderContract("controls", RFC, {
       onRemove: noop,
     },
     shows: "Work",
+  },
+  ChipBarSkeleton: {
+    props: {
+      pills: [{ label: "All", digits: 2 }, { label: "Work" }],
+      add: true,
+    },
   },
   ChipBar: {
     props: {

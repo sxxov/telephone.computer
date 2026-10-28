@@ -31,6 +31,7 @@ import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import {
+  buttonQuietFill,
   iosInk,
   labelStyleOf,
   labelWraps,
@@ -180,13 +181,17 @@ function Label(props: r<LabelProps>) {
  * as R-3 leaves iOS one glass look. `wide` spans the room it is given.
  */
 export function SwiftButtonPart(
-  props: r<{ look: ButtonLook; wide?: boolean }>,
+  props: r<{ look: ButtonLook; wide?: boolean; inRow?: boolean }>,
 ) {
   const theme = useTheme();
   const { look } = props;
   const { width } = useWindowDimensions();
   const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
-  const colors = { quiet: useQuietFill(theme), fills: useDisabledFills(theme) };
+  const quiet = useQuietFill(theme);
+  const colors = {
+    quiet: buttonQuietFill(theme, look, quiet),
+    fills: useDisabledFills(theme),
+  };
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -200,6 +205,11 @@ export function SwiftButtonPart(
         ...(look.size === "large"
           ? []
           : iosHitArea(theme.size.hit, look.onPress, !look.blocked)),
+        // In a row the touch frame must not make the row taller than its words (a Revoke row was 4 pt above its
+        // siblings, T4): the frame's room above and below the capsule overflows the row's line, still pressable.
+        ...(props.inRow === true && look.size === "small"
+          ? [padding({ vertical: -theme.size.control.hitOverhang })]
+          : []),
       ]}
     >
       <Label

@@ -70,7 +70,7 @@ function Bar(props: r<TrailingProps>) {
 function RowButton(props: r<TrailingProps>) {
   const trailing = props.row.trailing;
   if (trailing?.kind !== "button") return null;
-  return <SwiftButtonPart look={rowButtonLook(trailing)} />;
+  return <SwiftButtonPart look={rowButtonLook(trailing)} inRow />;
 }
 
 /** Which part of a row's trailing content is drawn: all of it at the row's end, or the half that goes under the title, or the half that stays at the end. */

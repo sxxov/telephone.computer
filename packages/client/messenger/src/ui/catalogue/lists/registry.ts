@@ -23,7 +23,12 @@ export const LIST_PAGES: readonly CataloguePage[] = [
     RowPage,
     "form",
   ),
-  entry("row-skeleton", "Row skeleton", ["RowSkeleton"], RowSkeletonPage),
+  entry(
+    "row-skeleton",
+    "Row skeleton",
+    ["RowSkeleton", "MemoryRowSkeleton"],
+    RowSkeletonPage,
+  ),
   entry("form-row", "Form row", ["FormRow"], FormRowPage, "form"),
   entry(
     "form-section",

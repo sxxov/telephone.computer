@@ -16,6 +16,7 @@ export {
 export { ListStatus, type ListStatusProps } from "./ListStatus";
 export { PagedSection, type PagedSectionProps } from "./PagedSection";
 export { Row, type RowProps, type RowTextPart } from "./Row";
+export { MemoryRowSkeleton } from "./MemoryRowSkeleton";
 export { RowSkeleton } from "./RowSkeleton";
 export type { RowContent } from "./RowContent";
 export { SelectionMark, type SelectionMarkProps } from "./SelectionMark";

@@ -22,6 +22,8 @@ export type RowLeading =
       group?: boolean;
       /** The photo could not be drawn: its owner may read the file again. */
       onPhotoError?: () => void;
+      /** It has a photo whose file is being read: no initials until it arrives. */
+      photoPending?: boolean;
     }
   /** A symbol in the row's fixed leading column. */
   | { kind: "icon"; icon: IconName }
@@ -97,6 +99,12 @@ export type RowTrailing =
 
 export type RowContent = {
   title: string;
+  /**
+   * Quieter words that end the title's line, a direct chat's own note ("~Ben" after the number): set in the
+   * secondary tone, never bold. A native row also takes a "~name" at the end of its title as the note
+   * (`titleParts`), so a person's name is set in two roles at one place (AD5-7).
+   */
+  titleNote?: string;
   /** A second line under the title, in the secondary tone. */
   subtitle?: string;
   leading?: RowLeading;

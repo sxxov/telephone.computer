@@ -86,7 +86,9 @@ function Leading(props: r<{ kind: "avatar" | "tile" }>) {
   if (props.kind === "avatar") return <Skeleton.Circle size={lead} />;
   if (theme.platform === "android")
     return <Skeleton.Circle size={theme.size.tile.row} />;
-  return <Skeleton.Block width={glyph} height={glyph} corner="thumbnail" />;
+  return (
+    <Skeleton.Block width={glyph} height={glyph} radius={theme.spacing[1]} />
+  );
 }
 
 /** The title's line and the subtitle's, and from large text the trailing control under them. */

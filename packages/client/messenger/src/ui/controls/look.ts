@@ -208,6 +208,23 @@ export function useQuietFill(theme: r<Theme>): ColorValue {
 }
 
 /**
+ * The fill of a button's capsule that is not the accent's (T14): the surface's inset fill, except for a destructive
+ * button, whose fill is the red wash (the destructive red at about 12 %, 18 % in dark, over the row). The inset grey is
+ * darker than a white row in light and lighter than a dark row in dark, so a button drawn on it read as sunk in one
+ * look and raised in the other (Revoke, Clear: UL-66-ctxedge-backlabel-2); a tint of the button's own colour is no
+ * step of the grey ladder, so it never changes direction.
+ */
+export function buttonQuietFill(
+  theme: r<Theme>,
+  look: r<ControlLook>,
+  quiet: r<ColorValue>,
+): ColorValue {
+  return look.emphasis !== "primary" && look.tone === "destructive"
+    ? theme.color.status.destructiveWash
+    : quiet;
+}
+
+/**
  * The raised fill of the surface a tappable control sits on, for a control the owner reads as one more row of its group
  * (the profile's action tiles, T14): lighter than its page in light and in dark (white over the grouped page, the
  * dark raised step over black), the same tone as the grouped rows beside it, never the inset grey, whose direction flips between the looks

@@ -4,11 +4,13 @@ import {
   Icon as ComposeIcon,
   Row,
   Shape,
+  Spacer,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import {
   fillMaxWidth,
   semantics,
+  size,
   weight,
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
@@ -33,7 +35,7 @@ import {
   padding,
   shapes,
 } from "@expo/ui/swift-ui/modifiers";
-import type { ColorValue } from "react-native";
+import { useWindowDimensions, type ColorValue } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
 import {
   iosInk,
@@ -44,6 +46,8 @@ import {
 } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useGlyphBox } from "../../primitives/iconSize";
+import { screenMargin } from "../../theme/layout";
+import { tileLabels } from "./tileLabel";
 import { standaloneFont, useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
@@ -176,8 +180,14 @@ export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
   );
 }
 
-/** Android: one tonal tile, the glyph (the icon button role) over its label. */
-function AndroidTile(props: r<{ look: TileLook }>) {
+/**
+ * Android: one tonal tile, the glyph (the icon button role) over its label. Its
+ * label reserves the row's lines (`tileLabels`), so every tile in the row is as
+ * tall as the one whose words wrap.
+ */
+function AndroidTile(
+  props: r<{ look: TileLook; label: string; lines: number }>,
+) {
   const theme = useTheme();
   const { look } = props;
   const symbol = useNativeSymbol(look.icon, "iconButton", "primary");
@@ -211,15 +221,19 @@ function AndroidTile(props: r<{ look: TileLook }>) {
         horizontalAlignment="center"
         verticalArrangement={{ spacedBy: theme.spacing[1] }}
       >
-        {symbol.android === null ? null : (
+        {symbol.android === null ? (
+          // The glyph is drawn a moment after the tile: its room is kept, so the tile never grows when it arrives (T13).
+          <Spacer modifiers={[size(symbol.size, symbol.size)]} />
+        ) : (
           <ComposeIcon source={symbol.android} size={symbol.size} />
         )}
         <ComposeText
           maxLines={LABEL_LINES}
+          minLines={props.lines}
           overflow="ellipsis"
           style={{ ...nativeFont(LABEL, "android"), textAlign: "center" }}
         >
-          {look.label}
+          {props.label}
         </ComposeText>
       </Column>
     </FilledTonalButton>
@@ -239,13 +253,26 @@ export function AndroidTiles(props: r<{ looks: readonly TileLook[] }>) {
 /** Android: the tiles' row as Compose content, for a host (`AndroidTiles`) or a native form's own item. */
 export function AndroidTileRow(props: r<{ looks: readonly TileLook[] }>) {
   const theme = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  // The room one tile gives its words: its share of the content's width, less the tile's own side padding.
+  const count = Math.max(props.looks.length, 1);
+  const content =
+    width - 2 * screenMargin(theme.layout.screenMargins, width).list;
+  const room =
+    (content - (count - 1) * theme.layout.item) / count - 2 * theme.spacing[2];
+  const words = tileLabels(theme, props.looks, fontScale, room);
   return (
     <Row
       horizontalArrangement={{ spacedBy: theme.layout.item }}
       modifiers={[fillMaxWidth()]}
     >
-      {props.looks.map((look: r<TileLook>) => (
-        <AndroidTile key={look.key} look={look} />
+      {props.looks.map((look: r<TileLook>, index: number) => (
+        <AndroidTile
+          key={look.key}
+          look={look}
+          label={words.labels[index] ?? look.label}
+          lines={words.lines}
+        />
       ))}
     </Row>
   );

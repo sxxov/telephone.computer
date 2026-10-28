@@ -72,17 +72,25 @@ export function Note(props: r<{ children: string }>) {
  * ring, a badge's cut-out and a raised group resolve against the fill shown.
  */
 export function PageScroll(
-  props: r<{ children: ReactNode; floating?: number; offset?: number }>,
+  props: r<{
+    children: ReactNode;
+    floating?: number;
+    offset?: number;
+    /** The page is a grouped page (the page tone under raised groups), edge to edge, not the plain page. */
+    grouped?: boolean;
+  }>,
 ) {
   const theme = useTheme();
+  const surface = pageSurface(theme, props.grouped === true ? "page" : "plain");
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   const placed = useRef(false);
   const offset = props.offset ?? 0;
   return (
-    <SurfaceContext value={pageSurface(theme, "plain")}>
+    <SurfaceContext value={surface}>
       <ScrollView
         ref={scroll}
+        style={{ backgroundColor: surface.fill ?? undefined }}
         contentInsetAdjustmentBehavior="automatic"
         onContentSizeChange={() => {
           // Content has a height only once laid out, so the first size change places it.

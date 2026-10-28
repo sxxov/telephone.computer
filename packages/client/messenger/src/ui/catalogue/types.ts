@@ -3,10 +3,11 @@ import type { ReactElement } from "react";
 /**
  * How the route draws a page. `scroll`: the page's content in a scroll view
  * under the platform's bar. `form`: a native form, which scrolls itself
- * (`FormScreen`), under the form bar. `screen`: a whole screen that sets its
+ * (`FormScreen`), under the form bar. `grouped`: a scroll page on the grouped page tone, edge to edge, under the form bar,
+ * for what lives on a grouped page (the profile's action tiles). `screen`: a whole screen that sets its
  * own bar, as a first-run page does.
  */
-export type CatalogueFrame = "scroll" | "form" | "screen";
+export type CatalogueFrame = "scroll" | "form" | "grouped" | "screen";
 
 /**
  * One catalogue page: the variants and states of one kit component (or of

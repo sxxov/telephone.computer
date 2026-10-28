@@ -72,7 +72,7 @@ function waitingText(waiting: number): string {
 
 /** The glyph of each state, in the Settings row. */
 const STATE_ICON = {
-  up_to_date: "checkCircle",
+  up_to_date: "synced",
   analysing: "clock",
   auto_paused: "pause",
   manually_paused: "pause",

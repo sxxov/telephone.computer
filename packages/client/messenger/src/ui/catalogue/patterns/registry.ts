@@ -28,7 +28,13 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
     FormProfileSkeletonPage,
     "form",
   ),
-  entry("action-tiles", "Action tiles", ["ActionTiles"], ActionTilesPage),
+  entry(
+    "action-tiles",
+    "Action tiles",
+    ["ActionTiles"],
+    ActionTilesPage,
+    "grouped",
+  ),
   entry(
     "selectable-list",
     "Selectable list",

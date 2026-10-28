@@ -21,7 +21,6 @@ import {
   type SearchablePickerSheetProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
-import { OnGroupedPage } from "../primitives/layoutPages";
 
 type Tile = ActionTilesProps["actions"][number];
 
@@ -117,38 +116,36 @@ export function ProfileHeaderPage() {
  */
 export function ActionTilesPage() {
   return (
-    <OnGroupedPage>
-      <Variants>
-        <Variant name="Three actions">
-          <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
-        </Variant>
-        <Variant name="Two actions">
-          <ActionTiles actions={[SEARCH, MUTE]} />
-        </Variant>
-        <Variant name="Four, one off and one destructive">
-          <ActionTiles
-            actions={[
-              SEARCH,
-              MUTE,
-              {
-                key: "invite",
-                label: "Invite",
-                icon: "invite",
-                disabled: true,
-                onPress: NOTHING,
-              },
-              {
-                key: "exit",
-                label: "Exit",
-                icon: "exit",
-                tone: "destructive",
-                onPress: NOTHING,
-              },
-            ]}
-          />
-        </Variant>
-      </Variants>
-    </OnGroupedPage>
+    <Variants>
+      <Variant name="Three actions">
+        <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
+      </Variant>
+      <Variant name="Two actions">
+        <ActionTiles actions={[SEARCH, MUTE]} />
+      </Variant>
+      <Variant name="Four, one off and one destructive">
+        <ActionTiles
+          actions={[
+            SEARCH,
+            MUTE,
+            {
+              key: "invite",
+              label: "Invite",
+              icon: "invite",
+              disabled: true,
+              onPress: NOTHING,
+            },
+            {
+              key: "exit",
+              label: "Exit",
+              icon: "exit",
+              tone: "destructive",
+              onPress: NOTHING,
+            },
+          ]}
+        />
+      </Variant>
+    </Variants>
   );
 }
 
@@ -178,7 +175,8 @@ function ArrivingPrice() {
       <ChoiceCard
         title="Team"
         icon="space"
-        {...(arrived ? { price: "RM 39.90 a month" } : { priceLoading: true })}
+        priceLoading={!arrived}
+        {...(arrived ? { price: "RM 39.90 a month" } : {})}
         bullets={SPACE_FEATURES}
         selected={false}
         onPress={NOTHING}

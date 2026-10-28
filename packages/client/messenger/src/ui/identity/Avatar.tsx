@@ -35,6 +35,11 @@ export type AvatarProps = {
   /** The photo could not be drawn: its owner may read the file again. */
   onPhotoError?: () => void;
   /**
+   * The chat or person has a photo and its file is being read, so `photo` is not set yet: the avatar draws its plate
+   * with no initials until the photo arrives (never initials, then the photo: T13).
+   */
+  photoPending?: boolean;
+  /**
    * `person` (the default) or `group`: a group chat's avatar takes Material 3
    * Expressive's 4-sided cookie on Android, and a person's stays a circle
    * (ui.md 1.10); every avatar is a circle on iOS.
@@ -138,6 +143,7 @@ export function Avatar(props: r<AvatarProps>) {
         ink={theme.color.content.avatarInitials}
         photo={props.photo}
         onPhotoError={props.onPhotoError}
+        pending={props.photoPending}
         shape={shape}
         cuts={cuts}
         glyph={unnamedGlyph(props)}

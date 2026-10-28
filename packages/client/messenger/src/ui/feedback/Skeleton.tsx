@@ -235,6 +235,8 @@ type SkeletonBlockProps = {
   /** The block's size: a number, or a share of its room for the width. */
   width: number | Percent;
   height: number;
+  /** A corner radius of its own, in points, for a small shape that is neither (a symbol's rounded square). */
+  radius?: number;
   /** The corner of what it stands for: a card, a thumbnail, a bubble. */
   corner?: keyof Pick<
     Radii,
@@ -247,7 +249,7 @@ function Block(props: r<SkeletonBlockProps>) {
   const theme = useTheme();
   return (
     <Ink
-      radius={theme.radius[props.corner ?? "card"]}
+      radius={props.radius ?? theme.radius[props.corner ?? "card"]}
       style={{ width: props.width, height: props.height }}
     />
   );

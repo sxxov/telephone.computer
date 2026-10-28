@@ -43,7 +43,7 @@ function Holding(props: r<{ name: string }>) {
  * scroll is the plain page (white on iOS), where nothing is lighter than the
  * page, so a raised surface there takes the inset tone (§0 R-1).
  */
-export function OnGroupedPage(props: r<{ children: ReactNode }>) {
+function OnGroupedPage(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
   const page = pageSurface(theme, "page");
   return (

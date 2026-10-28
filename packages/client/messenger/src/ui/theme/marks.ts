@@ -44,6 +44,20 @@ export type MarkRoles = {
   /** The small spinner beside words and the large one alone. */
   spinner: { small: number; large: number };
   /**
+   * The large spinner's room around its ink and its label (UL-64 closing check, T4): the visible gap from the
+   * indicator's ink to the label's cap is `inkToCap`, and the group has `room` of the page above its ink and below the
+   * label's descender, equal and kept while the loader is idle. `inkSlack` is the empty margin inside the indicator's
+   * box, `labelLead` the space from the label's line top to its cap and `labelTrail` from its descender to the line's
+   * bottom, as each platform draws them at the default text size: the layout takes them out of the gaps.
+   */
+  spinnerLarge: {
+    inkToCap: number;
+    room: number;
+    inkSlack: number;
+    labelLead: number;
+    labelTrail: number;
+  };
+  /**
    * Inside a callout: its padding, the icon's gap to the words, the gap
    * between its parts, and the shape of its picture until the picture says
    * its own (width over height).
@@ -132,6 +146,13 @@ const IOS_MARKS: MarkRoles = {
   avatar: avatarMarks(IOS_SIZES.avatar),
   count: { height: 20, padding: SPACING[1.5] },
   spinner: { small: 16, large: 36 },
+  spinnerLarge: {
+    inkToCap: SPACING[2],
+    room: SPACING[4],
+    inkSlack: 0.5,
+    labelLead: 5.7,
+    labelTrail: 2,
+  },
   calloutActions: { start: 0, bottom: 0 },
 };
 
@@ -143,6 +164,13 @@ const ANDROID_MARKS: MarkRoles = {
   // beside a 56 dp chat avatar it reads as a dot (R3-13).
   count: { height: 20, padding: SPACING[1.5] },
   spinner: { small: 20, large: 40 },
+  spinnerLarge: {
+    inkToCap: SPACING[2],
+    room: SPACING[4],
+    inkSlack: 4,
+    labelLead: 7.4,
+    labelTrail: 6,
+  },
   calloutActions: { start: SPACING[3], bottom: 14 },
 };
 

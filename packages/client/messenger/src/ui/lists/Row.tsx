@@ -37,8 +37,6 @@ export type RowProps = Omit<RowContent, "trailing" | "subtitle"> & {
   subtitle?: string | readonly RowTextPart[];
   /** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
   density: RowDensity;
-  /** Quieter words after the title on its line: a direct chat's own note ("~Ben"). */
-  titleNote?: string;
   /** The account the row is on, after the note, shown whole or not at all (AD0-53). */
   titleAccount?: string;
   /** The subtitle's first words, set apart from the rest: the sender of a group chat's newest message. */

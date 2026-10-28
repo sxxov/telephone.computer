@@ -146,7 +146,8 @@ const IOS_SIZE_ROLES: SizeRoles = {
 const ANDROID_SIZE_ROLES: SizeRoles = {
   icon: {
     ...BESIDE_WORDS,
-    trailing: trailing(0.94),
+    // 17 dp (1.06 of the 16 sp body em): its ink is then about 10 dp, 0.6 em (UL-67-OWN5-android-1: 15 dp drew 8 dp).
+    trailing: trailing(1.06),
     iconButton: alone(24),
     iconButtonSmall: alone(20),
     field: alone(24),

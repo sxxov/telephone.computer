@@ -1,5 +1,6 @@
 import { View, useWindowDimensions } from "react-native";
 import { Button } from "../controls/Button";
+import { Reveal } from "../feedback/Reveal";
 import { Skeleton } from "../feedback/Skeleton";
 import type { IconName } from "../icons";
 import { IconTile } from "../identity/IconTile";
@@ -67,15 +68,23 @@ function Current() {
 
 /** The price's line: the store's words, or while it has not answered a placeholder the same height, "RM 39.90 a month" wide. */
 function PriceLine(props: r<ChoiceCardProps>) {
-  if (props.priceLoading === true)
-    return <Skeleton.Line textStyle="heading" seed={2} />;
-  if (props.price === undefined) return null;
+  const words =
+    props.price === undefined ? null : (
+      <Text textStyle="heading">
+        {props.price.length <= PRICE_PHRASE_MAX
+          ? tieWords(props.price)
+          : props.price}
+      </Text>
+    );
+  // A card that waits on its price (`priceLoading` given) reveals it in place, a fade of the kit's 200 ms (T13).
+  if (props.priceLoading === undefined) return words;
   return (
-    <Text textStyle="heading">
-      {props.price.length <= PRICE_PHRASE_MAX
-        ? tieWords(props.price)
-        : props.price}
-    </Text>
+    <Reveal
+      ready={props.priceLoading !== true && words !== null}
+      skeleton={<Skeleton.Line textStyle="heading" seed={2} />}
+    >
+      {words}
+    </Reveal>
   );
 }
 

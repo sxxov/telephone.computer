@@ -45,13 +45,20 @@ function Initials(props: r<{ name: string; size: number; ink: ColorValue }>) {
 type PhotoState = "loading" | "loaded" | "failed";
 
 /**
+ * The photos this session has drawn: a face whose file is in it paints the photo at its first frame, with no plate
+ * and no fade (T13: an avatar is replaced once, and a photo already decoded needs no replacing at all).
+ */
+const SHOWN = new Set<string>();
+
+/**
  * A photo fades in over the plate once it has loaded (OWN-6, T13): the plate shows no initials while the photo is on
  * its way, so a face is replaced once, by its photo, never initials then photo. The fade is the kit's reveal, in
  * place. The fade value belongs to the photo's file: a new file starts clear again.
  */
-function useFade() {
-  const fade = useRef(new Animated.Value(0));
+function useFade(uri: string) {
+  const fade = useRef(new Animated.Value(SHOWN.has(uri) ? 1 : 0));
   const start = () => {
+    SHOWN.add(uri);
     Animated.timing(fade.current, {
       toValue: 1,
       duration: MOTION_ROLES.loading.reveal,
@@ -73,7 +80,7 @@ function Photo(
     onError: (() => void) | undefined;
   }>,
 ) {
-  const fade = useFade();
+  const fade = useFade(props.uri);
   return (
     <Animated.View
       {...HIDDEN}
@@ -118,7 +125,7 @@ function ShapePhoto(
     onError: (() => void) | undefined;
   }>,
 ) {
-  const fade = useFade();
+  const fade = useFade(props.uri);
   return (
     <>
       <Animated.View
@@ -168,6 +175,21 @@ function ShapePhoto(
   );
 }
 
+/** Where the photo of `uri` is, given what the image last reported: a file already drawn this session is drawn at once. */
+function stateOf(
+  uri: string | undefined,
+  reported: r<{ uri: string; state: PhotoState }> | null,
+): PhotoState | "none" {
+  if (uri === undefined) return "none";
+  if (reported?.uri === uri) return reported.state;
+  return SHOWN.has(uri) ? "loaded" : "loading";
+}
+
+/** The initials (or glyph) show for a face with no photo coming, and for one whose photo failed. */
+function monogramShown(state: PhotoState | "none", pending: boolean): boolean {
+  return (state === "none" && !pending) || state === "failed";
+}
+
 export type FaceProps = {
   name: string;
   size: number;
@@ -177,6 +199,11 @@ export type FaceProps = {
   photo?: string | undefined;
   /** The photo could not be drawn. */
   onPhotoError?: (() => void) | undefined;
+  /**
+   * The face has a photo that is on its way (its file is being read, so `photo` is not set yet): the plate shows no
+   * initials meanwhile, so the face is replaced once, by its photo (OWN-6, T13).
+   */
+  pending?: boolean | undefined;
   /** A shape of Material 3 Expressive; a circle when left out. */
   shape?: ShapeName | undefined;
   /** Circles cut out of the face, in points from its top left corner: where its corner marks sit. Nothing is painted in them. */
@@ -200,18 +227,12 @@ export function Face(props: r<FaceProps>) {
     uri: string;
     state: PhotoState;
   } | null>(null);
-  const photoState: PhotoState | "none" =
-    props.photo === undefined
-      ? "none"
-      : reported?.uri === props.photo
-        ? reported.state
-        : "loading";
+  const photoState = stateOf(props.photo, reported);
   const onState = (state: PhotoState) => {
     if (props.photo !== undefined) setReported({ uri: props.photo, state });
   };
   // No initials while a photo is on its way (the plate stands for it): initials only for a face with no photo or one that failed.
-  const showMonogram = photoState === "none" || photoState === "failed";
-  const content = showMonogram
+  const content = monogramShown(photoState, props.pending === true)
     ? (props.glyph ?? (
         <Initials name={props.name} size={props.initials} ink={props.ink} />
       ))
@@ -230,6 +251,7 @@ export function Face(props: r<FaceProps>) {
         </ExpressiveShape>
         {props.photo === undefined || photoState === "failed" ? null : (
           <ShapePhoto
+            key={props.photo}
             uri={props.photo}
             shape={shape}
             size={props.size}
@@ -256,6 +278,7 @@ export function Face(props: r<FaceProps>) {
       {content}
       {props.photo === undefined || photoState === "failed" ? null : (
         <Photo
+          key={props.photo}
           uri={props.photo}
           onState={onState}
           onError={props.onPhotoError}

@@ -130,6 +130,26 @@ function TiesVariant() {
   );
 }
 
+/** Two-line texts whose first thought ends within a sentence's reach of the balanced break (UL-68): they break after the full stop, comma or colon. */
+const CLAUSES = [
+  "We could not read this chat. Please try again in a moment.",
+  "Sent to Mei, Ben and Aisha: they will see it soon.",
+  "Nothing was lost, so you can carry on from where you were.",
+] as const;
+
+/** Two lines break where a thought ends when that costs little, never mid-clause when a stop is near the middle. */
+function ClausesVariant() {
+  return (
+    <Variant name="Two lines: the break prefers a sentence end, a comma or a colon within 15 % of the balanced width">
+      {CLAUSES.map((text: string) => (
+        <View key={text} style={{ width: NARROW }}>
+          <Text textStyle="body">{text}</Text>
+        </View>
+      ))}
+    </Variant>
+  );
+}
+
 export function TextPage() {
   return (
     <Variants>
@@ -192,6 +212,7 @@ export function TextPage() {
         </Text>
       </Variant>
       <TiesVariant />
+      <ClausesVariant />
       <Variant name="Mono and selectable; a heading">
         <Text textStyle="body" mono selectable>
           ABCD-1234

@@ -34,6 +34,7 @@ export type Tone =
   | "canvas"
   | "bubble"
   | "reply"
+  | "quiet"
   | "barRaised"
   | "barRaisedSheet"
   | "barConversation"
@@ -82,6 +83,11 @@ const LADDER = {
   canvas: pair(grey(229), grey(0)),
   bubble: pair(grey(242), grey(28)),
   reply: pair(grey(255), grey(48)),
+  // A quiet fill that sits on the canvas (the message field, a letter avatar, the reply strip): the canvas is #E5E5E5 in
+  // light, so the inset grey (#E2E2E2) was 1.1 L* from it and nearly invisible (UL-67-OWN5-android-1). This step is 4.5 L*
+  // below the canvas, the ladder's own spacing, and a notch darker than the bubble above it; in dark it is the inset grey
+  // already (#303030 on #000), which reads.
+  quiet: pair(grey(217), grey(48)),
   // The tone of a top app bar while content is under it (OWN-8): one step lighter than the page it sits on, in both
   // looks. In light that is a step short of the white of raised cards (so the bar's foot still reads against a card
   // under it); in dark the bar is the sheets' raised grey (a notch above the cards on the page).
@@ -194,7 +200,7 @@ export const INVERSE = {
  * A skeleton placeholder (OWN-6, C145) stands for ink, so it takes ink's direction (T14): the label colour at 10 % in
  * light, 14 % in dark, over whatever surface it is on. A pure grey, never a surface step of its own. The shimmer's
  * band lifts it, by about 8 L* in light and 10 in dark: white laid over the placeholder, at the peak strength that
- * makes that lift on the page's white (light) or on the dark raised grey. The band is a gradient the shimmer draws
+ * makes that lift on the page's white (light) or on the dark raised grey; the sweep's easing never rests on the peak, so the peak is drawn at full strength in light (the lift measured about 5 L* at 0.8, the spec asks for 8) and 0.2 in dark. The band is a gradient the shimmer draws
  * with SVG, which takes a plain colour and an opacity, never a dynamic colour: so it is white at `band`'s opacity.
  */
 export const SKELETON = {
@@ -202,7 +208,7 @@ export const SKELETON = {
     ios: pair(greyAlpha(0, 0.1), greyAlpha(255, 0.14)),
     android: pair(greyAlpha(23, 0.1), greyAlpha(237, 0.14)),
   },
-  band: { color: "#FFFFFF", opacity: { light: 0.8, dark: 0.15 } },
+  band: { color: "#FFFFFF", opacity: { light: 1, dark: 0.2 } },
 } as const;
 
 /** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */

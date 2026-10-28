@@ -1,3 +1,5 @@
+import { clauseWidth, type ModelWord } from "./tieClause";
+
 /** A no-break space: it joins the words either side of it on one line. */
 const NO_BREAK = " ";
 
@@ -250,9 +252,6 @@ export function balanceNeed(
   return uneven || stub ? { lastCounts: lastToo || stub } : null;
 }
 
-/** A word of a wrapped text, as modelled: how wide it is and how wide the space before it is. */
-type ModelWord = { size: number; gap: number };
-
 /** How many lines the words come to when set greedily in `limit`. */
 function linesAt(words: readonly ModelWord[], limit: number): number {
   let count = 1;
@@ -281,7 +280,7 @@ function modelOf(lines: readonly SetLine[]): readonly ModelWord[] {
     return line.text
       .split(/ +/)
       .filter((word) => word !== "")
-      .map((word) => ({ size: word.length * unit, gap: unit }));
+      .map((word) => ({ text: word, size: word.length * unit, gap: unit }));
   });
 }
 
@@ -308,7 +307,11 @@ function narrowestWidth(lines: readonly SetLine[]): number | null {
     else low = mid;
   }
   const width = Math.ceil(high * BALANCE_ROOM);
-  return width < widest ? width : null;
+  // A two-line text prefers to break where a thought ends, when that costs little.
+  const clause =
+    lines.length === 2 ? clauseWidth(words, high, BALANCE_ROOM) : null;
+  const chosen = clause !== null && clause < widest ? clause : width;
+  return chosen < widest ? chosen : null;
 }
 
 /**

@@ -1,5 +1,12 @@
-import { Row, RowSkeleton, Shimmer, type RowProps } from "../../index";
-import { Bleed, Variant, Variants } from "../Demo";
+import {
+  MemoryRow,
+  MemoryRowSkeleton,
+  Row,
+  RowSkeleton,
+  Shimmer,
+  type RowProps,
+} from "../../index";
+import { Bleed, NOTHING, Variant, Variants } from "../Demo";
 
 /** Each row beside its placeholder (OWN-6): the density's own height, avatar, padding and lines. */
 const ROWS: readonly {
@@ -44,6 +51,19 @@ export function RowSkeletonPage() {
             </Bleed>
           </Variant>
         ))}
+        <Variant name="A memory: its words, whose and from where, the Space; then its placeholder at the same height">
+          <Bleed>
+            <MemoryRow
+              text="Mei is allergic to peanuts, so the lychee tart for Friday needs a nut-free base."
+              owner="Shared by Mei"
+              source={{ title: "Tan family · 12 Oct", network: "whatsapp" }}
+              space="Family Space"
+              sources="2 sources"
+              onPress={NOTHING}
+            />
+            <MemoryRowSkeleton />
+          </Bleed>
+        </Variant>
       </Variants>
     </Shimmer>
   );

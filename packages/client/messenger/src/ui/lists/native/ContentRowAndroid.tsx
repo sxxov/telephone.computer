@@ -35,6 +35,7 @@ import {
   rowButtonLook,
   rowSpoken,
   titleColor,
+  titleParts,
   type NativeRowProps,
 } from "./contentRow";
 import { useLeadingColumn, type LeadingColumn } from "./leadingColumn";
@@ -237,11 +238,15 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
   const theme = useTheme();
   const chevron = useNativeSymbol("forward", "row", "secondary");
   const mark = markOf(props, theme);
+  const words = titleParts(props);
   const leading = leadingOf(props, theme, useLeadingColumn());
   const trailing = trailingOf(
     props,
     theme,
-    chevron.android === null ? null : (
+    chevron.android === null ? (
+      // The chevron is drawn to an image a moment after the row: its slot is part of the first paint, so the row's value never moves left when it arrives.
+      <Row modifiers={[size(chevron.size, chevron.size)]}>{null}</Row>
+    ) : (
       <ComposeIcon source={chevron.android} size={chevron.size} />
     ),
   );
@@ -269,7 +274,12 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
             ? { maxLines: 1, overflow: "ellipsis" as const }
             : {})}
         >
-          {props.title}
+          {words.words}
+          {words.note === null ? null : (
+            <ComposeText color={androidColor(theme.color.text.secondary)}>
+              {` ${words.note}`}
+            </ComposeText>
+          )}
         </ComposeText>
       </ListItem.HeadlineContent>
       {props.subtitle !== undefined && (

@@ -6,6 +6,7 @@ import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { useTheme } from "../../theme/useTheme";
 import {
+  buttonQuietFill,
   disabledColors,
   glyphRoleOf,
   materialColors,
@@ -58,7 +59,7 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
       {...(look.accessibilityLabel === look.label
         ? {}
         : { description: look.accessibilityLabel })}
-      {...materialColors(theme, look, quiet)}
+      {...materialColors(theme, look, buttonQuietFill(theme, look, quiet))}
       {...disabledColors(theme)}
       onButtonPress={look.onPress}
     />

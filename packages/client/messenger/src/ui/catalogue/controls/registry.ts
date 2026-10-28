@@ -23,7 +23,7 @@ export const CONTROL_PAGES: readonly CataloguePage[] = [
     "screen",
   ),
   entry("chip", "Chip", ["Chip"], ChipPage),
-  entry("chip-bar", "Chip bar", ["ChipBar"], ChipBarPage),
+  entry("chip-bar", "Chip bar", ["ChipBar", "ChipBarSkeleton"], ChipBarPage),
   entry("switch", "Switch", ["Switch"], SwitchPage),
   entry(
     "segmented-control",

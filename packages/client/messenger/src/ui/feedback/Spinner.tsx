@@ -69,6 +69,7 @@ export function Spinner(props: r<SpinnerProps>) {
   const size = props.size ?? "small";
   const large = size === "large";
   const start = props.align === "start";
+  const room = marks(theme).spinnerLarge;
   return (
     <View
       accessible
@@ -80,19 +81,34 @@ export function Spinner(props: r<SpinnerProps>) {
           flexDirection: large ? "column" : "row",
           alignItems: start && large ? "flex-start" : "center",
           justifyContent: start ? "flex-start" : "center",
-          gap: theme.layout.item,
+          gap: large ? 0 : theme.layout.item,
+          // The large one keeps equal room above its ink and below its label, idle or not (the room is part of the layout).
+          ...(large
+            ? {
+                paddingTop: room.room - room.inkSlack,
+                paddingBottom: room.room - room.labelTrail,
+              }
+            : {}),
         },
         placement,
       ]}
     >
       <Indicator size={size} />
-      <Text
-        textStyle="supporting"
-        tone="secondary"
-        align={start ? "start" : "center"}
+      <View
+        style={
+          large
+            ? { marginTop: room.inkToCap - room.inkSlack - room.labelLead }
+            : undefined
+        }
       >
-        {props.label}
-      </Text>
+        <Text
+          textStyle="supporting"
+          tone="secondary"
+          align={start ? "start" : "center"}
+        >
+          {props.label}
+        </Text>
+      </View>
     </View>
   );
 }

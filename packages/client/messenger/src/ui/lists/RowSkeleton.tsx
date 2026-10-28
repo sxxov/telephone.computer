@@ -1,6 +1,7 @@
 import { View, useWindowDimensions } from "react-native";
 import { Skeleton } from "../feedback/Skeleton";
 import { HIDDEN } from "../primitives/a11y";
+import { SHAPE_OF } from "../theme/expressive";
 import { rowMetrics, type RowDensity } from "../theme/rows";
 import { useTheme } from "../theme/useTheme";
 import { RowFrame } from "./rowFrame";
@@ -12,6 +13,8 @@ type RowSkeletonProps = {
   density: RowDensity;
   /** What leads the row: an avatar or a setting's icon tile (both round), or nothing. */
   leading?: "avatar" | "icon";
+  /** The avatar is a group chat's: on Android its placeholder is Material 3's cookie, as the avatar is. */
+  group?: boolean;
   /** A second line under the title: a chat's preview, a person's number. */
   subtitle?: boolean;
   /** The time at the end of the title's line, as a chat row has. */
@@ -68,6 +71,11 @@ export function RowSkeleton(props: r<RowSkeletonProps>) {
             size={
               props.leading === "icon" ? theme.size.tile.row : metrics.avatar
             }
+            {...(props.group === true &&
+            props.leading === "avatar" &&
+            theme.platform === "android"
+              ? { shape: SHAPE_OF.group }
+              : {})}
           />
         )}
         <View style={{ flex: 1, minWidth: 0 }}>

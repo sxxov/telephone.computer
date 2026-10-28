@@ -17,6 +17,7 @@ import {
   type RowContent,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { CaptionRows } from "./captionRows";
 
 /** Every slot of the shared content, in the native renderer's groups. */
 const LEADING: readonly (RowContent &
@@ -54,6 +55,13 @@ const LEADING: readonly (RowContent &
       tone: "destructive",
       onPress: NOTHING,
     },
+  },
+  // A person's name in two roles (AD5-7): the number in the title role, "~Ben" in the secondary one.
+  {
+    name: "name in two roles",
+    title: "+1 555-010-0006 ~Ben",
+    subtitle: "Member",
+    leading: { kind: "avatar", name: "Ben" },
   },
   {
     name: "logo",
@@ -99,6 +107,7 @@ export function FormRowPage() {
           trailing={{ kind: "switch", value: on, onChange: setOn }}
         />
       </FormSection>
+      <CaptionRows />
       <FormSection title="Single choice" footer="A radio on both platforms.">
         {PLANS.map((name: string) => (
           <FormRow

@@ -3,7 +3,7 @@ export { ActionArea, type ActionAreaProps } from "./ActionArea";
 export { useBarActions, type BarActionsOptions } from "./BarActions";
 export { Button, type ButtonProps } from "./Button";
 export { Chip, type ChipProps } from "./Chip";
-export { ChipBar, type ChipBarProps } from "./ChipBar";
+export { ChipBar, ChipBarSkeleton, type ChipBarProps } from "./ChipBar";
 export { IconButton, type IconButtonProps } from "./IconButton";
 export { LinkText, type LinkTextProps } from "./LinkText";
 export {

@@ -14,6 +14,7 @@ import {
   type TextFieldProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { Surface } from "../../primitives/Surface";
 import { Text } from "../../primitives/Text";
 
 // The fields are rows of a native form, so their pages are forms: one section
@@ -241,17 +242,19 @@ export function AddressFieldPage() {
 export function FieldClearPage() {
   return (
     <Variants>
-      <Variant name="Beside the words it clears">
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Text textStyle="body">What about Friday?</Text>
-          <FieldClear label="Clear" onPress={NOTHING} />
-        </View>
+      <Variant name="In a field, beside the words it clears (the field's fill, corner and insets)">
+        <Surface level="inset" padding={{ horizontal: "item" }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Text textStyle="body">What about Friday?</Text>
+            <FieldClear label="Clear" onPress={NOTHING} />
+          </View>
+        </Surface>
       </Variant>
     </Variants>
   );

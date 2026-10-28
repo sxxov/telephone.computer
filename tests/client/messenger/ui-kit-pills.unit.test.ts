@@ -173,7 +173,8 @@ test("Chip: a small action is the small secondary Button, so Clear is one contro
     variant: "tonal",
     size: "xsmall",
     contentColor: env.theme.color.status.destructive,
-    containerColor: env.theme.color.surface.screen.inset,
+    // A tint of the red, never the inset grey: that is darker than a white row in light and lighter than a dark one in dark (T14).
+    containerColor: env.theme.color.status.destructiveWash,
   });
   expect(
     nodes(await drawOn("android", Chip, clear), "AssistChip"),
@@ -324,29 +325,55 @@ test("ChipBar on iOS: while pills run past its trailing edge that edge fades int
   expect(fade(bar.tree)).toBeUndefined();
 });
 
-test("ChipBar on Android: the trailing edge always fades into the surface, over a trailing inset of its own length, because the Compose row has no scroll state to read (AD3-9)", () => {
+test("ChipBar on Android: the trailing edge fades into the surface only while pills lie beyond it, by how far they do, and the row ends in the page's own margin (AD3-9)", () => {
   useThemeKind("android");
-  const tree = draw(ChipBar, {
+  const bar = mount(ChipBar, {
     items: SPACES,
     selected: "work",
     onChange: noop,
     accessibilityLabel: "Spaces",
   });
-  const shown = nodes(tree, "View").find(
-    (node) => node.props.pointerEvents === "none",
-  );
-  expect(shown).toBeDefined();
-  // The row's own end padding is the margin: at the end of the bar the fade lies over empty space.
-  expect(styleOf(shown!)).toMatchObject({ position: "absolute", right: 0 });
-  const bands = nodes(shown, "View").slice(1).map(styleOf);
-  expect(bands.length).toBeGreaterThan(1);
-  // 56 dp, reaching into a resting bar's last label; the row ends in an inset as long, so at the end of the bar the fade lies on empty space.
-  expect(styleOf(shown!).width).toBe(env.theme.layout.chipBarEndFade);
-  expect(styleOf(shown!).width).toBe(bands.length * env.theme.spacing[0.5]);
-  const [row] = nodes(tree, "Row");
-  expect(modifiersOf(row!).find((m) => m.$type === "padding")).toMatchObject({
-    end: env.theme.layout.chipBarEndFade,
+  const fade = () =>
+    nodes(bar.tree, "Animated.View").find(
+      (node) => node.props.pointerEvents === "none",
+    );
+  const opacityOf = () => {
+    const opacity = styleOf(fade()!).opacity;
+    return typeof opacity === "number"
+      ? opacity
+      : (opacity as { current: number }).current;
+  };
+  const measure = (layout: number, content: number) => {
+    const [scroll] = nodes(bar.tree, "ScrollView");
+    (scroll!.props.onLayout as (event: unknown) => void)({
+      nativeEvent: { layout: { width: layout } },
+    });
+    (scroll!.props.onContentSizeChange as (width: number) => void)(content);
+    bar.flush();
+  };
+  // Not measured yet, or a bar whose pills all fit: nothing lies beyond the edge, so nothing fades.
+  expect(opacityOf()).toBe(0);
+  measure(402, 402);
+  expect(opacityOf()).toBe(0);
+  // Pills run on past the edge: whole at rest, and it follows the distance left, over the fade's own length.
+  measure(402, 700);
+  expect(opacityOf()).toBe(1);
+  const range = 700 - 402;
+  const opacity = styleOf(fade()!).opacity as {
+    interpolation: { inputRange: number[]; outputRange: number[] };
+  };
+  expect(opacity.interpolation).toMatchObject({
+    inputRange: [range - env.theme.layout.chipBarEndFade, range],
+    outputRange: [1, 0],
   });
+  // 56 dp of bands of the surface's colour at the trailing edge, rising toward it, taking no touches.
+  const shown = fade()!;
+  expect(styleOf(shown)).toMatchObject({ position: "absolute", right: 0 });
+  expect(styleOf(shown).width).toBe(env.theme.layout.chipBarEndFade);
+  const bands = nodes(shown, "View").slice(1).map(styleOf);
+  expect(bands).toHaveLength(
+    env.theme.layout.chipBarEndFade / env.theme.spacing[0.5],
+  );
   expect(
     bands.every(
       (band) => band.backgroundColor === env.theme.color.surface.screen.base,
@@ -354,9 +381,14 @@ test("ChipBar on Android: the trailing edge always fades into the surface, over 
   ).toBe(true);
   const opacities = bands.map((band) => band.opacity as number);
   expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
+  // The row ends in the page's own margin, as it starts (not in an inset as long as the fade).
+  const [scroll] = nodes(bar.tree, "ScrollView");
+  expect(scroll!.props.contentContainerStyle).toMatchObject({
+    paddingHorizontal: env.theme.spacing[4],
+  });
 });
 
-test("ChipBar on Android: one Compose row of filter chips that scrolls sideways, the add button last", async () => {
+test("ChipBar on Android: a sideways scroll view of Compose filter chips, one host each, the add button last", async () => {
   const chosen: string[] = [];
   const tree = await drawOn("android", ChipBar, {
     items: SPACES,
@@ -365,9 +397,10 @@ test("ChipBar on Android: one Compose row of filter chips that scrolls sideways,
     add: { label: "New Space", onPress: noop },
     accessibilityLabel: "Spaces",
   });
-  expect(nodes(tree, "ComposeHost")).toHaveLength(1);
-  const [row] = nodes(tree, "Row");
-  expect(modifiersOf(row!).map((m) => m.$type)).toContain("horizontalScroll");
+  // Each chip and the add button in a host of its own, in a scroll view that reports its position.
+  expect(nodes(tree, "ComposeHost")).toHaveLength(SPACES.length + 1);
+  const [scroll] = nodes(tree, "ScrollView");
+  expect(scroll?.props.horizontal).toBe(true);
   const chips = nodes(tree, "ChipView");
   expect(chips.map((chip) => chip.props.selected)).toEqual([
     true,

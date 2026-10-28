@@ -282,9 +282,12 @@ test("the list moves with the finger: it is the view that slides, and on Android
     useThemeKind(kind);
     env.system.os = kind === "android" ? "android" : "ios";
     const tree = draw(ListScreen, screenProps([], "all"));
-    // The one that slides (the pills' and the rows' own fades in the reveal are Animated views too).
+    // The one that slides: an Animated view with a transform that takes touches (the pills' and the rows' own fades in
+    // the reveal are Animated views too, and the Android chip bar's fade takes none).
     const moving = nodes(tree, "Animated.View").find(
-      (node: r<Node>) => styleOf(node).transform !== undefined,
+      (node: r<Node>) =>
+        styleOf(node).transform !== undefined &&
+        node.props.pointerEvents !== "none",
     )!;
     expect(styleOf(moving).flex).toBe(1);
     expect(JSON.stringify(styleOf(moving).transform)).toContain("translateX");

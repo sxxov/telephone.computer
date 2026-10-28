@@ -35,6 +35,7 @@ export function leadingView(
           {...(leading.onPhotoError === undefined
             ? {}
             : { onPhotoError: leading.onPhotoError })}
+          {...(leading.photoPending === true ? { photoPending: true } : {})}
         />
       );
     case "icon":

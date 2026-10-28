@@ -43,6 +43,7 @@ import {
 import { SelectedStrip, StripRoom } from "./SelectedStrip";
 import { FastScroller } from "./parts/fastScroller";
 import { GroupHeader, SelectAllRow, type SelectAll } from "./parts/selectable";
+import { TopFaded } from "./parts/topFade";
 
 export type SelectableListProps = {
   /** The step's title. */
@@ -140,7 +141,7 @@ function Top(
   const margins = screenMargin(theme.layout.screenMargins, width);
   const multi = props.max !== 1;
   return (
-    <View style={{ gap: theme.layout.item, paddingBottom: theme.layout.item }}>
+    <View style={{ gap: theme.layout.item }}>
       {props.title === undefined ? null : (
         <View style={{ paddingHorizontal: margins.title }}>
           <Text textStyle="screenTitle" heading>
@@ -387,6 +388,8 @@ function List(
       }
       scrollEventThrottle={16}
       contentContainerStyle={{
+        // The room the field above keeps from the first row (the pinned top ends at the field); the fade over it ends above the first row's ink.
+        paddingTop: theme.layout.item,
         paddingBottom: inset + theme.layout.section,
       }}
       ListHeaderComponent={
@@ -397,7 +400,8 @@ function List(
       {...statusEnds(props)}
     />
   );
-  if (props.index === undefined || props.items.length === 0) return list;
+  const faded = <TopFaded>{list}</TopFaded>;
+  if (props.index === undefined || props.items.length === 0) return faded;
   return (
     <Indexed
       above={area + theme.layout.section}
@@ -408,7 +412,7 @@ function List(
         list: listRef,
       })}
     >
-      {list}
+      {faded}
     </Indexed>
   );
 }

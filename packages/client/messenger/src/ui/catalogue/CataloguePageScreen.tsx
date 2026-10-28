@@ -31,13 +31,18 @@ export function CataloguePageScreen() {
       <Stack.Screen
         options={{
           title: page.title,
-          ...(frame === "form" ? bar.form : bar.standard),
+          ...(frame === "form" || frame === "grouped"
+            ? bar.form
+            : bar.standard),
         }}
       />
       {frame === "form" ? (
         <page.Content />
       ) : (
-        <PageScroll offset={Number.isFinite(offset) ? offset : 0}>
+        <PageScroll
+          offset={Number.isFinite(offset) ? offset : 0}
+          grouped={frame === "grouped"}
+        >
           <page.Content />
         </PageScroll>
       )}

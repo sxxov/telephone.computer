@@ -292,7 +292,7 @@ test("icons are sized by role per platform: beside words they are 1em of the wor
     expect(theme.size.icon.trailing).toEqual({
       kind: "text",
       style: "body",
-      scale: theme === IOS ? 0.78 : 0.94,
+      scale: theme === IOS ? 0.78 : 1.06,
       stem: true,
     });
     // A glyph beside words follows the style it is named for, on both platforms.

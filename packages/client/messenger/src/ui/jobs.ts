@@ -55,6 +55,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       owner: "Chip",
     },
     { job: "Filters as scrolling pills, add last", owner: "ChipBar" },
+    {
+      job: "A chip bar's placeholder pills, at the pills' own widths",
+      owner: "ChipBarSkeleton",
+    },
     { job: "An on/off control", owner: "Switch" },
     {
       job: "Two or three exclusive choices that are not filters",
@@ -66,6 +70,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     {
       job: "A row's placeholder while its data arrives, at the row's size",
       owner: "RowSkeleton",
+    },
+    {
+      job: "A memory row's placeholder while its group is read",
+      owner: "MemoryRowSkeleton",
     },
     { job: "A row of a short native group or settings", owner: "FormRow" },
     { job: "A native group of rows", owner: "FormSection" },

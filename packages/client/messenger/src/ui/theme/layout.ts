@@ -46,12 +46,11 @@ export type LayoutRoles = {
    */
   pillsBarRoom: number;
   /**
-   * How far the filter pills' bar dissolves into its surface at the trailing
-   * end (AD3-9), and, on Android, the inset its row ends in. iOS knows when
-   * more follows, so its fade is the margin's 16; Android's row cannot say, so
-   * its fade is always drawn and must reach into the last visible label at rest
-   * (the labels end 18 to 32 dp short of the edge): 56 dp, over a 56 dp inset,
-   * so at the end of the scroll it lies on empty space.
+   * How far the filter pills' bar dissolves into its surface at its trailing
+   * end while more pills follow (AD3-9): iOS's is the margin's 16; Android's is
+   * 56 dp, fading in by how far they run on (the remaining distance over 56 dp),
+   * so it reaches into the last visible label at rest and is gone at the end of
+   * the scroll. The bar's own side margin ends its row, as it starts it.
    */
   chipBarEndFade: number;
   /** Above and below a row's text. */

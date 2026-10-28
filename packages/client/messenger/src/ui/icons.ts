@@ -34,6 +34,8 @@ export const ICONS = {
   sort: { ios: "arrow.up.arrow.down", android: "sort" },
   check: { ios: "checkmark", android: "check" },
   checkCircle: { ios: "checkmark.circle.fill", android: "check_circle" },
+  // A status that is done and well (a Space's sync "Up to date"): never the filled check-circle, which only a selection draws (T15).
+  synced: { ios: "checkmark.icloud", android: "cloud_done" },
   checkboxOn: { ios: "checkmark.square.fill", android: "check_box" },
   checkboxOff: { ios: "square", android: "check_box_outline_blank" },
   radioOn: { ios: "largecircle.fill.circle", android: "radio_button_checked" },
