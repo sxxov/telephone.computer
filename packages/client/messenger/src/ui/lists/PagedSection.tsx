@@ -256,26 +256,29 @@ const placeholderOf =
     <NativeRow key={SLOT_ROW} {...placeholderRow(shape, index, onFrame)} />
   );
 
+/** What `PagedSection` has worked out for its rows. */
+type PagedPlan = {
+  slots: number;
+  cover: CoverFade;
+  settling: ReturnType<typeof useSettling>;
+  ios: boolean;
+  waiting: boolean;
+  readsOn: boolean;
+  /** The loader row standing over slot 0 (a group whose count was never known): its words, and whether they are up. */
+  loader: string | undefined;
+  loaderUp: boolean;
+  /** The first page's failure row, which takes slot 0; `filled` is how many slots the answer fills (its rows, or that row). */
+  failure: ReactElement | null;
+  filled: number;
+  /** The slot under the loader has no trailing button: the platform draws a button's glass above the loader's cover. */
+  bare: boolean;
+};
+
 /** The group's rows: placeholders while the first page is read, then its rows (the first page's in their slots). */
 function pagedRows<Item>(
   props: r<PagedSectionProps<Item>>,
   items: readonly r<Item>[],
-  plan: r<{
-    slots: number;
-    cover: CoverFade;
-    settling: ReturnType<typeof useSettling>;
-    ios: boolean;
-    waiting: boolean;
-    readsOn: boolean;
-    /** The words of the loader row standing over slot 0, when the group's count was not known (`PagedSection`). */
-    loader: string | undefined;
-    loaderUp: boolean;
-    /** The first page's failure row, which takes slot 0; `filled` is how many slots the answer fills (its rows, or that row). */
-    failure: ReactElement | null;
-    filled: number;
-    /** The slot under the loader has no trailing button: the platform draws a button's glass above the loader's cover. */
-    bare: boolean;
-  }>,
+  plan: r<PagedPlan>,
 ): ReactElement[] {
   const { skeleton } = props;
   const { slots, cover, settling } = plan;
