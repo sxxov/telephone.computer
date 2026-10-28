@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 cold step merged (card open) — 2026-10-28
+
+- Part 6 and one orchestrator commit to 93b73d36: the push never waits (router.push first, then the read chain); Chats reads its top 3 chats ahead 500 ms after it draws; first paint holds for names and reads within 300 ms, past it name lines and photo plates (never a raw id); the list mounts without the draft store; the skeleton-to-list hand-off one native cross-fade; the newest 50 chats' replyable target ids kept in X1; Select text draws the message in hand; iOS title in one glass capsule (`TitleGlass`, listed on the conversation-header catalogue page at merge).
+- Art director UL-71-OWN6-cold-3: MERGE yes (12 cold runs whole in the push's first frame, dy 0.0, no blank frame, no raw id). Open: iOS push 200–400 ms after touch-up in 3 of 6 runs (part 7, unchecked), the skeleton-path and past-budget captures, the Android cloud mark, V7, R2/R3, V20.
+- **Gate:** all 311 messenger, contracts and snapshot files each in its own process (120 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71c on main.
+
 ## UL-73 screens step 3 merged (card open) — 2026-10-28
 
 - Four commits to 7e24fa1b: the Chats pills hold their last counts and the Spaces come from X1, not after the chat list's read; the Space page's member count from the last count; the Devices read ends in about 10 s with one retry, then "Could not read devices" with Try again; Chat Settings waits for a group's member names with the other phone reads; a Space's usage figures kept in X1 so its plan lines and sync status lay out from the first frame.
