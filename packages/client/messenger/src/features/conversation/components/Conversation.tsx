@@ -88,6 +88,9 @@ function TimelineLayer(
           rise={layout.rise}
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
+          sheetUp={
+            model.sheet.state.target !== null && model.sheet.state.expanded
+          }
           footer={
             <SendFooter
               account={props.chat.account}

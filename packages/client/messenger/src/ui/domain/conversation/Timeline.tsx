@@ -86,6 +86,12 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
   keyboardOffset: number;
   /** The reply sheet's message, held over the sheet; null while the sheet is down. */
   lift: TimelineLift | null;
+  /**
+   * The reply sheet has replaced the strip: it is up, but its message is not held yet (the sheet measures itself first). The
+   * strip's room goes at once from this commit, as it does under a hold, instead of springing down while the sheet's room
+   * comes in one frame (the list then rose with the sheet's room, fell back as the spring ran out and rose again to the hold).
+   */
+  sheetUp?: boolean;
 };
 
 /** A line above the oldest message: what is happening, or a button that reads on. */
@@ -185,11 +191,14 @@ function useLift(
 function useChatScroll(
   anchor: TimelineAnchor,
   spec: r<
-    Pick<TimelineProps<never>, "keyboardOffset" | "rise" | "lift" | "ready">
+    Pick<
+      TimelineProps<never>,
+      "keyboardOffset" | "rise" | "lift" | "sheetUp" | "ready"
+    >
   >,
 ) {
   const { keyboardOffset, rise } = spec;
-  const held = spec.lift !== null;
+  const held = spec.lift !== null || spec.sheetUp === true;
   const theme = useTheme();
   // The anchor, told through to the scroll view's own thread (`usePinnedEnd`).
   const pin = usePinnedEnd(anchor, theme.platform === "ios");

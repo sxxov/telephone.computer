@@ -39,6 +39,8 @@ export type TimelineProps = {
   keyboardOffset: number;
   /** The reply sheet's message, held floating over the sheet; null while the sheet is down. */
   lift: SheetLift | null;
+  /** The sheet has replaced the strip and has not measured itself yet: the list's strip room goes at once. */
+  sheetUp?: boolean;
 };
 
 /** What sits above the oldest loaded message: what is happening, or a button that reads on. */
@@ -100,6 +102,7 @@ export function Timeline(props: r<TimelineProps>) {
       rise={props.rise}
       keyboardOffset={props.keyboardOffset}
       lift={props.lift}
+      {...(props.sheetUp === true ? { sheetUp: true } : {})}
     />
   );
 }
