@@ -71,7 +71,7 @@ function glassRoom(theme: r<Theme>): { leading: number; trailing: number } {
   if (theme.platform !== "ios") return { leading: 0, trailing: 0 };
   return {
     leading: theme.spacing[1],
-    trailing: theme.spacing[1] + CONVERSATION.title.glassTrailing,
+    trailing: CONVERSATION.title.glassTrailing,
   };
 }
 

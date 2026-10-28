@@ -194,6 +194,7 @@ test("the colour roles are the RFC's groups, each with a light and a dark value 
   expect(Object.keys(surface).sort()).toEqual([
     "bar",
     "conversation",
+    "floating",
     "modal",
     "onInset",
     "plain",

@@ -7,7 +7,7 @@ import type { NativeRowProps } from "./contentRow";
 const UNDER_KINDS = ["value", "pending", "progress", "button"] as const;
 
 /** Whether a trailing kind goes under the words at large text (a count, a switch, a chevron and a spinner stay at the end). */
-export function goesUnder(
+function goesUnder(
   kind: NonNullable<NativeRowProps["trailing"]>["kind"] | undefined,
 ): boolean {
   return (UNDER_KINDS as readonly (string | undefined)[]).includes(kind);

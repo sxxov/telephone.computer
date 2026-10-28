@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { MEDIA } from "../../../packages/client/messenger/src/ui/theme/media";
 import { screenMargin } from "../../../packages/client/messenger/src/ui/theme/layout";
 import { concentric } from "../../../packages/client/messenger/src/ui/theme/radius";
@@ -300,8 +301,11 @@ test("the chat's title is one button with its avatar, name, network and member c
       env.theme.layout.screenMargins,
       env.window.width,
     ).title;
-    // On iOS the title sits in one glass capsule, whose room at each end (4 pt) the title's own width gives up (C147).
-    const glass = kind === "android" ? 0 : 2 * env.theme.spacing[1];
+    // On iOS the title sits in one glass capsule, whose room at each end (4 pt, and at the trailing end the round rim's more) the title's own width gives up (C147, K-4).
+    const glass =
+      kind === "android"
+        ? 0
+        : env.theme.spacing[1] + CONVERSATION.title.glassTrailing;
     expect(styleOf(room).maxWidth).toBeCloseTo(
       env.window.width -
         2 * (margin + env.theme.size.hit + env.theme.layout.item) -

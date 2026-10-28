@@ -53,11 +53,11 @@ export const CONVERSATION = {
   },
   title: {
     /**
-     * iOS: the title's glass capsule is round at its ends, so a line of text in its lower half meets the rim sooner than the
-     * avatar's circle does (the capsule curves in about 5 pt at the member count's ink). The trailing room is the leading one
-     * and this much more, so "6 members" has the air the avatar has, about 5 pt (K-4).
+     * iOS: the trailing room of the title's glass capsule, in points. The capsule is round at its ends, so a line of text in its
+     * lower half meets the rim sooner than the avatar's circle does (it curves in about 5 pt at the member count's ink): the
+     * leading room is 4, the avatar's air, and the trailing one 3 more, so "6 members" has about 5 pt of air too (K-4).
      */
-    glassTrailing: 3,
+    glassTrailing: 7,
   },
   reactions: {
     /** A message's reactions at rest sit this far under its bubble, start this far in from the bubble's edge (its own side padding), and are this tall above and below their words. */
@@ -130,3 +130,13 @@ export const CONVERSATION = {
     backdropAbove: 8,
   },
 } as const;
+
+/**
+ * The height of the line a sparkle takes in the corner of a bubble whose words are one line (LT-1), from the top of the bubble's
+ * content: the sparkle's box stands `sparkleCorner` from the bubble's top, in its padding, and ends `sparkleToTime` above the
+ * time's line. `box` is the glyph's own box at the text size, so the line grows with it.
+ */
+export function sparkleLine(box: number): number {
+  const { padV, sparkleCorner, sparkleToTime } = CONVERSATION.bubble;
+  return Math.max(0, sparkleCorner + box - padV) + sparkleToTime;
+}
