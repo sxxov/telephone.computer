@@ -14,6 +14,7 @@ import { LARGE_TITLE_BACK } from "../../controls/native/barButtons";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import { useScrolledBarTone } from "../barTone";
+import { SearchVeil } from "./SearchVeil";
 import type { HeaderState } from "./state";
 import type { ScreenHeaderProps } from "./types";
 
@@ -152,6 +153,11 @@ export function HeaderBar(
       header.opaque !== true &&
       scrollEdgeAvailable() ? (
         <ScrollEdgeView edge="top" pointerEvents="none" style={TOP_MARK} />
+      ) : null}
+      {theme.platform === "ios" &&
+      header.opaque !== true &&
+      state.search !== undefined ? (
+        <SearchVeil page={props.page} />
       ) : null}
       {theme.platform === "ios" && state.search !== undefined ? (
         <SearchField {...state.search} placement="header" />

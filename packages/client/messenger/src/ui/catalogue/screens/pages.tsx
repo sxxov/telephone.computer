@@ -45,7 +45,11 @@ export function ScreenHeaderPage() {
   const inline = query.display === "inline";
   const android = useTheme().platform === "android";
   // The page starts under the bar by the bar's own height, as the templates do, not by the system's inset adjustment (AD1-17).
-  const bar = useBarRoom(inline && query.below === "1", !inline);
+  const bar = useBarRoom(
+    inline && query.below === "1",
+    !inline,
+    !inline && header.search !== undefined,
+  );
   const rows = CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
     <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
   ));

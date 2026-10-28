@@ -53,6 +53,12 @@ export type LayoutRoles = {
    * the scroll. The bar's own side margin ends its row, as it starts it.
    */
   chipBarEndFade: number;
+  /**
+   * iOS: the soft edge under a header with a pinned search field, below the field's own bottom, where the page's tone
+   * hands over to the content passing under it: the system's scroll edge effect reaches only the bar's title, so the
+   * field would show the words behind it as clear glass.
+   */
+  headerEdgeFade: number;
   /** Above and below a row's text. */
   rowPaddingV: number;
   /** Between a row's leading element and its text. */
@@ -108,6 +114,7 @@ export const IOS_LAYOUT: LayoutRoles = {
   // A 44 pt touch target around a 32 pt pill.
   pillsBarRoom: SPACING[1.5],
   chipBarEndFade: SPACING[4],
+  headerEdgeFade: SPACING[4],
   rowPaddingV: SPACING[2],
   rowLeadingGap: SPACING[3],
   segmentGap: SPACING[0],
@@ -132,6 +139,7 @@ export const ANDROID_LAYOUT: LayoutRoles = {
   // A 48 dp touch target around a 32 dp pill.
   pillsBarRoom: SPACING[2],
   chipBarEndFade: 56,
+  headerEdgeFade: SPACING[4],
   // M3 list items: 10 dp above and below the text, 12 dp after the leading element.
   rowPaddingV: 10,
   rowLeadingGap: SPACING[3],

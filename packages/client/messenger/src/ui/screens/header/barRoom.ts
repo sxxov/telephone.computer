@@ -19,6 +19,21 @@ const LARGE_TITLE_BASE = 34;
 const LARGE_TITLE_GROWTH = 1 / 3;
 
 /**
+ * What the bar's own search field stacked under the large title adds to the bar, in points: the 44 pt field and the
+ * 10 pt under it (UL-07), growing by 40 pt per unit of text scale after the default (measured: 54 at the default size,
+ * 68 at the largest standard size, scale 1.353; the bar reports its height with the field's room counted once it is
+ * laid out). Leaving it out left a page that reserves its own room starting under the field, with the first block under
+ * it, the filter pills, behind the field and cut by the first row (K-2).
+ */
+const SEARCH_ROOM = 54;
+const SEARCH_GROWTH = 40;
+
+/** What the stacked search field adds to the bar at this text scale, in points (see `SEARCH_ROOM`). */
+export function searchRoom(fontScale: number): number {
+  return Math.round(SEARCH_ROOM + (fontScale - 1) * SEARCH_GROWTH);
+}
+
+/**
  * How far a report of the bar's height may be from the declared one and still be the bar's own: the first reports of
  * a page opened by link over Search came out 68 pt short (before the large title) and 106 pt tall (with the search
  * field's extra height), and a page that believed either was laid out 68 pt high or 106 pt low and dropped into place
@@ -28,19 +43,26 @@ const PLAUSIBLE = 12;
 
 /**
  * The bar's height the declared header will have, from its own metrics: the status bar's inset, the bar row and the
- * large title at this text size (`barTitleFonts`, the size the route's options give the title). It stands in for the
+ * large title at this text size (`barTitleFonts`, the size the route's options give the title) and, under a stacked
+ * search, the field's room. It stands in for the
  * system's reports where they are not the bar's own (the body opened 66 pt too high under its title and dropped into
  * place one frame later, UL-69).
  */
-function declaredHeight(top: number, fontScale: number): number {
+function declaredHeight(
+  top: number,
+  fontScale: number,
+  search: boolean,
+): number {
   const title =
     barTitleFonts("ios", fontScale)?.largeTitle.fontSize ?? LARGE_TITLE_BASE;
+  const field = search ? searchRoom(fontScale) : 0;
   return (
     top +
     BAR_ROW +
     Math.round(
       LARGE_TITLE_REGION + (title - LARGE_TITLE_BASE) * LARGE_TITLE_GROWTH,
-    )
+    ) +
+    field
   );
 }
 
@@ -81,6 +103,8 @@ export function useBarRoom(
   opaque = false,
   /** The route declares a large title (the default); an inline title's bar is the bar row alone. */
   large = true,
+  /** The header stacks the bar's own search field under the large title: the bar's height counts its room too. */
+  search = false,
 ): {
   onLayout: (event: r<LayoutChangeEvent>) => void;
   /** The page's scroll events: the bar can collapse from the first one. */
@@ -95,7 +119,7 @@ export function useBarRoom(
   const ios = useTheme().platform === "ios";
   // The declared header stands in for every report that is not the bar's own: short before the bar has counted its
   // large title, tall when a search field's room was counted with it.
-  const declared = declaredHeight(top, fontScale);
+  const declared = declaredHeight(top, fontScale, large && search);
   const reported =
     ios && large && Math.abs(given - declared) > PLAUSIBLE ? declared : given;
   const peak = useRef({ key: "", height: 0 });
