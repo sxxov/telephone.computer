@@ -50,6 +50,7 @@ import { ArrivalInk, useArrival, wordsFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
+import { useGroupSurface } from "./groupSurface";
 import { useFormSurface } from "./level";
 import { useWholePixels } from "./wholePixels";
 import type { RowSwipeAction } from "../FormRow";
@@ -63,6 +64,7 @@ import type { RowSwipeAction } from "../FormRow";
  * one edge. A row that is off dims its picture.
  */
 function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
+  const surface = useGroupSurface();
   const { row, theme } = props;
   const column = useLeadingColumn();
   const leading = row.leading;
@@ -95,7 +97,7 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
     <HStack modifiers={[frame({ width }), ...dim]}>
       <RNHostView matchContents>
         {/* A tile takes its group's leading column: an avatar's disc where the rows lead with avatars (Members), the glyph column's own disc in a glyph list. */}
-        {leadingView(leading, "list", { wide: column === "wide" })}
+        {leadingView(leading, "list", { wide: column === "wide", surface })}
       </RNHostView>
     </HStack>
   );

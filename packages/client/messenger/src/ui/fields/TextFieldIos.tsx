@@ -29,7 +29,7 @@ import {
 import { useRef, type ReactNode } from "react";
 import type { ColorValue } from "react-native";
 import { iosGlass } from "../controls/native/iosGlass";
-import { ICONS, type IconName } from "../icons";
+import { ICONS } from "../icons";
 import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
@@ -80,31 +80,10 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   const { action } = props;
   const blocked = action.disabled === true || action.busy === true;
   const tint = blocked ? theme.color.text.disabled : theme.color.text.primary;
-  // The mark of an action that cannot be pressed is drawn as the picture it is, never as a disabled button: the system dims a
-  // disabled button's content once more, so the thin plus read a step fainter than the field's own placeholder (C147-4 New G).
-  // It takes the placeholder's role (the tertiary label) in both looks, and the stroke the mark always has.
-  const mark = (icon: IconName, tint: r<ColorValue>) => (
-    <Image
-      systemName={ICONS[icon].ios}
-      modifiers={[
-        trailingFont(glyph),
-        foregroundStyle(tint),
-        // The mark is small; the touch target is not: as wide as a control, the mark at its end.
-        frame({ minWidth: theme.size.hit, alignment: "trailing" }),
-        contentShape(shapes.rectangle()),
-      ]}
-    />
-  );
-  if (blocked && action.icon !== undefined)
-    return (
-      <HStack
-        modifiers={[
-          accessibilityLabel(action.accessibilityLabel ?? action.label),
-        ]}
-      >
-        {mark(action.icon, theme.color.text.tertiary)}
-      </HStack>
-    );
+  // The mark of an action that cannot be pressed keeps the enabled mark's tone: the system dims a disabled button's content
+  // once more (about 0.58), which lands the thin plus on the field's own placeholder ink in both looks (C147-4 New G: the
+  // tertiary tone dimmed again read a step fainter than the placeholder, #DA against #B7, #42 against #65).
+  const markTint = theme.color.text.secondary;
   return (
     <Button
       onPress={action.onPress}
@@ -124,7 +103,16 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
           {action.label}
         </Text>
       ) : (
-        mark(action.icon, theme.color.text.secondary)
+        <Image
+          systemName={ICONS[action.icon].ios}
+          modifiers={[
+            trailingFont(glyph),
+            foregroundStyle(markTint),
+            // The mark is small; the touch target is not: as wide as a control, the mark at its end.
+            frame({ minWidth: theme.size.hit, alignment: "trailing" }),
+            contentShape(shapes.rectangle()),
+          ]}
+        />
       )}
     </Button>
   );

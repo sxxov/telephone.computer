@@ -4,7 +4,11 @@ import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
 import { HIDDEN } from "../primitives/a11y";
 import { Icon } from "../primitives/Icon";
-import { SurfaceContext, plateFill } from "../primitives/surfaceContext";
+import {
+  SurfaceContext,
+  plateFill,
+  type SurfaceInfo,
+} from "../primitives/surfaceContext";
 import { Touchable } from "../primitives/Touchable";
 import { marks } from "../theme/marks";
 import { SHAPE_OF } from "../theme/expressive";
@@ -65,6 +69,8 @@ export type AvatarProps = {
   onRemove?: () => void;
   /** Draws the (+) at the corner: the photo can be set (R3-47). */
   addBadge?: boolean;
+  /** The surface it is drawn on when that is not the context's: a native row's group card, which hosts it. */
+  surface?: SurfaceInfo;
   /** Set when the avatar is the only name on screen. */
   accessibilityLabel?: string;
 };
@@ -131,7 +137,8 @@ function cutsOf(
  */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
-  const plate = plateFill(theme, useContext(SurfaceContext));
+  const around = useContext(SurfaceContext);
+  const plate = plateFill(theme, props.surface ?? around);
   const role = marks(theme).avatar[props.size];
   const shape =
     theme.platform === "android" ? SHAPE_OF[props.kind ?? "person"] : "circle";

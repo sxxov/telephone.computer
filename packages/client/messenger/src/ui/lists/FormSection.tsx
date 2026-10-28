@@ -1,6 +1,4 @@
-import { useContext, type ReactNode } from "react";
-import { SurfaceContext, resolveSurface } from "../primitives/surfaceContext";
-import { useTheme } from "../theme/useTheme";
+import type { ReactNode } from "react";
 import { FormSection as NativeSection } from "./native/SectionNative";
 
 export type FormSectionProps = {
@@ -26,20 +24,8 @@ export type FormSectionProps = {
 /**
  * A native group of rows, the look `ListSection` shares. A callout about the
  * group is a `FormBlock` of its own, in the cards' margins, after the group
- * (§0 R-10): a form's rows are native views, so a callout is never one. What its rows hold (an avatar's plate) is drawn on
- * the group's raised step of the surface around it, as a `Row`'s contents are.
+ * (§0 R-10): a form's rows are native views, so a callout is never one.
  */
 export function FormSection(props: r<FormSectionProps>) {
-  const theme = useTheme();
-  const group = resolveSurface(
-    theme,
-    useContext(SurfaceContext),
-    "raised",
-    undefined,
-  );
-  return (
-    <SurfaceContext value={group}>
-      <NativeSection {...props} />
-    </SurfaceContext>
-  );
+  return <NativeSection {...props} />;
 }

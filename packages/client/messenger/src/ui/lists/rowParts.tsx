@@ -1,3 +1,4 @@
+import type { SurfaceInfo } from "../primitives/surfaceContext";
 import type { ReactElement } from "react";
 import { View } from "react-native";
 import { Button } from "../controls/Button";
@@ -35,7 +36,13 @@ function tileLeading(
 export function leadingView(
   leading: r<RowLeading>,
   avatar: AvatarSize = "list",
-  options: r<{ width?: number; circled?: boolean; wide?: boolean }> = {},
+  options: r<{
+    width?: number;
+    circled?: boolean;
+    wide?: boolean;
+    /** The surface an avatar is drawn on, when it is not the context's (a native row's group card). */
+    surface?: SurfaceInfo;
+  }> = {},
 ): ReactElement {
   switch (leading.kind) {
     case "avatar":
@@ -50,6 +57,9 @@ export function leadingView(
             ? {}
             : { onPhotoError: leading.onPhotoError })}
           {...(leading.photoPending === true ? { photoPending: true } : {})}
+          {...(options.surface === undefined
+            ? {}
+            : { surface: options.surface })}
         />
       );
     case "icon":

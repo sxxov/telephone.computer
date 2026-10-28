@@ -37,6 +37,7 @@ import { Pending, useSubtitleBox } from "../../feedback/pending";
 import { useLoaderVisible } from "../../feedback/useLoaderVisible";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
+import type { SurfaceInfo } from "../../primitives/surfaceContext";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
@@ -51,6 +52,7 @@ import {
   type NativeRowProps,
 } from "./contentRow";
 import { useLeadingColumn, type LeadingColumn } from "./leadingColumn";
+import { useGroupSurface } from "./groupSurface";
 
 /** The colours of a choice control: the accent when chosen, the secondary tone when not. */
 function choiceColors(theme: r<Theme>) {
@@ -71,6 +73,7 @@ function leadingOf(
   row: r<NativeRowProps>,
   theme: r<Theme>,
   column: LeadingColumn,
+  surface: r<SurfaceInfo>,
 ): ReactElement | null {
   const leading = row.leading;
   // A choice with nothing to lead ("Select all chats") has its title right after its mark, not a hole where an avatar would be (AD1-24).
@@ -87,9 +90,14 @@ function leadingOf(
         row.disabled === true ? [alpha(theme.state.disabledOpacity)] : []
       }
     >
-      {leadingView(leading, "list", { circled: true })}
+      {leadingView(leading, "list", { circled: true, surface })}
     </RNHostView>
   );
+}
+
+/** What leads the row, drawn on the group's card (`groupSurface`). */
+function useLeading(row: r<NativeRowProps>, theme: r<Theme>) {
+  return leadingOf(row, theme, useLeadingColumn(), useGroupSurface());
 }
 
 /**
@@ -368,7 +376,7 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
   const chevron = useNativeSymbol("forward", "row", "secondary");
   const mark = markOf(props, theme);
   const words = titleParts(props);
-  const leading = leadingOf(props, theme, useLeadingColumn());
+  const leading = useLeading(props, theme);
   const trailing = trailingOf(
     props,
     theme,

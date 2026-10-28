@@ -26,6 +26,7 @@ const { plateFill, resolveSurface } = (await kitModule(
   ) => Container;
 };
 const Avatar = await load("identity/Avatar.tsx", "Avatar");
+const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const { SurfaceContext } = (await kitModule(
   "primitives/surfaceContext.ts",
 )) as unknown as { SurfaceContext: { _currentValue: unknown } };
@@ -158,5 +159,25 @@ test("an avatar draws the plate of the surface it is published on (a group's car
         SurfaceContext._currentValue = previous;
       }
     }
+  }
+});
+
+test("an avatar leading a native form row sits on the group's card, so its plate is the monogram grey on the white card in light, not the white of the page", () => {
+  for (const kind of ["ios", "android"] as const) {
+    const theme = themeFor(kind);
+    const tree = draw(FormRow, {
+      title: "Aisha Rahman",
+      leading: { kind: "avatar", name: "Aisha Rahman" },
+    });
+    const plates = (fill: unknown) =>
+      nodes(tree, "View").filter(
+        (node: r<Node>) => styleOf(node).backgroundColor === fill,
+      );
+    const content = theme.color.content as unknown as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(plates(content.plate?.card), kind).toHaveLength(1);
+    expect(plates(content.plate?.page), kind).toHaveLength(0);
   }
 });
