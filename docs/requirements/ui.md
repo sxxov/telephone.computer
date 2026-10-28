@@ -480,7 +480,7 @@ Screens: `Settings.dc.html`.
   - Rule from [C123](decisions.md): while the app is open, a new message in another chat posts a normal notification with sound and vibration. The chat on screen stays quiet.
   - "Muted chats", with the value 2.
 - Spaces: "Family" (Owner · 4 members) and "Work" (Member · 6 members), with the caption "Leaving a Space removes its shared memories from this phone." The Space detail screen is not drawn.
-- Storage: "Cached photos and media", 84 MB, with a Clear button that sets it to 0 MB.
+- Storage: "Photos and media", 84 MB, with a Clear button that sets it to 0 MB.
 - Privacy: "Delete account" is destructive. Its sheet reads "Delete account?" and "Your account and the memories you own will be erased. This can't be undone.", with "Confirm with Apple" and Cancel. There is no password step ([C126](decisions.md)). The result reads "Account deleted", with the line "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram and Messenger."
 - States: notifications on or off; devices revoked; account deletion.
 
