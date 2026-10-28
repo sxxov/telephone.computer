@@ -1,5 +1,11 @@
 # Planning ledger
 
+## AX-03 done: a short AGENTS.md (C149) — 2026-10-29
+
+- 0be42edf: AGENTS.md is 90 lines / 7.9 KB (was 185 / 19.8 KB): a "your task → read" table, the task loop, the 13 rules, the product invariants, git. Procedures moved to `docs/agents/`: `gate.md` (C116, C124, C139, C149, done, evidence), `conventions.md` (old §5), `orchestrator.md` (C106, the 2026-10-12 instruction, blocking, mailbox), `docs-and-skills.md` (old §7, §9), `ui-loop.md` (`bun tc` loop, requests, C142/C148).
+- Checked list, old → new: §1 table, legacy-files note → What to read; §2 steps 1-8 → Task loop (+ scope line) and orchestrator.md (block/stop, mechanism text, AP-23); §2.7 → gate.md; §3 → gate.md; §4 1-13 and noInlineConfig → AGENTS.md; §5 → conventions.md; §6 (incl. C134) → AGENTS.md; §7, §9 → docs-and-skills.md; §8 → AGENTS.md; §10 → orchestrator.md. Two citations of old section numbers updated (acceptance-evidence skill, a lint fixture comment).
+- **Gate:** all 326 messenger, contracts and snapshot files each alone (133 s); `tests/lint/{parameter-mutability,wr-must-write}.e2e.test.mjs` (10 + 5 pass); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## AX-01 done: pick tests by what changed (C149) — 2026-10-29
 
 - 6700bd48: `bun run test:affected [--base main] [--list] [--why] [--whole-barrels] [files…]` maps changed files to tests through the TypeScript import graph (tsconfig paths, workspace exports, the UI tests' string loads, readers of source folders), selects the mirrored folder for configs it can't place, and runs each file alone with one retry; a pure barrel is resolved by the names imported (`--whole-barrels` for the exact set; the full gate at merge covers a barrel's top-level crash).
