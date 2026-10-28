@@ -122,7 +122,6 @@ export function useStartChatRead(
 ): (row: r<ChatListRow>) => void {
   const client = useQueryClient();
   const readModel = useReadModel();
-  const memories = useMemoryAccess();
   return useCallback(
     (row: r<ChatListRow>) => {
       const connection = connectionOf(accounts, row);
@@ -130,14 +129,14 @@ export function useStartChatRead(
       // A chat whose page is in hand (read ahead, or opened before) was read whole: the tap does none of its work, so the push's
       // first frame is the screen's alone.
       if (timelineInHand(client, { connection, chatKey: row.chatKey })) return;
-      void readChatOpening(
-        client,
-        readModel,
-        { connection, chatKey: row.chatKey, chat: row.chat },
-        memories,
-      );
+      // The tap reads nothing from the server (UL-71-FIELD-1: the marks query made the push slower): the marks come with Chats' read-ahead.
+      void readChatOpening(client, readModel, {
+        connection,
+        chatKey: row.chatKey,
+        chat: row.chat,
+      });
     },
-    [accounts, client, readModel, memories],
+    [accounts, client, readModel],
   );
 }
 

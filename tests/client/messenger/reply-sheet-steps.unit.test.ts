@@ -84,15 +84,16 @@ test("the rows move on the spatial spring and fade in or out over the loading co
     "duration",
     MOTION_ROLES.loading.reveal,
   ]);
+  // The answer's placeholder row waits for the step to open its slot.
+  expect(layoutAnimations.FadeIn.calls).toContainEqual(["delay", 80]);
   expect(layoutAnimations.FadeOut.calls).toContainEqual([
     "duration",
     MOTION_ROLES.loading.reveal,
   ]);
-  // The rows' first mount is whole: the group skips entering and exiting.
+  // The rows' first mount is whole: the group skips entering.
   const group = nodes(tree, "LayoutAnimationConfig");
   expect(group).toHaveLength(1);
-  expect(group[0]?.props).toMatchObject({
-    skipEntering: true,
-    skipExiting: true,
-  });
+  expect(group[0]?.props).toMatchObject({ skipEntering: true });
+  // A row that leaves still fades out where it stands: exits are never skipped.
+  expect(group[0]?.props.skipExiting).toBeUndefined();
 });

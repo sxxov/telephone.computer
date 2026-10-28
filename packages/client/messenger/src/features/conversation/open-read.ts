@@ -81,21 +81,7 @@ export async function readChatOpening(
     openingRange(events),
     MEMORY_WINDOW_SEQUENCES,
   );
-  const marks =
-    memories === null
-      ? []
-      : sourceChunks(ids).map((chunk: readonly string[]) =>
-          client.prefetchQuery(
-            memoriesForMessagesQuery(
-              memories.api,
-              memories.userId,
-              chatKey,
-              chunk,
-            ),
-          ),
-        );
   await Promise.all([
-    ...marks,
     readQuotesAndNames(
       client,
       readModel,
@@ -121,4 +107,14 @@ export async function readChatOpening(
       );
     }),
   ]);
+  // The marks come last, after everything the first paint needs, and only where the caller passes the account (Chats' read-ahead):
+  // the tap's own chain never reads from the server.
+  if (memories === null) return;
+  await Promise.all(
+    sourceChunks(ids).map((chunk: readonly string[]) =>
+      client.prefetchQuery(
+        memoriesForMessagesQuery(memories.api, memories.userId, chatKey, chunk),
+      ),
+    ),
+  );
 }

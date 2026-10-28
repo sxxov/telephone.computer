@@ -66,6 +66,8 @@ const STEP = LinearTransition.springify()
   .damping(physics(MOTION_ROLES.spatial.default).damping)
   .mass(physics(MOTION_ROLES.spatial.default).mass);
 const ARRIVE = FadeIn.duration(MOTION_ROLES.loading.reveal);
+/** The answer's placeholder row comes in once the step has opened its slot (the options need about 80 ms to clear it). */
+const ARRIVE_LATE = FadeIn.delay(80).duration(MOTION_ROLES.loading.reveal);
 const LEAVE = FadeOut.duration(MOTION_ROLES.loading.reveal);
 
 /** A row's fill: the reply step of the conversation's ladder, as the inline rows (OWN-4, T14), with the card's corners. */
@@ -217,8 +219,8 @@ export function SuggestionList(props: r<SuggestionListProps>) {
       {count === 0 && props.status !== undefined ? (
         <StatusRow status={props.status} />
       ) : (
-        // The sheet's opening draws its rows whole; only a change after it moves or fades a row.
-        <LayoutAnimationConfig skipEntering skipExiting>
+        // The sheet's opening draws its rows whole (entering is skipped on the first mount); a change after it moves, fades in and fades out its rows.
+        <LayoutAnimationConfig skipEntering>
           {Array.from({ length: count }, (_, index: number) => {
             const answer = index < first;
             const item = answer ? undefined : props.items[index - first];
@@ -231,7 +233,7 @@ export function SuggestionList(props: r<SuggestionListProps>) {
                     : (item?.key ?? `wait-${String(index)}`)
                 }
                 layout={STEP}
-                entering={ARRIVE}
+                entering={answer ? ARRIVE_LATE : ARRIVE}
                 exiting={LEAVE}
               >
                 <View style={fill}>

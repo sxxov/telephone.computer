@@ -96,7 +96,7 @@ function IosAsk(props: r<AskFieldProps>) {
       <HStack
         spacing={0}
         modifiers={[
-          padding({ leading: theme.spacing[3], trailing: theme.spacing[2] }),
+          padding({ leading: theme.spacing[4], trailing: theme.spacing[2] }),
           frame({ minHeight: theme.size.hit }),
           composerGlass(theme, "field"),
         ]}
