@@ -1,4 +1,10 @@
-import { createContext, useCallback, useContext, type Ref } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type Ref,
+} from "react";
 import type { ScrollViewProps } from "react-native";
 import { KeyboardChatScrollView } from "react-native-keyboard-controller";
 import type Reanimated from "react-native-reanimated";
@@ -65,6 +71,11 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
   const { offset, onInsetChange, extra, hold, dock } =
     useContext(ChatScrollContext);
   const view = useAnimatedRef<Reanimated.ScrollView>();
+  // The native view the ref holds. `useScrollOffset` registers for the view's scroll events in an effect that reads the ref while
+  // the component renders: on a list that mounts cold the view attaches after that first render, and nothing renders the component
+  // again, so the offset it keeps stays 0 and the dock's first move writes the offset from 0 (Android, UL-71 S7: the list jumped to
+  // its start as the strip arrived). Holding the node in state renders the component once the view is there.
+  const [, setNode] = useState<unknown>(null);
   // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
   // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
   // screen as its push begins that is a frame the reader sees (UL-71).
@@ -114,6 +125,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
   const ref = useCallback(
     (node: unknown) => {
       view(node as Reanimated.ScrollView);
+      if (node !== null) setNode(node);
       if (typeof given === "function") given(node);
       else if (given !== undefined && given !== null)
         (given as { current: unknown }).current = node;
