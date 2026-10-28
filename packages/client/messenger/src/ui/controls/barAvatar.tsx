@@ -2,6 +2,11 @@ import { Stack as Router } from "expo-router";
 import { useEffect, useRef, type ReactElement } from "react";
 import { Animated, View } from "react-native";
 import { Avatar } from "../identity/Avatar";
+import {
+  SurfaceContext,
+  plateFill,
+  type SurfaceInfo,
+} from "../primitives/surfaceContext";
 import { Touchable } from "../primitives/Touchable";
 import { MOTION_ROLES } from "../theme/motion";
 import type { Theme } from "../theme/theme";
@@ -9,6 +14,18 @@ import { useTheme } from "../theme/useTheme";
 
 /** The person shown in a bar button: their name, for the monogram; empty while the account is still being read. */
 export type BarPerson = { name: string };
+
+/**
+ * What the bar button sits on: iOS's bar is the chat list's plain page (white in light), Android's the page itself, so the
+ * plate is the system's grey on iOS's white and a step lighter than Android's page.
+ */
+function barSurface(theme: r<Theme>): SurfaceInfo {
+  return {
+    scope: "screen",
+    level: "base",
+    fill: theme.platform === "ios" ? theme.color.surface.plain : null,
+  };
+}
 
 /**
  * The bar's avatar: while the person's name is not known (an empty name) it is the empty plate at the avatar's final size,
@@ -30,21 +47,24 @@ function BarAvatar(props: r<{ name: string }>) {
     }).start();
   }, [named, shown]);
   const side = theme.size.avatar.bar;
+  const surface = barSurface(theme);
   return (
-    <View style={{ width: side, height: side }}>
-      <View
-        style={{
-          position: "absolute",
-          width: side,
-          height: side,
-          borderRadius: side / 2,
-          backgroundColor: theme.color.content.avatarFill,
-        }}
-      />
-      <Animated.View style={{ opacity: shown }}>
-        {named ? <Avatar name={props.name} size="bar" /> : null}
-      </Animated.View>
-    </View>
+    <SurfaceContext value={surface}>
+      <View style={{ width: side, height: side }}>
+        <View
+          style={{
+            position: "absolute",
+            width: side,
+            height: side,
+            borderRadius: side / 2,
+            backgroundColor: plateFill(theme, surface),
+          }}
+        />
+        <Animated.View style={{ opacity: shown }}>
+          {named ? <Avatar name={props.name} size="bar" /> : null}
+        </Animated.View>
+      </View>
+    </SurfaceContext>
   );
 }
 

@@ -39,6 +39,9 @@ export type Tone =
   | "barRaisedSheet"
   | "barConversation"
   | "onFill"
+  | "platePage"
+  | "plateCard"
+  | "plateInset"
   | "selected"
   | "pressed"
   | "label"
@@ -98,6 +101,13 @@ const LADDER = {
   // On the conversation's canvas: the bubble step in light (one above the canvas); in dark the screen bar's #262626,
   // not the bubble's #1C1C1C, which an incoming bubble sliding under the bar would merge into (UL-64-OWN-8 check).
   barConversation: pair(grey(242), grey(38)),
+  // The plate of an avatar with no photo is one step lighter than the surface it is drawn on, whichever look, on a screen and
+  // in a sheet alike: on a grey page or a quiet fill it is white in light; on a white card it is the system's monogram grey,
+  // the fill (nothing is lighter than white). In dark it is the fill step on a page and a card (#303030, 10 levels from a
+  // pressed row's #3A3A3A so it stays visible on one), and on a quiet fill that is that grey itself one step above (#444444).
+  platePage: pair(grey(255), grey(48)),
+  plateCard: pair(grey(226), grey(48)),
+  plateInset: pair(grey(255), grey(68)),
 } as const;
 
 /**

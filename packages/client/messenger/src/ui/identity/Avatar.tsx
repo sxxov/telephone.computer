@@ -1,8 +1,10 @@
 import type { SourceNetwork } from "@common/contracts/source";
+import { useContext } from "react";
 import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
 import { HIDDEN } from "../primitives/a11y";
 import { Icon } from "../primitives/Icon";
+import { SurfaceContext, plateFill } from "../primitives/surfaceContext";
 import { Touchable } from "../primitives/Touchable";
 import { marks } from "../theme/marks";
 import { SHAPE_OF } from "../theme/expressive";
@@ -124,11 +126,12 @@ function cutsOf(
  * avatar the button. The marks are cut out of the avatar, the mark's circle and its gap round it left transparent in the
  * plate and the photo, so what lies behind shows in every state (DC-33). A person is a circle on both platforms; on Android a group chat
  * takes M3 Expressive's 4-sided cookie, its photo seen through the shape
- * (ui.md 1.10). Every monogram is the one neutral grey (C135). A name with
- * no letter draws the person glyph instead.
+ * (ui.md 1.10). Every monogram is the one neutral grey (C135), on the plate that is a step lighter than the surface
+ * the avatar sits on (`plateFill`). A name with no letter draws the person glyph instead.
  */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
+  const plate = plateFill(theme, useContext(SurfaceContext));
   const role = marks(theme).avatar[props.size];
   const shape =
     theme.platform === "android" ? SHAPE_OF[props.kind ?? "person"] : "circle";
@@ -151,7 +154,7 @@ export function Avatar(props: r<AvatarProps>) {
         name={props.name}
         size={role.size}
         initials={role.initials}
-        fill={theme.color.content.avatarFill}
+        fill={plate}
         ink={theme.color.content.avatarInitials}
         photo={props.photo}
         onPhotoError={props.onPhotoError}

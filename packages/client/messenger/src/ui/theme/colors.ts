@@ -185,6 +185,12 @@ export const COLOR_ROLES = {
   content: {
     photoPlaceholder: tone("placeholder"),
     avatarFill: both(MONOGRAM.fill),
+    /** The plate of an avatar with no photo, a step lighter than the surface it is drawn on (`plateFill`). */
+    plate: {
+      page: tone("platePage"),
+      card: tone("plateCard"),
+      inset: tone("plateInset"),
+    },
     avatarInitials: both(MONOGRAM.initials),
     networkWhatsapp: both(NETWORK.whatsapp),
     networkInstagram: both(NETWORK.instagram),

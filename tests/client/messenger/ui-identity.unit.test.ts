@@ -71,7 +71,7 @@ const corner = (tree: unknown, at: "top" | "bottom"): Node | undefined =>
       styleOf(node).position === "absolute" && at in styleOf(node),
   );
 
-test("an avatar is its size role on both platforms, in the one neutral monogram whatever its seed", () => {
+test("an avatar is its size role on both platforms, in the one neutral monogram whatever its seed, on the plate of the page it sits on", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
     for (const size of ROLES) {
@@ -89,7 +89,7 @@ test("an avatar is its size role on both platforms, in the one neutral monogram 
         fontSize: role.initials,
         color: env.theme.color.content.avatarInitials,
       });
-      expect(filled(tree, env.theme.color.content.avatarFill)).toHaveLength(1);
+      expect(filled(tree, env.theme.color.content.plate.page)).toHaveLength(1);
     }
     expect(draw(Avatar, { name: "Ben", size: "list", seed: "a" })).toEqual(
       draw(Avatar, { name: "Ben", size: "list", seed: "b" }),
@@ -109,7 +109,7 @@ test("an avatar without a name to draw (an account with none yet, a bare number)
         words: "",
       });
       expect(symbols(tree, "person")[0]?.props.size).toBe(role.glyph);
-      expect(filled(tree, env.theme.color.content.avatarFill)).toHaveLength(1);
+      expect(filled(tree, env.theme.color.content.plate.page)).toHaveLength(1);
     }
     const group = draw(Avatar, { name: "", size: "list", kind: "group" });
     expect(symbols(group, "people")).toHaveLength(1);

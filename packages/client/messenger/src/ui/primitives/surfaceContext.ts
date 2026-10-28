@@ -97,3 +97,31 @@ export function resolveSurface(
   const scope = nested ? "modal" : (context ?? container.scope);
   return { scope, level, fill: theme.color.surface[scope][level] };
 }
+
+/** Whether the surface is white in light: a group's card, Android's raised list container, the iOS chat list's plain page. */
+function onWhite(theme: r<Theme>, container: r<SurfaceInfo>): boolean {
+  const { plain, screen, modal } = theme.color.surface;
+  const { fill } = container;
+  if (fill === null) return false;
+  return (
+    fill === screen.raised ||
+    fill === modal.raised ||
+    (plain !== screen.base && fill === plain)
+  );
+}
+
+/**
+ * The plate of an avatar with no photo, from the surface it is drawn on: a step lighter than that surface in both looks, so
+ * it never sinks into it (`content.plate`), on a screen and in a sheet alike. On a grey page or a quiet fill that is white in light; on a white
+ * surface (a group's card, Android's raised list container, the iOS chat list's page), where nothing is lighter, it is the
+ * system's monogram grey. In dark it is the fill step, and one step above it on a quiet fill that is that grey itself. The
+ * initials' ink reads on all of them.
+ */
+export function plateFill(
+  theme: r<Theme>,
+  container: r<SurfaceInfo>,
+): ColorValue {
+  const { plate } = theme.color.content;
+  if (container.level === "inset") return plate.inset;
+  return onWhite(theme, container) ? plate.card : plate.page;
+}
