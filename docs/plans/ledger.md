@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 kit branch merged (card open) — 2026-10-28
+
+- Twenty-six commits to 78927189: C147 iOS Liquid Glass controls (buttons, icon buttons, tiles, chips and pills, form fields as one glass capsule, search in sheets, the large-title search through the `search-glass` native module), ChoiceCard raised on the grouped page; the C146 slot APIs (row subtitle/value/selection pending, pill count, Avatar/Face pending in the shimmer, Button and ChoiceCard pending, Spinner in the 300 ms gate); the insert/remove spring (iOS epoch hold, Android expand/close kept in the list at zero height), the unknown-count slot held from frame 1, the failure row at the slot's height; declared leading column (Members avatar disc); the outline warning glyph; the Android outlined in-row button and busy LoadingIndicator; the bar's profile placeholder.
+- Art director: UL-72-BAR-1 MERGE yes for the whole branch at a85ff791 (LOADER-2's Android corners fixed; SLOTS-8, C147-4, INSERT-2, PROFILE-1, REVEAL-4 passed). Open, minor: the disabled "+" tone (New G), the Android leaving-row hairline at its last frame, the iOS dark row-plate seam, the slow-path plate capture, the pending-rows catalogue page pinning the Android main thread (cause not found), the search-glass module untested on a device build. At merge the orchestrator resolved one test conflict (chat-settings-privacy) and carried the Android spinner rename into chat-settings-section-actions.
+- **Gate:** all 320 messenger, contracts and snapshot files each in its own process (110 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-72b on main 7857d27f.
+
 ## UL-71 field tone merged (card open) — 2026-10-28
 
 - 3989fdc0: the Android message field and the reply strip take the conversation's quiet fill, 11 levels from the canvas in light (217 on 228; 48 on 0 in dark), so a draft reads as a field; a ladder test keeps the step at 8 levels or more.
