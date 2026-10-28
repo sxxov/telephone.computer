@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 conversation parts 9–15 merged (card open) — 2026-10-28
+
+- 1825f2ee…9e9851f5: a tap on any of Chats' eight visible rows opens whole (the first paint is read ahead); the reply sheet's placeholder rows are one line and its options step down one slot on a spring as an ask goes out, with the answer taking its placeholder's row; the Ask field is system glass; the newest message rests 32 pt above the composer's soft edge; the replied band's label is one placeholder line; the tap reads nothing from the server.
+- Art director: R2R3-1 and SOFT-2 MERGE yes; PUSH-1 passed part 15's own changes and its one major (a lit band above the iOS reply sheet) is on main too (UL-71-BAND-1: identical pixels, MERGE yes). Android push measured no worse than main (median 657 vs 670 ms on a loaded host; the 280 ms target is UL-76). Open on main: the band and the conversation jumping as the sheet opens (majors), the sheet's first row empty for two frames; part 16's draw order failed PUSH-2 and stays on the branch.
+- **Gate:** all 321 messenger, contracts and snapshot files each in its own process (86 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71-p15 on main a947a3e4.
+
 ## UL-73 Chat Settings privacy group merged (card open) — 2026-10-28
 
 - 231753c9: Group permissions is a segment of Chat Settings' Privacy & Security section with Disappearing messages and Encryption (ui.md 3.5), not a card of its own; the Space caption keeps the Space's name together with no-break spaces.
