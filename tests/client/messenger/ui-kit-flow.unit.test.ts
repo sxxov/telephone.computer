@@ -18,6 +18,7 @@ import {
   type ThemeKind,
   rawText,
 } from "./ui.support";
+import { transitions } from "./navigation.support";
 import { warmRoles } from "./ui-glyph.support";
 import { kitModule, words } from "./ui-kit.support";
 
@@ -215,6 +216,51 @@ test("a page that rests at its end scrolls there when it is over by more than th
   laidOut(top, 800);
   grown(top, 1000);
   expect(scrolled).toHaveLength(2);
+});
+
+test("a page that rests at its end has its bar inline from the pass that scrolls it to its end, and the large title back when its push ends (UL-73 CONSENT-3); a page that stays at its top, or Android, keeps the bar as declared", () => {
+  const scroller = { scrollToEnd: noop };
+  const opened = (props: r<Record<string, unknown>>) => {
+    const page = mount(FlowPage, props);
+    page.flush();
+    const [scroll] = nodes(page.tree, "ScrollView");
+    if (scroll === undefined) throw new Error("No scroll view");
+    (scroll.props.ref as { current: unknown }).current = scroller;
+    const layout = scroll.props.onLayout as (event: unknown) => void;
+    layout({ nativeEvent: { layout: { width: 400, height: 800 } } });
+    const grow = scroll.props.onContentSizeChange as (
+      w: number,
+      h: number,
+    ) => void;
+    return { page, grow, scroll };
+  };
+  const large = (page: r<{ tree: unknown }>) =>
+    barOf(page.tree).headerLargeTitleEnabled;
+  onPlatform("ios");
+  transitions.clear();
+  const rests = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
+  expect(large(rests.page)).toBe(true);
+  rests.grow(400, 1000);
+  rests.page.flush();
+  expect(large(rests.page)).toBe(false);
+  transitions.get("transitionEnd")?.({});
+  rests.page.flush();
+  expect(large(rests.page)).toBe(true);
+  // Once its push has ended a page that comes to its end keeps the bar as it is: nothing rides in.
+  rests.grow(400, 1100);
+  rests.page.flush();
+  expect(large(rests.page)).toBe(true);
+  transitions.clear();
+  const fits = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
+  fits.grow(400, 810);
+  fits.page.flush();
+  expect(large(fits.page)).toBe(true);
+  onPlatform("android");
+  const android = opened({ ...PAGE, restAtEnd: true, children: "Facts" });
+  android.grow(400, 1000);
+  android.page.flush();
+  expect(barOf(android.page.tree).headerLargeTitleEnabled).toBeUndefined();
+  onPlatform("ios");
 });
 
 const PAGES = [

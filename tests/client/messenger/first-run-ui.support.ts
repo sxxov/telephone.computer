@@ -83,6 +83,8 @@ await mock.module(resolved("expo-router"), () => ({
   useNavigation: () => ({
     getState: () => ({ index: 1 }),
     canGoBack: () => true,
+    // The page listens for its push's end (FlowPage); this stack has none.
+    addListener: () => () => undefined,
   }),
 }));
 
