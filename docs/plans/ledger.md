@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 kit round 6 merged (card open) — 2026-10-29
+
+- a1be2084…85e61865: the avatar plate is a step lighter than the surface it sits on (white on grey pages and the conversation canvas, the system grey on white cards, #303030 in dark); Android's pending subtitle bar is drawn by Compose, which ends the main-thread requestLayout loop that froze the app on the pending-rows page (and every later link); the disabled plus keeps the enabled tone for the system's dimming; Remove from Space has its own glyph.
+- Art director: UL-72-PLATE-2 MERGE yes; UL-72-STALL-2 passed the late subtitle's arrival but failed on a new major, the Android Memories row collapsing for about 0.4 s while its trailing value arrives (`ArrivingSlot`/`valueOf`). Merged anyway (orchestrator decision): main freezes on the same page, so the collapse cannot show there and the branch is strictly better; the collapse is UL-72's next item.
+- **Gate:** all 322 messenger, contracts and snapshot files each in its own process (78 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-72-r6 on main bb67a95c (`bin/merge-card.sh`).
+
 ## UL-71 conversation parts 18–19 merged; minor backlog decided (C148) — 2026-10-28
 
 - 509737a0, 9b481d31: the strip's room leaves the timeline in the same commit the sheet replaces it; the dock's one scrim covers the whole page with no per-row scrims, so the dim arrives and leaves in one frame with no lit strip (the page ramp stays mounted and clears with the scrim).
