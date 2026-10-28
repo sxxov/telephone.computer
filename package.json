@@ -26,7 +26,8 @@
     "test:go": "bun scripts/test.ts go",
     "test:scenario": "bun scripts/test.ts scenario",
     "test:live": "bun scripts/test.ts live",
-    "eval": "bun scripts/eval.ts"
+    "eval": "bun scripts/eval.ts",
+    "tc": "bun --no-env-file scripts/tc.ts"
   },
   "devDependencies": {
     "@common/contracts": "workspace:*",
