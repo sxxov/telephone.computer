@@ -3,6 +3,7 @@ import type { CataloguePage } from "../types";
 import { LoaderPage, RevealPage, SkeletonPage } from "./loadingPages";
 import { InsertsPage } from "./insertsPage";
 import { InsertsShrinkPage } from "./insertsShrinkPage";
+import { InsertsUnknownPage } from "./insertsUnknownPage";
 import { PendingRowsPage, PendingSlotsPage } from "./pendingPage";
 import {
   CalloutPage,
@@ -34,6 +35,13 @@ export const FEEDBACK_PAGES: readonly CataloguePage[] = [
   entry("pending-rows", "Pending rows", [], PendingRowsPage, "form"),
   entry("inserts", "Inserts", [], InsertsPage, "form"),
   entry("inserts-shrink", "Inserts (shrinking)", [], InsertsShrinkPage, "form"),
+  entry(
+    "inserts-unknown",
+    "Inserts (unknown count)",
+    [],
+    InsertsUnknownPage,
+    "form",
+  ),
   entry("step-progress", "Step progress", ["StepProgress"], StepProgressPage),
   entry("page-dots", "Page dots", ["PageDots"], PageDotsPage),
 ];
