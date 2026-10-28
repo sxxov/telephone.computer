@@ -1,14 +1,17 @@
 import type { IconName } from "../../../icons";
 import type { Action, MenuItem } from "../../../primitives/vocabulary";
 
-/** A line above the composer: what waits (`warning`) or what went wrong (`destructive`). */
+/**
+ * A line above the composer: what waits (`warning`: the kit's snackbar, which stands while the wait does) or what went
+ * wrong (`destructive`: a callout).
+ */
 type ComposerNotice = {
   key: string;
   text: string;
   tone: "warning" | "destructive";
-  /** The tone's own glyph when left out. */
+  /** A callout's glyph, the tone's own when left out; a `warning` snackbar has none. */
   icon?: IconName;
-  /** One quiet action under the words: "Try now". */
+  /** One action: the snackbar's trailing label ("Try now"), or a callout's quiet button under the words. */
   action?: Action;
 };
 

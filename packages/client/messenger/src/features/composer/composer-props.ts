@@ -35,7 +35,7 @@ function noticeProps(notice: r<Notice>, retry: () => void) {
     key: notice.key,
     text: notice.text,
     tone: notice.tone,
-    icon: notice.icon,
+    ...(notice.icon === undefined ? {} : { icon: notice.icon }),
     ...(notice.tryNow
       ? {
           action: {

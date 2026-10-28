@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import {
   dialogsOf,
+  draw,
+  env,
   mount,
+  nodes,
   pressable,
   useThemeKind,
   type Component,
@@ -13,6 +16,7 @@ const RFC = [
   "ContextMenu",
   "DialogHost",
   "InfoPopover",
+  "InlineSnackbar",
   "Menu",
   "Sheet",
   "SnackbarHost",
@@ -35,6 +39,11 @@ folderContract("overlays", RFC, {
       accessibilityLabel: "About sync",
     },
     shows: "About sync",
+  },
+  // The words and the action are tested below: Android's snackbar is shown through Compose's host, not drawn.
+  InlineSnackbar: {
+    props: { text: "Waiting for network · 1 queued" },
+    quiet: true,
   },
   Menu: {
     props: {
@@ -98,5 +107,54 @@ test("a dialog that only tells something settles when the person has read it", a
   expect(words(host.tree)).toContain("Sent");
   press(host.tree, "OK");
   expect(await told).toBeUndefined();
+  host.unmount();
+});
+
+test("the standing notice: iOS draws its words and a native Try now; Android holds Material's snackbar open and shows it again after its action (T17, UL-75)", async () => {
+  const InlineSnackbar = overlays.InlineSnackbar as Component;
+  const pressed: string[] = [];
+  const props = {
+    text: "Waiting for network · 1 queued",
+    action: {
+      label: "Try now",
+      accessibilityLabel: "Try sending now",
+      onPress: () => pressed.push("now"),
+    },
+  };
+  useThemeKind("ios");
+  const ios = draw(InlineSnackbar, props);
+  expect(words(ios)).toContain("Waiting for network · 1 queued");
+  press(ios, "Try sending now");
+  expect(pressed).toEqual(["now"]);
+
+  useThemeKind("android");
+  env.system.os = "android";
+  const asked: unknown[] = [];
+  const answers = ["actionPerformed", "dismissed"];
+  const host = mount(InlineSnackbar, props);
+  host.flush();
+  // The host binds `showSnackbar` once Compose has composed it, and tells its first layout.
+  const [compose] = nodes(host.tree, "SnackbarHost");
+  (compose?.props.ref as { current: unknown }).current = {
+    showSnackbar: (options: unknown) => {
+      asked.push(options);
+      return Promise.resolve(answers.shift() ?? "dismissed");
+    },
+  };
+  const [layer] = nodes(host.tree, "ComposeHost");
+  (layer?.props.onLayoutContent as (event: unknown) => void)({
+    nativeEvent: { width: 360, height: 72 },
+  });
+  host.flush();
+  for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+  env.system.os = "ios";
+  const shown = {
+    message: "Waiting for network · 1 queued",
+    actionLabel: "Try now",
+    duration: "indefinite",
+  };
+  // It never times out; the action's press was answered (the retry ran) and the wait is told again.
+  expect(asked).toEqual([shown, shown]);
+  expect(pressed).toEqual(["now", "now"]);
   host.unmount();
 });

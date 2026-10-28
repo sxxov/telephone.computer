@@ -321,13 +321,18 @@ test("a send waiting for the network is told above the composer and tried now wi
       {},
       kind,
     );
-    // A notice's last two words are tied with a no-break space (AD0-52): read as a person reads them.
-    expect(text(waiting.tree).replaceAll("\u00a0", " ")).toContain(
-      "Waiting for network · 1 queued",
-    );
-    call(pressable(waiting.tree, "Try sending now"), "onPress");
-    expect(waiting.calls).toEqual(["retry"]);
-    if (kind === "ios") expect(glyphs(waiting.tree)[0]).toBe("clock");
+    // The snackbar is drawn on iOS; Android shows it through Compose's host (`InlineSnackbar`'s own test).
+    if (kind === "android")
+      expect(nodes(waiting.tree, "SnackbarHost")).toHaveLength(1);
+    else
+      expect(text(waiting.tree).replaceAll("\u00a0", " ")).toContain(
+        "Waiting for network · 1 queued",
+      );
+    // The action is the snackbar's own: a native button on iOS, Compose's trailing action on Android (`InlineSnackbar`'s own test).
+    if (kind === "ios") {
+      call(pressable(waiting.tree, "Try sending now"), "onPress");
+      expect(waiting.calls).toEqual(["retry"]);
+    }
   }
 });
 
@@ -406,7 +411,8 @@ test("the kit is given the model's words: the placeholder, the labels, the menu'
   expect(
     props.notices?.map((notice) => [notice.key, notice.tone, notice.icon]),
   ).toEqual([
-    ["queued", "warning", "clock"],
+    // The wait is the kit's snackbar, which has no glyph (T17).
+    ["queued", "warning", undefined],
     ["attach", "destructive", "warning"],
   ]);
   // Only the waiting send has an action, which delivers it now; a menu key that is none picks nothing.

@@ -8,6 +8,7 @@ import {
   SheetPage,
   SnackbarHostPage,
 } from "./pages";
+import { InlineSnackbarPage } from "./standing";
 
 /** The pages of `src/ui/overlays`: menus, the long press, the popover, the sheet and the services (UL-14). */
 export const OVERLAY_PAGES: readonly CataloguePage[] = [
@@ -21,5 +22,11 @@ export const OVERLAY_PAGES: readonly CataloguePage[] = [
     "Snackbar",
     ["SnackbarHost", "snackbar"],
     SnackbarHostPage,
+  ),
+  entry(
+    "inline-snackbar",
+    "Standing notice",
+    ["InlineSnackbar"],
+    InlineSnackbarPage,
   ),
 ];

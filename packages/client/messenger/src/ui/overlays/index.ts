@@ -9,6 +9,7 @@ export {
   type TellOptions,
 } from "./dialogs";
 export { InfoPopover, type InfoPopoverProps } from "./InfoPopover";
+export { InlineSnackbar } from "./InlineSnackbar";
 export { Menu, type MenuProps } from "./Menu";
 export { Sheet, type SheetProps } from "./Sheet";
 export { snackbar } from "./snackbar";

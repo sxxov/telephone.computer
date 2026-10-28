@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Button,
   Callout,
   Composer,
   type CalloutProps,
@@ -32,11 +33,47 @@ const BASE: ComposerProps = {
 /** The Attach button, which a variant may do without. */
 const BUTTONS = { attach: ATTACH } as const;
 
+/** The wait the composer tells above its row, as the conversation gives it: the kit's snackbar, with no glyph (T17). */
+const QUEUED: NonNullable<ComposerProps["notices"]>[number] = {
+  key: "queued",
+  tone: "warning",
+  text: "Waiting for network · 1 queued",
+  action: { label: "Try now", onPress: NOTHING },
+};
+
 /** The reply's strip as the conversation gives it: a stand-in of the same shape, not the strip itself. */
 const STRIP: CalloutProps = {
   icon: "reply",
   body: "Replying to Aisha: See you at 8, and bring the cake",
 };
+
+/** The network goes and comes back at a tap on the button, or on Try now: the wait's notice arrives and leaves in place. It opens in the wait, so the page shows it. */
+function Waiting() {
+  const [out, setOut] = useState(true);
+  return (
+    <Stack gap="item">
+      <Button
+        label={out ? "Network back" : "Network out"}
+        emphasis="secondary"
+        onPress={() => setOut(!out)}
+      />
+      <Composer
+        {...BASE}
+        {...BUTTONS}
+        notices={
+          out
+            ? [
+                {
+                  ...QUEUED,
+                  action: { label: "Try now", onPress: () => setOut(false) },
+                },
+              ]
+            : []
+        }
+      />
+    </Stack>
+  );
+}
 
 /** Typing turns Send on and a tap on it clears the field, as in the conversation; it opens typed, so the page shows the state (AD0-52). */
 function Typing() {
@@ -86,18 +123,15 @@ export function ComposerPage() {
           }}
         />
       </Variant>
+      <Variant name="Waiting for the network: the notice arrives and leaves">
+        <Waiting />
+      </Variant>
       <Variant name="Waiting for the network, with a refusal">
         <Composer
           {...BASE}
           {...BUTTONS}
           notices={[
-            {
-              key: "queued",
-              tone: "warning",
-              icon: "clock",
-              text: "Waiting for network · 1 queued",
-              action: { label: "Try now", onPress: NOTHING },
-            },
+            QUEUED,
             {
               key: "attach",
               tone: "destructive",

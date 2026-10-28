@@ -1,26 +1,10 @@
-import {
-  Button as SwiftButton,
-  GlassEffectContainer,
-  HStack,
-  Host,
-  Text as SwiftText,
-} from "@expo/ui/swift-ui";
-import {
-  buttonStyle,
-  font,
-  foregroundStyle,
-  frame,
-  glassEffect,
-  padding,
-} from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useRef, useState } from "react";
-import { Animated, useWindowDimensions } from "react-native";
+import { Animated } from "react-native";
 import { useAnnounce } from "../../hooks/useAnnounce";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { MOTION_ROLES, physics } from "../../theme/motion";
-import { nativeFont } from "../../theme/typeStyles";
-import { useTheme } from "../../theme/useTheme";
 import type { SnackbarMessage } from "../snackbar";
+import { GlassNotice } from "./GlassNotice";
 
 /** How far the capsule rises as it comes in, and how small it is as it goes. */
 const RISE = 12;
@@ -35,7 +19,7 @@ type Action = NonNullable<SnackbarMessage["action"]>;
  * spatial default spring, and fades out with a slight shrink. Reduce Motion:
  * a 200 ms cross-fade with no travel. The message is held while it leaves.
  */
-function useCapsuleMotion(message: r<SnackbarMessage> | null) {
+export function useCapsuleMotion(message: r<SnackbarMessage> | null) {
   const reduced = useReducedMotion();
   const [held, setHeld] = useState(message);
   const progress = useRef(new Animated.Value(0)).current;
@@ -91,11 +75,8 @@ function useCapsuleMotion(message: r<SnackbarMessage> | null) {
 }
 
 /**
- * The iOS notice: one regular-glass capsule that hugs its words, centred, at
- * most the width between the page's margins, 44 pt tall. The words are the
- * body in the label colour; the action, when there is one, is a semibold
- * label at the end, never an accent fill. The system draws the glass, over
- * the page's soft bottom edge, so no crisp text reads through it.
+ * The iOS snackbar (OWN-1, T17): `GlassNotice` over the bottom edge, rising as it
+ * comes and fading as it goes, held while it leaves.
  */
 export function SnackbarCapsule(
   props: r<{
@@ -104,13 +85,10 @@ export function SnackbarCapsule(
     onAction: (action: r<Action>) => void;
   }>,
 ) {
-  const theme = useTheme();
-  const window = useWindowDimensions();
   const { held, style } = useCapsuleMotion(props.message);
   useAnnounce(props.message?.text);
   if (held === null) return null;
   const { action } = held;
-  const words = font(nativeFont("body", "ios"));
   return (
     <Animated.View
       pointerEvents="box-none"
@@ -125,42 +103,13 @@ export function SnackbarCapsule(
         style,
       ]}
     >
-      <Host colorScheme={theme.scheme} matchContents pointerEvents="box-none">
-        <GlassEffectContainer spacing={theme.layout.item}>
-          <HStack
-            spacing={theme.spacing[4]}
-            modifiers={[
-              padding({ horizontal: theme.spacing[4] }),
-              frame({
-                minHeight: theme.size.hit,
-                maxWidth: window.width - 2 * theme.spacing[4],
-              }),
-              glassEffect({ glass: { variant: "regular" }, shape: "capsule" }),
-            ]}
-          >
-            <SwiftText
-              modifiers={[words, foregroundStyle(theme.color.text.primary)]}
-            >
-              {held.text}
-            </SwiftText>
-            {action === undefined ? null : (
-              <SwiftButton
-                onPress={() => props.onAction(action)}
-                modifiers={[buttonStyle("plain")]}
-              >
-                <SwiftText
-                  modifiers={[
-                    font(nativeFont("button", "ios", { strong: true })),
-                    foregroundStyle(theme.color.text.primary),
-                  ]}
-                >
-                  {action.label}
-                </SwiftText>
-              </SwiftButton>
-            )}
-          </HStack>
-        </GlassEffectContainer>
-      </Host>
+      <GlassNotice
+        text={held.text}
+        {...(action === undefined ? {} : { action })}
+        onAction={() => {
+          if (action !== undefined) props.onAction(action);
+        }}
+      />
     </Animated.View>
   );
 }

@@ -134,6 +134,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "A short message about what just happened (the snackbar service)",
       owner: "SnackbarHost",
     },
+    {
+      job: "A notice about something that holds, that stands until it is over (the composer's wait for the network)",
+      owner: "InlineSnackbar",
+    },
   ],
   identity: [
     { job: "A person's or chat's photo or monogram", owner: "Avatar" },

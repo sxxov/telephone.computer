@@ -97,7 +97,7 @@ packages/client/messenger/src/
     lists/       RowContent (shared types), Row (virtualised), FormRow and FormSection (native), ListSection,
                  SelectionMark, PagedSection, ListStatus, EmptyState, LetterIndex
     fields/      TextField, MessageInput, SearchField, PhoneNumberField, AddressField
-    overlays/    Menu, ContextMenu, InfoPopover, Sheet, dialogs (service), snackbar (service)
+    overlays/    Menu, ContextMenu, InfoPopover, Sheet, dialogs (service), snackbar (service), InlineSnackbar
     identity/    Avatar, IconTile, HeroIcon, Badge, NetworkBadge, BrandLogo, SpaceIcon, ExpressiveShape
     feedback/    Callout, Progress, Spinner, StepProgress, PageDots
     screens/     ScreenHeader, ListScreen, FormScreen, FlowPage, SheetScreen, SelectionBar
@@ -353,6 +353,10 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
   ConfirmHost per screen, presentActions and tellOutcome, 13 confirmation factories and every `Alert.alert`.
 - **snackbar** `notify(text, { action })`, mounted once; it sits above the keyboard. Replaces RememberRowView's two
   notices and the unused kit Snackbar.
+- **InlineSnackbar** `text`, `action`: the same notice form in the page's flow, for something that holds (the composer's
+  wait for the network: C145, T17, UL-75). Android's M3 snackbar on the inverse surface held open (no timer), iOS's glass
+  capsule; no glyph, the action its one trailing label. The composer draws its `warning` notices with it and its
+  `destructive` ones as callouts.
 
 ### 7.6 Identity
 - **Avatar** `size` role, `badge` (network, at the corner), `removable`, `addBadge` (the (+) of R3-47), ring from

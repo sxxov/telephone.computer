@@ -91,6 +91,7 @@ export {
   ContextMenu,
   dialogs,
   InfoPopover,
+  InlineSnackbar,
   Menu,
   Sheet,
   snackbar,

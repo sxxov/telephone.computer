@@ -85,7 +85,6 @@ function stacked(over: r<Record<string, unknown>> = {}) {
           {
             key: "queued",
             tone: "warning",
-            icon: "clock",
             text: "Waiting for network · 1 queued",
           },
         ],
@@ -116,8 +115,14 @@ test("the composer's row is one group in one SwiftUI host and one container; its
   const [row] = nodes(rows[0], "HStack");
   expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
   expect(glassIn(rows[0]).length).toBe(2);
-  // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass; the strip is its own glass container.
-  expect(nodes(tree, "SwiftHost")).toHaveLength(2);
+  // The chip is its own host, flat like every kit fill, and the notice (the wait for the network, UL-75) is a host of its own: a
+  // glass capsule beside the row's container, never inside it; the strip is its own glass container.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(3);
+  expect(
+    nodes(tree, "SwiftHost").filter(
+      (host) => nodes(host, "GlassEffectContainer").length > 0,
+    ),
+  ).toHaveLength(2);
 });
 
 test("the reply's strip is a glass host of its own above the row, so the row's host and the composer's frame never change with it (UL-71-PUSH-5 N1)", () => {

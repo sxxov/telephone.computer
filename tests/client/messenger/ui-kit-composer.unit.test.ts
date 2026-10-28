@@ -369,7 +369,7 @@ test("while the Ask field is in use the row is hidden but stays mounted", async 
   }
 });
 
-test("the notices are callouts: a waiting send has a button that delivers it now, a refusal is red", async () => {
+test("a waiting send is the kit's snackbar with a button that delivers it now; a refusal is a red callout (T17, UL-75)", async () => {
   const tried: string[] = [];
   for (const kind of [...IOS, ...ANDROID]) {
     const tree = await drawOn(kind, {
@@ -377,7 +377,6 @@ test("the notices are callouts: a waiting send has a button that delivers it now
         {
           key: "queued",
           tone: "warning",
-          icon: "clock",
           text: "Waiting for network · 1 queued",
           action: {
             label: "Try now",
@@ -392,19 +391,29 @@ test("the notices are callouts: a waiting send has a button that delivers it now
         },
       ],
     });
-    expect(text(tree).replaceAll("\u00a0", " ")).toContain(
-      "Waiting for network · 1 queued",
-    );
+    // The snackbar's words are drawn on iOS; Android shows them through Compose's host (`InlineSnackbar`'s own test).
+    if (IOS.includes(kind))
+      expect(text(tree).replaceAll("\u00a0", " ")).toContain(
+        "Waiting for network · 1 queued",
+      );
+    else expect(nodes(tree, "SnackbarHost")).toHaveLength(1);
+    // A callout's last two words are tied with a no-break space (AD0-52): read as a person reads them.
     expect(text(tree).replaceAll("\u00a0", " ")).toContain(
       "WhatsApp cannot take it",
     );
+    // Only the refusal is a callout (a live region); the wait is the snackbar, which has no glyph and no card.
     const live = nodes(tree, "View").filter(
       (view) => view.props.accessibilityLiveRegion === "polite",
     );
-    expect(live).toHaveLength(2);
-    (pressable(tree, "Try sending now").props.onPress as () => void)();
+    expect(live).toHaveLength(1);
+    expect(
+      nodes(tree, "Icon").some((icon) => icon.props.name === "clock"),
+    ).toBe(false);
+    // iOS draws the snackbar's action as a native button; Android's lives in Compose's host (`InlineSnackbar`'s own test).
+    if (IOS.includes(kind))
+      (pressable(tree, "Try sending now").props.onPress as () => void)();
   }
-  expect(tried).toHaveLength(IOS.length + ANDROID.length);
+  expect(tried).toHaveLength(IOS.length);
 });
 
 test("what is attached is a chip whose press takes it off", async () => {

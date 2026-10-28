@@ -5,7 +5,8 @@ import { sendStateText } from "./send-state";
 /** A line above the composer: what is wrong or waiting, and whether a tap tries again. */
 export type Notice = {
   key: string;
-  icon: IconName;
+  /** What a refusal or a problem draws as its glyph; the wait is a snackbar, which has none. */
+  icon?: IconName;
   /** `warning` waits (the network is out); `destructive` was refused or did not attach. */
   tone: "warning" | "destructive";
   text: string;
@@ -26,7 +27,6 @@ export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
   if (model.queuedHeld)
     notices.push({
       key: "queued",
-      icon: "clock",
       tone: "warning",
       text: "Waiting for network · 1 queued",
       tryNow: true,

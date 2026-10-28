@@ -215,9 +215,10 @@ test("the composer tells only what the bubbles do not: a send waiting for the ne
   expect(queued).toMatchObject({
     text: "Waiting for network · 1 queued",
     tone: "warning",
-    icon: "clock",
     tryNow: true,
   });
+  // The wait is the kit's snackbar, which has no glyph (T17).
+  expect(queued).not.toHaveProperty("icon");
   const [refused] = composerNotices(
     model({ state: { kind: "not_sent", refused: true } }),
   );

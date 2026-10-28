@@ -1,17 +1,11 @@
-import {
-  Host,
-  Snackbar as ComposeSnackbar,
-  SnackbarHost as ComposeSnackbarHost,
-  type SnackbarHostRef,
-} from "@expo/ui/jetpack-compose";
+import type { SnackbarHostRef } from "@expo/ui/jetpack-compose";
 import * as Sentry from "@sentry/react-native";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
 import { systemTimers, type Timers } from "../../../timers";
-import { NOTICE } from "../../theme/notice";
 import { useTheme } from "../../theme/useTheme";
 import type { SnackbarMessage } from "../snackbar";
 import { SnackbarCapsule } from "./SnackbarCapsule";
+import { SnackbarSurface } from "./snackbarSurface";
 
 /** How long a message stays: long enough to read, and longer when it offers an action (Material's long duration). */
 const SHOWN_MS = 4000;
@@ -40,12 +34,8 @@ type MessageProps = {
  */
 export function AndroidSnackbar(props: r<MessageProps>) {
   const theme = useTheme();
-  const { color } = theme;
-  const { ring } = NOTICE.android;
   const host = useRef<SnackbarHostRef>(null);
   const [ready, setReady] = useState(false);
-  // The Compose content's height, M3's room included: 0 while no snackbar is up.
-  const [content, setContent] = useState(0);
   const { message, onGone } = props;
   useEffect(() => {
     const shown = host.current;
@@ -66,38 +56,15 @@ export function AndroidSnackbar(props: r<MessageProps>) {
       });
   }, [ready, message]);
   return (
-    <View
-      pointerEvents="box-none"
-      style={{
-        position: "absolute",
+    <SnackbarSurface
+      hostRef={host}
+      onReady={() => setReady(true)}
+      over={{
         left: theme.spacing[4],
         right: theme.spacing[4],
         bottom: props.bottom,
-        height: Math.max(0, content - 2 * ring),
-        overflow: "hidden",
       }}
-    >
-      <Host
-        colorScheme={theme.scheme}
-        seedColor={theme.seed}
-        matchContents={{ vertical: true }}
-        onLayoutContent={(event) => {
-          setContent(event.nativeEvent.height);
-          setReady(true);
-        }}
-        pointerEvents="box-none"
-        style={{ position: "absolute", left: -ring, right: -ring, top: -ring }}
-      >
-        <ComposeSnackbarHost ref={host}>
-          <ComposeSnackbar
-            containerColor={color.inverse.surface}
-            contentColor={color.inverse.onSurface}
-            actionContentColor={color.inverse.action}
-            dismissActionContentColor={color.inverse.onSurface}
-          />
-        </ComposeSnackbarHost>
-      </Host>
-    </View>
+    />
   );
 }
 
