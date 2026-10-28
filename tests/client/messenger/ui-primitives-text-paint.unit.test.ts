@@ -37,6 +37,11 @@ function drawnOf(view: Mounted) {
   };
 }
 
+/** The width the balance pass sets lines to, as a text's style has it (none: undefined). */
+function balanced(lines: readonly Line[], last = false): number | undefined {
+  return balanceWidth(lines, last) ?? undefined;
+}
+
 /** The platform's report of the lines the text was set in. */
 function laid(view: Mounted, lines: readonly Line[]): void {
   const report = nodes(view.tree, "Text")[0]?.props.onTextLayout as
@@ -75,12 +80,12 @@ test("Text: a text that may wrap is painted in its first frame, and through ever
   expect(drawnOf(view).opacity).toBeUndefined();
   // The first lines are uneven: it is set again, narrower, and still painted.
   laid(view, UNEVEN);
-  expect(drawnOf(view).maxWidth).toBe(balanceWidth(UNEVEN));
+  expect(drawnOf(view).maxWidth).toBe(balanced(UNEVEN));
   expect(drawnOf(view).opacity).toBeUndefined();
   // The narrower lines are better: kept, painted, and the pass is over.
   laid(view, EVEN);
   expect(drawnOf(view).opacity).toBeUndefined();
-  expect(drawnOf(view).maxWidth).toBe(balanceWidth(UNEVEN));
+  expect(drawnOf(view).maxWidth).toBe(balanced(UNEVEN));
 });
 
 test("Text: a text whose pass never reports is painted as the platform sets it, and listens on (nothing waits for it)", async () => {
@@ -109,7 +114,7 @@ test("Text: words the kit has balanced before are drawn at their settled width i
   });
   laid(first, UNEVEN);
   laid(first, EVEN);
-  const settled = balanceWidth(UNEVEN);
+  const settled = balanced(UNEVEN);
   expect(drawnOf(first).maxWidth).toBe(settled);
   // Another row with the same words: balanced and painted in its first frame, before any report of its lines.
   const again = mount(Text, {
@@ -151,7 +156,7 @@ test("Text: what a text settled to holds only for its own window, platform and s
   laid(first, UNEVEN);
   laid(first, EVEN);
   const props = { textStyle: "body", message: true, children: MESSAGE };
-  expect(drawnOf(mount(Text, props)).maxWidth).toBe(balanceWidth(UNEVEN));
+  expect(drawnOf(mount(Text, props)).maxWidth).toBe(balanced(UNEVEN));
   // Another window width, another text size, another style: asked again.
   env.window = { ...env.window, width: 405 };
   expect(drawnOf(mount(Text, props)).maxWidth).toBeUndefined();
@@ -189,7 +194,7 @@ test("Text: a heading balanced before is drawn balanced at once and does not lis
   const known = mount(Text, heading(words));
   expect(drawnOf(known)).toEqual({
     opacity: undefined,
-    maxWidth: balanceWidth(stub, true) ?? undefined,
+    maxWidth: balanced(stub, true),
     listening: false,
   });
   // More texts than the memo keeps, each settled on one line: the oldest is forgotten, the newest is kept.
