@@ -47,14 +47,11 @@ const compound = (type: string, parts: readonly string[]) =>
       parts.map((part: string) => [part, host(`${type}.${part}`)]),
     ),
   );
-/**
- * Whether the build has the long-press preview module's native view: a test of
- * the system menu that draws without it sets this false, and true again after.
- */
-export const contextPreview = { available: true };
-/** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
-export const segmentedControl = { available: true, systemWeights: true };
-export const scrollEdge = { available: true };
+export {
+  contextPreview,
+  segmentedControl,
+  scrollEdge,
+} from "./ui-native-modules.support";
 
 /** What a native text field keeps: its text, and every text written to it from the app, in order. */
 export type NativeText = {
@@ -347,40 +344,6 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
   Surface: host("ComposeSurface"),
   Shape: SHAPES,
-}));
-/** The path of one of the app's own native modules' index, as the app imports it. */
-const ownModule = (name: string) =>
-  realpathSync(
-    fileURLToPath(
-      new URL(
-        `../../../packages/client/messenger/modules/${name}/index.tsx`,
-        import.meta.url,
-      ),
-    ),
-  );
-// The app's own Material 3 Expressive module (DR-16, UL-07, UL-07b): the expressive menu, buttons, pill chip and search field.
-await mock.module(ownModule("material-expressive"), () =>
-  Object.fromEntries(
-    "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView InfoPopoverView"
-      .split(" ")
-      .map((name) => [name, host(name)]),
-  ),
-);
-// The app's own iOS module for the message long-press menu (UL-07b): the system context menu over its child.
-await mock.module(ownModule("context-preview"), () => ({
-  ContextPreviewView: host("ContextPreviewView"),
-  contextPreviewAvailable: () => contextPreview.available,
-}));
-
-// The app's own iOS modules (UL-38): the segmented control with titles that follow the text size, and the container that gives the page's scroll view its bottom edge effect.
-await mock.module(ownModule("segmented-control"), () => ({
-  SegmentedControlView: host("SegmentedControlView"),
-  segmentedControlAvailable: () => segmentedControl.available,
-  segmentedControlSystemWeights: () => segmentedControl.systemWeights,
-}));
-await mock.module(ownModule("scroll-edge"), () => ({
-  ScrollEdgeView: host("ScrollEdgeView"),
-  scrollEdgeAvailable: () => scrollEdge.available,
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   onSizeChanged: modifier("onSizeChanged", "eventListener"),
