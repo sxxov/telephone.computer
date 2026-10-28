@@ -33,8 +33,8 @@ function PillsSkeleton() {
           paddingHorizontal: margin,
         }}
       >
-        {PILL_WIDTHS.map((pill: number) => (
-          <Skeleton.Block key={pill} width={pill} height={height} />
+        {PILL_WIDTHS.map((pill: number, index: number) => (
+          <Skeleton.Block key={index} width={pill} height={height} />
         ))}
         <Skeleton.Circle size={height} />
       </View>

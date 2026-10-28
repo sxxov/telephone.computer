@@ -451,7 +451,7 @@ test("the list says what is happening: searching, nothing found, failures, index
     { messages: { searching: true }, memories: { pending: true } },
   );
   // What is being waited for is placeholder rows under the section's heading, which is there from the first frame
-  // (OWN-6): as many as the All scope shows, in the section's group; no line of words that the rows then replace.
+  // (OWN-6): one row each (the least any answer has), in the section's group; no line of words that the rows then replace.
   expect(kinds(searching)).toContain("# Messages on this phone");
   expect(kinds(searching)).toContain("# Memories");
   const waiting = searching.flatMap((item) =>
@@ -461,13 +461,7 @@ test("the list says what is happening: searching, nothing found, failures, index
         ]
       : [],
   );
-  expect(waiting).toEqual([
-    "messages 0/3",
-    "messages 1/3",
-    "messages 2/3",
-    "memories 0/2",
-    "memories 1/2",
-  ]);
+  expect(waiting).toEqual(["messages 0/1", "memories 0/1"]);
   expect(kinds(searching).join("|")).not.toContain("Searching");
   const none = items({ query: "x" });
   expect(kinds(none)).toContain("note: No messages match.");

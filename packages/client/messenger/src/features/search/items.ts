@@ -114,8 +114,16 @@ function placed(rows: readonly r<Unplaced>[]): ListedItem[] {
 }
 
 /**
- * The rows a section waits for: as many placeholder rows as the All scope shows of it, in the section's group, under
- * its heading, which is there from the first frame (OWN-6, T13).
+ * How many placeholder rows a waiting section draws: one. How many results come is not known until they do, so the
+ * placeholder is the one row every answer has at least; a section answering with more grows below it, and one that
+ * answers with none says so (a placeholder per row the All scope shows made every shorter answer move the sections
+ * below it by the rows it had not got, the art director's Search check).
+ */
+const WAITING_ROWS = 1;
+
+/**
+ * The rows a section waits for: placeholder rows in the section's group, under its heading, which is there from the
+ * first frame (OWN-6, T13).
  */
 function skeletonRows(
   section: "messages" | "memories",
@@ -194,7 +202,7 @@ function messageStatus(view: r<SearchView>, found: number): SearchItem[] {
   const { messages, state } = view;
   if (found === 0) {
     if (messages.searching || messages.loadingMore)
-      return skeletonRows("messages", SEARCH_ALL_MESSAGES);
+      return skeletonRows("messages", WAITING_ROWS);
     return !messages.hasMore && messages.failed.length === 0
       ? [note("note:messages-none", "No messages match.")]
       : [];
@@ -253,7 +261,7 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
       }),
     );
   if (found === 0 && memories.pending)
-    notes.push(...skeletonRows("memories", SEARCH_ALL_MEMORIES));
+    notes.push(...skeletonRows("memories", WAITING_ROWS));
   else if (found === 0 && !memories.failed)
     notes.push(
       note(

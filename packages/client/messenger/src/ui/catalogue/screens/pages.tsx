@@ -171,10 +171,10 @@ function LoadingList(props: r<{ pills: boolean }>) {
 }
 
 /** How long the arrival sample waits before its chats come, in milliseconds. */
-const ARRIVAL_AFTER_MS = 2500;
+const ARRIVAL_AFTER_MS = 1500;
 
 /**
- * The loading sample arriving (OWN-6): placeholder rows and pills for 2.5 s, then the chats, which fade in over the
+ * The loading sample arriving (OWN-6): placeholder rows and pills for 1.5 s, then the chats, which fade in over the
  * placeholders in place (a recording at 10 per second shows the cross-fade and that nothing moves).
  */
 function ArrivingList() {
@@ -206,7 +206,7 @@ function ArrivingList() {
 
 /**
  * `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the chats page's layout
- * with placeholder rows; `?state=pending`: the same with placeholder pills too; `?state=arrive`: it then receives its chats after 2.5 s; else the chats.
+ * with placeholder rows; `?state=pending`: the same with placeholder pills too; `?state=arrive`: it then receives its chats after 1.5 s; else the chats.
  */
 export function ListScreenPage() {
   const query = useQuery();
