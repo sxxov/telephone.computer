@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-74 done — 2026-10-28
+
+- UL-74 `aca1d75f`: the second suggestion's fade starts at its words' top (itemPadV in points from the row's top) and runs to the bubble's tone at the row's bottom across the words, the Insert glyph solid above it; `fadeFrom`/`faded` tokens gone, `FadeOut` takes no `from`, ui.md 3.2 line updated. Unit test through `InlineSuggestions` holds the start above the baseline at 0.85x/1x/1.3x/2x on both platforms (`conversation-cards.unit.test.ts`, 19 pass; fails on the old 70 % start).
+- Evidence: art director check `checks/UL-74-FADE-1` PASS, MERGE yes (kit page both platforms, light/dark, default/large/max text; iOS real conversation, light/dark, default/large; Android's real conversation draws no group, the known limit). Gate green on the committed tree: guard, format:check, lint, typecheck, typecheck:mobile, knip, and all 270 files under tests/client/messenger each alone (2268 pass, 0 fail).
+- Open, from the verdict (minor, not blocking): Android hairline arc at the second row's bottom corners (clip the gradient with the row's own shape, `FadeOut.tsx`); optional: anchor the clear point at the cap top, not the line top (first letters 18 % covered); pre-existing: Android max text leaves a space before the ellipsis. Disk was at 2.7 to 2.9 GiB all run (no native build).
+- **Gate:** all 301 messenger, contracts and snapshot files each in its own process (100 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `2109bb20`.
+
 ## UL-72 reveal step merged (card open) — 2026-10-28
 
 - 1057f880 native-row reveal: `PagedSection skeleton` keeps each first-page row in a slot (`lists/native/RevealSlot.tsx`) with a placeholder built from the row's own parts under a hosted cover (120 ms hold, 200 ms fade); rows replace placeholders in the same slot and commit; a read answered at first paint draws none. `ProfileHeader.pending` replaces `FormProfileSkeleton`. ca111e5c the Revoke placeholder sized from the real button's frame.

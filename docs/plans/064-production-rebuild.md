@@ -268,7 +268,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-71 | Owner feedback 1, part 3: the conversation | UL-70 | orch | todo | |
 | UL-72 | Owner feedback 1, part 3: the kit | UL-68 | orch | todo | |
 | UL-73 | Owner feedback 1, part 3: screens | UL-69 | orch | todo | |
-| UL-74 | The second suggestion fades out again | UL-70 | orch | todo | |
+| UL-74 | The second suggestion fades out again | UL-70 | orch | done | 2109bb20 |
 | UL-75 | Skeletons only where content is missing: the sweep | UL-70 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
