@@ -180,6 +180,43 @@ test("plain content keeps the page's scroll view, with the footnote after the co
   onPlatform("ios");
 });
 
+test("a page that rests at its end scrolls there when it is over by more than the area's fade, until the person scrolls (LT-7); another page, or a page that nearly fits, stays at its top", () => {
+  onPlatform("ios");
+  const scrolled: unknown[] = [];
+  const scroller = {
+    scrollToEnd: (options: unknown) => scrolled.push(options),
+  };
+  const scrollOf = (tree: unknown) => {
+    const [scroll] = nodes(tree, "ScrollView");
+    if (scroll === undefined) throw new Error("No scroll view");
+    (scroll.props.ref as { current: unknown }).current = scroller;
+    return scroll;
+  };
+  const laidOut = (tree: unknown, viewport: number) =>
+    (scrollOf(tree).props.onLayout as (event: unknown) => void)({
+      nativeEvent: { layout: { width: 400, height: viewport } },
+    });
+  const grown = (tree: unknown, content: number) =>
+    (
+      scrollOf(tree).props.onContentSizeChange as (w: number, h: number) => void
+    )(400, content);
+  const rests = draw(FlowPage, { ...PAGE, restAtEnd: true, children: "Facts" });
+  laidOut(rests, 800);
+  grown(rests, 810);
+  expect(scrolled).toHaveLength(0);
+  grown(rests, 1000);
+  expect(scrolled).toEqual([{ animated: false }]);
+  grown(rests, 1010);
+  expect(scrolled).toHaveLength(2);
+  (scrollOf(rests).props.onScrollBeginDrag as () => void)();
+  grown(rests, 1100);
+  expect(scrolled).toHaveLength(2);
+  const top = draw(FlowPage, { ...PAGE, children: "Facts" });
+  laidOut(top, 800);
+  grown(top, 1000);
+  expect(scrolled).toHaveLength(2);
+});
+
 const PAGES = [
   { subtitle: "One list for every app." },
   { subtitle: "Memories that help." },

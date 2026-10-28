@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   ScrollView,
   useWindowDimensions,
@@ -6,7 +6,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActionArea } from "../controls/ActionArea";
+import { ActionArea, actionFade } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout } from "../feedback/Callout";
 import { FormPlain } from "./form/FormPlain";
@@ -37,7 +37,9 @@ const SCROLL_THROTTLE = 16;
  * where the large title ends, and every page ends them clear of the action
  * area and its fade. The blocks fit above the area when they can: the
  * picture gives up height first (`usePictureFit`, AD3-5), and what still does
- * not fit scrolls.
+ * not fit scrolls. A page that rests at its end (`restAtEnd`) opens with the
+ * end in view, so what its action answers is above the action, and keeps it
+ * there as the page's room settles until the person scrolls.
  */
 function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
   const theme = useTheme();
@@ -53,13 +55,35 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
   // The area reports its fade with it, which is the page's room above the buttons: no further gap of its own.
   const bottom = end + dots;
   const [blocks, setBlocks] = useState<number | null>(null);
+  const scroller = useRef<ScrollView>(null);
+  const atEnd = useRef(props.restAtEnd === true);
+  const sizes = useRef({ viewport: 0, content: 0 });
+  // A page over by no more than the area's fade loses nothing to it: it stays at its top (and its bar unlifted) then.
+  const fade = actionFade(theme);
+  const holdEnd = () => {
+    const { viewport, content } = sizes.current;
+    if (atEnd.current && viewport > 0 && content - viewport > fade)
+      scroller.current?.scrollToEnd({ animated: false });
+  };
   const fit = usePictureFit(
     bar.height === null ? null : bar.height - bar.room - bottom,
     blocks,
   );
   return (
     <ScrollView
-      onLayout={bar.onLayout}
+      ref={scroller}
+      onLayout={(event: r<LayoutChangeEvent>) => {
+        bar.onLayout(event);
+        sizes.current.viewport = event.nativeEvent.layout.height;
+        holdEnd();
+      }}
+      onContentSizeChange={(_width: number, height: number) => {
+        sizes.current.content = height;
+        holdEnd();
+      }}
+      onScrollBeginDrag={() => {
+        atEnd.current = false;
+      }}
       contentInsetAdjustmentBehavior="never"
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"

@@ -7,6 +7,8 @@ import {
   FlowPage,
   FormSection,
   HeroIcon,
+  IconList,
+  ListHeader,
   SignInProviders,
   Stack,
   TextField,
@@ -82,6 +84,57 @@ function FormStep() {
   );
 }
 
+/** A long plain page that rests at its end: what its action answers (the permissions) is above the action at any text size. */
+function RestsAtEnd() {
+  return (
+    <FlowPage
+      title="Link Instagram"
+      subtitle="You sign in on Instagram's own page, in a secure window, then come back here."
+      restAtEnd
+      action={{
+        primary: { label: "Continue with Instagram", onPress: NOTHING },
+      }}
+    >
+      <Stack gap="section">
+        <IconList
+          items={[
+            {
+              icon: "lock",
+              text: "Opens in a secure window on this phone",
+              detail:
+                "You type your password on Instagram's page, never in this app.",
+            },
+            {
+              icon: "phone",
+              text: "Only a sign-in token stays on this phone",
+              detail: "Your password is not kept anywhere.",
+            },
+            {
+              icon: "memory",
+              text: "Memories come only from chats you choose",
+              detail:
+                "Those chats are processed to make memories, then discarded.",
+            },
+          ]}
+        />
+        <Stack>
+          <ListHeader
+            title="telephone.computer is asking to link this account."
+            first
+            flush
+          />
+          <IconList
+            items={[
+              { icon: "check", text: "Read your messages, on this phone" },
+              { icon: "check", text: "Send a message only when you tap Send" },
+            ]}
+          />
+        </Stack>
+      </Stack>
+    </FlowPage>
+  );
+}
+
 const PAGES = [
   {
     title: "One Inbox",
@@ -126,12 +179,14 @@ function PagedStep() {
  * A first-run or new-Space step (`FlowStack` is the stack these pages run
  * in: its routes' titles and bar): `?variant=form` is a page of native
  * groups with a lead block, `?variant=pages` a pager with Skip and the page
- * indicator, and the default a plain step with its step progress.
+ * indicator, `?variant=rests-at-end` a long page that opens scrolled to its
+ * end, and the default a plain step with its step progress.
  */
 export function FlowPagePage() {
   const variant = useQuery().variant;
   if (variant === "form") return <FormStep />;
   if (variant === "pages") return <PagedStep />;
+  if (variant === "rests-at-end") return <RestsAtEnd />;
   return <Step />;
 }
 

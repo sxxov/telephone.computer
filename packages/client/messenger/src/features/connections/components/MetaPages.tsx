@@ -51,6 +51,7 @@ export function MetaIntroPage(
       title={`Link ${props.copy.name}`}
       subtitle={props.copy.subtitle}
       opened={props.opened === true}
+      restAtEnd
       action={{
         primary: {
           label: props.copy.button,

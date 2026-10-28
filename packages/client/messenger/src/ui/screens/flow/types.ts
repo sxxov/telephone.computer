@@ -39,6 +39,12 @@ export type FlowPageProps = {
   lead?: ReactElement;
   children?: ReactNode;
   /**
+   * The page opens scrolled to its end when it does not fit, and stays there until the person scrolls: for a page whose
+   * last block is what its action answers (the permissions a link asks for, above "Continue"), which must be seen
+   * above the action, not left below the fold at a large text size (LT-7). Plain pages only.
+   */
+  restAtEnd?: boolean;
+  /**
    * An explanation under the content, in a callout (§0 R-10): what sharing a
    * Space's chats means, under its name's field (R3-48).
    */
