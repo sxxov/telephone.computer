@@ -21,7 +21,7 @@ import { glyphOf, warmRoles } from "./ui-glyph.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.8: ProfileHeader and ActionTiles, SelectableList and SelectedStrip, ChoiceCard, CodeDisplay,
-// IconList and BulletList, SearchablePickerSheet (a pick asked from a native form through `pickers`
+// IconList and BulletList, the profile's placeholders (OWN-6), SearchablePickerSheet (a pick asked from a native form through `pickers`
 // draws in the dialog host), and the illustration parts (`Art`, a namespace of parts).
 // The picker's own rules are in ui-kit-picker.unit.test.ts. With UL-24: the sign-in buttons the welcome
 // and the sign-in sheet share (DC-29).
@@ -30,8 +30,10 @@ const RFC = [
   "BulletList",
   "ChoiceCard",
   "CodeDisplay",
+  "FormProfileSkeleton",
   "IconList",
   "ProfileHeader",
+  "ProfileHeaderSkeleton",
   "SearchablePickerSheet",
   "SelectableList",
   "SelectedStrip",
@@ -72,10 +74,13 @@ folderContract(
       props: { value: "ABCD-1234", copyLabel: "Copy code", onCopy: noop },
       shows: "ABCD-1234",
     },
+    // The placeholders of a profile still being read (OWN-6): the face and the tiles' row, no words.
+    FormProfileSkeleton: { props: { actions: 2 } },
     IconList: {
       props: { items: [{ icon: "lock", text: "Private by design" }] },
       shows: "Private by design",
     },
+    ProfileHeaderSkeleton: { props: { actions: 2 } },
     // Draws nothing until a pick is asked (ui-kit-picker.unit.test.ts).
     ProfileHeader: {
       props: {

@@ -132,6 +132,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowBackground: modifier("listRowBackground", "color"),
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
+  alignmentGuide: modifier("alignmentGuide", "value"),
   listSectionMargins: modifier("listSectionMargins"),
   listSectionSpacing: modifier("listSectionSpacing", "spacing"),
   navigationTitle: modifier("navigationTitle", "title"),

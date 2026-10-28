@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActionTiles,
   BulletList,
@@ -9,7 +9,9 @@ import {
   IconList,
   pickers,
   ProfileHeader,
+  ProfileHeaderSkeleton,
   SearchablePickerSheet,
+  Shimmer,
   type ActionTilesProps,
   type BulletListProps,
   type ChoiceCardProps,
@@ -87,6 +89,23 @@ export function ProfileHeaderPage() {
       <Variant name="Name alone">
         <ProfileHeader name="Work" />
       </Variant>
+      <Variant name="A Space's header, read, and the placeholder it replaces (the same size)">
+        <ProfileHeader
+          name="Family"
+          subtitle="4 members"
+          spaceLook={{ icon: "home", tone: 0 }}
+          actions={[
+            SEARCH,
+            {
+              key: "invite",
+              label: "Invite",
+              icon: "invite",
+              onPress: NOTHING,
+            },
+          ]}
+        />
+        <ProfileHeaderSkeleton actions={2} space />
+      </Variant>
     </Variants>
   );
 }
@@ -147,6 +166,27 @@ const UNPRICED: ChoiceCardProps = {
   onPress: NOTHING,
 };
 
+/** A plan card whose price the store has not answered for 2.5 s, then has: the placeholder is replaced by the words in place. */
+function ArrivingPrice() {
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setArrived(true), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Shimmer label="Loading prices">
+      <ChoiceCard
+        title="Team"
+        icon="space"
+        {...(arrived ? { price: "RM 39.90 a month" } : { priceLoading: true })}
+        bullets={SPACE_FEATURES}
+        selected={false}
+        onPress={NOTHING}
+      />
+    </Shimmer>
+  );
+}
+
 export function ChoiceCardPage() {
   const [plan, setPlan] = useState("space");
   return (
@@ -172,6 +212,29 @@ export function ChoiceCardPage() {
           selected={plan === "plus"}
           onPress={() => setPlan("plus")}
         />
+      </Variant>
+      <Variant name="The price: the store's words, then the placeholder it replaces (the same card)">
+        <Shimmer label="Loading prices">
+          <ChoiceCard
+            title="Team"
+            icon="space"
+            price="RM 39.90 a month"
+            bullets={SPACE_FEATURES}
+            selected={false}
+            onPress={NOTHING}
+          />
+          <ChoiceCard
+            title="Team"
+            icon="space"
+            priceLoading
+            bullets={SPACE_FEATURES}
+            selected={false}
+            onPress={NOTHING}
+          />
+        </Shimmer>
+      </Variant>
+      <Variant name="The price arrives (2.5 s): the placeholder, then the store's words in the same card">
+        <ArrivingPrice />
       </Variant>
       <Variant name="No glyph, no features, off">
         <ChoiceCard {...UNPRICED} />

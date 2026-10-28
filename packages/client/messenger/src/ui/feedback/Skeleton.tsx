@@ -1,6 +1,8 @@
 import { useContext, useMemo, useRef, useState } from "react";
 import { Animated, PixelRatio, View, useWindowDimensions } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { ExpressiveShape } from "../identity/shape/ExpressiveShape";
+import type { ShapeName } from "../identity/shape/shapeArt";
 import { HIDDEN } from "../primitives/a11y";
 import { grow } from "../theme/glyph";
 import type { Sizes } from "../theme/sizes";
@@ -33,6 +35,13 @@ const LINE_WIDTHS = ["92%", "74%", "56%"] as const;
 
 /** The height of capital letters, as a share of the type's size: the ink bar of a line is this tall. */
 const CAP_HEIGHT = 0.71;
+
+/**
+ * The height of a line of SwiftUI text, as a share of the font's size: the system font's own line (17 pt sets 20.3,
+ * 15 pt sets 17.9), not the style's `lineHeight` that React Native text takes (22, 20). A placeholder for words a native
+ * row draws is this tall on iOS, so the row that replaces it is the same height.
+ */
+const SWIFTUI_LINE = 1.193;
 
 type Percent = `${number}%`;
 
@@ -146,6 +155,8 @@ type SkeletonLineProps = {
   /** The line's width: one of the seeded widths (`seed` 0, 1, 2 give 92, 74 and 56 %), or its own. */
   seed?: 0 | 1 | 2;
   width?: Percent | number;
+  /** The words are a native (SwiftUI or Compose) view's: on iOS its line is the system font's, not the style's line height. */
+  native?: true;
 };
 
 /**
@@ -160,7 +171,10 @@ function Line(props: r<SkeletonLineProps>) {
   const { fontScale } = useWindowDimensions();
   const { fontSize, lineHeight, maxFontSizeMultiplier } =
     theme.textStyle[props.textStyle].rn;
-  const drawn = grow(theme, lineHeight, maxFontSizeMultiplier, fontScale);
+  const drawn =
+    props.native === true && theme.platform === "ios"
+      ? SWIFTUI_LINE * grow(theme, fontSize, maxFontSizeMultiplier, fontScale)
+      : grow(theme, lineHeight, maxFontSizeMultiplier, fontScale);
   const box =
     theme.platform === "android"
       ? Math.ceil(drawn * PixelRatio.get()) / PixelRatio.get()
@@ -192,13 +206,28 @@ function Line(props: r<SkeletonLineProps>) {
 type SkeletonCircleProps = {
   /** An avatar size by its role, or the diameter of a round placeholder with a size of its own (a tile). */
   size: keyof Sizes["avatar"] | number;
+  /**
+   * The shape of what it stands for when it is not a circle: Android's group chat is Material 3's 4-sided cookie
+   * (T13: the placeholder has the avatar's own shape). Drawn in the ink alone: the band does not cross a path.
+   */
+  shape?: ShapeName;
 };
 
-/** A round placeholder: an avatar, at the avatar's own size. */
+/** A round placeholder: an avatar, at the avatar's own size (and shape). */
 function Circle(props: r<SkeletonCircleProps>) {
   const theme = useTheme();
   const size =
     typeof props.size === "number" ? props.size : theme.size.avatar[props.size];
+  if (props.shape !== undefined && props.shape !== "circle")
+    return (
+      <View {...HIDDEN} style={{ width: size, height: size }}>
+        <ExpressiveShape
+          shape={props.shape}
+          size={size}
+          fill={theme.color.skeleton.ink}
+        />
+      </View>
+    );
   return <Ink radius={size / 2} style={{ width: size, height: size }} />;
 }
 
@@ -207,7 +236,10 @@ type SkeletonBlockProps = {
   width: number | Percent;
   height: number;
   /** The corner of what it stands for: a card, a thumbnail, a bubble. */
-  corner?: keyof Pick<Radii, "card" | "thumbnail" | "bubble" | "inlineCard">;
+  corner?: keyof Pick<
+    Radii,
+    "card" | "thumbnail" | "bubble" | "inlineCard" | "control"
+  >;
 };
 
 /** A box: a photo, a card, a bubble's body. */

@@ -9,6 +9,7 @@ import {
   ProfileHeaderPage,
   SearchablePickerSheetPage,
 } from "./pages";
+import { FormProfileSkeletonPage } from "./formProfilePage";
 import { ArtPage, SelectableListPage, SelectedStripPage } from "./picker";
 import { SignInProvidersPage } from "./signin";
 
@@ -17,8 +18,15 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "profile-header",
     "Profile header",
-    ["ProfileHeader", "ProfileFace"],
+    ["ProfileHeader", "ProfileFace", "ProfileHeaderSkeleton"],
     ProfileHeaderPage,
+  ),
+  entry(
+    "form-profile-skeleton",
+    "Form profile skeleton",
+    ["FormProfileSkeleton"],
+    FormProfileSkeletonPage,
+    "form",
   ),
   entry("action-tiles", "Action tiles", ["ActionTiles"], ActionTilesPage),
   entry(

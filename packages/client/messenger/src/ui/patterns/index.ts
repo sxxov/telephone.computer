@@ -5,6 +5,7 @@ export { ChoiceCard, type ChoiceCardProps } from "./ChoiceCard";
 export { CodeDisplay, type CodeDisplayProps } from "./CodeDisplay";
 export { IconList, type IconListProps } from "./IconList";
 export { ProfileHeader, type ProfileHeaderProps } from "./ProfileHeader";
+export { FormProfileSkeleton, ProfileHeaderSkeleton } from "./ProfileSkeleton";
 export {
   SearchablePickerSheet,
   type SearchablePickerSheetProps,

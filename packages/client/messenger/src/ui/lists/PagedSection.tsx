@@ -13,6 +13,10 @@ import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
 import { ReadOnContext } from "./readOn";
+import {
+  NativeSkeletonRow,
+  type NativeSkeletonShape,
+} from "./native/SkeletonRow";
 
 /** What a paged section reads of `usePagedRead`'s result. */
 type PagedSectionRead<Item> = Pick<
@@ -56,7 +60,30 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   after?: ReactNode;
   /** A callout under the group: what its last change failed with, as a `FormBlock` after it. */
   callout?: CalloutProps;
+  /**
+   * What its rows will have (OWN-6, T13): while the first page is read the
+   * section draws placeholder rows of that shape, at the rows' own sizes,
+   * where the "Reading" row would be, so when the rows arrive nothing in or
+   * under the group moves. Without it the section says "Reading" on a row.
+   */
+  skeleton?: NativeSkeletonShape;
 };
+
+/** How many placeholder rows stand for the first page when the shape does not say. */
+const SKELETON_ROWS = 2;
+
+/** The placeholder rows of a first page being read: each its own seeded width, the first naming the region. */
+function skeletonRows(shape: r<NativeSkeletonShape>): ReactElement[] {
+  return Array.from({ length: shape.rows ?? SKELETON_ROWS }, (_, index) => (
+    <NativeSkeletonRow
+      key={`skeleton-${String(index)}`}
+      shape={shape}
+      index={index}
+      seed={(index % 3) as 0 | 1 | 2}
+      named={index === 0}
+    />
+  ));
+}
 
 /**
  * The row after the section's rows that says what the read is doing: reading
@@ -115,6 +142,7 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   // `r<>` of a type parameter is opaque to TypeScript: each item of `r<{ items: Item[] }>` is an `r<Item>`.
   const items = read.items as readonly r<Item>[];
   const readsOn = ios && read.hasMore && !read.loadingMore && !read.failed;
+  const waiting = read.state === "pending" ? props.skeleton : undefined;
   const group = (
     <FormSection
       {...(props.title === undefined ? {} : { title: props.title })}
@@ -132,7 +160,7 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
           </ReadOnContext>
         );
       })}
-      {statusRow(props, ios)}
+      {waiting === undefined ? statusRow(props, ios) : skeletonRows(waiting)}
       {props.after}
     </FormSection>
   );

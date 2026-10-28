@@ -1,5 +1,6 @@
 import { RNHostView as ComposeRNHostView } from "@expo/ui/jetpack-compose";
-import { RNHostView as SwiftRNHostView } from "@expo/ui/swift-ui";
+import { HStack, RNHostView as SwiftRNHostView } from "@expo/ui/swift-ui";
+import { alignmentGuide } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { screenMargin } from "../../theme/layout";
@@ -28,6 +29,8 @@ export function FormCustom(
     bare?: boolean;
     /** iOS: the row spans the window (a section with no side margins). */
     full?: boolean;
+    /** iOS: where the row's separator starts, from its content's leading edge: under its text, as a real row's does (a placeholder row). */
+    separatorFrom?: number;
   }>,
 ) {
   const theme = useTheme();
@@ -38,12 +41,22 @@ export function FormCustom(
         ? 0
         : screenMargin(theme.layout.screenMargins, width).list;
     const insets = props.bare === true ? 0 : 2 * margin;
-    return (
+    const host = (
       <SwiftRNHostView matchContents={{ vertical: true }}>
         <View style={{ width: width - 2 * margin - insets }}>
           {props.children}
         </View>
       </SwiftRNHostView>
+    );
+    if (props.separatorFrom === undefined) return host;
+    return (
+      <HStack
+        modifiers={[
+          alignmentGuide("listRowSeparatorLeading", props.separatorFrom),
+        ]}
+      >
+        {host}
+      </HStack>
     );
   }
   return (

@@ -1,5 +1,6 @@
 import { View, useWindowDimensions } from "react-native";
 import { Button } from "../controls/Button";
+import { Skeleton } from "../feedback/Skeleton";
 import type { IconName } from "../icons";
 import { IconTile } from "../identity/IconTile";
 import { SelectionMark } from "../lists/SelectionMark";
@@ -23,6 +24,12 @@ export type ChoiceCardProps = {
   icon?: IconName;
   /** The price as the store words it: "RM 9.90 a month". */
   price?: string;
+  /**
+   * The store has not answered yet (OWN-6, T13): the price's line is a
+   * placeholder of the heading style, one line high, where the words will be, so
+   * the card is the size it will have and nothing moves when the price arrives.
+   */
+  priceLoading?: boolean;
   bullets?: readonly string[];
   /**
    * The card is one choice among others: chosen or not, with its radio.
@@ -54,6 +61,20 @@ function Current() {
   return (
     <Text textStyle="supporting" tone="secondary">
       {CHOICE_WORDS.current}
+    </Text>
+  );
+}
+
+/** The price's line: the store's words, or while it has not answered a placeholder the same height, "RM 39.90 a month" wide. */
+function PriceLine(props: r<ChoiceCardProps>) {
+  if (props.priceLoading === true)
+    return <Skeleton.Line textStyle="heading" seed={2} />;
+  if (props.price === undefined) return null;
+  return (
+    <Text textStyle="heading">
+      {props.price.length <= PRICE_PHRASE_MAX
+        ? tieWords(props.price)
+        : props.price}
     </Text>
   );
 }
@@ -127,13 +148,7 @@ function Heading(props: r<ChoiceCardProps>) {
           </View>
           {status && !below ? <Current /> : null}
         </View>
-        {props.price === undefined ? null : (
-          <Text textStyle="heading">
-            {props.price.length <= PRICE_PHRASE_MAX
-              ? tieWords(props.price)
-              : props.price}
-          </Text>
-        )}
+        <PriceLine {...props} />
         {below ? <Current /> : null}
       </View>
       <End {...props} />
@@ -221,7 +236,9 @@ function Card(props: r<ChoiceCardProps>) {
  */
 export function ChoiceCard(props: r<ChoiceCardProps>) {
   const label =
-    props.price === undefined ? props.title : `${props.title}, ${props.price}`;
+    props.price === undefined || props.priceLoading === true
+      ? props.title
+      : `${props.title}, ${props.price}`;
   if (props.onPress === undefined)
     return props.action === undefined ? (
       <View accessible accessibilityLabel={label}>

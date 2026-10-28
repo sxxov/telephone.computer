@@ -93,6 +93,14 @@ type SizeRoles = {
     segmented: number;
     /** The width of the progress bar at the end of a native row. */
     progress: number;
+    /**
+     * How far a small button's touch frame (the touch target) reaches above and below its capsule: half the touch
+     * target less the button, so a row can lay the button out at its capsule's height and keep the target (a row
+     * with a button was taller than its siblings, T4).
+     */
+    hitOverhang: number;
+    /** The widths of the placeholders of a row's trailing parts (OWN-6): a value ("Linked") and a small button (Revoke). */
+    skeleton: { value: number; button: number };
   };
 };
 
@@ -128,6 +136,9 @@ const IOS_SIZE_ROLES: SizeRoles = {
     chip: 32,
     segmented: 32,
     progress: 72,
+    // (44 - 32) / 2: a 44 pt target round a 32 pt capsule.
+    hitOverhang: 6,
+    skeleton: { value: 56, button: 72 },
   },
 };
 
@@ -163,6 +174,9 @@ const ANDROID_SIZE_ROLES: SizeRoles = {
     chip: 32,
     segmented: 40,
     progress: 72,
+    // (48 - 32) / 2: a 48 dp target round a 32 dp capsule.
+    hitOverhang: 8,
+    skeleton: { value: 56, button: 72 },
   },
 };
 

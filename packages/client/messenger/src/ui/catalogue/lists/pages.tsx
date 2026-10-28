@@ -291,6 +291,23 @@ export function PagedSectionPage() {
         />
       ))}
       <PagedSection
+        title="Reading, with placeholder rows (the rows' own size)"
+        read={READS.Reading!}
+        row={(member) => ({
+          key: member.id,
+          title: member.name,
+          subtitle: "Member",
+          leading: { kind: "avatar", name: member.name },
+        })}
+        noun="members"
+        empty="No members yet"
+        skeleton={{
+          leading: "avatar",
+          subtitle: true,
+          label: "Loading members",
+        }}
+      />
+      <PagedSection
         title="With a lead row and a callout"
         read={READS["Rows and more"]!}
         row={(member) => ({
