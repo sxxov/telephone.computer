@@ -265,6 +265,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | done | 67af2cdb |
 | UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
 | UL-70 | Tap to content no slower than before, with the conversation's first paint | UL-69 | orch | todo | |
+| UL-71 | Owner feedback 1, part 3: the conversation | UL-70 | orch | todo | |
+| UL-72 | Owner feedback 1, part 3: the kit | UL-68 | orch | todo | |
+| UL-73 | Owner feedback 1, part 3: screens | UL-69 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4361,6 +4364,64 @@ Acceptance: 60 fps recordings before and after on both platforms with the number
 conversation's opening sequence; the gate green.
 
 Commit: `Make the tap to content fast again`
+
+### UL-71 Owner feedback 1, part 3: the conversation (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-67 and UL-70
+(`docs/scratch/design-review/checks/UL-67-*`, `UL-70-*`, `docs/scratch/agents/followups-round5.md`). Files: UL-67's
+(`src/ui/domain/**`, `src/ui/overlays/**`, `src/features/conversation/**`, `src/features/composer/**`,
+`src/ui/fields/MessageInput.tsx`, `modules/context-preview/**`, `modules/scroll-edge/**`, `src/ui/theme/states.ts`, the call
+in `app/chats/[chatKey].tsx`, their catalogue pages). Steps: a reopened chat paints its whole page on the push from its
+persisted listing (replyability never reverts, C24), the list-wide skeleton only for a cold open and only after 100 ms,
+anything later through the anchor rule and per-element skeletons at their final size; the first local page within 300 ms
+of the push on both platforms on the warm path (per-row gesture setup after the first draw, no per-element layout state
+in `Skeleton`), measured with production JS; on iOS the strip, the field and the dock in one glass container so the
+strip morphs out of the field on one spring with the timeline's inset (OWN-2); the reply strip never cuts the timeline
+at the largest text, and the page-tone edge at the top; a scrolled kit page's bar foot is the soft page-tone edge, not
+a rule; the reply mark centred on the cap height; "already replied" never wraps the name off; the Memories action takes
+its own symbol in the Android selection bar; Android's long-press reveal does not move the pressed message; the
+timeline avatar aligns to the message body's bottom; "Start of this chat" follows the header's height.
+
+Acceptance: each step passes an art director check with its transition frames, tone samples or glyph crops; the
+timings before and after at 60 fps on both platforms; native changes proven in the dev client; the gate green.
+
+Commit: `Paint the conversation on the push and finish its owner fixes`
+
+### UL-72 Owner feedback 1, part 3: the kit (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-68. Files: UL-68's (`src/ui/theme/**` (not
+`states.ts`), `src/ui/feedback/**`, `src/ui/fields/**` (not `MessageInput.tsx`), `src/ui/icons.ts`, `src/ui/symbols.ts`,
+`src/ui/primitives/**`, `src/ui/controls/**` (not ActionArea.tsx or barTakeover.ts), `src/ui/patterns/**`,
+`src/ui/lists/**`, `src/ui/identity/**`, `src/lib/tie*.ts`, `modules/**` (not context-preview or
+scroll-edge), their catalogue pages). Steps: one kit-level reveal for native rows (the hosted skeleton held over the
+arrived rows and faded out; no blank or late frame on Android, glyphs with their labels); placeholder rows built from the
+real row so heights match (iOS chevron rows, the Revoke pill's width); an avatar's photo fades in over its plate on iOS;
+chip placeholders at the pills' widths in every look; the Android chevron slot and tile glyph room proven; raised cards
+on the iOS plain page follow one elevation direction (T14); text balanced in its own measure pass so no text paints
+and then re-sets (T13), and remeasured when the text size changes while the app runs; a spinner beside text takes the
+caption's line height; the large loader's gaps at the largest text.
+
+Acceptance: each step passes an art director check; the gate green; native code listed under "Needs a build".
+
+Commit: `Finish the kit's loading and layout fixes`
+
+### UL-73 Owner feedback 1, part 3: screens (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-69 and UL-70's profile. Files: UL-69's
+(`src/ui/screens/**`, `src/ui/controls/ActionArea.tsx`, `src/ui/controls/barTakeover.ts`, `src/ui/shell/**`,
+`src/features/**` (not conversation or composer), `app/**` (not the conversation's call), `src/ui/catalogue/screens/**`).
+Steps: Settings, the Space and Plans on UL-68's skeletons with nothing moving (adopt UL-72's native-row reveal once it is
+merged); Chats renders once per change, not 5–6 times in the tap's first 700 ms (a minute-stable clock, stable row
+callbacks, memoised rows; screens behind the top one frozen), measured with production JS; the iOS header title stays
+centred behind a long back label; a snackbar never covers a primary button (the action area's reach lifts it); the
+first-run page opened by link over Search never jumps and its back title is the chevron alone; the bar takeover counts
+the focused screen only; iOS dark first paint and the search scope row hold their place; the Android kit samples that
+are groups draw as groups.
+
+Acceptance: each step passes an art director check with its load sequence; Chats' render count before and after; the
+gate green.
+
+Commit: `Finish the screens' loading fixes`
 
 ### UL-31 Both platforms captured for the fourth review
 
