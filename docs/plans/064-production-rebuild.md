@@ -272,7 +272,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-75 | Skeletons only where content is missing: the sweep | UL-70 | orch | todo | |
 | UL-76 | Tap to push within 280 ms on a quiet host | UL-71 | orch | todo | |
 | AX-01 | Pick tests by what changed (C149) | — | orch | todo | |
-| AX-02 | One dev CLI, `bun tc` (C149) | — | orch | todo | |
+| AX-02 | One dev CLI, `bun tc` (C149) | — | orch | done | c242adb2 |
 | AX-03 | A short AGENTS.md (C149) | AX-01, AX-02 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 

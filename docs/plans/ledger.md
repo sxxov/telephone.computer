@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 text paints in its first frame; AX-02 the `bun tc` CLI — 2026-10-29
+
+- UL-72 (card open), 38843c86: the kit `Text` no longer hides a text until its balance pass settles: it paints in its first frame and is re-set after paint; a memo of settled passes (`SETTLED_TEXTS_MAX` 2,000 in `limits.ts`) draws a text seen before at its balanced width at once. Art director UL-72-TEXT-1 MERGE yes (every bubble has its words from the push's first frame, iOS light and dark, Android); the reply sheet's first row is owed once the stack has suggestions.
+- AX-02 done, c242adb2: `bun tc` (`scripts/tc.ts`, `scripts/tc/**`): up/down (Metro per worktree with the e2e flags, bundle warmed), rec/rec-all/look (the recorder, ported), devices, gate, merge, stack, prune, backlog; `--help`/`--dry-run`/`--verbose`/`--yes` on each; knip entry added. Real runs: `tc look` on Android, `tc up`/`down` on a worktree, `stack status`.
+- **Gates:** UL-72: 326 messenger, contracts and snapshot files each alone (72 s); AX-02: 325 files (85 s) plus `tests/scripts/tc-{cli,metro,tools}.unit.test.ts` (56 pass) on main; guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-73 screens' loading branch merged (card open) — 2026-10-29
 
 - 17 commits to 67f7fe06: Chats keeps its first screen of rows on the phone and draws them in its first frame (a changed row cross-fades in place; sign-out removes them); the remembered placeholder count is All's; the pills fade on the UI thread and, on iOS, late Space pills come in under one fading cover on the live glass bar (no copy, no later pop); a count shows only once the rows are read, so no pill draws bare or widens; Chat Settings slides in whole (the first-paint wait is gone); pending subtitle/value slots and `leadingColumn` adopted; the Android status-bar plugin (needs a build).
