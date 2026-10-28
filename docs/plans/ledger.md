@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 screens step merged (card open) — 2026-10-28
+
+- Nine commits to 5918b4ae: Chats draws once per change (minute clock, memoised rows, per-query staleTime: the conversation's mount no longer refetches the account, connections, status and Spaces); Settings, the Space and Plans on the kit's pending profile and skeletons with remembered row counts; no bare window between splash and first page; one last-known cache of content-free server answers (X1) drawn before the first screen; Chat Settings draws its phone-decided sections together; the Chats pills come with All, the Spaces and New Space together; an unreadable account ends the invite join's wait (JN2).
+- Art director UL-73-SETTINGS-3 (Android) and -4 (iOS): MERGE yes on this tree (double row, row drift, remembered counts, leading shape, reveal, footer, launch blank pass). Open: the first-ever opening of Devices (144 pt drop: kit group spring, UL-72), "This phone" real at once (in UL-73's next commits), C147 glass on Revoke/Clear (UL-72); Chats pills and Chat Settings still owe their own checks.
+- **Gate:** all 305 messenger, contracts and snapshot files each in its own process (101 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-73 on main 5cccc6ad.
+
 ## UL-71 opening step merged (card open) — 2026-10-28
 
 - b0ac36c7 a chat opened again is drawn on the push's first frame (timeline and replyable queries kept 30 min, last replyable targets per chat); 92a98c22 the draft's first-frame height (`MessageInput.firstFrameLines`); ccf9dfc6 the iOS reply strip in the composer's SwiftUI host; b606b428 a list opened at its end stays there on iOS. 1fb9f0c7 (orchestrator, at merge) the own native modules' test stand-ins split into `ui-native-modules.support.ts` (the merged support file counted 401 lines).
