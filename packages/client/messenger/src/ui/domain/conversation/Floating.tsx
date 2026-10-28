@@ -1,6 +1,11 @@
 import { Stack as Router } from "expo-router";
 import type { ReactNode } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import {
   ScrollEdgeView,
   scrollEdgeAvailable,
@@ -64,6 +69,18 @@ export type ComposerDockProps = {
    * soft edge and the page's tone reach up by it, in the frame it is written, so they never lead or trail the strip (UL-71 S2).
    */
   room?: SharedValue<number>;
+  /**
+   * The reply's strip or sheet, the one reply indicator: it stands in a slot above the dock's own content and out of its flow, so the
+   * dock's height is the row's and the notices' only, and what the slot holds takes the room the screen gives it (UL-71 S2). The slot
+   * is a child of the dock's full-height layer, not of the composer: every ancestor of the strip spans it, so its accessibility
+   * node, its touch area and its pixels are one rectangle (on Android a node's bounds are clipped to each ancestor's, and a strip
+   * outside its parent had an empty node that TalkBack could not focus).
+   */
+  strip?: ReactNode;
+  /** The slot's height with its gap above the row, from its layout: the room a sheet takes, which the screen's dock moves the list by. */
+  onSlotLayout?: (height: number) => void;
+  /** The reply sheet's Ask field is in use: the row gives way to it, so the slot has no gap above the row. */
+  asking?: boolean;
   children: ReactNode;
 };
 
@@ -125,6 +142,68 @@ function DockBehind(
 }
 
 /**
+ * The slot above the dock's content (see `ComposerDockProps.strip`): from the layer's top to the composer's top (the soft edge's room
+ * above the glass is the content's, so the slot's end reaches into it by `extent`), the strip at its end, drawn over the dock's own
+ * layers by its z-index. Its gap above the row is its own padding (none where the row gives way to the sheet's Ask field).
+ */
+function DockSlot(
+  props: r<{
+    extent: number;
+    asking: boolean;
+    onLayout: ((height: number) => void) | undefined;
+    children: ReactNode;
+  }>,
+) {
+  const theme = useTheme();
+  return (
+    <View
+      collapsable={false}
+      pointerEvents="box-none"
+      style={{
+        flex: 1,
+        minHeight: 0,
+        justifyContent: "flex-end",
+        marginBottom: -props.extent,
+        zIndex: 1,
+      }}
+    >
+      <View
+        collapsable={false}
+        pointerEvents="box-none"
+        onLayout={(event: r<LayoutChangeEvent>) =>
+          props.onLayout?.(event.nativeEvent.layout.height)
+        }
+        style={{ paddingBottom: props.asking ? 0 : theme.layout.item }}
+      >
+        {props.children}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The one dim of the page behind the reply sheet: from the screen's top (the dock is drawn from its bottom, so a screen's height above its
+ * top reaches it) to the screen's bottom, whole rows, the gaps between them, the message the sheet answers and the room under the list alike.
+ */
+function DockDim(props: r<{ side: number; bottom: number }>) {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: -props.side,
+        right: -props.side,
+        bottom: -props.bottom,
+        top: -window.height,
+        backgroundColor: theme.color.scrim.modal,
+      }}
+    />
+  );
+}
+
+/**
  * The floating bottom area (ui.md 3.2): the reply's strip or sheet, and the
  * composer under it, 12 from the screen's sides. Android: the composer's
  * pieces sit on the page colour, which runs to the screen's edges and bottom,
@@ -134,7 +213,6 @@ function DockBehind(
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   const theme = useTheme();
-  const window = useWindowDimensions();
   // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height leaves it out.
   const extent = useSoftEdge();
   const soft = extent > 0;
@@ -142,62 +220,62 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   const side = theme.spacing[4];
   const none = useSharedValue(0);
   const room = props.room ?? none;
-  const behind = {
-    position: "absolute",
-    left: -side,
-    right: -side,
-    bottom: -props.bottom,
-  } as const;
+  const slot = props.strip !== undefined && props.strip !== null;
   return (
+    // The dock's layer: the dock's width and the screen's height above its bottom, so the slot above the content is inside it (see
+    // `strip`). It holds the content at its end, takes no touch itself and draws nothing.
     <View
-      // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
-      {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
       collapsable={false}
       pointerEvents={props.idle === true ? "none" : "box-none"}
-      onLayout={(event) =>
-        props.onHeight(event.nativeEvent.layout.height - extent)
-      }
       style={{
         position: "absolute",
         left: side,
         right: side,
+        top: 0,
         bottom: props.bottom,
+        justifyContent: "flex-end",
       }}
     >
-      <DockBehind
-        room={room}
-        extent={extent}
-        still={props.dimmed}
-        side={side}
-        bottom={props.bottom}
-      />
-      {props.dimmed && (
-        <View
-          pointerEvents="none"
-          style={[
-            behind,
-            {
-              // The one dim of the page: from the screen's top (the dock is drawn from its bottom, so a screen's height above its top reaches it) to
-              // the screen's bottom, whole rows, the gaps between them, the message the sheet answers and the room under the list alike.
-              top: -window.height,
-              backgroundColor: theme.color.scrim.modal,
-            },
-          ]}
+      {slot ? (
+        <DockSlot
+          extent={extent}
+          asking={props.asking === true}
+          onLayout={props.onSlotLayout}
+        >
+          {props.strip}
+        </DockSlot>
+      ) : null}
+      <View
+        // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
+        {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
+        collapsable={false}
+        pointerEvents="box-none"
+        onLayout={(event) =>
+          props.onHeight(event.nativeEvent.layout.height - extent)
+        }
+      >
+        <DockBehind
+          room={room}
+          extent={extent}
+          still={props.dimmed}
+          side={side}
+          bottom={props.bottom}
         />
-      )}
-      {soft ? (
-        <View style={{ paddingTop: extent }}>
-          <View
-            collapsable={false}
-            pointerEvents="box-none"
-            {...(props.id === undefined ? {} : { nativeID: props.id })}
-          >
-            {props.children}
+        {props.dimmed && <DockDim side={side} bottom={props.bottom} />}
+        {soft ? (
+          <View style={{ paddingTop: extent }}>
+            <View
+              collapsable={false}
+              pointerEvents="box-none"
+              {...(props.id === undefined ? {} : { nativeID: props.id })}
+            >
+              {props.children}
+            </View>
           </View>
-        </View>
-      ) : (
-        props.children
-      )}
+        ) : (
+          props.children
+        )}
+      </View>
     </View>
   );
 }

@@ -93,7 +93,6 @@ async function view(
   }
   const tree = draw(Composer, {
     model: modelOf(calls, model),
-    strip: null,
     ...props,
   });
   env.system.os = "ios";
@@ -255,22 +254,12 @@ test("the composer draws no reply bar of its own: the reply's strip above it is 
     );
     expect(text(replying.tree)).not.toContain("Reply to");
     expect(has(replying.tree, "Cancel reply")).toBe(false);
-    // The strip the conversation gives it floats above the row.
-    const strip = { type: "View", props: { testID: "reply-strip" } };
-    const withStrip = await view(
-      { replyTo: { messageId: "message-1" } },
-      { strip },
-      kind,
-    );
-    // It stands in a slot above the row and out of the dock's flow: absolute, its bottom edge at the composer's top (UL-71 S2).
-    const slot = nodes(withStrip.tree, "View").find(
-      (v) =>
-        styleOf(v).position === "absolute" &&
-        styleOf(v).bottom === "100%" &&
-        nodes(v, "View").some((inner) => inner.props.testID === "reply-strip"),
-    );
-    expect(slot).toBeDefined();
-    expect(nodes(slot!, "TextInput")).toHaveLength(0);
+    // The strip stands in the dock's slot, not in the composer (the dock's tests in reply-sheet-flow).
+    expect(
+      nodes(replying.tree, "View").some(
+        (v) => v.props.testID === "reply-strip",
+      ),
+    ).toBe(false);
   }
 });
 

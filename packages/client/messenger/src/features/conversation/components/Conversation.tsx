@@ -186,15 +186,16 @@ function Floating(
           dimmed={model.lift !== null || asSheet}
           // The phone's draft store is still opening: the composer is drawn and takes no touch until it has (NO_DRAFTS).
           idle={props.idle}
+          strip={shownStrip}
+          asking={asking && sheet.state.expanded}
+          onSlotLayout={(room: number) =>
+            dock.send({ kind: "sheet-measured", room })
+          }
         >
           <ChatComposer
             model={composer}
-            strip={shownStrip}
             hideRow={asking && sheet.state.expanded}
             onRowHeight={layout.setRowHeight}
-            onSlotLayout={(room: number) =>
-              dock.send({ kind: "sheet-measured", room })
-            }
           />
         </ComposerDock>
       </FloatingLayer>

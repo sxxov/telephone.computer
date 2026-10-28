@@ -5,6 +5,7 @@ import {
   type CalloutProps,
   type ComposerProps,
 } from "../../index";
+import { Stack } from "../../primitives/Stack";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 /** What the chat takes: a photo, a file, the person's place. */
@@ -106,13 +107,11 @@ export function ComposerPage() {
         />
       </Variant>
       <Variant name="A reply's strip above the row">
-        <Composer
-          {...BASE}
-          {...BUTTONS}
-          strip={<Callout {...STRIP} />}
-          text="Yes, see you there"
-          canSend
-        />
+        {/* The conversation stands the strip in the dock's slot above the composer (`ComposerDock`); here it is a row above it. */}
+        <Stack gap="item">
+          <Callout {...STRIP} />
+          <Composer {...BASE} {...BUTTONS} text="Yes, see you there" canSend />
+        </Stack>
       </Variant>
       <Variant name="Nothing to attach: no Attach">
         <Composer {...BASE} attach={{ ...ATTACH, items: [] }} />

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { IconName } from "../../../icons";
 import type { Action, MenuItem } from "../../../primitives/vocabulary";
 
@@ -54,13 +53,6 @@ export type ComposerProps = {
   attachment?: ComposerAttachment;
   /** What the person is told above the row, one callout each. */
   notices?: readonly ComposerNotice[];
-  /**
-   * The reply's strip or sheet, the one reply indicator, in a slot above the rest of the composer and out of its flow: the dock's
-   * height is the row's and the notices' only, and what the slot holds takes the room the screen gives it (UL-71 S2).
-   */
-  strip?: ReactNode;
-  /** The slot's height with its gap above the row, from its layout: the room a sheet takes, which the screen's dock moves the list by. */
-  onSlotLayout?: (height: number) => void;
   /** The reply sheet's Ask field is in use: the row gives way to it, and stays mounted for its draft. */
   asking?: boolean;
 };

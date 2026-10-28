@@ -425,9 +425,10 @@ function dockOf(
     bottom: over.bottom ?? 34,
     onHeight: () => undefined,
     dimmed: over.dimmed ?? false,
+    strip: over.strip ?? null,
+    asking: over.asking === true,
     children: createElement(ChatComposer, {
       model: composerStub(),
-      strip: over.strip ?? null,
       hideRow: over.asking === true,
     }),
   }).tree as Node;
@@ -451,6 +452,43 @@ test("the dock is a native view that carries the name the screen gives it, so th
     expect(dock).toBeDefined();
     expect(dock?.props.collapsable).toBe(false);
     expect(nodes(dockOf(), "View")[0]?.props.nativeID).toBeUndefined();
+  }
+});
+
+test("the strip's slot is a child of the dock's full-height layer, as the field's box is: every ancestor of the strip spans it, so its accessibility node, its touch area and its pixels are one rectangle (UL-71 item 1)", () => {
+  reset();
+  const marker = createElement("View", { testID: "strip" });
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const tree = dockOf({ strip: marker });
+    const layer = nodes(tree, "View")[0] as Node;
+    // The layer: absolute from the screen's top to the dock's bottom, content at its end, no touch of its own.
+    expect(styleOf(layer)).toMatchObject({
+      position: "absolute",
+      top: 0,
+      justifyContent: "flex-end",
+    });
+    expect(layer.props.pointerEvents).toBe("box-none");
+    // The slot holds the strip and none of the composer's fields; the strip is not absolute (its parent's bounds are the slot's).
+    const slot = nodes(layer, "View").find(
+      (node) =>
+        styleOf(node).flex === 1 &&
+        nodes(node, "View").some((inner) => inner.props.testID === "strip"),
+    );
+    expect(slot).toBeDefined();
+    expect(nodes(slot as Node, "TextInput")).toHaveLength(0);
+    expect(styleOf(slot as Node).position).toBeUndefined();
+    expect(styleOf(slot as Node).zIndex).toBe(1);
+    // Nothing in the slot is placed outside its parent's box (the old slot was `bottom: 100%` of the composer's box).
+    expect(
+      nodes(slot as Node, "View").some(
+        (node) => styleOf(node).bottom === "100%",
+      ),
+    ).toBe(false);
+    // The dock without a reply has no slot.
+    expect(
+      nodes(dockOf(), "View").some((node) => styleOf(node).zIndex === 1),
+    ).toBe(false);
   }
 });
 
@@ -566,11 +604,10 @@ test("the composer's dock puts the reply area above the composer's field, in the
   const withStrip = dockOf({ strip: marker });
   expect(holds(withStrip)).toBe(true);
   // The strip stands in a slot above the composer's own content and out of its flow (UL-71 S2), so the dock's height is the row's: the
-  // slot is absolute, its bottom edge at the composer's top, and the composer's field is not in it.
+  // slot is the dock's layer's first child, ending at the composer's top, and the composer's field is not in it.
   const slot = nodes(withStrip, "View").find(
     (node) =>
-      styleOf(node).position === "absolute" &&
-      styleOf(node).bottom === "100%" &&
+      styleOf(node).flex === 1 &&
       nodes(node, "View").some((inner) => inner.props.testID === "strip"),
   );
   expect(slot).toBeDefined();
@@ -631,14 +668,20 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     const held = dockOf({ dimmed: true, strip: marker });
     const [dim] = scrim(held);
     expect(scrim(held)).toHaveLength(1);
-    // It takes no touches, spans the dock's width and bottom, and starts a screen's height above the dock's top: one dim over the whole page behind the sheet, the message it answers and the gaps between rows included (UL-71-BAND-1), drawn before (under) the strip and the field.
+    // It takes no touches, spans the dock's width and bottom, and starts a screen's height above the dock's top: one dim over the whole page behind the sheet, the message it answers and the gaps between rows included (UL-71-BAND-1), drawn under the strip (the slot's z-index) and the field.
     expect(styleOf(dim!).position).toBe("absolute");
     expect(styleOf(dim!).top).toBe(-env.window.height);
     expect(Number(styleOf(dim!).left)).toBeLessThan(0);
     expect(Number(styleOf(dim!).right)).toBeLessThan(0);
-    const views = nodes(held, "View");
-    const strip = views.find((node) => node.props.testID === "strip")!;
-    expect(views.indexOf(dim!)).toBeLessThan(views.indexOf(strip));
+    // The slot stands first in the dock's layer (it holds the room above the content) and is drawn over the dock's own layers by its z-index.
+    const slot = nodes(held, "View").find(
+      (node) =>
+        styleOf(node).flex === 1 &&
+        nodes(node, "View").some((inner) => inner.props.testID === "strip"),
+    )!;
+    expect(Number(styleOf(slot).zIndex)).toBeGreaterThan(
+      Number(styleOf(dim!).zIndex ?? 0),
+    );
     expect(scrim(dockOf({ strip: marker }))).toHaveLength(0);
     // iOS: the page's ramp over the 24 pt above the glass is clear while the scrim is up, so no ramp lies lit over the dim above the sheet
     // (UL-71-BAND-1); it is drawn at rest. It stays mounted either way, so it goes and comes in the same update as the scrim (no frame
@@ -666,7 +709,7 @@ test("on iOS the dock sits in the scroll edge container, so the timeline fades o
   const content = nodes(ios, "View").find(
     (node) =>
       styleOf(node).paddingTop === COMPOSER.ios.softAbove &&
-      nodes(node, "View").some((inner) => inner.props.testID === "strip"),
+      nodes(node, "TextInput").length > 0,
   );
   expect(content).toBeDefined();
   useThemeKind("android");

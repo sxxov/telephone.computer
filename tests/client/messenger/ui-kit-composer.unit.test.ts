@@ -19,8 +19,8 @@ import { iosStyleOf, noop } from "./ui-kit.support";
 import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 
 // The kit's Composer (ui-library.md §7.10, ui.md 3.2): attach, the growing
-// field and Send in one row, with the reply's strip, the notices and
-// what is attached above it. The field holds its text only (C145). The tests pin its rules, not its look.
+// field and Send in one row, with the notices and what is attached above it
+// (the reply's strip stands in the dock's slot). The field holds its text only (C145). The tests pin its rules, not its look.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
 
@@ -353,11 +353,10 @@ test("a chat that takes no kind of attachment has no Attach button", async () =>
   }
 });
 
-test("while the Ask field is in use the row is hidden but stays mounted, and what is above it stays", async () => {
-  const strip = { type: "View", props: { testID: "reply-strip" } };
+test("while the Ask field is in use the row is hidden but stays mounted", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
-    const shown = await drawOn(kind, { strip });
-    const asking = await drawOn(kind, { strip, asking: true });
+    const shown = await drawOn(kind, {});
+    const asking = await drawOn(kind, { asking: true });
     const rowOf = (tree: unknown) =>
       nodes(tree, "View").find(
         (view) =>
@@ -367,9 +366,6 @@ test("while the Ask field is in use the row is hidden but stays mounted, and wha
     expect(styleOf(rowOf(asking)!).display).toBe("none");
     // The field stays in the tree, with its draft and host.
     expect(nodes(asking, "TextInput")).toHaveLength(1);
-    expect(
-      nodes(asking, "View").some((view) => view.props.testID === "reply-strip"),
-    ).toBe(true);
   }
 });
 
@@ -431,7 +427,6 @@ test("what is attached is a chip whose press takes it off", async () => {
 });
 
 test("every visual prop of Composer changes what it draws, on both platforms", async () => {
-  const strip = { type: "View", props: { testID: "reply-strip" } };
   const changes: Record<string, unknown>[] = [
     { text: "Ok" },
     { placeholder: "Sending is not available here" },
@@ -450,7 +445,6 @@ test("every visual prop of Composer changes what it draws, on both platforms", a
       },
     },
     { notices: [{ key: "n", tone: "warning", text: "Waiting" }] },
-    { strip },
     { asking: true },
   ];
   for (const kind of [...IOS, ...ANDROID]) {

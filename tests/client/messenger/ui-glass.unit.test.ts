@@ -16,6 +16,10 @@ import {
 // glass, and glass that sits together shares one container.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
+const ComposerDock = await load(
+  "domain/conversation/Floating.tsx",
+  "ComposerDock",
+);
 const ReplyStrip = await load(
   "domain/conversation/ReplyStrip.tsx",
   "ReplyStrip",
@@ -44,38 +48,57 @@ const glassIn = (tree: unknown) => everyNode(tree).filter(isGlass);
 const glassInsideGlass = (tree: unknown) =>
   glassIn(tree).filter((node) => glassIn(node.props.children).length > 0);
 
+/** The composer in the dock as the conversation puts them together: the reply's strip stands in the dock's slot, not in the composer. */
+function docked(strip: unknown, composer: r<Record<string, unknown>>) {
+  return {
+    bottom: 0,
+    onHeight: noop,
+    dimmed: false,
+    strip,
+    children: createElement(Composer, composer),
+  };
+}
+
 /** A composer with every piece that floats above its row: the reply's strip (a stand-in of the conversation's), a notice and an attachment. */
 function stacked(over: r<Record<string, unknown>> = {}) {
+  const { strip, ...rest } = over;
   // A draft, so Send is the enabled glass (a disabled control is the flat disabled look, AD0-10).
-  return draw(Composer, {
-    text: "On my way",
-    onChange: noop,
-    placeholder: "Message",
-    canSend: true,
-    onSend: noop,
-    sendLabel: "Send",
-    attach: {
-      label: "Attach",
-      items: [{ key: "photo", label: "Photo", icon: "photo" }],
-      onSelect: noop,
-    },
-    strip: createElement("View", { testID: "reply-strip" }),
-    notices: [
+  return draw(
+    ComposerDock,
+    docked(
+      strip === undefined
+        ? createElement("View", { testID: "reply-strip" })
+        : strip,
       {
-        key: "queued",
-        tone: "warning",
-        icon: "clock",
-        text: "Waiting for network · 1 queued",
+        text: "On my way",
+        onChange: noop,
+        placeholder: "Message",
+        canSend: true,
+        onSend: noop,
+        sendLabel: "Send",
+        attach: {
+          label: "Attach",
+          items: [{ key: "photo", label: "Photo", icon: "photo" }],
+          onSelect: noop,
+        },
+        notices: [
+          {
+            key: "queued",
+            tone: "warning",
+            icon: "clock",
+            text: "Waiting for network · 1 queued",
+          },
+        ],
+        attachment: {
+          label: "Location",
+          icon: "location",
+          accessibilityLabel: "Remove attachment: Location",
+          onRemove: noop,
+        },
+        ...rest,
       },
-    ],
-    attachment: {
-      label: "Location",
-      icon: "location",
-      accessibilityLabel: "Remove attachment: Location",
-      onRemove: noop,
-    },
-    ...over,
-  });
+    ),
+  );
 }
 
 test("the composer's row is one group in one SwiftUI host and one container; its three shapes are the system's glass, the pieces above it are their own host (OWN-2, T16)", () => {
@@ -99,23 +122,28 @@ test("the composer's row is one group in one SwiftUI host and one container; its
 
 test("the reply's strip is a glass host of its own above the row, so the row's host and the composer's frame never change with it (UL-71-PUSH-5 N1)", () => {
   useThemeKind("ios");
-  const composer = mount(Composer, {
-    text: "On my way",
-    onChange: noop,
-    placeholder: "Message",
-    canSend: true,
-    onSend: noop,
-    sendLabel: "Send",
-    strip: createElement(ReplyStrip, {
-      name: "Mei",
-      text: "Can you come?",
-      count: 2,
-      expand: { onPress: noop, label: "Show 2 reply suggestions" },
-      replyingLabel: "Replying to Mei",
-      onClose: noop,
-      closeLabel: "Cancel reply",
-    }),
-  });
+  const composer = mount(
+    ComposerDock,
+    docked(
+      createElement(ReplyStrip, {
+        name: "Mei",
+        text: "Can you come?",
+        count: 2,
+        expand: { onPress: noop, label: "Show 2 reply suggestions" },
+        replyingLabel: "Replying to Mei",
+        onClose: noop,
+        closeLabel: "Cancel reply",
+      }),
+      {
+        text: "On my way",
+        onChange: noop,
+        placeholder: "Message",
+        canSend: true,
+        onSend: noop,
+        sendLabel: "Send",
+      },
+    ),
+  );
   composer.flush();
   const tree = composer.tree;
   // Two glass hosts: the strip's, above, and the row's (the close button inside the strip is a host of its own, as every kit control is).
@@ -133,14 +161,17 @@ test("the reply's strip is a glass host of its own above the row, so the row's h
   expect(ids).toEqual([]);
   expect(nodes(tree, "VStack")).toEqual([]);
   // Without a strip the container holds the row alone.
-  const bare = mount(Composer, {
-    text: "",
-    onChange: noop,
-    placeholder: "Message",
-    canSend: false,
-    onSend: noop,
-    sendLabel: "Send",
-  });
+  const bare = mount(
+    ComposerDock,
+    docked(null, {
+      text: "",
+      onChange: noop,
+      placeholder: "Message",
+      canSend: false,
+      onSend: noop,
+      sendLabel: "Send",
+    }),
+  );
   bare.flush();
   expect(nodes(bare.tree, "GlassEffectContainer")).toHaveLength(1);
   composer.unmount();
