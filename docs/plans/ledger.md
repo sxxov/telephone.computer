@@ -1,5 +1,10 @@
 # Planning ledger
 
+## `tc gate` runs the static checks (AX-02 follow-up) — 2026-10-29
+
+- 154c8f4e: `bun tc gate` (per commit, `--affected`) now runs guard, format:check, lint, typecheck, typecheck:mobile and knip before `bun run test:affected`, every step even after a failure, and ends with GATE_OK or GATE_FAIL naming what failed, as `docs/agents/gate.md` says (UL-71's round 10 found it ran only the tests).
+- **Gate:** all 326 messenger, contracts and snapshot files each alone (93 s); `tests/scripts/tc-{tools,cli,metro}.unit.test.ts` (14 + 44 pass, a new failure-path test); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## AX-03 done: a short AGENTS.md (C149) — 2026-10-29
 
 - 0be42edf: AGENTS.md is 90 lines / 7.9 KB (was 185 / 19.8 KB): a "your task → read" table, the task loop, the 13 rules, the product invariants, git. Procedures moved to `docs/agents/`: `gate.md` (C116, C124, C139, C149, done, evidence), `conventions.md` (old §5), `orchestrator.md` (C106, the 2026-10-12 instruction, blocking, mailbox), `docs-and-skills.md` (old §7, §9), `ui-loop.md` (`bun tc` loop, requests, C142/C148).
