@@ -26,11 +26,13 @@ function targets(
       "down",
       `${MAIN_METRO_PORT} is main's Metro; tc never stops it`,
     );
+  // A relative path ("../telephone.computer-worktrees/UL-71") names the same worktree as its absolute record.
+  const tail = target.replace(/^(\.\.?\/)+/, "").replace(/\/+$/, "");
   const found = metro.filter(
     (m) =>
       String(m.port) === target ||
       m.worktree === target ||
-      m.worktree.endsWith(`/${target}`),
+      m.worktree.endsWith(`/${tail}`),
   );
   if (found.length === 0)
     throw usageError(

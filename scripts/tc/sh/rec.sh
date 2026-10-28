@@ -95,6 +95,9 @@ drv() { curl -s -m 10 -X POST -H 'Content-Type: application/json' -d "${2:-{\}}"
 screen_w=0; screen_h=0
 set_look() {
   if [[ "$platform" == android ]]; then
+    # A window out of touch mode draws Android's focus highlight on the first focusable view, which read as a stuck press
+    # band in the v0.1 captures (S3, 2026-10-29): one touch in the status bar's corner puts it back in touch mode.
+    if adbs shell dumpsys window 2> /dev/null | grep -q 'mInTouchMode=false'; then adbs shell input tap 2 2; sleep 0.2; fi
     local want before after
     want=$([[ $appearance == dark ]] && echo yes || echo no)
     before="$(adbs shell cmd uimode night | tr -d '\r') $(adbs shell settings get system font_scale | tr -d '\r')"

@@ -177,6 +177,13 @@ describe("tc down", () => {
     expect(
       byName.host.calls.filter((call) => call.startsWith("signal")),
     ).toEqual(["signal 502 SIGTERM"]);
+    const byRelative = await runTc(
+      ["down", "../telephone.computer-worktrees/UL-71/"],
+      { files },
+    );
+    expect(
+      byRelative.host.calls.filter((call) => call.startsWith("signal")),
+    ).toEqual(["signal 502 SIGTERM"]);
   });
 
   test("escalates to SIGKILL when a Metro ignores SIGTERM", async () => {
