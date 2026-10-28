@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-74 scroll-edge without KVO merged (v0.1) — 2026-10-29
+
+- 68117061: the scroll-edge module is told of a React Native page's scrolls through RN's own scroll listener (`ScrollWatch.swift`) instead of KVO on `contentOffset`/`contentSize`; KVO stays only for non-RN scroll views. Cause: 3 main-thread crashes today in KVO's swizzled setter during a programmatic `scrollTo` (`_NSSetPointValueAndNotify`), the app's only `contentOffset` observer.
+- Evidence (simulator): 76 cycles on empty screens plus 40 opens of two real conversations with rows, .ips 26 to 26, pid stable; the crash was never reproduced before the fix either. Art director UL-74-SCROLL-1 MERGE yes on main-JS retakes (Space pages, Settings, conversation stills). Owed: a Space with no chats, scrolled.
+- **Gate:** 329 files, 0 failures, 72 s; static checks pass (`bin/merge-card.sh`).
+
 ## UL-75 waiting notice and UL-73 keyboard lift merged (v0.1) — 2026-10-29
 
 - UL-75, a4b4954c: the conversation's waiting notice is the kit's standing snackbar (iOS glass capsule hugging its words, "Try now" inline; Android M3 snackbar with a trailing action), in the dock's flow 16 pt above the row; catalogue "Standing notice" page. Art director UL-75-NOTICE-1 MERGE yes (iOS light and dark). Owed: Android frames; the notice's leave closes the room in one frame (fade then spring).
