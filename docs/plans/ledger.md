@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-73 send path: the bubble at the tap (v0.1) — 2026-10-29
+
+- 2 commits to 353b4dc0: the outbox holds the chat's latest send from the tap, so the pending bubble (clock) shows in the tap's frame and the field clears; one row keyed by its command id from the tap to the echo; a refused send keeps its bubble as a failure; the waiting notice shows only for a real wait (after 1 s, held at least 500 ms), so the one-frame "Waiting for network" card is gone.
+- Art director UL-73-SEND-1 MERGE yes (Android light; network-off run). Owed: Android dark, iOS light and dark, a real network wait on a device (the fake source ignores airplane mode), the failed-send bubble. New pre-existing major: the waiting notice's form (NOTICE).
+- **Gate:** 329 files, 0 failures, 67 s; static checks pass (`bin/merge-card.sh`); new tests in `tests/client/messenger/send-live.unit.test.ts`.
+
 ## UL-73 link pages at large text and UL-71 dark close merged (v0.1) — 2026-10-29
 
 - UL-73, 4 commits to ea8ee10a: at large text the Instagram and Messenger link pages open at their consent, ahead of Continue (LT-7). On iOS the inline title arrives with the push from its first frame, and the bar veil runs from the screen's top through the title row at rest. Art director UL-73-CONSENT-4 MERGE yes (iOS, light and dark, large and normal text). Owed: dark-large release, the catalogue `rests-at-end` page.
