@@ -4,14 +4,20 @@ export const LAST_KNOWN_FORMAT = "1";
 /**
  * The server reads the phone keeps a copy of (C146, X1): content-free answers the screens draw at once on a cold start
  * and then revalidate. Never a message, a memory's text or a name of anyone but the signed-in person: the account's
- * name, email and sign-in providers, the Spaces with their plans and roles, each Space's chat selection, and how many
- * memories a chat has. An allowlist by query key, so a read added later is not kept by accident.
+ * name, email and sign-in providers, the Spaces with their plans and roles, each Space's chat selection and usage
+ * figures, and how many memories a chat has. An allowlist by query key, so a read added later is not kept by accident.
  */
 export function keptQuery(key: readonly unknown[]): boolean {
   const [scope, , kind] = key;
   if (scope === "account") return key[1] === "me";
   if (scope === "groups")
-    return kind === "list" || kind === "selection" || kind === "space-chats";
+    return (
+      kind === "list" ||
+      kind === "selection" ||
+      kind === "space-chats" ||
+      // A Space's usage: its seats, its messages this month, its plan's state; figures only.
+      kind === "usage"
+    );
   return scope === "memories" && kind === "count";
 }
 

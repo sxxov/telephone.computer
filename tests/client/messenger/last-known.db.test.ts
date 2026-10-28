@@ -97,10 +97,11 @@ test("the account, the Spaces, a selection and a memory count are kept as they l
     count: 4,
     more: false,
   });
+  first.answer(["groups", "u1", "usage", "g1"], { kind: "usage", seats: 1 });
   await settle();
   // A restart: a new store over the same file, and a cache that has nothing yet.
   const second = await start();
-  expect(second.restored).toHaveLength(4);
+  expect(second.restored).toHaveLength(5);
   for (const one of second.restored) expect(one.at).toBe(0);
   const byKey = new Map(
     second.restored.map((one) => [JSON.stringify(one.key), one.data]),
@@ -111,6 +112,10 @@ test("the account, the Spaces, a selection and a memory count are kept as they l
   expect(
     byKey.get(JSON.stringify(["groups", "u1", "space-chats", "g1"])),
   ).toEqual(SELECTION);
+  expect(byKey.get(JSON.stringify(["groups", "u1", "usage", "g1"]))).toEqual({
+    kind: "usage",
+    seats: 1,
+  });
   expect(
     byKey.get(JSON.stringify(["memories", "u1", "count", "chat-1"])),
   ).toEqual({ count: 4, more: false });
