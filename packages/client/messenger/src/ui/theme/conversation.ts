@@ -35,6 +35,11 @@ export const CONVERSATION = {
      * and a late one changes no line (V9).
      */
     sparkleCorner: 3,
+    /**
+     * A one-line message with a sparkle gives the sparkle its own line over the time (LT-1): the sparkle's foot to the time's
+     * line box. The sparkle's box is the glyph's, so the line grows with the text size.
+     */
+    sparkleToTime: 2,
     /** On a photo with no header, the sparkle sits in a pill this far in from the photo's corner. */
     sparkleOnPhoto: 6,
     sparklePillPad: 4,
@@ -45,6 +50,14 @@ export const CONVERSATION = {
     /** A photo bubble's header and caption gaps from the photo. */
     photoHeaderGap: 5,
     photoCaptionGap: 6,
+  },
+  title: {
+    /**
+     * iOS: the title's glass capsule is round at its ends, so a line of text in its lower half meets the rim sooner than the
+     * avatar's circle does (the capsule curves in about 5 pt at the member count's ink). The trailing room is the leading one
+     * and this much more, so "6 members" has the air the avatar has, about 5 pt (K-4).
+     */
+    glassTrailing: 3,
   },
   reactions: {
     /** A message's reactions at rest sit this far under its bubble, start this far in from the bubble's edge (its own side padding), and are this tall above and below their words. */
