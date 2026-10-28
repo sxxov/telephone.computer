@@ -175,6 +175,10 @@ export const CHAT_OPEN_AHEAD = 8;
 // How long after Chats shows its top chats the reads above start: its own first draws are done by then, and the reads
 // (which run on the JS thread when they answer) do not take the first frames from them.
 export const CHAT_OPEN_AHEAD_DELAY_MS = 500;
+// The composer tells that a send is waiting for the network only once it has waited this long, and keeps telling it until the
+// send goes: the phone hands a send to its connector in a few hundred milliseconds (UL-73-SEND-1: the tap to the saved
+// record took 0.5 to 0.7 s on the emulator), and a notice for a wait that short is one frame of a card over the timeline.
+export const QUEUED_NOTICE_AFTER_MS = 1_000;
 // The Chats list keeps this many of its top rows on the phone (`useHeldRows`): a screenful (a 6.9 in phone shows 10 chat rows
 // at the default text size; two more for the row under the fold), so the first frame of a cold start is real rows whatever
 // the length of the list the phone read. Each is about 250 bytes of names, preview and counts, local to this phone.

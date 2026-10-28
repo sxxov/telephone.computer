@@ -31,6 +31,7 @@ import {
   type ReadModel,
 } from "../../native/read-model";
 import { NO_CAPABILITY } from "./capability";
+import type { LiveSend } from "./live-send";
 import { Outbox, type DeliveryNote, type SendBridge } from "./outbox";
 
 const outboxes = new WeakMap<r<DraftStore>, Outbox>();
@@ -76,6 +77,18 @@ export function useDeliveryNote(
   return useSyncExternalStore(
     (listener: () => void) => outbox.subscribe(listener),
     () => outbox.note(owner, chat),
+  );
+}
+
+/** The chat's latest send as the outbox knows it: on its way from the tap, then the runtime's record. */
+export function useLiveSend(
+  outbox: Outbox,
+  owner: string,
+  chat: r<CanonicalChatRef>,
+): r<LiveSend> | null {
+  return useSyncExternalStore(
+    (listener: () => void) => outbox.subscribe(listener),
+    () => outbox.live(owner, chat),
   );
 }
 

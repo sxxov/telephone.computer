@@ -195,6 +195,7 @@ const model = (overrides: r<Record<string, unknown>> = {}) =>
   ({
     network: "whatsapp",
     state: { kind: "none" },
+    queuedHeld: true,
     replyProblem: null,
     attachProblem: null,
     ...overrides,

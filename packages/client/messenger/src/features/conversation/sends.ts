@@ -2,6 +2,7 @@ import type { SendRecord } from "@common/contracts/native/send";
 import { formatClock } from "../../lib/format";
 import type { Radii } from "../../ui/theme/scale";
 import { attachmentLabel } from "../composer/attachment";
+import type { SendEntry } from "../composer/live-send";
 import type { BubbleView } from "./bubble-view";
 import { bubbleCorners, type StackPosition } from "./bubbles";
 
@@ -69,12 +70,12 @@ function statusOf(mark: SendMark): BubbleView["status"] {
  * and can be sent again; only the newest not-sent row takes it.
  */
 export function sendRows(
-  records: readonly r<SendRecord>[],
+  records: readonly r<SendEntry>[],
   radius: r<Pick<Radii, "bubble" | "bubbleJoined">>,
   retryable: boolean,
 ): readonly SendRow[] {
   const last = records.length - 1;
-  return records.map((record: r<SendRecord>, index: number) => {
+  return records.map((record: r<SendEntry>, index: number) => {
     const mark = sendMark(record);
     const text =
       record.text === null || record.text === "" ? null : record.text;

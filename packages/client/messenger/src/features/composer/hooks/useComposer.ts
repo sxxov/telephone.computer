@@ -21,13 +21,17 @@ import {
   replySource,
   useDeliveryNote,
   useDraft,
+  useLiveSend,
   useOutbox,
   useSendCapability,
 } from "../api";
 import { attach, type AttachChoice } from "../attachment";
 import { composerCapability } from "../capability";
 import { devicePickers } from "../pickers";
-import { sendState, type SendState } from "../send-state";
+import type { LiveSend } from "../live-send";
+import { inFlight, sendState, type SendState } from "../send-state";
+import { QUEUED_NOTICE_AFTER_MS } from "../../../limits";
+import { useHeldNotice } from "./useHeldNotice";
 
 /** The composer of one chat: its draft, its latest send and what it can do. */
 export type ComposerModel = {
@@ -35,6 +39,10 @@ export type ComposerModel = {
   readonly text: string;
   readonly replyTo: r<SourceMessageRef> | null;
   readonly state: SendState;
+  /** The chat's latest send as this run knows it, for its bubble from the tap on; null when none was started here. */
+  readonly live: r<LiveSend> | null;
+  /** A send waiting for the network has waited long enough to be told (a hand-over to the connector is not a wait). */
+  readonly queuedHeld: boolean;
   /** The platform policy's line for the chat's account (a rate limit, a ban, a quiet source); null when it is fine (C130). */
   readonly accountNotice: AccountNotice | null;
   readonly canSend: boolean;
@@ -128,6 +136,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   const outbox = useOutbox(drafts);
   const draft = useDraft(drafts, owner, chat);
   const note = useDeliveryNote(outbox, owner, chat);
+  const live = useLiveSend(outbox, owner, chat);
   const accounts = useMemo(
     () => [{ connection, accountId: chat.accountId }],
     [connection, chat.accountId],
@@ -159,11 +168,20 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   const { capability, isKnown } = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
   const { sends } = taken;
+  const state = sendState(draft, note, account?.state);
+  const queuedHeld = useHeldNotice(
+    state.kind === "queued" && state.reason !== "waiting",
+    QUEUED_NOTICE_AFTER_MS,
+  );
+  // A send in flight has taken the field's text and attachment: the field is clear in the frame of the tap, and its message is a bubble.
+  const sent = inFlight(draft);
   return {
     network: chat.network,
-    text: draft.text,
+    text: sent ? "" : draft.text,
     replyTo: draft.replyTo ?? null,
-    state: sendState(draft, note, account?.state),
+    state,
+    live,
+    queuedHeld,
     accountNotice: accountNotice(chat.network, account, Date.now()),
     // Until the runtime answers what the chat takes, Send is drawn as it will be for a chat that takes messages (a draft is there at the first frame, and Send does not change after it, OWN-6).
     canSend: (sends || !isKnown) && drafts.canSend(owner, chat),
@@ -172,7 +190,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     canReply: taken.canReply,
     attachChoices: taken.attachChoices,
     replyProblem: replyProblem(reply.status, reply.data),
-    attachment: draft.attachment ?? null,
+    attachment: sent ? null : (draft.attachment ?? null),
     attachProblem: attachProblemOf(attaching.status, attaching.data),
     setText: (text: string) => void drafts.setText(owner, chat, text),
     attach: (choice: AttachChoice) => attaching.mutate(choice),

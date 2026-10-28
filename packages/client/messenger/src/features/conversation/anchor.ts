@@ -109,6 +109,12 @@ export type BottomAnchor = {
   onLayout(event: r<LayoutEvent>): void;
   onContentSizeChange(width: number, height: number): void;
   /**
+   * Shows the list's end once the native view has laid out what was added at
+   * it: a send's bubble, added in the frame of the tap, is laid out after the
+   * follow that its growth called for was sent.
+   */
+  followEnd(): void;
+  /**
    * The padding keyboard-controller adds below the content changed. It scrolls
    * nothing: keyboard-controller moves the list's offset by as much as its
    * padding, so the anchor does the same in what it knows, and a list at its
@@ -273,6 +279,16 @@ function putBackAtEnd(
   geometry.atEnd = true;
 }
 
+/** Shows the list's end if it showed it and is not held: the native view has laid out what grew at it by now. */
+function followEnd(
+  geometry: r<ListGeometry>,
+  list: r<ScrollTarget> | null,
+  holding: boolean,
+): void {
+  if (holding || !geometry.atEnd) return;
+  list?.getNativeScrollRef()?.scrollToEnd({ animated: false });
+}
+
 /** A command that hands the list to the reader or to a hold: it is no longer pinned to its end (`unpin`). */
 function unpinning<Args extends readonly unknown[]>(
   geometry: wr<ListGeometry>,
@@ -349,9 +365,8 @@ export function bottomAnchor(
     else native.scrollToEnd({ animated: false });
   };
   return {
-    attach: (target) => {
-      list = target;
-    },
+    attach: (target) => void (list = target),
+    followEnd: () => followEnd(geometry, list, lifted.holding()),
     onScroll: (event) => {
       const wasAtEnd = geometry.atEnd;
       scrolled(geometry, event);

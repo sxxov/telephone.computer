@@ -59,6 +59,13 @@ function TimelineLayer(
     !memories.pending,
   ]);
   const { anchor } = model;
+  // A send's bubble is in the list from the tap: the list shows it once it is laid out.
+  const sending = model.composer.live?.entry.commandId ?? null;
+  useEffect(() => {
+    if (sending === null) return;
+    const frame = requestAnimationFrame(() => anchor.followEnd());
+    return () => cancelAnimationFrame(frame);
+  }, [sending, anchor]);
   useEffect(() => {
     if (selected === null) return;
     const index = model.rows.findIndex(

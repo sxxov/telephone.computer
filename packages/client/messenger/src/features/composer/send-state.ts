@@ -77,6 +77,21 @@ export function sendState(
   }
 }
 
+/**
+ * The draft's latest send has been handed over and has not settled, and the
+ * person has not typed since: the field shows nothing, the message is the
+ * send's now (a bubble from the tap), and its text stays in the draft until
+ * the send settles, so a failure can give it back.
+ */
+export function inFlight(draft: r<ComposerDraft>): boolean {
+  const send = draft.send;
+  return (
+    send !== undefined &&
+    send.outcome === undefined &&
+    draft.revision === send.draftRevision
+  );
+}
+
 /** The composer's line for a send state; null when there is nothing to say. */
 export function sendStateText(
   state: r<SendState>,

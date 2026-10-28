@@ -19,6 +19,7 @@ import {
   type SendOutcome,
 } from "../../data/drafts";
 import type { ReadConnection } from "../../native/read-model";
+import { pendingEntry, type LiveSend } from "./live-send";
 
 /** The native send calls the outbox makes; the app passes the bridge. */
 export interface SendBridge {
@@ -78,7 +79,9 @@ export class Outbox {
   readonly #bridge: r<SendBridge>;
   readonly #newCommandId: r<() => string>;
   readonly #onError: r<(error: unknown) => void>;
+  readonly #now: r<() => string>;
   readonly #notes = new Map<string, DeliveryNote>();
+  readonly #live = new Map<string, r<LiveSend>>();
   readonly #listeners = new Set<() => void>();
   #tail: Promise<void> = Promise.resolve();
 
@@ -87,11 +90,13 @@ export class Outbox {
     bridge: r<SendBridge>,
     newCommandId: r<() => string>,
     onError: r<(error: unknown) => void>,
+    now: r<() => string> = () => new Date().toISOString(),
   ) {
     this.#drafts = drafts;
     this.#bridge = bridge;
     this.#newCommandId = newCommandId;
     this.#onError = onError;
+    this.#now = now;
   }
 
   subscribe(listener: r<() => void>): () => void {
@@ -103,6 +108,22 @@ export class Outbox {
 
   note(owner: string, chat: r<CanonicalChatRef>): DeliveryNote | null {
     return this.#notes.get(draftKey(owner, chat)) ?? null;
+  }
+
+  /**
+   * The chat's latest send as this run knows it: from the tap that started
+   * it (before the command is written), then the runtime's saved record. The
+   * timeline draws it until the runtime's own list has it, so a send is on
+   * screen from the tap to its echo with no gap.
+   */
+  live(owner: string, chat: r<CanonicalChatRef>): r<LiveSend> | null {
+    return this.#live.get(draftKey(owner, chat)) ?? null;
+  }
+
+  #setLive(key: string, live: r<LiveSend> | null): void {
+    if (live === null) this.#live.delete(key);
+    else this.#live.set(key, live);
+    for (const listener of this.#listeners) listener();
   }
 
   #setNote(key: string, note: DeliveryNote | null): void {
@@ -122,14 +143,30 @@ export class Outbox {
   ): Promise<boolean> {
     // An id is drawn only for a send that will start.
     if (!this.#drafts.canSend(owner, chat)) return false;
+    const key = draftKey(owner, chat);
+    const commandId = this.#newCommandId();
+    // The bubble is on screen in the frame of the tap: the draft's change, which
+    // clears the field, and this one reach the screen together.
+    this.#setLive(key, {
+      entry: pendingEntry(
+        commandId,
+        this.#drafts.read(owner, chat),
+        this.#now(),
+      ),
+      refused: false,
+    });
     let command: r<SendCommand> | null;
     try {
-      command = await this.#drafts.beginSend(owner, chat, this.#newCommandId());
+      command = await this.#drafts.beginSend(owner, chat, commandId);
     } catch (error) {
+      this.#setLive(key, null);
       this.#onError(error);
       return false;
     }
-    if (command === null) return false;
+    if (command === null) {
+      this.#setLive(key, null);
+      return false;
+    }
     await this.deliver(owner, chat, connection);
     return true;
   }
@@ -167,6 +204,12 @@ export class Outbox {
       this.#notes.get(key) === "sending"
     )
       return Promise.resolve();
+    // A send that waited through a restart is drawn from its command.
+    if (this.#live.get(key)?.entry.commandId !== command.commandId)
+      this.#live.set(key, {
+        entry: pendingEntry(command.commandId, command, this.#now()),
+        refused: false,
+      });
     this.#setNote(key, "sending");
     const attempt = this.#tail.then(() =>
       this.#attempt(owner, chat, connection, command),
@@ -227,6 +270,10 @@ export class Outbox {
           });
     if (sent.outcome === "unavailable") return "unavailable";
     if (sent.outcome === "refused") {
+      // Nothing was saved: the bubble stays, as a failure, until the draft changes.
+      const key = draftKey(owner, chat);
+      const live = this.#live.get(key);
+      if (live !== undefined) this.#live.set(key, { ...live, refused: true });
       this.#drafts.settleSend(owner, chat, command.commandId, {
         kind: "refused",
       });
@@ -242,6 +289,7 @@ export class Outbox {
     command: r<SendCommand>,
     record: r<SendRecord>,
   ): DeliveryNote | null {
+    this.#live.set(draftKey(owner, chat), { entry: record, refused: false });
     const outcome = outcomeOf(record);
     // Still queued by a call this run did not make: it settles on a change.
     if (outcome === null) return "unavailable";

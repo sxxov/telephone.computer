@@ -53,6 +53,7 @@ function modelOf(
     text: "",
     replyTo: null,
     state: { kind: "none" },
+    queuedHeld: true,
     canSend: false,
     sends: true,
     known: true,
