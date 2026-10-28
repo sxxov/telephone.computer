@@ -326,17 +326,24 @@ test("the message input is as tall as the lines its text needs, however the text
       nativeEvent: { lines: [{}, {}, {}] },
     });
     shown.flush();
+    // iOS: exactly the lines read. Android: at least the lines read, and as tall as its own text needs above that (no fixed height), so a count read a line short never hides the first lines (UL-71 S2).
+    const tall = (node: Parameters<typeof styleOf>[0]) =>
+      kind === "android" ? styleOf(node).minHeight : styleOf(node).height;
     const field = nodes(shown.tree, "TextInput")[0]!;
-    expect(styleOf(field).height).toBe(3 * line);
+    expect(tall(field)).toBe(3 * line);
+    if (kind === "android") expect(styleOf(field).height).toBeUndefined();
     // Past its most it scrolls; an empty field is its fewest again.
     (copy!.props.onTextLayout as (event: unknown) => void)({
       nativeEvent: { lines: Array.from({ length: 9 }, () => ({})) },
     });
     shown.flush();
-    expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(6 * line);
+    expect(tall(nodes(shown.tree, "TextInput")[0]!)).toBe(6 * line);
+    expect(styleOf(nodes(shown.tree, "TextInput")[0]!).maxHeight).toBe(
+      6 * line,
+    );
     shown.update({ value: "", onChange: noop, placeholder: "Message" });
     shown.flush();
-    expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(line);
+    expect(tall(nodes(shown.tree, "TextInput")[0]!)).toBe(line);
     shown.unmount();
   }
 });

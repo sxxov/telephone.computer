@@ -140,7 +140,11 @@ export function fieldHeight(
   return least + (Math.min(LINES.max, Math.max(1, lines)) - 1) * line;
 }
 
-function useLines(value: string, range: r<{ min: number; max: number }>) {
+function useLines(
+  value: string,
+  range: r<{ min: number; max: number }>,
+  own: r<{ current: string | null }>,
+) {
   const theme = useTheme();
   const window = useWindowDimensions();
   const [read, setRead] = useState<LinesRead>(NO_READ);
@@ -150,10 +154,15 @@ function useLines(value: string, range: r<{ min: number; max: number }>) {
   const fresh = read.value === value;
   // Words that arrive whole after the field is there (a suggestion put in, a paste, a draft read late: more than a keystroke at once) are not drawn until the
   // field has the height they need, so no frame shows them clipped to the lines it had. Words it is mounted with are drawn at once, at the rough height.
+  // Words the field itself sent up (`own`: a keyboard's burst of keys, a swipe-typed or auto-corrected word) are on the screen already, so they are never
+  // held back: the field blanked while it was typed into (UL-71 S2, Android).
   const before = useRef(value);
   const whole = useRef<string | null>(null);
   if (before.current !== value) {
-    if (Math.abs(value.length - before.current.length) > 1)
+    if (
+      Math.abs(value.length - before.current.length) > 1 &&
+      own.current !== value
+    )
       whole.current = value;
     before.current = value;
   }
@@ -255,6 +264,44 @@ function LinesProbe(
   );
 }
 
+/** What the text view's style needs of the field around it. */
+type InputStyleSpec = {
+  lines: number;
+  line: number;
+  min: number;
+  max: number;
+  hidden: boolean;
+  disabled: boolean;
+  beforeAccessory: boolean;
+};
+
+/**
+ * The text view's style: the body type in the primary role, its height, and the insets its text runs through.
+ *
+ * Android: the view is at least the lines read so far and as tall as its own text needs, up to `max`. A count read a line
+ * short (the hidden copy breaks its lines with another strategy than the text view, and the view's own report can lag a
+ * keystroke) left the view a line short of its text, scrolled to the caret with the first lines out of sight (UL-71 S2).
+ * iOS keeps the exact height of the lines read.
+ */
+function inputStyle(theme: r<Theme>, spec: r<InputStyleSpec>) {
+  const { maxFontSizeMultiplier: _scaled, ...body } = theme.textStyle.body.rn;
+  const { line } = spec;
+  return {
+    ...body,
+    color: spec.disabled ? theme.color.text.disabled : theme.color.text.primary,
+    ...(theme.platform === "android"
+      ? { minHeight: spec.lines * line }
+      : { minHeight: spec.min * line, height: spec.lines * line }),
+    maxHeight: spec.max * line,
+    opacity: spec.hidden ? 0 : 1,
+    paddingVertical: 0,
+    // The field holds its text and its placeholder only (OWN-3, T18): they run to the trailing inset, 12 on both platforms.
+    paddingLeft: theme.spacing[4],
+    paddingRight: spec.beforeAccessory ? theme.spacing[1] : theme.spacing[3],
+    textAlignVertical: "top",
+  } as const;
+}
+
 /**
  * The growing multi-line input of the composer and Ask: the body style in the
  * primary role (it holds its text and nothing else: no icon or button inside it, OWN-3), at least a touch target tall (its first line in the middle),
@@ -279,7 +326,9 @@ export function MessageInput(props: r<MessageInputProps>) {
   const max = Math.max(min, props.lines?.max ?? LINES.max);
   // One line sits in the middle of the touch target; more lines keep that padding.
   const padding = Math.max(0, (theme.size.hit - body.lineHeight) / 2);
-  const { lines, reading, hidden } = useLines(props.value, { min, max });
+  // The last words the field sent up itself: what it holds, not words that arrive from outside it.
+  const own = useRef<string | null>(null);
+  const { lines, reading, hidden } = useLines(props.value, { min, max }, own);
   const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
   if (props.disabled === true && props.value === "")
     return (
@@ -320,7 +369,10 @@ export function MessageInput(props: r<MessageInputProps>) {
         }
         {...caretProps(theme)}
         value={props.value}
-        onChangeText={props.onChange}
+        onChangeText={(text: string) => {
+          own.current = text;
+          props.onChange(text);
+        }}
         editable={props.disabled !== true}
         {...(props.onSubmit === undefined
           ? {}
@@ -328,25 +380,15 @@ export function MessageInput(props: r<MessageInputProps>) {
         maxFontSizeMultiplier={maxFontSizeMultiplier}
         // A touch on the padding above or below reaches the field, as when it was inside.
         hitSlop={{ top: padding, bottom: padding }}
-        style={{
-          ...body,
-          color:
-            props.disabled === true
-              ? theme.color.text.disabled
-              : theme.color.text.primary,
-          minHeight: min * line,
-          maxHeight: max * line,
-          height: lines * line,
-          opacity: hidden ? 0 : 1,
-          paddingVertical: 0,
-          // The field holds its text and its placeholder only (OWN-3, T18): they run to the trailing inset, 12 on both platforms.
-          paddingLeft: theme.spacing[4],
-          paddingRight:
-            props.beforeAccessory === true
-              ? theme.spacing[1]
-              : theme.spacing[3],
-          textAlignVertical: "top",
-        }}
+        style={inputStyle(theme, {
+          lines,
+          line,
+          min,
+          max,
+          hidden,
+          disabled: props.disabled === true,
+          beforeAccessory: props.beforeAccessory === true,
+        })}
       />
     </View>
   );
