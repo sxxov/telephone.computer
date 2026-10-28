@@ -108,6 +108,14 @@ function TimelineLayer(
   );
 }
 
+/** The reply sheet is up (not its strip): a message has its sheet open and the chat has a Space to answer from. */
+function sheetIsUp(
+  state: r<{ target: unknown; expanded: boolean }>,
+  scope: unknown,
+): boolean {
+  return state.target !== null && scope !== null && state.expanded;
+}
+
 /**
  * What floats over the timeline: the composer with the reply above it (the
  * reply sheet, up or as its strip, the one reply indicator), and what
@@ -129,8 +137,7 @@ function Floating(
   // The sheet's Ask field has the keyboard or holds text: the composer's row gives way to it.
   const [asking, setAsking] = useState(false);
   // The reply's strip: the sheet while it is up, else the collapsed strip, which is held while it goes back into the field (OWN-2).
-  const asSheet =
-    sheet.state.target !== null && scope !== null && sheet.state.expanded;
+  const asSheet = sheetIsUp(sheet.state, scope);
   const live =
     sheet.state.target === null && composer.replyTo === null ? null : (
       <ReplyStrip
@@ -173,7 +180,8 @@ function Floating(
           id={COMPOSER_DOCK_ID}
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
-          dimmed={model.lift !== null}
+          // The page dims with the sheet's first frame: its panel and the dim are one layer (UL-71-PUSH-5 N3), the hold lifting the message after.
+          dimmed={model.lift !== null || asSheet}
           // The phone's draft store is still opening: the composer is drawn and takes no touch until it has (NO_DRAFTS).
           idle={props.idle}
         >
