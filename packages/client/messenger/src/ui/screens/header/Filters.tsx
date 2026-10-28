@@ -46,10 +46,8 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
       useNativeDriver: true,
     });
     const timer = setTimeout(() => {
-      if (live)
-        fade.start((result: r<{ finished: boolean }>) => {
-          if (live && result.finished) setFrom(null);
-        });
+      // However the fade ends (a backgrounded app can interrupt it), the old bar is dropped: the new one is whole.
+      if (live) fade.start(() => setFrom(null));
     }, START_AFTER_MS);
     return () => {
       live = false;
