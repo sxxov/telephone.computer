@@ -37,8 +37,9 @@ import { useSurface } from "../primitives/surfaceContext";
 import type { Theme } from "../theme/theme";
 import { symbolFont } from "../symbols";
 import { useTheme } from "../theme/useTheme";
+import { useInsertSpring } from "../feedback/arrival";
 import { ComposeChipPart } from "./native/ChipAndroid";
-import { pillGlass, SwiftChipPart } from "./native/ChipIos";
+import { countRoom, pillGlass, SwiftChipPart } from "./native/ChipIos";
 import type { ChipLook } from "./chipLook";
 import { useModuleIcon, useQuietFill } from "./look";
 import { Skeleton } from "../feedback/Skeleton";
@@ -209,6 +210,14 @@ function IosPills(
   props: r<ChipBarProps & { margin: number; extra: readonly ModifierConfig[] }>,
 ) {
   const theme = useTheme();
+  // A count arriving widens its pill and moves the pills after it: the row grows on one short spring, never in one frame.
+  const room = useInsertSpring(
+    props.items.reduce(
+      (sum: number, item: r<ChipBarItem>) =>
+        (sum * 5 + countRoom(itemLook(item, props))) % 1e9,
+      0,
+    ),
+  );
   return (
     // The row is as tall as its pills from the first paint, before the native view has measured: a bar that starts
     // at no height and grows moves everything under it (OWN-6, T13).
@@ -225,7 +234,7 @@ function IosPills(
         <GlassEffectContainer spacing={theme.spacing[1]}>
           <HStack
             spacing={theme.spacing[2]}
-            modifiers={[padding({ horizontal: props.margin })]}
+            modifiers={[padding({ horizontal: props.margin }), ...room]}
           >
             {props.items.map((item: r<ChipBarItem>) => {
               const look = itemLook(item, props);

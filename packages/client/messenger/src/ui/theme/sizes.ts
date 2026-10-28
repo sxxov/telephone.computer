@@ -33,8 +33,8 @@ export type IconRole =
 /**
  * An icon's size: `text` is 1em of a type style (the words beside it);
  * `alone` is a glyph size in points or dp at the default text size, which
- * grows with the text but is held to the compact cap, because the circle or
- * tile around it keeps its size.
+ * grows with the text but is held to the compact cap, because the tile around
+ * it keeps its size (an icon button's circle grows with its glyph).
  */
 type IconSpec =
   | {

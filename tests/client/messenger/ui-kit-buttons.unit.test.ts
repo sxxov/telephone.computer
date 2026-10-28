@@ -403,6 +403,158 @@ test("a busy IconButton keeps its fill and its spoken label on Android: the modu
   });
 });
 
+/** The looks a busy control can be in: each with the ink its words or glyph take, and the spinner must take the same. */
+const BUSY_LOOKS = [
+  {
+    emphasis: "primary",
+    ink: (c: r<typeof env.theme.color>) => c.text.onAccent,
+  },
+  {
+    emphasis: "primary",
+    tone: "destructive",
+    ink: (c: r<typeof env.theme.color>) => c.text.onDestructive,
+  },
+  {
+    emphasis: "secondary",
+    ink: (c: r<typeof env.theme.color>) => c.text.primary,
+  },
+  {
+    emphasis: "secondary",
+    tone: "destructive",
+    ink: (c: r<typeof env.theme.color>) => c.status.destructive,
+  },
+] as const;
+
+test("a busy Button and a busy IconButton draw their spinner in the ink of their own words or glyph, on iOS in light and dark: on-accent on the accent, white on the destructive red, the label's ink on the glass (UL-72, C147)", async () => {
+  for (const kind of IOS)
+    for (const { ink, ...look } of BUSY_LOOKS) {
+      const colour = ink(
+        (useThemeKind(kind), env.theme.color) as r<typeof env.theme.color>,
+      );
+      const button = { label: "Save", onPress: noop, ...look };
+      const idle = await drawOn(kind, Button, button);
+      expect(
+        modifierOf(nodes(idle, "SwiftText")[0]!, "foregroundStyle").style,
+      ).toBe(colour);
+      const busy = await drawOn(kind, Button, { ...button, busy: true });
+      expect(modifierOf(nodes(busy, "ProgressView")[0]!, "tint").tint).toBe(
+        colour,
+      );
+      const icon = {
+        icon: "trash",
+        accessibilityLabel: "Delete",
+        onPress: noop,
+        ...look,
+      };
+      const glyph = await drawOn(kind, IconButton, icon);
+      expect(
+        modifierOf(nodes(glyph, "SwiftImage")[0]!, "foregroundStyle").style,
+      ).toBe(colour);
+      const spinning = await drawOn(kind, IconButton, { ...icon, busy: true });
+      expect(modifierOf(nodes(spinning, "ProgressView")[0]!, "tint").tint).toBe(
+        colour,
+      );
+    }
+  // A tertiary icon button is a quiet glyph in the secondary grey; its spinner is that grey.
+  useThemeKind("ios");
+  const quiet = {
+    icon: "trash",
+    accessibilityLabel: "Delete",
+    emphasis: "tertiary",
+    onPress: noop,
+  };
+  expect(
+    modifierOf(
+      nodes(
+        await drawOn("ios", IconButton, { ...quiet, busy: true }),
+        "ProgressView",
+      )[0]!,
+      "tint",
+    ).tint,
+  ).toBe(env.theme.color.text.secondary);
+  // Android's module draws the spinner in the content colour it is given, the same as the idle button's words.
+  for (const kind of ANDROID)
+    for (const { ink, ...look } of BUSY_LOOKS) {
+      const colour = ink(
+        (useThemeKind(kind), env.theme.color) as r<typeof env.theme.color>,
+      );
+      const busy = await drawOn(kind, Button, {
+        label: "Save",
+        onPress: noop,
+        busy: true,
+        ...look,
+      });
+      expect(nodes(busy, "ButtonView")[0]?.props.contentColor).toBe(colour);
+      const icon = await drawOn(kind, IconButton, {
+        icon: "trash",
+        accessibilityLabel: "Delete",
+        onPress: noop,
+        busy: true,
+        ...look,
+      });
+      expect(nodes(icon, "IconButtonView")[0]?.props.contentColor).toBe(colour);
+    }
+});
+
+test("the circle of an iOS IconButton grows with its glyph, so the glyph keeps its share of it at every text size, and is the theme's size at the default size and below (UL-72, T14); Android's circle is the module's token, with its glyph drawn at the token's size", async () => {
+  const circleOf = async (small: boolean, fontScale: number) => {
+    env.window = { width: 390, height: 800, fontScale };
+    const tree = await drawOn("ios", IconButton, {
+      icon: "trash",
+      accessibilityLabel: "Delete",
+      ...(small ? { size: "small" } : {}),
+      onPress: noop,
+    });
+    const image = nodes(tree, "SwiftImage")[0]!;
+    const { width, height } = modifierOf(image, "frame");
+    expect(width).toBe(height);
+    const target = modifierOf(swiftButton(tree), "frame");
+    return {
+      side: width as number,
+      glyph: modifierOf(image, "font").size as number,
+      target: target.minWidth as number,
+    };
+  };
+  try {
+    for (const small of [false, true]) {
+      const regular = await circleOf(small, 1);
+      expect(regular.side).toBe(small ? 32 : 44);
+      expect(await circleOf(small, 0.8)).toEqual(regular);
+      for (const fontScale of [1.2, 2, 3]) {
+        const larger = await circleOf(small, fontScale);
+        // The regular glyph-to-circle ratio at every size: the glyph never nears the rim.
+        expect(larger.glyph / larger.side).toBeCloseTo(
+          regular.glyph / regular.side,
+          6,
+        );
+        expect(larger.side).toBeGreaterThan(regular.side);
+        // The touch target stays 44, whatever the circle draws.
+        expect(larger.target).toBe(44);
+      }
+      // The glyph is held to the compact cap (1.35), and the circle with it.
+      expect((await circleOf(small, 3)).side).toBeCloseTo(
+        regular.side * 1.35,
+        6,
+      );
+    }
+    for (const fontScale of [1, 3]) {
+      env.window = { width: 390, height: 800, fontScale };
+      const tree = await drawOn("android", IconButton, {
+        icon: "trash",
+        accessibilityLabel: "Delete",
+        onPress: noop,
+      });
+      expect(nodes(tree, "IconButtonView")[0]?.props.size).toBe("small");
+      expect(nodes(tree, "ComposeHost")[0]?.props.style).toContainEqual({
+        width: 48,
+        height: 48,
+      });
+    }
+  } finally {
+    env.window = { width: 390, height: 800, fontScale: 1 };
+  }
+});
+
 test("every visual prop of IconButton changes what it draws, on both platforms", async () => {
   const base = { icon: "add", accessibilityLabel: "Add", onPress: noop };
   const changes: Record<string, unknown>[] = [

@@ -20,7 +20,7 @@ import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
 import { iosGlass } from "./native/iosGlass";
-import { useGlyphBox } from "../primitives/iconSize";
+import { useGlyphBox, useIconButtonSide } from "../primitives/iconSize";
 import { standaloneFont } from "../symbols";
 import { useLayout } from "../primitives/layout";
 import type {
@@ -90,17 +90,18 @@ function iosGlyphInk(theme: r<Theme>, look: r<IconLook>): ColorValue {
 }
 
 /**
- * iOS: an icon button's circle (C147, §0 R-3): the theme's size for its size,
- * drawn as Liquid Glass, the accent (or destructive red) tinted for the primary
- * and plain for a secondary, so at both sizes it is a visible circle drawn by
- * the system; disabled, the same glass at rest with its glyph dimmed. A
- * tertiary is the glyph alone.
+ * iOS: an icon button's circle (C147, §0 R-3): `side` wide, the theme's size for
+ * its size grown with its glyph (`useIconButtonSide`), drawn as Liquid Glass, the
+ * accent (or destructive red) tinted for the primary and plain for a secondary,
+ * so at both sizes it is a visible circle drawn by the system; disabled, the
+ * same glass at rest with its glyph dimmed. A tertiary is the glyph alone.
  */
-function iosCircle(theme: r<Theme>, look: r<IconLook>): ModifierConfig[] {
+function iosCircle(
+  theme: r<Theme>,
+  look: r<IconLook>,
+  side: number,
+): ModifierConfig[] {
   if (look.emphasis === "tertiary") return [];
-  const side = look.small
-    ? theme.size.control.iconButtonSmall
-    : theme.size.control.iconButton;
   const primary = look.emphasis === "primary" && !look.disabled;
   return [
     frame({ width: side, height: side }),
@@ -121,8 +122,9 @@ function SwiftIconButton(props: r<{ look: IconLook }>) {
   const theme = useTheme();
   const { look } = props;
   const ink = iosGlyphInk(theme, look);
-  const glyph = useGlyphBox(look.small ? "iconButtonSmall" : "iconButton");
-  const circle = iosCircle(theme, look);
+  const role = look.small ? "iconButtonSmall" : "iconButton";
+  const glyph = useGlyphBox(role);
+  const circle = iosCircle(theme, look, useIconButtonSide(role));
   return (
     <SwiftButton
       onPress={look.onPress}

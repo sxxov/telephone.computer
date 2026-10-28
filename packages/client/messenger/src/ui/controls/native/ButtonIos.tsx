@@ -40,6 +40,7 @@ import {
   type ButtonSize,
 } from "../look";
 import { iosGlass } from "./iosGlass";
+import { useArrivalFade } from "../../feedback/arrival";
 import { PendingLabel } from "./pendingLabel";
 
 /** The side padding of each button size: a row's capsule, content's, and the bottom action's. */
@@ -172,12 +173,15 @@ export function SwiftButtonPart(
   const { look } = props;
   const { width } = useWindowDimensions();
   const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
+  // The words replacing their placeholder (or the spinner) cross-fade in place, never in one frame (T13).
+  const arrival = useArrivalFade((look.pending ? 1 : 0) + (look.busy ? 2 : 0));
   return (
     <SwiftButton
       onPress={look.onPress}
       {...(look.tone === "destructive" ? { role: "destructive" as const } : {})}
       modifiers={[
         buttonStyle("plain"),
+        ...arrival,
         disabledModifier(look.disabled),
         accessibilityLabel(look.accessibilityLabel),
         // A small or content button is shorter than 44 pt: it sits in a frame of the touch target, which presses it.

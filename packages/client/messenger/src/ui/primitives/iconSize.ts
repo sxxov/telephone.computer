@@ -175,3 +175,19 @@ export function useGlyphGrowth(role: IconRole): number {
     iconMetrics(theme, role, fontScale).box / iconMetrics(theme, role, 1).box
   );
 }
+
+/**
+ * The side of an icon button's circle at the text size now on the device
+ * (UL-72, T14): its size token (44 pt, 32 pt small) grown by what its glyph has
+ * grown, so the glyph keeps its share of the circle (about a half) at every text
+ * size and never nears the rim. At the default text size, and below it, it is the
+ * token itself, so nothing moves there. Kit only: the glass circle iOS draws for
+ * an icon button and a menu's icon trigger (Android's module draws its circle and
+ * its glyph at one token size); the touch target is never a visual size.
+ */
+export function useIconButtonSide(
+  role: "iconButton" | "iconButtonSmall",
+): number {
+  const theme = useTheme();
+  return theme.size.control[role] * useGlyphGrowth(role);
+}

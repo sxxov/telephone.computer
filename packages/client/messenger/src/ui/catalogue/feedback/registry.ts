@@ -1,6 +1,7 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import { LoaderPage, RevealPage, SkeletonPage } from "./loadingPages";
+import { InsertsPage } from "./insertsPage";
 import { PendingRowsPage, PendingSlotsPage } from "./pendingPage";
 import {
   CalloutPage,
@@ -25,6 +26,7 @@ export const FEEDBACK_PAGES: readonly CataloguePage[] = [
   entry("reveal", "Reveal", ["Reveal"], RevealPage),
   entry("pending", "Pending slots", ["Pending"], PendingSlotsPage),
   entry("pending-rows", "Pending rows", [], PendingRowsPage, "form"),
+  entry("inserts", "Inserts", [], InsertsPage, "form"),
   entry("step-progress", "Step progress", ["StepProgress"], StepProgressPage),
   entry("page-dots", "Page dots", ["PageDots"], PageDotsPage),
 ];

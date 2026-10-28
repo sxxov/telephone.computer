@@ -29,6 +29,7 @@ const Row = await load("lists/Row.tsx", "Row");
 const FormSection = await load("lists/FormSection.tsx", "FormSection");
 const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const Callout = await load("feedback/Callout.tsx", "Callout");
+const ChoiceCard = await load("patterns/ChoiceCard.tsx", "ChoiceCard");
 const Surface = await load("primitives/Surface.tsx", "Surface");
 const Text = await load("primitives/Text.tsx", "Text");
 const GroupedList = await load("lists/GroupedList.tsx", "GroupedList");
@@ -152,6 +153,49 @@ test("on the iOS plain page in light nothing is lighter than the white, so a rai
     const callout = createElement(Callout, { body: "Older messages arrive." });
     expect(fills(on("base", undefined, callout))[1]).toEqual(
       surface.screen.raised,
+    );
+  }
+});
+
+test("a choice card is raised in both looks, never the inset grey whose direction flips: the page tone on the iOS plain page in light, where nothing is lighter than the white, and the raised step everywhere else (T14)", () => {
+  const cardFill = (kind: ThemeKind, page: "plain" | "page") => {
+    useThemeKind(kind);
+    const { surface } = env.theme.color;
+    const tree = draw(
+      () =>
+        createElement(SurfaceContext, {
+          value: {
+            scope: "screen",
+            level: "base",
+            fill: page === "plain" ? surface.plain : surface.screen.base,
+          },
+          children: createElement(ChoiceCard, {
+            title: "Space",
+            icon: "space",
+            price: "RM 19.90 a month",
+            bullets: ["Up to 10 members"],
+            selected: false,
+            onPress: () => undefined,
+          }),
+        }),
+      {},
+    );
+    const card = everyNode(tree).find(
+      (node) =>
+        node.type === "View" &&
+        styleOf(node).borderRadius === env.theme.radius.card,
+    );
+    return styleOf(card!).backgroundColor;
+  };
+  for (const kind of KINDS) {
+    const { surface } = (useThemeKind(kind), env.theme.color);
+    // On the page tone a card is the raised step on every platform and look: white over it in light, the dark raised grey in dark.
+    expect(cardFill(kind, "page")).toEqual(surface.screen.raised);
+    // Never the inset grey: that is darker than the white in light and lighter than the black in dark.
+    for (const page of ["plain", "page"] as const)
+      expect(cardFill(kind, page)).not.toEqual(surface.screen.inset);
+    expect(cardFill(kind, "plain")).toEqual(
+      kind === "ios" ? surface.screen.base : surface.screen.raised,
     );
   }
 });

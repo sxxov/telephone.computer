@@ -19,7 +19,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import type { Layout as Placement } from "../../primitives/placement";
-import { useGlyphBox } from "../../primitives/iconSize";
+import { useGlyphBox, useIconButtonSide } from "../../primitives/iconSize";
 import { NativeHost } from "../../primitives/NativeHost";
 import { iosGlass } from "../../controls/native/iosGlass";
 import { labelStyleOf, useQuietFill } from "../../controls/look";
@@ -73,12 +73,16 @@ function SwiftMenuTrigger(
 ) {
   const theme = useTheme();
   const iconSize = useGlyphBox("iconButton");
+  const grown = useIconButtonSide("iconButton");
   const { spec } = props;
   const words = spec.label;
   const glyph = spec.icon === undefined ? undefined : ICONS[spec.icon].ios;
   const ink = foregroundStyle(theme.color.text.primary);
   if (words === undefined) {
-    const side = theme.size.control.iconButton;
+    // The kit's own circle grows with its glyph as the icon button beside it does; a row's own material (the composer's)
+    // keeps the row's circle.
+    const side =
+      props.circle === undefined ? grown : theme.size.control.iconButton;
     return (
       <Image
         systemName={glyph ?? ICONS.more.ios}

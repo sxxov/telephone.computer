@@ -198,7 +198,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
   glassEffectId: modifier("glassEffectId", "id"),
-  animation: modifier("animation"),
+  animation: modifier("animation", "animation"),
   Animation: { smooth: () => ({}), interpolatingSpring: () => ({}) },
   keyboardType: modifier("keyboardType", "keyboardType"),
   labelsHidden: modifier("labelsHidden"),
@@ -258,6 +258,15 @@ const SHAPES = {
     ...props,
   }),
   Pill: () => ({ shape: "pill" }),
+};
+/** Compose's enter transitions: each is the names of the transitions chained with `plus`. */
+const enter = (names: readonly string[]): unknown => ({
+  names,
+  plus: (other: r<{ names: string[] }>) => enter([...names, ...other.names]),
+});
+const ENTER = {
+  fadeIn: () => enter(["fadeIn"]),
+  expandVertically: () => enter(["expandVertically"]),
 };
 /** The slots of Material's text fields, filled and outlined. */
 const FIELD_SLOTS = [
@@ -343,6 +352,9 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
   Surface: host("ComposeSurface"),
+  // A late item of the native list opening on the platform's spring: its transitions are the names it was given.
+  AnimatedVisibility: host("AnimatedVisibility"),
+  EnterTransition: ENTER,
   Shape: SHAPES,
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({

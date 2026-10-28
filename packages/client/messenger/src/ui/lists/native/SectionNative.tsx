@@ -12,7 +12,15 @@ import {
   headerProminence,
   listRowBackground,
 } from "@expo/ui/swift-ui/modifiers";
-import { Children, isValidElement, type ReactNode } from "react";
+import {
+  Children,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import type { ColorValue } from "react-native";
 import { tieEnd } from "../../../lib/tie";
 import { androidColor } from "../../primitives/nativeModifiers";
@@ -23,6 +31,12 @@ import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { FieldLineContext, fieldLineOf, type FieldLine } from "./fieldLine";
 import { LeadingColumnContext, leadingColumnOf } from "./leadingColumn";
+import {
+  FormInsertsContext,
+  InsertedItem,
+  useEntering,
+  useInsertAnimation,
+} from "./insertMotion";
 import { useFormSurface } from "./level";
 
 export type FormSectionProps = {
@@ -97,65 +111,94 @@ function AndroidCaption(
   );
 }
 
+/** Android: the item's own key, which a row element carries and which the section's list keeps it by. */
+function itemKey(row: r<ReactNode>, index: number): string {
+  return isValidElement(row) && row.key !== null ? row.key : String(index);
+}
+
+/** Android: the group's header, 24 dp above it with its title 8 dp above the rows (M3 Expressive). */
+function AndroidHeader(props: r<{ title: string | undefined }>) {
+  const theme = useTheme();
+  return (
+    <Column
+      modifiers={[
+        padding(
+          theme.spacing[4],
+          GROUP_LABEL.top,
+          theme.spacing[4],
+          props.title === undefined ? 0 : GROUP_LABEL.gap,
+        ),
+      ]}
+    >
+      {props.title !== undefined && (
+        <ComposeText
+          color={androidColor(theme.color.text.secondary)}
+          style={nativeFont("sectionHeader", "android")}
+        >
+          {props.title}
+        </ComposeText>
+      )}
+    </Column>
+  );
+}
+
 function AndroidSection(
   props: r<FormSectionProps & { line: FieldLine | null }>,
 ) {
   const theme = useTheme();
-  const { color } = theme;
   // The segments are raised on the form's page (§0 R-1): Google's Settings look.
   const { raised: segment } = useFormSurface();
+  const inserts = useContext(FormInsertsContext);
+  const [late] = useState(() => inserts.settled());
   const rows = Children.toArray(props.children);
+  const keys = [
+    "header",
+    ...rows.map(itemKey),
+    ...(props.line === null ? [] : ["line"]),
+    ...(props.footer === undefined ? [] : ["footer"]),
+  ];
+  const entering = useEntering(keys, late);
+  useLayoutEffect(inserts.seen, [inserts]);
+  // An item that arrives while the form is on screen opens on the insert transition (`insertMotion`); the others draw at once.
+  const item = (key: string, drawn: () => ReactElement) =>
+    entering(key) ? <InsertedItem key={key}>{drawn()}</InsertedItem> : drawn();
   return (
     <>
-      {/* M3 Expressive: 24 dp between groups; a header sits 16 dp in, 8 dp above its group. */}
-      <Column
-        key="header"
-        modifiers={[
-          padding(
-            theme.spacing[4],
-            GROUP_LABEL.top,
-            theme.spacing[4],
-            props.title === undefined ? 0 : GROUP_LABEL.gap,
-          ),
-        ]}
-      >
-        {props.title !== undefined && (
-          <ComposeText
-            color={androidColor(color.text.secondary)}
-            style={nativeFont("sectionHeader", "android")}
-          >
-            {props.title}
-          </ComposeText>
-        )}
-      </Column>
-      {rows.map((row: r<ReactNode>, index: number) => (
-        <Column
-          key={isValidElement(row) && row.key !== null ? row.key : index}
-          modifiers={segmentModifiers(
-            theme,
-            { index, count: rows.length },
-            segment,
-          )}
-        >
-          {row}
-        </Column>
+      {item("header", () => (
+        <AndroidHeader key="header" title={props.title} />
       ))}
-      {props.line !== null && (
-        <AndroidCaption
-          key="line"
-          text={props.line.text}
-          color={lineColor(theme, props.line)}
-          gap={theme.spacing[1]}
-        />
+      {rows.map((row: r<ReactNode>, index: number) =>
+        item(itemKey(row, index), () => (
+          <Column
+            key={itemKey(row, index)}
+            modifiers={segmentModifiers(
+              theme,
+              { index, count: rows.length },
+              segment,
+            )}
+          >
+            {row}
+          </Column>
+        )),
       )}
-      {props.footer !== undefined && (
-        <AndroidCaption
-          key="footer"
-          text={props.footer}
-          color={color.text.secondary}
-          gap={GROUP_LABEL.gap}
-        />
-      )}
+      {props.line !== null &&
+        item("line", () => (
+          <AndroidCaption
+            key="line"
+            text={props.line?.text ?? ""}
+            color={lineColor(theme, props.line as r<FieldLine>)}
+            gap={theme.spacing[1]}
+          />
+        ))}
+      {props.footer !== undefined &&
+        item("footer", () => (
+          <AndroidCaption
+            key="footer"
+            text={props.footer ?? ""}
+            color={theme.color.text.secondary}
+            gap={GROUP_LABEL.gap}
+          />
+        ))}
     </>
   );
 }
@@ -179,6 +222,45 @@ function iosFooter(
 }
 
 /**
+ * iOS: the group as SwiftUI's `Section`. Its rows arriving animate on the insert spring (the animated value is its row count,
+ * which changes in the commit that inserts them); a section that itself arrives while the form is on screen is drawn in the
+ * commit that also raises the form's epoch, which the form's list animates on (`insertMotion`).
+ */
+function IosSection(
+  props: r<{
+    section: FormSectionProps;
+    raised: ColorValue;
+    footer: ReactNode;
+  }>,
+) {
+  const inserts = useContext(FormInsertsContext);
+  const [entered, setEntered] = useState(() => !inserts.settled());
+  useLayoutEffect(() => {
+    inserts.seen();
+    if (entered) return;
+    inserts.announce();
+    setEntered(true);
+  }, [entered, inserts]);
+  const { title, children } = props.section;
+  const rows = useInsertAnimation(Children.toArray(children).length);
+  if (!entered) return null;
+  return (
+    <Section
+      modifiers={[
+        listRowBackground(props.raised),
+        // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
+        ...(title === undefined ? [] : [headerProminence("increased")]),
+        ...rows,
+      ]}
+      {...(title === undefined ? {} : { title })}
+      {...(props.footer === undefined ? {} : { footer: props.footer })}
+    >
+      {children}
+    </Section>
+  );
+}
+
+/**
  * A group of rows in a native form: SwiftUI's `Section` (inset grouped, with
  * its own header and footer) on iOS, a titled segmented list of Material 3 rows
  * on Android. Its rows are raised on the form's page (§0 R-1) in a pure grey
@@ -198,19 +280,7 @@ export function FormSection(props: r<FormSectionProps>) {
         {theme.platform === "android" ? (
           <AndroidSection {...props} line={line} />
         ) : (
-          <Section
-            modifiers={[
-              listRowBackground(raised),
-              // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
-              ...(props.title === undefined
-                ? []
-                : [headerProminence("increased")]),
-            ]}
-            {...(props.title === undefined ? {} : { title: props.title })}
-            {...(footer === undefined ? {} : { footer })}
-          >
-            {props.children}
-          </Section>
+          <IosSection section={props} raised={raised} footer={footer} />
         )}
       </LeadingColumnContext>
     </FieldLineContext>

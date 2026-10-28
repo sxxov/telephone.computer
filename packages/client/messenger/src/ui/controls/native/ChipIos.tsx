@@ -15,6 +15,7 @@ import {
   padding,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
+import { useInsertSpring } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
@@ -46,10 +47,17 @@ export function pillGlass(
   });
 }
 
+/** How many figures wide a pill's count slot is: none, the ink's one (a count not known yet), or the digits of the count. The width a pill's count takes changes with it. */
+export function countRoom(look: r<ChipLook>): number {
+  if (look.countPending === true) return 1;
+  return look.count === undefined ? 0 : look.count.length + 1;
+}
+
 /** The pill's frame: the chip height of the theme, its words a step in from the ends. */
 function pillFrame(theme: r<Theme>): ModifierConfig[] {
   return [
-    padding({ horizontal: theme.spacing[3] }),
+    // The words keep a margin above and below at every text size: the capsule is at least the chip height and grows with the words (the largest text crowded it).
+    padding({ horizontal: theme.spacing[3], vertical: theme.spacing[1.5] }),
     frame({ minHeight: theme.size.control.chip }),
   ];
 }
@@ -69,9 +77,9 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
       )}
       <SwiftText modifiers={[typeface, ink]}>{look.label}</SwiftText>
       {look.countPending === true ? (
-        // The count is on its way: its ink at the count's own size, two digits wide, so the pill is its final width (C146).
+        // The count is on its way: its ink at the count's own size, one figure wide (a pill whose count is known never draws it, so the ink is the narrowest a count is; the pill grows on a spring if more digits arrive).
         <RNHostView matchContents>
-          <Pending.Value chars={2} textStyle="smallButton" />
+          <Pending.Value chars={1} textStyle="smallButton" />
         </RNHostView>
       ) : look.count === undefined ? null : (
         <SwiftText
@@ -88,6 +96,8 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
 function FilterPill(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
+  // A count arriving changes the pill's width: one short spring of the pill (inside a bar, of the pills after it), the digits cross-fading.
+  const grow = useInsertSpring(countRoom(look));
   const onPress = look.onPress ?? (() => undefined);
   const chosen = look.selected === true;
   return (
@@ -105,6 +115,7 @@ function FilterPill(props: r<{ look: ChipLook }>) {
         modifiers={[
           ...pillFrame(theme),
           ...pillGlass(theme, chosen, "capsule"),
+          ...grow,
         ]}
       >
         <Words look={look} theme={theme} />

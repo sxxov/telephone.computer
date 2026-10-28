@@ -33,6 +33,8 @@ export const MOTION_ROLES = {
     slide: 160,
     /** The fade that stands in for movement under Reduce Motion. */
     fade: 200,
+    /** A row or section inserting in view grows on one spring this long at most (`insertMotion`), its content fading in. */
+    insert: 300,
     /** A number counting up to its value. */
     countUp: 1200,
   },
@@ -90,4 +92,9 @@ export function physics(spring: r<Spring>): {
     damping: 2 * spring.dampingRatio * Math.sqrt(spring.stiffness),
     mass: 1,
   };
+}
+
+/** A duration in milliseconds as SwiftUI's animations take it, in seconds. */
+export function seconds(milliseconds: number): number {
+  return milliseconds / 1000;
 }

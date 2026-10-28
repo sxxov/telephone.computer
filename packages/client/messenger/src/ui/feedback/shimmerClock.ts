@@ -36,18 +36,27 @@ export function shimmerClock(): Clock {
   return clock;
 }
 
-/** The sweep: the band travels for `sweep`, rests for `rest`, and starts again from the start. */
+/**
+ * The sweep's easing over its whole turn, rest included: the band travels from 0 to 1 over the first `sweep` of the turn on
+ * the ease-in-out curve, then the value stays at 1 for the `rest`. The turn is one native timing that the native driver
+ * repeats by itself, so nothing in it waits on the JavaScript thread (a JS `Animated.delay` between two timings stopped the
+ * band for seconds when that thread was busy, UL-73-SETTINGS-5).
+ */
+const TURN = shimmer.sweep + shimmer.rest;
+const TRAVEL = shimmer.sweep / TURN;
+const travel = Easing.inOut(Easing.ease);
+const turnEasing = (time: number) =>
+  time >= TRAVEL ? 1 : travel(time / TRAVEL);
+
+/** The sweep: the band travels for `sweep`, rests for `rest` at its end, and starts again from the start. */
 function sweepLoop(): Animated.CompositeAnimation {
   return Animated.loop(
-    Animated.sequence([
-      Animated.timing(shimmerClock().sweep, {
-        toValue: 1,
-        duration: shimmer.sweep,
-        easing: Easing.inOut(Easing.ease),
-        useNativeDriver: true,
-      }),
-      Animated.delay(shimmer.rest),
-    ]),
+    Animated.timing(shimmerClock().sweep, {
+      toValue: 1,
+      duration: TURN,
+      easing: turnEasing,
+      useNativeDriver: true,
+    }),
     { resetBeforeIteration: true },
   );
 }

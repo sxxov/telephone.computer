@@ -7,7 +7,7 @@ import { IconTile } from "../identity/IconTile";
 import { SelectionMark } from "../lists/SelectionMark";
 import { usePadding } from "../primitives/layout";
 import {
-  resolveSurface,
+  resolveCard,
   SurfaceContext,
   useSurface,
 } from "../primitives/surfaceContext";
@@ -194,12 +194,15 @@ function CardAction(props: r<Action & { pending: boolean }>) {
 /**
  * The card itself: the heading over what it includes, on a raised surface in
  * the page's margins (no ring: a chosen card is the chosen fill with its radio
- * on, AD0-80). A disabled card keeps the raised fill; its words and marks take
- * the disabled label colour, so it is quieter than the others, never heavier.
+ * on, AD0-80). It is raised in both looks on both platforms, never the inset
+ * grey, which flips direction between them (T14): on the iOS plain page in
+ * light, where nothing is lighter than the white, the page tone (`resolveCard`).
+ * A disabled card keeps the raised fill; its words and marks take the disabled
+ * label colour, so it is quieter than the others, never heavier.
  */
 function Card(props: r<ChoiceCardProps>) {
   const theme = useTheme();
-  const raised = resolveSurface(theme, useSurface(theme), "raised", undefined);
+  const raised = resolveCard(theme, useSurface(theme));
   const padding = usePadding({ horizontal: "screenMargin" });
   const column = hasColumn(props);
   return (

@@ -46,6 +46,7 @@ import {
   titleParts,
   type NativeRowProps,
 } from "./contentRow";
+import { useArrivalFade } from "../../feedback/arrival";
 import { Pending } from "../../feedback/pending";
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
@@ -188,6 +189,12 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const count = row.trailing?.kind === "badge" ? row.trailing.count : 0;
   const under = useTrailingUnder(row);
   const whole = useWholePixels();
+  // A slot whose words are still on their way (subtitle, value, mark) cross-fades into them in place.
+  const arrival = useArrivalFade(
+    (row.subtitlePending === true ? 1 : 0) +
+      (row.trailing?.kind === "pending" ? 2 : 0) +
+      (row.selection?.pending === true ? 4 : 0),
+  );
   // Nothing on the row's right: no spacer and no trailing slot take any of its width from the words.
   const bare = row.trailing === undefined && row.busy !== true && count === 0;
   return (
@@ -195,6 +202,7 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
       spacing={theme.layout.rowLeadingGap}
       modifiers={[
         ...whole,
+        ...arrival,
         contentShape(shapes.rectangle()),
         ...(count > 0 ? [badge(String(count))] : []),
       ]}

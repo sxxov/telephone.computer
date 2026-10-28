@@ -336,6 +336,10 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
     >
       <ListItem.HeadlineContent>
         <ComposeText
+          // A text with a note inside it is sent as spans and one without as plain text, and `@expo/ui` clears the field a text no longer
+          // sends: the native view takes `text` as non-null, rejects the clearing ("Cannot set prop 'text'", a red dev error, and in a
+          // release build the stale words) when a push name arrives beside a number. Each form is its own view, so none is ever switched.
+          key={words.note === null ? "words" : "words-and-note"}
           style={nativeFont("rowTitle", "android")}
           {...(props.lines === 1
             ? { maxLines: 1, overflow: "ellipsis" as const }

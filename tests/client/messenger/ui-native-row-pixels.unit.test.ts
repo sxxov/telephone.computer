@@ -39,7 +39,7 @@ test("iOS: a native row measures its own content and takes a height of a whole n
   // row's view keeps its structure and SwiftUI does not build its content again when the first report comes.
   expect(
     modifiersOf(content()).map((m: r<{ $type: string }>) => m.$type),
-  ).toEqual(["onGeometryChange", "frame", "contentShape"]);
+  ).toEqual(["onGeometryChange", "frame", "animation", "contentShape"]);
   expect(modifierOf(content(), "frame")).toMatchObject({ minHeight: 0 });
   const report = (height: number) => {
     const listener = modifierOf(content(), "onGeometryChange")
@@ -57,5 +57,5 @@ test("iOS: a native row measures its own content and takes a height of a whole n
   expect(modifierOf(content(), "frame")).toMatchObject({ minHeight: 53 });
   expect(
     modifiersOf(content()).map((m: r<{ $type: string }>) => m.$type),
-  ).toEqual(["onGeometryChange", "frame", "contentShape"]);
+  ).toEqual(["onGeometryChange", "frame", "animation", "contentShape"]);
 });

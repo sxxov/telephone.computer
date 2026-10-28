@@ -73,7 +73,8 @@ export function grow(
  * the system's non-linear font curve (large sizes grow less than small), up to
  * the same cap, as React Native's text does. Alone (`alone`), it is the role's
  * glyph grown the same way, never smaller than its role and held to the
- * compact cap, because the circle or tile around it keeps its size.
+ * compact cap, because the tile around it keeps its size (an icon button's
+ * circle grows with its glyph, `useIconButtonSide`).
  */
 export function glyphMetrics(
   theme: r<Pick<Theme, "platform" | "size" | "textStyle">>,

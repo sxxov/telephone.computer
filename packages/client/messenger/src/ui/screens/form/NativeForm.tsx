@@ -16,6 +16,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeHost } from "../../primitives/NativeHost";
 import { useTheme } from "../../theme/useTheme";
 import { SurfaceContext } from "../../primitives/surfaceContext";
+import {
+  FormInsertsContext,
+  useFormInserts,
+  useInsertAnimation,
+} from "../../lists/native/insertMotion";
 import { useFormLevel, type FormLevel } from "../../lists/native/level";
 
 export type FormScreenProps = {
@@ -79,6 +84,9 @@ export function FormScreen(props: r<FormScreenProps>) {
   const ios = theme.platform === "ios";
   const container = useFormLevel();
   const level = props.level ?? container;
+  // A section that arrives while the form is on screen raises the epoch the iOS list animates its inserts on (`insertMotion`).
+  const { inserts, epoch } = useFormInserts();
+  const epochMotion = useInsertAnimation(epoch);
   // The page under the groups (§0 R-1, R-2): the ladder's pure grey, not the system's tinted grouped background.
   const page =
     level === "modal"
@@ -90,51 +98,54 @@ export function FormScreen(props: r<FormScreenProps>) {
   const navigationBar = props.bottomInset === undefined ? insets.bottom : 0;
   return (
     <SurfaceContext value={{ scope: level, level: "base", fill: page }}>
-      <NativeHost
-        layout={{
-          flex: 1,
-          // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with room for them; Android's ends above its action area.
-          marginBottom: ios ? 0 : (props.bottomInset ?? 0),
-        }}
-      >
-        {theme.platform === "android" ? (
-          <LazyColumn
-            verticalArrangement={{ spacedBy: theme.layout.segmentGap }}
-            contentPadding={{
-              start: theme.spacing[4],
-              end: theme.spacing[4],
-              // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
-              top: theme.spacing[2],
-              bottom: theme.spacing[6] + navigationBar,
-            }}
-            modifiers={[
-              fillMaxSize(),
-              // A grouped screen's route leaves its page to the form; an ordinary one paints it itself, the same base.
-              ...(props.grouped === true || level === "modal"
-                ? [background(page)]
-                : []),
-            ]}
-          >
-            {props.children}
-          </LazyColumn>
-        ) : (
-          <Form
-            modifiers={[
-              scrollContentBackground("hidden"),
-              swiftBackground(page),
-              scrollEdgeEffectStyle("soft", "top"),
-              ...(props.sectionGap === undefined
-                ? []
-                : [listSectionSpacing(props.sectionGap)]),
-            ]}
-          >
-            {props.children}
-            {props.bottomInset !== undefined && (
-              <FormEndRoom height={props.bottomInset} />
-            )}
-          </Form>
-        )}
-      </NativeHost>
+      <FormInsertsContext value={inserts}>
+        <NativeHost
+          layout={{
+            flex: 1,
+            // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with room for them; Android's ends above its action area.
+            marginBottom: ios ? 0 : (props.bottomInset ?? 0),
+          }}
+        >
+          {theme.platform === "android" ? (
+            <LazyColumn
+              verticalArrangement={{ spacedBy: theme.layout.segmentGap }}
+              contentPadding={{
+                start: theme.spacing[4],
+                end: theme.spacing[4],
+                // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
+                top: theme.spacing[2],
+                bottom: theme.spacing[6] + navigationBar,
+              }}
+              modifiers={[
+                fillMaxSize(),
+                // A grouped screen's route leaves its page to the form; an ordinary one paints it itself, the same base.
+                ...(props.grouped === true || level === "modal"
+                  ? [background(page)]
+                  : []),
+              ]}
+            >
+              {props.children}
+            </LazyColumn>
+          ) : (
+            <Form
+              modifiers={[
+                scrollContentBackground("hidden"),
+                swiftBackground(page),
+                scrollEdgeEffectStyle("soft", "top"),
+                ...epochMotion,
+                ...(props.sectionGap === undefined
+                  ? []
+                  : [listSectionSpacing(props.sectionGap)]),
+              ]}
+            >
+              {props.children}
+              {props.bottomInset !== undefined && (
+                <FormEndRoom height={props.bottomInset} />
+              )}
+            </Form>
+          )}
+        </NativeHost>
+      </FormInsertsContext>
     </SurfaceContext>
   );
 }
