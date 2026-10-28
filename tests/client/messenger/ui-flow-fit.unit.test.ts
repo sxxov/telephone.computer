@@ -127,8 +127,10 @@ test("a plain flow page leaves its top to the bar's own height, not to the syste
       paddingBottom: expect.any(Number),
     });
     // The area reports its height with its fade; the page's end leaves exactly that, with no gap of its own.
+    // Android's area floats itself; iOS's is inside the keyboard's sticky view that floats it: both lay out their buttons with a gap.
     const area = nodes(page.tree, "View").find(
-      (node: r<Node>) => styleOf(node).position === "absolute",
+      (node: r<Node>) =>
+        node.props.onLayout !== undefined && styleOf(node).gap !== undefined,
     )!;
     (area.props.onLayout as (event: unknown) => void)({
       nativeEvent: { layout: { height: 100 } },
