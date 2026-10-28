@@ -23,20 +23,13 @@ export function AboutView(props: r<{ description: string }>) {
 
 /**
  * The group's settings the source reports; each row is there only because the
- * source gave it. Disappearing messages and encryption are in Privacy &
- * Security.
+ * source gave it. Disappearing messages, encryption and who may change the
+ * group are in Privacy & Security.
  */
 export function SettingsView(props: r<{ features: SourceFeatures }>) {
   const { features } = props;
   return (
     <FormSection>
-      {features.permissions !== undefined && (
-        <FormRow
-          title="Group permissions"
-          subtitle={features.permissions}
-          leading={{ kind: "tile", icon: "settings", tone: "neutral" }}
-        />
-      )}
       {features.invite !== undefined && (
         <FormRow
           title="Invite via link"

@@ -416,11 +416,11 @@ test("a source shows an option only when it reports it", () => {
   expect(hasSettings({ encryption: "Messages are end-to-end encrypted" })).toBe(
     false,
   );
-  for (const features of [
-    { permissions: "Only admins can change this." },
-    { invite: () => undefined },
-  ])
-    expect(hasSettings(features)).toBe(true);
+  // Who may change the group is in Privacy & Security too; the group's settings list is the invite link.
+  expect(hasSettings({ permissions: "Only admins can change this." })).toBe(
+    false,
+  );
+  expect(hasSettings({ invite: () => undefined })).toBe(true);
   expect(hasLeaveOptions({ exit: async () => undefined })).toBe(true);
   expect(hasLeaveOptions({ report: async () => undefined })).toBe(true);
   expect(hasLeaveOptions({ invite: () => undefined })).toBe(false);

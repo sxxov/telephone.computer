@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import "./ui.support";
 import { formRows, pressRow, rowOf, said } from "./space-native.support";
 import { feature } from "./chats.support";
+import { rawText } from "./ui-nodes.support";
 import {
   decorations,
   draw,
@@ -183,6 +184,20 @@ test("Remove from Space is the last row of the Space section, destructive, with 
     expect(nodes(tree, "ConfirmationDialog")).toHaveLength(0);
     expect(nodes(tree, "AlertDialog")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
+  }
+});
+
+test("the caption keeps the Space's name together: its spaces are no-break spaces, so the line wraps around the name", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { tree } = space({ name: "Falcon team" });
+    // `said` reads a no-break space as a plain one, so the raw text and footers are read here.
+    const raw = [
+      rawText(tree),
+      ...nodes(tree, "Section").map((section) => rawText(section.props.footer)),
+    ].join("\n");
+    expect(raw).toContain("stop being shared with Falcon\u00A0team");
+    expect(raw).not.toContain("shared with Falcon team");
   }
 });
 

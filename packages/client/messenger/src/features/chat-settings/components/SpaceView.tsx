@@ -25,8 +25,11 @@ export type SpaceViewProps = {
  */
 export function SpaceView(props: r<SpaceViewProps>) {
   const { removal } = props;
+  // The Space's name is bound with no-break spaces so the caption wraps around it, never inside it ("Falcon / team").
   const caption =
-    removal.status === "" ? removeFromSpaceText(props.name) : removal.status;
+    removal.status === ""
+      ? removeFromSpaceText(props.name.replace(/ /g, "\u00A0"))
+      : removal.status;
   return (
     <FormSection title="Space" footer={caption}>
       <FormRow

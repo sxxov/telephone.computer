@@ -32,12 +32,12 @@ export type SourceFeatures = {
 export const NO_SOURCE_FEATURES: SourceFeatures = {};
 
 /**
- * Whether the source reports an option of the group settings list: who may
- * change the group, and its invite link. Disappearing messages and encryption
- * are privacy settings, shown in Privacy & Security.
+ * Whether the source reports an option of the group settings list: its invite
+ * link. Disappearing messages, encryption and who may change the group are
+ * privacy settings, shown together in Privacy & Security (ui.md 3.5).
  */
 export function hasSettings(features: r<SourceFeatures>): boolean {
-  return features.permissions !== undefined || features.invite !== undefined;
+  return features.invite !== undefined;
 }
 
 /** Whether the source offers Exit group or Report group. */

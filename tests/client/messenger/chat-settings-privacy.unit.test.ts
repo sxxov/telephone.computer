@@ -28,6 +28,7 @@ const KINDS: ThemeKind[] = ["ios", "android"];
 const SOURCE = {
   disappearing: "Off",
   encryption: "Messages are end-to-end encrypted",
+  permissions: "Only admins can change this. Mum is an admin.",
 };
 
 test("Privacy & Security is a headed section of what the source reports, information only, with no action of the app's own", () => {
@@ -35,11 +36,14 @@ test("Privacy & Security is a headed section of what the source reports, informa
     useThemeKind(kind);
     const tree = draw(PrivacyView, { features: SOURCE });
     expect(said(tree)).toContain("Privacy & Security");
+    // ui.md 3.5's order, as segments of one section: the group's permissions are not a card of their own.
     expect(formRows(tree).map((row) => row.label)).toEqual([
       "Disappearing messages, Off",
       "Encryption, Messages are end-to-end encrypted",
+      "Group permissions, Only admins can change this. Mum is an admin.",
     ]);
     // What the source reports is information, not an action.
+    for (const row of formRows(tree)) expect(row.press).toBeUndefined();
     expect(
       rowOf(tree, "Encryption, Messages are end-to-end encrypted").press,
     ).toBeUndefined();
@@ -66,6 +70,9 @@ test("each row is there only when the source reports it, and a source that repor
     expect(only({ encryption: "Messages are end-to-end encrypted" })).toEqual([
       "Encryption, Messages are end-to-end encrypted",
     ]);
+    expect(
+      only({ permissions: "Every member can edit this group's info." }),
+    ).toEqual(["Group permissions, Every member can edit this group's info."]);
   }
 });
 

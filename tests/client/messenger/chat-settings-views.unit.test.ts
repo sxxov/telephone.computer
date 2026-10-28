@@ -393,7 +393,7 @@ test("each setting the source reports gets its row, in the source's words, and n
   for (const kind of KINDS) {
     useThemeKind(kind);
     const invited: string[] = [];
-    // Disappearing messages and encryption are privacy settings, in Privacy & Security.
+    // Disappearing messages, encryption and who may change the group are privacy settings, in Privacy & Security.
     const all = draw(SettingsView, {
       features: {
         disappearing: "Off",
@@ -402,10 +402,7 @@ test("each setting the source reports gets its row, in the source's words, and n
         invite: () => invited.push("link"),
       },
     });
-    expect(formRows(all).map((row) => row.label)).toEqual([
-      "Group permissions, Only admins can change this. Mum is an admin.",
-      "Invite via link",
-    ]);
+    expect(formRows(all).map((row) => row.label)).toEqual(["Invite via link"]);
     pressRow(all, "Invite via link");
     expect(invited).toEqual(["link"]);
     // Reported information is not an action: only the invite link takes a press.
@@ -413,12 +410,11 @@ test("each setting the source reports gets its row, in the source's words, and n
       1,
     );
     expect(symbols(all, "lock")).toHaveLength(0);
+    // Who may change the group is not a setting here: it is a Privacy & Security row.
     const partial = draw(SettingsView, {
       features: { permissions: "Every member can edit this group's info." },
     });
-    expect(formRows(partial).map((row) => row.label)).toEqual([
-      "Group permissions, Every member can edit this group's info.",
-    ]);
+    expect(formRows(partial).map((row) => row.label)).toEqual([]);
     const about = draw(AboutView, { description: "Sunday lunch plans" });
     expect(formRows(about).map((row) => row.label)).toEqual([
       "Group description, Sunday lunch plans",
@@ -520,7 +516,7 @@ test("nothing draws a shadow or a border, and every press is a native button or 
       header().tree,
       memories().tree,
       space().tree,
-      draw(SettingsView, { features: { permissions: "Admins only" } }),
+      draw(SettingsView, { features: { invite: () => undefined } }),
       leave({ exit: async () => undefined }).tree,
     ]) {
       expect(decorations(tree)).toEqual([]);
