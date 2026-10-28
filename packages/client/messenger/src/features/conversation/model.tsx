@@ -15,6 +15,7 @@ import { MessageItem } from "./components/MessageItem";
 import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
 import { sheetLift } from "./lift";
+import { NO_DRAFTS } from "./no-drafts";
 import { useMemoryWindow } from "./memory-window";
 import { sheetMessage } from "./replied";
 import { useReplyUi } from "./reply-flow";
@@ -25,7 +26,8 @@ export type ConversationProps = {
   chat: CanonicalChatRef;
   /** The read model's key for this chat. */
   chatKey: string;
-  drafts: DraftStore;
+  /** The phone's draft store; null while it is still opening (the composer is then idle, and holds nothing of the chat's draft yet). */
+  drafts: DraftStore | null;
   /** The Space the chat is assigned to; null when it is in none. */
   groupId: string | null;
   /** Which Space the chat is in is still being read (the first paint waits for it, within its budget). */
@@ -80,7 +82,7 @@ export function useConversation(props: r<ConversationProps>) {
   const { account, chat, chatKey, groupId } = props;
   const timeline = useTimeline(account.connection, chatKey);
   const composer = useComposer({
-    drafts: props.drafts,
+    drafts: props.drafts ?? NO_DRAFTS,
     connection: account.connection,
     chat,
     groupId,

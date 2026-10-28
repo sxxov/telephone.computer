@@ -1,6 +1,7 @@
 import type { ListReplyableResult } from "@common/contracts/http/groups";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { infiniteQueryOptions } from "@tanstack/react-query";
+import { type } from "arktype";
 import type { ApiClient } from "../../api/client";
 import { CHAT_KEEP_MS } from "../../limits";
 import { call } from "../groups/requests";
@@ -135,7 +136,7 @@ export function replyableQuery(
  * only adds. Kept in the process; the read that follows replaces it, and an access change (the live pages list none)
  * replaces it with none.
  */
-export function targetMemo(max: number) {
+export function targetMemo(max: number, kept?: KeptTargets) {
   const known = new Map<string, ReadonlyMap<string, ReplyableTarget>>();
   return {
     remember(key: string, targets: ReadonlyMap<string, ReplyableTarget>): void {
@@ -146,9 +147,39 @@ export function targetMemo(max: number) {
         if (known.size <= max) break;
         known.delete(oldest);
       }
+      kept?.write(key, JSON.stringify([...targets.values()]));
     },
     recall(key: string): ReadonlyMap<string, ReplyableTarget> | undefined {
-      return known.get(key);
+      const live = known.get(key);
+      if (live !== undefined || kept === undefined) return live;
+      // A cold start has none in the process: the phone's last-known copy of the chat's targets stands in until the read answers (X1).
+      const found = keptTargets(kept.read(key));
+      if (found !== undefined) known.set(key, found);
+      return found;
     },
   };
+}
+
+/** Where the last read targets are kept between runs (`LastKnownStore.targets`): by chat, as JSON of the targets' ids. */
+export type KeptTargets = {
+  read(key: string): string | null;
+  write(key: string, json: string): void;
+};
+
+const KeptList = type("string.json.parse").pipe(
+  type({
+    sourceMessageId: "string",
+    targetKey: "string",
+    sentAt: "string",
+  }).array(),
+);
+
+/** The targets a kept copy holds, by source message id; undefined when none was kept or it does not read. */
+function keptTargets(
+  json: string | null,
+): ReadonlyMap<string, ReplyableTarget> | undefined {
+  if (json === null) return undefined;
+  const list = KeptList(json);
+  if (list instanceof type.errors) return undefined;
+  return new Map(list.map((target) => [target.sourceMessageId, target]));
 }

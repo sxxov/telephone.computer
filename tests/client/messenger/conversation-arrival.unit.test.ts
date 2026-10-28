@@ -88,8 +88,8 @@ test("a list ready before the skeleton is due arrives without one: a fade of the
   arrival.flush();
   timers.advance(16);
   arrival.flush();
-  // Half the fade: only the list's half is left to play, from the middle (set 0.5) to 1.
-  expect(env.native.motion).toEqual(["set 0.5", "timing 1 native"]);
+  // No skeleton was shown: the list alone fades in, from 0 to 1.
+  expect(env.native.motion).toEqual(["timing 1 native"]);
   expect(layers(arrival.tree)).toBe(1);
   arrival.unmount();
 });
@@ -114,7 +114,7 @@ test("a shown skeleton leaves and the list arrives in one animation, started a f
   expect(env.native.motion).toEqual([]);
   timers.advance(16);
   arrival.flush();
-  // One timing on the native driver carries both halves: no second animation waits on a callback from the first.
+  // One timing on the native driver carries the list's fade and the skeleton's leaving behind it: no second animation waits on a callback from the first, and the skeleton is whole until the list is half in (no empty frame).
   expect(env.native.motion).toEqual(["timing 1 native"]);
   expect(layers(arrival.tree)).toBe(1);
   arrival.unmount();

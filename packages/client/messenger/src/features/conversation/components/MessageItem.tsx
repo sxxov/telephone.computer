@@ -42,6 +42,8 @@ export type ItemEnv = {
   ownId: string;
   replies: Replies;
   senders: ReadonlyMap<string, r<Profile>>;
+  /** The senders' profiles are still being read: a sender with none yet shows a name placeholder, never their source id (C146). */
+  sendersPending: boolean;
   /** Replyable messages by source message id (a paid group's listing); empty elsewhere. */
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
@@ -60,11 +62,14 @@ function SenderAvatar(props: r<{ row: Row; env: ItemEnv }>) {
   const { event } = props.row;
   const profile = props.env.senders.get(event.senderId);
   const image = useMediaImage(props.env.connection, profile?.avatar ?? null);
+  // A profile still being read draws the plate of a photo that is on its way, not initials of the id's letters (C146).
+  const waiting = profile === undefined && props.env.sendersPending;
   return (
     <Avatar
       size="inline"
       name={senderLabel(event.senderId, profile).text}
       {...(image.uri === null ? {} : { photo: image.uri })}
+      {...(waiting ? { photoPending: true } : {})}
       onPhotoError={image.onError}
     />
   );
@@ -160,6 +165,18 @@ function sparkleFor(
   );
 }
 
+/** The message's attachment as the bubble draws it, in the frame the bubble gives it; null for a message with none, or a removed one. */
+function mediaFor(row: r<Row>, env: r<ItemEnv>) {
+  if (row.event.media === null || row.event.removed) return null;
+  return (frame: r<PhotoFrame>) => (
+    <TimelineMedia
+      connection={env.connection}
+      event={row.event}
+      frame={frame}
+    />
+  );
+}
+
 /** The room above a row: a bubble that follows another of its run sits close under it. */
 function gapOf(row: r<Row>): "run" | "between" {
   return row.position === "middle" || row.position === "last"
@@ -184,19 +201,11 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const view = bubbleView(row, {
     replies: env.replies,
     senders: env.senders,
+    sendersPending: env.sendersPending,
     ownId: env.ownId,
     radius: useBubbleRadii(),
   });
-  const attached = row.event.media !== null && !row.event.removed;
-  const media = attached
-    ? (frame: r<PhotoFrame>) => (
-        <TimelineMedia
-          connection={env.connection}
-          event={row.event}
-          frame={frame}
-        />
-      )
-    : null;
+  const media = mediaFor(row, env);
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.

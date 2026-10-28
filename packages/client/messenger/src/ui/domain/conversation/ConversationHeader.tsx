@@ -5,6 +5,7 @@ import { NetworkBadge } from "../../identity/NetworkBadge";
 import { SurfaceContext } from "../../primitives/surfaceContext";
 import { Text } from "../../primitives/Text";
 import { Touchable } from "../../primitives/Touchable";
+import { TitleGlass } from "./TitleGlass";
 import { useScrolledBarTone } from "../../screens/barTone";
 import { pageSurface } from "../../screens/surfaces";
 import { screenMargin } from "../../theme/layout";
@@ -26,6 +27,8 @@ export type ConversationHeaderProps = {
     kind?: "person" | "group";
     /** The photo could not be drawn: the chat's owner may read it again. */
     onPhotoError?: () => void;
+    /** The chat has a photo that is still being read: the avatar is the skeleton's plate, never the monogram first (C146, T13). */
+    photoPending?: boolean;
   };
   /** Opens the chat's settings. */
   onPress: () => void;
@@ -48,12 +51,20 @@ function barTitleWidth(theme: r<Theme>, width: number): number {
 }
 
 /**
+ * On iOS the glass capsule's room at each end of the title, which the title's own width gives up: the avatar sits as far
+ * from the capsule's end as it does from its top and bottom (about 4 pt), so it is concentric with the end cap (T7).
+ */
+function glassRoom(theme: r<Theme>): number {
+  return theme.platform === "ios" ? theme.spacing[1] : 0;
+}
+
+/**
  * The chat's title in the bar (ui.md 3.2): the 36 avatar beside the chat's
  * name, with the network badge and the member count under the name, so it
  * fits the native bar's height. It is one button that opens the chat's
  * settings, and takes all the width between the back button and the Search
  * button, where a long name ends in an ellipsis (AD0-83; it stopped at about
- * half the bar). It sits on the bar's page colour, or its scrolled tone while
+ * half the bar). On iOS it is one system glass capsule (`TitleGlass`, C147). It sits on the bar's page colour, or its scrolled tone while
  * content is under the bar, which the avatar's rings take. Put it in the bar
  * with `useBarActions`' `title`.
  */
@@ -66,42 +77,48 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
     <SurfaceContext
       value={props.under === true ? { ...page, fill: scrolled } : page}
     >
-      <View style={{ maxWidth: barTitleWidth(theme, screen.width) }}>
-        <Touchable
-          onPress={props.onPress}
-          accessibilityLabel={props.accessibilityLabel}
+      <TitleGlass horizontal={glassRoom(theme)}>
+        <View
+          style={{
+            maxWidth: barTitleWidth(theme, screen.width) - 2 * glassRoom(theme),
+          }}
         >
-          <View
-            style={{
-              minHeight: theme.size.hit,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: theme.layout.item,
-            }}
+          <Touchable
+            onPress={props.onPress}
+            accessibilityLabel={props.accessibilityLabel}
           >
-            <Avatar size="inline" {...props.avatar} />
-            <View style={{ flexShrink: 1 }}>
-              <Text textStyle="rowTitle" strong lines={1}>
-                {props.title}
-              </Text>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: theme.spacing[1],
-                }}
-              >
-                <NetworkBadge network={props.network} decorative />
-                {props.members === undefined ? null : (
-                  <Text textStyle="caption" tone="secondary" lines={1}>
-                    {props.members}
-                  </Text>
-                )}
+            <View
+              style={{
+                minHeight: theme.size.hit,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: theme.layout.item,
+              }}
+            >
+              <Avatar size="inline" {...props.avatar} />
+              <View style={{ flexShrink: 1 }}>
+                <Text textStyle="rowTitle" strong lines={1}>
+                  {props.title}
+                </Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: theme.spacing[1],
+                  }}
+                >
+                  <NetworkBadge network={props.network} decorative />
+                  {props.members === undefined ? null : (
+                    <Text textStyle="caption" tone="secondary" lines={1}>
+                      {props.members}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
-          </View>
-        </Touchable>
-      </View>
+          </Touchable>
+        </View>
+      </TitleGlass>
     </SurfaceContext>
   );
 }

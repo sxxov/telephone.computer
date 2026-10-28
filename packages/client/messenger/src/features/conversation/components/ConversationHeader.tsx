@@ -16,6 +16,8 @@ export type ChatTitle = {
   group?: boolean | null;
   /** The chat avatar's photo, read from the source; drawn over its initials once ready. */
   image: MediaImage;
+  /** The chat has an avatar whose photo is not read yet: the bar's avatar is a plate until it is (C146). */
+  photoPending?: boolean;
 };
 
 export type ConversationHeaderProps = {
@@ -50,6 +52,7 @@ function titleOf(chat: r<ChatTitle>, onPress: () => void, under: boolean) {
         name: chat.title,
         kind: chat.group === true ? "group" : "person",
         ...(chat.image.uri === null ? {} : { photo: chat.image.uri }),
+        ...(chat.photoPending === true ? { photoPending: true } : {}),
         onPhotoError: chat.image.onError,
       }}
       onPress={onPress}

@@ -6,6 +6,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import type { DraftStore } from "../../../data/drafts";
 import { ComposerDock, FloatingLayer } from "../../../ui";
 import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
@@ -14,6 +15,7 @@ import { ComposerTextContext } from "../composer-text";
 import { MemoriesProvider } from "../memories";
 import { useFirstPaint } from "../first-paint";
 import { useLeaving } from "../leaving";
+import { NO_DRAFTS } from "../no-drafts";
 import {
   useConversation,
   type ConversationModel,
@@ -43,10 +45,14 @@ function TimelineLayer(
   const state = useContext(MessageStateContext);
   const { selection } = state;
   const selected = selection?.event.messageId ?? null;
-  // The list is drawn the moment its first local page is in and FlashList has drawn rows: the content arrives on the push, and
-  // names, reactions, groups and marks come in after it (the owner's rule is that the content is there on the push; the
-  // anchor rule for what lands after it is not done, OWN-6).
-  const ready = useFirstPaint(!timeline.loading, []);
+  // The list is drawn the moment its first local page is in, its senders' names and the newest block's reactions and stars are in
+  // (the phone's reads, a few milliseconds after the page and started with it at the tap, `readChatOpening`), and FlashList has
+  // drawn rows: the content arrives on the push whole (C146). A read that overruns `FIRST_PAINT_BUDGET_MS` lets the rows
+  // draw without it (a name placeholder, a reaction row arriving after, which the anchor rule keeps still).
+  const ready = useFirstPaint(!timeline.loading, [
+    !timeline.sendersPending,
+    state.read,
+  ]);
   const { anchor } = model;
   useEffect(() => {
     if (selected === null) return;
@@ -105,12 +111,14 @@ function Floating(
   props: r<{
     chat: ConversationProps;
     model: ConversationModel;
+    /** The store the composer's draft is in (`NO_DRAFTS` until the phone's own has opened), and whether it is that stand-in. */
+    drafts: DraftStore;
+    idle: boolean;
     onSelectionEnd: () => void;
   }>,
 ) {
-  const { model } = props;
+  const { model, drafts } = props;
   const { composer, timeline, scope, shown, layout, sheet } = model;
-  const drafts = props.chat.drafts;
   // The sheet's Ask field has the keyboard or holds text: the composer's row gives way to it.
   const [asking, setAsking] = useState(false);
   // The reply's strip: the sheet while it is up, else the collapsed strip, which is held while it goes back into the field (OWN-2).
@@ -159,6 +167,8 @@ function Floating(
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
           dimmed={model.lift !== null}
+          // The phone's draft store is still opening: the composer is drawn and takes no touch until it has (NO_DRAFTS).
+          idle={props.idle}
         >
           <ChatComposer
             model={composer}
@@ -214,6 +224,8 @@ export function Conversation(
             <Floating
               chat={props}
               model={model}
+              drafts={props.drafts ?? NO_DRAFTS}
+              idle={props.drafts === null}
               onSelectionEnd={props.onSelectionEnd}
             />
           </MessageStateProvider>

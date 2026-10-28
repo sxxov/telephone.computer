@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { couldNotRead, notOnThisPhone, TRY_AGAIN } from "../../../lib";
 import { useReadModel } from "../../../native/context";
@@ -6,6 +6,7 @@ import { messageQuery } from "../../../native/queries";
 import { ListScreen } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
+import { eventInHand } from "../in-hand";
 import { ScreenStatus } from "../components/ScreenStatus";
 import { SelectableText } from "../components/SelectableText";
 
@@ -29,9 +30,13 @@ function Words(props: r<{ text: string; sentAt: number }>) {
 function Message(props: r<{ target: ConversationTarget; messageId: string }>) {
   const readModel = useReadModel();
   const { target, messageId } = props;
-  const message = useQuery(
-    messageQuery(readModel, target.connection, target.chatKey, messageId),
-  );
+  const cache = useQueryClient();
+  // The words are on screen one tap earlier: the page draws them at once, and the read confirms them (C146).
+  const known = eventInHand(cache, target, messageId);
+  const message = useQuery({
+    ...messageQuery(readModel, target.connection, target.chatKey, messageId),
+    ...(known === null ? {} : { placeholderData: known }),
+  });
   if (message.isPending)
     return (
       <ScreenStatus

@@ -13,11 +13,15 @@ import type {
   Quote,
 } from "../../ui/domain/conversation/bubbleTypes";
 
+import type { BubbleName } from "../../ui/domain/conversation/bubbleTypes";
+
 export type { BubbleView } from "../../ui/domain/conversation/bubbleTypes";
 
 type ViewContext = {
   replies: Replies;
   senders: ReadonlyMap<string, r<Profile>>;
+  /** The senders' profiles are still being read: a sender with none yet is a placeholder, not the short source id (C146). */
+  sendersPending: boolean;
   ownId: string;
   radius: r<Pick<Radii, "bubble" | "bubbleJoined">>;
 };
@@ -29,12 +33,13 @@ function quoteOf(
   if (event.replyTo === null) return null;
   const quoted = context.replies.targetOf.get(event.sequence);
   if (quoted === undefined) return { kind: "earlier" };
+  const profile = context.senders.get(quoted.senderId);
   const sender =
     quoted.senderId === context.ownId
       ? "You"
-      : labelMain(
-          senderLabel(quoted.senderId, context.senders.get(quoted.senderId)),
-        );
+      : profile === undefined && context.sendersPending
+        ? null
+        : labelMain(senderLabel(quoted.senderId, profile));
   return { kind: "quote", sender, text: messageText(quoted) };
 }
 
@@ -47,12 +52,22 @@ function caption(event: r<TimelineEvent>): string | null {
 /** What a screen reader says: the sender, the message, the time, and for the user's own whether it went. */
 function spoken(view: r<Omit<BubbleView, "label">>, media: string): string {
   const parts = [
-    view.name === null ? null : view.name.text,
+    view.name === null || view.name.pending === true ? null : view.name.text,
     view.text ?? media,
     view.time,
     view.status === null ? null : view.status === "sent" ? "Sent" : "Sending",
   ];
   return parts.filter((part: string | null) => part !== null).join(", ");
+}
+
+/** The name line of a sender: their label, or the placeholder while their profile is being read. */
+function nameOf(
+  label: r<{ text: string; note: string | null }>,
+  waiting: boolean,
+): BubbleName {
+  return waiting
+    ? { text: "", note: null, pending: true }
+    : { text: label.text, note: label.note };
 }
 
 /** One timeline message as its bubble shows it. */
@@ -61,16 +76,15 @@ export function bubbleView(
   context: r<ViewContext>,
 ): BubbleView {
   const { event } = row;
-  const label = senderLabel(
-    event.senderId,
-    context.senders.get(event.senderId),
-  );
+  const profile = context.senders.get(event.senderId);
+  const label = senderLabel(event.senderId, profile);
+  const waiting = profile === undefined && context.sendersPending;
   const photo =
     event.media !== null && !event.removed && event.mediaKind === "image";
   const view = {
     mine: row.mine,
     corners: bubbleCorners(row.position, row.mine, context.radius),
-    name: row.showName ? { text: label.text, note: label.note } : null,
+    name: row.showName ? nameOf(label, waiting) : null,
     quote: quoteOf(event, context),
     text: caption(event),
     removed: event.removed,

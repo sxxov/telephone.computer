@@ -19,7 +19,12 @@ import {
   useExistingView,
   useGroupView,
 } from "../../groups/hooks/useGroupView";
-import { useChatList, useChatTabs, useStartChatRead } from "../api";
+import {
+  useChatList,
+  useChatTabs,
+  useOpenAhead,
+  useStartChatRead,
+} from "../api";
 import { useHeldTabs } from "../held-counts";
 import { useChatsWaiting } from "../waiting";
 import { ChatsNotices } from "../components/ChatsNotices";
@@ -53,7 +58,7 @@ function statusLine(connections: string, moreAccounts: boolean): string {
     .join(" · ");
 }
 
-/** Opens a chat's conversation, its first page already reading from the tap (the push rule). */
+/** Opens a chat's conversation, its first paint reading from the tap and never holding the push (the push rule). */
 function useOpenChat(
   accounts: Parameters<typeof useStartChatRead>[0],
 ): (row: r<ChatListRow>) => void {
@@ -62,11 +67,12 @@ function useOpenChat(
   // The same function until the accounts change, so the rows that hold it are not drawn again for it.
   return useCallback(
     (row: r<ChatListRow>) => {
-      startRead(row);
       router.push({
         pathname: "/chats/[chatKey]",
         params: { chatKey: row.chatKey, network: row.summary.network },
       });
+      // After the push is called, never before: the push starts on the touch-up whatever the reads are doing (C146).
+      startRead(row);
     },
     [startRead, router],
   );
@@ -134,6 +140,8 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   // The counts of the last run draw until the chat list is read, so no pill grows when its count lands.
   const tabs = useHeldTabs(pills.tabs, chats.reading !== "reading");
   const visible = useVisibleChats(view, chats.rows);
+  // The top chats' first paint is read while Chats is still, so a tap after a cold start opens on its messages (C146).
+  useOpenAhead(linked.accounts, visible.rows);
   const moreAccounts = linked.more.length > 0;
   const waiting = useChatsWaiting(linked.status, visible.membership);
   const unlinked = linked.accounts.length === 0 && !waiting.connecting;

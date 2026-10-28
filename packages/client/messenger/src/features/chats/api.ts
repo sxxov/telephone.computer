@@ -14,12 +14,18 @@ import { unreadIn } from "../groups/view";
 import { NETWORKS } from "../../lib/network";
 import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
 import { useReadModel } from "../../native/context";
-import { chatListQuery, timelineQuery } from "../../native/queries";
+import { chatListQuery } from "../../native/queries";
 import { applyChange, applyMediaChange } from "../../native/changes";
-import { CHATS_READ_BUDGET_MS } from "../../limits";
+import {
+  CHATS_READ_BUDGET_MS,
+  CHAT_OPEN_AHEAD,
+  CHAT_OPEN_AHEAD_DELAY_MS,
+} from "../../limits";
+import { systemTimers } from "../../timers";
 import { reportStuck } from "../../stuck-report";
 import { useWaitBudget } from "../../useWaitBudget";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
+import { readChatOpening } from "../conversation/open-read";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 import { chatTabs, type ChatTab } from "./tabs";
 
@@ -41,10 +47,59 @@ export function useReadModelChanges(): void {
   }, [client, readModel]);
 }
 
+/** The chat's connection among the linked accounts', or undefined while its account is not linked. */
+function connectionOf(
+  accounts: readonly r<LinkedLocalAccount>[],
+  row: r<ChatListRow>,
+): r<LocalConnection> | undefined {
+  return accounts.find(
+    (account: r<LinkedLocalAccount>) =>
+      account.connection.network === row.summary.network,
+  )?.connection;
+}
+
 /**
- * Starts a chat's first page of messages reading at the tap that opens it, not when its screen mounts: the push rule
- * has the screen up in the frame after the tap, and the page the timeline asks for is already being read (or read), so
- * the conversation fills as soon as its content mounts. The same query as the timeline's, so it is one read.
+ * Reads the conversations a person is most likely to open next while Chats is still: the first paint of the top chats
+ * (`readChatOpening`), one after another, a moment after the list has drawn (`CHAT_OPEN_AHEAD_DELAY_MS`), so a chat tapped
+ * after a cold start finds its messages in hand and is drawn on the push (C146: the push never waits for a read, and the
+ * messages are on the phone). A chat already in hand reads nothing again.
+ */
+export function useOpenAhead(
+  accounts: readonly r<LinkedLocalAccount>[],
+  rows: readonly r<ChatListRow>[],
+): void {
+  const client = useQueryClient();
+  const readModel = useReadModel();
+  const top = rows.slice(0, CHAT_OPEN_AHEAD);
+  const keys = top.map((row: r<ChatListRow>) => row.chatKey).join(" ");
+  useEffect(() => {
+    if (top.length === 0) return;
+    let live = true;
+    const cancel = systemTimers.after(CHAT_OPEN_AHEAD_DELAY_MS, () => {
+      void (async () => {
+        for (const row of top) {
+          const connection = connectionOf(accounts, row);
+          if (!live || connection === undefined) continue;
+          await readChatOpening(client, readModel, {
+            connection,
+            chatKey: row.chatKey,
+            chat: row.chat,
+          });
+        }
+      })();
+    });
+    return () => {
+      live = false;
+      cancel();
+    };
+  }, [keys, accounts, client, readModel]);
+}
+
+/**
+ * Starts what a conversation's first paint reads from the phone at the tap that opens it (`readChatOpening`: its first page of
+ * messages, the senders' profiles, the newest block's reactions and stars), not when its screen mounts: the push rule has the
+ * screen up in the frame after the tap, never held for these reads, and they are already read (or being read) when its
+ * content mounts. The same queries as the screen's own, so it is one read.
  */
 export function useStartChatRead(
   accounts: readonly r<LinkedLocalAccount>[],
@@ -53,14 +108,13 @@ export function useStartChatRead(
   const readModel = useReadModel();
   return useCallback(
     (row: r<ChatListRow>) => {
-      const connection = accounts.find(
-        (account: r<LinkedLocalAccount>) =>
-          account.connection.network === row.summary.network,
-      )?.connection;
+      const connection = connectionOf(accounts, row);
       if (connection === undefined) return;
-      void client.prefetchInfiniteQuery(
-        timelineQuery(readModel, connection, row.chatKey),
-      );
+      void readChatOpening(client, readModel, {
+        connection,
+        chatKey: row.chatKey,
+        chat: row.chat,
+      });
     },
     [accounts, client, readModel],
   );

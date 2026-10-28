@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { labelMain } from "../../../lib/names";
+import { Shimmer } from "../../feedback/Shimmer";
+import { Skeleton } from "../../feedback/Skeleton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
@@ -12,6 +14,12 @@ const { bubble } = CONVERSATION;
 /** The sender's name above a bubble, in the secondary label (avatars are neutral, C135); a note such as "~Ben" is lighter. */
 export function NameLine(props: r<{ name: BubbleName }>) {
   const { name } = props;
+  if (name.pending === true)
+    return (
+      <Shimmer>
+        <Skeleton.Line textStyle="caption" width={bubble.namePending} />
+      </Shimmer>
+    );
   return (
     <View
       style={{
@@ -83,9 +91,15 @@ export function QuoteBox(props: r<{ quote: Quote }>) {
     <QuoteFrame>
       {quote.kind === "quote" ? (
         <>
-          <Text textStyle="caption" strong lines={1}>
-            {quote.sender}
-          </Text>
+          {quote.sender === null ? (
+            <Shimmer>
+              <Skeleton.Line textStyle="caption" width={bubble.namePending} />
+            </Shimmer>
+          ) : (
+            <Text textStyle="caption" strong lines={1}>
+              {quote.sender}
+            </Text>
+          )}
           <Text textStyle="caption" lines={1}>
             {quote.text}
           </Text>

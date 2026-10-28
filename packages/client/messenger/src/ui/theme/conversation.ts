@@ -21,6 +21,8 @@ export const CONVERSATION = {
     metaPadBottom: 2,
     /** Between a sender's name and their note. */
     nameGap: 4,
+    /** A sender's name that is still being read: the placeholder line is a typical name's width (a short first name and a surname), never the id. */
+    namePending: 92,
     /** The room a sparkle keeps on the line it shares. */
     sparkleRoom: 30,
     /** The sparkle on the name line's middle: this far below the bubble's padding. */

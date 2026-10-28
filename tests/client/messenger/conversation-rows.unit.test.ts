@@ -187,6 +187,7 @@ test("a day label opens each day, and a new day breaks a run", () => {
 const context = (events: readonly r<TimelineEvent>[]) => ({
   replies: indexReplies(events),
   senders: new Map(),
+  sendersPending: false,
   ownId: OWN,
   radius: IOS_RADII,
 });
@@ -335,4 +336,39 @@ test("a replyable message is a suggestion target: the key the API names it by, a
     sentAt: "2026-10-01T00:00:00.000Z",
     sequence: "1",
   });
+});
+
+test("a sender whose profile is still being read is a name placeholder, never the short source id; a profile that has been read names them", () => {
+  const events = [at(1, "lid-1234567890123456789")];
+  const [row] = messages(timelineRows(events, OWN, NOW, true));
+  if (row === undefined) throw new Error("No such row");
+  const waiting = bubbleView(row, {
+    ...context(events),
+    sendersPending: true,
+  });
+  expect(waiting.name).toEqual({ text: "", note: null, pending: true });
+  // A screen reader hears the message, not an empty name or the id.
+  expect(waiting.label).not.toContain("lid-");
+  expect(waiting.label.startsWith(",")).toBe(false);
+  // Read and unknown to the phone: the short id is the true label then.
+  const unknown = bubbleView(row, context(events));
+  expect(unknown.name?.text).toContain("lid-");
+  const known = bubbleView(row, {
+    ...context(events),
+    sendersPending: true,
+    senders: new Map([
+      [
+        "lid-1234567890123456789",
+        {
+          userId: "lid-1234567890123456789",
+          name: "Ana",
+          businessName: null,
+          pushName: null,
+          phone: null,
+          avatar: null,
+        },
+      ],
+    ]),
+  });
+  expect(known.name).toEqual({ text: "Ana", note: null });
 });

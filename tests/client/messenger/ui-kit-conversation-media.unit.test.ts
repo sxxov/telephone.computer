@@ -300,9 +300,12 @@ test("the chat's title is one button with its avatar, name, network and member c
       env.theme.layout.screenMargins,
       env.window.width,
     ).title;
+    // On iOS the title sits in one glass capsule, whose room at each end (4 pt) the title's own width gives up (C147).
+    const glass = kind === "android" ? 0 : 2 * env.theme.spacing[1];
     expect(styleOf(room).maxWidth).toBeCloseTo(
       env.window.width -
-        2 * (margin + env.theme.size.hit + env.theme.layout.item),
+        2 * (margin + env.theme.size.hit + env.theme.layout.item) -
+        glass,
     );
   }
 });

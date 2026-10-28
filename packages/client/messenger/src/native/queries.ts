@@ -152,6 +152,8 @@ export function profilesQuery(
       );
     },
     staleTime: Infinity,
+    // Kept as long as the chat's pages, so a chat opened again finds its first paint whole (OWN-6).
+    gcTime: CHAT_KEEP_MS,
   });
 }
 
@@ -226,6 +228,8 @@ export function chatFeaturesQuery(
         conversationId: chat.conversationId,
       }),
     staleTime: Infinity,
+    // Kept as long as the chat's pages, so a chat opened again finds its first paint whole (OWN-6).
+    gcTime: CHAT_KEEP_MS,
   });
 }
 
@@ -306,6 +310,8 @@ export function reactionsQuery(
         messageIds: [...messageIds],
       }),
     staleTime: Infinity,
+    // Kept as long as the chat's pages, so a chat opened again finds its first paint whole (OWN-6).
+    gcTime: CHAT_KEEP_MS,
   });
 }
 
@@ -348,6 +354,8 @@ export function starsQuery(
         messageIds: [...messageIds],
       }),
     staleTime: Infinity,
+    // Kept as long as the chat's pages, so a chat opened again finds its first paint whole (OWN-6).
+    gcTime: CHAT_KEEP_MS,
   });
 }
 

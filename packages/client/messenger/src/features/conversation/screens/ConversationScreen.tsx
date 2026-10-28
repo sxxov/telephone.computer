@@ -31,6 +31,7 @@ function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
     memberCount: target.memberCount,
     group: target.group,
     image,
+    photoPending: target.avatar !== null && image.state.kind === "waiting",
   };
 }
 
@@ -187,13 +188,9 @@ function Body(
 ) {
   const { target, drafts, said } = props;
   const chat = target?.chat ?? null;
-  if (
-    !props.opening &&
-    said === null &&
-    target !== null &&
-    chat !== null &&
-    drafts !== null
-  )
+  // The messages are the phone's and are drawn without waiting for the draft store (it opens in the background, and the composer takes the
+  // chat's draft when it has).
+  if (!props.opening && said === null && target !== null && chat !== null)
     return (
       <Conversation
         account={chat.account}

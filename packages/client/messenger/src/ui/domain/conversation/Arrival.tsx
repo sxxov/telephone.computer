@@ -25,10 +25,11 @@ type ArrivalProps = {
 };
 
 /**
- * Where the reveal is, from the skeleton to the list: the skeleton leaves over the first half, the list arrives over the
- * second, as one animation on the native driver, so the one frame where both are at zero is a single frame and never a
- * wait on this thread between two animations (OWN-6, T13: a hold of two blank frames came from starting the second
- * animation from the first one's callback).
+ * Where the reveal is, from the skeleton to the list, as one animation on the native driver: the list fades in from the
+ * start, over the skeleton, which stays whole until the middle and leaves over the second half. So no frame is ever
+ * empty: until the list's first drawn frame the skeleton is at full opacity, and the two are crossed in place, one step
+ * (T13, UL-73-BACK-3 frame 113: the earlier fade-through took the skeleton to zero before the list had drawn, and one
+ * frame showed nothing).
  */
 const MIDDLE = 0.5;
 
@@ -94,10 +95,7 @@ function useArrival(props: r<ArrivalProps>) {
   useEffect(() => {
     if (!arrive || phase === "done" || phase === "revealing") return;
     return timers.after(PAINT_MS, () => {
-      const seen = phase === "skeleton";
       entered.current.stopAnimation();
-      // No skeleton was ever shown: only the list's half of the fade is left to play.
-      if (!seen) reveal.current.setValue(MIDDLE);
       setPhase("revealing");
       Animated.timing(reveal.current, {
         toValue: 1,
@@ -113,8 +111,8 @@ function useArrival(props: r<ArrivalProps>) {
  * A list arriving (OWN-6, T13): the list is mounted at once so it is laid out and measured while it waits.
  * - Ready at the first frame (a chat opened again): the list is drawn at once; no skeleton, no fade.
  * - Not ready: the canvas shows nothing for the first moments, the skeleton fades in once `skeletonAfter` has passed since
- *   the screen opened, and when the list is ready and its rows are drawn the skeleton leaves and the list arrives in one
- *   fade-through (`MIDDLE`): no frame carries both layouts, and the empty one is a single frame.
+ *   the screen opened, and when the list is ready and its rows are mounted the list fades in over the skeleton, which
+ *   leaves behind it (`MIDDLE`): one step, and no frame is empty. With no skeleton shown, the list alone fades in.
  */
 export function Arrival(props: r<ArrivalProps>) {
   const { phase, entered, reveal } = useArrival(props);
@@ -123,22 +121,14 @@ export function Arrival(props: r<ArrivalProps>) {
       Animated.multiply(
         entered,
         reveal.interpolate({
-          inputRange: [0, MIDDLE],
-          outputRange: [1, 0],
+          inputRange: [0, MIDDLE, 1],
+          outputRange: [1, 1, 0],
           extrapolate: "clamp",
         }),
       ),
     [entered, reveal],
   );
-  const listOpacity = useMemo(
-    () =>
-      reveal.interpolate({
-        inputRange: [MIDDLE, 1],
-        outputRange: [0, 1],
-        extrapolate: "clamp",
-      }),
-    [reveal],
-  );
+  const listOpacity = reveal;
   return (
     <View style={{ flex: 1 }}>
       <Animated.View

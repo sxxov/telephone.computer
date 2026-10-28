@@ -55,6 +55,8 @@ export type ComposerDockProps = {
    * never a second scrim over the message or its band (AD1-32).
    */
   dimmed: boolean;
+  /** The composer is drawn and takes no touch: what it needs (the phone's draft store) is still opening. */
+  idle?: boolean;
   children: ReactNode;
 };
 
@@ -84,7 +86,7 @@ export function ComposerDock(props: r<ComposerDockProps>) {
       // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
       {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
       collapsable={false}
-      pointerEvents="box-none"
+      pointerEvents={props.idle === true ? "none" : "box-none"}
       onLayout={(event) =>
         props.onHeight(event.nativeEvent.layout.height - extent)
       }

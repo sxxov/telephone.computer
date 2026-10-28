@@ -6,6 +6,9 @@ const MOST_ROWS = 8;
 const QUERY = "q:";
 const ROWS = "rows:";
 const TALLY = "tally:";
+/** A chat's replyable targets (message and target ids, never a message's text): `targets:` and the chat's key. */
+const TARGETS = "targets:";
+const TARGETS_ORDER = `${TARGETS}order`;
 const ACCOUNT_ENTRY = JSON.stringify(["account", "me"]);
 
 /** What the store needs of TanStack's query client (so it can be tested without one). */
@@ -31,7 +34,9 @@ interface QueryCacheHost {
 /**
  * What this phone last knew (C146, X1): the server's content-free answers (`keptQuery`) and how many rows each native
  * group last had. A cold start puts the answers into the query cache as stale data (`restore`), so a screen draws
- * them at once and the same read revalidates and updates it in place; `follow` keeps each new answer. It is read from
+ * them at once and the same read revalidates and updates it in place; `follow` keeps each new answer. The replyable
+ * targets of the newest chats are kept beside them (`setTargets`): a message once replyable stays so (C24), so a cold open
+ * draws the suggestion groups' places on the push. It is read from
  * the local database when the app opens it (`open`); when the database cannot be read or written the session goes on
  * without it. Signing out, or another person signing in, removes the answers.
  */
@@ -126,15 +131,53 @@ export class LastKnownStore {
     return owner !== null;
   }
 
-  /** Removes every kept answer and Space count (sign-out); the groups' row counts stay, they say nothing about a person. */
+  /** Removes every kept answer, Space count and chat's targets (sign-out); the groups' row counts stay, they say nothing about a person. */
   forget(): void {
     for (const entry of [...this.#entries.keys()])
-      if (entry.startsWith(QUERY) || entry.startsWith(TALLY))
+      if (
+        entry.startsWith(QUERY) ||
+        entry.startsWith(TALLY) ||
+        entry.startsWith(TARGETS)
+      )
         this.#entries.delete(entry);
-    for (const prefix of [QUERY, TALLY])
+    for (const prefix of [QUERY, TALLY, TARGETS])
       this.#persistence
         ?.removePrefix(prefix)
         .catch((error: unknown) => this.#report(error));
+  }
+
+  /** The replyable targets last kept for the chat `chat`, as the JSON `setTargets` wrote; null when none were. */
+  targets(chat: string): string | null {
+    return this.#entries.get(TARGETS + chat) ?? null;
+  }
+
+  /** The chat's replyable targets as JSON; the `max` chats most recently written are kept, the rest removed. */
+  setTargets(chat: string, json: string, max: number): void {
+    const order = this.#targetOrder().filter((known) => known !== chat);
+    order.unshift(chat);
+    for (const evicted of order.splice(max)) {
+      this.#entries.delete(TARGETS + evicted);
+      this.#persistence
+        ?.removePrefix(TARGETS + evicted)
+        .catch((error: unknown) => this.#report(error));
+    }
+    this.#keep(TARGETS + chat, json);
+    this.#keep(TARGETS_ORDER, JSON.stringify(order));
+  }
+
+  /** The chats whose targets are kept, newest first. */
+  #targetOrder(): string[] {
+    const kept = this.#entries.get(TARGETS_ORDER);
+    if (kept === undefined) return [];
+    try {
+      const order: unknown = JSON.parse(kept);
+      return Array.isArray(order)
+        ? order.filter((known): known is string => typeof known === "string")
+        : [];
+    } catch (error: unknown) {
+      this.#report(error);
+      return [];
+    }
   }
 
   /** How many rows the group `name` last had, or `fallback` when it never answered. */

@@ -33,6 +33,7 @@ import {
 } from "../../native/timeline-refresh";
 import { useSpaceReads } from "../chat-settings/api";
 import { useChatSummary } from "../chats/api";
+import { lastKnown } from "../last-known";
 import { usePaidAccount } from "../groups/api";
 import { useGroupView } from "../groups/hooks/useGroupView";
 import { useSearchedChat } from "../search/api";
@@ -288,7 +289,11 @@ export type ReplyableRead = {
 
 const NO_RANGE = { chatKey: "", from: "", to: "" } as const;
 
-const lastKnown = targetMemo(KNOWN_CHATS_MAX);
+const knownTargets = targetMemo(KNOWN_CHATS_MAX, {
+  read: (key: string) => lastKnown.targets(key),
+  write: (key: string, json: string) =>
+    lastKnown.setTargets(key, json, KNOWN_CHATS_MAX),
+});
 
 /** Which chat a last read belongs to: the account, the Space and the chat. */
 function knownKey(
@@ -318,9 +323,9 @@ function useKnownTargets(
   );
   const settled = !reading.placeholder && reading.state !== "pending";
   useEffect(() => {
-    if (live !== null && settled) lastKnown.remember(key, live);
+    if (live !== null && settled) knownTargets.remember(key, live);
   }, [live, key, settled]);
-  return live ?? lastKnown.recall(key) ?? NO_TARGETS;
+  return live ?? knownTargets.recall(key) ?? NO_TARGETS;
 }
 
 /**

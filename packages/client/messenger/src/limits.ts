@@ -158,6 +158,14 @@ export const FIRST_PAINT_BUDGET_MS = 300;
 // open, and a skeleton that came and went in less than that would be a jump of its own (OWN-6, the art director's
 // "after 100 ms"). A chat opened again, whose page is in hand, never shows one.
 export const CONVERSATION_SKELETON_AFTER_MS = 100;
+// Chats reads the first paint of this many of its top chats while it is still (`useOpenAhead`), so a chat tapped after a cold
+// start has its page, names and reactions in hand and is drawn on the push (C146). The cold first read of a page took 190 to
+// 360 ms on a cold Android JS thread (UL-71 round 3, 6 runs): longer than the 100 ms the push may wait, so it is read
+// before the tap. Three are the chats a person returns to first; each costs one page of messages in memory.
+export const CHAT_OPEN_AHEAD = 3;
+// How long after Chats shows its top chats the reads above start: its own first draws are done by then, and the reads
+// (which run on the JS thread when they answer) do not take the first frames from them.
+export const CHAT_OPEN_AHEAD_DELAY_MS = 500;
 
 // How many chats' last-read replyable targets a running app keeps for a chat opened again (`useReplyableTargets`): the
 // chats a person moves between in a session are a few dozen, and an entry is a few hundred short records, so the newest

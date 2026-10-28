@@ -5,15 +5,23 @@ import {
   type CornerRadii,
 } from "../../theme/radius";
 
-/** The quoted message of a reply: who said it and a line of it, or that it is out of reach. */
+/**
+ * The quoted message of a reply: who said it and a line of it, or that it is out of reach. A sender of `null` is a name still
+ * being read: its line is a placeholder, never the sender's source id (C146).
+ */
 export type Quote =
-  { kind: "quote"; sender: string; text: string } | { kind: "earlier" };
+  { kind: "quote"; sender: string | null; text: string } | { kind: "earlier" };
 
 /** The mark beside the time of the user's own message: on its way, or sent. */
 type BubbleStatus = "sending" | "sent";
 
-/** The sender's name line above a bubble. */
-export type BubbleName = { text: string; note: string | null };
+/**
+ * The sender's name line above a bubble. `pending` is a name still being read (the sender's profile is out): the line is a
+ * placeholder at the line's own height, and never the sender's source id (C146).
+ */
+export type BubbleName =
+  | { text: string; note: string | null; pending?: undefined }
+  | { text: ""; note: null; pending: true };
 
 /** What a bubble shows. Failed and unconfirmed sends are told under the bubble, not in it. */
 export type BubbleView = {
