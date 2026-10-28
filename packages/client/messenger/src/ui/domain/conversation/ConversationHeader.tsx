@@ -64,10 +64,15 @@ function barTitleWidth(theme: r<Theme>, width: number): number {
 
 /**
  * On iOS the glass capsule's room at each end of the title, which the title's own width gives up: the avatar sits as far
- * from the capsule's end as it does from its top and bottom (about 4 pt), so it is concentric with the end cap (T7).
+ * from the capsule's end as it does from its top and bottom (about 4 pt), so it is concentric with the end cap (T7). The
+ * trailing end has more: the round end curves in at the lower line, so the member count has the same air (K-4).
  */
-function glassRoom(theme: r<Theme>): number {
-  return theme.platform === "ios" ? theme.spacing[1] : 0;
+function glassRoom(theme: r<Theme>): { leading: number; trailing: number } {
+  if (theme.platform !== "ios") return { leading: 0, trailing: 0 };
+  return {
+    leading: theme.spacing[1],
+    trailing: theme.spacing[1] + CONVERSATION.title.glassTrailing,
+  };
 }
 
 /** The title's press target: a button that opens the chat's settings, or while the chat is not known a plain view that says so. */
@@ -111,14 +116,16 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const screen = useWindowDimensions();
   const scrolled = useScrolledBarTone();
   const page = pageSurface(theme, "page");
+  const room = glassRoom(theme);
   return (
     <SurfaceContext
       value={props.under === true ? { ...page, fill: scrolled } : page}
     >
-      <TitleGlass horizontal={glassRoom(theme)}>
+      <TitleGlass leading={room.leading} trailing={room.trailing}>
         <View
           style={{
-            maxWidth: barTitleWidth(theme, screen.width) - 2 * glassRoom(theme),
+            maxWidth:
+              barTitleWidth(theme, screen.width) - room.leading - room.trailing,
           }}
         >
           <Held
