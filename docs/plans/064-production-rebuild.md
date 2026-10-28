@@ -268,6 +268,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-71 | Owner feedback 1, part 3: the conversation | UL-70 | orch | todo | |
 | UL-72 | Owner feedback 1, part 3: the kit | UL-68 | orch | todo | |
 | UL-73 | Owner feedback 1, part 3: screens | UL-69 | orch | todo | |
+| UL-74 | The second suggestion fades out again | UL-70 | orch | todo | |
+| UL-75 | Skeletons only where content is missing: the sweep | UL-70 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4426,6 +4428,37 @@ Acceptance: each step passes an art director check with its load sequence; Chats
 gate green.
 
 Commit: `Finish the screens' loading fixes`
+
+### UL-74 The second suggestion fades out again (C137, C145)
+
+Added by the orchestrator, 2026-10-28, from the owner: "the messages page has regressed AGAIN where it doesn't gradient
+fade out the second suggestion". Cause: the fade starts at 70 % of the row's height (`CONVERSATION.group.fadeFrom`, AD3-7,
+below the words), and since the ladder (OWN-4) the row is the lightest step fading into the slightly darker bubble, so in
+light almost nothing changes. Files: `src/ui/theme/conversation.ts`, `src/ui/domain/conversation/InlineSuggestions.tsx`,
+`src/ui/domain/conversation/parts/FadeOut.tsx`, the conversation catalogue page. Steps: the second suggestion visibly
+dissolves into the bubble under one gradient that crosses its words (readable at the top, gone at the bottom) at every
+text size, the Insert glyph solid above it, in light and dark on both platforms; a unit test holds the fade's start
+above the words' baseline.
+
+Acceptance: an art director check of the second suggestion, light and dark, default and largest text, both platforms,
+inline in a real conversation and on its catalogue page; the gate green.
+
+Commit: `Fade the second suggestion out again`
+
+### UL-75 Skeletons only where content is missing: the sweep (C146)
+
+Added by the orchestrator, 2026-10-28, from the owner: "please ensure you run a full sweep on the app to ensure skeletons
+are as granular as they need to be". Steps: inventory every loading state in the app (each screen, sheet and kit
+component that draws a skeleton, shimmer, loader or waiting text): what it covers, where each covered part comes from
+(the phone's store, a cache, the network, a model), and whether known content is ever hidden behind a placeholder; write
+the table with the fix for each row to `docs/scratch/design-review/skeleton-sweep.md`; the art director reviews it
+against C146; each fix goes to the card that owns the file (UL-71 conversation, UL-72 kit, UL-73 screens) and is proven
+with its own load sequence.
+
+Acceptance: the sweep table reviewed by the art director; every row fixed or decided, each fix with its art director
+check.
+
+Commit: (none for the sweep itself; fixes land under their owning cards)
 
 ### UL-31 Both platforms captured for the fourth review
 
