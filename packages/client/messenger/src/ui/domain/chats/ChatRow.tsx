@@ -22,6 +22,8 @@ export type ChatRowProps = {
     name: string;
     /** The photo's file; the monogram until it is there. */
     photo?: string;
+    /** It has a photo whose file is being read: no initials until it arrives. */
+    photoPending?: boolean;
     /** The network the chat is on, at the avatar's corner. */
     badge?: SourceNetwork;
     /** A group chat takes the group's shape on Android. */

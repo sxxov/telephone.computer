@@ -8,6 +8,8 @@ export type ChatAvatar = {
   name: string;
   /** The photo's file; the monogram until it is there. */
   photo?: string;
+  /** The chat has a photo that is still being read: its plate is empty (no initials) until the photo arrives (T13). */
+  photoPending?: boolean;
   /** The network the chat is on, at the avatar's corner. */
   badge?: SourceNetwork;
   /** A group chat takes the group's shape on Android. */
@@ -19,6 +21,8 @@ export type ChatAvatar = {
 /** The photo a screen draws for a chat, and the call that reads it again when it could not be drawn. */
 export type ChatPhoto = {
   photo?: string;
+  /** The chat has a photo that is still being read (see `ChatAvatar`). */
+  photoPending?: boolean;
   onPhotoError?: () => void;
 };
 
@@ -42,8 +46,13 @@ export function useChatPhoto(row: r<ChatListRow> | undefined): ChatPhoto {
     row?.account.connection ?? null,
     row?.summary.avatar ?? null,
   );
+  // A chat that has a photo and whose read has not answered draws its plate empty from the first frame: never its
+  // initials, then an empty plate while the file loads, then the photo (a name and a photo are each one slot, T13).
+  const pending =
+    (row?.summary.avatar ?? null) !== null && image.state.kind === "waiting";
   return {
     ...(image.uri === null ? {} : { photo: image.uri }),
+    ...(pending ? { photoPending: true } : {}),
     onPhotoError: image.onError,
   };
 }

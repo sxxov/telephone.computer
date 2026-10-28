@@ -41,8 +41,12 @@ const messenger = (path: string) =>
 const photoErrors: string[] = [];
 await mock.module(messenger("src/features/media/api.ts"), () => ({
   useMediaImage: (_connection: unknown, handle: string | null) => ({
-    state: { kind: "missing" },
-    uri: handle === null ? null : `file:///avatars/${handle}.jpg`,
+    // A handle "wait-…" is a photo whose read has not answered.
+    state: { kind: handle?.startsWith("wait-") ? "waiting" : "missing" },
+    uri:
+      handle === null || handle.startsWith("wait-")
+        ? null
+        : `file:///avatars/${handle}.jpg`,
     drawn: false,
     attempt: 0,
     onLoad: () => undefined,
@@ -437,6 +441,21 @@ function rowTime(tree: unknown, name: string): Node {
       /\d\d:\d\d|Yesterday|\d/.test(text(node)) && text(node).length <= 9,
   )!;
 }
+
+test("a chat whose photo has not been read draws an empty plate, never its initials first; a chat with no photo draws its initials (T13)", () => {
+  const rows = rowsOf([
+    { ...chat("whatsapp", 1, 30), title: "Mum", avatar: "wait-1" },
+    { ...chat("whatsapp", 2, 20), title: "Badminton Club", avatar: null },
+  ]);
+  for (const kind of ["ios", "android"] as const) {
+    const { tree } = page(kind, { rows });
+    const initials = (name: string) =>
+      nodes(rowNamed(tree(), name), "Text").map((node: r<Node>) => text(node));
+    // Mum's photo is on its way: the plate has no "M"; Badminton Club has none to wait for: its "BC" is there at once.
+    expect(initials("Mum")).not.toContain("M");
+    expect(initials("Badminton Club")).toContain("BC");
+  }
+});
 
 test("a chat's photo is read for its avatar, and one that fails to draw is read again", () => {
   const withPhoto = rowsOf([{ ...chat("whatsapp", 3, 10), avatar: "photo-3" }]);
