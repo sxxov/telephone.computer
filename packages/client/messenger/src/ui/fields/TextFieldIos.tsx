@@ -65,13 +65,18 @@ function fieldModifiers(
   ];
 }
 
+/** The share of the trailing role's box a field's "+" is drawn at, so its ink is about 0.6 em. */
+const PLUS_SHARE = 0.92;
+
 /**
  * The action at the field's end: its glyph as a subordinate mark (the trailing size and weight, in the secondary tone,
  * C147-3 New C), or its label, named either way.
  */
 function Trailing(props: r<{ action: Action; field: boolean }>) {
   const theme = useTheme();
-  const glyph = useGlyphBox("trailing");
+  // The trailing role's box is the share of an em that draws an arrow's ink at 0.6 em; a plus fills more of its box than an
+  // arrow does (a Simulator measure: 0.65 em at the role's size), so it takes a little less (T15).
+  const glyph = useGlyphBox("trailing") * PLUS_SHARE;
   const { action } = props;
   const blocked = action.disabled === true || action.busy === true;
   const tint = blocked ? theme.color.text.disabled : theme.color.text.primary;

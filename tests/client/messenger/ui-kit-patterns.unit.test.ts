@@ -180,7 +180,10 @@ test("iOS draws the tiles as glass buttons with the card's corners in one host a
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
     // The ink is centred, not the boxes (C147-3 SLOTS-5 item 4): the content sits lower by a share of the label's em,
     // the tile's height unchanged (the room above and below still sum to two insets).
-    const room = modifierOf(stack, "padding");
+    const room = modifierOf(stack, "padding") as unknown as {
+      top: number;
+      bottom: number;
+    };
     expect(room.top + room.bottom).toBe(2 * env.theme.spacing[2]);
     expect(room.top).toBeGreaterThan(room.bottom);
     // The system's plain glass in the card's corners, answering the touch, and no fill of the app's own behind it.

@@ -140,7 +140,10 @@ test("a text field is the system's labelled row on iOS: the prefix, the field an
   expect(one(add, "SwiftImage").props.systemName).toBe("plus");
   // The mark is subordinate to the words (C147-3 New C): the trailing size (ink about 0.6 em) in the secondary tone.
   const mark = one(add, "SwiftImage");
-  expect(modifierOf(mark, "font").size).toBe(glyphOf("trailing").box);
+  expect(modifierOf(mark, "font").size).toBeCloseTo(
+    glyphOf("trailing").box * 0.92,
+    5,
+  );
   expect(modifierOf(mark, "foregroundStyle").style).toBe(
     env.theme.color.text.secondary,
   );
