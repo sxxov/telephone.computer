@@ -41,63 +41,89 @@ function OverScrim(props: r<{ children: ReactNode }>) {
   );
 }
 
+type AskState = Parameters<typeof AskField>[0]["state"];
+
+/** One state of the sheet over its scrim: the same frame, the suggestions and the Ask field given. */
+function Sample(
+  props: r<{
+    replied?: ReactNode;
+    suggestions: ReactNode;
+    ask: { text: string; state: AskState; onChange?: (text: string) => void };
+  }>,
+) {
+  return (
+    <OverScrim>
+      <ReplySheet
+        maxHeight={560}
+        onLayout={NOTHING}
+        onCollapse={NOTHING}
+        collapseLabel="Hide reply suggestions"
+        replied={props.replied ?? null}
+        suggestions={props.suggestions}
+        ask={
+          <AskField
+            text={props.ask.text}
+            state={props.ask.state}
+            autoFocus={false}
+            onChange={props.ask.onChange ?? NOTHING}
+            onSubmit={NOTHING}
+            onFocus={NOTHING}
+          />
+        }
+      />
+    </OverScrim>
+  );
+}
+
+const IDLE: AskState = { status: "idle", reason: null };
+const ASKING: AskState = { status: "asking", reason: null };
+const OPTIONS = [
+  { key: "a", text: "Yes, see you then" },
+  { key: "b", text: "Let me check and get back to you" },
+  { key: "c", text: "Which one do you mean?" },
+] as const;
+
 /** The reply sheet on its modal surface: a real reply, three suggestions and the Ask field. */
 export function ReplySheetPage() {
   const [ask, setAsk] = useState("");
   return (
     <Variants>
       <Variant name="Expanded">
-        <OverScrim>
-          <ReplySheet
-            maxHeight={560}
-            onLayout={NOTHING}
-            onCollapse={NOTHING}
-            collapseLabel="Hide reply suggestions"
-            replied={<RepliedQuote name="Daniel" text="I'll be there at 12" />}
-            suggestions={
-              <SuggestionList
-                items={[
-                  { key: "a", text: "Yes, see you then" },
-                  { key: "b", text: "Let me check and get back to you" },
-                  { key: "c", text: "Which one do you mean?" },
-                ]}
-                onPick={NOTHING}
-              />
-            }
-            ask={
-              <AskField
-                text={ask}
-                state={{ status: "idle", reason: null }}
-                autoFocus={false}
-                onChange={setAsk}
-                onSubmit={NOTHING}
-                onFocus={NOTHING}
-              />
-            }
-          />
-        </OverScrim>
+        <Sample
+          replied={<RepliedQuote name="Daniel" text="I'll be there at 12" />}
+          suggestions={<SuggestionList items={OPTIONS} onPick={NOTHING} />}
+          ask={{ text: ask, state: IDLE, onChange: setAsk }}
+        />
+      </Variant>
+      <Variant name="An answer with the Space's options still loading: one row of three, the other two placeholders (R2)">
+        <Sample
+          suggestions={
+            <SuggestionList
+              items={[{ key: "a", text: "How about Friday at 7?" }]}
+              onPick={NOTHING}
+              loading
+            />
+          }
+          ask={{ text: "What about Friday?", state: IDLE }}
+        />
+      </Variant>
+      <Variant name="Asking: the answer's own row, the first, is a placeholder and the options keep their places under it (R3); no line under the field">
+        <Sample
+          suggestions={
+            <SuggestionList
+              items={OPTIONS.slice(0, 2)}
+              onPick={NOTHING}
+              asking
+            />
+          }
+          ask={{ text: "What about Friday?", state: ASKING }}
+        />
       </Variant>
       <Variant name="Asking, with no suggestions">
-        <OverScrim>
-          <ReplySheet
-            maxHeight={560}
-            onLayout={NOTHING}
-            onCollapse={NOTHING}
-            collapseLabel="Hide reply suggestions"
-            replied={null}
-            suggestions={<SuggestionList items={[]} onPick={NOTHING} loading />}
-            ask={
-              <AskField
-                text="What about Friday?"
-                state={{ status: "asking", reason: null }}
-                autoFocus={false}
-                onChange={NOTHING}
-                onSubmit={NOTHING}
-                onFocus={NOTHING}
-              />
-            }
-          />
-        </OverScrim>
+        <Sample
+          suggestions={<SuggestionList items={[]} onPick={NOTHING} loading />}
+          ask={{ text: "What about Friday?", state: ASKING }}
+        />
       </Variant>
     </Variants>
   );

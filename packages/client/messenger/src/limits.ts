@@ -169,8 +169,9 @@ export const CONVERSATION_SKELETON_AFTER_MS = 100;
 // Chats reads the first paint of this many of its top chats while it is still (`useOpenAhead`), so a chat tapped after a cold
 // start has its page, names and reactions in hand and is drawn on the push (C146). The cold first read of a page took 190 to
 // 360 ms on a cold Android JS thread (UL-71 round 3, 6 runs): longer than the 100 ms the push may wait, so it is read
-// before the tap. Three are the chats a person returns to first; each costs one page of messages in memory.
-export const CHAT_OPEN_AHEAD = 3;
+// before the tap. Eight are the rows one Chats screen shows (a tap on the fourth row drew a page-wide skeleton over messages
+// the phone had, UL-71-OWN6-part7-1); each costs one page of messages in memory, and they are read one after another.
+export const CHAT_OPEN_AHEAD = 8;
 // How long after Chats shows its top chats the reads above start: its own first draws are done by then, and the reads
 // (which run on the JS thread when they answer) do not take the first frames from them.
 export const CHAT_OPEN_AHEAD_DELAY_MS = 500;
