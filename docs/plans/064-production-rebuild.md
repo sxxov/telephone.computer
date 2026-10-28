@@ -261,7 +261,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | done | 61565fce |
 | UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | done | 6f9b1d91 |
 | UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
-| UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
+| UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | done | b145da98 |
 | UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | done | 67af2cdb |
 | UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
 | UL-70 | Tap to content no slower than before, with the conversation's first paint | UL-69 | orch | done | b145da98 |
@@ -4380,7 +4380,11 @@ strip morphs out of the field on one spring with the timeline's inset (OWN-2); t
 at the largest text, and the page-tone edge at the top; a scrolled kit page's bar foot is the soft page-tone edge, not
 a rule; the reply mark centred on the cap height; "already replied" never wraps the name off; the Memories action takes
 its own symbol in the Android selection bar; Android's long-press reveal does not move the pressed message; the
-timeline avatar aligns to the message body's bottom; "Start of this chat" follows the header's height.
+timeline avatar aligns to the message body's bottom; "Start of this chat" follows the header's height. From UL-70's
+check (`checks/UL-70-OWN6-open-1`): no blank frame between the skeleton and the page (the skeleton fades out from the
+cells' first paint, not the list's first layout); the message list opens at its end with no scroll after mount (Android's
+scrollbar flash); Android dark's push to content (1.3 s in one run) measured over three warm runs per look and brought
+under main's 0.6 s first; every opening capture includes the chat with a draft.
 
 Acceptance: each step passes an art director check with its transition frames, tone samples or glyph crops; the
 timings before and after at 60 fps on both platforms; native changes proven in the dev client; the gate green.

@@ -1,5 +1,9 @@
 # Planning ledger
 
+## UL-67 done — 2026-10-28
+
+- Carried into main by UL-70 (its six commits cherry-picked, merged at b145da98): the conversation's final header, composer and draft from the first frame, send capability "not known yet" kept apart from "no", the arrival and strip work. Its open items (option C, per-element skeletons, the strip morph) moved to UL-71.
+
 ## UL-70 done — 2026-10-28
 
 # UL-70 ledger (Tap to content no slower than before, with the conversation's first paint)
