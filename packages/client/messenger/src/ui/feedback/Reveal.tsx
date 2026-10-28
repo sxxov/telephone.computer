@@ -40,15 +40,24 @@ export function Reveal(props: r<RevealProps>) {
     }
     fade.current.setValue(0);
     setPhase("fading");
-    Animated.timing(fade.current, {
-      toValue: 1,
-      duration: MOTION_ROLES.loading.reveal,
-      useNativeDriver: true,
-    }).start(() => {
-      waited.current = false;
-      setPhase("content");
-    });
   }, [props.ready]);
+  // The fade starts once the views that fade are mounted, two frames after the commit that brings them: a native-driven
+  // animation started before them (in the effect that asks for the phase) runs on nothing, and when the views attach after a
+  // JS thread busy for longer than the fade the content is already whole: the changed row of a launch cut in in one frame.
+  useEffect(() => {
+    if (phase !== "fading") return undefined;
+    const timer = setTimeout(() => {
+      Animated.timing(fade.current, {
+        toValue: 1,
+        duration: MOTION_ROLES.loading.reveal,
+        useNativeDriver: true,
+      }).start(() => {
+        waited.current = false;
+        setPhase("content");
+      });
+    }, MOTION_ROLES.loading.nativeStart);
+    return () => clearTimeout(timer);
+  }, [phase]);
   // One tree throughout, so the content is never remounted when the fade ends.
   return (
     <View>

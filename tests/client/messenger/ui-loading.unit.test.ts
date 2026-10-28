@@ -313,9 +313,25 @@ test("a reveal draws content at once when it was there at first paint, and cross
   // Waiting: the skeleton only, the content not drawn.
   expect(nodes(waited.tree, "Text")).toHaveLength(0);
   expect(nodes(waited.tree, "View").length).toBeGreaterThan(1);
-  waited.update({ ready: true, skeleton: skeletonView, children: content });
-  waited.flush();
-  // The fade is one timing of the reveal's length on the native driver, and the skeleton is gone after it.
+  const realTimeout = globalThis.setTimeout;
+  const timers: (() => void)[] = [];
+  globalThis.setTimeout = ((run: () => void) =>
+    timers.push(run)) as unknown as typeof setTimeout;
+  try {
+    waited.update({ ready: true, skeleton: skeletonView, children: content });
+    waited.flush();
+    // The views that fade are mounted first (the skeleton still whole over the content at zero), and the fade is not started with
+    // them: a native-driven animation started before its views attach runs on nothing, and a changed row of a busy launch cut in.
+    expect(nodes(waited.tree, "Animated.View")).toHaveLength(2);
+    expect(
+      env.native.motion.filter((line: string) => line.startsWith("timing")),
+    ).toEqual([]);
+    // Two frames later the fade is one timing of the reveal's length on the native driver, and the skeleton is gone after it.
+    for (const run of timers.splice(0)) run();
+    waited.flush();
+  } finally {
+    globalThis.setTimeout = realTimeout;
+  }
   expect(
     env.native.motion.filter((line: string) => line.startsWith("timing")),
   ).toEqual(["timing 1 native"]);
