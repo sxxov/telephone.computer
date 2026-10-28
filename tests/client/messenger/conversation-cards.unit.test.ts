@@ -214,7 +214,7 @@ test("the second suggestion is the same row as the first, its lower part fading 
   ]);
   expect(lines).toContainEqual([OPTIONS[0]!, 1]);
   expect(lines).toContainEqual([OPTIONS[1]!, 1]);
-  // Only the second fades: clear down to below its words, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
+  // Only the second fades: clear at the top of its cover (the words' top), to the group's own surface at the row's bottom, one native vector gradient across the words (C137, UL-74).
   expect(nodes(boxes[0], "Svg")).toHaveLength(0);
   const [fade] = nodes(boxes[1], "Svg");
   expect(fade?.props).toMatchObject({
@@ -226,7 +226,7 @@ test("the second suggestion is the same row as the first, its lower part fading 
   const surface = COLOR_ROLES.surface.conversation.bubble.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
-    { offset: CONVERSATION.group.fadeFrom, stopColor: surface, stopOpacity: 0 },
+    { offset: "0", stopColor: surface, stopOpacity: 0 },
     { offset: "1", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
@@ -240,11 +240,52 @@ test("the second suggestion is the same row as the first, its lower part fading 
   expect(glyphAt).toBeGreaterThan(fadeAt);
   expect(styleOf(parts[fadeAt]!)).toMatchObject({
     position: "absolute",
-    top: 0,
+    top: CONVERSATION.group.itemPadV,
     left: 0,
     right: 0,
     bottom: 0,
   });
+});
+
+test("the second suggestion's fade starts above its words' baseline at every text size, and ends in the group's tone at the row's bottom (UL-74)", async () => {
+  // The owner's "it doesn't gradient fade out the second suggestion": a start at 70 % of the row sat below the words, so only
+  // the row's empty foot changed. The fade is anchored to the words' top instead, which no text size moves.
+  try {
+    for (const kind of ["ios", "android"] as const)
+      for (const fontScale of [0.85, 1, 1.3, 2]) {
+        env.window.fontScale = fontScale;
+        const { tree } = await group({}, kind);
+        const row = nodes(tree, "View").filter(
+          (node) =>
+            styleOf(node).backgroundColor ===
+            env.theme.color.surface.conversation.reply,
+        )[1]!;
+        const label = `${kind} at ${String(fontScale)}x`;
+        const pad = CONVERSATION.group.itemPadV;
+        // The row's layout: as tall as its words and their padding, or a touch target, with the words centred in it.
+        const lineHeight = env.theme.textStyle.body.rn.lineHeight * fontScale;
+        const wordsHeight = 2 * pad + lineHeight;
+        const height = Math.max(env.theme.size.hit, wordsHeight);
+        const lineTop = (height - wordsHeight) / 2 + pad;
+        const baseline = lineTop + 0.75 * lineHeight;
+        const cover = (row.props.children as Node[])
+          .flat()
+          .find((part) => nodes(part, "Svg").length > 0)!;
+        const top = styleOf(cover).top as number;
+        const [clear] = nodes(cover, "Stop");
+        const start = top + Number(clear?.props.offset) * (height - top);
+        expect(start, label).toBeLessThan(baseline);
+        expect(start, label).toBeLessThanOrEqual(lineTop);
+        // It runs to the row's bottom, where the words' padding below them is the group's own tone.
+        expect(styleOf(cover).bottom, label).toBe(0);
+        expect(nodes(cover, "Stop").at(-1)?.props, label).toMatchObject({
+          offset: "1",
+          stopOpacity: 1,
+        });
+      }
+  } finally {
+    env.window.fontScale = 1;
+  }
 });
 
 test("the second suggestion keeps the first's height and padding: the fade covers its lower part and adds none", async () => {

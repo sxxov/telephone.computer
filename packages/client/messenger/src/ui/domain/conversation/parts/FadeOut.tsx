@@ -8,15 +8,16 @@ const FADE = "fade";
 
 /**
  * The one fade the owner asked for (C137): a native linear gradient over what
- * it covers, clear down to `from` of its height (its middle by default), then
- * to the raised surface at the bottom, so the words above stay legible; drawn by the
+ * it covers, clear at its top and the raised surface at its bottom, so what
+ * lies across it dissolves into the surface from its top down; drawn by the
  * platform's vector renderer (react-native-svg), not a CSS gradient. Both
  * stops are the surface's own colour, at opacity 0 and 1, so the fade never
  * passes through grey, and it follows light and dark with it. It takes
  * no touches and is hidden from screen readers. It fills its parent, which
- * sets how tall the fade is (the inline group's second suggestion).
+ * sets where the fade starts and ends (the inline group's second suggestion:
+ * from its words' top to its bottom).
  */
-export function FadeOut(props: r<{ from?: number }>) {
+export function FadeOut() {
   const theme = useTheme();
   // iOS colours are dynamic or system colours, which the vector renderer
   // cannot draw (the fade was missing on iOS, DR-09), so it takes the
@@ -37,7 +38,7 @@ export function FadeOut(props: r<{ from?: number }>) {
     >
       <Defs>
         <LinearGradient id={FADE} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset={props.from ?? 0.5} stopColor={color} stopOpacity={0} />
+          <Stop offset="0" stopColor={color} stopOpacity={0} />
           <Stop offset="1" stopColor={color} stopOpacity={1} />
         </LinearGradient>
       </Defs>

@@ -68,11 +68,13 @@ export const CONVERSATION = {
   group: {
     /** The suggestions sit this far in from the inline group's edge, concentric with it. */
     inset: 6,
-    /** How much of the second suggestion shows before it fades: about a line and a half. */
-    faded: 40,
-    /** Where the second suggestion starts to fade, as a share of its height: below its words, so it keeps the solid suggestion's height (AD3-7). */
-    fadeFrom: 0.7,
-    /** A suggestion's text's vertical padding. */
+    /**
+     * A suggestion's text's vertical padding. The second suggestion's fade starts this far below the row's top: never
+     * below its words' top (a row is as tall as its words plus this above and below, or a touch target if that is
+     * less, which centres the words a little lower), so the gradient crosses the words, readable at their top and the
+     * group's own tone at the row's bottom, at every text size (C137, UL-74). A share of the row's height landed below
+     * the words (AD3-7 put it at 70 %, so only the row's foot changed and in light nothing seemed to).
+     */
     itemPadV: 10,
   },
   strip: {

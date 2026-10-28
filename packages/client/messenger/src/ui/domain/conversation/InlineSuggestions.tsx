@@ -80,12 +80,15 @@ const FILL_HINT = "Puts this reply in the message field";
  * on one line, truncated (the whole reply is in the field once tapped, and in
  * the sheet), the Insert glyph at its end, and the whole row one target that
  * puts the words in the message field; sending stays the composer's (C104).
- * `faded` dissolves the row's lower part into the group's surface under a
- * native gradient that starts below the words, at whatever text size (a fixed
- * cut sliced through its letters, AD0-84; a taller row made the two rows two
- * heights). The row's own shape clips one fade across its whole width, and the
- * glyph stands above it, solid: the fade ran short of the row's end on Android and
- * left a tab of the row's fill (OWN-5).
+ * `faded` dissolves the row into the group's surface under one native
+ * gradient that starts at its words' top (`itemPadV` from the row's top: no
+ * text size puts the words higher) and crosses them: readable at the top, the
+ * group's own tone at the row's bottom (C137, UL-74; a start at a share of the
+ * row's height fell below the words and the fade was nearly invisible). It adds
+ * no height (the two rows are one height, AD3-7) and cuts no letter (it is a
+ * gradient, AD0-84). The row's own shape clips one fade across its whole width,
+ * and the glyph stands above it, solid: the fade ran short of the row's end on
+ * Android and left a tab of the row's fill (OWN-5).
  *
  * `text` undefined is the row still arriving (OWN-6): its placeholder is the
  * row's own size (the same least height, padding and glyph slot), under the
@@ -117,9 +120,10 @@ function Item(
     paddingRight: inset + glyph + theme.spacing[3],
   } as const;
   const lay = { flex: 1, paddingVertical: group.itemPadV } as const;
+  // The fade's box: from the words' top to the row's bottom, the whole width.
   const cover = {
     position: "absolute",
-    top: 0,
+    top: group.itemPadV,
     left: 0,
     right: 0,
     bottom: 0,
@@ -155,7 +159,7 @@ function Item(
       </Reveal>
       {props.faded && (
         <View pointerEvents="none" style={cover}>
-          <FadeOut from={group.fadeFrom} />
+          <FadeOut />
         </View>
       )}
       {text !== undefined && (
