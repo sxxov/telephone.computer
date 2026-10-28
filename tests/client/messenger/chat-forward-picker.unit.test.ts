@@ -299,22 +299,16 @@ test("a screen with nothing to show names itself in the bar and says why under i
       status: { title: "This message is not on this phone." },
     });
     expect(barOf(gone)).toMatchObject({ title: "Forward To" });
-    const empty = draw(() => listOf(gone).ListEmptyComponent, {});
-    expect(text(empty)).toContain("This message is not on this phone.");
-    const failed = draw(
-      () =>
-        listOf(
-          draw(ScreenStatus, {
-            title: "Message Info",
-            status: {
-              state: "failed",
-              title: "Could not read this message's info.",
-              action: { label: "Try again", onPress: () => log.push("again") },
-            },
-          }),
-        ).ListEmptyComponent,
-      {},
-    );
+    expect(text(gone)).toContain("This message is not on this phone.");
+    const failed = draw(ScreenStatus, {
+      title: "Message Info",
+      status: {
+        state: "failed",
+        title: "Could not read this message's info.",
+        action: { label: "Try again", onPress: () => log.push("again") },
+      },
+    });
+    expect(barOf(failed)).toMatchObject({ title: "Message Info" });
     expect(text(failed)).toContain("Could not read this message's info.");
     (pressable(failed, "Try again").props.onPress as () => void)();
     expect(log).toEqual(["again"]);

@@ -127,6 +127,7 @@ folderContract("lists", RFC, {
 });
 
 const ListStatus = (await kitModule("lists/index.ts")).ListStatus as Component;
+const ListHeader = (await kitModule("lists/index.ts")).ListHeader as Component;
 const PagedSection = (await kitModule("lists/index.ts"))
   .PagedSection as Component;
 const { sectionMetrics } = (await kitModule("theme/rows.ts")) as {
@@ -149,6 +150,32 @@ test("a list's status is left-aligned on its section headers' edge on both platf
         paddingHorizontal: edge,
       });
     }
+  }
+  useThemeKind("ios");
+});
+
+test("a section header starts at the rows' text, and flush, on a page of plain blocks, at the page's margin, with the group's space above it unless it is the first", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const inset = sectionMetrics(env.theme, env.window.width).textInset;
+    const padding = (flush: boolean, first = false) => {
+      const tree = draw(ListHeader, { title: "Consent", flush, first });
+      const wrapper = nodes(tree, "View").find(
+        (node) => styleOf(node).paddingHorizontal !== undefined,
+      );
+      return styleOf(wrapper!).paddingHorizontal;
+    };
+    expect(padding(false)).toBe(inset);
+    expect(padding(true)).toBe(0);
+    const above = (first: boolean) =>
+      styleOf(
+        nodes(
+          draw(ListHeader, { title: "Consent", flush: true, first }),
+          "View",
+        )[0]!,
+      ).marginTop;
+    expect(above(false)).toBe(env.theme.layout.section);
+    expect(above(true)).toBe(0);
   }
   useThemeKind("ios");
 });
