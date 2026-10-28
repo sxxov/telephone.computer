@@ -299,6 +299,12 @@ test("suggestions that are not there yet are three placeholder rows at their fin
     const waiting = content({ view });
     expect(text(waiting.tree)).not.toContain("suggestions…");
     expect(rowBoxes(waiting.tree)).toHaveLength(3);
+    // One line of words in each placeholder row, so the row is the one-line row's height and the sheet does not shrink when the suggestions land (UL-71-OWN6-part8-1, R2).
+    expect(
+      nodes(waiting.tree, "View").filter(
+        (node) => styleOf(node).width === "70%",
+      ),
+    ).toHaveLength(3);
     expect(nodes(waiting.tree, "Pressable")).toHaveLength(0);
     expect(retryButton(waiting.tree)).toBeUndefined();
   }

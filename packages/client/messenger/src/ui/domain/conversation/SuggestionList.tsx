@@ -102,9 +102,10 @@ function SuggestionRow(
 }
 
 /**
- * A suggestion still arriving: two lines of words at the body's line height in the row's own frame, and the Insert
- * glyph's place kept (the glyph is the row's size, in its box, so the placeholder reserves it), in its own shimmer
- * region that lives only as long as the placeholder.
+ * A suggestion still arriving: one line of words (about 70 % of the room) at the body's line height in the row's own frame,
+ * and the Insert glyph's place kept (the glyph is the row's size, in its box, so the placeholder reserves it), in its own
+ * shimmer region that lives only as long as the placeholder. Most suggestions are one line, so the row is the one-line row's
+ * height and the sheet does not shrink as they arrive; one that wraps grows its row (UL-71-OWN6-part8-1, R2).
  */
 function RowPlaceholder() {
   const frame = useRowFrame();
@@ -113,8 +114,7 @@ function RowPlaceholder() {
     <Shimmer>
       <View {...HIDDEN} style={frame}>
         <View style={{ flex: 1 }}>
-          <Skeleton.Line textStyle="body" seed={0} />
-          <Skeleton.Line textStyle="body" seed={2} />
+          <Skeleton.Line textStyle="body" width="70%" />
         </View>
         <View style={{ width: glyph }} />
       </View>
