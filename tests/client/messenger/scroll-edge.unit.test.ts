@@ -24,6 +24,10 @@ const swift = await readFile(
   join(module, "ios/ScrollEdgeModule.swift"),
   "utf8",
 );
+const watchSwift = await readFile(
+  join(module, "ios/ScrollWatch.swift"),
+  "utf8",
+);
 
 test("the container carries the system's scroll edge interaction for the bottom edge of the page's scroll view", () => {
   expect(swift).toContain('Name("ScrollEdge")');
@@ -35,17 +39,18 @@ test("the container carries the system's scroll edge interaction for the bottom 
   expect(swift).toContain("removeInteraction(old)");
 });
 
-test("the page's scroll view is held strongly while it is observed, and its observation is ended while it is alive: on a switch, when the container leaves the window and on its own deinit (the KVO removal crash, UL-55)", () => {
-  // One observation, not an array that is let go with whatever holds it: the old page is let go only after it ended.
-  expect(swift).toContain("private var page: UIScrollView?");
-  expect(swift).toContain("private var observation: NSKeyValueObservation?");
-  expect(swift).not.toContain("[NSKeyValueObservation]");
+test("the page's scroll view is held weakly, and what watches it is stopped while it is alive: on a switch, when the container leaves the window, when the page is gone and on its own deinit (the KVO crashes, UL-55 and UL-74)", () => {
+  expect(swift).toContain("private weak var page: UIScrollView?");
+  expect(swift).toContain("private var watch: ScrollWatch?");
+  // The container holds no observation of its own: the watch is the one thing that listens to the page.
+  expect(swift).not.toContain("observe(");
+  expect(swift).not.toContain("NSKeyValueObservation");
   const letGo = swift.slice(
     swift.indexOf("private func letGo()"),
     swift.indexOf("private func attach()"),
   );
-  expect(letGo.indexOf("observation?.invalidate()")).toBeGreaterThan(-1);
-  expect(letGo.indexOf("observation?.invalidate()")).toBeLessThan(
+  expect(letGo.indexOf("watch?.stop()")).toBeGreaterThan(-1);
+  expect(letGo.indexOf("watch?.stop()")).toBeLessThan(
     letGo.indexOf("page = nil"),
   );
   expect(letGo).toContain("removeInteraction(old)");
@@ -67,8 +72,40 @@ test("the page's scroll view is held strongly while it is observed, and its obse
     swift.indexOf("override func layoutSubviews()"),
     swift.indexOf("override func safeAreaInsetsDidChange()"),
   );
-  expect(laidOut).toContain("held.window == nil");
-  expect(swift).toContain("deinit {\n    observation?.invalidate()");
+  expect(laidOut).toContain("page?.window == nil");
+  expect(swift).toContain("deinit {\n    watch?.stop()");
+});
+
+test("a React Native scroll view is never observed through KVO: the watch is a listener of its component view (`addScrollListener:`, told in scrollViewDidScroll), removed with `stop()`, and only another kind of scroll view is observed, held until then (UL-74)", () => {
+  expect(watchSwift).toContain('NSSelectorFromString("addScrollListener:")');
+  expect(watchSwift).toContain('NSSelectorFromString("removeScrollListener:")');
+  expect(watchSwift).toContain("owner.responds(to: Self.addListener)");
+  expect(watchSwift).toContain("func scrollViewDidScroll(");
+  // The listener path returns before the KVO fallback is reached, and the fallback holds its page until stop().
+  const start = watchSwift.slice(
+    watchSwift.indexOf("init(scroll: UIScrollView"),
+    watchSwift.indexOf("func stop()"),
+  );
+  expect(start.indexOf("perform(Self.addListener")).toBeGreaterThan(-1);
+  expect(start.indexOf("return")).toBeGreaterThan(
+    start.indexOf("perform(Self.addListener"),
+  );
+  expect(start.indexOf("return")).toBeLessThan(
+    start.indexOf("pinned = scroll"),
+  );
+  expect(start.indexOf("pinned = scroll")).toBeLessThan(
+    start.indexOf("scroll.observe("),
+  );
+  // The registration or the observation ends while the page and its host are alive, before the page is let go.
+  const stop = watchSwift.slice(watchSwift.indexOf("func stop()"));
+  expect(stop.indexOf("observation?.invalidate()")).toBeLessThan(
+    stop.indexOf("pinned = nil"),
+  );
+  expect(stop).toContain("perform(Self.removeListener, with: self)");
+  // The listener never keeps the page or the component view alive, and `deinit` hands nothing to Objective-C.
+  expect(watchSwift).toContain("private weak var scroll: UIScrollView?");
+  expect(watchSwift).toContain("private weak var host: UIView?");
+  expect(watchSwift).not.toMatch(/deinit\s*\{/);
 });
 
 test("a page at rest at its top shows the bar's large title: once the push is over it is moved a point and put back, and an inset that grew follows; a page a finger or momentum moves is never touched (AD1-17)", () => {
@@ -100,10 +137,15 @@ test("a page at rest at its top shows the bar's large title: once the push is ov
 });
 
 test("the bottom edge effect is soft, asked for as the page's content changes size: the interaction's own automatic style drew nothing under the controls (AD0-104, AD0-54)", () => {
-  expect(swift).toContain(
-    "scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft",
+  expect(swift).toContain("default: .soft");
+  expect(swift).toContain("scroll.bottomEdgeEffect.style = style");
+  // The content's size is watched through the page's watch, and the container's own layouts ask again.
+  expect(swift).toContain("ScrollWatch(scroll: scroll, kind: .size)");
+  const laidOut = swift.slice(
+    swift.indexOf("override func layoutSubviews()"),
+    swift.indexOf("override func safeAreaInsetsDidChange()"),
   );
-  expect(swift).toContain("scroll.observe(\\.contentSize");
+  expect(laidOut).toContain("softenBottom()");
   // No clock: the style follows the page's own changes.
   expect(swift).not.toContain("asyncAfter");
   expect(swift).not.toContain("Timer");
@@ -128,7 +170,7 @@ test("the top edge effect is drawn only while content has passed under the bar: 
   );
   expect(settle).toContain("scroll.topEdgeEffect.isHidden = resting");
   // It follows the page's own scrolling: the offset is watched, and the style stays soft for when it shows.
-  expect(swift).toContain("scroll.observe(\\.contentOffset");
+  expect(swift).toContain("ScrollWatch(scroll: scroll, kind: .offset)");
   expect(swift).toContain("self.settleTopEffect(scroll)");
   // The page's other changes (the bar's inset, the first look) settle it too, in case the navigator applied its style again.
   const check = swift.slice(
@@ -136,17 +178,14 @@ test("the top edge effect is drawn only while content has passed under the bar: 
     swift.indexOf("private func settleAfterTransition()"),
   );
   expect(check).toContain("settleTopEffect(scroll)");
-  // The offset's observation is ended while the page is alive, before it is let go, as the content size's is (UL-55).
+  // The offset's watch is stopped while the page is alive, before it is let go, as the content size's is (UL-55, UL-74).
   const letGo = swift.slice(
     swift.indexOf("private func letGo()"),
     swift.indexOf("private func attach()"),
   );
-  expect(letGo.indexOf("offsetObservation?.invalidate()")).toBeGreaterThan(-1);
-  expect(letGo.indexOf("offsetObservation?.invalidate()")).toBeLessThan(
+  expect(letGo.indexOf("watch?.stop()")).toBeGreaterThan(-1);
+  expect(letGo.indexOf("watch?.stop()")).toBeLessThan(
     letGo.indexOf("page = nil"),
-  );
-  expect(swift).toContain(
-    "deinit {\n    observation?.invalidate()\n    offsetObservation?.invalidate()",
   );
 });
 

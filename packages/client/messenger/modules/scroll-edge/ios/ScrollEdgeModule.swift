@@ -50,31 +50,29 @@ final class ScrollEdgeView: ExpoView {
   var effect = "soft"
   private var interaction: UIScrollEdgeElementContainerInteraction?
   /**
-   * The page's scroll view, held strongly for as long as this container watches it. The bottom container watches its
-   * content size through KVO, and the app crashed in the removal of such an observation when the page it watched had
-   * been replaced (SIGSEGV in `removeObserver:forKeyPath:`, from this view's `attach()`, UL-55; the cause was not
-   * reproduced outside the app). A KVO observation is ended while the observed object is alive and known: `letGo()`
-   * ends it first and only then lets the page go, on every path that changes or drops the page (a switch, leaving the
-   * window, the view's own deinit), so no observation outlives a controlled removal.
+   * The page's scroll view, held weakly: the page is React Native's own and is recycled and replaced under this
+   * container, so nothing here keeps it alive or depends on it staying (UL-74). What watches it is `watch`, which
+   * `letGo()` stops first, on every path that changes or drops the page (a switch, leaving the window, the view's own
+   * deinit). An earlier version held the page strongly for a KVO observation of it that crashed in its removal
+   * (SIGSEGV in `removeObserver:forKeyPath:`, UL-55) and later in its notification (UL-74): no KVO on a React Native
+   * scroll view is left, see `ScrollWatch`.
    */
-  private var page: UIScrollView?
-  /** What the bottom container's page is watched through, so the bottom effect is asked for again when its content changes size. */
-  private var observation: NSKeyValueObservation?
+  private weak var page: UIScrollView?
+  /**
+   * What the page is watched through: for the bottom container its content size, so the bottom effect is asked for
+   * again when rows arrive, and for the top container its offset, so the top edge effect is shown only while the page
+   * is scrolled (AD5-1).
+   */
+  private var watch: ScrollWatch?
   /** How many times the page was searched without finding its scroll view: a page without one is not searched for ever. */
   private var misses = 0
   private var attachQueued = false
   private var insetCheckQueued = false
   /** The top edge's page: its adjusted top inset at the last look, so a growth of it is seen as one. */
   private var lastTop: CGFloat = 0
-  /**
-   * What the top edge's page is watched through, so its top edge effect is shown only while the page is scrolled
-   * (AD5-1). Ended with `letGo()` before the page is let go, as the bottom container's observation is.
-   */
-  private var offsetObservation: NSKeyValueObservation?
 
   deinit {
-    observation?.invalidate()
-    offsetObservation?.invalidate()
+    watch?.stop()
   }
 
   override func didMoveToWindow() {
@@ -94,13 +92,20 @@ final class ScrollEdgeView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if let held = page, held.window == nil {
-      // The page's own view left the window under this container (replaced): let it go now, and look for the new one.
+    if watch != nil, page?.window == nil {
+      // The page's own view left the window under this container, or is gone (replaced): stop watching it now, and
+      // look for the new one.
       letGo()
       misses = 0
     }
     // The page's scroll view may be mounted after this container: look again on the first layouts until it is found.
-    if page == nil, misses < 8 { attach() } else { checkInsetSoon() }
+    if page == nil, misses < 8 {
+      attach()
+    } else {
+      checkInsetSoon()
+      // A page's rows arrive without a scroll: the bottom effect is asked for again on this container's layouts too.
+      softenBottom()
+    }
   }
 
   override func safeAreaInsetsDidChange() {
@@ -119,12 +124,10 @@ final class ScrollEdgeView: ExpoView {
     }
   }
 
-  /** Ends the observation of the page while it is alive, then lets the page and its interaction go. */
+  /** Stops watching the page while it is alive, then lets the page and its interaction go. */
   private func letGo() {
-    observation?.invalidate()
-    observation = nil
-    offsetObservation?.invalidate()
-    offsetObservation = nil
+    watch?.stop()
+    watch = nil
     if let old = interaction {
       removeInteraction(old)
       interaction = nil
@@ -143,8 +146,8 @@ final class ScrollEdgeView: ExpoView {
         letGo()
         page = scroll
         lastTop = scroll.adjustedContentInset.top
-        offsetObservation = scroll.observe(\.contentOffset, options: [.new]) { [weak self, weak scroll] _, _ in
-          guard let self, let scroll, self.page === scroll else { return }
+        watch = ScrollWatch(scroll: scroll, kind: .offset) { [weak self] scroll in
+          guard let self, self.page === scroll else { return }
           self.settleTopEffect(scroll)
         }
         settleAfterTransition()
@@ -167,7 +170,7 @@ final class ScrollEdgeView: ExpoView {
     interaction = next
     page = scroll
     // The page's rows arrive after this container is mounted: the style is asked for again as its content changes size.
-    observation = scroll.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.softenBottom() }
+    watch = ScrollWatch(scroll: scroll, kind: .size) { [weak self] _ in self?.softenBottom() }
     softenBottom()
   }
 
@@ -180,16 +183,22 @@ final class ScrollEdgeView: ExpoView {
    */
   private func softenBottom() {
     guard edge != "top", let scroll = page else { return }
-    switch insets {
-    case "automatic": scroll.contentInsetAdjustmentBehavior = .automatic
-    case "scrollableAxes": scroll.contentInsetAdjustmentBehavior = .scrollableAxes
-    case "always": scroll.contentInsetAdjustmentBehavior = .always
-    default: break
+    let behavior: UIScrollView.ContentInsetAdjustmentBehavior? = switch insets {
+    case "automatic": .automatic
+    case "scrollableAxes": .scrollableAxes
+    case "always": .always
+    default: nil
     }
-    switch effect {
-    case "hard": scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.hard
-    case "automatic": scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.automatic
-    default: scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft
+    if let behavior, scroll.contentInsetAdjustmentBehavior != behavior {
+      scroll.contentInsetAdjustmentBehavior = behavior
+    }
+    let style: UIScrollEdgeEffect.Style = switch effect {
+    case "hard": .hard
+    case "automatic": .automatic
+    default: .soft
+    }
+    if scroll.bottomEdgeEffect.style != style {
+      scroll.bottomEdgeEffect.style = style
     }
   }
 
