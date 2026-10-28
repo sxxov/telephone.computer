@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-71 conversation parts 18–19 merged; minor backlog decided (C148) — 2026-10-28
+
+- 509737a0, 9b481d31: the strip's room leaves the timeline in the same commit the sheet replaces it; the dock's one scrim covers the whole page with no per-row scrims, so the dim arrives and leaves in one frame with no lit strip (the page ramp stays mounted and clears with the scrim).
+- Art director UL-71-PUSH-4 MERGE yes (band and flick in motion, iOS light and dark; iOS empty-composer rest). Open majors on main, queued for v0.1: the conversation's one in-between scroll frame as the sheet opens and closes; the composer moving ~33 pt at the strip/sheet swap; the sheet's rows outliving their panel on closing.
+- C148 (owner): minor findings go to a backlog for the owner; only critical and major block; v0.1 for internal testing against staging is the priority, after the iteration speed-up.
+- **Gate:** all 321 messenger, contracts and snapshot files each in its own process (66 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, in part/UL-71-p19 on main 514845b2 (`bin/merge-card.sh`).
+
 ## UL-71 reply sheet parts 16–17 merged (card open) — 2026-10-28
 
 - 3a9b310b, 7a4f731d: the reply sheet's rows draw by generation, so a leaving row is under every row that stays or enters, forward and on the reset, in any slot; every entering row waits 80 ms; with the sheet up the iOS page-tone ramp is left out and the message the sheet answers is dimmed with the rest (ui.md: a modal dims everything behind it), so there is no lit band.
