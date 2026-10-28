@@ -1,4 +1,3 @@
-import { APP_VERSION_HEADER } from "@common/contracts/http/app-version";
 import type { AuthProvider } from "@common/contracts/http/auth";
 import type { ExtractWindowInput } from "@server/common/memory/extract";
 import { Database } from "bun:sqlite";
@@ -17,9 +16,16 @@ import { AUTH_TEST_ENV } from "../tests/support/auth-harness-env";
 import {
   serveFakeJwks,
   serveFakeSignIn,
-  signInBody,
   type FakeUser,
 } from "../tests/support/fake-provider";
+import {
+  FIXED_SPACE_IDS,
+  renameSpaceIds,
+  seedSpaces,
+  seedUser,
+  waitForActive,
+  type SpaceIds,
+} from "../tests/support/mobile-e2e-seed";
 import { capabilityKeys } from "../tests/support/relay-keys";
 import {
   startFakeLlm,
@@ -35,8 +41,11 @@ import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 // loopback for the workers and for the API (tests/support/openai-redirect.ts), and one user for each provider,
 // signed in through a fake Apple and a fake Google (tests/support/fake-provider.ts: the stack serves their public
 // key set on loopback as APPLE_JWKS_URL and GOOGLE_JWKS_URL), each holding two pilot grants, so the app can create
-// paid Spaces. The app's native sign-in prompts cannot be driven (C126), so an end-to-end build (UI-10) takes its
-// identity token from the stack, on <port>+2, and signs in with it through the real endpoint. Build the app with
+// paid Spaces (two more fund the seeded Spaces). Each user also has the two Spaces UI work needs, "Falcon team" and
+// "Lunch plans", with fixed ids (tests/support/mobile-e2e-seed.ts: the fake phone's chats are registered, Mum is in
+// no Space); the ids are in the ready line's `spaces` (Google user) and `appleSpaces`. The app's native sign-in
+// prompts cannot be driven (C126), so an end-to-end build (UI-10) takes its identity token from the stack, on
+// <port>+2, and signs in with it through the real endpoint. Build the app with
 //   EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> EXPO_PUBLIC_E2E_SIGN_IN=1
 //   EXPO_PUBLIC_E2E_SIGN_IN_URL=http://127.0.0.1:<port>+2
 //   EXPO_PUBLIC_PILOT_GRANTS=1
@@ -61,7 +70,6 @@ const USERS: Record<AuthProvider, FakeUser> = {
     email: "e2e-google@telephone.test",
   },
 };
-const PILOT_GRANTS = 2;
 // The app's version (app.config.ts); older builds are told to update.
 const MIN_APP_VERSION = "0.1.0";
 const STOP_GRACE_MS = 5000;
@@ -207,31 +215,17 @@ async function startApi(env: r<Record<string, string>>, root: string) {
   return child;
 }
 
-/** Signs the e2e user of a provider in through its fake, which creates it, and grants two paid groups. */
-async function seedUser(origin: string, controlDb: string, user: r<FakeUser>) {
-  const response = await fetch(`${origin}/api/auth/sign-in/social`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      [APP_VERSION_HEADER]: MIN_APP_VERSION,
-    },
-    body: JSON.stringify(await signInBody(user)),
-  });
-  const body = (await response.json()) as { user?: { id?: string } };
-  const userId = body.user?.id;
-  if (!response.ok || userId === undefined)
-    throw new Error(`sign-in failed: ${response.status}`);
-  const db = new Database(controlDb);
-  try {
-    db.run("PRAGMA busy_timeout = 10000");
-    for (let grant = 1; grant <= PILOT_GRANTS; grant++)
-      db.run(
-        "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
-        [`e2e-grant-${user.provider}-${grant}`, userId, Date.now()],
-      );
-  } finally {
-    db.close();
-  }
+/** Stops the API and resolves once it is gone: the graceful stop first, then a kill after the grace. */
+let api: Awaited<ReturnType<typeof startApi>>;
+async function stopApi() {
+  const child = api;
+  child.kill("SIGTERM");
+  const stopped = await Promise.race([
+    child.exited.then(() => true),
+    Bun.sleep(STOP_GRACE_MS).then(() => false),
+  ]);
+  if (!stopped) child.kill("SIGKILL");
+  await child.exited;
 }
 
 /** Kills every worker process a local machine booted, so none outlives the stack. */
@@ -284,12 +278,7 @@ const env = {
     : {}),
 };
 await migrate(env);
-const api = await startApi(env, root);
-const origin = `http://127.0.0.1:${settings.port}`;
-for (const user of Object.values(USERS))
-  await seedUser(origin, join(root, "control.db"), user);
-// The end-to-end build takes its identity token here (port + 2: the API's are + 0 and + 1, the relay's + 3).
-const signIn = serveFakeSignIn(USERS, settings.port + 2);
+// The relay is up before the seeding, which revokes its seed devices: the API tells the relay of each revocation.
 const relay = settings.relay
   ? await startRelay({
       root,
@@ -306,12 +295,42 @@ const source = settings.relay
       ),
     )
   : undefined;
+api = await startApi(env, root);
+const origin = `http://127.0.0.1:${settings.port}`;
+const controlDb = join(root, "control.db");
+// Each user's Spaces are made through the API, which picks their ids; with the API stopped they are renamed to
+// the fixed ids, and the API starts again on the same databases (tests/support/mobile-e2e-seed.ts).
+const made: Partial<Record<AuthProvider, SpaceIds>> = {};
+for (const user of Object.values(USERS))
+  made[user.provider] = await seedSpaces(
+    await seedUser(origin, controlDb, user, MIN_APP_VERSION),
+  );
+await waitForActive(controlDb);
+await stopApi();
+renameSpaceIds(
+  controlDb,
+  Object.values(USERS).flatMap(({ provider }) => [
+    {
+      from: made[provider]!.falconTeam,
+      to: FIXED_SPACE_IDS[provider].falconTeam,
+    },
+    {
+      from: made[provider]!.lunchPlans,
+      to: FIXED_SPACE_IDS[provider].lunchPlans,
+    },
+  ]),
+);
+api = await startApi(env, root);
+// The end-to-end build takes its identity token here (port + 2: the API's are + 0 and + 1, the relay's + 3).
+const signIn = serveFakeSignIn(USERS, settings.port + 2);
 console.log(
   JSON.stringify({
     event: "mobile_e2e.ready",
     controlUrl: origin,
     signInUrl: `http://127.0.0.1:${settings.port + 2}`,
     ...(settings.relay ? { relayUrl: `http://127.0.0.1:${relayPort}` } : {}),
+    spaces: FIXED_SPACE_IDS.google,
+    appleSpaces: FIXED_SPACE_IDS.apple,
     root,
   }),
 );
@@ -321,12 +340,7 @@ process.once("SIGTERM", () => stop.resolve());
 await stop.promise;
 await source?.stop();
 relay?.kill("SIGTERM");
-api.kill("SIGTERM");
-const apiStopped = await Promise.race([
-  api.exited.then(() => true),
-  Bun.sleep(STOP_GRACE_MS).then(() => false),
-]);
-if (!apiStopped) api.kill("SIGKILL");
+await stopApi();
 killWorkers(join(root, "machines"));
 await llm.stop();
 await signIn.stop();
