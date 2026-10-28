@@ -72,6 +72,16 @@ const BUTTON_ROWS: readonly Row[] = [
     ],
   },
   {
+    // The busy button is as wide as its label was: each pair is the same button, labelled and busy (K-5).
+    name: "Labelled beside busy: primary, secondary",
+    buttons: [
+      { label: "Saving", emphasis: "primary", ...press },
+      { label: "Saving", emphasis: "primary", busy: true, ...press },
+      { label: "Linking", ...press },
+      { label: "Linking", busy: true, ...press },
+    ],
+  },
+  {
     name: "Disabled",
     buttons: [
       { label: "Continue", emphasis: "primary", disabled: true, ...press },
@@ -94,7 +104,7 @@ export function ButtonPage() {
           <Cluster>
             {row.buttons.map((button: r<ButtonProps>) => (
               <Button
-                key={button.label}
+                key={`${button.label}${button.busy === true ? " busy" : ""}`}
                 {...button}
                 {...(button.size === "large"
                   ? { layout: { flex: "fill" } }
