@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { countText } from "../../../lib/format";
+import { useRememberedTally } from "../../last-known";
 import {
   FormScreen,
   ProfileHeader,
@@ -40,6 +41,14 @@ function useSpaceProfile(
 ): ProfileHeaderProps {
   const { account, groupId, group, onIcon } = props;
   const members = useMembers(account, groupId);
+  // The count the phone last had draws until the members are read (the Settings list keeps the same one): the line is
+  // whole from the first frame and the number is replaced in place if it changed.
+  const tally = useRememberedTally(
+    `space.${groupId}`,
+    members.read.kind === "ready"
+      ? { count: members.read.members.length, more: members.hasMore }
+      : null,
+  );
   if (group === null) return ProfileHeader.pending({ space: true });
   const owner = group.role === "owner" && group.status !== "expired";
   return {
@@ -47,9 +56,11 @@ function useSpaceProfile(
     // The member count's line is held (a space that never breaks) until the members are read, so the header is
     // one height from its first frame and the count takes its place without the page moving (OWN-6).
     subtitle:
-      members.read.kind === "ready"
-        ? countText(members.read.members.length, "member")
-        : "\u00A0",
+      tally === null
+        ? "\u00A0"
+        : tally.more
+          ? `${String(tally.count)}+ members`
+          : countText(tally.count, "member"),
     spaceLook: iconLook(group.icon),
     ...(owner ? { onPhotoPress: onIcon } : {}),
   };
