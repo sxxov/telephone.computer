@@ -32,7 +32,7 @@ import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
 import { GroupUnread } from "../components/GroupUnread";
 import { nameOfEmail } from "../identity";
 import type { ChatListRow } from "../merge";
-import { tabKey, viewOfTab } from "../tabs";
+import { spacesDrawn, tabKey, viewOfTab } from "../tabs";
 import { useVisibleChats } from "../visible";
 
 /** The signed-in person, for the avatar that opens Settings; null while signed out. */
@@ -157,7 +157,11 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
         account={identity}
         spaces={tabs}
         // The Spaces come from the last-known cache at once (with their held counts), or when the list is read.
-        spacesKnown={groups.settled || groups.items.length > 0}
+        spacesKnown={spacesDrawn({
+          known: groups.settled || groups.items.length > 0,
+          settled: pills.settled,
+          tabs,
+        })}
         selected={tabKey(view)}
         onSelect={routes.select}
         onNewSpace={routes.newSpace}

@@ -6,6 +6,7 @@ import type { ChatListRow } from "../../../packages/client/messenger/src/feature
 import { nameOfEmail } from "../../../packages/client/messenger/src/features/chats/identity";
 import {
   chatTabs,
+  spacesDrawn,
   viewOfTab,
 } from "../../../packages/client/messenger/src/features/chats/tabs";
 import type { ChatSummary } from "@common/contracts/native/read-model";
@@ -347,6 +348,25 @@ test("until the Spaces are known the bar is All alone, and the Spaces and New Sp
   const known = draw(ChatsPage, pageProps([], { spaces: tabs }));
   expect(pillNames(known)).toEqual(["All, 5 unread", "Family", "New Space"]);
   env.system.os = "ios";
+});
+
+test("with no record the Space pills wait for their counts and arrive once with New Space; held or final counts draw them at once (LAUNCH-2)", () => {
+  const twin = [group("g-a", "Falcon team"), group("g-b", "Falcon team")];
+  // The Spaces are read but their counts are not: the bar stays All alone.
+  const waiting = chatTabs(15, twin, {});
+  expect(spacesDrawn({ known: true, settled: false, tabs: waiting })).toBe(
+    false,
+  );
+  // One count in, one not: still waiting, so the pills never arrive and then widen.
+  const half = chatTabs(15, twin, { "g-a": 15 });
+  expect(spacesDrawn({ known: true, settled: false, tabs: half })).toBe(false);
+  // Every Space has its count (held from the last run, or read): drawn together.
+  const held = chatTabs(15, twin, { "g-a": 15, "g-b": 3 });
+  expect(spacesDrawn({ known: true, settled: false, tabs: held })).toBe(true);
+  // Counts final but one never came (a Space with no count): drawn, never held for good.
+  expect(spacesDrawn({ known: true, settled: true, tabs: half })).toBe(true);
+  // The Spaces themselves are not known yet: nothing is drawn.
+  expect(spacesDrawn({ known: false, settled: true, tabs: held })).toBe(false);
 });
 
 test("two Spaces with the same name are two pills, each with its own key and count, and each selects its own Space", () => {

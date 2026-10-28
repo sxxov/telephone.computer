@@ -47,6 +47,24 @@ export function chatTabs(
   ];
 }
 
+/**
+ * Whether the Space pills and New Space are drawn: the Spaces are known and every Space pill has the count it will
+ * keep, held from the last run or read, or the counts are final (a Space whose count never comes shows none). With no
+ * record the pills wait for their counts and arrive once, together with New Space at its one final place, instead of
+ * arriving without counts and widening later (C146, T13).
+ */
+export function spacesDrawn(
+  input: r<{ known: boolean; settled: boolean; tabs: readonly ChatTab[] }>,
+): boolean {
+  if (!input.known) return false;
+  return (
+    input.settled ||
+    input.tabs.every(
+      (tab: r<ChatTab>) => tab.key === ALL_KEY || tab.count !== undefined,
+    )
+  );
+}
+
 /** The tabs with the unread counts the phone last had until the chat list is read, so a pill is whole from the first frame (C146). */
 export function withHeldCounts(
   tabs: readonly r<ChatTab>[],
