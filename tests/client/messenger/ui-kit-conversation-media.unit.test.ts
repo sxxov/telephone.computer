@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
+import {
+  CONVERSATION,
+  glassTrailing,
+} from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { MEDIA } from "../../../packages/client/messenger/src/ui/theme/media";
 import { screenMargin } from "../../../packages/client/messenger/src/ui/theme/layout";
 import { concentric } from "../../../packages/client/messenger/src/ui/theme/radius";
@@ -320,13 +323,31 @@ test("the chat's title is one button with its avatar, name, network and member c
     const glass =
       kind === "android"
         ? 0
-        : env.theme.spacing[1] + CONVERSATION.title.glassTrailing;
+        : env.theme.spacing[1] + glassTrailing(env.theme.size.hit);
     expect(styleOf(room).maxWidth).toBeCloseTo(
       env.window.width -
         2 * (margin + env.theme.size.hit + env.theme.layout.item) -
         glass,
     );
   }
+});
+
+test("the capsule's trailing room is the rim's inset at the lowest line plus a fixed air, so it is 8 at the default height and grows with the capsule", () => {
+  expect(glassTrailing(44)).toBeCloseTo(8, 0);
+  // The largest text (the capsule 54 to 57 pt tall): the round end is further in at the lowest line, by about 3 to 4 pt.
+  expect(glassTrailing(54)).toBeGreaterThan(glassTrailing(44) + 2.5);
+  expect(glassTrailing(57)).toBeGreaterThan(glassTrailing(54));
+  // The air at the lowest line's baseline corner is the same at every height.
+  const { glassBaselineRise, glassAir } = CONVERSATION.title;
+  const air = (height: number) => {
+    const radius = height / 2;
+    const down = radius - glassBaselineRise;
+    return (
+      glassTrailing(height) - (radius - Math.sqrt(radius ** 2 - down ** 2))
+    );
+  };
+  for (const height of [44, 50, 54, 57])
+    expect(air(height)).toBeCloseTo(glassAir);
 });
 
 test("a chat without a count shows no count, and the name is cut to one line", () => {

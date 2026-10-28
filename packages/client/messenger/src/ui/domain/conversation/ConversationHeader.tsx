@@ -1,5 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Shimmer } from "../../feedback/Shimmer";
 import { Skeleton } from "../../feedback/Skeleton";
@@ -11,7 +11,8 @@ import { Touchable } from "../../primitives/Touchable";
 import { TitleGlass } from "./TitleGlass";
 import { useScrolledBarTone } from "../../screens/barTone";
 import { pageSurface } from "../../screens/surfaces";
-import { CONVERSATION } from "../../theme/conversation";
+import { CONVERSATION, glassTrailing } from "../../theme/conversation";
+import { useGlyphGrowth } from "../../primitives/iconSize";
 import { screenMargin } from "../../theme/layout";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
@@ -65,13 +66,32 @@ function barTitleWidth(theme: r<Theme>, width: number): number {
 /**
  * On iOS the glass capsule's room at each end of the title, which the title's own width gives up: the avatar sits as far
  * from the capsule's end as it does from its top and bottom (about 4 pt), so it is concentric with the end cap (T7). The
- * trailing end has more: the round end curves in at the lower line, so the member count has the same air (K-4).
+ * trailing end has more, from the capsule's height: the round end curves in at the lower line, so the member count has the
+ * same air at every text size (K-4, `glassTrailing`).
  */
-function glassRoom(theme: r<Theme>): { leading: number; trailing: number } {
+function glassRoom(
+  theme: r<Theme>,
+  height: number,
+): { leading: number; trailing: number } {
   if (theme.platform !== "ios") return { leading: 0, trailing: 0 };
+  return { leading: theme.spacing[1], trailing: glassTrailing(height) };
+}
+
+/**
+ * The capsule's height: the title's own, which is the bar's touch target at the default text size and grows with the text's
+ * glyphs beyond it, known from the first frame and then the height the title's view reports, so the room is right the moment
+ * the capsule first draws and stays right at any text size.
+ */
+function useCapsuleHeight(theme: r<Theme>) {
+  const growth = useGlyphGrowth("caption");
+  const [measured, setMeasured] = useState<number | null>(null);
   return {
-    leading: theme.spacing[1],
-    trailing: CONVERSATION.title.glassTrailing,
+    height: measured ?? theme.size.hit * Math.max(1, growth),
+    onLayout: (event: r<{ nativeEvent: { layout: { height: number } } }>) => {
+      const next = event.nativeEvent.layout.height;
+      if (measured === null || Math.abs(next - measured) >= 0.5)
+        setMeasured(next);
+    },
   };
 }
 
@@ -116,7 +136,8 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const screen = useWindowDimensions();
   const scrolled = useScrolledBarTone();
   const page = pageSurface(theme, "page");
-  const room = glassRoom(theme);
+  const capsule = useCapsuleHeight(theme);
+  const room = glassRoom(theme, capsule.height);
   return (
     <SurfaceContext
       value={props.under === true ? { ...page, fill: scrolled } : page}
@@ -134,6 +155,7 @@ export function ConversationHeader(props: r<ConversationHeaderProps>) {
             accessibilityLabel={props.accessibilityLabel}
           >
             <View
+              onLayout={capsule.onLayout}
               style={{
                 minHeight: theme.size.hit,
                 flexDirection: "row",

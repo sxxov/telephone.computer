@@ -53,11 +53,15 @@ export const CONVERSATION = {
   },
   title: {
     /**
-     * iOS: the trailing room of the title's glass capsule, in points. The capsule is round at its ends, so a line of text in its
-     * lower half meets the rim sooner than the avatar's circle does (it curves in about 5 pt at the member count's ink): the
-     * leading room is 4, the avatar's air, and the trailing one 3 more, so "6 members" has about 5 pt of air too (K-4).
+     * iOS: the title's glass capsule is round at its ends, so the member count's line, in its lower half, meets the rim sooner than
+     * the avatar's circle does, and the taller the capsule the nearer the lowest line is to the end cap: the line's baseline stands
+     * `glassBaselineRise` above the capsule's bottom at every text size (measured at 1.0 and 1.235: 6.5 and 6.3 pt), so the trailing
+     * room is the rim's inset at that baseline (`glassTrailing`) and `glassAir` more, which is 8 at the default size (the old fixed 7 and
+     * one more, so the baseline's "s" clears the rim) and keeps the same air at the largest text (K-4, UL-72 CAPSULE-1: the fixed 7
+     * left the "s" past the rim at 1.235).
      */
-    glassTrailing: 7,
+    glassBaselineRise: 6.5,
+    glassAir: 1.6,
   },
   reactions: {
     /** A message's reactions at rest sit this far under its bubble, start this far in from the bubble's edge (its own side padding), and are this tall above and below their words. */
@@ -139,4 +143,16 @@ export const CONVERSATION = {
 export function sparkleLine(box: number): number {
   const { padV, sparkleCorner, sparkleToTime } = CONVERSATION.bubble;
   return Math.max(0, sparkleCorner + box - padV) + sparkleToTime;
+}
+
+/**
+ * The trailing room of the title's glass capsule, given the capsule's height: the rim's inset at the widest line's far corner (the
+ * round end curves in by r minus the root of r squared minus the corner's offset from the centre, squared, with r half the height)
+ * and the air that leaves, so the line has the same air at every text size.
+ */
+export function glassTrailing(height: number): number {
+  const { glassBaselineRise, glassAir } = CONVERSATION.title;
+  const radius = height / 2;
+  const offset = Math.max(0, radius - glassBaselineRise);
+  return glassAir + radius - Math.sqrt(radius * radius - offset * offset);
 }
