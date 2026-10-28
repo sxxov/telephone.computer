@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-75 waiting notice and UL-73 keyboard lift merged (v0.1) — 2026-10-29
+
+- UL-75, a4b4954c: the conversation's waiting notice is the kit's standing snackbar (iOS glass capsule hugging its words, "Try now" inline; Android M3 snackbar with a trailing action), in the dock's flow 16 pt above the row; catalogue "Standing notice" page. Art director UL-75-NOTICE-1 MERGE yes (iOS light and dark). Owed: Android frames; the notice's leave closes the room in one frame (fade then spring).
+- UL-73, 4 commits to 7925c56e: a flow page's action stands 16 pt above the iOS keyboard and moves with it frame by frame (layout bottom from keyboard-controller's animated height, safe area folded in); a drag dismisses the pad; a tap with the pad up runs. Art director UL-73-KEYBOARD-2 MERGE yes (catalogue flow form, iOS). Owed: Android; Link WhatsApp in motion.
+- **Gate:** 329 files, 0 failures each (94 s and the keyboard run); static checks pass (`bin/merge-card.sh`).
+
 ## UL-73 send path: the bubble at the tap (v0.1) — 2026-10-29
 
 - 2 commits to 353b4dc0: the outbox holds the chat's latest send from the tap, so the pending bubble (clock) shows in the tap's frame and the field clears; one row keyed by its command id from the tap to the echo; a refused send keeps its bubble as a failure; the waiting notice shows only for a real wait (after 1 s, held at least 500 ms), so the one-frame "Waiting for network" card is gone.
