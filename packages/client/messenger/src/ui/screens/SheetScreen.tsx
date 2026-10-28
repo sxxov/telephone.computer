@@ -2,7 +2,8 @@ import {
   Stack as Router,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
-import type { ReactNode } from "react";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { useContext, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetHandle } from "../overlays/native/SheetHandle";
@@ -31,7 +32,9 @@ export type SheetScreenProps = {
    * Android: the sheet is as tall as its content, so a sheet of a few rows has
    * no void under them; its route asks for the same (`useBar().sheetFit`). Only
    * for a body that scrolls nothing and holds nothing that fills the height.
-   * iOS keeps its detents.
+   * iOS keeps its detents, and starts this body below the sheet's bar: the
+   * bar is transparent and the system insets only what scrolls under it, so
+   * a body that does not scroll would start under the Close and the title.
    */
   fit?: boolean;
 };
@@ -105,13 +108,20 @@ export function SheetScreen(props: r<SheetScreenProps>) {
   const fit = !ios && props.fit === true;
   // A sheet as tall as its content ends under the navigation bar: its content keeps clear of it.
   const bottom = useSafeAreaInsets().bottom;
+  // The sheet's bar on iOS, as the sheet reports it (the card's own height, without the status bar it clears).
+  const bar = useContext(HeaderHeightContext) ?? 0;
+  const below = ios && props.fit === true ? bar : 0;
   return (
     <Surface level="base" context="modal" layout={fit ? {} : { flex: "fill" }}>
       <ActionAreaScope>
         <Router.Screen options={sheetOptions(theme, props.title)} />
         {ios && props.onClose !== undefined ? close : null}
         {ios ? null : <AndroidTop title={props.title} />}
-        <View style={fit ? { paddingBottom: bottom } : { flex: 1 }}>
+        <View
+          style={
+            fit ? { paddingBottom: bottom } : { flex: 1, paddingTop: below }
+          }
+        >
           {props.children}
         </View>
         {props.action === undefined ? null : <ActionArea {...props.action} />}

@@ -82,8 +82,8 @@ function ExplainerSlot(props: r<{ signingIn: boolean; children: ReactNode }>) {
   return (
     <View>
       {props.children === null ? (
-        // No terms line on this page: the wait's line is held, unseen, so the buttons never move when it comes.
-        <View {...HIDDEN}>
+        // No terms line on this page: the wait's line is held, unseen (clear, not only hidden from the screen reader), so the buttons never move when it comes.
+        <View {...HIDDEN} style={{ opacity: 0 }}>
           <Text textStyle="supporting" tone="secondary">
             {SIGN_IN_WORDS.signingIn}
           </Text>
