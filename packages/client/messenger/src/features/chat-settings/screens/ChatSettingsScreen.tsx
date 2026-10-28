@@ -40,12 +40,13 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const features = useSourceFeatures(target);
   const profile = useChatProfile(target);
   const ready = useSettingsReady(target);
-  // Every phone-decided section is drawn together with the profile in one frame (C146): the profile and then Media,
-  // Starred, the source's settings, Members and Leave as soon as the phone's own reads have answered (milliseconds, at most
-  // the first-paint budget), so the body never trails the header by the two frames the Android dark push showed
-  // (CHATSETTINGS-6). Only what the server answers waits: the Memories count in its value slot, the Space from the
-  // last-known cache.
-  if (!ready) return <FormScreen>{null}</FormScreen>;
+  // The page is on screen with the push, never a blank page waiting for the phone's reads (CHATSETTINGS-7): the profile,
+  // which the chat list already holds, is drawn from the first frame, and Media, Starred, the source's settings, Members
+  // and Leave follow together in one frame as soon as the phone's own reads have answered (milliseconds, at most the
+  // first-paint budget), so no section arrives above another and moves it. Only what the server answers waits: the
+  // Memories count in its value slot, the Space from the last-known cache. A page held back until its reads answered
+  // slid in blank under the previous page's bar items and then popped in whole as the push landed.
+  if (!ready) return <FormScreen profile={profile}>{null}</FormScreen>;
   return (
     <FormScreen profile={profile}>
       {features.description !== undefined && (
