@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-73 consent and empty states; UL-71 Android composer (v0.1 blockers) — 2026-10-29
+
+- UL-73, ce46a0ae: the Link Instagram/Messenger consent line is the section-header role (`ListHeader` `flush`, a section gap above it) (S4); the gallery shelves, Starred, Message Info and Select Text compose the kit EmptyState (S7). S5 did not reproduce (the v01 gap came from a capture over a leftover sheet).
+- UL-71, baeb8b44: the Android message field shows its text from the first character while typing, grows upwards to six lines and keeps its placeholder when empty and after a send (S2, critical).
+- Art director: UL-73-CONSENT-1, -EMPTY-1, -ONBOARD-1 and UL-71-COMPOSER-2 MERGE yes. New major found, not caused by these: on Send the sent message shows no bubble and a "Waiting for network" notice flashes (send path; queued in `ad/v01/blockers.md`).
+- **Gates:** 326 messenger, contracts and snapshot files each alone (68 s and 60 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## `tc gate` runs the static checks (AX-02 follow-up) — 2026-10-29
 
 - 154c8f4e: `bun tc gate` (per commit, `--affected`) now runs guard, format:check, lint, typecheck, typecheck:mobile and knip before `bun run test:affected`, every step even after a failure, and ends with GATE_OK or GATE_FAIL naming what failed, as `docs/agents/gate.md` says (UL-71's round 10 found it ran only the tests).
