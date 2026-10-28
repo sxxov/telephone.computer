@@ -1,11 +1,9 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import { Stack } from "../../primitives/Stack";
 import { useTheme } from "../../theme/useTheme";
 import { ComposerAbove, hasAbove } from "./composer/Above";
 import { ComposerRowAndroid } from "./composer/RowAndroid";
 import { ComposerRowIos } from "./composer/RowIos";
-import { StripSlotContext } from "./composer/stripSlot";
 import type { ComposerProps } from "./composer/types";
 
 export type { ComposerProps } from "./composer/types";
@@ -24,16 +22,6 @@ export type { ComposerProps } from "./composer/types";
 export function Composer(props: r<ComposerProps>) {
   const theme = useTheme();
   const ios = theme.platform === "ios";
-  // iOS: the reply's strip is a shape of the row's own glass container (`StripSlot`), so the system morphs it out of the field.
-  const [strip, setStrip] = useState<r<ReactNode> | null>(null);
-  // The row's width, until its layout says: the window less the margins it floats in, as the row's own first guess is.
-  const window = useWindowDimensions();
-  const [width, setWidth] = useState(window.width - 2 * theme.spacing[4]);
-  const namespace = useId();
-  const slot = useMemo(
-    () => (ios ? { width, namespace, place: setStrip } : null),
-    [ios, width, namespace],
-  );
   const row = {
     text: props.text,
     onChange: props.onChange,
@@ -46,22 +34,11 @@ export function Composer(props: r<ComposerProps>) {
     ...(props.attach === undefined ? {} : { attach: props.attach }),
   };
   return (
-    <StripSlotContext value={slot}>
-      <Stack gap="item">
-        {hasAbove(props) ? <ComposerAbove {...props} /> : null}
-        <View style={props.asking === true ? { display: "none" } : undefined}>
-          {ios ? (
-            <ComposerRowIos
-              {...row}
-              strip={strip}
-              namespace={namespace}
-              onWidth={setWidth}
-            />
-          ) : (
-            <ComposerRowAndroid {...row} />
-          )}
-        </View>
-      </Stack>
-    </StripSlotContext>
+    <Stack gap="item">
+      {hasAbove(props) ? <ComposerAbove {...props} /> : null}
+      <View style={props.asking === true ? { display: "none" } : undefined}>
+        {ios ? <ComposerRowIos {...row} /> : <ComposerRowAndroid {...row} />}
+      </View>
+    </Stack>
   );
 }

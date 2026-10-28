@@ -200,30 +200,15 @@ const KitComposer = await loadSource(
 );
 
 /**
- * The strip (the sheet shrunk back) as iOS draws it: its glass shape is placed in the composer's one host (OWN-2), so it is
- * drawn inside a composer and `shown.tree` is the shape the host holds for it; null where it holds none.
+ * The strip (the sheet shrunk back) as iOS draws it: a glass shape in a host of its own above the composer's row
+ * (UL-71-PUSH-5 N1), so it is mounted alone and `shown.tree` is that host's tree.
  */
 function stripArea(state: SheetState, over: r<Record<string, unknown>> = {}) {
   const { shown, ...rest } = area(state, over);
   shown.unmount();
-  const composer = mount(KitComposer, {
-    text: "",
-    onChange: () => undefined,
-    placeholder: "Message",
-    canSend: false,
-    onSend: () => undefined,
-    sendLabel: "Send",
-    strip: createElement(ReplyStrip, rest.props),
-  });
-  composer.flush();
-  const tree =
-    nodes(composer.tree, "HStack").find((node) =>
-      modifiersOf(node).some(
-        (modifier) =>
-          modifier.$type === "glassEffectId" && modifier.id === "strip",
-      ),
-    ) ?? null;
-  return { ...rest, shown: { tree } };
+  const alone = mount(ReplyStrip, rest.props);
+  alone.flush();
+  return { ...rest, shown: { tree: alone.tree } };
 }
 
 /** The sheet's Ask field: SwiftUI's TextField (the sheet is drawn on iOS unless a test says otherwise). */

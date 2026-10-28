@@ -423,29 +423,15 @@ const stripProps = (overrides: r<Record<string, unknown>> = {}) => {
 };
 
 /**
- * The strip as iOS draws it: it places its glass shape in the composer's one host (OWN-2, T13), so it is drawn inside a
- * composer, and what the tests read is the shape the composer's host holds for it, with the rest of the composer left out.
+ * The strip as iOS draws it: a glass shape in a host of its own above the composer's row (UL-71-PUSH-5 N1), so it is
+ * drawn alone, and what the tests read is that host's tree.
  */
 const strip = (overrides: r<Record<string, unknown>> = {}) => {
   const { calls, props } = stripProps(overrides);
   useThemeKind("ios-glass");
-  const composer = mount(Composer, {
-    text: "",
-    onChange: () => undefined,
-    placeholder: "Message",
-    canSend: false,
-    onSend: () => undefined,
-    sendLabel: "Send",
-    strip: createElement(ReplyStrip, props),
-  });
-  composer.flush();
-  const shape = nodes(composer.tree, "HStack").find((node) =>
-    modifiersOf(node).some(
-      (modifier) =>
-        modifier.$type === "glassEffectId" && modifier.id === "strip",
-    ),
-  );
-  return { tree: shape ?? null, composer: composer.tree, calls };
+  const alone = mount(ReplyStrip, props);
+  alone.flush();
+  return { tree: alone.tree, composer: alone.tree, calls };
 };
 
 test("the strip shows the reply arrow, the message, the suggestion count and a chevron up; tapping it brings the sheet up and its close button ends the reply", () => {

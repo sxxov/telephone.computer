@@ -97,7 +97,7 @@ test("the composer's row is one group in one SwiftUI host and one container; its
   expect(nodes(tree, "SwiftHost")).toHaveLength(2);
 });
 
-test("the reply's strip is a shape of the row's one container: one host, the strip and the field each with an id, the system's glass morphing the strip out of the field on the container's spring (OWN-2, T13)", () => {
+test("the reply's strip is a glass host of its own above the row, so the row's host and the composer's frame never change with it (UL-71-PUSH-5 N1)", () => {
   useThemeKind("ios");
   const composer = mount(Composer, {
     text: "On my way",
@@ -118,25 +118,20 @@ test("the reply's strip is a shape of the row's one container: one host, the str
   });
   composer.flush();
   const tree = composer.tree;
-  // The strip draws nothing of its own: one host and one container hold the strip, the field and Send (the close button inside the strip is a host of its own, as every kit control is).
+  // Two glass hosts: the strip's, above, and the row's (the close button inside the strip is a host of its own, as every kit control is).
   expect(
     nodes(tree, "SwiftHost").filter(
       (host) => nodes(host, "GlassEffectContainer").length > 0,
     ),
-  ).toHaveLength(1);
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
-  const ids = everyNode(tree).flatMap((node) =>
-    modifiersOf(node)
-      .filter((modifier) => modifier.$type === "glassEffectId")
-      .map((modifier) => String(modifier.id)),
+  ).toHaveLength(2);
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(2);
+  // Nothing is shared between them: no id for the system to morph one shape into the other, and the row's host holds no stack
+  // whose height follows the strip, so the strip's coming and going cannot move the field.
+  const ids = everyNode(tree).filter((node) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "glassEffectId"),
   );
-  expect(ids.sort()).toEqual(["field", "strip"]);
-  // The vertical stack holding them animates its changes on one spring.
-  const [stack] = nodes(tree, "VStack");
-  expect(
-    modifiersOf(stack!).some((modifier) => modifier.$type === "animation"),
-  ).toBe(true);
-  // (The count is a glass chip of the strip's own container, the art director's decision, so the strip holds glass.)
+  expect(ids).toEqual([]);
+  expect(nodes(tree, "VStack")).toEqual([]);
   // Without a strip the container holds the row alone.
   const bare = mount(Composer, {
     text: "",
@@ -147,11 +142,7 @@ test("the reply's strip is a shape of the row's one container: one host, the str
     sendLabel: "Send",
   });
   bare.flush();
-  expect(
-    everyNode(bare.tree).filter((node) =>
-      modifiersOf(node).some((modifier) => modifier.id === "strip"),
-    ),
-  ).toEqual([]);
+  expect(nodes(bare.tree, "GlassEffectContainer")).toHaveLength(1);
   composer.unmount();
   bare.unmount();
 });

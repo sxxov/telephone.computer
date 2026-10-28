@@ -1,26 +1,30 @@
-import { HStack, RNHostView, Text as SwiftText } from "@expo/ui/swift-ui";
+import {
+  GlassEffectContainer,
+  HStack,
+  Host,
+  RNHostView,
+  Text as SwiftText,
+} from "@expo/ui/swift-ui";
 import {
   font,
   foregroundStyle,
   frame,
-  glassEffectId,
   onTapGesture,
 } from "@expo/ui/swift-ui/modifiers";
+import { useState, type ReactNode } from "react";
 import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-} from "react";
-import { Pressable, View } from "react-native";
+  Animated,
+  Pressable,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import { IconButton } from "../../../controls/IconButton";
 import { Icon } from "../../../primitives/Icon";
 import { useGlyphBox } from "../../../primitives/iconSize";
 import { nativeFont } from "../../../theme/typeStyles";
 import { useTheme } from "../../../theme/useTheme";
 import { composerGlass } from "../composer/glass";
-import { StripSlotContext, type StripSlot } from "../composer/stripSlot";
 import {
   Clone,
   Pressing,
@@ -28,6 +32,7 @@ import {
   useRowBox,
   type ReplyStripProps,
 } from "./ReplyStripParts";
+import { useEmergence } from "./useEmergence";
 
 /** The glass count hugs its digit (OWN-2): a capsule this high, not the near-black disc the Android count is. */
 const COUNT_SIDE = 24;
@@ -67,26 +72,20 @@ function useIosParts(props: r<ReplyStripProps>, width: number) {
 }
 
 /**
- * The strip's shape in the composer's host (OWN-2, T13, T16): the system's Liquid Glass, a rounded rectangle with the
- * field's corners across the composer's width, with the count a glass chip of the same container, tinted as Send is,
- * between the clone and the trailing controls. It sits in the row's own glass container with an id of its own, so
- * inserting it makes the system morph it out of the field on one spring and removing it morph it back in. The clone and
- * the controls are React Native's inside the glass, each laid out at the width the strip leaves it: a React Native view
- * in a SwiftUI host is laid out at the width it is given.
+ * The strip's shape (OWN-2, T13, T16): the system's Liquid Glass, a rounded rectangle with the field's corners across
+ * the composer's width, with the count a glass chip of the same container, tinted as Send is, between the clone and the
+ * trailing controls. It is a host of its own in the room above the composer, so it never changes the composer's
+ * frame (UL-71-PUSH-5 N1): it rises and fades out in its own slot (`useEmergence`) and never crosses the field. The clone
+ * and the controls are React Native's inside the glass, each laid out at the width the strip leaves it: a React Native
+ * view in a SwiftUI host is laid out at the width it is given.
  */
-function GlassStrip(props: r<ReplyStripProps & { slot: StripSlot }>) {
+function GlassStrip(props: r<ReplyStripProps & { width: number }>) {
   const theme = useTheme();
-  const parts = useIosParts(props, props.slot.width);
+  const parts = useIosParts(props, props.width);
   const box = useRowBox();
   const open = props.expand?.onPress ?? null;
   return (
-    <HStack
-      spacing={parts.gap}
-      modifiers={[
-        composerGlass(theme, "field"),
-        glassEffectId("strip", props.slot.namespace),
-      ]}
-    >
+    <HStack spacing={parts.gap} modifiers={[composerGlass(theme, "field")]}>
       <RNHostView matchContents>
         <View style={{ width: parts.left }}>
           <Pressing strip={props} box={box}>
@@ -132,55 +131,37 @@ function GlassStrip(props: r<ReplyStripProps & { slot: StripSlot }>) {
 }
 
 /**
- * iOS: the reply's strip draws nothing in React Native's tree. It hands the composer its SwiftUI shape (`StripSlot`),
- * which the composer draws in its one host above the row, and takes it back when the reply ends (`leaving` is the
- * reply having ended: the glass goes back into the field at once, the screen only holds the element a little longer).
- * What the shape shows is read from the latest props at the time it is made, so a press always acts on the current
- * reply.
+ * iOS: the reply's strip, a glass shape in a host of its own above the composer's row (UL-71-PUSH-5 N1: the row's host
+ * keeps its height, so the composer stays on the bottom inset whatever the strip or the sheet do). It rises out of the
+ * room above the field and fades out where it stood, drawn above the row and never over the field (`useEmergence`); the
+ * timeline makes room as it rises.
  */
 export function ReplyStripIos(props: r<ReplyStripProps>): ReactNode {
-  const slot = useContext(StripSlotContext);
-  const latest = useRef(props);
-  latest.current = props;
-  const shown = props.leaving !== true;
-  const { name, text, count } = props;
-  const label = props.expand?.label;
-  const expandable = props.expand !== null;
-  const width = slot?.width ?? 0;
-  useLayoutEffect(() => {
-    if (slot === null) return;
-    if (!shown || width === 0) {
-      slot.place(null);
-      return;
-    }
-    const now = latest.current;
-    slot.place(
-      <GlassStrip
-        {...now}
-        slot={slot}
-        expand={
-          now.expand === null
-            ? null
-            : {
-                label: now.expand.label,
-                onPress: () => latest.current.expand?.onPress(),
-              }
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  const motion = useEmergence(props.leaving === true, props.onRise);
+  const [width, setWidth] = useState(window.width - 2 * theme.spacing[4]);
+  return (
+    <Animated.View
+      onLayout={motion.measure}
+      pointerEvents={props.leaving === true ? "none" : "auto"}
+      style={[motion.style, motion.leavingStyle]}
+    >
+      <View
+        onLayout={(event: r<LayoutChangeEvent>) =>
+          setWidth(event.nativeEvent.layout.width)
         }
-        onClose={() => latest.current.onClose()}
-      />,
-    );
-  }, [
-    slot?.place,
-    slot?.namespace,
-    shown,
-    width,
-    name,
-    text,
-    count,
-    label,
-    expandable,
-  ]);
-  // Gone with the strip: the glass goes back into the field.
-  useEffect(() => () => slot?.place(null), [slot?.place]);
-  return null;
+      >
+        <Host
+          colorScheme={theme.scheme}
+          matchContents={{ vertical: true }}
+          style={{ alignSelf: "stretch" }}
+        >
+          <GlassEffectContainer spacing={theme.layout.item}>
+            <GlassStrip {...props} width={width} />
+          </GlassEffectContainer>
+        </Host>
+      </View>
+    </Animated.View>
+  );
 }

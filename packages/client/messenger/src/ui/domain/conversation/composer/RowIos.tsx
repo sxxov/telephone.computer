@@ -2,17 +2,10 @@ import {
   GlassEffectContainer,
   HStack,
   Host,
-  Namespace,
   RNHostView,
-  VStack,
 } from "@expo/ui/swift-ui";
-import {
-  Animation,
-  animation,
-  frame,
-  glassEffectId,
-} from "@expo/ui/swift-ui/modifiers";
-import { useState, type ReactNode } from "react";
+import { frame } from "@expo/ui/swift-ui/modifiers";
+import { useState } from "react";
 import {
   useWindowDimensions,
   View,
@@ -21,16 +14,10 @@ import {
 import { MessageInput } from "../../../fields/MessageInput";
 import { SwiftMenuPart } from "../../../overlays/native/MenuIos";
 import { menuSpec } from "../../../overlays/native/menuItems";
-import { MOTION_ROLES, physics } from "../../../theme/motion";
 import { useTheme } from "../../../theme/useTheme";
 import { attachForm } from "./attach";
 import { composerGlass, GlassAttachOff, GlassSend } from "./glass";
 import type { ComposerRowProps } from "./types";
-
-/** The strip's shape is placed in the row's host (`StripSlot`), and the host's glass morphs it out of the field and back, on the spatial default spring. */
-const MORPH = Animation.interpolatingSpring(
-  physics(MOTION_ROLES.spatial.default),
-);
 
 /** The row's host: as tall as its field, across the row, and out of the keyboard's way. */
 const ROW_HOST = {
@@ -84,24 +71,13 @@ function textWidth(
  * from the next, so they merge and morph as the field grows or the keyboard
  * rises. The field's text input is React Native's, hosted in the glass; the field
  * holds its text only (C145: no refine glyph). The host takes its height from
- * the field. It ignores the keyboard's safe area: the dock rides on the
+ * the field, and never the strip's or the sheet's (they are above it, UL-71-PUSH-5 N1). It ignores the keyboard's safe area: the dock rides on the
  * keyboard by its own transform (the floating layer), and SwiftUI keeping
  * clear of the keyboard as well lifted the row a second time, 22 pt above its
  * gap (AD4-11's keyboard case). The system's soft scroll edge under the dock
  * (`ComposerDock`) keeps crisp words from lensing through the glass.
  */
-export function ComposerRowIos(
-  props: r<
-    ComposerRowProps & {
-      /** The reply's strip, a SwiftUI shape placed by `StripSlot`; null when there is none. */
-      strip: r<ReactNode> | null;
-      /** The host's namespace, which names its glass shapes. */
-      namespace: string;
-      /** The row's width, read from its layout, for the strip to lay itself out in. */
-      onWidth: (width: number) => void;
-    }
-  >,
-) {
+export function ComposerRowIos(props: r<ComposerRowProps>) {
   const theme = useTheme();
   const hit = theme.size.hit;
   const gap = theme.layout.item;
@@ -118,48 +94,38 @@ export function ComposerRowIos(
     <View
       onLayout={(event: r<LayoutChangeEvent>) => {
         setRow(event.nativeEvent.layout.width);
-        props.onWidth(event.nativeEvent.layout.width);
       }}
     >
       <Host colorScheme={theme.scheme} {...ROW_HOST}>
-        <Namespace id={props.namespace}>
-          <GlassEffectContainer spacing={gap}>
-            <VStack
-              spacing={gap}
-              modifiers={[animation(MORPH, props.strip !== null)]}
+        <GlassEffectContainer spacing={gap}>
+          <HStack alignment="bottom" spacing={gap}>
+            <Attach {...props} />
+            <HStack
+              alignment="bottom"
+              spacing={0}
+              modifiers={[
+                frame({ minHeight: hit }),
+                composerGlass(theme, "field"),
+              ]}
             >
-              {props.strip}
-              <HStack alignment="bottom" spacing={gap}>
-                <Attach {...props} />
-                <HStack
-                  alignment="bottom"
-                  spacing={0}
-                  modifiers={[
-                    frame({ minHeight: hit }),
-                    composerGlass(theme, "field"),
-                    glassEffectId("field", props.namespace),
-                  ]}
-                >
-                  <RNHostView matchContents={{ vertical: true }}>
-                    <View style={{ width }}>
-                      <MessageInput
-                        value={props.text}
-                        onChange={props.onChange}
-                        placeholder={props.placeholder}
-                        disabled={disabled}
-                      />
-                    </View>
-                  </RNHostView>
-                </HStack>
-                <GlassSend
-                  label={props.sendLabel}
-                  enabled={!disabled && props.canSend}
-                  onPress={props.onSend}
-                />
-              </HStack>
-            </VStack>
-          </GlassEffectContainer>
-        </Namespace>
+              <RNHostView matchContents={{ vertical: true }}>
+                <View style={{ width }}>
+                  <MessageInput
+                    value={props.text}
+                    onChange={props.onChange}
+                    placeholder={props.placeholder}
+                    disabled={disabled}
+                  />
+                </View>
+              </RNHostView>
+            </HStack>
+            <GlassSend
+              label={props.sendLabel}
+              enabled={!disabled && props.canSend}
+              onPress={props.onSend}
+            />
+          </HStack>
+        </GlassEffectContainer>
       </Host>
     </View>
   );
