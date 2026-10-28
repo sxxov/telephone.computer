@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-71 conversation dock merged on iOS proof (v0.1) — 2026-10-29
+
+- 9 commits to 750dda2d: the dock has one room and one writer (a pure reducer for the strip's arrival, the sheet's opening and closing); the reply strip and sheet stand in a slot out of flow; the list lands where it was as the sheet closes; the cold-mounted scroll view registers its offset once attached; the strip's accessibility node is its real rectangle (Android [42,1905][912,2106], focusable).
+- Art director PUSH-9 MERGE yes on iOS (K-1, PUSH, N6). Merged on iOS proof alone: v0.1 targets the owner's iPhone (decision recorded in the v0.1 queue, revertible). Owed after v0.1: the Android pass, the Android cold-start jump (1 in 7), R2-1, the dark close and opening frames.
+- **Gate:** 328 files, 0 failures, 91 s; guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-72 pinned search and collapsed bars veiled (v0.1) — 2026-10-29
 
 - c95a123b's change: once an iOS large title has collapsed, `BarVeil` starts at the screen's top, so the status bar, the inline title and a pinned search field are one page-tone region with a soft edge below (the list no longer reads behind the title, the back button, the clock or the field: R2-3); the same veil covers collapsed large-title pages without a search (Settings, Chat Settings), which ghosted the same way; the field-only veil stays while a large title shows.
