@@ -41,11 +41,28 @@ function InvitePage(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   );
 }
 
-/** The page while the Space is read: the page's own bar and an empty form, which the invite page takes in place (C146). */
+const noop = (): void => undefined;
+
+/**
+ * The page while the Space is read: its bar and its form as they will be (the field, the link row and their notes need
+ * no read), with nothing to add or share yet and no address listed, which the invite page takes in place (C146: what
+ * the phone has shows at once). The link row waits, busy, until the Space is known.
+ */
 function InviteReading() {
   return (
     <FormScreen header={{ title: INVITE_TITLE, display: "inline" }}>
-      {null}
+      <InviteSections
+        addresses={[]}
+        onAdd={() => false}
+        onRemove={noop}
+        emailError={undefined}
+        adding={false}
+        footer={SPACE_INVITE_FOOTER}
+        onShareLink={noop}
+        linkBusy
+        status=""
+        onUpgrade={null}
+      />
     </FormScreen>
   );
 }
