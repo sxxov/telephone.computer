@@ -51,8 +51,21 @@ export type ChatScroll = {
      * offset instead of its own change, so the hold's displacement is undone with the room and the list returns to where it was.
      */
     landing: SharedValue<number>;
+    /** The offset this view had where the dock's last move ended with no sheet up (-1 for none, or after the reader dragged): the landing as the sheet goes. */
+    rest: SharedValue<number>;
+    /** The sheet was asked for and has not gone. */
+    sheetUp: SharedValue<boolean>;
   };
 };
+
+/** FlashList's own handler of a drag's start, handed on as it came. */
+type DragStart = NonNullable<ScrollViewProps["onScrollBeginDrag"]>;
+
+/** Where the list lands as the sheet goes: the offset this thread saw before it (`rest`) when it has one, else the layout's (`asked`, -1 for none). */
+function landingOf(asked: number, rest: number): number {
+  "worklet";
+  return asked >= 0 && rest >= 0 ? rest : asked;
+}
 
 const NONE: ChatScroll = { offset: 0, onInsetChange: () => undefined };
 
@@ -66,15 +79,16 @@ export const ChatScrollContext = createContext<ChatScroll>(NONE);
  * of its own, with the settings in context, because FlashList takes the type
  * of its scroll component and a new type on every render would mount the list
  * again.
+ *
+ * The native view the ref holds is kept in state: `useScrollOffset` registers for the view's scroll events in an effect that reads
+ * the ref while the component renders, and on a list that mounts cold the view attaches after that first render with nothing to
+ * render the component again, so the offset it keeps stayed 0 and the dock's first move wrote the offset from 0 (Android, UL-71 S7:
+ * the list jumped to its start as the strip arrived). The state renders the component once the view is there.
  */
 export function ChatScrollView(props: r<ScrollViewProps>) {
   const { offset, onInsetChange, extra, hold, dock } =
     useContext(ChatScrollContext);
   const view = useAnimatedRef<Reanimated.ScrollView>();
-  // The native view the ref holds. `useScrollOffset` registers for the view's scroll events in an effect that reads the ref while
-  // the component renders: on a list that mounts cold the view attaches after that first render, and nothing renders the component
-  // again, so the offset it keeps stays 0 and the dock's first move writes the offset from 0 (Android, UL-71 S7: the list jumped to
-  // its start as the strip arrived). Holding the node in state renders the component once the view is there.
   const [, setNode] = useState<unknown>(null);
   // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
   // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
@@ -100,7 +114,8 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
     (current, before) => {
       if (dock === undefined || before === null || current === before) return;
       const base = following.value ? written.value : position.value;
-      const landing = dock.landing.value;
+      const asked = dock.landing.value;
+      const landing = landingOf(asked, dock.rest.value);
       written.value =
         landing >= 0 ? landing : Math.max(0, base + current - before);
       if (landing >= 0) dock.landing.value = -1;
@@ -114,11 +129,22 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       if (moving) return;
       following.value = false;
       if (dock === undefined) return;
+      // Where a move ended with no sheet up (the strip's arrival, a close): the offset to land at as the next sheet goes.
+      if (!dock.sheetUp.value) dock.rest.value = position.value;
       // The move is over and nothing else writes: a landing still owed (the room's change came before it was known) lands now.
-      const landing = dock.landing.value;
+      const asked = dock.landing.value;
+      const landing = landingOf(asked, dock.rest.value);
       dock.landing.value = -1;
       if (landing >= 0) scrollTo(view, 0, landing, false);
     },
+  );
+  // The reader's drag moves the list off where the dock's last move left it: that offset is no longer the one to land at.
+  const dragged = useCallback(
+    (event: unknown) => {
+      if (dock !== undefined) dock.rest.value = -1;
+      props.onScrollBeginDrag?.(event as Parameters<DragStart>[0]);
+    },
+    [dock, props.onScrollBeginDrag],
   );
   // FlashList's own handle on the view, and this one's.
   const given = (props as { ref?: Ref<unknown> }).ref;
@@ -138,6 +164,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       // library's prop type is mutable, so they are asserted to it here.
       {...(props as ScrollViewProps)}
       ref={ref}
+      onScrollBeginDrag={dragged}
       keyboardLiftBehavior="always"
       freeze={dock?.moving ?? false}
       offset={offset}

@@ -35,6 +35,15 @@ export type Dock = {
   moving: SharedValue<boolean>;
   /** Where the list lands as the sheet goes (its offset before the hold), -1 for none: the room's next change writes it. */
   landing: SharedValue<number>;
+  /**
+   * The list's offset as the scroll view's own thread had it where the last move ended with no sheet up (-1 for none, or once the
+   * reader dragged): where the list lands as the sheet goes. The layout's JS mirror of the offset is a room too high on Android
+   * once a strip's padding change has been counted twice, and an offset read after the sheet was asked for is already short of
+   * the target's group, which the sheet takes out of the list.
+   */
+  rest: SharedValue<number>;
+  /** The sheet was asked for and has not gone: `rest` is not written meanwhile. */
+  sheetUp: SharedValue<boolean>;
   /** Tells the dock where the list lands as the sheet goes. */
   land: (offset: number) => void;
   /** The sheet's room once its panel measured itself; null while it has not (the list's hold waits for it). */
@@ -80,6 +89,26 @@ function writeRoom(
   }
 }
 
+/** Whether the dock owns the list's offset: it is moving, or a reply began and its strip has not arrived yet (nothing moves the list before the strip). */
+function busyIn(current: r<DockState>): boolean {
+  return dockBusy(current.phase) || (current.reply && current.phase === "rest");
+}
+
+/**
+ * The flag the scroll view reads (`Dock.sheetUp`): a sheet is up from the commit that asks for it (it takes the target's group out of
+ * the list, which shortens the list under the offset) until its close has ended (`writeRoom`'s `done`), or at once when the sheet
+ * goes with no close to make.
+ */
+function flagSheet(
+  event: r<DockEvent>,
+  move: r<DockMove> | null,
+  sheetUp: wr<SharedValue<boolean>>,
+): void {
+  if (event.kind !== "sheet") return;
+  if (event.up) sheetUp.value = true;
+  else if (move === null) sheetUp.value = false;
+}
+
 /**
  * The conversation's dock (UL-71): the reducer's phase in a ref, the shared values on the UI thread, and the moves that write
  * the room. The strip and the list never read a layout report for the room: the strip's host measures itself once, the sheet's
@@ -90,6 +119,8 @@ export function useDock(): Dock {
   const stripRoom = useSharedValue(0);
   const moving = useSharedValue(false);
   const landing = useSharedValue(-1);
+  const rest = useSharedValue(-1);
+  const sheetUp = useSharedValue(false);
   const state = useRef<DockState>(DOCK_REST);
   const [sheetRoom, setSheetRoom] = useState<number | null>(null);
   const send = useRef<(event: r<DockEvent>) => void>(() => undefined);
@@ -99,12 +130,14 @@ export function useDock(): Dock {
       const done = (finished?: boolean) => {
         "worklet";
         moving.value = false;
+        if (move.kind === "close" || move.kind === "leave")
+          sheetUp.value = false;
         if (finished === true) scheduleOnRN(settled);
       };
       moving.value = true;
       writeRoom(move, room, done);
     },
-    [room, moving],
+    [room, moving, sheetUp],
   );
   send.current = (event: r<DockEvent>) => {
     const step = dockStep(state.current, event);
@@ -114,6 +147,7 @@ export function useDock(): Dock {
     if (event.kind === "sheet-measured" && step.state.phase === "sheetOpen")
       setSheetRoom(event.room);
     if (event.kind === "sheet" && !event.up) setSheetRoom(null);
+    flagSheet(event, step.move, sheetUp);
     if (step.move !== null) run(step.move);
   };
   const reduced = useReducedMotion();
@@ -121,13 +155,7 @@ export function useDock(): Dock {
     if (reduced.current !== null)
       send.current({ kind: "reduced", on: reduced.current });
   }, [reduced.current]);
-  const busy = useCallback(() => {
-    const current = state.current;
-    // A reply that began and whose strip has not arrived yet is the dock's too: nothing moves the list before the strip.
-    return (
-      dockBusy(current.phase) || (current.reply && current.phase === "rest")
-    );
-  }, []);
+  const busy = useCallback(() => busyIn(state.current), []);
   const land = useCallback(
     (offset: number) => {
       landing.value = offset;
@@ -141,12 +169,25 @@ export function useDock(): Dock {
       stripRoom,
       moving,
       landing,
+      rest,
+      sheetUp,
       land,
       sheetRoom,
       busy,
       send: stable,
     }),
-    [room, stripRoom, moving, landing, land, sheetRoom, busy, stable],
+    [
+      room,
+      stripRoom,
+      moving,
+      landing,
+      rest,
+      sheetUp,
+      land,
+      sheetRoom,
+      busy,
+      stable,
+    ],
   );
 }
 

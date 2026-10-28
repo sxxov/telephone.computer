@@ -96,6 +96,8 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
     room: SharedValue<number>;
     moving: SharedValue<boolean>;
     landing: SharedValue<number>;
+    rest: SharedValue<number>;
+    sheetUp: SharedValue<boolean>;
   };
   /** How much less than its own height the keyboard lifts the list. */
   keyboardOffset: number;
