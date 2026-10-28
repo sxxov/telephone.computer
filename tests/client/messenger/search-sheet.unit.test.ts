@@ -450,13 +450,25 @@ test("the list says what is happening: searching, nothing found, failures, index
     { query: "x" },
     { messages: { searching: true }, memories: { pending: true } },
   );
-  expect(kinds(searching)).toContain("note: Searching…");
-  expect(kinds(searching)).toContain("note: Searching memories…");
-  // What is being waited for is drawn with the system's activity indicator; the other notes are text.
-  const busy = searching.flatMap((item) =>
-    item.kind === "note" && item.busy === true ? [item.text] : [],
+  // What is being waited for is placeholder rows under the section's heading, which is there from the first frame
+  // (OWN-6): as many as the All scope shows, in the section's group; no line of words that the rows then replace.
+  expect(kinds(searching)).toContain("# Messages on this phone");
+  expect(kinds(searching)).toContain("# Memories");
+  const waiting = searching.flatMap((item) =>
+    item.kind === "skeleton"
+      ? [
+          `${item.section} ${String(item.segment.index)}/${String(item.segment.count)}`,
+        ]
+      : [],
   );
-  expect(busy).toEqual(["Searching…", "Searching memories…"]);
+  expect(waiting).toEqual([
+    "messages 0/3",
+    "messages 1/3",
+    "messages 2/3",
+    "memories 0/2",
+    "memories 1/2",
+  ]);
+  expect(kinds(searching).join("|")).not.toContain("Searching");
   const none = items({ query: "x" });
   expect(kinds(none)).toContain("note: No messages match.");
   expect(kinds(none)).toContain("note: No memories match.");

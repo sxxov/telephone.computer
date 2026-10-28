@@ -102,11 +102,25 @@ const ImportingPage = await page(
   "sync/components/ImportingPage.tsx",
   "ImportingPage",
 );
-const Layout = (
-  (await import(messenger("app/onboarding/_layout.tsx"))) as {
-    default: Component;
-  }
-).default;
+// The first run's pages are screens of the app's one stack (UL-69): the root layout lists them through the kit's
+// `useFlowScreens` and the first run's own route table. The stand-in stack holds what that call returns.
+const { FIRST_RUN_ROUTES } = (await import(
+  messenger("src/features/auth/routes.ts")
+)) as { FIRST_RUN_ROUTES: readonly unknown[] };
+const useFlowScreens = (await import(
+  messenger("src/ui/screens/FlowStack.tsx")
+)) as unknown as {
+  useFlowScreens: (props: r<Record<string, unknown>>) => unknown[];
+};
+const Layout: Component = () => ({
+  type: "Stack",
+  props: {
+    children: useFlowScreens.useFlowScreens({
+      prefix: "onboarding",
+      routes: FIRST_RUN_ROUTES,
+    }),
+  },
+});
 
 /** A text with its no-break spaces as plain ones. */
 const plain = (value: string) => value.replaceAll("\u00A0", " ");
@@ -139,24 +153,30 @@ const primary = (tree: unknown) =>
 
 // ---------------------------------------------------------------- the bar
 
-test("the onboarding stack is the platform's own bar: a large title on iOS, the top app bar on Android, the page colour behind both", () => {
+/** The options of one first-run page, as its route declares them. */
+function optionsOf(tree: unknown, name: string): Record<string, unknown> {
+  const screen = nodes(tree, "Stack.Screen").find(
+    (node) => node.props.name === `onboarding/${name}`,
+  );
+  if (screen === undefined) throw new Error(`No onboarding/${name}`);
+  return screen.props.options as Record<string, unknown>;
+}
+
+test("every first-run page is the platform's own bar: a large title on iOS, the top app bar on Android, the page colour behind both", () => {
   useThemeKind("ios");
-  const ios = draw(Layout, {}) as unknown as Node;
-  expect(ios.type).toBe("Stack");
-  expect(ios.props.screenOptions).toMatchObject({
+  const ios = optionsOf(draw(Layout, {}), "how-it-works");
+  expect(ios).toMatchObject({
     headerLargeTitleEnabled: true,
     headerTransparent: true,
     contentStyle: { backgroundColor: env.theme.color.surface.screen.base },
   });
   // iOS draws its own bar material and tint; the title is the label colour.
-  expect(ios.props.screenOptions).not.toHaveProperty("headerShown");
-  expect(ios.props.screenOptions).not.toHaveProperty("headerStyle");
+  expect(ios).not.toHaveProperty("headerShown");
+  expect(ios).not.toHaveProperty("headerStyle");
   useThemeKind("android");
-  const android = draw(Layout, {}) as unknown as Node;
-  expect(android.props.screenOptions).not.toHaveProperty(
-    "headerLargeTitleEnabled",
-  );
-  expect(android.props.screenOptions).toMatchObject({
+  const android = optionsOf(draw(Layout, {}), "how-it-works");
+  expect(android).not.toHaveProperty("headerLargeTitleEnabled");
+  expect(android).toMatchObject({
     headerTintColor: env.theme.color.text.primary,
     headerStyle: { backgroundColor: env.theme.color.surface.screen.base },
   });
@@ -164,28 +184,29 @@ test("the onboarding stack is the platform's own bar: a large title on iOS, the 
 
 test("every page of the first run is a route with its own title, which the bar shows from its first frame", () => {
   useThemeKind("ios");
-  const layout = draw(Layout, {}) as unknown as Node;
+  const layout = draw(Layout, {});
   const screens = nodes(layout, "Stack.Screen").map((node) => [
     node.props.name,
     (node.props.options as { title: string }).title,
   ]);
   const files = readdirSync(messenger("app/onboarding"))
-    .filter((name) => name !== "_layout.tsx")
-    .map((name) => name.replace(/\.tsx$/u, ""))
+    .map((name) => `onboarding/${name.replace(/\.tsx$/u, "")}`)
     .sort();
+  // No layout file of its own: the pages are screens of the app's stack, so a link opens them like any page.
+  expect(files).not.toContain("onboarding/_layout");
   expect(screens.map(([name]) => name).sort()).toEqual(files);
   expect(Object.fromEntries(screens)).toEqual({
-    index: "All Your Chats",
-    "how-it-works": "One Inbox",
-    "about-you": "About You",
-    "link-apps": "Link Your Chat Apps",
-    whatsapp: "Link WhatsApp",
-    instagram: "Link Instagram",
-    messenger: "Link Messenger",
-    importing: "Importing Chats",
-    notifications: "Get a Nudge",
-    "first-space": "First Space",
-    done: "You're All Set",
+    "onboarding/index": "All Your Chats",
+    "onboarding/how-it-works": "One Inbox",
+    "onboarding/about-you": "About You",
+    "onboarding/link-apps": "Link Your Chat Apps",
+    "onboarding/whatsapp": "Link WhatsApp",
+    "onboarding/instagram": "Link Instagram",
+    "onboarding/messenger": "Link Messenger",
+    "onboarding/importing": "Importing Chats",
+    "onboarding/notifications": "Get a Nudge",
+    "onboarding/first-space": "First Space",
+    "onboarding/done": "You're All Set",
   });
   // The welcome has no bar at all (C137), from its first frame; every other page keeps the platform's.
   const hidden = nodes(layout, "Stack.Screen")
@@ -194,7 +215,7 @@ test("every page of the first run is a route with its own title, which the bar s
         (node.props.options as { headerShown?: boolean }).headerShown === false,
     )
     .map((node) => node.props.name);
-  expect(hidden).toEqual(["index"]);
+  expect(hidden).toEqual(["onboarding/index"]);
   const welcome = draw(WelcomePage, {
     providers: { apple: true, google: true },
     signingIn: false,
@@ -232,7 +253,7 @@ test("a killed app resumes on the step it was on: every step opens its own route
     });
     if (entry.kind !== "go") throw new Error(`${step} did not resume`);
     const route = entry.path.replace(/^\/onboarding\/?/u, "") || "index";
-    expect(layout).toContain(route);
+    expect(layout).toContain(`onboarding/${route}`);
     expect(existsSync(messenger(`app/onboarding/${route}.tsx`))).toBe(true);
   }
   // A page reached by replacing the route has no history: it asks for no back of its own.

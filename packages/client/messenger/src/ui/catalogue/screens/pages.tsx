@@ -78,19 +78,8 @@ export function ScreenHeaderPage() {
  * toolbar gives way to the field).
  */
 function ChatsList() {
-  const header = useChatsHeader();
   const list: ListScreenProps<SampleChat> = {
-    header: {
-      ...header,
-      actions: {
-        leading: {
-          label: "Settings",
-          avatar: { name: "Aisha Rahman" },
-          onPress: NOTHING,
-        },
-        trailing: [{ label: "Compose", icon: "compose", onPress: NOTHING }],
-      },
-    },
+    header: useChatsPageHeader(),
     before: (
       <Callout
         body="Opening connections"
@@ -142,10 +131,31 @@ function EmptyList() {
   return <ListScreen {...list} />;
 }
 
-/** A list whose rows are still being read: placeholder rows of the chat row's shape fill the window under one shimmer. */
-function LoadingList() {
+/** The chats page's own header: the person's avatar, Compose, search and the Spaces' pills. */
+function useChatsPageHeader(): ListScreenProps<SampleChat>["header"] {
+  const header = useChatsHeader();
+  return {
+    ...header,
+    actions: {
+      leading: {
+        label: "Settings",
+        avatar: { name: "Aisha Rahman" },
+        onPress: NOTHING,
+      },
+      trailing: [{ label: "Compose", icon: "compose", onPress: NOTHING }],
+    },
+  };
+}
+
+/**
+ * A list whose rows are still being read (OWN-6): the loaded page's own layout (its header, search and pills, and on
+ * Android its container), with placeholder rows of the chat row's shape filling the window under one shimmer.
+ * `pills`: the Spaces' pills are still being read too, so a row of placeholder pills covers the bar.
+ */
+function LoadingList(props: r<{ pills: boolean }>) {
+  const header = useChatsPageHeader();
   const list: ListScreenProps<SampleChat> = {
-    header: { title: "Chats" },
+    header: { ...header, filtersPending: props.pills },
     items: [],
     keyOf: (chat) => chat.id,
     renderItem: chatRow,
@@ -160,11 +170,15 @@ function LoadingList() {
   return <ListScreen {...list} />;
 }
 
-/** `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the rows' placeholders; else the chats. */
+/**
+ * `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the chats page's layout
+ * with placeholder rows; `?state=pending`: the same with placeholder pills too; else the chats.
+ */
 export function ListScreenPage() {
   const query = useQuery();
   if (query.state === "empty") return <EmptyList />;
-  if (query.state === "loading") return <LoadingList />;
+  if (query.state === "loading") return <LoadingList pills={false} />;
+  if (query.state === "pending") return <LoadingList pills />;
   return query.surface === "page" ? <PeopleList /> : <ChatsList />;
 }
 

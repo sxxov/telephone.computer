@@ -12,6 +12,7 @@ import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
 import { ListSheet } from "./ListSheet";
 import { ListSkeleton, type ListSkeletonShape } from "./ListSkeleton";
+import { Arriving, Cover, useCoverReveal } from "./reveal/coverReveal";
 import { SelectionBar } from "./SelectionBar";
 import type { SelectionBarProps } from "./selectionTypes";
 import { useHeaderState, type HeaderState } from "./header/state";
@@ -121,10 +122,38 @@ function movingHandlers(report: ((scrolling: boolean) => void) | undefined) {
 const KEEP_NOTHING = { disabled: true } as const;
 
 /** What takes the rows' place while there are none: placeholder rows while they are read, else the empty state. */
-function emptyOf(props: r<ListParts>): ReactElement | null {
+function emptyOf(
+  props: r<ListParts>,
+  progress: Animated.Value,
+): ReactElement | null {
   if (props.skeleton !== undefined)
     return <ListSkeleton shape={props.skeleton} />;
-  return props.empty === undefined ? null : <EmptyState {...props.empty} />;
+  return props.empty === undefined ? null : (
+    <Arriving progress={progress}>
+      <EmptyState {...props.empty} />
+    </Arriving>
+  );
+}
+
+/**
+ * The placeholder rows' leaving (OWN-6, T13): the rows replace them in place, so the rows fade in as the placeholder
+ * fades out over the same room, never a hard swap. The placeholder hangs from a zero-height box at the header's end,
+ * which is where the list's own rows start; the rows are later siblings, so they draw over it.
+ */
+function useRowsReveal(skeleton: r<ListSkeletonShape> | undefined) {
+  const reveal = useCoverReveal(skeleton !== undefined);
+  const last = useRef(skeleton);
+  if (skeleton !== undefined) last.current = skeleton;
+  const leaving = skeleton === undefined ? last.current : undefined;
+  const cover =
+    reveal.covering && leaving !== undefined ? (
+      <View style={{ height: 0 }}>
+        <Cover progress={reveal.progress}>
+          <ListSkeleton shape={leaving} />
+        </Cover>
+      </View>
+    ) : null;
+  return { progress: reveal.progress, cover };
 }
 
 /** The virtualised rows, with what comes before them, their empty state and their end. */
@@ -140,6 +169,7 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
   const latest = useRef(rows);
   latest.current = rows;
   const { reveal } = props;
+  const arriving = useRowsReveal(props.skeleton);
   // iOS: the scroll indicator ends where the list's end room does, not under the bottom floor's fade (the room is the floor's or the action area's fade, the system's own inset aside).
   const room = useEndRoom();
   useEffect(() => {
@@ -155,7 +185,9 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
       ref={list}
       data={rows.data}
       keyExtractor={rows.key}
-      renderItem={({ item }: r<{ item: unknown }>) => rows.render(item)}
+      renderItem={({ item }: r<{ item: unknown }>) => (
+        <Arriving progress={arriving.progress}>{rows.render(item)}</Arriving>
+      )}
       // iOS starts the rows under the transparent bar, and the large title collapses as this list scrolls.
       contentInsetAdjustmentBehavior="automatic"
       // FlashList keeps the item that was first where it was when rows arrive above it, which scrolled them out of sight
@@ -174,8 +206,13 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
             onEndReached: props.onEndReached,
             onEndReachedThreshold: END_THRESHOLD,
           })}
-      ListHeaderComponent={props.top}
-      ListEmptyComponent={emptyOf(props)}
+      ListHeaderComponent={
+        <View>
+          {props.top}
+          {arriving.cover}
+        </View>
+      }
+      ListEmptyComponent={emptyOf(props, arriving.progress)}
       ListFooterComponent={<ListEnd status={props.status} />}
     />
   );

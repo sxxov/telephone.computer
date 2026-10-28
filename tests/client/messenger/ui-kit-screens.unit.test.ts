@@ -21,6 +21,7 @@ const RFC = [
   "WebPage",
   "holdSplashForIcons",
   "useBar",
+  "useFlowScreens",
 ];
 
 const header = {
@@ -40,6 +41,12 @@ folderContract("screens", RFC, {
   // The navigator: its routes are the stack's children, and a bar option set is a hook's data, not a drawing.
   ShellStack: { props: { children: "Routes" }, shows: "Routes" },
   useBar: { props: {}, hook: true, quiet: true },
+  // A flow's steps as screens of the app's one stack: elements for the stack to list, not a drawing.
+  useFlowScreens: {
+    props: { prefix: "onboarding", routes: [{ name: "index", title: "A" }] },
+    hook: true,
+    quiet: true,
+  },
   // A pushed route draws its skeleton first and its content once the push has ended.
   PushedScreen: {
     props: { skeleton: "Skeleton", children: "Content" },

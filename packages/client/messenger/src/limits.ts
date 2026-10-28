@@ -133,3 +133,12 @@ export const SHEET_FLICK_MIN = 48;
 // the second distance.
 export const SWIPE_REPLY_AT = 64;
 export const SWIPE_REPLY_MAX = 96;
+// "Opening connections" on Chats is a transient notice over the list, never a block in it (OWN-6): the connections
+// open in a few hundred milliseconds on a normal start, and a notice that came and went in that time would only
+// flicker. The same 300 ms as the loader's (`loaderGate`) before it says anything.
+export const CONNECTIONS_NOTICE_AFTER_MS = 300;
+// The filter pills on Chats wait for what decides them (the chats read, the Spaces list and each Space's chat
+// selection, the last two from the server) and are drawn once, so they never grow as counts arrive (OWN-6). Past this
+// the bar shows what it has: a slow or lost network leaves the pills as they are, never as placeholders for good. A
+// first estimate to measure on a device; the Spaces list is one small request and a normal start has it well inside.
+export const PILLS_WAIT_MS = 2_500;

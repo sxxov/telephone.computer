@@ -19,6 +19,7 @@ import {
   useGroupView,
 } from "../../groups/hooks/useGroupView";
 import { useChatList, useChatTabs, useStartChatRead } from "../api";
+import { useChatsWaiting } from "../waiting";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
 import { GroupUnread } from "../components/GroupUnread";
@@ -35,14 +36,56 @@ function useIdentity(): ChatsAccount | null {
     : null;
 }
 
-/** What the connections say above the chats, when it is worth saying; "" otherwise. */
+/**
+ * What the connections say above the chats, when it is worth saying; "" otherwise. Opening them is not said here: it
+ * is a transient notice over the list (`useConnectionsNotice`), never a block that pushes the chats down and away.
+ */
 function statusLine(connections: string, moreAccounts: boolean): string {
   return [
-    connections === CONNECTIONS_READY ? "" : connections,
+    connections === CONNECTIONS_READY || connections === CONNECTIONS_OPENING
+      ? ""
+      : connections,
     moreAccounts ? "More accounts in Connections" : "",
   ]
     .filter((line: string) => line !== "")
     .join(" · ");
+}
+
+/** Opens a chat's conversation, its first page already reading from the tap (the push rule). */
+function useOpenChat(
+  accounts: Parameters<typeof useStartChatRead>[0],
+): (row: r<ChatListRow>) => void {
+  const router = useRouter();
+  const startRead = useStartChatRead(accounts);
+  return (row: r<ChatListRow>) => {
+    startRead(row);
+    router.push({
+      pathname: "/chats/[chatKey]",
+      params: { chatKey: row.chatKey, network: row.summary.network },
+    });
+  };
+}
+
+/** Counts each Space's unread chats for its pill; draws nothing. */
+function GroupCounts(
+  props: r<{
+    paid: ReturnType<typeof usePaidAccount>;
+    groups: ReturnType<typeof useUsableGroups>["items"];
+    rows: readonly ChatListRow[];
+    onCount: Parameters<typeof GroupUnread>[0]["onCount"];
+  }>,
+) {
+  const { paid } = props;
+  if (paid.kind !== "ready") return null;
+  return props.groups.map((group) => (
+    <GroupUnread
+      key={group.groupId}
+      account={paid.account}
+      groupId={group.groupId}
+      rows={props.rows}
+      onCount={props.onCount}
+    />
+  ));
 }
 
 export type ChatsScreenProps = {
@@ -58,7 +101,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const search = useChatsSearch(opensSearch(params.search));
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
-  const startRead = useStartChatRead(linked.accounts);
+  const open = useOpenChat(linked.accounts);
   const view = useGroupView();
   const paid = usePaidAccount();
   const groups = useUsableGroups(paid);
@@ -69,27 +112,29 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   // Photos are read once the list is still.
   const [scrolling, setScrolling] = useState(false);
   useExistingView(view, groups);
-  const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
+  const pills = useChatTabs(chats.rows, groups.items);
   const visible = useVisibleChats(view, chats.rows);
   const moreAccounts = linked.more.length > 0;
-  const unlinked =
-    linked.accounts.length === 0 && linked.status !== CONNECTIONS_OPENING;
+  const waiting = useChatsWaiting(
+    linked.status,
+    chats.reading,
+    { groupsSettled: groups.settled, countsSettled: pills.settled },
+    visible.membership,
+  );
+  const unlinked = linked.accounts.length === 0 && !waiting.connecting;
   const openLinking = () => router.push("/onboarding/link-apps");
   return (
     <MediaReadsOpen.Provider value={!scrolling}>
-      {paid.kind === "ready" &&
-        groups.items.map((group) => (
-          <GroupUnread
-            key={group.groupId}
-            account={paid.account}
-            groupId={group.groupId}
-            rows={chats.rows}
-            onCount={onCount}
-          />
-        ))}
+      <GroupCounts
+        paid={paid}
+        groups={groups.items}
+        rows={chats.rows}
+        onCount={pills.onCount}
+      />
       <ChatsPage
         account={identity}
-        spaces={tabs}
+        spaces={pills.tabs}
+        spacesPending={waiting.pills}
         selected={tabKey(view)}
         onSelect={(key: string) => chooseGroupView(viewOfTab(key))}
         onNewSpace={() => router.push("/groups/new")}
@@ -116,6 +161,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
         now={Date.now()}
         list={{
           reading: chats.reading,
+          settling: waiting.settling,
           hasMore: chats.hasMore,
           loadingMore: chats.loadingMore,
           empty: emptyText(view, visible.membership, chats.rows.length),
@@ -123,13 +169,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
           onLoadMore: chats.loadMore,
         }}
         {...(unlinked ? { onLink: openLinking } : {})}
-        onOpen={(row: r<ChatListRow>) => {
-          startRead(row);
-          router.push({
-            pathname: "/chats/[chatKey]",
-            params: { chatKey: row.chatKey, network: row.summary.network },
-          });
-        }}
+        onOpen={(row: r<ChatListRow>) => open(row)}
         onScrollingChange={setScrolling}
       />
     </MediaReadsOpen.Provider>

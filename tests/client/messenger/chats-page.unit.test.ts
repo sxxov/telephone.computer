@@ -111,8 +111,10 @@ function pageProps(
     notices: createElement("View", { testID: "notices" }),
     rows: ROWS,
     now: NOW,
+    spacesPending: false,
     list: {
       reading: null,
+      settling: false,
       hasMore: false,
       loadingMore: false,
       empty: "No chats on this phone yet.",
@@ -474,6 +476,52 @@ test("with no rows the list shows placeholder rows while chats are still read, o
   );
   (pressable(unlinked, "Link a chat app").props.onPress as () => void)();
   expect(log).toEqual(["retry", "link"]);
+});
+
+test("while the connections open or a Space's chats are checked the list is placeholder rows, never the empty state, and the empty state comes once the answer is empty (OWN-6)", () => {
+  const list = pageProps([]).list as Record<string, unknown>;
+  const words = (overrides: r<Record<string, unknown>>) =>
+    everyNode(
+      draw(
+        ChatsPage,
+        pageProps([], { rows: [], list: { ...list, ...overrides } }),
+      ),
+    )
+      .map((node: r<Node>) => accessibilityLabelOf(node) ?? text(node))
+      .join("|");
+  onPlatform("ios");
+  // A cold start: no account is read yet, so nothing is being read and nothing is linked either, and the first frames
+  // used to say "No chats on this phone yet." before the rows came.
+  expect(words({ settling: true })).toContain("Loading chats");
+  expect(words({ settling: true })).not.toContain(
+    "No chats on this phone yet.",
+  );
+  expect(words({ settling: false })).toContain("No chats on this phone yet.");
+  expect(words({ settling: false })).not.toContain("Loading chats");
+});
+
+test("while the Spaces or their counts are read a row of placeholder pills covers the bar and the pills take no touch; the pills are laid out underneath and fade in once known (OWN-6)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    const waiting = page(kind, { spacesPending: true }).tree();
+    expect(everyNode(waiting).map(accessibilityLabelOf)).toContain(
+      "Loading Spaces",
+    );
+    // The bar is there from the first frame, under the cover, so it never starts at no height.
+    expect(
+      (kind === "ios" ? pillNames(waiting) : chipNames(waiting)).length,
+    ).toBeGreaterThan(0);
+    expect(
+      nodes(waiting, "View").some(
+        (node: r<Node>) => node.props.pointerEvents === "none",
+      ),
+    ).toBe(true);
+    // Pills that were there at first paint (a warm start) are drawn with no cover and no fade.
+    const known = page(kind).tree();
+    expect(everyNode(known).map(accessibilityLabelOf)).not.toContain(
+      "Loading Spaces",
+    );
+  }
+  env.system.os = "ios";
 });
 
 test("the list says when it moves and stops, so photo reads wait for it to settle", () => {

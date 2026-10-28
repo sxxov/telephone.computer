@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { transitions } from "./navigation.support";
-import { mount, load, type Component } from "./ui.support";
+import {
+  load,
+  mount,
+  nodes,
+  styleOf,
+  themeOf,
+  useThemeKind,
+  type Component,
+} from "./ui.support";
 
 const PushedScreen = (await load(
   "screens/PushedScreen.tsx",
@@ -65,4 +73,34 @@ test("a screen that mounted without a push settles by itself, and a settled scre
   screen.unmount();
   expect(hand.armed()).toBe(0);
   expect(transitions.size).toBe(0);
+});
+
+test("a pushed screen with no skeleton of its own draws the destination's tone from its first frame: the page's, or the conversation's canvas", () => {
+  for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
+    useThemeKind(kind);
+    const theme = themeOf(kind);
+    const toneOf = (tone: "page" | "conversation" | undefined) => {
+      transitions.clear();
+      const screen = mount(PushedScreen, {
+        skeleton: null,
+        ...(tone === undefined ? {} : { tone }),
+        children: "content",
+      });
+      screen.flush();
+      const [view] = nodes(screen.tree, "View");
+      const fill = styleOf(view!).backgroundColor;
+      screen.unmount();
+      return fill;
+    };
+    expect(toneOf(undefined), kind).toEqual(theme.color.surface.screen.base);
+    expect(toneOf("page"), kind).toEqual(theme.color.surface.screen.base);
+    expect(toneOf("conversation"), kind).toEqual(
+      theme.color.surface.conversation.canvas,
+    );
+  }
+  // In light the two pages are different tones (so the prop matters: the flash was a page tone replaced by the canvas).
+  const light = themeOf("ios");
+  expect(light.color.surface.conversation.canvas).not.toEqual(
+    light.color.surface.screen.base,
+  );
 });

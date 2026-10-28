@@ -4,6 +4,8 @@ import {
   ListStatus,
   MemoryRow,
   Row,
+  RowSkeleton,
+  Shimmer,
 } from "../../../ui";
 import type { MemoryResult } from "../../memories/results";
 import { memoryRowOf } from "../../memories/memory-row";
@@ -59,6 +61,42 @@ function NoteView(
     );
   return <ListStatus state="empty" label={note.text} />;
 }
+
+/** The seeded widths a placeholder row takes, in turn down a section, so its rows do not all end in the same place. */
+const SEEDS = [0, 1, 2] as const;
+
+/**
+ * A row of a section that is still being searched (OWN-6, T13): the message row's own shape (its chat's avatar, the
+ * name and time, one line of snippet), in the section's group, the first row naming the wait for a screen reader.
+ */
+function SearchSkeletonRow(
+  props: r<{ section: "messages" | "memories"; segment: SearchRowSegment }>,
+) {
+  const { index } = props.segment;
+  return (
+    <Shimmer
+      {...(index === 0
+        ? {
+            label:
+              props.section === "messages"
+                ? "Searching messages"
+                : "Searching memories",
+          }
+        : {})}
+    >
+      <RowSkeleton
+        density="chat"
+        leading="avatar"
+        subtitle
+        time
+        seed={SEEDS[index % SEEDS.length] ?? 0}
+        segment={props.segment}
+      />
+    </Shimmer>
+  );
+}
+
+type SearchRowSegment = r<{ index: number; count: number }>;
 
 /**
  * One item of Search's list on the kit: a section's header, a recent search
@@ -129,6 +167,10 @@ export function SearchItemView(
           segment={item.segment}
           onPress={() => actions.onViewAll(item.section)}
         />
+      );
+    case "skeleton":
+      return (
+        <SearchSkeletonRow section={item.section} segment={item.segment} />
       );
     case "note":
       return <NoteView note={item} onNote={actions.onNote} />;

@@ -18,6 +18,8 @@ export type ChatsAccount = { name: string };
 type ChatsReading = {
   /** The first read as a wait with a budget (C131). */
   reading: ChatList["reading"];
+  /** The connections are opening or a Space's chats are being checked: what the list holds is not decided yet. */
+  settling: boolean;
   hasMore: boolean;
   loadingMore: boolean;
   /** What an empty view says once nothing is being read. */
@@ -32,6 +34,8 @@ export type ChatsPageProps = {
   account: ChatsAccount | null;
   /** All, then each Space, with its unread count. */
   spaces: ChipBarProps["items"];
+  /** The Spaces or their counts are still being read: placeholder pills stand in the bar until they are known. */
+  spacesPending: boolean;
   selected: string;
   onSelect: (key: string) => void;
   onNewSpace: () => void;
@@ -64,13 +68,19 @@ const CHAT_ROWS = {
 const OVERDUE =
   "Reading your chats from this phone is taking longer than it should.";
 
-/** Whether chats are still being read into an empty list (the first read, or pages the list waits on). */
+/**
+ * Whether the list's content is still being decided (the connections opening, a Space's chats being checked, the
+ * first read, or pages the list waits on): placeholder rows then, and the empty state only once the answer is empty.
+ */
 function waiting(props: r<ChatsPageProps>): boolean {
   const { list } = props;
   return (
     props.rows.length === 0 &&
     list.reading !== "overdue" &&
-    (list.reading === "reading" || list.hasMore || list.loadingMore)
+    (list.reading === "reading" ||
+      list.settling ||
+      list.hasMore ||
+      list.loadingMore)
   );
 }
 
@@ -147,6 +157,7 @@ export function ChatsPage(props: r<ChatsPageProps>) {
           add: { label: "New Space", onPress: props.onNewSpace },
           accessibilityLabel: "Spaces",
         },
+        filtersPending: props.spacesPending,
       }}
       before={props.notices}
       searchResults={props.results}

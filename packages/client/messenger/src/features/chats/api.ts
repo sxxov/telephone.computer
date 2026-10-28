@@ -236,27 +236,49 @@ export function useChatSummary(
   return { summary: query.data ?? null, settled: !query.isPending };
 }
 
+/** What a paid group's pill knows of its count: the number once its chats are all read, and whether that is final. */
+type GroupCount = { count: number | null; known: boolean };
+
 /**
  * The carousel's tabs with their unread counts. All counts the loaded chats
  * here; each paid group's count is reported by its `GroupUnread` through
  * `onCount`, because a group's chats are known only once its selection is read.
+ * `settled` once every group's count is final, so the pills can be drawn once
+ * and never grow as counts arrive (OWN-6).
  */
 export function useChatTabs(
   rows: readonly r<ChatListRow>[],
   groups: readonly r<GroupItem>[],
 ): {
   tabs: readonly ChatTab[];
-  onCount: (groupId: string, count: number | null) => void;
+  settled: boolean;
+  onCount: (groupId: string, count: number | null, known: boolean) => void;
 } {
-  const [counts, setCounts] = useState<Record<string, number | null>>({});
-  const onCount = useCallback((groupId: string, count: number | null) => {
-    setCounts((known: r<Record<string, number | null>>) =>
-      known[groupId] === count ? known : { ...known, [groupId]: count },
-    );
-  }, []);
+  const [counts, setCounts] = useState<Record<string, GroupCount>>({});
+  const onCount = useCallback(
+    (groupId: string, count: number | null, known: boolean) => {
+      setCounts((was: r<Record<string, GroupCount>>) => {
+        const before = was[groupId];
+        return before?.count === count && before.known === known
+          ? was
+          : { ...was, [groupId]: { count, known } };
+      });
+    },
+    [],
+  );
   const tabs = useMemo(
-    () => chatTabs(unreadIn(rows, { kind: "every" }) ?? 0, groups, counts),
+    () =>
+      chatTabs(
+        unreadIn(rows, { kind: "every" }) ?? 0,
+        groups,
+        Object.fromEntries(
+          Object.entries(counts).map(([id, group]) => [id, group.count]),
+        ),
+      ),
     [rows, groups, counts],
   );
-  return { tabs, onCount };
+  const settled = groups.every(
+    (group: r<GroupItem>) => counts[group.groupId]?.known === true,
+  );
+  return { tabs, settled, onCount };
 }

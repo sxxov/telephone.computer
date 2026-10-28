@@ -2,7 +2,7 @@
 export { AppRoot, holdSplashForIcons } from "./AppRoot";
 export { BrandPage, type BrandPageProps } from "./BrandPage";
 export { FlowPage, type FlowPageProps } from "./FlowPage";
-export { FlowStack } from "./FlowStack";
+export { FlowStack, useFlowScreens, type FlowRoute } from "./FlowStack";
 export { FormScreen, type FormScreenProps } from "./FormScreen";
 export { ListScreen, type ListScreenProps } from "./ListScreen";
 export { PushedScreen } from "./PushedScreen";

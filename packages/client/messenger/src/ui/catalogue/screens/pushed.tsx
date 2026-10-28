@@ -1,3 +1,4 @@
+import { View } from "react-native";
 import { PushedScreen } from "../../index";
 import { Text } from "../../primitives/Text";
 import { Note, Variant, Variants } from "../Demo";
@@ -14,6 +15,13 @@ export function PushedScreenPage() {
         <PushedScreen skeleton={<Text textStyle="body">Skeleton</Text>}>
           <Text textStyle="body">Content</Text>
         </PushedScreen>
+      </Variant>
+      <Variant name="No skeleton of its own: the destination's tone from the first frame">
+        <View style={{ height: 96 }}>
+          <PushedScreen skeleton={null} tone="conversation">
+            <Text textStyle="body">Content</Text>
+          </PushedScreen>
+        </View>
       </Variant>
       <Note>
         The route's first frame is its own skeleton at the content's final size;

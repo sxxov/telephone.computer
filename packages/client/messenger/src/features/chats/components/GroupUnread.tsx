@@ -7,8 +7,11 @@ type GroupUnreadProps = {
   account: ReadyAccount;
   groupId: string;
   rows: readonly ChatListRow[];
-  /** The group's unread count, or null while its chats are not all known. */
-  onCount: (groupId: string, count: number | null) => void;
+  /**
+   * The group's unread count, or null while its chats are not all known; `known` once the answer will not change
+   * by itself (its chats are all read, or cannot be).
+   */
+  onCount: (groupId: string, count: number | null, known: boolean) => void;
 };
 
 /**
@@ -25,9 +28,10 @@ function GroupUnreadCount(props: r<GroupUnreadProps>) {
   );
   const count = unreadIn(props.rows, membership);
   const { groupId, onCount } = props;
+  const known = count !== null || membership.kind === "unavailable";
   useEffect(() => {
-    onCount(groupId, count);
-  }, [groupId, count, onCount]);
+    onCount(groupId, count, known);
+  }, [groupId, count, known, onCount]);
   return null;
 }
 

@@ -2,6 +2,7 @@ import {
   Stack as Router,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
+import type { ReactElement } from "react";
 import { useWindowDimensions } from "react-native";
 import { useBar } from "../shell/ShellStack";
 import type { Theme } from "../theme/theme";
@@ -36,6 +37,8 @@ function routeOptions(route: r<FlowRoute>): BarOptions {
 
 type FlowStackProps = { routes: readonly FlowRoute[] };
 
+export type { FlowRoute };
+
 /**
  * What every step shares: the page colour behind it (so a push or a pop
  * never shows a white edge), the system back with its long-press menu, and
@@ -67,7 +70,34 @@ function flowOptions(theme: r<Theme>, fontScale: number): BarOptions {
 }
 
 /**
- * A flow's own stack (the first run, a new Space): each step's route with its title,
+ * A flow's steps as screens of the app's own stack, for a flow that is not modal (the first run and linking a chat
+ * app): each step is a route `<prefix>/<name>` of the one stack, with the flow's bar (the large title, the page
+ * colour behind it, the chevron-only back) declared on the route. A flow laid out as a stack of its own, inside a
+ * route of the app's, was laid out under the bar the screen it opened over was showing (Search's), then jumped when
+ * that bar left (UL-66's finding); as screens of the app's stack its steps are pushed like any other page.
+ * Returned as elements, as `Stack` reads only its direct children.
+ */
+export function useFlowScreens(
+  props: r<{ prefix: string; routes: readonly FlowRoute[] }>,
+): ReactElement[] {
+  const theme = useTheme();
+  const bar = useBar();
+  const { fontScale } = useWindowDimensions();
+  return props.routes.map((route: r<FlowRoute>) => (
+    <Router.Screen
+      key={route.name}
+      name={`${props.prefix}/${route.name}`}
+      options={{
+        ...bar.largeTitle,
+        ...flowOptions(theme, fontScale),
+        ...routeOptions(route),
+      }}
+    />
+  ));
+}
+
+/**
+ * A flow's own stack (the new Space): each step's route with its title,
  * under the platform's bar with the large title and the chevron-only back
  * (§0 R-8). A page sets what depends on its state (`FlowPage`: a title that
  * changes, Skip, a back through its own stages; `BrandPage`: no bar).

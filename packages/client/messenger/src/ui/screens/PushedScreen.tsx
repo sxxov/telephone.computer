@@ -5,6 +5,12 @@ import { systemTimers, type Timers } from "../../timers";
 import { useTheme } from "../theme/useTheme";
 import { pageColor } from "./surfaces";
 
+/**
+ * The tone a pushed page draws from its first frame, before its content mounts: the page tone of a screen, or the
+ * conversation's canvas (the destination's own page, which is lighter or darker than a screen's).
+ */
+type PushedTone = "page" | "conversation";
+
 /** The stack's event a screen's transition ends with, as far as the push rule reads it. */
 type Transitions = {
   addListener: (
@@ -49,6 +55,11 @@ function usePushSettled(timers: r<Timers>): boolean {
 export function PushedScreen(
   props: r<{
     skeleton: ReactElement | null;
+    /**
+     * The destination's own tone, drawn from the first frame whenever the screen has no skeleton of its own to draw
+     * it with: the page flashes no other tone before the destination's (OWN-6, the push rule). `page` by default.
+     */
+    tone?: PushedTone;
     children: ReactElement;
     /** The clock the wait for a push that is not coming runs on: the system's, and a test's own. */
     timers?: Timers;
@@ -57,11 +68,11 @@ export function PushedScreen(
   const settled = usePushSettled(props.timers ?? systemTimers);
   const theme = useTheme();
   if (settled) return props.children;
-  // A screen with no skeleton of its own yet still draws the page's tone from the first frame (never the route's default
-  // white, which the screen then replaced in one frame).
-  return (
-    props.skeleton ?? (
-      <View style={{ flex: 1, backgroundColor: pageColor(theme, "page") }} />
-    )
-  );
+  // A screen with no skeleton of its own yet still draws its destination's tone from the first frame (never the route's
+  // default white, which the screen then replaced in one frame).
+  const tone =
+    props.tone === "conversation"
+      ? theme.color.surface.conversation.canvas
+      : pageColor(theme, "page");
+  return props.skeleton ?? <View style={{ flex: 1, backgroundColor: tone }} />;
 }

@@ -13,7 +13,8 @@ import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
 import { SIGN_IN_SHEET } from "../src/features/account/components/settings/sign-in-sheet";
 import { FirstRunGate } from "../src/features/auth/FirstRunGate";
-import { firstRun } from "../src/features/auth/first-run";
+import { FIRST_RUN_ROUTES } from "../src/features/auth/routes";
+import { firstRun as firstRunState } from "../src/features/auth/first-run";
 import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
@@ -38,7 +39,13 @@ import {
 } from "../src/lib/platform/monitoring";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
-import { AppRoot, ShellStack, holdSplashForIcons, useBar } from "../src/ui";
+import {
+  AppRoot,
+  ShellStack,
+  holdSplashForIcons,
+  useBar,
+  useFlowScreens,
+} from "../src/ui";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
 startMonitoring();
@@ -76,16 +83,6 @@ const HEADER_SCREENS = [
   { name: "search/index", title: "Search", look: "search" },
 ] as const;
 
-/**
- * The first run's route in this stack: no bar of its own, and never its route name as a title or a back title if one
- * is drawn at all while a link opens a page over another screen (UL-61).
- */
-const ONBOARDING_ROUTE = {
-  headerShown: false,
-  title: "",
-  headerBackButtonDisplayMode: "minimal",
-} as const;
-
 /** The bar options of each look a header screen takes, as `useBar` gives them. */
 type HeaderLooks = {
   form: BarOptions;
@@ -120,7 +117,7 @@ function ApiNavigation() {
       apiEvents.subscribe((event: r<ApiEvent>) => {
         if (event.kind === "session_ended") {
           void queryClient.invalidateQueries({ queryKey: accountKeys.all });
-          firstRun.begin();
+          firstRunState.begin();
           router.navigate("/onboarding");
           return;
         }
@@ -188,6 +185,10 @@ function ChangeFeed() {
 // flow) declares its bars in that stack, so this stack's is off.
 function Routes() {
   const bar = useBar();
+  const onboarding = useFlowScreens({
+    prefix: "onboarding",
+    routes: FIRST_RUN_ROUTES,
+  });
   return (
     <ShellStack>
       <Stack.Screen
@@ -243,8 +244,8 @@ function Routes() {
         name="settings/sign-in"
         options={{ ...SIGN_IN_SHEET, ...bar.sheetFit }}
       />
-      {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
-      <Stack.Screen name="onboarding" options={ONBOARDING_ROUTE} />
+      {/* The first run and linking a chat app are pages of this stack (`app/onboarding/*`) with the flow's bar, so a link opens them as it opens any page (UL-69). */}
+      {onboarding}
       {/* The one title is the bar's; the screen draws none. */}
       <Stack.Screen name="update" options={{ title: "Update" }} />
       {/* The UI kit's pages, for developers: an index, and one page per component, which sets its own title and scrolls under the platform's bar. */}

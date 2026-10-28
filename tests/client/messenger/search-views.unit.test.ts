@@ -447,6 +447,29 @@ test("notes: a wait shows the spinner with its words, a failure offers Try again
   expect(buttons(waiting.tree)).toHaveLength(0);
 });
 
+test("a section still being searched draws placeholder rows in its group, the first naming the wait for a screen reader, and no line of words (OWN-6)", () => {
+  useThemeKind("ios");
+  const row = (index: number, section: "messages" | "memories") =>
+    item({
+      kind: "skeleton",
+      key: `s${String(index)}`,
+      section,
+      first: index === 0,
+      last: index === 2,
+      segment: { index, count: 3 },
+    });
+  const spoken = (tree: unknown) =>
+    everyNode(tree).map((node) => node.props.accessibilityLabel);
+  expect(spoken(row(0, "messages").tree)).toContain("Searching messages");
+  expect(spoken(row(0, "memories").tree)).toContain("Searching memories");
+  expect(spoken(row(1, "messages").tree)).not.toContain("Searching messages");
+  expect(
+    everyNode(row(1, "messages").tree).filter(
+      (node) => typeof node.props.onPress === "function",
+    ),
+  ).toHaveLength(0);
+});
+
 /** The results with a fake search, and what its controls did. */
 function results(kind: "ios" | "android", items: readonly r<SearchItem>[]) {
   useThemeKind(kind);

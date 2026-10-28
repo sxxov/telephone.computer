@@ -1,11 +1,11 @@
 import { useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChipBar } from "../../controls/ChipBar";
 import { SearchField } from "../../fields/SearchField";
 import { Text } from "../../primitives/Text";
 import { screenMargin } from "../../theme/layout";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
+import { Filters } from "./Filters";
 import type { HeaderState } from "./state";
 import type { ScreenHeaderProps } from "./types";
 
@@ -95,7 +95,10 @@ function AndroidHeader(props: r<ContentProps>) {
       )}
       {pills && header.filters !== undefined ? (
         <View style={{ marginTop: pillsGap(theme, search, title) }}>
-          <ChipBar {...header.filters} />
+          <Filters
+            bar={header.filters}
+            pending={header.filtersPending === true}
+          />
         </View>
       ) : null}
     </View>
@@ -114,7 +117,7 @@ function IosHeader(props: r<ContentProps>) {
   if (header.filters === undefined || state.searching) return null;
   return (
     <View style={{ paddingBottom: listGap(theme, true) }}>
-      <ChipBar {...header.filters} />
+      <Filters bar={header.filters} pending={header.filtersPending === true} />
     </View>
   );
 }

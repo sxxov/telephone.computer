@@ -282,7 +282,10 @@ test("the list moves with the finger: it is the view that slides, and on Android
     useThemeKind(kind);
     env.system.os = kind === "android" ? "android" : "ios";
     const tree = draw(ListScreen, screenProps([], "all"));
-    const moving = nodes(tree, "Animated.View")[0]!;
+    // The one that slides (the pills' and the rows' own fades in the reveal are Animated views too).
+    const moving = nodes(tree, "Animated.View").find(
+      (node: r<Node>) => styleOf(node).transform !== undefined,
+    )!;
     expect(styleOf(moving).flex).toBe(1);
     expect(JSON.stringify(styleOf(moving).transform)).toContain("translateX");
     expect(nodes(moving, "FlashList")).toHaveLength(1);

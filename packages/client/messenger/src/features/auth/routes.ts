@@ -1,12 +1,11 @@
-import { FlowStack } from "../../src/ui";
+import type { FlowRoute } from "../../ui";
 
 /**
- * Each page's title as its route declares it: the bar's first frame, before
- * the page sets its own (a page whose title follows its state, such as a
- * pager or an import that finishes, replaces it). The welcome has no bar at
- * all (C137).
+ * Each page of the first run and linking, by route and title: the bar's first frame, before the page sets its own (a
+ * page whose title follows its state, such as a pager or an import that finishes, replaces it). The welcome has no bar
+ * at all (C137). They are screens of the app's one stack, under `onboarding/` (`useFlowScreens`).
  */
-const ROUTES = [
+export const FIRST_RUN_ROUTES = [
   { name: "index", title: "All Your Chats", bar: "none" },
   { name: "how-it-works", title: "One Inbox" },
   { name: "about-you", title: "About You" },
@@ -18,9 +17,4 @@ const ROUTES = [
   { name: "notifications", title: "Get a Nudge" },
   { name: "first-space", title: "First Space" },
   { name: "done", title: "You're All Set" },
-] as const;
-
-/** The first run's stack: the platform's own bar on every page but the welcome (C132). */
-export default function OnboardingLayout() {
-  return <FlowStack routes={ROUTES} />;
-}
+] as const satisfies readonly FlowRoute[];

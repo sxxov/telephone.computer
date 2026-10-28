@@ -174,6 +174,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A first-run or new-Space step", owner: "FlowPage" },
     { job: "A flow's own stack of steps and their titles", owner: "FlowStack" },
     {
+      job: "A flow's steps as screens of the app's one stack (the first run)",
+      owner: "useFlowScreens",
+    },
+    {
       job: "The welcome: the brand lockup over the sign-in",
       owner: "BrandPage",
     },

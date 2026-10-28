@@ -39,6 +39,12 @@ export type SearchItem =
       key: string;
       section: "messages" | "memories";
     } & Placed)
+  /** A placeholder row of a section whose results are still being searched (OWN-6): the heading stays, its rows wait. */
+  | ({
+      kind: "skeleton";
+      key: string;
+      section: "messages" | "memories";
+    } & Placed)
   | {
       kind: "note";
       key: string;
@@ -107,6 +113,23 @@ function placed(rows: readonly r<Unplaced>[]): ListedItem[] {
   );
 }
 
+/**
+ * The rows a section waits for: as many placeholder rows as the All scope shows of it, in the section's group, under
+ * its heading, which is there from the first frame (OWN-6, T13).
+ */
+function skeletonRows(
+  section: "messages" | "memories",
+  count: number,
+): SearchItem[] {
+  return placed(
+    Array.from({ length: count }, (_, index: number) => ({
+      kind: "skeleton" as const,
+      key: `skeleton:${section}:${String(index)}`,
+      section,
+    })),
+  );
+}
+
 function note(
   key: string,
   text: string,
@@ -171,7 +194,7 @@ function messageStatus(view: r<SearchView>, found: number): SearchItem[] {
   const { messages, state } = view;
   if (found === 0) {
     if (messages.searching || messages.loadingMore)
-      return [note("note:messages-searching", "Searching…", { busy: true })];
+      return skeletonRows("messages", SEARCH_ALL_MESSAGES);
     return !messages.hasMore && messages.failed.length === 0
       ? [note("note:messages-none", "No messages match.")]
       : [];
@@ -230,13 +253,7 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
       }),
     );
   if (found === 0 && memories.pending)
-    notes.push(
-      note(
-        "note:memories-pending",
-        state.query === "" ? reading("memories") : "Searching memories…",
-        { busy: true },
-      ),
-    );
+    notes.push(...skeletonRows("memories", SEARCH_ALL_MEMORIES));
   else if (found === 0 && !memories.failed)
     notes.push(
       note(

@@ -1,13 +1,14 @@
-import { useRouter } from "expo-router";
+import { useNavigation } from "expo-router";
 import { chatsMade } from "../../sync/import-progress";
 import { useAllSetMemoryProgress, usePhoneImports } from "../../sync/api";
 import { AllSetPage } from "../components/AllSetPage";
-import { firstRun, pathAfter } from "../first-run";
+import { firstRun } from "../first-run";
+import { chatsOnly } from "../first-run-end";
 import { profileDraft } from "../profile";
 
 /** FTUE11's screen: "Open my chats" ends the first run and opens the app. */
 export function DoneScreen() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const imports = usePhoneImports();
   const memories = useAllSetMemoryProgress();
   return (
@@ -18,7 +19,7 @@ export function DoneScreen() {
       onOpen={() => {
         firstRun.finish();
         profileDraft.clear();
-        router.replace(pathAfter("done"));
+        chatsOnly(navigation);
       }}
     />
   );
