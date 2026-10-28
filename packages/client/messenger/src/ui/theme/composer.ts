@@ -6,12 +6,13 @@
 export const COMPOSER = {
   ios: {
     /**
-     * The system's soft edge covers the dock's whole layer and this much above the glass tops (OWN-2). The system fades
-     * from nothing at the top of its container to the page tone at the bottom, evenly, so with 16 pt above the glass the
-     * glass top sat at a fifth of the fade and text still read through it (measured on the Simulator, UL-65); at 72 pt the
-     * strip's top sits at a third and the groups behind it are a smear, the field's top at about half.
+     * The system's soft edge covers the dock's whole layer and this much above the glass tops (OWN-2). The fade acts visibly only
+     * in the last stretch above the glass (UL-71-SOFT-1: in a scrolled pair the row 62 to 80 pt above the glass was as crisp as at
+     * rest and the row 17 to 35 pt above softened), and the timeline's end room includes this reach so the newest message at rest
+     * sits above it, so the reach is the page-tone ramp's: 24 pt, which puts the newest message 8 + 24 = 32 pt above the glass, as
+     * far as the art director allows. The page tone that is solid under the glass keeps words from lensing through it.
      */
-    softAbove: 72,
+    softAbove: 24,
     /** The page-tone ramp over this much above the top glass shape's top edge, solid below it (the AD's 16 to 24 pt). */
     ramp: 24,
   },
