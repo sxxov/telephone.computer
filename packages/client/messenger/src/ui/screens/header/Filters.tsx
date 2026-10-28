@@ -10,6 +10,13 @@ import { MOTION_ROLES } from "../../theme/motion";
  */
 const START_AFTER_MS = 34;
 
+/**
+ * How long the incoming bar stays on top, whole, after its fade, while the bar under it is brought up to date: six
+ * frames. Swapping the two in one commit left the pills out for a frame or two (the native row recomposes after the
+ * view above it is gone): they blinked on and off at the end of the fade on a slow launch.
+ */
+const SETTLE_MS = 100;
+
 /** How many pills a bar draws, the add button's included. */
 function pillsOf(bar: r<ChipBarProps>): number {
   return bar.items.length + (bar.add === undefined ? 0 : 1);
@@ -21,14 +28,18 @@ function pillsOf(bar: r<ChipBarProps>): number {
  * (`ChipBar`), never a reason to hide the bar or hold the others back.
  *
  * Pills that arrive once the bar is on screen (the Spaces and New Space of a first launch, which come together) fade
- * in: the bar as it was stays drawn, and the whole new bar fades in over it, so the pills that were there are the
- * same pixels under the same pixels and only the new ones appear, in the places they keep (T13, C146).
+ * in, on every path: the bar as it was stays drawn, and the whole new bar, mounted invisible, fades in over it as one
+ * layer for the whole fade, so the pills that were there are the same pixels under the same pixels and only the new
+ * ones appear, in the places they keep. It then stays on top while the bar under it is brought up to date, and is only
+ * taken away after (T13, C146).
  */
 export function Filters(props: r<{ bar: ChipBarProps }>) {
   const { bar } = props;
   const last = useRef(bar);
   const progress = useRef(new Animated.Value(1)).current;
   const [from, setFrom] = useState<r<ChipBarProps> | null>(null);
+  // The fade is over: the new bar covers the old one, whole, and the old one is updated under it.
+  const [covered, setCovered] = useState(false);
   if (last.current !== bar) {
     if (pillsOf(bar) > pillsOf(last.current) && from === null) {
       // Held at 0 before the commit, so the new bar is never drawn whole for a frame before it fades.
@@ -38,7 +49,7 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
     last.current = bar;
   }
   useEffect(() => {
-    if (from === null) return undefined;
+    if (from === null || covered) return undefined;
     let live = true;
     const fade = Animated.timing(progress, {
       toValue: 1,
@@ -48,17 +59,25 @@ export function Filters(props: r<{ bar: ChipBarProps }>) {
       useNativeDriver: false,
     });
     const timer = setTimeout(() => {
-      // However the fade ends (a backgrounded app can interrupt it), the old bar is dropped: the new one is whole.
-      if (live) fade.start(() => setFrom(null));
+      // However the fade ends (a backgrounded app can interrupt it), the new bar is whole and covers the old one.
+      if (live) fade.start(() => setCovered(true));
     }, START_AFTER_MS);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [from, progress]);
+  }, [from, covered, progress]);
+  useEffect(() => {
+    if (!covered) return undefined;
+    const timer = setTimeout(() => {
+      setFrom(null);
+      setCovered(false);
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [covered]);
   return (
     <View>
-      <ChipBar {...(from ?? bar)} />
+      <ChipBar {...(from === null || covered ? bar : from)} />
       {from === null ? null : (
         <Animated.View
           // The incoming bar fades as one layer (Android: composited off screen), not each pill's fill and then its

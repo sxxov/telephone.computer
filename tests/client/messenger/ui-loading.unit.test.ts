@@ -402,6 +402,13 @@ test("pills that arrive once the bar is on screen fade in over the bar as it was
     expect(
       env.native.motion.filter((line: string) => line.startsWith("timing")),
     ).toEqual(["timing 1 js"]);
+    // The fade is over, but the new bar stays on top, whole, while the one under it is brought up to date: the two are
+    // never swapped in one commit (the pills blinked at that swap on a slow launch).
+    expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(2);
+    expect(nodes(mounted.tree, "ChipView")).toHaveLength(6);
+    // Then the top one is taken away, and the bar that stays is the new one.
+    for (const run of timers.splice(0)) run();
+    mounted.flush();
     expect(nodes(mounted.tree, "ComposeHost")).toHaveLength(1);
     expect(nodes(mounted.tree, "ChipView")).toHaveLength(3);
     mounted.unmount();
