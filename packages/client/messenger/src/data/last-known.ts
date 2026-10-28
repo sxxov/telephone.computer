@@ -125,8 +125,13 @@ export class LastKnownStore {
     const me = data as { kind?: string; userId?: string };
     const owner = me.kind === "signed_in" ? (me.userId ?? null) : null;
     if (owner !== this.#owner) {
+      // The first answer of a launch with no kept account has nobody's answers to forget: what this launch kept before it
+      // (the chat counts, the Spaces) came from the same signed-in session. Forgetting them left the next launch with the
+      // account but no counts (All and the Spaces drew none in their first frame); a person leaving or another arriving
+      // still forgets.
+      const first = this.#owner === null;
       this.#owner = owner;
-      this.forget();
+      if (!first) this.forget();
     }
     return owner !== null;
   }

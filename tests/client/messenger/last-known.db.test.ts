@@ -169,6 +169,22 @@ test("signing out removes the person's answers and keeps none of the signed-out 
   ]);
 });
 
+test("a launch with no kept account keeps the counts it wrote before the account answered, so the next launch has them (All and the Spaces in the first frame)", async () => {
+  const first = await start();
+  // The chat list's read lands before the account's, as on a first launch.
+  first.store.setTally("chats.unread.all", { count: 15, more: false });
+  first.answer(["account", "me"], ME);
+  await settle();
+  const next = await start();
+  expect(next.store.tally("chats.unread.all")).toEqual({
+    count: 15,
+    more: false,
+  });
+  // Another person arriving still removes what the last one's launch kept.
+  next.answer(["account", "me"], { ...ME, userId: "u2" });
+  expect(next.store.tally("chats.unread.all")).toBeNull();
+});
+
 test("the same person answering again keeps everything; entries another build wrote are dropped", async () => {
   const first = await start();
   first.answer(["account", "me"], ME);
