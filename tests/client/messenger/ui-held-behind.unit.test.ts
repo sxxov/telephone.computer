@@ -33,3 +33,19 @@ test("a screen with another page above it keeps what it drew until it is on top 
   view.update({ label: "third" });
   expect(text(view.tree)).toBe("third");
 });
+
+test("a page being pushed is not held: it draws every update of its own transition, and is held once it has been on top and is covered", () => {
+  // Not focused yet (its push has not ended): every update is drawn.
+  env.native.focused = false;
+  const view = mount(Screen, { label: "first" });
+  view.update({ label: "header and composer" });
+  expect(text(view.tree)).toBe("header and composer");
+  // Its push ends: it is the top page.
+  env.native.focused = true;
+  view.update({ label: "settled" });
+  expect(text(view.tree)).toBe("settled");
+  // Another page opens over it: now it is held.
+  env.native.focused = false;
+  view.update({ label: "missed while covered" });
+  expect(text(view.tree)).toBe("settled");
+});

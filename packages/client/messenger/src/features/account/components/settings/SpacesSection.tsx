@@ -3,6 +3,7 @@ import { useMembers, usePaidGroups } from "../../../groups/api";
 import type { GroupItem } from "../../../groups/requests";
 import { useSignedInAccount, type SignedInAccount } from "../../api";
 import { spaceSubtitle } from "../../settings-text";
+import { pendingRead } from "./pendingRead";
 import { SpaceRowView, SpacesGroup } from "./SpacesGroup";
 
 /** One Space: its role, its members read from the first page, and where it opens. */
@@ -41,8 +42,19 @@ function Spaces(props: r<{ account: SignedInAccount }>) {
   );
 }
 
-/** The Spaces the signed-in person belongs to; nothing while nobody is signed in. */
-export function SpacesSection() {
+/**
+ * The Spaces the signed-in person belongs to; nothing while nobody is signed in. While the account is still being read
+ * (`checking`) the group holds its place with its placeholder rows (the groups under it do not move down).
+ */
+export function SpacesSection(props: r<{ checking: boolean }>) {
   const account = useSignedInAccount();
-  return account === null ? null : <Spaces account={account} />;
+  const router = useRouter();
+  if (account !== null) return <Spaces account={account} />;
+  return props.checking ? (
+    <SpacesGroup
+      read={pendingRead<GroupItem>()}
+      space={() => <></>}
+      onNew={() => router.push("/groups/new")}
+    />
+  ) : null;
 }

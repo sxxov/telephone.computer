@@ -8,7 +8,8 @@ import {
   useAccountDeletion,
   useDevicesView,
 } from "../../settings-account";
-import { DevicesGroup } from "./DevicesGroup";
+import { DevicesGroup, type DeviceView } from "./DevicesGroup";
+import { pendingRead } from "./pendingRead";
 import { PrivacyGroup } from "./PrivacyGroup";
 
 function Devices(props: r<{ account: SignedInAccount }>) {
@@ -22,10 +23,16 @@ function Devices(props: r<{ account: SignedInAccount }>) {
   );
 }
 
-/** The account's devices; nothing while nobody is signed in. */
-export function DevicesSection() {
+/**
+ * The account's devices; nothing while nobody is signed in. While the account is still being read (`checking`) the
+ * group holds its place with its placeholder rows, so the groups under it do not move down when the account arrives.
+ */
+export function DevicesSection(props: r<{ checking: boolean }>) {
   const account = useSignedInAccount();
-  return account === null ? null : <Devices account={account} />;
+  if (account !== null) return <Devices account={account} />;
+  return props.checking ? (
+    <DevicesGroup read={pendingRead<DeviceView>()} footer="" revoking={false} />
+  ) : null;
 }
 
 type PrivacyState = {

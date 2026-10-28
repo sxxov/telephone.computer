@@ -129,8 +129,14 @@ export function useNotificationsView(
           previews,
         })
       : "",
+    // The row is there from the first frame whenever there are connectors, its value held (a space that never breaks)
+    // until the count is read: the groups under it do not move down for it (OWN-6).
     muted:
-      muted === undefined || connections.length === 0 ? null : mutedText(muted),
+      connections.length === 0
+        ? null
+        : muted === undefined
+          ? "\u00A0"
+          : mutedText(muted),
   };
 }
 

@@ -36,9 +36,9 @@ export function SettingsScreen() {
     >
       {signedIn || checking ? null : <AccountGroup view={top.view} />}
       <ChatAppsSection linked={linked} />
-      <DevicesSection />
+      <DevicesSection checking={checking} />
       <NotificationsSection linked={linked} />
-      <SpacesSection />
+      <SpacesSection checking={checking} />
       <StorageSection linked={linked} />
       <PrivacySection />
       {signedIn ? <AccountGroup view={top.view} /> : null}
