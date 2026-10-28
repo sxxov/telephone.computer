@@ -162,6 +162,8 @@ function useLift(
   return {
     held: holding ? index : null,
     letGo: () => {
+      // The reader's first drag: the list is theirs from here (`unpin`).
+      anchor.unpin();
       if (!holding) return;
       anchor.letGo();
       setFreed(key);
@@ -361,13 +363,19 @@ function listEnds<Message extends { kind: "message"; key: string }>(
 /** How long after the list's rows are mounted it is taken to have settled at its end: the opening scroll (two commands, the second on the next turn, FlashList's own) is long over. */
 const SETTLE_MS = 700;
 
-/** True once the list has been drawn for `SETTLE_MS`; never false again. */
-function useSettled(drawn: boolean): boolean {
+/**
+ * True once the list has been drawn for `SETTLE_MS`; never false again. From then on a scroll away from the end is the
+ * reader's, and the anchor stops putting the list back (`unpin`).
+ */
+function useSettled(drawn: boolean, anchor: TimelineAnchor): boolean {
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (!drawn || settled) return;
-    return systemTimers.after(SETTLE_MS, () => setSettled(true));
-  }, [drawn, settled]);
+    return systemTimers.after(SETTLE_MS, () => {
+      anchor.unpin();
+      setSettled(true);
+    });
+  }, [drawn, settled, anchor]);
   return settled;
 }
 
@@ -400,7 +408,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const side = theme.spacing[4];
   const ends = listEnds(props, held, side);
   // The scroll indicator waits until the list has settled at its end: the platform shows it for any scroll, and the list's own scroll to its end as it opens (a position it is put at, not one the reader made) flashed it (Android, T13).
-  const indicator = useSettled(arrived.drawn);
+  const indicator = useSettled(arrived.drawn, anchor);
   const list = (
     <ChatScrollContext value={chat.scroll}>
       <FlashList

@@ -233,3 +233,41 @@ test("an anchor without its list does not scroll", () => {
   model.settle();
   expect(model.log).toEqual([]);
 });
+
+test("a list that opened at its end and was moved off it by the system, not the reader, goes back to its end", () => {
+  // iOS keeps the offset plus the bar's inset when the inset reaches a scroll view that scrolled to its end before it was
+  // in a window: the list rests the bar's height short (116 points here) with nothing changed (UL-71, OWN-6).
+  const model = list();
+  model.settle();
+  expect(model.atEnd()).toBe(true);
+  model.system(content - height - 116);
+  model.settle();
+  expect(model.log).toEqual(["end"]);
+  expect(model.atEnd()).toBe(true);
+  // The command landed and the events of the move reached the anchor late: nothing asks for the end twice.
+  model.system(content - height - 116);
+  model.settle();
+  expect(model.atEnd()).toBe(true);
+});
+
+test("a list the reader has scrolled (a drag began), or one that settled, is not put back by the system's moves", () => {
+  const dragged = list();
+  dragged.settle();
+  dragged.drag(content - height - 300);
+  dragged.settle();
+  expect(dragged.log).toEqual([]);
+  expect(dragged.view.y).toBe(content - height - 300);
+
+  const settled = new ScrollViewModel(bottomAnchor(), {
+    height,
+    content,
+    y: content - height,
+  });
+  settled.settle();
+  // The list has settled (`unpin`, the timeline's own after its first moments): a move off the end is the reader's.
+  settled.unpinned();
+  settled.system(content - height - 116);
+  settled.settle();
+  expect(settled.log).toEqual([]);
+  expect(settled.view.y).toBe(content - height - 116);
+});

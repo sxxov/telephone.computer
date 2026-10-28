@@ -197,6 +197,7 @@ const STILL: TimelineAnchor = {
   onLayout: NOTHING,
   onContentSizeChange: NOTHING,
   onCommit: NOTHING,
+  unpin: NOTHING,
   setPadding: NOTHING,
   lift: NOTHING,
   letGo: NOTHING,

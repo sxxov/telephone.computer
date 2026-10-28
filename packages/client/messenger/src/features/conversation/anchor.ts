@@ -38,6 +38,12 @@ type ListGeometry = {
   behind: number;
   /** Whether the list showed its end at its last scroll, layout, content or inset change. */
   atEnd: boolean;
+  /**
+   * The list is where it opened, at its end, and the reader has not scrolled it: a scroll that takes it off its end
+   * with nothing changed is the system's (iOS corrects the offset when the bar's inset reaches the scroll view, after
+   * the list scrolled to its end), not the reader's, and is put back (`unpin`).
+   */
+  pinned: boolean;
 };
 
 // Within a point of the end counts as at the end: offsets are fractional.
@@ -125,6 +131,11 @@ export type BottomAnchor = {
    * row back at once (hold.ts).
    */
   lift(at: r<{ index: number; above: number }>): void;
+  /**
+   * The list stops being held at its end when the reader scrolls it (the first drag) or when it has settled: a scroll
+   * that takes it off its end is the reader's from then on, not the system's.
+   */
+  unpin(): void;
   /**
    * FlashList committed a layout (`onCommitLayoutEffect`): a held row it has
    * just measured goes back on the sheet's edge.
@@ -242,6 +253,38 @@ function settled(
 }
 
 /**
+ * A pinned list (`ListGeometry.pinned`) that showed its end and was moved off it with nothing changed, and that the
+ * reader has not touched: the system moved it (iOS keeps the offset plus the bar's inset constant when the inset reaches
+ * a scroll view that scrolled to its end before it was in a window, which leaves a list that opened at its end the bar's
+ * height short of it). It goes back to its end, counted at once so the events in between do not read as the reader
+ * leaving. A list whose content does not fill it has no end to be short of (iOS rests a short chat below the bar).
+ */
+function putBackAtEnd(
+  geometry: wr<ListGeometry>,
+  list: r<ScrollTarget> | null,
+): void {
+  const native = list?.getNativeScrollRef() ?? null;
+  if (native === null || endOf(geometry) <= 0) return;
+  native.scrollToEnd({ animated: false });
+  geometry.behind = Math.max(
+    geometry.behind,
+    endOf(geometry) - geometry.offset,
+  );
+  geometry.atEnd = true;
+}
+
+/** A command that hands the list to the reader or to a hold: it is no longer pinned to its end (`unpin`). */
+function unpinning<Args extends readonly unknown[]>(
+  geometry: wr<ListGeometry>,
+  run: (...args: Args) => void,
+): (...args: Args) => void {
+  return (...args) => {
+    geometry.pinned = false;
+    run(...args);
+  };
+}
+
+/**
  * One timeline list's anchor. It follows the list's geometry from the
  * list's own events and scrolls it at once (no animation) when a change of
  * height or content calls for it (anchoredOffset). Events reach it late and
@@ -262,6 +305,7 @@ export function bottomAnchor(): BottomAnchor {
     automatic: 0,
     behind: 0,
     atEnd: false,
+    pinned: true,
   };
   const lifted = lifter(geometry, () => list);
   const revealing = revealer(geometry, () => list, lifted.holding);
@@ -285,7 +329,10 @@ export function bottomAnchor(): BottomAnchor {
       list = target;
     },
     onScroll: (event) => {
+      const wasAtEnd = geometry.atEnd;
       scrolled(geometry, event);
+      if (geometry.pinned && wasAtEnd && !geometry.atEnd && !lifted.holding())
+        putBackAtEnd(geometry, list);
       revealing.scrolled();
       lifted.scrolled();
     },
@@ -308,12 +355,13 @@ export function bottomAnchor(): BottomAnchor {
       geometry.automatic = bottom;
       recheck(geometry);
     },
-    lift: lifted.lift,
+    lift: unpinning(geometry, lifted.lift),
+    unpin: unpinning(geometry, () => undefined),
     onCommit: () => {
       lifted.committed();
       revealing.committed();
     },
-    reveal: revealing.reveal,
+    reveal: unpinning(geometry, revealing.reveal),
     letGo: () => {
       revealing.cancel();
       lifted.letGo();

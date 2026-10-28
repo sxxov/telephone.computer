@@ -118,8 +118,19 @@ export class ScrollViewModel {
     this.moveTo(moved);
   }
 
-  /** The reader moves the list. */
+  /** The reader moves the list: a drag begins first, and the list stops being held at its end. */
   drag(y: number): void {
+    this.anchor.unpin();
+    this.moveTo(y);
+  }
+
+  /** The timeline tells the anchor the list has settled. */
+  unpinned(): void {
+    this.anchor.unpin();
+  }
+
+  /** The system moves the list's offset with no touch of the reader's (iOS corrects it when the bar's inset arrives). */
+  system(y: number): void {
     this.moveTo(y);
   }
 

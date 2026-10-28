@@ -22,6 +22,8 @@ export type TimelineAnchor = {
   onLayout(event: r<LayoutEvent>): void;
   onContentSizeChange(width: number, height: number): void;
   onCommit(): void;
+  /** The reader scrolled the list, or it has settled: the list is no longer held at its end for the system's corrections. */
+  unpin(): void;
   setPadding(bottom: number): void;
   lift(at: r<{ index: number; above: number }>): void;
   letGo(): void;
