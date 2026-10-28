@@ -263,7 +263,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
 | UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
 | UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | todo | |
-| UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | todo | |
+| UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | done | a924b9af |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
