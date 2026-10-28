@@ -40,6 +40,8 @@ export type ComposerModel = {
   readonly canSend: boolean;
   /** The chat takes messages from this app: the runtime's read of its room features and login (M15). */
   readonly sends: boolean;
+  /** The runtime has answered what the chat takes: until then the composer draws as it will for a chat that takes messages (OWN-6). */
+  readonly known: boolean;
   /** The chat takes a reply to one of its messages. */
   readonly canReply: boolean;
   /** What the attach menu offers: the kinds of attachment the chat takes. */
@@ -154,7 +156,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     },
     onError: (error: unknown) => Sentry.captureException(error),
   });
-  const capability = useSendCapability(connection, chatKey, chat);
+  const { capability, isKnown } = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
   const { sends } = taken;
   return {
@@ -165,6 +167,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     accountNotice: accountNotice(chat.network, account, Date.now()),
     canSend: sends && drafts.canSend(owner, chat),
     sends,
+    known: isKnown,
     canReply: taken.canReply,
     attachChoices: taken.attachChoices,
     replyProblem: replyProblem(reply.status, reply.data),

@@ -164,20 +164,22 @@ export function useSends(
 
 /**
  * What one chat takes from the app: the runtime's read of its room features
- * and its account's login (M15). Nothing until it answers. A change naming
- * the chat reads it again, so a chat the source has just made room for gets
- * its composer.
+ * and its account's login (M15). Until it answers the capability is nothing,
+ * and `isKnown` is false: "not known yet" is not "no" (OWN-6), so the composer
+ * draws itself as it will for a chat that takes messages and only a known
+ * "no" says that sending is not available. A change naming the chat reads it
+ * again, so a chat the source has just made room for gets its composer.
  */
 export function useSendCapability(
   connection: r<ReadConnection>,
   chatKey: string,
   chat: r<CanonicalChatRef>,
-): r<ReadSendCapabilityResponse> {
+): { capability: r<ReadSendCapabilityResponse>; isKnown: boolean } {
   const readModel = useReadModel();
   const { data } = useQuery(
     sendCapabilityQuery(readModel, connection, chatKey, chat),
   );
-  return data ?? NO_CAPABILITY;
+  return { capability: data ?? NO_CAPABILITY, isKnown: data !== undefined };
 }
 
 /** The draft reply a reply target names, or null when it cannot be one. */

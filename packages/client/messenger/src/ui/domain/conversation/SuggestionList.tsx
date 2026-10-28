@@ -2,12 +2,17 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
+import { Reveal } from "../../feedback/Reveal";
+import { Shimmer } from "../../feedback/Shimmer";
+import { Skeleton } from "../../feedback/Skeleton";
+import { HIDDEN } from "../../primitives/a11y";
 import { Icon } from "../../primitives/Icon";
+import { useGlyphBox } from "../../primitives/iconSize";
 import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
 
 /** One suggestion of the reply sheet: its words, and what it came from under them (a sources chip or menu). */
-export type SuggestionItem = { key: string; text: string; footer?: ReactNode };
+type SuggestionItem = { key: string; text: string; footer?: ReactNode };
 
 import { INSERT_GLYPH, type SuggestionStatus } from "./suggestionTypes";
 
@@ -17,7 +22,16 @@ export type SuggestionListProps = {
   onPick: (key: string) => void;
   /** Shown in the items' place while there are none. */
   status?: SuggestionStatus;
+  /**
+   * The suggestions are still being read or prepared (OWN-6): three rows are drawn at their final size as
+   * placeholders under one shimmer, and each is replaced by its suggestion in place, so the sheet is the same height
+   * before and after (it was one line, "Preparing suggestions…", then three rows).
+   */
+  loading?: boolean;
 };
+
+/** How many rows the sheet lists (C104's common set is three): the placeholders stand for as many. */
+const ROWS = 3;
 
 /** A row's fill: the reply step of the conversation's ladder, as the inline rows (OWN-4, T14), with the card's corners. */
 function useRowFill() {
@@ -29,41 +43,62 @@ function useRowFill() {
   } as const;
 }
 
+/** A row's frame, the same for a suggestion and for its placeholder: nothing about the row's size depends on which it is. */
+function useRowFrame() {
+  const theme = useTheme();
+  return {
+    minHeight: theme.size.hit,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[3],
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[3],
+  } as const;
+}
+
 /** One suggestion: a tap puts it in the message field, as the glyph at its end says. */
 function SuggestionRow(
   props: r<{ item: SuggestionItem; onPick: (key: string) => void }>,
 ) {
   const theme = useTheme();
-  const fill = useRowFill();
+  const frame = useRowFrame();
   const { item } = props;
   return (
-    <View style={fill}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={item.text}
-        accessibilityHint="Puts this reply in the message field"
-        onPress={() => props.onPick(item.key)}
-        {...pressFeedback(
-          theme,
-          {
-            minHeight: theme.size.hit,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.spacing[3],
-            paddingHorizontal: theme.spacing[4],
-            paddingVertical: theme.spacing[3],
-          },
-          { row: true },
-        )}
-      >
-        <View style={{ flex: 1, gap: theme.spacing[1] }}>
-          <Text textStyle="body">{item.text}</Text>
-          {item.footer}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item.text}
+      accessibilityHint="Puts this reply in the message field"
+      onPress={() => props.onPick(item.key)}
+      {...pressFeedback(theme, frame, { row: true })}
+    >
+      <View style={{ flex: 1, gap: theme.spacing[1] }}>
+        <Text textStyle="body">{item.text}</Text>
+        {item.footer}
+      </View>
+      {/* The Insert glyph of the inline suggestions, at the same size and tone (OWN-5). */}
+      <Icon {...INSERT_GLYPH} />
+    </Pressable>
+  );
+}
+
+/**
+ * A suggestion still arriving: two lines of words at the body's line height in the row's own frame, and the Insert
+ * glyph's place kept (the glyph is the row's size, in its box, so the placeholder reserves it), in its own shimmer
+ * region that lives only as long as the placeholder.
+ */
+function RowPlaceholder() {
+  const frame = useRowFrame();
+  const glyph = useGlyphBox(INSERT_GLYPH.size);
+  return (
+    <Shimmer>
+      <View {...HIDDEN} style={frame}>
+        <View style={{ flex: 1 }}>
+          <Skeleton.Line textStyle="body" seed={0} />
+          <Skeleton.Line textStyle="body" seed={2} />
         </View>
-        {/* The Insert glyph of the inline suggestions, at the same size and tone (OWN-5). */}
-        <Icon {...INSERT_GLYPH} />
-      </Pressable>
-    </View>
+        <View style={{ width: glyph }} />
+      </View>
+    </Shimmer>
   );
 }
 
@@ -113,18 +148,32 @@ function StatusRow(props: r<{ status: SuggestionStatus }>) {
  */
 export function SuggestionList(props: r<SuggestionListProps>) {
   const theme = useTheme();
-  if (props.items.length === 0 && props.status === undefined) return null;
+  const fill = useRowFill();
+  const loading = props.loading === true && props.items.length === 0;
+  if (props.items.length === 0 && props.status === undefined && !loading)
+    return null;
+  // While it waits the list has the rows it will have; each is replaced in place by its suggestion.
+  const count = loading ? ROWS : props.items.length;
   return (
     <View
       accessibilityLabel="Reply suggestions"
       style={{ gap: theme.spacing[2] }}
     >
-      {props.items.length === 0 && props.status !== undefined ? (
+      {count === 0 && props.status !== undefined ? (
         <StatusRow status={props.status} />
       ) : (
-        props.items.map((item: r<SuggestionItem>) => (
-          <SuggestionRow key={item.key} item={item} onPick={props.onPick} />
-        ))
+        Array.from({ length: count }, (_, index: number) => {
+          const item = props.items[index];
+          return (
+            <View key={item?.key ?? `waiting-${String(index)}`} style={fill}>
+              <Reveal ready={item !== undefined} skeleton={<RowPlaceholder />}>
+                {item === undefined ? null : (
+                  <SuggestionRow item={item} onPick={props.onPick} />
+                )}
+              </Reveal>
+            </View>
+          );
+        })
       )}
     </View>
   );

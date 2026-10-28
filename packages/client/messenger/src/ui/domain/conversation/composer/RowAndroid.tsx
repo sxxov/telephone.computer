@@ -18,11 +18,12 @@ function Attach(props: r<ComposerRowProps>) {
       menu={{ items: attach.items, onSelect: attach.onSelect }}
     />
   ) : (
+    // Switched off, or (the chat's capability not known yet) in its enabled look with nothing behind it: its place is final at first paint (OWN-6).
     <IconButton
       icon="add"
       accessibilityLabel={attach.label}
       onPress={NOTHING}
-      disabled
+      {...(form === "pending" ? {} : { disabled: true })}
     />
   );
 }

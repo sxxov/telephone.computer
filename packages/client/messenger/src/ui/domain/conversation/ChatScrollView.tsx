@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ScrollViewProps } from "react-native";
 import { KeyboardChatScrollView } from "react-native-keyboard-controller";
+import type { SharedValue } from "react-native-reanimated";
 
 /** What the timeline tells its scroll view, which FlashList creates and so cannot be given props. */
 export type ChatScroll = {
@@ -13,6 +14,11 @@ export type ChatScroll = {
   offset: number;
   /** The list's bottom inset changed: the keyboard's padding. */
   onInsetChange: (insets: r<{ bottom: number }>) => void;
+  /**
+   * Room the list makes below its content besides the keyboard's, driven by a spring on the UI thread: the reply's
+   * strip comes, and the messages rise with it as one spring, never in one frame (OWN-2). Left out, none.
+   */
+  extra?: SharedValue<number>;
 };
 
 const NONE: ChatScroll = { offset: 0, onInsetChange: () => undefined };
@@ -29,7 +35,7 @@ export const ChatScrollContext = createContext<ChatScroll>(NONE);
  * again.
  */
 export function ChatScrollView(props: r<ScrollViewProps>) {
-  const { offset, onInsetChange } = useContext(ChatScrollContext);
+  const { offset, onInsetChange, extra } = useContext(ChatScrollContext);
   return (
     <KeyboardChatScrollView
       // FlashList's own props, handed on as they are and never written; the
@@ -38,6 +44,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       keyboardLiftBehavior="always"
       offset={offset}
       onContentInsetChange={onInsetChange}
+      {...(extra === undefined ? {} : { extraContentPadding: extra })}
     />
   );
 }

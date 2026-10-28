@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { FadeOut } from "./parts/FadeOut";
+import { Reveal } from "../../feedback/Reveal";
+import { Shimmer } from "../../feedback/Shimmer";
+import { Skeleton } from "../../feedback/Skeleton";
+import { HIDDEN } from "../../primitives/a11y";
+import { useGlyphBox } from "../../primitives/iconSize";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { Icon } from "../../primitives/Icon";
@@ -29,6 +34,11 @@ export type InlineSuggestionsProps = {
   replied: ReactNode;
   /** The first two suggestions' words; the second fades out. Both put their words in the field. */
   suggestions: readonly string[];
+  /**
+   * The suggestions are still being read or prepared (OWN-6): the two rows are drawn at their final size as
+   * placeholders under one shimmer, and the words replace them in place. The group is the same height before and after.
+   */
+  loading?: boolean;
   /** In the first suggestion's place while there are none; null shows nothing there. */
   status: SuggestionStatus | null;
   /** Puts a suggestion's words in the message field; it never sends (C104). */
@@ -62,21 +72,6 @@ function useItemStyle(last: boolean, first = true) {
   } as const;
 }
 
-/**
- * The place at an item's end where its glyph stands: the touch target's width,
- * for both items, so the Insert glyphs of the two rows are centred on one
- * column and the text never moves (AD3-7).
- */
-function useGlyphSlot() {
-  const theme = useTheme();
-  return {
-    width: theme.size.hit,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-  } as const;
-}
-
 /** What a screen reader says a press on a suggestion does. */
 const FILL_HINT = "Puts this reply in the message field";
 
@@ -88,60 +83,94 @@ const FILL_HINT = "Puts this reply in the message field";
  * `faded` dissolves the row's lower part into the group's surface under a
  * native gradient that starts below the words, at whatever text size (a fixed
  * cut sliced through its letters, AD0-84; a taller row made the two rows two
- * heights), with the glyph above the fade, solid.
+ * heights). The row's own shape clips one fade across its whole width, and the
+ * glyph stands above it, solid: the fade ran short of the row's end on Android and
+ * left a tab of the row's fill (OWN-5).
+ *
+ * `text` undefined is the row still arriving (OWN-6): its placeholder is the
+ * row's own size (the same least height, padding and glyph slot), under the
+ * group's shimmer, and the words replace it by `Reveal` in place, so the group
+ * is the same height before and after.
  */
 function Item(
   props: r<{
-    text: string;
+    text: string | undefined;
     last: boolean;
     faded: boolean;
+    seed: 0 | 1 | 2;
     onFill: (text: string) => void;
   }>,
 ) {
   const theme = useTheme();
   const item = useItemStyle(props.last, !props.faded);
-  const slot = useGlyphSlot();
-  const fadeBox = {
+  const glyph = useGlyphBox(INSERT_GLYPH.size);
+  const { text } = props;
+  // The glyph stands the page's trailing margin from the row's end, here and in the reply sheet's rows (one inset for the
+  // glyph in every container, OWN-5, T15); the words end a gap before it, so the two rows' words never move for the glyph.
+  const inset = theme.spacing[4];
+  const frame = {
+    minHeight: theme.size.hit,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: theme.spacing[3],
+    paddingRight: inset + glyph + theme.spacing[3],
+  } as const;
+  const lay = { flex: 1, paddingVertical: group.itemPadV } as const;
+  const cover = {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "transparent",
   } as const;
   return (
     <View style={item}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={props.text}
-        accessibilityHint={FILL_HINT}
-        onPress={() => props.onFill(props.text)}
-        {...pressFeedback(
-          theme,
-          {
-            minHeight: theme.size.hit,
-            flexDirection: "row",
-            alignItems: "center",
-            paddingLeft: theme.spacing[3],
-          },
-          { row: true },
-        )}
+      <Reveal
+        ready={text !== undefined}
+        skeleton={
+          // Its own shimmer region, mounted only while the placeholder is: the one clock they all read keeps every row's band in step.
+          <Shimmer>
+            <View {...HIDDEN} style={frame}>
+              <View style={lay}>
+                <Skeleton.Line textStyle="body" seed={props.seed} />
+              </View>
+            </View>
+          </Shimmer>
+        }
       >
-        <View style={{ flex: 1, paddingVertical: group.itemPadV }}>
-          <Text textStyle="body" lines={1}>
-            {props.text}
-          </Text>
-        </View>
-        {props.faded && (
-          // Cropped to the row's own corners: the gradient's rectangle left a square notch at the row's lower corner.
-          <View pointerEvents="none" style={[item, fadeBox]}>
-            <FadeOut from={group.fadeFrom} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={text ?? ""}
+          accessibilityHint={FILL_HINT}
+          onPress={() => props.onFill(text ?? "")}
+          {...pressFeedback(theme, frame, { row: true })}
+        >
+          <View style={lay}>
+            <Text textStyle="body" lines={1}>
+              {text ?? ""}
+            </Text>
           </View>
-        )}
-        <View style={slot}>
+        </Pressable>
+      </Reveal>
+      {props.faded && (
+        <View pointerEvents="none" style={cover}>
+          <FadeOut from={group.fadeFrom} />
+        </View>
+      )}
+      {text !== undefined && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            right: inset,
+            justifyContent: "center",
+          }}
+        >
           <Icon {...INSERT_GLYPH} />
         </View>
-      </Pressable>
+      )}
     </View>
   );
 }
@@ -197,6 +226,17 @@ function Status(props: r<{ status: SuggestionStatus }>) {
 export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const theme = useTheme();
   const [first, second] = props.suggestions;
+  // The rows the group holds: two while it waits (their final size), else as many suggestions as it has.
+  const rows =
+    props.loading === true
+      ? 2
+      : second !== undefined
+        ? 2
+        : first === undefined
+          ? 0
+          : 1;
+  const spacing =
+    theme.platform === "ios" ? theme.spacing[1] : theme.layout.segmentGap;
   if (!props.shown)
     return <View style={{ maxWidth: bubble.share }}>{props.bubble}</View>;
   return (
@@ -214,10 +254,7 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
       <View
         accessibilityLabel="Reply suggestions"
         style={{
-          gap:
-            theme.platform === "ios"
-              ? theme.spacing[1]
-              : theme.layout.segmentGap,
+          gap: spacing,
           paddingHorizontal: group.inset,
           paddingBottom: group.inset,
         }}
@@ -228,20 +265,23 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
             {props.replied}
           </View>
         )}
-        {first === undefined ? (
+        {rows === 0 ? (
           props.status === null ? null : (
             <Status status={props.status} />
           )
         ) : (
-          <Item
-            text={first}
-            last={second === undefined}
-            faded={false}
-            onFill={props.onFill}
-          />
-        )}
-        {second !== undefined && (
-          <Item text={second} last faded onFill={props.onFill} />
+          <>
+            <Item
+              text={first}
+              last={rows === 1}
+              faded={false}
+              seed={0}
+              onFill={props.onFill}
+            />
+            {rows === 2 && (
+              <Item text={second} last faded seed={1} onFill={props.onFill} />
+            )}
+          </>
         )}
       </View>
     </View>

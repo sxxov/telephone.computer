@@ -55,6 +55,7 @@ function modelOf(
     state: { kind: "none" },
     canSend: false,
     sends: true,
+    known: true,
     canReply: true,
     attachChoices: ["photo", "file", "location"],
     replyProblem: null,
@@ -173,16 +174,47 @@ test("Send is disabled until there is something to send, and sends only on a tap
   }
 });
 
-test("a chat that cannot be sent to from here has a disabled composer", async () => {
+test("a chat that cannot be sent to from here has a disabled composer: one line of words at the field's height, not a text view that wraps (OWN-6)", async () => {
   for (const kind of KINDS) {
     const { tree } = await view({ sends: false, attachChoices: [] }, {}, kind);
-    expect(nodes(tree, "TextInput")[0]?.props).toMatchObject({
-      editable: false,
-      placeholder: "Sending is not available here",
-    });
+    // The field takes no text: its words are one truncated line.
+    expect(nodes(tree, "TextInput")).toHaveLength(0);
+    const said = nodes(tree, "View").filter(
+      (node) =>
+        node.props.accessibilityLabel === "Sending is not available here",
+    );
+    expect(said).toHaveLength(1);
+    expect(text(tree)).toContain("Sending is not available here");
     for (const label of ["Attach", "Send"])
       expect(pressable(tree, label).props.disabled).toBe(true);
   }
+});
+
+test("until the chat's capability is known the composer is drawn as it will be for a chat that takes messages: the enabled field, Attach in its place, Send idle; only a known no says sending is not available (OWN-6)", async () => {
+  for (const kind of KINDS) {
+    const waiting = await view(
+      { known: false, sends: false, attachChoices: [] },
+      {},
+      kind,
+    );
+    expect(nodes(waiting.tree, "TextInput")[0]?.props).toMatchObject({
+      editable: true,
+      placeholder: "Message",
+    });
+    expect(text(waiting.tree)).not.toContain("not available");
+    // Attach is in its place, in its enabled look, with nothing behind it; Send is idle.
+    expect(attachMenu(waiting.tree)).toBeUndefined();
+    expect(pressable(waiting.tree, "Send").props.disabled).toBe(true);
+    const asked = await view({ sends: false, attachChoices: [] }, {}, kind);
+    expect(text(asked.tree)).toContain("Sending is not available here");
+  }
+  expect(
+    composerProps(modelOf([], { known: false, sends: false }) as never),
+  ).toMatchObject({ placeholder: "Message", disabled: false, pending: true });
+  expect(composerProps(modelOf([], { sends: false }) as never)).toMatchObject({
+    placeholder: "Sending is not available here",
+    disabled: true,
+  });
 });
 
 test("the Attach menu offers a photo, a file and the place, and each runs its picker", async () => {

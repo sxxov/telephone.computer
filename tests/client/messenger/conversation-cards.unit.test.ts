@@ -167,16 +167,27 @@ test("both rows carry the one Insert glyph at the same size, tone and column, sm
     expect(first?.props.size as number).toBeLessThan(
       env.theme.textStyle.body.rn.fontSize,
     );
-    // The same slot at each row's end, a touch target wide, so the two glyphs share one column and the words never move.
-    const slots = nodes(tree, "View").filter(
-      (node) => styleOf(node).width === env.theme.size.hit,
+    // The glyph stands the page's margin from each row's end, the same in both rows and in the sheet's rows, and the words end a gap before it, so they never move for it (one inset in every container, OWN-5).
+    const glyphBoxes = nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).position === "absolute" &&
+        styleOf(node).right === env.theme.spacing[4] &&
+        symbols(node, "insert").length === 1,
     );
-    expect(slots).toHaveLength(2);
-    for (const slot of slots)
-      expect(styleOf(slot)).toMatchObject({
-        alignItems: "center",
+    expect(glyphBoxes).toHaveLength(2);
+    for (const box of glyphBoxes)
+      expect(styleOf(box)).toMatchObject({
+        top: 0,
+        bottom: 0,
         justifyContent: "center",
       });
+    const pressing = nodes(tree, "Pressable").filter(
+      (node) => node.props.accessibilityRole === "button",
+    );
+    expect(pressing).toHaveLength(2);
+    expect(styleOf(pressing[0]!).paddingRight).toBe(
+      styleOf(pressing[1]!).paddingRight,
+    );
     // No chevron: the glyph on the second row is the first's.
     expect(glyphs(tree)).not.toContain("up");
   }
@@ -219,9 +230,8 @@ test("the second suggestion is the same row as the first, its lower part fading 
     { offset: "1", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
-  // The glyph is drawn after the fade, so it sits above it, solid; the fade is cropped to the row's own corners (a gradient's rectangle left a square notch).
-  const pressing = nodes(boxes[1], "Pressable")[0]!;
-  const parts = (pressing.props.children as Node[]).flat();
+  // The fade is one cover across the row's whole width, clipped by the row's own shape (the box), with the glyph drawn after it, so the glyph sits above it, solid; the fade stopped short of the row's end on Android and left a tab of the row's fill (OWN-5).
+  const parts = (boxes[1]!.props.children as Node[]).flat();
   const fadeAt = parts.findIndex((part) => nodes(part, "Svg").length > 0);
   const glyphAt = parts.findIndex(
     (part) => nodes(part, "SymbolView").length > 0,
@@ -229,9 +239,11 @@ test("the second suggestion is the same row as the first, its lower part fading 
   expect(fadeAt).toBeGreaterThan(0);
   expect(glyphAt).toBeGreaterThan(fadeAt);
   expect(styleOf(parts[fadeAt]!)).toMatchObject({
-    borderRadius: env.theme.radius.inlineCardInner,
-    overflow: "hidden",
-    backgroundColor: "transparent",
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   });
 });
 

@@ -20,6 +20,7 @@ import {
 } from "./conversation.support";
 import { createElement, logos, mount } from "./ui.support";
 import { message } from "./read-model.support";
+import { fakeTimers } from "./timers.support";
 import { onAndroid, onIos, provide } from "./native-conversation.support";
 
 const Timeline = await loadSource(
@@ -46,6 +47,14 @@ const useFloatingLayout = (await loadSource(
   "features/conversation/floating.ts",
   "useFloatingLayout",
 )) as unknown as () => unknown;
+const useLeaving = (await loadSource(
+  "features/conversation/leaving.ts",
+  "useLeaving",
+)) as unknown as (
+  present: boolean,
+  holdable: boolean,
+  timers: ReturnType<typeof fakeTimers>,
+) => boolean;
 const shapeArt =
   await import("../../../packages/client/messenger/src/ui/identity/shape/shapeArt");
 const ConversationHeader = await loadSource(
@@ -67,7 +76,9 @@ function timeline(
   const rows = timelineRows(events, "account", NOW, null);
   const props = {
     rows,
-    loading: false,
+    ready: true,
+    group: null,
+    rise: 0,
     failed: false,
     hasOlder: true,
     loadingOlder: false,
@@ -87,6 +98,27 @@ function timeline(
   };
   const element = draw(Timeline, props) as Node;
   return { element, rows, props, loads: () => loads };
+}
+
+/** The scroll view's settings the timeline provides (the keyboard's offset, the inset callback, the strip's room), wherever it sits in the tree. */
+function scrollContext(value: unknown): Node | undefined {
+  if (Array.isArray(value)) {
+    for (const part of value) {
+      const found = scrollContext(part);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  if (value === null || typeof value !== "object") return undefined;
+  const node = value as Node;
+  const provided = node.props?.value as Record<string, unknown> | undefined;
+  if (
+    provided !== undefined &&
+    typeof provided === "object" &&
+    "onInsetChange" in provided
+  )
+    return node;
+  return scrollContext(node.props?.children);
 }
 
 /** The FlashList the timeline drew, whatever is around it (the keyboard's context, Android's gesture area). */
@@ -222,7 +254,11 @@ test("the timeline stops reading at the start of the chat and offers a retry on 
   expect(text(header({ hasOlder: false, rows: [] }))).toBe(
     "No messages in this chat on this phone.",
   );
-  expect(text(header({ loading: true }))).toBe("Loading messages…");
+  // The first page is read under the list's skeleton (`ready`), never under a line of words that the list then replaces; reading older pages above is a line of its own (OWN-6).
+  expect(text(header({ ready: false }))).not.toContain("Loading messages");
+  expect(text(header({ loadingOlder: true }))).toBe(
+    "Loading earlier messages…",
+  );
   expect(
     list(timeline([message(1)], { loadingOlder: true }).element).props
       .onStartReached,
@@ -323,10 +359,10 @@ test("the timeline hands its anchor the padding the keyboard adds, and not the h
   const { props } = timeline([message(1)], { anchor });
   const shown = mount(Timeline, props);
   shown.flush();
-  const context = shown.tree as Node;
-  expect(context.props.value).toMatchObject({ offset: 26 });
+  const context = scrollContext(shown.tree);
+  expect(context?.props.value).toMatchObject({ offset: 26 });
   (
-    context.props.value as {
+    context?.props.value as {
       onInsetChange: (inset: r<{ bottom: number }>) => void;
     }
   ).onInsetChange({ bottom: 291 });
@@ -346,8 +382,8 @@ test("the timeline hands its anchor the padding the keyboard adds, and not the h
 test("on Android the timeline sits in a gesture area that drags the keyboard down with the finger; iOS does it itself", () => {
   onAndroid();
   const { element } = timeline([message(1)], {}, "android");
-  expect(String(element.type)).toBe("KeyboardGestureArea");
-  expect(element.props).toMatchObject({
+  const [area] = nodes(element, "KeyboardGestureArea");
+  expect(area?.props).toMatchObject({
     interpolator: "ios",
     style: { flex: 1 },
   });
@@ -554,10 +590,14 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   expect(seen.current.top).toBe(8);
   // The composer sits above the home indicator; the list adds that height itself.
   expect(seen.current.dock).toBe(34);
-  expect(seen.current.bottom).toBe(34 + 8);
+  // The composer's height at one line is its own from the first frame (the measure then equals it), so nothing moves when it is first measured (OWN-6).
+  const oneLine = env.theme.size.hit;
+  expect(seen.current.bottom).toBe(oneLine + 34 + 8);
   // A snackbar rests 16 above the composer, the room of its own side margins (AD5-5).
-  expect(seen.current.notice).toBe(34 + 16);
-  expect(seen.current.timelineBottom).toBe(8);
+  expect(seen.current.notice).toBe(oneLine + 34 + 16);
+  expect(seen.current.timelineBottom).toBe(oneLine + 8);
+  // The reply's strip takes room besides, which the list makes on its own spring, so it is no part of the list's padding.
+  expect(seen.current.rise).toBe(0);
   // The keyboard moves the composer and the list by its own height less this: the room the composer already stands off the bottom, less its gap above the keyboard.
   expect(seen.current.keyboardOffset).toBe(34 - 8);
   shown.unmount();
@@ -670,4 +710,53 @@ test("on Android a group's avatar in the bar's title is M3 Expressive's 4-sided 
   expect(
     cookie(titleView(header({ chat: { ...chat, group: true } }).tree)),
   ).toBe(false);
+});
+
+test("a chat opens on the conversation's own frame, the chat's header and the composer in their final state, and never a line of words about loading (OWN-6)", () => {
+  const screen = messenger(
+    "src/features/conversation/screens/ConversationScreen.tsx",
+  );
+  expect(screen).not.toContain("Opening chat");
+  expect(screen).not.toContain('state="loading"');
+  // The push's first frame is this same screen, one tree: the header and the composer are not mounted twice.
+  expect(messenger("app/chats/[chatKey].tsx")).toContain(
+    "skeleton={<ConversationScreen opening />}",
+  );
+  // A chat this phone does not hold is the kit's empty state with its icon, not a bare sentence under a generic title.
+  expect(screen).toContain('<EmptyState icon="chats"');
+});
+
+test("the reply's strip is held while it goes back into the field: from the render in which it stops until the effects spring has settled; the reply sheet, which has its own way out, is not held", () => {
+  const timers = fakeTimers();
+  const seen: boolean[] = [];
+  let present = true;
+  let holdable = true;
+  const probe = () => {
+    seen.push(useLeaving(present, holdable, timers));
+    return null;
+  };
+  const shown = mount(probe as never, {});
+  shown.flush();
+  expect(seen.at(-1)).toBe(false);
+  present = false;
+  shown.update({});
+  shown.flush();
+  // Leaving at once, in the render the strip stopped in.
+  expect(seen.at(-1)).toBe(true);
+  timers.advance(100);
+  expect(timers.pending()).toBe(1);
+  timers.advance(200);
+  shown.update({});
+  shown.flush();
+  expect(seen.at(-1)).toBe(false);
+  // The sheet going is not held.
+  present = true;
+  holdable = false;
+  shown.update({});
+  shown.flush();
+  present = false;
+  shown.update({});
+  shown.flush();
+  expect(seen.at(-1)).toBe(false);
+  shown.unmount();
 });

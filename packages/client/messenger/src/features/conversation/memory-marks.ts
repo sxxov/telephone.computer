@@ -6,6 +6,23 @@ import type { MemoryBrief } from "../memories/actions";
 export type VisibleRange = { newest: string; oldest: string };
 
 /**
+ * Where the list opens before it has reported what is on screen: at its newest message, so the newest block's memories,
+ * reactions and stars are read with the first page and are in the first paint (OWN-6) rather than after it.
+ */
+export function openingRange(
+  events: readonly r<TimelineEvent>[],
+): VisibleRange | null {
+  let newest: bigint | null = null;
+  for (const event of events) {
+    const sequence = BigInt(event.sequence);
+    if (newest === null || sequence > newest) newest = sequence;
+  }
+  return newest === null
+    ? null
+    : { newest: String(newest), oldest: String(newest) };
+}
+
+/**
  * The messages whose memories to read: those on screen, widened to whole
  * blocks of `span` sequence numbers, so scrolling inside a block repeats the
  * same request and an older page arriving above shifts nothing. Each message

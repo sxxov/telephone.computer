@@ -210,6 +210,9 @@ export function TimelinePage() {
     <ConversationFrame>
       <Timeline<Sample>
         rows={ROWS}
+        ready
+        group={false}
+        rise={0}
         typeOf={() => "text"}
         renderMessage={(row: r<Sample>) => (
           <SwipeToReply enabled onReply={NOTHING}>

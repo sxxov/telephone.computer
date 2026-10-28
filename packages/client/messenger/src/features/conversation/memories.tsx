@@ -16,12 +16,18 @@ export type ChatMemories = {
   /** The signed-in account that read them; null when there is none, and then no message has memories. */
   readonly account: ReadyAccount | null;
   readonly chatKey: string;
+  /** The ids whose first read has answered, joined as the window names them; null before any has. */
+  readonly readFor: string | null;
+  /** The window's first read is still out: the marks are not known yet, so the first paint waits for them (OWN-6). */
+  readonly pending: boolean;
 };
 
 const NO_MEMORIES: ChatMemories = {
   byMessage: new Map(),
   account: null,
   chatKey: "",
+  readFor: null,
+  pending: false,
 };
 
 export const MemoriesContext = createContext<ChatMemories>(NO_MEMORIES);
@@ -30,7 +36,7 @@ type ReaderProps = {
   account: ReadyAccount;
   chatKey: string;
   messageIds: readonly string[];
-  onRead: (read: ChatMemories) => void;
+  onRead: (read: Omit<ChatMemories, "pending">) => void;
 };
 
 /** A signature of what was read, so an unchanged answer is not published again. */
@@ -52,9 +58,16 @@ function MemoryReader(props: r<ReaderProps>) {
   const { account, chatKey, messageIds, onRead } = props;
   const read = useMemoriesForMessages(account, chatKey, messageIds);
   const sign = signature(read.byMessage);
+  const ids = messageIds.join("\n");
   useEffect(() => {
-    onRead({ byMessage: read.byMessage, account, chatKey });
-  }, [sign, account, chatKey]);
+    onRead({
+      byMessage: read.byMessage,
+      account,
+      chatKey,
+      // Once the window's first read has answered, even with nothing (a failure, a message with no memory).
+      readFor: read.pending ? null : ids,
+    });
+  }, [sign, account, chatKey, read.pending, ids]);
   return null;
 }
 
@@ -72,10 +85,18 @@ export function MemoriesProvider(
 ) {
   // The signed-in account keeps one identity until the user changes: the reader publishes when it does, and a new object each render would publish again without end.
   const account = useSignedInAccount();
-  const [read, setRead] = useState<ChatMemories>(NO_MEMORIES);
+  const [read, setRead] = useState<Omit<ChatMemories, "pending">>(NO_MEMORIES);
+  const ids = props.messageIds.join("\n");
   const value = useMemo(
-    () => (account === null ? NO_MEMORIES : read),
-    [account === null, read],
+    (): ChatMemories =>
+      account === null
+        ? NO_MEMORIES
+        : {
+            ...read,
+            // Derived from the window now, not from what the reader has published, so there is no render between the window arriving and the read being known to be out.
+            pending: props.messageIds.length > 0 && read.readFor !== ids,
+          },
+    [account === null, read, ids],
   );
   return (
     <MemoriesContext value={value}>

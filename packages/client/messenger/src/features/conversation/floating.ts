@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { COMPOSER } from "../../ui/theme/composer";
 import { useTheme } from "../../ui/theme/useTheme";
 
 /** The composer sits this far above the keyboard; with the keyboard down it sits above the home indicator. */
@@ -32,17 +33,27 @@ const NOTICE_ABOVE_COMPOSER = 16;
  */
 export function useFloatingLayout() {
   const insets = useSafeAreaInsets();
-  const ios = useTheme().platform === "ios";
-  const [composerHeight, setComposerHeight] = useState(0);
+  const theme = useTheme();
+  const ios = theme.platform === "ios";
+  // The composer's height at one line, its own from the first frame (the measure then equals it): the placeholder messages and the list rest where they will, and nothing moves when the composer is first measured (OWN-6).
+  // The room the reply's strip takes in the dock (its height and the gap above the row): the timeline rises with it on the strip's own spring, so it is not part of the list's padding (OWN-2).
+  const [strip, setStrip] = useState(0);
+  const [composerHeight, setComposerHeight] = useState(
+    ios ? theme.size.hit : COMPOSER.android.fieldHeight,
+  );
   const dock = Math.max(insets.bottom, KEYBOARD_GAP);
   const bottom = composerHeight + dock + ABOVE_COMPOSER;
+  // The list's padding below its content is the dock without the strip: the strip's room is `rise`, spring-driven.
+  const padded = bottom - strip;
   return {
     notice: composerHeight + dock + NOTICE_ABOVE_COMPOSER,
     top: BELOW_HEADER,
     dock,
     bottom,
     keyboardOffset: dock - KEYBOARD_GAP,
-    timelineBottom: ios ? bottom - insets.bottom : bottom,
+    timelineBottom: ios ? padded - insets.bottom : padded,
+    rise: strip,
+    setStrip,
     setComposerHeight,
   };
 }

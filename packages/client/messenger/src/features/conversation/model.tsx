@@ -28,6 +28,8 @@ export type ConversationProps = {
   drafts: DraftStore;
   /** The Space the chat is assigned to; null when it is in none. */
   groupId: string | null;
+  /** Which Space the chat is in is still being read (the first paint waits for it, within its budget). */
+  groupPending: boolean;
   /** Whether the chat is a group, from its list row; null when no row has it yet. */
   group: boolean | null;
 };
@@ -83,7 +85,11 @@ export function useConversation(props: r<ConversationProps>) {
     chat,
     groupId,
   });
-  const replyable = useReplyableTargets(groupId, chatKey, timeline.events);
+  const { targets: replyable, pending: replyablePending } = useReplyableTargets(
+    groupId,
+    chatKey,
+    timeline.events,
+  );
   const scope = useSuggestionScope(props);
   // Photos read only while the timeline is still.
   const scroll = useScrollIdle();
@@ -127,6 +133,11 @@ export function useConversation(props: r<ConversationProps>) {
     env,
     anchor,
     memories,
+    waitingFor: {
+      senders: timeline.sendersPending,
+      group: props.groupPending,
+      replyable: replyablePending,
+    },
     rows,
     sheetHeight,
     setSheetShown,

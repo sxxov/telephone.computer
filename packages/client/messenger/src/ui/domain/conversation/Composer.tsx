@@ -29,6 +29,7 @@ export function Composer(props: r<ComposerProps>) {
     onSend: props.onSend,
     sendLabel: props.sendLabel,
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
+    ...(props.pending === undefined ? {} : { pending: props.pending }),
     ...(props.attach === undefined ? {} : { attach: props.attach }),
   };
   return (

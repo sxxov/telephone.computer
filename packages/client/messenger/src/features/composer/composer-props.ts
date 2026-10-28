@@ -60,8 +60,11 @@ export function composerProps(model: r<ComposerModel>): DraftComposerProps {
   return {
     text: model.text,
     onChange: model.setText,
-    placeholder: model.sends ? "Message" : "Sending is not available here",
-    disabled: !model.sends,
+    // "Not known yet" is not "no" (OWN-6): the enabled field at its final height until the runtime answers.
+    placeholder:
+      model.known && !model.sends ? "Sending is not available here" : "Message",
+    disabled: model.known && !model.sends,
+    ...(model.known ? {} : { pending: true }),
     canSend: model.canSend,
     onSend: model.send,
     sendLabel: "Send",

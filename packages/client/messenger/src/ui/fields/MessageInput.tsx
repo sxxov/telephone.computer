@@ -1,5 +1,16 @@
-import { PixelRatio, TextInput, View, useWindowDimensions } from "react-native";
+import { useRef, useState } from "react";
+import {
+  PixelRatio,
+  Text as NativeText,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type TextInputProps,
+  type TextLayoutEvent,
+} from "react-native";
 import { caretProps } from "./caret";
+import { Text } from "../primitives/Text";
 import { useLayout } from "../primitives/layout";
 import type { Theme } from "../theme/theme";
 import type { Layout } from "../primitives/vocabulary";
@@ -46,6 +57,109 @@ function lineAt(
   return Math.ceil(drawn * density) / density;
 }
 
+/** What was read of the field's text: for which words, the lines the text view says its content has, and the lines a hidden copy of the words measures. */
+type LinesRead = { value: string; typed: number; probed: number };
+const NO_READ: LinesRead = { value: "", typed: 0, probed: 0 };
+
+/**
+ * How many lines the field is: the most of what the text view says of its own content (`onContentSizeChange`, which
+ * follows typing) and what a hidden copy of the words measures at the field's width (it is read on mount and on every
+ * value, so a draft or a suggestion set before the field was laid out grows it at once, on every path, OWN-2). What
+ * was read for these very words counts; what was read for words since replaced does not (a shrink after erasing left the
+ * field as tall as before), and until the new words are read the field keeps the height it had.
+ */
+function useLines(value: string, range: r<{ min: number; max: number }>) {
+  const [read, setRead] = useState<LinesRead>(NO_READ);
+  const kept = useRef(0);
+  const fresh = read.value === value;
+  const wanted =
+    value === ""
+      ? range.min
+      : fresh
+        ? Math.max(read.typed, read.probed)
+        : kept.current;
+  const lines = Math.min(range.max, Math.max(range.min, wanted));
+  kept.current = lines;
+  const reading = (part: r<Partial<Pick<LinesRead, "typed" | "probed">>>) =>
+    setRead((before: r<LinesRead>) => ({
+      ...(before.value === value ? before : { ...NO_READ, value }),
+      ...part,
+    }));
+  return { lines, reading };
+}
+
+/**
+ * A field that takes nothing says why on one line, truncated, at the height of one line of the field (OWN-6): the
+ * placeholder of a text view would wrap and make the row taller.
+ */
+function DisabledLine(
+  props: r<{
+    placeholder: string;
+    height: number;
+    padding: number;
+    placement: r<ReturnType<typeof useLayout>>;
+  }>,
+) {
+  const theme = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={props.placeholder}
+      style={[
+        {
+          paddingVertical: props.padding,
+          minHeight: props.height,
+          justifyContent: "center",
+        },
+        props.placement,
+      ]}
+    >
+      <View
+        style={{
+          paddingLeft: theme.spacing[4],
+          paddingRight: theme.spacing[3],
+        }}
+      >
+        <Text textStyle="body" tone="tertiary" lines={1}>
+          {props.placeholder}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The same words, in the same type, at the width the field's own text has, drawn hidden: what they come to is the
+ * lines the field needs. It is read on mount and on every value, so a draft or a suggestion set before the field
+ * was laid out grows it at once, which `onContentSizeChange` alone does not say (OWN-2).
+ */
+function LinesProbe(
+  props: r<{ value: string; width: number; onLines: (lines: number) => void }>,
+) {
+  const theme = useTheme();
+  const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
+  return (
+    <NativeText
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      onTextLayout={(event: r<TextLayoutEvent>) =>
+        props.onLines(event.nativeEvent.lines.length)
+      }
+      style={{
+        ...body,
+        position: "absolute",
+        opacity: 0,
+        left: 0,
+        width: props.width,
+      }}
+    >
+      {props.value}
+    </NativeText>
+  );
+}
+
 /**
  * The growing multi-line input of the composer and Ask: the body style in the
  * primary role (it holds its text and nothing else: no icon or button inside it, OWN-3), at least a touch target tall (its first line in the middle),
@@ -60,6 +174,7 @@ function lineAt(
  */
 export function MessageInput(props: r<MessageInputProps>) {
   const theme = useTheme();
+  const [room, setRoom] = useState(0);
   const placement = useLayout(props.layout);
   const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
   // The line as it is drawn at the text size now on the device, so the view is a whole number of lines tall at every size.
@@ -69,13 +184,45 @@ export function MessageInput(props: r<MessageInputProps>) {
   const max = Math.max(min, props.lines?.max ?? LINES.max);
   // One line sits in the middle of the touch target; more lines keep that padding.
   const padding = Math.max(0, (theme.size.hit - body.lineHeight) / 2);
+  const { lines, reading } = useLines(props.value, { min, max });
+  const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
+  if (props.disabled === true && props.value === "")
+    return (
+      <DisabledLine
+        placeholder={props.placeholder}
+        height={min * line + 2 * padding}
+        padding={padding}
+        placement={placement}
+      />
+    );
   return (
-    <View style={[{ paddingVertical: padding }, placement]}>
+    <View
+      style={[{ paddingVertical: padding }, placement]}
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        setRoom(event.nativeEvent.layout.width)
+      }
+    >
+      {across > 0 && props.value !== "" && (
+        <LinesProbe
+          value={props.value}
+          width={across}
+          onLines={(probed: number) => reading({ probed })}
+        />
+      )}
       <TextInput
         multiline
         accessibilityLabel={props.placeholder}
         placeholder={props.placeholder}
         placeholderTextColor={theme.color.text.secondary}
+        onContentSizeChange={(
+          event: r<
+            Parameters<NonNullable<TextInputProps["onContentSizeChange"]>>[0]
+          >,
+        ) =>
+          reading({
+            typed: Math.round(event.nativeEvent.contentSize.height / line),
+          })
+        }
         {...caretProps(theme)}
         value={props.value}
         onChangeText={props.onChange}
@@ -94,6 +241,7 @@ export function MessageInput(props: r<MessageInputProps>) {
               : theme.color.text.primary,
           minHeight: min * line,
           maxHeight: max * line,
+          height: lines * line,
           paddingVertical: 0,
           // The field holds its text and its placeholder only (OWN-3, T18): they run to the trailing inset, 12 on both platforms.
           paddingLeft: theme.spacing[4],

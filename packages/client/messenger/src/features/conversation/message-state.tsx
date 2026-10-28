@@ -37,6 +37,8 @@ export type MessageState = {
   /** Reply to a message: the composer's reply context and, in a Space, the reply sheet. */
   readonly reply: (event: r<TimelineEvent>) => void;
   readonly features: r<ReadChatFeaturesResponse> | null;
+  /** The first reads of the window's reactions and stars have answered, or none is coming: they are in the first paint (OWN-6). */
+  readonly read: boolean;
   readonly reactionsOf: (messageId: string) => readonly r<ReactionCount>[];
   readonly isStarred: (messageId: string) => boolean;
   readonly react: (request: r<Reaction>) => void;
@@ -53,6 +55,7 @@ const NOTHING: MessageState = {
   canReply: false,
   reply: () => undefined,
   features: null,
+  read: true,
   reactionsOf: () => NO_COUNTS,
   isStarred: () => false,
   react: () => undefined,
@@ -100,6 +103,12 @@ export function MessageStateProvider(
   const react = useReactToMessage(account, chat, chatKey);
   const star = useStarMessage(account, chat, chatKey);
   // A result's `dataUpdatedAt` changes whenever its answer does.
+  // Settled: every read that is on has answered (a read that is off, a chat whose source takes neither, is not waited for), and what the chat's source takes is itself known.
+  const read =
+    features !== null &&
+    [...reactions, ...stars].every(
+      (result) => !(result.isPending && result.fetchStatus !== "idle"),
+    );
   const readAt = [...reactions, ...stars]
     .map((result) => String(result.dataUpdatedAt))
     .join("|");
@@ -119,6 +128,7 @@ export function MessageStateProvider(
       canReply,
       reply: onReply,
       features,
+      read,
       reactionsOf: (messageId: string) => counts.get(messageId) ?? NO_COUNTS,
       isStarred: (messageId: string) => starred.has(messageId),
       react: react.mutate,
@@ -130,6 +140,7 @@ export function MessageStateProvider(
     canReply,
     onReply,
     features,
+    read,
     readAt,
     react.mutate,
     star.mutate,

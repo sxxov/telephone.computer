@@ -278,10 +278,13 @@ test("a composer that is disabled has an uneditable field and every button off, 
       canSend: true,
       placeholder: "Sending is not available here",
     });
-    expect(nodes(tree, "TextInput")[0]?.props).toMatchObject({
-      editable: false,
-      placeholder: "Sending is not available here",
-    });
+    // The field says so on one truncated line (a text view's placeholder would wrap and make the row taller).
+    expect(nodes(tree, "TextInput")).toHaveLength(0);
+    expect(text(tree)).toContain("Sending is not available here");
+    expect(
+      nodes(tree, "Text").find((node) => text(node).includes("not available"))
+        ?.props.numberOfLines,
+    ).toBe(1);
     for (const label of ["Attach", "Send"])
       expect({
         kind,

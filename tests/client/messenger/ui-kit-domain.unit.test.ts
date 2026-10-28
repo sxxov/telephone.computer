@@ -42,6 +42,7 @@ folderContract(
     "InlineSuggestions",
     "MediaViewer",
     "MessageFile",
+    "MessageListSkeleton",
     "MessagePhoto",
     "MessageRow",
     "ReactionsRow",
@@ -181,6 +182,9 @@ folderContract(
         onOpen: noop,
       },
       shows: "08:46",
+    },
+    MessageListSkeleton: {
+      props: { bottom: 0, group: false },
     },
     MessageRow: {
       props: {

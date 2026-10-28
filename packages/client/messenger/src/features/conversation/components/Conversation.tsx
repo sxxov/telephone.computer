@@ -1,10 +1,19 @@
-import { useContext, useEffect, useState } from "react";
+import {
+  cloneElement,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 import { ComposerDock, FloatingLayer } from "../../../ui";
 import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
-import { MemoriesProvider } from "../memories";
+import { MemoriesContext, MemoriesProvider } from "../memories";
+import { useFirstPaint } from "../first-paint";
+import { useLeaving } from "../leaving";
 import {
   useConversation,
   type ConversationModel,
@@ -27,8 +36,20 @@ function TimelineLayer(
   const { model } = props;
   const { timeline, layout } = model;
   // A selected message's reactions stand above it: the list shows them with it, not under the bar (AD4-19).
-  const { selection } = useContext(MessageStateContext);
+  const state = useContext(MessageStateContext);
+  const { selection } = state;
+  const marks = useContext(MemoriesContext);
   const selected = selection?.event.messageId ?? null;
+  // The list is drawn once its first page and what its first paint holds have answered (names, the groups' places,
+  // reactions, marks), so nothing arrives into it and moves it (OWN-6).
+  const { waitingFor } = model;
+  const ready = useFirstPaint(!timeline.loading, [
+    !waitingFor.senders,
+    !waitingFor.group,
+    !waitingFor.replyable,
+    state.read,
+    !marks.pending,
+  ]);
   const { anchor } = model;
   useEffect(() => {
     if (selected === null) return;
@@ -43,7 +64,8 @@ function TimelineLayer(
       <ComposerTextContext value={model.composer.text}>
         <Timeline
           rows={model.rows}
-          loading={timeline.loading}
+          ready={ready}
+          group={props.chat.group}
           failed={timeline.failed}
           hasOlder={timeline.hasOlder}
           loadingOlder={timeline.loadingOlder}
@@ -58,6 +80,7 @@ function TimelineLayer(
           scroll={model.handlers}
           anchor={model.anchor}
           inset={{ top: layout.top, bottom: layout.timelineBottom }}
+          rise={layout.rise}
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
           footer={
@@ -92,6 +115,44 @@ function Floating(
   const drafts = props.chat.drafts;
   // The sheet's Ask field has the keyboard or holds text: the composer's row gives way to it.
   const [asking, setAsking] = useState(false);
+  // The reply's strip: the sheet while it is up, else the collapsed strip, which is held while it goes back into the field (OWN-2).
+  const asSheet =
+    sheet.state.target !== null && scope !== null && sheet.state.expanded;
+  const live =
+    sheet.state.target === null && composer.replyTo === null ? null : (
+      <ReplyStrip
+        sheet={sheet}
+        scope={scope}
+        original={shown?.original ?? null}
+        replied={shown?.replied ?? null}
+        reply={replyContext(
+          composer.replyTo,
+          timeline.events,
+          props.chat.account.accountId,
+          timeline.senders,
+        )}
+        drafts={drafts}
+        maxHeight={model.sheetHeight}
+        onAsking={setAsking}
+        onSheetShown={model.setSheetShown}
+        onFill={composer.setText}
+        onRise={layout.setStrip}
+        // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
+        onClose={() => {
+          composer.cancelReply();
+          sheet.close();
+        }}
+      />
+    );
+  // The strip that was last drawn, held while it goes back into the field once its reply has ended.
+  const last = useRef<ReactElement<{ leaving?: boolean }> | null>(null);
+  if (live !== null) last.current = asSheet ? null : live;
+  const leaving = useLeaving(live !== null, !asSheet);
+  const shownStrip =
+    live ??
+    (leaving && last.current !== null
+      ? cloneElement(last.current, { leaving: true })
+      : null);
   return (
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
@@ -103,33 +164,7 @@ function Floating(
         >
           <ChatComposer
             model={composer}
-            strip={
-              sheet.state.target === null &&
-              composer.replyTo === null ? null : (
-                <ReplyStrip
-                  sheet={sheet}
-                  scope={scope}
-                  original={shown?.original ?? null}
-                  replied={shown?.replied ?? null}
-                  reply={replyContext(
-                    composer.replyTo,
-                    timeline.events,
-                    props.chat.account.accountId,
-                    timeline.senders,
-                  )}
-                  drafts={drafts}
-                  maxHeight={model.sheetHeight}
-                  onAsking={setAsking}
-                  onSheetShown={model.setSheetShown}
-                  onFill={composer.setText}
-                  // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
-                  onClose={() => {
-                    composer.cancelReply();
-                    sheet.close();
-                  }}
-                />
-              )
-            }
+            strip={shownStrip}
             hideRow={asking && sheet.state.expanded}
           />
         </ComposerDock>

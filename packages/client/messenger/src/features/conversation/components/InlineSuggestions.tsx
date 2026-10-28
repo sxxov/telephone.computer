@@ -46,6 +46,8 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     view.kind === "options"
       ? view.options.map((option: r<SuggestionOption>) => option.text)
       : [];
+  // Reading or preparing: the group holds its two rows at their final size as placeholders (OWN-6), not a line of words that the rows then replace.
+  const waiting = view.kind === "loading" || view.kind === "generating";
   return (
     <SuggestionGroup
       bubble={props.bubble}
@@ -57,7 +59,8 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
         )
       }
       suggestions={options.slice(0, 2)}
-      status={slotStatus(view, slot.retry)}
+      loading={waiting}
+      status={waiting ? null : slotStatus(view, slot.retry)}
       onFill={(text: string) => {
         props.onFill(text);
         // The strip, with its Expand, is up for this message as soon as a suggestion is in the field (OWN-5).

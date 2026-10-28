@@ -28,6 +28,10 @@ export type ReplyStripProps = {
   onAsking: (asking: boolean) => void;
   /** The sheet has measured itself for this target (its key), or gone (null). */
   onSheetShown: (targetKey: string | null) => void;
+  /** The reply has ended and the strip is going back into the field (`useLeaving` holds it for that). */
+  leaving?: boolean;
+  /** The room the strip takes above the composer's row, as it comes and goes: the timeline rises with it. */
+  onRise: (px: number) => void;
 };
 
 /** What a screen reader says the strip's press does. */
@@ -44,6 +48,8 @@ function CollapsedStrip(
     count: number;
     onExpand: (() => void) | null;
     onClose: () => void;
+    leaving: boolean;
+    onRise: (px: number) => void;
   }>,
 ) {
   const { onExpand } = props;
@@ -60,6 +66,8 @@ function CollapsedStrip(
       replyingLabel={`Replying to ${props.name}`}
       onClose={props.onClose}
       closeLabel="Cancel reply"
+      leaving={props.leaving}
+      onRise={props.onRise}
     />
   );
 }
@@ -79,6 +87,8 @@ function Counted(
       count={slot.view.kind === "options" ? slot.view.options.length : 0}
       onExpand={props.sheet.expand}
       onClose={props.onClose}
+      leaving={props.leaving === true}
+      onRise={props.onRise}
     />
   );
 }
@@ -118,6 +128,8 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
       count={0}
       onExpand={null}
       onClose={props.onClose}
+      leaving={props.leaving === true}
+      onRise={props.onRise}
     />
   );
 }

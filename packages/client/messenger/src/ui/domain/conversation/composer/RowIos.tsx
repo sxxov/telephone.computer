@@ -46,7 +46,7 @@ function Attach(props: r<ComposerRowProps>) {
       circle={[composerGlass(theme, "circle", { interactive: true })]}
     />
   ) : (
-    <GlassAttachOff label={attach.label} />
+    <GlassAttachOff label={attach.label} idle={form === "pending"} />
   );
 }
 

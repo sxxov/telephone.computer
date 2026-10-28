@@ -37,6 +37,11 @@ export type ComposerProps = {
   placeholder: string;
   /** The chat cannot be written to from here: the field and every button are off. */
   disabled?: boolean;
+  /**
+   * What the chat takes is not known yet (OWN-6): the row is drawn as it will be for a chat that takes messages, the
+   * field enabled and Attach in its place, so nothing changes size when the answer comes.
+   */
+  pending?: boolean;
   /** Send is on: there is something to send. Sending is always a tap on it. */
   canSend: boolean;
   onSend: () => void;
@@ -60,6 +65,7 @@ export type ComposerRowProps = Pick<
   | "onChange"
   | "placeholder"
   | "disabled"
+  | "pending"
   | "canSend"
   | "onSend"
   | "sendLabel"

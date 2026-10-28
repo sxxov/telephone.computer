@@ -78,7 +78,10 @@ export type SheetOptionsProps = {
 /** The sheet's three suggestions, or the slot's state in words while it has none and nothing was asked. */
 export function SheetOptions(props: r<SheetOptionsProps>) {
   const options = sheetOptions(props.answer, props.view);
-  const status = slotStatus(props.view, props.onRetry);
+  // Reading or preparing with nothing asked: three placeholder rows at their final size (OWN-6), never "Preparing suggestions…" in one line.
+  const waiting =
+    props.view.kind === "loading" || props.view.kind === "generating";
+  const status = waiting ? null : slotStatus(props.view, props.onRetry);
   return (
     <SuggestionList
       items={options.map((option: r<SuggestionOption>, index: number) => ({
@@ -92,6 +95,7 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
         const option = options[Number(key)];
         if (option !== undefined) props.onPick(option.text);
       }}
+      loading={waiting}
       {...(status === null ? {} : { status })}
     />
   );

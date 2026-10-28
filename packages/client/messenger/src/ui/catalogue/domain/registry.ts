@@ -8,6 +8,7 @@ import {
   SendRowPage,
   TimelinePage,
 } from "./conversation";
+import { MessageSkeletonPage } from "./loading";
 import { ReplySheetPage } from "./replySheet";
 import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";
 import { ChatRowPage, MemoryRowPage } from "./pages";
@@ -58,6 +59,12 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
     ReplySheetPage,
   ),
   entry("reply-strip", "Reply strip", ["ReplyStrip"], ReplyStripPage),
+  entry(
+    "message-list-skeleton",
+    "Message list skeleton",
+    ["MessageListSkeleton", "Arrival"],
+    MessageSkeletonPage,
+  ),
   entry("send-row", "Send row", ["SendRow", "SendAttachment"], SendRowPage),
   entry(
     "composer-dock",

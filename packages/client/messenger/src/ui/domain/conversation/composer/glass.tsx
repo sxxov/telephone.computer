@@ -83,11 +83,32 @@ export function GlassSend(
   );
 }
 
-/** Attach while the chat takes nothing from here: the same glass circle, switched off, its plus in the tertiary label. */
-export function GlassAttachOff(props: r<{ label: string }>) {
+/**
+ * Attach while the chat takes nothing from here: the same glass circle, switched off, its plus in the tertiary label.
+ * While the chat's capability is not known yet (`idle`) it is the enabled look, the plus in the primary label, with
+ * nothing behind it: its place and look are final at first paint (OWN-6).
+ */
+export function GlassAttachOff(props: r<{ label: string; idle?: boolean }>) {
   const theme = useTheme();
   const glyph = useGlyphBox("iconButton");
   const side = theme.size.control.iconButton;
+  const plus = (
+    <Image
+      systemName={ICONS.add.ios}
+      modifiers={[
+        standaloneFont(glyph),
+        foregroundStyle(
+          props.idle === true
+            ? theme.color.text.primary
+            : theme.color.text.tertiary,
+        ),
+        frame({ width: side, height: side }),
+        composerGlass(theme, "circle"),
+        ...(props.idle === true ? [accessibilityLabel(props.label)] : []),
+      ]}
+    />
+  );
+  if (props.idle === true) return plus;
   return (
     <SwiftButton
       onPress={NOTHING}
@@ -97,15 +118,7 @@ export function GlassAttachOff(props: r<{ label: string }>) {
         accessibilityLabel(props.label),
       ]}
     >
-      <Image
-        systemName={ICONS.add.ios}
-        modifiers={[
-          standaloneFont(glyph),
-          foregroundStyle(theme.color.text.tertiary),
-          frame({ width: side, height: side }),
-          composerGlass(theme, "circle"),
-        ]}
-      />
+      {plus}
     </SwiftButton>
   );
 }

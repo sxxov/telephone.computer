@@ -8,7 +8,10 @@ import type { DragHandlers } from "../reply-sheet";
 export type TimelineProps = {
   /** Oldest first; the list opens at the newest, at the bottom. */
   rows: readonly TimelineRow[];
-  loading: boolean;
+  /** The first page and what its first paint holds have arrived (`useFirstPaint`): the list is drawn whole. */
+  ready: boolean;
+  /** Whether the chat is a group, from its list row; null while no row has it yet. */
+  group: boolean | null;
   failed: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
@@ -27,6 +30,8 @@ export type TimelineProps = {
   anchor: BottomAnchor;
   /** Where content starts below the floating header, and ends above the floating composer. */
   inset: { top: number; bottom: number };
+  /** The room the reply's strip takes above the composer's row: the list makes it as the strip comes, on the same spring (OWN-2). */
+  rise: number;
   /** How much less than its own height the keyboard lifts the list. */
   keyboardOffset: number;
   /** The reply sheet's message, held floating over the sheet; null while the sheet is down. */
@@ -43,7 +48,8 @@ function startOf(props: r<TimelineProps>): {
       text: "Messages could not be read. Try again",
       onPress: props.onRetry,
     };
-  if (props.loading || props.loadingOlder) return { text: "Loading messages…" };
+  // The first page is read under the list's skeleton (`ready`), never under a line of words that the list then replaces (OWN-6).
+  if (props.loadingOlder) return { text: "Loading earlier messages…" };
   // Scrolling up reads the next page; the button serves assistive technology.
   if (props.hasOlder)
     return { text: "Earlier messages", onPress: props.onLoadOlder };
@@ -70,6 +76,8 @@ export function Timeline(props: r<TimelineProps>) {
   return (
     <MessageList<MessageRow>
       rows={props.rows}
+      ready={props.ready}
+      group={props.group}
       typeOf={typeOf}
       renderMessage={props.renderMessage}
       extraData={props.extraData}
@@ -84,6 +92,7 @@ export function Timeline(props: r<TimelineProps>) {
       footer={props.footer}
       anchor={props.anchor}
       inset={props.inset}
+      rise={props.rise}
       keyboardOffset={props.keyboardOffset}
       lift={props.lift}
     />

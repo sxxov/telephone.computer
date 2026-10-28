@@ -52,6 +52,8 @@ export type Timeline = {
   readonly replies: Replies;
   /** The loaded senders' profiles by sender id. */
   readonly senders: ReadonlyMap<string, r<Profile>>;
+  /** The first read of the senders' profiles is still out: names and avatars are not known yet (OWN-6). */
+  readonly sendersPending: boolean;
   readonly loading: boolean;
   readonly failed: boolean;
   readonly hasOlder: boolean;
@@ -70,19 +72,24 @@ export type Timeline = {
 function useSenders(
   connection: r<ReadConnection> | null,
   pages: readonly r<TimelinePage>[] | undefined,
-): ReadonlyMap<string, r<Profile>> {
+): { senders: ReadonlyMap<string, r<Profile>>; pending: boolean } {
   const readModel = useReadModel();
   const refs = useMemo(() => senderRefs(pages ?? []), [pages]);
+  const enabled = connection !== null && refs.length > 0;
   const query = useQuery({
     ...profilesQuery(
       readModel,
       connection ?? unopenedConnection("whatsapp"),
       refs,
     ),
-    enabled: connection !== null && refs.length > 0,
+    enabled,
     placeholderData: keepPreviousData,
   });
-  return useMemo(() => profilesBySender(query.data ?? []), [query.data]);
+  const senders = useMemo(
+    () => profilesBySender(query.data ?? []),
+    [query.data],
+  );
+  return { senders, pending: enabled && query.isPending };
 }
 
 /**
@@ -108,7 +115,10 @@ export function useTimeline(
     [query.data],
   );
   const replies = useMemo(() => indexReplies(events), [events]);
-  const senders = useSenders(connection, query.data?.pages);
+  const { senders, pending: sendersPending } = useSenders(
+    connection,
+    query.data?.pages,
+  );
   const onScreen = useRef<{ newest: string; oldest: string } | null>(null);
   const revalidate = useCallback(() => {
     const range = onScreen.current;
@@ -133,6 +143,7 @@ export function useTimeline(
     events,
     replies,
     senders,
+    sendersPending,
     loading: query.isPending,
     failed: query.isError,
     hasOlder: query.hasNextPage,
@@ -250,6 +261,13 @@ function listedFields(
 }
 
 const NO_TARGETS: ReadonlyMap<string, ReplyableTarget> = new Map();
+
+/** The chat's replyable targets, and whether the first read of them is still out (OWN-6: the suggestion groups' places are not known yet). */
+export type ReplyableRead = {
+  readonly targets: ReadonlyMap<string, ReplyableTarget>;
+  readonly pending: boolean;
+};
+
 const NO_RANGE = { chatKey: "", from: "", to: "" } as const;
 
 /**
@@ -262,7 +280,7 @@ export function useReplyableTargets(
   groupId: string | null,
   chatKey: string,
   events: readonly r<TimelineEvent>[],
-): ReadonlyMap<string, ReplyableTarget> {
+): ReplyableRead {
   const paid = usePaidAccount();
   const account = paid.kind === "ready" ? paid.account : null;
   const range = useMemo(
@@ -287,11 +305,14 @@ export function useReplyableTargets(
         pages.some((page: r<ReplyablePage>) => page.kind === "access_changed"),
     },
   );
-  return useMemo(
+  const targets = useMemo(
     () =>
       reading.pages.length === 0 ? NO_TARGETS : replyableTargets(reading.pages),
     [reading.pages],
   );
+  // Nothing to wait for outside a paid group, and nothing is read until the timeline has events to read a range for.
+  const reads = account !== null && groupId !== null && range !== null;
+  return { targets, pending: reads && reading.state === "pending" };
 }
 
 /**
@@ -300,19 +321,26 @@ export function useReplyableTargets(
  * Spaces takes the first active one that holds it, the rule chat settings name
  * its Space by. The Chats tab matters only for a Space too long to look up.
  */
-export function useChatGroupId(chatKey: string): string | null {
+export function useChatGroupId(chatKey: string): {
+  groupId: string | null;
+  /** Which Space the chat is in is still being read: until then the suggestion groups' places are not known (OWN-6). */
+  pending: boolean;
+} {
   const view = useGroupView();
-  const { spaces, reads, pending } = useSpaceReads(usePaidAccount());
+  const paid = usePaidAccount();
+  const { spaces, reads, pending } = useSpaceReads(paid);
   const tab = view.kind === "paid" ? view.groupId : null;
   return useMemo(
-    () =>
-      suggestionGroupOf({
+    () => ({
+      groupId: suggestionGroupOf({
         chatKey,
         spaces,
         reads,
         spacesPending: pending,
         tab,
       }),
-    [chatKey, spaces, reads, pending, tab],
+      pending: paid.kind === "checking" || pending || reads.pending,
+    }),
+    [chatKey, spaces, reads, pending, tab, paid.kind],
   );
 }

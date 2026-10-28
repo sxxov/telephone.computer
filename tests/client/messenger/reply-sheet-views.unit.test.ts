@@ -282,11 +282,22 @@ function retryButton(tree: unknown): { press: () => void } | undefined {
   return { press: () => call(material, "onButtonPress") };
 }
 
-test("suggestions that are not there yet say so in place of the rows, with Try again where trying again can help", () => {
-  const loading = content({ view: { kind: "loading" } });
-  expect(text(loading.tree)).toContain("Reading suggestions…");
-  expect(nodes(loading.tree, "Pressable")).toHaveLength(0);
-  expect(retryButton(loading.tree)).toBeUndefined();
+/** The sheet's rows of the reply step, whichever they hold: words or placeholders. */
+const rowBoxes = (tree: unknown) =>
+  nodes(tree, "View").filter(
+    (node) =>
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
+  );
+
+test("suggestions that are not there yet are three placeholder rows at their final size, never a line of words that the rows then replace (OWN-6); a state that ended says so in place of the rows, with Try again where trying again can help", () => {
+  for (const view of [{ kind: "loading" }, { kind: "generating" }] as const) {
+    const waiting = content({ view });
+    expect(text(waiting.tree)).not.toContain("suggestions…");
+    expect(rowBoxes(waiting.tree)).toHaveLength(3);
+    expect(nodes(waiting.tree, "Pressable")).toHaveLength(0);
+    expect(retryButton(waiting.tree)).toBeUndefined();
+  }
   const failed = content({
     view: {
       kind: "unavailable",
@@ -351,13 +362,6 @@ test("a wait that outlasted its budget says why in a row on the modal surface an
   retryButton(android)!.press();
   expect(calls).toEqual(["retry"]);
   onIos();
-  // The words that stand for the waits are the shared ones.
-  expect(text(content({ view: { kind: "generating" } }).tree)).toContain(
-    "Preparing suggestions…",
-  );
-  expect(text(content({ view: { kind: "loading" } }).tree)).toContain(
-    "Reading suggestions…",
-  );
 });
 
 /** The strip as the kit draws it, given what the feature gives it: the sender, the message, how many suggestions wait, and what a press does. */

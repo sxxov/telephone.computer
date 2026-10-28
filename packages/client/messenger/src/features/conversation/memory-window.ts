@@ -1,7 +1,11 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { useCallback, useMemo, useState } from "react";
 import { MEMORY_WINDOW_SEQUENCES } from "../../limits";
-import { memoryWindowIds, type VisibleRange } from "./memory-marks";
+import {
+  memoryWindowIds,
+  openingRange,
+  type VisibleRange,
+} from "./memory-marks";
 
 /**
  * The messages whose memories to read, from what the timeline reports on
@@ -14,8 +18,14 @@ export function useMemoryWindow(events: readonly r<TimelineEvent>[]): {
   onVisible: (newest: string, oldest: string) => void;
 } {
   const [range, setRange] = useState<VisibleRange | null>(null);
+  // Until the list says what is on screen it is at its newest message (OWN-6).
   const messageIds = useMemo(
-    () => memoryWindowIds(events, range, MEMORY_WINDOW_SEQUENCES),
+    () =>
+      memoryWindowIds(
+        events,
+        range ?? openingRange(events),
+        MEMORY_WINDOW_SEQUENCES,
+      ),
     [events, range],
   );
   const onVisible = useCallback((newest: string, oldest: string) => {

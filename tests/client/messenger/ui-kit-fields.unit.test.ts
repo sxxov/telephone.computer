@@ -266,13 +266,68 @@ test("the message input grows with its text from its fewest lines to its most, t
     expect(Number(ask.minHeight) - Number(usual.minHeight)).toBe(line);
     expect(Number(ask.maxHeight) - Number(ask.minHeight)).toBe(line);
     expect(usual.color).toBe(env.theme.color.text.primary);
-    const off = input({ disabled: true, onSubmit: noop });
+    const off = input({ disabled: true, onSubmit: noop, value: "Kept" });
     expect(off.props).toMatchObject({
       multiline: true,
       editable: false,
       submitBehavior: "submit",
     });
     expect(styleOf(off).color).toBe(env.theme.color.text.disabled);
+    // Disabled and empty, it says why on one truncated line at the height of one line of the field (a text view's placeholder wraps, OWN-6).
+    const none = draw(MessageInput, {
+      value: "",
+      onChange: noop,
+      placeholder: "Sending is not available here",
+      disabled: true,
+    });
+    expect(nodes(none, "TextInput")).toHaveLength(0);
+    expect(
+      nodes(none, "Text").find((node) => text(node).includes("not available"))
+        ?.props.numberOfLines,
+    ).toBe(1);
+  }
+});
+
+test("the message input is as tall as the lines its text needs, however the text came: typed, or set before the field was laid out (a draft, a suggestion put in as the screen opens), up to its most (OWN-2)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const line = env.theme.textStyle.body.rn.lineHeight;
+    const shown = mount(MessageInput as Component, {
+      value:
+        "Jom makan tengah hari lepas mesyuarat esok? Boleh kita pergi bersama",
+      onChange: noop,
+      placeholder: "Message",
+    });
+    shown.flush();
+    // Its room is read from its own layout; then a hidden copy of the words, at the field's text width, says how many lines they come to.
+    const room = nodes(shown.tree, "View").find(
+      (node) => typeof node.props.onLayout === "function",
+    );
+    (room?.props.onLayout as (event: unknown) => void)({
+      nativeEvent: { layout: { width: 300 } },
+    });
+    shown.flush();
+    const copy = nodes(shown.tree, "Text").find(
+      (node) => node.props.onTextLayout !== undefined,
+    );
+    expect(copy).toBeDefined();
+    expect(styleOf(copy!).opacity).toBe(0);
+    (copy!.props.onTextLayout as (event: unknown) => void)({
+      nativeEvent: { lines: [{}, {}, {}] },
+    });
+    shown.flush();
+    const field = nodes(shown.tree, "TextInput")[0]!;
+    expect(styleOf(field).height).toBe(3 * line);
+    // Past its most it scrolls; an empty field is its fewest again.
+    (copy!.props.onTextLayout as (event: unknown) => void)({
+      nativeEvent: { lines: Array.from({ length: 9 }, () => ({})) },
+    });
+    shown.flush();
+    expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(6 * line);
+    shown.update({ value: "", onChange: noop, placeholder: "Message" });
+    shown.flush();
+    expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(line);
+    shown.unmount();
   }
 });
 
