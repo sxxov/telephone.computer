@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-72 kit round 7 merged: two criticals and four majors (v0.1) — 2026-10-29
+
+- 6 commits to ea8bb53d: iOS `fit` sheets start below their bar (S1/LT-4, critical); `UnderBar` puts the gallery's control below the bar on one page tone, with main's EmptyState (GAL/LT-5, critical); `useBarRoom` counts the stacked search, so the filter pills are whole at every text size (K-2, critical); a `SearchVeil` keeps content out of the pinned search field (R2-3, half); the A-Z index sits 12 pt from the rows and shows every other letter at large text (S9, LT-6); AddressField entries are one raised card at the field's inset (K-3).
+- Art director: SHEET-1, GALLERY-1/-2, HEADER-1, INDEX-1, ADDRESS-1 MERGE yes; PINNED-1 MERGE no (at the largest text the list still reads behind the collapsed title). Merged anyway (orchestrator decision): R2-3 is on main and this only improves it; the fix (veil from the screen top once the title collapses) is queued.
+- **Gate:** 326 messenger, contracts and snapshot files each alone (76 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass (`bin/merge-card.sh`).
+
 ## UL-72 busy buttons and in-row buttons (v0.1 majors) — 2026-10-29
 
 - b0c9942d's change (00872676 rebased): Android Button and IconButton busy draw the M3 Expressive loading indicator at the label's cap height, keeping the button's size (K-5); a busy control is dimmed with no pressed band, so MessageFile's "Opening…" holds no slab (K-6); in-row buttons (Clear, Revoke, + Link) are a flat tonal fill or red wash on both platforms, no stroke, rim or shadow (S8).
