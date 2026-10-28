@@ -6,6 +6,7 @@ export { FlowStack, useFlowScreens, type FlowRoute } from "./FlowStack";
 export { FormScreen, type FormScreenProps } from "./FormScreen";
 export { ListScreen, type ListScreenProps } from "./ListScreen";
 export { PushedScreen } from "./PushedScreen";
+export { Arriving, Cover, useCoverReveal } from "./reveal/coverReveal";
 export { ScreenHeader, type ScreenHeaderProps } from "./ScreenHeader";
 export { SearchScopes } from "./SearchScopes";
 export { SelectionBar, type SelectionBarProps } from "./SelectionBar";

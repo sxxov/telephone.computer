@@ -147,11 +147,9 @@ function useRowsReveal(skeleton: r<ListSkeletonShape> | undefined) {
   const leaving = skeleton === undefined ? last.current : undefined;
   const cover =
     reveal.covering && leaving !== undefined ? (
-      <View style={{ height: 0 }}>
-        <Cover progress={reveal.progress}>
-          <ListSkeleton shape={leaving} />
-        </Cover>
-      </View>
+      <Cover progress={reveal.progress} hangs>
+        <ListSkeleton shape={leaving} />
+      </Cover>
     ) : null;
   return { progress: reveal.progress, cover };
 }

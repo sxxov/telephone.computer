@@ -142,3 +142,8 @@ export const CONNECTIONS_NOTICE_AFTER_MS = 300;
 // the bar shows what it has: a slow or lost network leaves the pills as they are, never as placeholders for good. A
 // first estimate to measure on a device; the Spaces list is one small request and a normal start has it well inside.
 export const PILLS_WAIT_MS = 2_500;
+// A chat's settings draw their sections once what decides them has been read (its media, its starred messages, what its
+// source allows, its Space, its members), so no section arrives above one already drawn and moves it (OWN-6). The
+// reads are the phone's own database and the connector runtime, milliseconds each; past this the page shows the
+// sections it has, so a source that never answers the features read never leaves the page as a spinner.
+export const CHAT_SETTINGS_WAIT_MS = 1_500;

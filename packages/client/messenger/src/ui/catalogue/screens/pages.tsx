@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -45,7 +45,7 @@ export function ScreenHeaderPage() {
   const inline = query.display === "inline";
   const android = useTheme().platform === "android";
   // The page starts under the bar by the bar's own height, as the templates do, not by the system's inset adjustment (AD1-17).
-  const bar = useBarRoom(inline && query.below === "1");
+  const bar = useBarRoom(inline && query.below === "1", !inline);
   const rows = CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
     <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
   ));
@@ -170,15 +170,50 @@ function LoadingList(props: r<{ pills: boolean }>) {
   return <ListScreen {...list} />;
 }
 
+/** How long the arrival sample waits before its chats come, in milliseconds. */
+const ARRIVAL_AFTER_MS = 2500;
+
+/**
+ * The loading sample arriving (OWN-6): placeholder rows and pills for 2.5 s, then the chats, which fade in over the
+ * placeholders in place (a recording at 10 per second shows the cross-fade and that nothing moves).
+ */
+function ArrivingList() {
+  const header = useChatsPageHeader();
+  const [arrived, setArrived] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setArrived(true), ARRIVAL_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const list: ListScreenProps<SampleChat> = {
+    header: { ...header, filtersPending: !arrived },
+    items: arrived ? CHATS : [],
+    keyOf: (chat) => chat.id,
+    renderItem: chatRow,
+    ...(arrived
+      ? {}
+      : {
+          skeleton: {
+            density: "chat",
+            leading: "avatar",
+            subtitle: true,
+            time: true,
+            label: "Loading chats",
+          },
+        }),
+  };
+  return <ListScreen {...list} />;
+}
+
 /**
  * `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the chats page's layout
- * with placeholder rows; `?state=pending`: the same with placeholder pills too; else the chats.
+ * with placeholder rows; `?state=pending`: the same with placeholder pills too; `?state=arrive`: it then receives its chats after 2.5 s; else the chats.
  */
 export function ListScreenPage() {
   const query = useQuery();
   if (query.state === "empty") return <EmptyList />;
   if (query.state === "loading") return <LoadingList pills={false} />;
   if (query.state === "pending") return <LoadingList pills />;
+  if (query.state === "arrive") return <ArrivingList />;
   return query.surface === "page" ? <PeopleList /> : <ChatsList />;
 }
 

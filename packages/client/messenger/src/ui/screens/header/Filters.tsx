@@ -6,8 +6,12 @@ import { spaceOf } from "../../primitives/layout";
 import { useTheme } from "../../theme/useTheme";
 import { Arriving, Cover, useCoverReveal } from "../reveal/coverReveal";
 
-/** The widths of the placeholder pills, in dp, in order: a short name, a longer one, a longer one still. */
-const PILL_WIDTHS = [52, 96, 80] as const;
+/**
+ * The widths of the placeholder pills, in dp, in order: "All" with its count, then two Spaces' names with theirs. The
+ * names are the app's own, so these are a typical pill (a name of about twelve letters and a two-digit count); the
+ * pills that arrive are as wide as their words, and the bar fades from one to the other in place.
+ */
+const PILL_WIDTHS = [64, 132, 132] as const;
 
 /**
  * The pills' placeholder (OWN-6, T13): pills of the bar's own height at the bar's own margin and gap, then the

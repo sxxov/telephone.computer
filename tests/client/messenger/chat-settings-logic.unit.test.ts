@@ -17,6 +17,7 @@ import {
   openSourceApp,
   openStatusText,
 } from "../../../packages/client/messenger/src/features/chat-settings/open-app";
+import { settingsKnown } from "../../../packages/client/messenger/src/features/chat-settings/known";
 import { shelfOf } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
 import {
   joined,
@@ -531,4 +532,18 @@ test("a failed Exit or Report says to try again, and nothing is said before one 
   expect(leaveFailure("idle", "failed")).toBe(
     "Couldn't send the report. Try again.",
   );
+});
+
+test("the chat settings draw their sections once every read that decides them has answered, so no section arrives above another (OWN-6)", () => {
+  const all = {
+    media: true,
+    starred: true,
+    features: true,
+    space: true,
+    members: true,
+    memories: true,
+  };
+  expect(settingsKnown(all)).toBe(true);
+  for (const waiting of Object.keys(all))
+    expect(settingsKnown({ ...all, [waiting]: false }), waiting).toBe(false);
 });

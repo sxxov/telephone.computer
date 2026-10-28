@@ -51,6 +51,7 @@ export function useChatAppsView(linked: r<LinkedAccounts>): ChatAppsViewProps {
       network: account.connection.network,
       name: nameOf(account),
       detail: accountDetail(account.connection.network, profiles[index]),
+      detailPending: profiles[index] === undefined,
       notice: notices[index]?.tone ?? null,
       onAsk: () =>
         askFirst(unlinkQuestion(nameOf(account)), () => unlink.mutate(account)),

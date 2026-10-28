@@ -12,8 +12,13 @@ export type LinkedAppView = {
   network: SourceNetwork;
   /** "WhatsApp". */
   name: string;
-  /** Which account it is, under the name: a number, a handle or a name; null until known. */
+  /** Which account it is, under the name: a number, a handle or a name; null when the device has none. */
   detail: string | null;
+  /**
+   * The account's names are still being read: the row keeps the line they will take (empty), so the row is two lines
+   * tall from the first frame and the number takes its place without the rows below moving (OWN-6).
+   */
+  detailPending?: boolean;
   /** What the account's source holds back or asks, by how much: null when nothing (M12). */
   notice: "warning" | "blocked" | null;
   /** Asks the confirmation that unlinks the app. */
@@ -50,6 +55,9 @@ function appLabel(app: r<LinkedAppView>): string {
   return `${words}. Asks before unlinking ${app.name}`;
 }
 
+/** The line a row reserves for what is still being read: a space that is never broken, one line of the row's own style. */
+const RESERVED_LINE = "\u00A0";
+
 /** A linked app's row: its logo, name and account, its state, and a tap that asks before unlinking it. */
 function appRow(
   app: r<LinkedAppView>,
@@ -58,7 +66,11 @@ function appRow(
   return {
     key: app.key,
     title: app.name,
-    ...(app.detail === null ? {} : { subtitle: app.detail }),
+    ...(app.detailPending === true
+      ? { subtitle: RESERVED_LINE }
+      : app.detail === null
+        ? {}
+        : { subtitle: app.detail }),
     leading: { kind: "logo", network: app.network },
     trailing: { kind: "value", value: stateText(app.notice) },
     disabled: unlinking,

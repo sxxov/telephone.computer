@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { notOnThisPhone } from "../../../lib/copy";
-import { EmptyState, FormScreen } from "../../../ui";
+import { EmptyState, FormBlock, FormScreen, Loader } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import {
   useConversationTarget,
@@ -20,6 +20,7 @@ import {
 } from "../components/SourceViews";
 import { StarredSection } from "../components/StarredSection";
 import { useChatProfile } from "../profile";
+import { useSettingsReady } from "../ready";
 import { hasSettings } from "../source-features";
 
 /**
@@ -35,6 +36,17 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const chat = { chatKey: target.chatKey, network: target.connection.network };
   const features = useSourceFeatures(target);
   const profile = useChatProfile(target);
+  const ready = useSettingsReady(target);
+  // The sections are drawn together once what decides them is read: the profile, which the chat list already holds,
+  // is there from the first frame, over a region whose shape is not known yet (OWN-6).
+  if (!ready)
+    return (
+      <FormScreen profile={profile}>
+        <FormBlock>
+          <Loader busy label="Reading this chat's settings" />
+        </FormBlock>
+      </FormScreen>
+    );
   return (
     <FormScreen profile={profile}>
       {features.description !== undefined && (

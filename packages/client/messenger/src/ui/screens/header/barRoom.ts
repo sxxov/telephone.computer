@@ -1,7 +1,38 @@
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useContext, useRef, useState } from "react";
 import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { barTitleFonts } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
+
+/** iOS's navigation bar row under the status bar, in points. */
+const BAR_ROW = 44;
+
+/**
+ * The large title's region under the bar row: its line (a 34 pt title is 41 pt tall, the ratio holds as the title
+ * grows with the text size) and 21 pt of the bar's own room around it, which is 62 pt at the default size.
+ */
+const LARGE_TITLE_LINE = 41 / 34;
+const LARGE_TITLE_ROOM = 21;
+
+/**
+ * The least a bar reports once its large title is counted, above the bar row: the first report a page gets comes
+ * before the large title and the back button are laid out and is shorter than this.
+ */
+const LARGE_TITLE_LEAST = 20;
+
+/**
+ * The bar's height the declared header will have, from its own metrics: the status bar's inset, the bar row and the
+ * large title at this text size (`barTitleFonts`, the size the route's options give the title). It stands in for the
+ * system's first report, which is short until the bar has laid out its large title (the body opened 66 pt too high
+ * under its title and dropped into place one frame later, UL-69).
+ */
+function declaredHeight(top: number, fontScale: number): number {
+  const title = barTitleFonts("ios", fontScale)?.largeTitle.fontSize ?? 34;
+  return (
+    top + BAR_ROW + Math.round(LARGE_TITLE_ROOM + title * LARGE_TITLE_LINE)
+  );
+}
 
 /** A scroll event, as far as the room reads it. */
 type ScrollEvent = { nativeEvent: { contentOffset: { y: number } } };
@@ -36,7 +67,11 @@ type ScrollEvent = { nativeEvent: { contentOffset: { y: number } } };
  * Put `onLayout` and `onScroll` on the page's scroll view (it measures its
  * height, and says when the page has scrolled).
  */
-export function useBarRoom(opaque = false): {
+export function useBarRoom(
+  opaque = false,
+  /** The route declares a large title (the default); an inline title's bar is the bar row alone. */
+  large = true,
+): {
   onLayout: (event: r<LayoutChangeEvent>) => void;
   /** The page's scroll events: the bar can collapse from the first one. */
   onScroll: (event: r<ScrollEvent>) => void;
@@ -44,8 +79,15 @@ export function useBarRoom(opaque = false): {
   /** The page's own height, once laid out. */
   height: number | null;
 } {
-  const reported = useContext(HeaderHeightContext) ?? 0;
   const { height: window, fontScale } = useWindowDimensions();
+  const top = useSafeAreaInsets().top;
+  const given = useContext(HeaderHeightContext) ?? 0;
+  const ios = useTheme().platform === "ios";
+  // The first report, before the bar has counted its large title, is short: the declared header stands in for it.
+  const reported =
+    ios && large && given < top + BAR_ROW + LARGE_TITLE_LEAST
+      ? declaredHeight(top, fontScale)
+      : given;
   const peak = useRef({ key: "", height: 0 });
   const scrolled = useRef(false);
   const key = `${String(fontScale)}|${String(window)}`;
@@ -54,7 +96,6 @@ export function useBarRoom(opaque = false): {
       ? { key, height: Math.max(peak.current.height, reported) }
       : { key, height: reported };
   const [height, setHeight] = useState<number | null>(null);
-  const ios = useTheme().platform === "ios";
   return {
     onLayout: (event: r<LayoutChangeEvent>) =>
       setHeight(event.nativeEvent.layout.height),

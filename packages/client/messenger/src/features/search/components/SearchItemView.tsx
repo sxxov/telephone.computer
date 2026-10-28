@@ -98,6 +98,23 @@ function SearchSkeletonRow(
 
 type SearchRowSegment = r<{ index: number; count: number }>;
 
+/** A section's placeholder rows as a group, for the rows that are leaving as its results arrive. */
+export function SearchSkeletonRows(
+  props: r<{ section: "messages" | "memories"; count: number }>,
+) {
+  return (
+    <>
+      {Array.from({ length: props.count }, (_, index: number) => (
+        <SearchSkeletonRow
+          key={index}
+          section={props.section}
+          segment={{ index, count: props.count }}
+        />
+      ))}
+    </>
+  );
+}
+
 /**
  * One item of Search's list on the kit: a section's header, a recent search
  * (the clock leading it), "View all…", a message, a memory (`MemoryRow`, the

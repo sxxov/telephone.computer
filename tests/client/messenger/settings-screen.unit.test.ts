@@ -171,6 +171,7 @@ const app = (name: string, network: string, calls: wr<string[]>) => ({
   network,
   name,
   detail: null as string | null,
+  detailPending: false,
   notice: null as string | null,
   onAsk: () => calls.push(`ask ${name}`),
 });
@@ -261,6 +262,25 @@ test("a linked app's row names its account, and says when its source holds it ba
     for (const line of ["+60 12-345 6789", "@aisha.rahman", "Paused"])
       expect(words).toContain(line);
     expect(words).toContain("WhatsApp banned this account.");
+  }
+});
+
+test("a linked app whose account is still being read keeps the line it will take, so its row is the same height when the number arrives (OWN-6)", () => {
+  for (const kind of KINDS) {
+    onPlatform(kind);
+    const calls: string[] = [];
+    // Whether the row draws the reserved line (a no-break space of its own, which nothing else in a row is).
+    const reserved = (tree: unknown) =>
+      JSON.stringify(
+        rowOf(tree, "WhatsApp, Linked. Asks before unlinking WhatsApp").node,
+      ).includes("\u00A0");
+    const waiting = chatApps(calls, {}, [
+      { ...app("WhatsApp", "whatsapp", calls), detailPending: true },
+    ]);
+    // An empty line, never a missing one: the row is two lines from the first frame.
+    expect(reserved(waiting)).toBe(true);
+    const none = chatApps(calls, {}, [app("WhatsApp", "whatsapp", calls)]);
+    expect(reserved(none)).toBe(false);
   }
 });
 

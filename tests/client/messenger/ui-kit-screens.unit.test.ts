@@ -1,4 +1,5 @@
 import { folderContract, noop } from "./ui-kit.support";
+import { animated } from "./ui-animated.support";
 
 // RFC §7.9: ScreenHeader, ListScreen, FormScreen, SheetScreen, FlowPage, SelectionBar; with UL-24 the flow's
 // stack, the welcome's brand page and the web page a sign-in opens; with UL-30 the root every route runs in, the
@@ -22,6 +23,9 @@ const RFC = [
   "holdSplashForIcons",
   "useBar",
   "useFlowScreens",
+  "Arriving",
+  "Cover",
+  "useCoverReveal",
 ];
 
 const header = {
@@ -41,6 +45,17 @@ folderContract("screens", RFC, {
   // The navigator: its routes are the stack's children, and a bar option set is a hook's data, not a drawing.
   ShellStack: { props: { children: "Routes" }, shows: "Routes" },
   useBar: { props: {}, hook: true, quiet: true },
+  // A region replacing its placeholder (OWN-6): the hook is state, the two components are the content's and the
+  // placeholder's fades; each is the box it is given.
+  useCoverReveal: { props: { pending: false }, hook: true, quiet: true },
+  Arriving: {
+    props: { progress: new animated.Value(1), children: "Content" },
+    shows: "Content",
+  },
+  Cover: {
+    props: { progress: new animated.Value(0), children: "Placeholder" },
+    shows: "Placeholder",
+  },
   // A flow's steps as screens of the app's one stack: elements for the stack to list, not a drawing.
   useFlowScreens: {
     props: { prefix: "onboarding", routes: [{ name: "index", title: "A" }] },

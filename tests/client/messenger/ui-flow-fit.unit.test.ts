@@ -120,8 +120,10 @@ test("a plain flow page leaves its top to the bar's own height, not to the syste
     page.flush();
     const [scroll] = nodes(page.tree, "ScrollView");
     expect(scroll?.props.contentInsetAdjustmentBehavior).toBe("never");
+    // iOS: until the bar has reported its height the room is the declared header's (the status bar, the bar row and a
+    // large title of 62 pt at the default text size), so the body opens where it settles (UL-69); Android's has none.
     expect(scroll?.props.contentContainerStyle).toMatchObject({
-      paddingTop: 0,
+      paddingTop: kind === "ios" ? env.insets.top + 44 + 62 : 0,
       paddingBottom: expect.any(Number),
     });
     // The area reports its height with its fade; the page's end leaves exactly that, with no gap of its own.

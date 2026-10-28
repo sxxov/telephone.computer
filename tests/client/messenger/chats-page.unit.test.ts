@@ -54,6 +54,8 @@ const ChatsNotices = await loadSource(
   "ChatsNotices",
 );
 
+import { waitingOf } from "../../../packages/client/messenger/src/features/chats/waiting-state";
+
 const noop = () => undefined;
 const group = (groupId: string, name: string) => ({
   groupId,
@@ -522,6 +524,49 @@ test("while the Spaces or their counts are read a row of placeholder pills cover
     );
   }
   env.system.os = "ios";
+});
+
+test("Chats waits on the connections, a Space's chats, the Spaces and their counts, and says so as what to draw placeholders for (OWN-6)", () => {
+  const known = {
+    connecting: false,
+    reading: null,
+    groupsSettled: true,
+    countsSettled: true,
+    membership: { kind: "every" } as const,
+    patient: false,
+  };
+  // A cold start: connections opening decides the list and the pills, and a settled start decides nothing.
+  expect(waitingOf({ ...known, connecting: true })).toEqual({
+    connecting: true,
+    settling: true,
+    pills: true,
+  });
+  expect(waitingOf(known)).toEqual({
+    connecting: false,
+    settling: false,
+    pills: false,
+  });
+  // A Space whose chats are being checked holds the list, not the pills; the first read holds the pills, not the list.
+  expect(
+    waitingOf({ ...known, membership: { kind: "pending" } }),
+  ).toMatchObject({ settling: true, pills: false });
+  expect(
+    waitingOf({
+      ...known,
+      membership: { kind: "listed", keys: new Set(), complete: false },
+    }),
+  ).toMatchObject({ settling: true });
+  expect(waitingOf({ ...known, reading: "reading" })).toMatchObject({
+    settling: false,
+    pills: true,
+  });
+  // The Spaces list or a count not known yet holds the pills, until they have waited long enough.
+  for (const unknown of [{ groupsSettled: false }, { countsSettled: false }]) {
+    expect(waitingOf({ ...known, ...unknown }).pills).toBe(true);
+    expect(waitingOf({ ...known, ...unknown, patient: true }).pills).toBe(
+      false,
+    );
+  }
 });
 
 test("the list says when it moves and stops, so photo reads wait for it to settle", () => {

@@ -162,6 +162,18 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
   ],
   screens: [
     {
+      job: "A laid-out region replacing its placeholder: when it is read, and the fade of both",
+      owner: "useCoverReveal",
+    },
+    {
+      job: "A region's content fading in as its placeholder fades out over it",
+      owner: "Arriving",
+    },
+    {
+      job: "The placeholder drawn over a region, from its top edge, fading out as the content arrives",
+      owner: "Cover",
+    },
+    {
       job: "The header stack: bar, large title, search, pills",
       owner: "ScreenHeader",
     },

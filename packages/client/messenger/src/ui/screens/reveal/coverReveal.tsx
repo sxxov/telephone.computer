@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Animated } from "react-native";
+import { Animated, View } from "react-native";
 import { MOTION_ROLES } from "../../theme/motion";
 
 /**
@@ -14,6 +14,15 @@ export type CoverReveal = {
   /** 0 while the content waits, 1 once it has come: the content's opacity, and one minus the placeholder's. */
   progress: Animated.Value;
 };
+
+/**
+ * How long after the content has arrived the fade starts, in milliseconds: two frames. The views that fade (the rows
+ * that mounted, the placeholder over them) are created in the commit that brings the content, and a native-driven
+ * animation started in that same commit does not reach views that are not yet on screen: it ran on nothing, and the
+ * placeholder gave way to the rows in one frame when it ended (UL-69, the art director's Chats check). Started once
+ * they are there it moves them.
+ */
+const START_AFTER_MS = 34;
 
 /**
  * The state of one region's reveal: `pending` while its data is read. Content that is there at first paint (it came
@@ -38,13 +47,17 @@ export function useCoverReveal(pending: boolean): CoverReveal {
       useNativeDriver: true,
     });
     let live = true;
-    fade.start((result: r<{ finished: boolean }>) => {
-      if (!live || !result.finished) return;
-      waited.current = false;
-      setCovering(false);
-    });
+    const timer = setTimeout(() => {
+      if (!live) return;
+      fade.start((result: r<{ finished: boolean }>) => {
+        if (!live || !result.finished) return;
+        waited.current = false;
+        setCovering(false);
+      });
+    }, START_AFTER_MS);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [pending, progress]);
   return { covering, progress };
@@ -62,14 +75,19 @@ export function Arriving(
 }
 
 /**
- * The placeholder over the region, from the top edge of the box it is placed in, as wide as it: it fades out as the
- * content comes in and takes no touch. Placed last in the region's own box it covers the region (the pills); in a
- * zero-height box where a region starts it hangs over what follows (a list's rows), with nothing measured.
+ * The placeholder over a region, from the top edge of the box it is placed in, as wide as it: it fades out as the
+ * content comes in and takes no touch. Placed last in the region's own box it covers the region (the pills); with
+ * `hangs` it sits in a zero-height box where a region starts and hangs over what follows (a list's rows, which are
+ * later siblings and so draw over it), with nothing measured.
  */
 export function Cover(
-  props: r<{ progress: Animated.Value; children: ReactElement }>,
+  props: r<{
+    progress: Animated.Value;
+    hangs?: boolean;
+    children: ReactElement;
+  }>,
 ): ReactElement {
-  return (
+  const cover = (
     <Animated.View
       pointerEvents="none"
       style={{
@@ -85,5 +103,10 @@ export function Cover(
     >
       {props.children}
     </Animated.View>
+  );
+  return props.hangs === true ? (
+    <View style={{ height: 0 }}>{cover}</View>
+  ) : (
+    cover
   );
 }
