@@ -90,6 +90,8 @@ export const ICONS = {
   people: { ios: "person.2", android: "group" },
   chats: { ios: "bubble.left.and.bubble.right", android: "forum" },
   space: { ios: "rectangle.stack", android: "layers" },
+  // Taking a chat out of its Space: the Space's stack with its mark taken away, so it is never the glyph of opening the Space (T15).
+  spaceRemove: { ios: "rectangle.stack.badge.minus", android: "layers_clear" },
   person: { ios: "person", android: "person" },
   invite: { ios: "person.badge.plus", android: "person_add" },
   // Requests waiting for an answer (people asking to join): an inbox tray on both, never the invite glyph, which means adding (AD4-10).

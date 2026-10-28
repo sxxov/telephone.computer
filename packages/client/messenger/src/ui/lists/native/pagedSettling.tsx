@@ -1,4 +1,8 @@
-import { AnimatedVisibility, ExitTransition } from "@expo/ui/jetpack-compose";
+import {
+  AnimatedVisibility,
+  Box,
+  ExitTransition,
+} from "@expo/ui/jetpack-compose";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated } from "react-native";
 import { useLoaderVisible } from "../../feedback/useLoaderVisible";
@@ -103,6 +107,19 @@ export function useSettling(
 export function Closing(
   props: r<{ closing: boolean; gone: boolean; children: ReactElement }>,
 ) {
+  // The exit's last pixels would draw as a loose line under the card: the content is taken out once it is that short.
+  const [sliver, setSliver] = useState(false);
+  useEffect(() => {
+    if (!props.closing) {
+      setSliver(false);
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => setSliver(true),
+      MOTION_ROLES.duration.closeSliver,
+    );
+    return () => clearTimeout(timer);
+  }, [props.closing]);
   return (
     <AnimatedVisibility
       visible={!props.closing}
@@ -110,7 +127,7 @@ export function Closing(
         ExitTransition.fadeOut(),
       )}
     >
-      {props.children}
+      {sliver ? <Box>{null}</Box> : props.children}
     </AnimatedVisibility>
   );
 }

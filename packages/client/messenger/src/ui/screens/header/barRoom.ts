@@ -33,8 +33,7 @@ const PLAUSIBLE = 12;
  * place one frame later, UL-69).
  */
 function declaredHeight(top: number, fontScale: number): number {
-  const title =
-    barTitleFonts("ios", fontScale)?.largeTitle.fontSize ?? LARGE_TITLE_BASE;
+  const title = barTitleFonts("ios", fontScale).largeTitle.fontSize;
   return (
     top +
     BAR_ROW +

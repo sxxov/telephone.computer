@@ -43,7 +43,7 @@ export function SpaceView(props: r<SpaceViewProps>) {
         tone="destructive"
         disabled={removal.removing}
         busy={removal.removing}
-        leading={{ kind: "tile", icon: "space", tone: "destructive" }}
+        leading={{ kind: "tile", icon: "spaceRemove", tone: "destructive" }}
         onPress={removal.onAskRemove}
       />
     </FormSection>

@@ -370,6 +370,10 @@ test("Android: a placeholder that will not become a row closes on the platform's
   mounted.flush();
   // The row that stays keeps its slot; the other is still composed and closes.
   expect(visible()).toEqual([true, false]);
+  // The leaving row is drawn while its exit runs; it is taken out of the exit when it is a few pixels tall, so the platform's last
+  // pixels never draw as a loose line with square ends under the card (UL-72-BAR-1 New 1).
+  const leaving = () => nodes(mounted.tree, "AnimatedVisibility")[1];
+  expect(nodes(leaving()!, "ListItem").length).toBeGreaterThan(0);
   // The row that stays has the group's bottom corners from the frame the exit starts, so the card is one rounded silhouette while the other shrinks.
   const survivor = nodes(mounted.tree, "Column")[1];
   expect(
@@ -382,6 +386,7 @@ test("Android: a placeholder that will not become a row closes on the platform's
   ).toBeGreaterThan(8);
   await Bun.sleep(400);
   mounted.flush();
+  expect(nodes(leaving()!, "ListItem")).toHaveLength(0);
   // It stays in the list at no height (a lazy list keyed by position shows the items after a removed one stale for a frame), and the section counts its corners without it.
   expect(visible()).toEqual([true, false]);
   const corners = () =>

@@ -326,14 +326,27 @@ type BarFont = { fontSize: number; fontWeight: FontWeight };
  * the theme hands it the size the system would draw: the large title on the
  * Large Title ramp, up to `screenTitle`'s cap, as every large title the kit
  * draws grows; the inline title on Headline's, up to the largest standard
- * size. Android's top app bar sets its title in sp and grows by itself, so it
- * takes none.
+ * size. Android's collapsed title is the title role (`heading`, titleLarge): left to the toolbar's own default it was drawn
+ * at about 16 dp whatever the text size, half the size of the rows under it at font scale 2.0 (UL-73-SPACE-4 item 2); the
+ * native toolbar takes the size in sp, so it grows with the system font as the body does.
  */
 export function barTitleFonts(
   platform: "ios" | "android",
   fontScale: number,
-): { title: BarFont; largeTitle: BarFont } | undefined {
-  if (platform === "android") return undefined;
+): { title: BarFont; largeTitle: BarFont } {
+  if (platform === "android") {
+    const { heading, screenTitle } = ANDROID_TYPE_STYLES;
+    return {
+      title: {
+        fontSize: heading.rn.fontSize,
+        fontWeight: heading.rn.fontWeight,
+      },
+      largeTitle: {
+        fontSize: screenTitle.rn.fontSize,
+        fontWeight: screenTitle.rn.fontWeight,
+      },
+    };
+  }
   const category = categoryOf(fontScale);
   // The inline title is Headline, as the kit's `button` style is.
   const { screenTitle, button } = IOS_TYPE_STYLES;

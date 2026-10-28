@@ -46,10 +46,10 @@ function shellOptions(theme: r<Theme>, fontScale: number): BarOptions {
     // One back for every pushed page: the chevron alone, so a title stays on the screen's centre whatever the previous
     // page's title is (a long label beside it pushed the title 73 pt off centre; the art director, UL-66).
     ...(ios ? { headerBackButtonDisplayMode: "minimal" } : {}),
-    headerTitleStyle: { color: theme.color.text.primary, ...fonts?.title },
+    headerTitleStyle: { color: theme.color.text.primary, ...fonts.title },
     headerLargeTitleStyle: {
       color: theme.color.text.primary,
-      ...fonts?.largeTitle,
+      ...fonts.largeTitle,
     },
     // iOS draws its own bar material and tint. The Android top app bar is the
     // page colour and flat, with no shadow line under it (M3, ui.md 1.10).

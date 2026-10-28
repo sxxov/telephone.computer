@@ -41,6 +41,11 @@ export const MOTION_ROLES = {
     insertGuard: 400,
     /** An Android row that closes (a placeholder that will not become a row) stays composed this long: the insert spring and two frames. */
     closeKept: 340,
+    /**
+     * An Android row that closes is taken out of its exit this long after it starts, when it is a few pixels tall: the
+     * platform's shrink leaves it as a loose 2 px line with square ends under the card for a frame (UL-72-BAR-1 New 1).
+     */
+    closeSliver: 170,
     /** A number counting up to its value. */
     countUp: 1200,
   },
