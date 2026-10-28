@@ -86,18 +86,31 @@ async function prebuildAndroid(project: string) {
     styles: await read("values/styles.xml"),
     light: await read("values/colors.xml"),
     dark: await read("values-night/colors.xml"),
+    barLight: await read("values/status_bar_bools.xml"),
+    barDark: await read("values-night/status_bar_bools.xml"),
   };
 }
 
 test("the window behind the app is the page's tone in light and in dark, so a cold start or a text size change does not flash AppCompat's grey (AD5-4)", async () => {
   const project = await makeTempDir("android-window");
   try {
-    const { styles, light, dark } = await prebuildAndroid(project);
+    const { styles, light, dark, barLight, barDark } =
+      await prebuildAndroid(project);
     expect(styles).toContain(
       '<item name="android:windowBackground">@color/windowBackgroundPage</item>',
     );
     // The template's own items are left as they were.
     expect(styles).toContain('<item name="colorPrimary">');
+    // The status bar's icons follow the page from the window's first frame: dark on the light page, light on the dark one.
+    expect(styles).toContain(
+      '<item name="android:windowLightStatusBar">@bool/windowLightStatusBarPage</item>',
+    );
+    expect(barLight).toContain(
+      '<bool name="windowLightStatusBarPage">true</bool>',
+    );
+    expect(barDark).toContain(
+      '<bool name="windowLightStatusBarPage">false</bool>',
+    );
     const page = COLOR_ROLES.surface.screen.base.android;
     expect(light).toContain(
       `<color name="windowBackgroundPage">${page.light}</color>`,
