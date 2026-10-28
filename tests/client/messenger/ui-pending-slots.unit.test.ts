@@ -150,7 +150,7 @@ test("iOS: a pill whose count is on its way holds the count's slot as ink two di
     (node: r<Node>) => node.props.label === "Work",
   );
   expect(chips[0]?.props.countPending).toBe(true);
-  expect(chips[0]?.props.count).toBeUndefined();
+  expect(chips[0]?.props.count).toBe("");
   // A count that has arrived is the number, with no slot held.
   const known = draw(ChipBar, {
     ...props,

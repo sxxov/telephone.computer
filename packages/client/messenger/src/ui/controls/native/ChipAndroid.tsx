@@ -40,8 +40,9 @@ function Filter(
   return (
     <ChipView
       label={look.label}
-      // Always a string: a count that goes away must set "" (none), not leave the prop out, which the view sets to null and the dev client reports as "Cannot set prop 'count'". A count not known yet is the pending mark the view draws as unseen ink.
-      count={look.countPending === true ? PENDING_COUNT : (look.count ?? "")}
+      // Always a string: a count that goes away must set "" (none), not leave the prop out, which the view sets to null and the dev client reports as "Cannot set prop 'count'". A count not known yet is `countPending`, which the view draws as unseen ink (Kotlin; until it is built, no pending count shows).
+      count={look.count ?? ""}
+      {...(look.countPending === true ? { countPending: true } : {})}
       icon={props.icon}
       selected={look.selected === true}
       description={look.accessibilityLabel}
