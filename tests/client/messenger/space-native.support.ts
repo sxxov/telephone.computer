@@ -68,6 +68,7 @@ await mock.module(resolved("expo-router"), () => ({
   useNavigation: () => ({
     getState: () => ({ index: 1 }),
     canGoBack: () => true,
+    addListener: () => () => undefined,
   }),
 }));
 

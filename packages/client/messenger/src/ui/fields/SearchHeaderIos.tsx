@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/react-native";
-import { Stack } from "expo-router";
+import { Stack, useNavigation } from "expo-router";
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
 import { applySearchGlass } from "../../../modules/search-glass";
 import { useTheme } from "../theme/useTheme";
@@ -24,6 +24,33 @@ function glassSoon(): void {
       Sentry.captureException(error);
     });
   }, 0);
+}
+
+/** The stack's events a header's field is kept glass through: the page moving in or out, and taking the focus. */
+type Moves = {
+  addListener: (
+    type: "transitionStart" | "transitionEnd" | "focus",
+    listener: () => void,
+  ) => () => void;
+};
+
+/**
+ * UIKit rebuilds the field's backing while the bar moves between pages, and again when the page is back (a push into
+ * a chat, the interactive swipe back, a cancelled swipe), with no event of the field's own to tell the page of it: the
+ * glass is asked for again as the transition starts and ends and as the screen takes the focus. The native module also
+ * hides the returned fill itself as the field is laid out (`GlassBacking`), so this is the catch for a field that was
+ * not yet in a window when it was first asked.
+ */
+function useGlassKeptThroughMoves(): void {
+  const navigation = useNavigation<Moves>();
+  useEffect(() => {
+    const ends = (["transitionStart", "transitionEnd", "focus"] as const).map(
+      (type) => navigation.addListener(type, glassSoon),
+    );
+    return () => {
+      for (const end of ends) end();
+    };
+  }, [navigation]);
 }
 
 /**
@@ -77,6 +104,7 @@ export function SearchHeaderIos(
   props: r<SearchFieldProps & { state: SearchState }>,
 ) {
   const bar = useBarRef(props.handle);
+  useGlassKeptThroughMoves();
   const colors = searchColors(useTheme(), "header");
   const { state } = props;
   // What the bar shows: the last text it reported, or the last the app wrote to it.

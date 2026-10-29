@@ -308,6 +308,30 @@ test("a link to /search starts search as it appears: the field is focused the mo
   expect(transitions.size).toBe(0);
 });
 
+test("the bar's glass is asked for again as the page moves: a transition starting or ending, or the screen taking focus (the field fell back to the flat fill on the swipe back, W5-home)", async () => {
+  reset();
+  transitions.clear();
+  env.native.params = {
+    chatKey: "c".repeat(64),
+    network: "whatsapp",
+    scope: "memories",
+  };
+  const screen = mount(ChatSearchScreen, {});
+  screen.flush();
+  (barOf(screen.tree).props.ref as { current: unknown }).current = nativeBar();
+  await Bun.sleep(5);
+  for (const type of ["transitionStart", "transitionEnd", "focus"]) {
+    const before = searchGlass.asked;
+    transitions.get(type)?.({ data: { closing: false } });
+    await Bun.sleep(5);
+    expect(searchGlass.asked).toBeGreaterThan(before);
+  }
+  // Gone with the screen: no listener is left for a page that no longer exists.
+  screen.unmount();
+  expect(transitions.has("transitionStart")).toBe(false);
+  expect(transitions.has("focus")).toBe(false);
+});
+
 test("choosing a recent search searches its words, which the field shows; opening a memory's sources first lets go of the keyboard", () => {
   reset();
   const chats = mount(ChatsHarness, { open: false });
