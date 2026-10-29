@@ -2596,7 +2596,7 @@ func validateReadReplyTargetResponse(value readReplyTargetResponse) bool {
 		}
 	}
 	if value.Text != nil {
-		if !nativeLength(*value.Text, 0, 32000) {
+		if !nativeLength(*value.Text, 0, 131072) {
 			return false
 		}
 	}
@@ -3508,7 +3508,7 @@ func validateSendAttachmentRequest(value sendAttachmentRequest) bool {
 		return false
 	}
 	if value.Caption != nil {
-		if !nativeLength(*value.Caption, 0, 32000) {
+		if !nativeLength(*value.Caption, 0, 131072) {
 			return false
 		}
 	}
@@ -3739,7 +3739,7 @@ func validateSendMessageRequest(value sendMessageRequest) bool {
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
 		return false
 	}
-	if !nativeLength(value.Text, 1, 32000) {
+	if !nativeLength(value.Text, 1, 131072) {
 		return false
 	}
 	if value.ReplyTo != nil {
@@ -3840,7 +3840,7 @@ func validateSendRecord(value sendRecord) bool {
 		return false
 	}
 	if value.Text != nil {
-		if !nativeLength(*value.Text, 0, 32000) {
+		if !nativeLength(*value.Text, 0, 131072) {
 			return false
 		}
 	}
@@ -4479,7 +4479,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 			return false
 		}
 	}
-	if !nativeLength(value.Text, 0, 32000) {
+	if !nativeLength(value.Text, 0, 131072) {
 		return false
 	}
 	return true

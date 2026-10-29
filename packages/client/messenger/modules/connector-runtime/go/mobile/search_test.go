@@ -56,14 +56,14 @@ func TestNativeSearchMessagesKeepsPagesWithinTheByteBudget(t *testing.T) {
 	runtime := openReadModelRuntime(t, "facebook_messenger")
 	const messages = 40
 	for index := range messages {
-		text := "needle " + strings.Repeat("word ", (localmatrix.MaxTextBytes-20)/5)
+		text := "needle " + strings.Repeat("word ", (localmatrix.MaxTextRunes-20)/5)
 		saveReadModelMessage(t, runtime, "thread", "m"+strconv.Itoa(index), text, index)
 	}
 	seen := map[string]bool{}
 	var cursor any
 	pages := 0
 	for ; ; pages++ {
-		if pages > 3 {
+		if pages > 4 {
 			t.Fatal("search paging did not finish")
 		}
 		page := callNative[searchMessagesResponse](t, runtime, "searchMessages",

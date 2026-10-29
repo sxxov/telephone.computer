@@ -467,7 +467,7 @@ test("invalid requests never reach the native module", async () => {
     sendMessage: [
       { ...sendChat, commandId: "command-1", text: "" },
       { ...sendChat, commandId: "", text: "hi" },
-      { ...sendChat, commandId: "command-1", text: "x".repeat(32_001) },
+      { ...sendChat, commandId: "command-1", text: "x".repeat(131_073) },
       { ...connection, commandId: "command-1", text: "hi" },
       {
         ...sendChat,

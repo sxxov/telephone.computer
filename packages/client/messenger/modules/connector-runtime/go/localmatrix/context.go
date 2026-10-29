@@ -287,14 +287,18 @@ const contextEventPrefix = `sequence,
  context_removed,
  CASE WHEN context_removed=0 AND typeof(source_time)='text' AND length(CAST(source_time AS BLOB))<=64 THEN source_time END,
  CASE WHEN context_removed=0 AND typeof(original_message_at)='text' AND length(CAST(original_message_at AS BLOB))<=64 THEN original_message_at END,`
-const contextEventTextColumn = ` CASE WHEN context_removed=0 AND typeof(text)='text' AND length(CAST(text AS BLOB))<=32000 THEN text END,`
+
+// textBytesLimit is MaxTextBytes as SQL text (TestTextBytesLimitMatchesTheSQLCopy keeps the two one number).
+const textBytesLimit = "262144"
+
+const contextEventTextColumn = ` CASE WHEN context_removed=0 AND typeof(text)='text' AND length(CAST(text AS BLOB))<=` + textBytesLimit + ` THEN text END,`
 const contextEventSuffix = `
  CASE WHEN context_removed=0 AND typeof(reply_to_id)='text' AND length(CAST(reply_to_id AS BLOB))<=256 THEN reply_to_id END,
  CASE WHEN context_removed=0 AND typeof(reply_to_part_id)='text' AND length(CAST(reply_to_part_id AS BLOB))<=256 THEN reply_to_part_id END,
  CASE WHEN context_removed=1 THEN 0 WHEN typeof(media_handle)='text' THEN length(CAST(media_handle AS BLOB))>0 END,
  typeof(text), length(CAST(text AS BLOB))`
 const contextEventColumns = contextEventPrefix + contextEventTextColumn + contextEventSuffix
-const contextSearchEventColumns = contextEventPrefix + ` CASE WHEN context_removed=0 AND typeof(text)='text' AND length(CAST(text AS BLOB))<=32000 AND length(CAST(text AS BLOB))<=? THEN text END,` + contextEventSuffix
+const contextSearchEventColumns = contextEventPrefix + ` CASE WHEN context_removed=0 AND typeof(text)='text' AND length(CAST(text AS BLOB))<=` + textBytesLimit + ` AND length(CAST(text AS BLOB))<=? THEN text END,` + contextEventSuffix
 
 const contextSearchSequenceSQL = `SELECT sequence FROM local_event INDEXED BY local_event_chat_sequence WHERE ` + contextChatPredicate + ` AND sequence>? AND sequence<=? ORDER BY sequence LIMIT 256`
 
@@ -357,7 +361,7 @@ func scanContextEvent(scanner interface{ Scan(...any) error }, scope ContextScop
 		row.Message.ReplyToPartID = &replyPart.String
 	}
 	row.MediaPresent = media.Bool
-	if textType != "text" || !textBytes.Valid || textBytes.Int64 < 0 || textBytes.Int64 > 32000 {
+	if textType != "text" || !textBytes.Valid || textBytes.Int64 < 0 || textBytes.Int64 > MaxTextBytes {
 		return row, false, nil
 	}
 	row.textBytes = textBytes.Int64

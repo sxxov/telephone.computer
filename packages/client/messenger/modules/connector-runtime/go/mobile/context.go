@@ -1038,7 +1038,7 @@ func encodeLocalContext(scope localContextScope, input localContextRequest, resu
 		for _, row := range saved.Rows {
 			message := row.Message
 			if row.RowKind != "event" || message.Removed || message.Network != scope.Chat.Network || message.AccountID != scope.Chat.AccountID || message.PortalID != scope.Chat.ConversationID ||
-				message.Sequence <= 0 || message.Sequence > saved.ThroughSequence || !localContextID(message.MessageID, false) || len(message.Text) > 32000 ||
+				message.Sequence <= 0 || message.Sequence > saved.ThroughSequence || !localContextID(message.MessageID, false) || len(message.Text) > localmatrix.MaxTextBytes || utf8.RuneCountInString(message.Text) > localmatrix.MaxTextRunes ||
 				!utf8.ValidString(message.Text) || !strings.Contains(message.Text, request.Term) {
 				return "", localmatrix.ErrLocalContext
 			}

@@ -10,8 +10,9 @@ import {
 import { ChatKey } from "../primitives";
 import { MAX_OPAQUE_ID_LENGTH, OpaqueId, SourceNetwork } from "../source";
 
-// The connector runtime bounds stored message text to 32,000 UTF-8 bytes.
-const NATIVE_TEXT_MAX_LENGTH = 32_000;
+// The connector runtime bounds stored message text to WhatsApp's own longest message, 65,536 characters (C150): at most
+// 131,072 UTF-16 units.
+const NATIVE_TEXT_MAX_LENGTH = 131_072;
 
 /** Message text as the connector runtime stores it. */
 export const NativeText = type("string").atMostLength(NATIVE_TEXT_MAX_LENGTH);

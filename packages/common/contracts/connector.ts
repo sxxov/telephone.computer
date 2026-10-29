@@ -8,7 +8,12 @@ import {
 } from "./source";
 
 export const MAX_LOCAL_PAGE_EVENTS = 100;
-export const MAX_LOCAL_TEXT_LENGTH = 32_000;
+/**
+ * WhatsApp's own longest message is 65,536 characters (C150): no real message is refused. A character is at most two
+ * UTF-16 units, so a string of that many characters is at most 131,072 long, and four UTF-8 bytes, so 262,144 bytes.
+ */
+export const MAX_LOCAL_TEXT_LENGTH = 131_072;
+export const MAX_LOCAL_TEXT_BYTES = 262_144;
 
 const LocalSequence = type("string").matching(/^[1-9][0-9]{0,19}$/);
 export const LocalRecentSequence = type("string")

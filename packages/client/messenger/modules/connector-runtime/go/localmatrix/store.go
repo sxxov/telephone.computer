@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"go.mau.fi/util/dbutil"
 )
@@ -27,7 +28,15 @@ var localUpgrades = dbutil.BuildUpgradeTable().WithFSPath(
 ).With(readModelUpgrade).Finish()
 
 const MaxPageEvents = 100
-const MaxTextBytes = 32_000
+
+// MaxTextRunes and MaxTextBytes bound a stored or sent message's text: WhatsApp's own longest message, 65,536
+// characters, at up to four bytes each. No real message is refused (C150); the limit is the source's, not the app's.
+// The characters bound a page of messages to what one native response holds (a character is at most six bytes of
+// JSON), the bytes bound what the database keeps.
+const (
+	MaxTextRunes = 65_536
+	MaxTextBytes = 262_144
+)
 const MaxSendIDBytes = 256
 
 // MaxSendNameBytes bounds a sent file's name in bytes (the contract's 255
@@ -1182,7 +1191,7 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if message.Network == "" || message.AccountID == "" || message.PortalID == "" || message.MessageID == "" || message.SenderID == "" || message.SourceTime.IsZero() {
 		return "", errors.New("inbound message lacks verified source identity")
 	}
-	if len(message.Text) > MaxTextBytes {
+	if len(message.Text) > MaxTextBytes || utf8.RuneCountInString(message.Text) > MaxTextRunes {
 		return "", errors.New("inbound text exceeds local event bound")
 	}
 	if message.ReceiverID != message.AccountID {
@@ -1615,7 +1624,7 @@ func validateSendCommand(command SendCommand) error {
 			return errors.New("send command has invalid source identity")
 		}
 	}
-	if len(command.Text) > MaxTextBytes || strings.ContainsRune(command.Text, '\x00') ||
+	if len(command.Text) > MaxTextBytes || utf8.RuneCountInString(command.Text) > MaxTextRunes || strings.ContainsRune(command.Text, '\x00') ||
 		(strings.TrimSpace(command.Text) == "" && command.Attachment == nil) {
 		return errors.New("send text exceeds local bound or contains a NUL byte")
 	}

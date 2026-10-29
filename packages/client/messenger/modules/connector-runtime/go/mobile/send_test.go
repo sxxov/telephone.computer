@@ -177,7 +177,7 @@ func TestListSendsCapsEncodedUTF8BytesWithoutTruncating(t *testing.T) {
 	chat := chatRef{Network: "whatsapp", AccountID: string(login.ID), ConversationID: "conversation"}
 	// JSON expands each U+0001 to six ASCII bytes. Each source body is within
 	// the command limit, while a full page would exceed the 1 MB wire budget.
-	body := strings.Repeat("\x01", localmatrix.MaxTextBytes-1) + "x"
+	body := strings.Repeat("\x01", localmatrix.MaxTextRunes-1) + "x"
 	claimPageSends(t, runtime, chat, "escape-command", body, 7)
 	encoded, err := runtime.Call("listSends", sendRequest(runtime, chat, map[string]any{"limit": nativeSendPageMax}))
 	if err != nil {

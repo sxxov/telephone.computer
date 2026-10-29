@@ -18,6 +18,7 @@ import {
   MAX_FRAME_EVENTS,
   MAX_WINDOW_PARTICIPANTS,
 } from "@common/contracts/limits";
+import { MAX_LOCAL_TEXT_LENGTH } from "@common/contracts/connector";
 import { parseResponse } from "@common/contracts/parse-response";
 import {
   DeviceFrame,
@@ -85,7 +86,7 @@ describe("source message events", () => {
       { sequence: "1" },
       { observedAt: "2026-10-12" },
       { sourceTimestamp: "2026-02-30T00:00:00Z" },
-      { text: "x".repeat(32_001) },
+      { text: "x".repeat(MAX_LOCAL_TEXT_LENGTH + 1) },
       { extra: true },
       { source: { ...source, revisionId: "r" } },
       // Only WhatsApp carries an original time, and it equals the source timestamp.

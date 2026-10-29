@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { MAX_LOCAL_TEXT_BYTES, MAX_LOCAL_TEXT_LENGTH } from "./connector";
 import { CalendarDate, CalendarTimeZone } from "./memory";
 import { LocalSourceInstanceId, SourceNetwork } from "./source";
 
@@ -338,11 +339,11 @@ const LocalContextFound = type({
   observedAt: Instant.or("null"),
   originalMessageAt: Instant.or("null"),
   text: type("string")
-    .atMostLength(32000)
+    .atMostLength(MAX_LOCAL_TEXT_LENGTH)
     .narrow(
       (value: r<string>) =>
         !value.includes("\0") &&
-        new TextEncoder().encode(value).byteLength <= 32000 &&
+        new TextEncoder().encode(value).byteLength <= MAX_LOCAL_TEXT_BYTES &&
         new TextDecoder().decode(new TextEncoder().encode(value)) === value,
     ),
   mediaPresent: "boolean",

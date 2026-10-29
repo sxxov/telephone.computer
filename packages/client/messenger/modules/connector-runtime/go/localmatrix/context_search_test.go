@@ -291,7 +291,7 @@ func TestReadLocalContextSearchExcludesTombstonesAndRejectsMalformedText(t *test
 		if _, err := fixture.db.ExecContext(fixture.ctx, `INSERT INTO local_event
 			(event_id,network,account_id,portal_id,receiver_id,message_id,part_id,revision_id,sender_id,source_time,text,reply_to_id,media_handle)
 			VALUES('oversized-text','whatsapp','owner','oversized-chat','owner','oversized-text','','0','peer',? ,?,'','')`,
-			"2026-10-02T03:04:05Z", strings.Repeat("x", 32_001)); err != nil {
+			"2026-10-02T03:04:05Z", strings.Repeat("x", MaxTextBytes+1)); err != nil {
 			t.Fatal(err)
 		}
 		result, err := fixture.store.ReadLocalContext(fixture.ctx, contextSearchQuery("owner", "oversized-chat", "x", nil, 16))

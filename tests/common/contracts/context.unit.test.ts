@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { MAX_LOCAL_TEXT_LENGTH } from "@common/contracts/connector";
 
 import {
   LocalOwnerContextQuery,
@@ -294,13 +295,13 @@ test("found rows keep separate instants, expose only media presence, and reject 
   expect(
     allowsFound({
       ...found,
-      text: "😀".repeat(8000),
+      text: "😀".repeat(65_536),
     }),
   ).toBe(true);
   expect(
     allowsFound({
       ...found,
-      text: "😀".repeat(8001),
+      text: "😀".repeat(65_537),
     }),
   ).toBe(false);
 });
@@ -380,12 +381,18 @@ test("schemas bound fields and counts while complete serialized byte caps remain
     Array.from({ length: 3 }, (_, index) => ({
       requested: { chat, messageId: `long-${index}` },
       status: "found" as const,
-      row: { ...found, sequence: `${index + 1}`, text: "x".repeat(32000) },
+      row: {
+        ...found,
+        sequence: `${index + 1}`,
+        text: "x".repeat(MAX_LOCAL_TEXT_LENGTH),
+      },
     })),
   );
   expect(LocalOwnerContextResult.allows(oversizedResults)).toBe(true);
   expect(
     new TextEncoder().encode(JSON.stringify(oversizedResults)).byteLength,
   ).toBeGreaterThan(MAX_CONTEXT_RESULT_BYTES);
-  expect(allowsFound({ ...found, text: "x".repeat(32001) })).toBe(false);
+  expect(
+    allowsFound({ ...found, text: "x".repeat(MAX_LOCAL_TEXT_LENGTH + 1) }),
+  ).toBe(false);
 });
