@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Walkthrough round W (C150) merged; v0.2 built for the owner's iPhone — 2026-10-30
+
+- Merged on main, full gate green each: W6 staging plan bypass (a2a2ee9b); W1 history-chunk guard, early chats, FTUE08 progress (57d112e7); W2 fromMe, ticks, live unread, time-ordered timeline, 65,536-character text (f8041624); W5 home veil, search, no Compose button, search glass (48a51951); W2 reply quotes, read receipts to WhatsApp, real cases in the e2e fake (b5b5445f); W3 one timeline, no "Older sent messages", send glide, own long-press, emoji picker (686c14cc).
+- AD gate: W3 merged with two majors still open, both late-arrival jumps (W3-TIMELINE-5), because it strictly improves main's two-list chat. Owner skipped the AD for home and import (2026-10-30). W4 composer is unmerged: the send collapse and swipe focus are still failing (W4-COMPOSER-3).
+- Staging deployed at da9d8bff with STAGING_PLAN_BYPASS_PHONES set (2 owner numbers). v0.2 build 434789 = main 686c14cc + back swipe from the far edge only + the title chip, waiting for the phone on Wi-Fi.
+- Evidence: Go tests with real whatsmeow shapes (history stall, LID own sender, receipts, replies); simulator captures with AD verdicts in docs/scratch/design-review/checks/W*; nothing run against a real WhatsApp account yet.
+
 ## v0.1 installed on the owner's iPhone, staging backend — 2026-10-29
 
 - Release device build of main 430dc617 (real connector, staging control URL, Personal Team 98RTH74GX6, no Sign in with Apple, build 433404), installed over Wi-Fi on "phone" at 07:32 (`docs/scratch/agents/bin/v01-iphone-build.sh`). Checks: the profile lists the phone's UDID, no applesignin entitlement, the widget is embedded, the reversed client id scheme is present, the JS bundle is embedded with the staging URL.
