@@ -30,6 +30,26 @@ export type MessageRowProps = {
 export type { ReactionCount };
 
 /**
+ * Where the bubble stands in its row. On iOS an own bubble tells where it begins, for the swipe's arrow to stand beside it (C151): the
+ * bubble's width there is a number of points, so the view around it changes nothing of its size; Android's may be a share of the row
+ * and is left as it was, as is an incoming bubble, which begins at the row's left.
+ */
+function BubbleSlot(props: r<{ mine: boolean; children: ReactNode }>) {
+  const edge = useContext(SwipeEdgeContext);
+  const measured = useTheme().platform === "ios" && props.mine;
+  if (!measured || edge === null) return props.children;
+  return (
+    <View
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        edge.set(event.nativeEvent.layout.x)
+      }
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
  * One message in the timeline (ui.md 3.2). The user's bubbles sit on the
  * right; incoming ones on the left, in a group after the avatar column, with
  * the avatar at the bottom of the run's last bubble (at the top of an inline
@@ -38,10 +58,6 @@ export type { ReactionCount };
  * its own side, so the row is that much taller and nothing moves when one comes.
  */
 export function MessageRow(props: r<MessageRowProps>) {
-  const edge = useContext(SwipeEdgeContext);
-  // iOS tells where an own bubble begins, for the swipe's arrow to stand beside it (C151). The bubble's width there is a number of points,
-  // so the view around it changes nothing of its size; Android's may be a share of the row and is left as it was.
-  const iOwn = useTheme().platform === "ios" && props.mine;
   return (
     <View
       style={{ paddingTop: props.gap === "run" ? row.runGap : row.betweenRuns }}
@@ -62,17 +78,7 @@ export function MessageRow(props: r<MessageRowProps>) {
             {props.avatar === "shown" && props.photo}
           </View>
         )}
-        {iOwn && edge !== null ? (
-          <View
-            onLayout={(event: r<LayoutChangeEvent>) =>
-              edge.set(event.nativeEvent.layout.x)
-            }
-          >
-            {props.bubble}
-          </View>
-        ) : (
-          props.bubble
-        )}
+        <BubbleSlot mine={props.mine}>{props.bubble}</BubbleSlot>
       </View>
       {props.reactions !== undefined && props.reactions.length > 0 && (
         <View

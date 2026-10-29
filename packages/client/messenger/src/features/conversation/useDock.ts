@@ -112,6 +112,13 @@ function flagSheet(
   else if (move === null) sheetUp.value = false;
 }
 
+/** The composer's field growth and whether it moves (`Dock.field`): written by the composer, read by the list and the dock's layers. */
+function useFieldValues(): FieldGrowth {
+  const grown = useSharedValue(0);
+  const moving = useSharedValue(false);
+  return useMemo(() => ({ grown, moving }), [grown, moving]);
+}
+
 /**
  * The conversation's dock (UL-71): the reducer's phase in a ref, the shared values on the UI thread, and the moves that write
  * the room. The strip and the list never read a layout report for the room: the strip's host measures itself once, the sheet's
@@ -120,12 +127,7 @@ function flagSheet(
 export function useDock(): Dock {
   const room = useSharedValue(0);
   const stripRoom = useSharedValue(0);
-  const fieldGrown = useSharedValue(0);
-  const fieldMoving = useSharedValue(false);
-  const field = useMemo(
-    () => ({ grown: fieldGrown, moving: fieldMoving }),
-    [fieldGrown, fieldMoving],
-  );
+  const field = useFieldValues();
   const moving = useSharedValue(false);
   const landing = useSharedValue(-1);
   const rest = useSharedValue(-1);

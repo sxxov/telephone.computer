@@ -101,7 +101,7 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
     rest: SharedValue<number>;
     sheetUp: SharedValue<boolean>;
     /** How much taller than one line the composer's field is now (C150): the list makes that room below its content in the frame it is written. */
-    field: FieldGrowth;
+    field?: FieldGrowth;
   };
   /** How much less than its own height the keyboard lifts the list. */
   keyboardOffset: number;
@@ -230,7 +230,7 @@ function useChatScroll(
   // Without a dock (the kit's own pages) there is no room beyond the notices'.
   const none = useSharedValue(0);
   const room = dock?.room ?? none;
-  const field = dock?.field.grown ?? none;
+  const field = dock?.field?.grown ?? none;
   const extra = useDerivedValue(() => inflow.value + room.value + field.value);
   useLayoutEffect(() => {
     // Reduce Motion: the room is made at once, with no travel.
