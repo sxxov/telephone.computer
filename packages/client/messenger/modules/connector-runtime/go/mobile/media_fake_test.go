@@ -30,9 +30,9 @@ func TestFakeConnectorServesAvatarsAndAPhotoThroughDirectMedia(t *testing.T) {
 		t.Fatalf("avatars: Project Falcon %v, Aisha %v, Mum %v", falcon.Avatar, aisha.Avatar, mum.Avatar)
 	}
 	// The photo is Aisha's fifth message, with its caption; her newest is
-	// still the question.
+	// still the question (her seventh message, handed over late, sits in the middle).
 	events := readFakeTimeline(t, runtime, aisha.ChatKey)
-	if len(events) != 6 || events[0].Text != "Can you book a table for four at 12:30?" {
+	if len(events) != 7 || events[0].Text != "Can you book a table for four at 12:30?" {
 		t.Fatalf("Aisha's timeline = %+v", events)
 	}
 	photo := events[1]

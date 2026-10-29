@@ -203,6 +203,9 @@ func (source *client) chatInfo(ctx context.Context, item chat) (*bridgev2.ChatIn
 }
 
 func (source *client) sender(from person) bridgev2.EventSender {
+	if from.id == ownLID {
+		return bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(from.id), SenderLogin: source.login.ID}
+	}
 	if from.id == me {
 		return bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(source.login.ID), SenderLogin: source.login.ID}
 	}
@@ -240,7 +243,7 @@ func (source *client) replay(ctx context.Context) error {
 func (source *client) replayChat(ctx context.Context, chatIndex int) error {
 	item := script[chatIndex]
 	key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
-	last := item.lines[len(item.lines)-1].at(source.pairedAt)
+	last := item.latest(source.pairedAt)
 	info, err := source.chatInfo(ctx, item)
 	if err != nil {
 		return err
@@ -253,6 +256,35 @@ func (source *client) replayChat(ctx context.Context, chatIndex int) error {
 	}
 	for index, entry := range item.lines {
 		if err := source.queue(ctx, source.message(chatIndex+1, item, index+1, entry, key)); err != nil {
+			return err
+		}
+	}
+	return source.queueReceipts(ctx, chatIndex+1, item, key)
+}
+
+// queueReceipts tells what the source says of the user's messages: delivered and read, in a direct chat by the other
+// person and in a group by whoever read.
+func (source *client) queueReceipts(ctx context.Context, chatIndex int, item chat, key networkid.PortalKey) error {
+	for _, one := range item.receipts {
+		from := item.people[0]
+		if one.from != nil {
+			from = *one.from
+		}
+		var targets []networkid.MessageID
+		for index, entry := range item.lines[:one.upTo] {
+			if entry.from.id == me || entry.from.id == ownLID {
+				targets = append(targets, messageID(chatIndex, item, index+1, source.login.ID))
+			}
+		}
+		kind := bridgev2.RemoteEventDeliveryReceipt
+		if one.read {
+			kind = bridgev2.RemoteEventReadReceipt
+		}
+		at := item.lines[one.upTo-1].at(source.pairedAt).Add(time.Duration(one.afterMinutes) * time.Minute)
+		if err := source.queue(ctx, &simplevent.Receipt{
+			EventMeta: simplevent.EventMeta{Type: kind, PortalKey: key, Sender: source.sender(from), Timestamp: at},
+			Targets:   targets,
+		}); err != nil {
 			return err
 		}
 	}

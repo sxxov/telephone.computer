@@ -27,7 +27,7 @@ func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testin
 		if item.direct == (item.name != "") {
 			t.Fatalf("chat %s: direct %v with name %q", item.id, item.direct, item.name)
 		}
-		last := item.lines[len(item.lines)-1].at(pairedAt)
+		last := item.latest(pairedAt)
 		if chatIndex > 0 && !last.Before(previousLast) {
 			t.Fatalf("chat %s is not older than the one before it", item.id)
 		}
@@ -41,10 +41,10 @@ func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testin
 			if entry.replyTo < 0 || entry.replyTo > index {
 				t.Fatalf("%s message %d quotes %d", item.id, index+1, entry.replyTo)
 			}
-			if index > 0 && entry.minutesBefore >= item.lines[index-1].minutesBefore {
+			if index > 0 && !item.late[index+1] && entry.minutesBefore >= item.lines[index-1].minutesBefore {
 				t.Fatalf("%s message %d is not newer than the one before it", item.id, index+1)
 			}
-			if entry.from.id != me {
+			if entry.from.id != me && entry.from.id != ownLID {
 				if who, ok := scriptPerson(entry.from.id); !ok || who.name() == "" {
 					t.Fatalf("%s message %d has an unknown sender", item.id, index+1)
 				}

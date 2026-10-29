@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -439,5 +440,80 @@ func TestFakeConnectorMutesAChatAndLogsOutOnTaggedSends(t *testing.T) {
 	}
 	if logins := runtime.bridge.GetAllCachedUserLogins(); len(logins) != 0 {
 		t.Fatalf("%d logins left after the source logged out", len(logins))
+	}
+}
+
+// The scripted source shows the cases a real WhatsApp account has (C150): a message the user sent from their phone under
+// a hidden id of their own, delivered and read receipts for their messages, an incoming reply with its quote, and a
+// message the source hands over late that is older than the ones before it.
+func TestFakeConnectorShowsOwnMessagesFromThePhoneReceiptsRepliesAndLateHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime, fake)
+	chats := map[string]chatSummary{}
+	for _, chat := range listFakeChats(t, runtime) {
+		chats[chat.ConversationID] = chat
+	}
+	timeline := func(conversation string) []timelineEvent {
+		return readFakeTimeline(t, runtime, chats[conversation].ChatKey)
+	}
+	status := func(event timelineEvent) string {
+		if event.Status == nil {
+			return "-"
+		}
+		return *event.Status
+	}
+
+	// The user's message from their phone is theirs, though the source named them by a hidden id, and is not unread.
+	mum := timeline("201000000004@lid")
+	if newest := mum[0]; newest.Text != "Will do, see you Sunday" || !newest.FromMe || newest.SenderID != accountID || status(newest) != "sent" {
+		t.Fatalf("the message from the user's phone = %+v", newest)
+	}
+	if unread := chats["201000000004@lid"].UnreadCount; unread != 2 {
+		t.Fatalf("Mum's unread count = %d, want her two messages: the user's own message from their phone never counts (C150)", unread)
+	}
+
+	// Aisha has read the user's first message, and the second reached her.
+	aisha := timeline("201000000001@lid")
+	byText := map[string]timelineEvent{}
+	for _, event := range aisha {
+		byText[event.Text] = event
+	}
+	if got := status(byText["Got back last night, the durian was worth it"]); got != "read" {
+		t.Fatalf("the user's first message to Aisha is %q, want read", got)
+	}
+	if got := status(byText["Thursday works, the usual place?"]); got != "delivered" {
+		t.Fatalf("the user's second message to Aisha is %q, want delivered", got)
+	}
+	// An incoming reply quotes the message it answers.
+	falcon := timeline("120363000000000101@g.us")
+	var question, answer timelineEvent
+	for _, event := range falcon {
+		switch event.Text {
+		case "Who can send the lychee deck to the client before 3pm?":
+			question = event
+		case "I can send the first half after lunch":
+			answer = event
+		}
+	}
+	if answer.ReplyTo == nil || answer.ReplyTo.MessageID != question.MessageID {
+		t.Fatalf("Aisha's reply quotes %+v, want Ben's question %s", answer.ReplyTo, question.MessageID)
+	}
+	// In the group only two of the three have read the user's message: delivered, not read.
+	if got := status(falcon[len(falcon)-3]); got != "delivered" {
+		t.Fatalf("the user's message in Project Falcon is %q, want delivered until everyone has read", got)
+	}
+
+	// The late message came last but sits at its time, between the messages before and after it.
+	var texts []string
+	for index := len(aisha) - 1; index >= 0; index-- {
+		texts = append(texts, aisha[index].Text)
+	}
+	late := slices.Index(texts, "Forgot to say, the table is under Rahman")
+	if late != 2 || texts[1] != "Got back last night, the durian was worth it" || texts[3] != "Haha nice. Lunch on Thursday?" {
+		t.Fatalf("the late message sits at %d in %q, want third, between 290 and 240 minutes before", late, texts)
 	}
 }
