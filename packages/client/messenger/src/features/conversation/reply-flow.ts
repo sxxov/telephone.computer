@@ -35,6 +35,7 @@ function useReplyFlow(input: r<FlowInput>): {
   opener: SheetOpener;
   openSheet: (target: r<SuggestionTarget>, ask?: boolean) => void;
   reply: (event: r<TimelineEvent>) => void;
+  quote: (event: r<TimelineEvent>) => void;
 } {
   const { sheet } = input;
   const latest = useLatest(input);
@@ -45,6 +46,17 @@ function useReplyFlow(input: r<FlowInput>): {
   );
   const reply = useCallback(
     (event: r<TimelineEvent>) => replyTo(latest.current, latest.current, event),
+    [latest],
+  );
+  // A swipe to reply is WhatsApp's: the message is quoted in the strip above the composer and the field takes the keyboard. It opens
+  // no sheet: the sheet stays on the inline suggestions and the strip's own control (ui.md 3.4, C150).
+  const quote = useCallback(
+    (event: r<TimelineEvent>) => {
+      const { composer } = latest.current;
+      if (!composer.canReply || event.removed) return;
+      composer.selectReply(event);
+      composer.askFocus();
+    },
     [latest],
   );
   const up = sheet.state.expanded ? sheet.state.target : null;
@@ -61,7 +73,7 @@ function useReplyFlow(input: r<FlowInput>): {
     }),
     [expandedKey, expandedId, openSheet, select, collapse],
   );
-  return { opener, openSheet, reply };
+  return { opener, openSheet, reply, quote };
 }
 
 /**

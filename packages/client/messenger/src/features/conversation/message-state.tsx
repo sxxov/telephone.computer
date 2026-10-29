@@ -40,6 +40,8 @@ export type MessageState = {
   readonly canReply: boolean;
   /** Reply to a message: the composer's reply context and, in a Space, the reply sheet. */
   readonly reply: (event: r<TimelineEvent>) => void;
+  /** A swipe to reply: the message is quoted in the composer's strip and the field takes the keyboard, with no sheet. */
+  readonly quote: (event: r<TimelineEvent>) => void;
   readonly features: r<ReadChatFeaturesResponse> | null;
   /** The first reads of the window's reactions and stars have answered, or none is coming: they are in the first paint (OWN-6). */
   readonly read: boolean;
@@ -60,6 +62,7 @@ const NOTHING: MessageState = {
   openMemories: () => undefined,
   canReply: false,
   reply: () => undefined,
+  quote: () => undefined,
   features: null,
   read: true,
   reactionsOf: () => NO_COUNTS,
@@ -91,10 +94,11 @@ export function MessageStateProvider(
     messageIds: readonly string[];
     canReply: boolean;
     onReply: (event: r<TimelineEvent>) => void;
+    onQuote: (event: r<TimelineEvent>) => void;
     children: ReactNode;
   }>,
 ) {
-  const { account, chat, chatKey, canReply, onReply } = props;
+  const { account, chat, chatKey, canReply, onReply, onQuote } = props;
   const [selection, select] = useState<r<MenuPress> | null>(null);
   const { pickingFor, pickReaction, memoriesOf, openMemories } = useOpened();
   const readModel = useReadModel();
@@ -142,6 +146,7 @@ export function MessageStateProvider(
       openMemories,
       canReply,
       reply: onReply,
+      quote: onQuote,
       features,
       read,
       reactionsOf: (messageId: string) => counts.get(messageId) ?? NO_COUNTS,
@@ -155,6 +160,7 @@ export function MessageStateProvider(
     memoriesOf,
     canReply,
     onReply,
+    onQuote,
     features,
     read,
     readAt,

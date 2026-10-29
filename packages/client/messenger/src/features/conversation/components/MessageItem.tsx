@@ -285,7 +285,7 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   return (
     <SwipeToReply
       enabled={state.canReply && !row.event.removed && !selected}
-      onReply={() => state.reply(row.event)}
+      onReply={() => state.quote(row.event)}
     >
       <Selected on={selected} row={row} env={env} press={press}>
         {content}

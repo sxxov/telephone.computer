@@ -46,6 +46,8 @@ export type ComposerProps = {
    * field enabled and Attach in its place, so nothing changes size when the answer comes.
    */
   pending?: boolean;
+  /** How many times the field was asked to take the keyboard; a new count focuses it (a swipe to reply puts the person in the field). */
+  focusAsks?: number;
   /** Send is on: there is something to send. Sending is always a tap on it. */
   canSend: boolean;
   onSend: () => void;
@@ -69,6 +71,7 @@ export type ComposerRowProps = Pick<
   | "disabled"
   | "pending"
   | "canSend"
+  | "focusAsks"
   | "onSend"
   | "sendLabel"
   | "attach"

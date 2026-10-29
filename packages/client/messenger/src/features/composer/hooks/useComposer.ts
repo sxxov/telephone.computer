@@ -8,7 +8,7 @@ import {
 } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { DraftAttachment, DraftStore } from "../../../data/drafts";
 import { useReadModel } from "../../../native/context";
 import type { ReadModel } from "../../../native/read-model";
@@ -65,6 +65,9 @@ export type ComposerModel = {
   /** Delivers a waiting send now, under its own command id. */
   retry(): void;
   selectReply(event: r<TimelineEvent>): void;
+  /** How many times the field was asked to take the keyboard (a swipe to reply quotes a message and puts the person in the field, C150). */
+  readonly focusAsks: number;
+  askFocus(): void;
   cancelReply(): void;
   /**
    * Puts a suggestion in the field as a reply to its message (the inline
@@ -164,6 +167,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     },
     onError: (error: unknown) => Sentry.captureException(error),
   });
+  const [focusAsks, setFocusAsks] = useState(0);
   const { capability, isKnown } = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
   const { sends } = taken;
@@ -197,6 +201,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     send: () => void outbox.send(owner, chat, connection),
     retry: () => void outbox.deliver(owner, chat, connection),
     selectReply: (event: r<TimelineEvent>) => reply.mutate(event),
+    focusAsks,
+    askFocus: () => setFocusAsks((asks: number) => asks + 1),
     cancelReply: () => {
       reply.reset();
       drafts.setReply(owner, chat, null);

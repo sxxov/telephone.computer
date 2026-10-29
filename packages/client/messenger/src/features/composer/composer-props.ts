@@ -66,6 +66,7 @@ export function composerProps(model: r<ComposerModel>): DraftComposerProps {
     disabled: model.known && !model.sends,
     ...(model.known ? {} : { pending: true }),
     canSend: model.canSend,
+    focusAsks: model.focusAsks,
     onSend: model.send,
     sendLabel: "Send",
     attach: {

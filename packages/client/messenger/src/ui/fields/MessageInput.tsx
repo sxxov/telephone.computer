@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Text as NativeText,
   TextInput,
@@ -39,6 +39,8 @@ export type MessageInputProps = {
    * text view already has room for, never one it scrolls to and the field then grows to (the iOS composer, C150).
    */
   onLines?: (lines: number) => void;
+  /** How many times the field was asked to take the keyboard: each new count focuses it. */
+  focusAsks?: number;
 };
 
 /**
@@ -185,6 +187,11 @@ export function MessageInput(props: r<MessageInputProps>) {
   const own = useRef<string | null>(null);
   const { lines, reading, hidden } = useLines(props.value, { min, max }, own);
   const { onLines } = props;
+  const input = useRef<TextInput>(null);
+  const asks = props.focusAsks ?? 0;
+  useEffect(() => {
+    if (asks > 0) input.current?.focus();
+  }, [asks]);
   useLayoutEffect(() => onLines?.(lines), [lines, onLines]);
   const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
   if (props.disabled === true && props.value === "")
@@ -211,6 +218,7 @@ export function MessageInput(props: r<MessageInputProps>) {
         />
       )}
       <TextInput
+        ref={input}
         multiline
         accessibilityLabel={props.placeholder}
         placeholder={props.placeholder}

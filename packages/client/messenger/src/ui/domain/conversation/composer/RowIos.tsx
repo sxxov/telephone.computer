@@ -202,6 +202,9 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
             onChange={props.onChange}
             placeholder={props.placeholder}
             disabled={disabled}
+            {...(props.focusAsks === undefined
+              ? {}
+              : { focusAsks: props.focusAsks })}
             onLines={grows}
           />
         </View>

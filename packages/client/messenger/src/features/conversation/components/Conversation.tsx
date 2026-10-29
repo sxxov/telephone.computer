@@ -249,6 +249,7 @@ export function Conversation(
             messageIds={model.memories.messageIds}
             canReply={model.composer.canReply}
             onReply={model.flow.reply}
+            onQuote={model.flow.quote}
           >
             <TimelineLayer
               chat={props}

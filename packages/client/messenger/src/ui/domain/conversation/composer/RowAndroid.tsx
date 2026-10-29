@@ -76,6 +76,9 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           onChange={props.onChange}
           placeholder={props.placeholder}
           layout={{ flex: "fill" }}
+          {...(props.focusAsks === undefined
+            ? {}
+            : { focusAsks: props.focusAsks })}
           {...(disabled ? { disabled: true } : {})}
         />
       </View>
