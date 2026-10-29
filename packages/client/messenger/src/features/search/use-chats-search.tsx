@@ -22,8 +22,6 @@ export type ChatsSearch = {
   readonly field: Omit<SearchFieldProps, "placement">;
   /** What takes the chats' place while search is active. */
   readonly results: ReactElement;
-  /** Starts search and puts the cursor in the field. */
-  focus(): void;
 };
 
 /**
@@ -69,7 +67,6 @@ export function useChatsSearch(open: boolean): ChatsSearch {
       onActiveChange: setActive,
       handle,
     },
-    focus: handle.focus,
     results: <SearchResults search={search} go={go} />,
   };
 }

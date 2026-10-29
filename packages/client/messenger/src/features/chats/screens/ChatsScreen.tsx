@@ -232,8 +232,6 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
         onSelect={routes.select}
         onNewSpace={routes.newSpace}
         onSettings={routes.settings}
-        // The design gives Compose no target; it starts search, where a chat to write in is found.
-        onCompose={search.focus}
         search={search.field}
         results={search.results}
         notices={

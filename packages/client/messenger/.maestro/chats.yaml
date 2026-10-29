@@ -3,12 +3,12 @@ name: chats
 tags:
   - e2e
 ---
-# The chat list under the native bar: the avatar that opens Settings, Compose and the search bar as bar items,
+# The chat list under the native bar: the avatar that opens Settings (the bar has no trailing button) and the search bar,
 # every chat under All, newest first, and the Space's tab with only its chats.
 - runFlow: common/open-chats.yaml
 - assertVisible: "Chats"
 - assertVisible: "Settings"
-- assertVisible: "Compose"
+- assertNotVisible: "Compose"
 - runFlow:
     when:
       platform: Android
@@ -49,7 +49,3 @@ tags:
 - takeScreenshot: chats--space-tab
 - tapOn: "All, .*"
 - assertVisible: "Badminton Club, WhatsApp.*"
-# Compose has no target of its own: it opens the search bar, where a chat to write in is found.
-- tapOn: "Compose"
-- assertVisible: "Search"
-- takeScreenshot: search--from-compose

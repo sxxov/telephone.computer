@@ -1,6 +1,5 @@
 import { expect, mock, test } from "bun:test";
 import { fileURLToPath } from "node:url";
-import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { mergeChats } from "../../../packages/client/messenger/src/features/chats/merge";
 import type { ChatListRow } from "../../../packages/client/messenger/src/features/chats/merge";
 import { nameOfEmail } from "../../../packages/client/messenger/src/features/chats/identity";
@@ -111,7 +110,6 @@ function pageProps(
     onSelect: (key: string) => log.push(`select ${key}`),
     onNewSpace: () => log.push("new space"),
     onSettings: () => log.push("settings"),
-    onCompose: () => log.push("compose"),
     search: {
       value: "",
       onChange: (query: string) => log.push(`query ${query}`),
@@ -159,6 +157,21 @@ function toolbar(tree: unknown, placement: "left" | "right"): Node {
   return found;
 }
 
+/** The buttons declared at the bar's trailing side (none when the bar declares no trailing toolbar). */
+function trailingButtons(tree: unknown): Node[] {
+  const right = nodes(tree, "Stack.Toolbar").find(
+    (node: r<Node>) => node.props.placement === "right",
+  );
+  return right === undefined ? [] : nodes(right, "Stack.Toolbar.Button");
+}
+
+/** Every accessibility label the page's bar declares on its buttons. */
+function accessibilityLabelsOf(tree: unknown): string[] {
+  return nodes(tree, "Stack.Toolbar.Button").map((node: r<Node>) =>
+    String(node.props.accessibilityLabel ?? ""),
+  );
+}
+
 /** The options the page gave its route, merged in the order it declared them. */
 function barOf(tree: unknown): Record<string, unknown> {
   return Object.assign(
@@ -187,7 +200,7 @@ function pillNames(tree: unknown): string[] {
     );
 }
 
-test("the bar has the person's avatar, which opens Settings, and Compose; while the account is unread the avatar is its empty plate", () => {
+test("the bar has the person's avatar, which opens Settings, and nothing at its trailing side; while the account is unread the avatar is its empty plate", () => {
   for (const kind of ["ios", "android"] as const) {
     const { tree, log } = page(kind);
     const left = toolbar(tree(), "left");
@@ -196,14 +209,8 @@ test("the bar has the person's avatar, which opens Settings, and Compose; while 
     (pressable(left, "Settings").props.onPress as () => void)();
     expect(log).toEqual(["settings"]);
   }
-  const { tree, log } = page("ios");
-  const [compose] = nodes(toolbar(tree(), "right"), "Stack.Toolbar.Button");
-  expect(compose?.props).toMatchObject({
-    icon: ICONS.compose.ios,
-    accessibilityLabel: "Compose",
-  });
-  (compose?.props.onPress as () => void)();
-  expect(log).toEqual(["compose"]);
+  // The owner removed the top-right Compose button (the 2026-10-29 walkthrough): the bar has no trailing button on either platform.
+  expect(trailingButtons(page("ios").tree())).toEqual([]);
   // While the account is unread (or signed out) the bar draws the avatar's empty plate at its final size: never the bare person symbol.
   const unread = page("ios", { account: null }).tree();
   expect(nodes(toolbar(unread, "left"), "Stack.Toolbar.View")).toHaveLength(1);
@@ -226,20 +233,14 @@ test("the bar has the person's avatar, which opens Settings, and Compose; while 
   env.system.os = "ios";
 });
 
-test("on Android Compose is an app bar action drawn from its Material Symbol, once the symbol is drawn", async () => {
+test("on Android the app bar has no trailing action either: no Compose, whatever the symbol's state", async () => {
   const { mounted } = page("android");
   try {
     mounted.flush();
     await new Promise<void>((done) => setTimeout(done, 0));
     mounted.flush();
-    const [compose] = nodes(
-      toolbar(mounted.tree, "right"),
-      "Stack.Toolbar.Button",
-    );
-    expect(compose?.props).toMatchObject({
-      accessibilityLabel: "Compose",
-      icon: { uri: expect.stringContaining(ICONS.compose.android) },
-    });
+    expect(trailingButtons(mounted.tree)).toEqual([]);
+    expect(accessibilityLabelsOf(mounted.tree)).not.toContain("Compose");
     mounted.unmount();
   } finally {
     env.system.os = "ios";

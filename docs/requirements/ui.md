@@ -289,14 +289,14 @@ Each section lists what the screen shows, what each control does, its states, an
 
 Screens: `Main.dc.html`. Android is in 3.12.
 
-- Shows: the system bar with the person's avatar as the leading bar button and Compose as the trailing one, and the large title "Chats" ([C132](decisions.md)). Under the title, the platform's search bar (§0 R-6), then the Spaces as pills: All, Family, Work (§0 R-7). Then the chat list, full width.
+- Shows: the system bar with the person's avatar as the leading bar button, and the large title "Chats" ([C132](decisions.md)). The bar has no trailing button: Compose, which only started search, was removed by the owner (the v0.1 walkthrough of 2026-10-29, the C150 round). Under the title, the platform's search bar (§0 R-6), then the Spaces as pills: All, Family, Work (§0 R-7). Then the chat list, full width.
 - There is no sidebar and no drawer. Spaces switch through the pills, by tapping a pill or by swiping the list sideways.
 - Pills (§0 R-7): on both platforms a horizontally scrolling row of capsule pills under the search bar, with the selected pill filled in the accent; on Android the pills are M3 chips (section 3.12). There are no tabs and no segmented control. The row scrolls sideways to the screen edge.
 - Each pill has an unread badge: an accent circle, at least 16px, with numerals in the opposite neutral, in the Micro style. The add button, with the New Space icon and the accessibility label "New Space", is the last pill of the row (§0 R-7).
 - The search bar is the platform's one search look (§0 R-6; section 3.6), 48 dp tall on Android. It shows the placeholder "Search messages and memories".
 - Chat row: the avatar is 52px, with the network badge at its bottom-right. The name uses row-title style and the preview uses row-preview style. A group preview starts with the sender's name. The time is a caption at the top-right. The unread badge is an accent pill of at least 22px with 13px semibold numerals in the opposite neutral, at the bottom-right.
 - When two accounts of one network are linked, the row names the account. The mock does not draw this.
-- Controls: the avatar opens Settings (`Settings.dc.html`). Compose has no target in the mock. A pill tap or swipe switches the list. The add button opens `NewWorkspace0.dc.html`. The search bar opens search (`Search.dc.html`) in place. A chat row opens `Conversation.dc.html`.
+- Controls: the avatar opens Settings (`Settings.dc.html`). A pill tap or swipe switches the list. The add button opens `NewWorkspace0.dc.html`. The search bar opens search (`Search.dc.html`) in place. A chat row opens `Conversation.dc.html`.
 - States: pill selected or not. Each badge is the unread count of the chats in that view. All shows 9 chats, newest first. Family (badge 7) shows Mum, Tan family and Wei Jie Tan. Work (badge 1) shows Office — Q4 launch and Hafiz.
 
 ### 3.2 Conversation
@@ -526,7 +526,7 @@ Screens: `FTUE01.dc.html` to `FTUE11.dc.html`, including the link sub-screens FT
 Screens: `AndroidChats.dc.html`.
 
 - Every screen has an M3 version built from Material 3 components (Jetpack Compose through `@expo/ui`) wherever one exists: the top app bar, buttons, sheets, menus, dialogs, list items, the search bar, chips, segmented buttons, checkboxes, progress indicators and snackbars ([C132](decisions.md)). The mock draws only the chat list. The other Android screens have the same structure as the iOS screens (§0 R-12); the Material conventions live inside the kit's components.
-- Top app bar: the large title "Chats", an avatar icon button at the leading side, which opens Settings, and a Compose action (Compose icon) at the trailing side. On scroll it changes colour as M3 top app bars do.
+- Top app bar: the large title "Chats" and an avatar icon button at the leading side, which opens Settings; no trailing action (the owner removed Compose, 2026-10-29, as on iOS in 3.1). On scroll it changes colour as M3 top app bars do.
 - Search bar (§0 R-6): the same search field as on iOS, in its M3 form, 48 dp tall rather than M3's 56, under the large title and above the pills, with the placeholder "Search messages and memories". It becomes active in place (section 3.6).
 - Space pills (§0 R-7): the same scrolling pills as iOS (All, Family, Work), as M3 chips under the search bar, switched by tap or by swiping the list (a pager). Each has the same badge as iOS. The add button is the last pill of the row, with the New Space icon and the accessibility label "New Space", and goes to `NewWorkspace0.dc.html`.
 - List: M3 list items with no dividers and no disclosure chevrons, grouped as section 1.10 says. Avatars and badges match iOS in content; their shapes follow section 1.10.

@@ -189,7 +189,6 @@ const { useChatsSearch } = (await import(
   useChatsSearch: (open: boolean) => {
     field: Record<string, unknown>;
     results: unknown;
-    focus: () => void;
   };
 };
 const ChatSearchScreen = await load(
@@ -307,14 +306,6 @@ test("a link to /search starts search as it appears: the field is focused the mo
   attachField(latest!.field);
   expect(log).toEqual(["field focus", "field focus"]);
   expect(transitions.size).toBe(0);
-});
-
-test("Compose starts search and puts the cursor in the field", () => {
-  reset();
-  mount(ChatsHarness, { open: false });
-  attachField(latest!.field);
-  latest?.focus();
-  expect(log).toEqual(["field focus"]);
 });
 
 test("choosing a recent search searches its words, which the field shows; opening a memory's sources first lets go of the keyboard", () => {

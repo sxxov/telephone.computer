@@ -46,7 +46,6 @@ export type ChatsPageProps = {
   onSelect: (key: string) => void;
   onNewSpace: () => void;
   onSettings: () => void;
-  onCompose: () => void;
   search: Omit<SearchFieldProps, "placement">;
   /** What search shows while it is active, in the chats' place. */
   results: ReactElement;
@@ -113,9 +112,10 @@ function statusOf(props: r<ChatsPageProps>): ListStatusProps | undefined {
 }
 
 /**
- * The Chats page (ui.md 3.1, 3.12): the person's avatar (Settings) and
- * Compose in the bar, the large title, search under it and the Spaces as
- * pills with New Space last (§0 R-6, R-7), then the chats, newest first, read
+ * The Chats page (ui.md 3.1, 3.12): the person's avatar (Settings) alone in
+ * the bar (no trailing button: the owner removed Compose, 2026-10-29), the
+ * large title, search under it and the Spaces as pills with New Space last
+ * (§0 R-6, R-7), then the chats, newest first, read
  * page by page. iOS draws it on the plain page; Android keeps the header on
  * the page tone over the chats' rounded container. Swiping the chats
  * sideways moves between Spaces; while search is active its results take
@@ -135,9 +135,6 @@ export function ChatsPage(props: r<ChatsPageProps>) {
             avatar: props.account ?? { name: "" },
             onPress: props.onSettings,
           },
-          trailing: [
-            { label: "Compose", icon: "compose", onPress: props.onCompose },
-          ],
         },
         search: props.search,
         filters: {
