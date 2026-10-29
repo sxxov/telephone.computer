@@ -194,7 +194,7 @@ export const MAX_HISTORY_RUN_WINDOWS = 4096;
 // The setup checklist (C131) has nine facts today; sixteen leaves room to add one without a contract change,
 // and still bounds one read.
 export const SETUP_FACTS_MAX = 16;
-// One fact carries a few counts (history: conversations, chats, messages); eight bounds one fact's size.
+// One fact carries a few counts (history: conversations, progress, unavailable, chats, messages); eight bounds one fact's size.
 export const SETUP_FACT_COUNTS_MAX = 8;
 
 // Background sync (plan064 M4b): one WorkManager run of the device's sync service drains its queue for at most this

@@ -34,8 +34,15 @@ function fact(
   };
 }
 
-const counts = (conversations: number, chats: number, messages: number) => [
+const counts = (
+  conversations: number,
+  chats: number,
+  messages: number,
+  more: { progress?: number; unavailable?: number } = {},
+) => [
   { name: "conversations", value: conversations },
+  { name: "progress", value: more.progress ?? 0 },
+  { name: "unavailable", value: more.unavailable ?? 0 },
   { name: "chats", value: chats },
   { name: "messages", value: messages },
 ];
@@ -371,4 +378,56 @@ test("the import never waits on a Space or the server: it follows the checklist'
   const finished = await now();
   expect(finished).toMatchObject({ done: true, title: "History Imported" });
   expect(calls).toHaveLength(3);
+});
+
+test("the bar follows what the app has sent as well as the chats made, so it moves while chunks arrive", () => {
+  const bar = (
+    code: string,
+    conversations: number,
+    chats: number,
+    progress: number,
+  ) =>
+    firstApp(
+      fact("history_received", "working", {
+        code,
+        counts: counts(conversations, chats, 0, { progress }),
+      }),
+    );
+  // Nothing known yet: indeterminate, not 0%.
+  expect(bar("waiting_for_phone", 0, 0, 0).fraction).toBeNull();
+  // The app reports progress before any chat exists: the bar is already moving.
+  expect(bar("receiving", 0, 0, 40).fraction).toBeCloseTo(0.2, 5);
+  // Half of what was sent is made into chats while 60% of the history has come.
+  expect(bar("receiving", 100, 50, 60).fraction).toBeCloseTo(0.55, 5);
+  // Everything sent and made: full; a chat count past the conversations never passes it.
+  expect(bar("creating_chats", 100, 100, 100).fraction).toBe(1);
+  expect(bar("creating_chats", 10, 12, 100).fraction).toBe(1);
+  // Never past the whole, whatever the app reports.
+  expect(bar("receiving", 10, 10, 250).fraction).toBe(1);
+  expect(bar("receiving", 100, 50, 60)).toMatchObject({ progress: 60 });
+});
+
+test("a lost chunk shows its reason and fix once the import is stuck, and the app asked the phone again", () => {
+  const lost = firstApp(
+    fact("history_received", "working", {
+      code: "history_chunk_unavailable",
+      stuck: true,
+      counts: counts(0, 0, 0, { unavailable: 1 }),
+    }),
+  );
+  expect(lost).toMatchObject({ phase: "waiting_for_phone", unavailable: 1 });
+  expect(lost.stuck).toEqual({
+    code: "history_chunk_unavailable",
+    reason: "WhatsApp could not send part of your history",
+    fix: "Open WhatsApp on your phone and keep it open; we asked it to send that part again",
+  });
+  // Before the budget it is only working.
+  expect(
+    firstApp(
+      fact("history_received", "working", {
+        code: "history_chunk_unavailable",
+        counts: counts(0, 0, 0, { unavailable: 1 }),
+      }),
+    ).stuck,
+  ).toBeNull();
 });

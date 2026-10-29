@@ -35,7 +35,15 @@ export type PhoneImport = {
   chats: number;
   /** Messages loaded into those chats. */
   messages: number;
-  /** Chats ready of conversations received; null while that is not known (nothing received yet). */
+  /** The furthest the app said its history had come, in percent (WhatsApp's own count); 0 when it has said nothing. */
+  progress: number;
+  /** Chunks of the history the app no longer had when they were asked for (the phone was asked to send them again). */
+  unavailable: number;
+  /**
+   * How far the import is: what the app has sent (its own progress) and the chats made of it, evenly, so the bar
+   * moves while chunks arrive and chats appear. Chats ready of conversations received while the app reports no
+   * progress; null while nothing is known (nothing received yet).
+   */
   fraction: number | null;
   /** "Waiting for your phone", "Receiving chats", "Creating chats", "Imported". */
   phaseLabel: string;
@@ -71,6 +79,9 @@ const PHASES: ReadonlySet<string> = new Set([
   "creating_chats",
 ]);
 
+/** The fact's code when a chunk of the history was lost and nothing else has come. */
+const CHUNK_UNAVAILABLE = "history_chunk_unavailable";
+
 const COPY = {
   title: "Importing Chats",
   doneTitle: "History Imported",
@@ -91,7 +102,7 @@ function countOf(fact: r<SetupFact> | undefined, name: string): number {
 
 function phaseOf(fact: r<SetupFact> | undefined): PhoneImportPhase {
   if (fact?.state === "done") return "done";
-  // A fact that names no phase (a failure, a missing fact) has not got going as far as we can tell.
+  // A fact that names no phase (a failure, a missing fact, a lost first chunk) has not got going as far as we can tell.
   return fact !== undefined && fact.code !== null && PHASES.has(fact.code)
     ? (fact.code as PhoneImportPhase)
     : "waiting_for_phone";
@@ -113,7 +124,10 @@ function phaseLabel(network: SourceNetwork, phase: PhoneImportPhase): string {
 }
 
 /** What to do about a stuck import: WhatsApp sends its history from the phone, so the phone must stay connected. */
-function fixOf(network: SourceNetwork): string {
+function fixOf(network: SourceNetwork, code: string | null): string {
+  // We asked the phone to send the lost part again; it only can while WhatsApp is open there.
+  if (code === CHUNK_UNAVAILABLE)
+    return "Open WhatsApp on your phone and keep it open; we asked it to send that part again";
   return network === "whatsapp"
     ? "Keep WhatsApp open on your phone and connected"
     : "Keep this app open and your phone online";
@@ -123,8 +137,11 @@ function reasonOf(
   network: SourceNetwork,
   phase: PhoneImportPhase,
   failing: boolean,
+  code: string | null,
 ): string {
   if (failing) return "Importing hit a problem";
+  if (code === CHUNK_UNAVAILABLE)
+    return `${networkLabel(network)} could not send part of your history`;
   if (phase === "creating_chats")
     return "Your chats are taking too long to set up";
   if (phase === "receiving") return "Your chats have stopped arriving";
@@ -151,8 +168,8 @@ function stuckOf(
   if (!fact.stuck) return null;
   return {
     code,
-    reason: reasonOf(network, phase, fact.state === "failing"),
-    fix: fixOf(network),
+    reason: reasonOf(network, phase, fact.state === "failing", code),
+    fix: fixOf(network, code),
   };
 }
 
@@ -176,6 +193,19 @@ function countsOf(
   return [countText(messages, "message"), ready];
 }
 
+/** The bar: see `PhoneImport.fraction`. */
+function fractionOf(
+  phase: PhoneImportPhase,
+  progress: number,
+  conversations: number,
+  chats: number,
+): number | null {
+  if (phase === "done") return 1;
+  const made = conversations === 0 ? 0 : Math.min(1, chats / conversations);
+  if (progress > 0) return Math.min(1, (progress / 100 + made) / 2);
+  return conversations === 0 ? null : made;
+}
+
 /** One linked app's import from its connection's `history_received` fact (undefined: the service has not said yet). */
 function phoneImport(
   network: SourceNetwork,
@@ -186,6 +216,7 @@ function phoneImport(
   const conversations = countOf(fact, "conversations");
   const chats = countOf(fact, "chats");
   const messages = countOf(fact, "messages");
+  const progress = Math.min(100, countOf(fact, "progress"));
   const label = phaseLabel(network, phase);
   return {
     network,
@@ -195,12 +226,9 @@ function phoneImport(
     conversations,
     chats,
     messages,
-    fraction:
-      phase === "done"
-        ? 1
-        : conversations === 0
-          ? null
-          : Math.min(1, chats / conversations),
+    progress,
+    unavailable: countOf(fact, "unavailable"),
+    fraction: fractionOf(phase, progress, conversations, chats),
     phaseLabel: label,
     counts: countsOf(conversations, chats, messages),
     stuck: stuckOf(network, fact, phase),
