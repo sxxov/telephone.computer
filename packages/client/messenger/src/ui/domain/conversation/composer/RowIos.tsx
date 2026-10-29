@@ -1,6 +1,6 @@
 import { GlassEffectContainer, HStack, Host, Spacer } from "@expo/ui/swift-ui";
 import { frame } from "@expo/ui/swift-ui/modifiers";
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -155,15 +155,21 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
       0,
     ),
   );
-  const grown = docked ?? opening;
-  const grow = useFieldGrowth(grown);
+  const moving = useSharedValue(false);
+  const own = useMemo(() => ({ grown: opening, moving }), [opening, moving]);
+  const field = docked ?? own;
+  const grown = field.grown;
+  const grow = useFieldGrowth(field);
   // The row's width, read from its own layout; until then, the window less the margins it floats in.
   const [row, setRow] = useState(window.width - 2 * theme.spacing[4]);
   const attach = attachForm(props) !== "none";
   const width = textWidth(row, { hit, gap, attach });
+  // An emptied field is a send (or a clear): its room goes in that frame, with the message the timeline takes; typing and deleting move on the spring.
+  const sent = props.text === "";
   const grows = useCallback(
-    (lines: number) => grow(fieldHeight(theme, window.fontScale, lines, 0)),
-    [grow, theme, window.fontScale],
+    (lines: number) =>
+      grow(fieldHeight(theme, window.fontScale, lines, 0), sent),
+    [grow, theme, window.fontScale, sent],
   );
   const box = useAnimatedStyle(() => ({ height: hit + grown.get() }));
   const flow = useAnimatedStyle(() => ({

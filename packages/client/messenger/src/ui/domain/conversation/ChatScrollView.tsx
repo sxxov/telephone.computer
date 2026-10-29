@@ -14,9 +14,11 @@ import {
   useAnimatedRef,
   type AnimatedRef,
   useScrollOffset,
+  useDerivedValue,
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
+import type { FieldGrowth } from "./fieldGrowth";
 import { putBackTo } from "./putBack";
 import type { EndHold } from "./usePinnedEnd";
 
@@ -58,6 +60,13 @@ export type ChatScroll = {
      * offset instead of its own change, so the hold's displacement is undone with the room and the list returns to where it was.
      */
     landing: SharedValue<number>;
+    /**
+     * The composer's field growth: the list's end room has it already (`extra`), and the scroll view moves its offset by its change itself
+     * in the frame it is written, from the offset its own thread holds, while it moves, with the keyboard controller's follow frozen. That
+     * follow clamps each frame's target to the content size it last heard of, which is a frame stale after a send: it pulled the list
+     * back to the end the old content had, and the new message stayed under the field (C150).
+     */
+    field?: FieldGrowth;
     /** The offset this view had where the dock's last move ended with no sheet up (-1 for none, or after the reader dragged): the landing as the sheet goes. */
     rest: SharedValue<number>;
     /** The sheet was asked for and has not gone. */
@@ -160,7 +169,33 @@ function useScrollHandles() {
     () => glide?.busy.value ?? false,
     (busy, before) => {
       if (busy || before === null) return;
-      if (!(dock?.moving.value ?? false)) following.value = false;
+      if (
+        !(dock?.moving.value ?? false) &&
+        !(dock?.field?.moving.value ?? false)
+      )
+        following.value = false;
+    },
+  );
+  // The composer's growth writes by the same rule from the same running total (a send's glide and the field's collapse move together on one
+  // spring): the offset follows the field 1:1, from the offset the move began at plus the change since, never a read of the view's events,
+  // which are a frame behind its own writes and would lose part of every frame's change.
+  useAnimatedReaction(
+    () => dock?.field?.grown.get() ?? 0,
+    (current, before) => {
+      const field = dock?.field;
+      if (field === undefined || before === null || current === before) return;
+      const base = following.value ? written.value : offsetNow();
+      written.value = Math.max(0, base + current - before);
+      following.value = field.moving.get() || (glide?.busy.value ?? false);
+      scrollTo(view, 0, written.value, false);
+    },
+  );
+  useAnimatedReaction(
+    () => dock?.field?.moving.get() ?? false,
+    (moving, before) => {
+      if (moving || before === null) return;
+      if (!(glide?.busy.value ?? false) && !(dock?.moving.value ?? false))
+        following.value = false;
     },
   );
   return { view, heard };
@@ -182,6 +217,13 @@ function useScrollHandles() {
 export function ChatScrollView(props: r<ScrollViewProps>) {
   const { offset, onInsetChange, extra, dock } = useContext(ChatScrollContext);
   const { view, heard } = useScrollHandles();
+  // The keyboard controller's follow of the end room is frozen while the dock moves it, and while the composer's field does.
+  const still = useSharedValue(false);
+  const frozen = useDerivedValue(
+    () =>
+      (dock?.moving.get() ?? false) ||
+      (dock?.field?.moving.get() ?? still.get()),
+  );
   const [, setNode] = useState<unknown>(null);
   const scrolled = useCallback(
     (event: unknown) => {
@@ -223,7 +265,7 @@ export function ChatScrollView(props: r<ScrollViewProps>) {
       onScroll={scrolled}
       onScrollBeginDrag={dragged}
       keyboardLiftBehavior="always"
-      freeze={dock?.moving ?? false}
+      freeze={frozen}
       offset={offset}
       onContentInsetChange={onInsetChange}
       {...(extra === undefined ? {} : { extraContentPadding: extra })}

@@ -60,7 +60,7 @@ export function Composer(props: r<ComposerProps>) {
     <View>
       <Stack gap="item">
         {hasAbove(props) ? (
-          <Raised by={grown}>
+          <Raised by={grown?.grown ?? null}>
             <ComposerAbove {...props} />
           </Raised>
         ) : null}

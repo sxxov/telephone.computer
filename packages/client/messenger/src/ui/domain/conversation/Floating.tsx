@@ -21,7 +21,7 @@ import { useScrolledBarTone } from "../../screens/barTone";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
-import { FieldGrowthContext } from "./fieldGrowth";
+import { FieldGrowthContext, type FieldGrowth } from "./fieldGrowth";
 import { PageFade } from "./parts/PageFade";
 import { useSoftEdge } from "./softEdge";
 
@@ -75,7 +75,7 @@ export type ComposerDockProps = {
    * so the page's tone and soft edge behind it, the slot above it and the notices follow it in the frame it is written, and the
    * timeline's end room does too (C150).
    */
-  field?: SharedValue<number>;
+  field?: FieldGrowth;
   /**
    * The reply's strip or sheet, the one reply indicator: it stands in a slot above the dock's own content and out of its flow, so the
    * dock's height is the row's and the notices' only, and what the slot holds takes the room the screen gives it (UL-71 S2). The slot
@@ -235,7 +235,7 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   const side = theme.spacing[4];
   const none = useSharedValue(0);
   const room = props.room ?? none;
-  const field = props.field ?? none;
+  const field = props.field?.grown ?? none;
   const slot = props.strip !== undefined && props.strip !== null;
   return (
     <FieldGrowthContext value={props.field ?? null}>
