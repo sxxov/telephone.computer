@@ -1,19 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import {
+  Text as NativeText,
   TextInput,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
   type TextInputProps,
+  type TextLayoutEvent,
 } from "react-native";
 import { caretProps } from "./caret";
-import {
-  LINES,
-  LinesProbe,
-  fieldPadding,
-  lineAt,
-  useLines,
-} from "./messageLines";
+import { LINES, fieldPadding, lineAt, useLines } from "./messageLines";
 import { Text } from "../primitives/Text";
 import { useLayout } from "../primitives/layout";
 import type { Theme } from "../theme/theme";
@@ -82,6 +78,38 @@ function DisabledLine(
         </Text>
       </View>
     </View>
+  );
+}
+
+/**
+ * The same words, in the same type, at the width the field's own text has, drawn hidden: what they come to is the
+ * lines the field needs. It is read on mount and on every value, so a draft or a suggestion set before the field
+ * was laid out grows it at once, which `onContentSizeChange` alone does not say (OWN-2).
+ */
+function LinesProbe(
+  props: r<{ value: string; width: number; onLines: (lines: number) => void }>,
+) {
+  const theme = useTheme();
+  const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
+  return (
+    <NativeText
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
+      onTextLayout={(event: r<TextLayoutEvent>) =>
+        props.onLines(event.nativeEvent.lines.length)
+      }
+      style={{
+        ...body,
+        position: "absolute",
+        opacity: 0,
+        left: 0,
+        width: props.width,
+      }}
+    >
+      {props.value}
+    </NativeText>
   );
 }
 

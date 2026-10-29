@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  PixelRatio,
-  Text as NativeText,
-  useWindowDimensions,
-  type TextLayoutEvent,
-} from "react-native";
+import { PixelRatio, useWindowDimensions } from "react-native";
 import type { Theme } from "../theme/theme";
 import { grow } from "../theme/glyph";
 import { useTheme } from "../theme/useTheme";
@@ -170,36 +165,4 @@ export function useLines(
       ...part,
     }));
   return { lines, reading, hidden };
-}
-
-/**
- * The same words, in the same type, at the width the field's own text has, drawn hidden: what they come to is the
- * lines the field needs. It is read on mount and on every value, so a draft or a suggestion set before the field
- * was laid out grows it at once, which `onContentSizeChange` alone does not say (OWN-2).
- */
-export function LinesProbe(
-  props: r<{ value: string; width: number; onLines: (lines: number) => void }>,
-) {
-  const theme = useTheme();
-  const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
-  return (
-    <NativeText
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      maxFontSizeMultiplier={maxFontSizeMultiplier}
-      onTextLayout={(event: r<TextLayoutEvent>) =>
-        props.onLines(event.nativeEvent.lines.length)
-      }
-      style={{
-        ...body,
-        position: "absolute",
-        opacity: 0,
-        left: 0,
-        width: props.width,
-      }}
-    >
-      {props.value}
-    </NativeText>
-  );
 }
