@@ -53,6 +53,20 @@ export function replyTo(
 }
 
 /**
+ * A swipe to reply, as WhatsApp's: the message is quoted in the composer's reply strip and the field takes the keyboard. It opens no
+ * sheet (that stays on the inline suggestions and the strip's own control, ui.md 3.4, C150); a chat that takes no reply, or a message
+ * that is gone, does nothing.
+ */
+export function quoteReply(
+  composer: Pick<ComposerModel, "canReply" | "selectReply" | "askFocus">,
+  event: r<TimelineEvent>,
+): void {
+  if (!composer.canReply || event.removed) return;
+  composer.selectReply(event);
+  composer.askFocus();
+}
+
+/**
  * A tapped suggestion: its whole text goes into the composer and the sheet
  * shrinks back into its strip, which still says what the reply answers. Sending stays an explicit tap on Send
  * (C104), so there is no send here.

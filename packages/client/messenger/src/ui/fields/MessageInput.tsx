@@ -115,6 +115,15 @@ function LinesProbe(
   );
 }
 
+/** The text view's ref, which takes the keyboard each time the count of asks goes up (a swipe to reply puts the person in the field). */
+function useFocusWhenAsked(asks: number) {
+  const input = useRef<TextInput>(null);
+  useEffect(() => {
+    if (asks > 0) input.current?.focus();
+  }, [asks]);
+  return input;
+}
+
 /** What the text view's style needs of the field around it. */
 type InputStyleSpec = {
   lines: number;
@@ -187,11 +196,7 @@ export function MessageInput(props: r<MessageInputProps>) {
   const own = useRef<string | null>(null);
   const { lines, reading, hidden } = useLines(props.value, { min, max }, own);
   const { onLines } = props;
-  const input = useRef<TextInput>(null);
-  const asks = props.focusAsks ?? 0;
-  useEffect(() => {
-    if (asks > 0) input.current?.focus();
-  }, [asks]);
+  const input = useFocusWhenAsked(props.focusAsks ?? 0);
   useLayoutEffect(() => onLines?.(lines), [lines, onLines]);
   const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
   if (props.disabled === true && props.value === "")

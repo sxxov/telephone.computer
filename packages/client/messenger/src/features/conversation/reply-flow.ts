@@ -16,7 +16,7 @@ import {
   type ReplySheet,
   type SheetOpener,
 } from "./reply-sheet";
-import { openSheetFor, replyTo } from "./reply-start";
+import { openSheetFor, quoteReply, replyTo } from "./reply-start";
 
 type FlowInput = {
   sheet: ReplySheet;
@@ -51,12 +51,7 @@ function useReplyFlow(input: r<FlowInput>): {
   // A swipe to reply is WhatsApp's: the message is quoted in the strip above the composer and the field takes the keyboard. It opens
   // no sheet: the sheet stays on the inline suggestions and the strip's own control (ui.md 3.4, C150).
   const quote = useCallback(
-    (event: r<TimelineEvent>) => {
-      const { composer } = latest.current;
-      if (!composer.canReply || event.removed) return;
-      composer.selectReply(event);
-      composer.askFocus();
-    },
+    (event: r<TimelineEvent>) => quoteReply(latest.current.composer, event),
     [latest],
   );
   const up = sheet.state.expanded ? sheet.state.target : null;
