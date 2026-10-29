@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -235,5 +236,56 @@ func TestOpeningAChatInTheAppClearsItsUnreadCountAndLaterNewsCountsAgain(t *test
 	fixture.fromPeer(t, peer, "3EB0NEWS2", now.Add(2*time.Minute))
 	if unread := fixture.listed(t, peer.String()).UnreadCount; unread != 1 {
 		t.Fatalf("unread after a new message = %d, want 1", unread)
+	}
+}
+
+func TestOpeningAChatTellsWhatsAppItsNewMessagesWereReadInOneReceiptPerSender(t *testing.T) {
+	fixture := newChatFixture(t, "60123456951")
+	peer := fixture.hearFromPeer(t, "2055550151")
+	now := time.Now().Truncate(time.Second)
+	fixture.fromPeer(t, peer, "3EB0NEWS51", now.Add(time.Minute))
+	fixture.fromPeer(t, peer, "3EB0NEWS52", now.Add(2*time.Minute))
+	chatKey := localmatrix.ChatKey("whatsapp", fixture.account, peer.String())
+	open := func() {
+		callNative[markChatReadResponse](t, fixture.runtime, "markChatRead", nativeRequest(t, fixture.runtime, map[string]any{"chatKey": chatKey}))
+	}
+
+	open()
+	eventually(t, "the read receipt", func() ([]string, bool) { got := fixture.server.readReceipts(); return got, len(got) >= 1 })
+	// The three unread messages, newest first, tell WhatsApp in one receipt: no call for each message.
+	if got := fixture.server.readReceipts(); len(got) != 1 ||
+		got[0] != "read "+peer.String()+" <nil> 3EB0NEWS52 3EB0NEWS51 3EB0HELLO2055550151" {
+		t.Fatalf("receipts sent = %q, want one receipt for the three unread messages, newest first", got)
+	}
+	// Opening a chat that is read tells nobody; a message that arrives in it is told alone.
+	open()
+	fixture.fromPeer(t, peer, "3EB0NEWS53", now.Add(3*time.Minute))
+	open()
+	eventually(t, "the second receipt", func() ([]string, bool) { got := fixture.server.readReceipts(); return got, len(got) >= 2 })
+	if got := fixture.server.readReceipts(); len(got) != 2 || got[1] != "read "+peer.String()+" <nil> 3EB0NEWS53" {
+		t.Fatalf("receipts sent = %q, want the second for the new message alone", got)
+	}
+
+	// In a group each sender's messages are one receipt, naming the sender.
+	group := fixture.joinGroup(t, "120363412345678981", groupSettings{topic: "Lunch", selfAdmin: true})
+	creator := types.NewJID("20"+group.User[len(group.User)-8:], types.HiddenUserServer)
+	member := types.NewJID("21"+group.User[len(group.User)-8:], types.HiddenUserServer)
+	for index, sender := range []types.JID{creator, member, creator} {
+		fixture.client.Client.DangerousInternals().DispatchEvent(groupMessage(group, sender, "3EB0GROUP5"+strconv.Itoa(index), &waE2E.Message{Conversation: proto.String("hi")}))
+		time.Sleep(20 * time.Millisecond)
+	}
+	fixture.waitFor(t, "the group's messages", `SELECT count(*) FROM local_event WHERE message_id LIKE ?`, "%:3EB0GROUP52")
+	callNative[markChatReadResponse](t, fixture.runtime, "markChatRead", nativeRequest(t, fixture.runtime,
+		map[string]any{"chatKey": localmatrix.ChatKey("whatsapp", fixture.account, group.String())}))
+	eventually(t, "the group's receipts", func() ([]string, bool) { got := fixture.server.readReceipts(); return got, len(got) >= 4 })
+	got := fixture.server.readReceipts()[2:]
+	slices.Sort(got)
+	want := []string{
+		"read " + group.String() + " " + creator.String() + " 3EB0GROUP52 3EB0GROUP50",
+		"read " + group.String() + " " + member.String() + " 3EB0GROUP51",
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("group receipts = %q, want %q", got, want)
 	}
 }

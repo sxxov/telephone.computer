@@ -74,6 +74,8 @@ type fakeWhatsApp struct {
 	// groupError, when not empty, is the error code the next group query gets.
 	iqs        []waBinary.Node
 	groupError string
+	// receipts keeps every receipt node the client sent, in order (readReceipts).
+	receipts []waBinary.Node
 	// gone lists media paths the host no longer has: it answers them 410, as it
 	// does an expired blob, and goneHits counts the requests it refused.
 	gone     map[string]bool
@@ -289,11 +291,13 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 			server.chatStates++
 			server.mu.Unlock()
 		case "receipt":
+			server.mu.Lock()
 			if node.Attrs["type"] == "server-error" {
-				server.mu.Lock()
 				server.resends = append(server.resends, fmt.Sprint(node.Attrs["id"]))
-				server.mu.Unlock()
+			} else {
+				server.receipts = append(server.receipts, *node)
 			}
+			server.mu.Unlock()
 		case "message":
 			server.mu.Lock()
 			server.acked++
@@ -424,6 +428,24 @@ func (server *fakeWhatsApp) queriesIn(namespace string) []waBinary.Node {
 		if query.Attrs["xmlns"] == namespace {
 			found = append(found, query)
 		}
+	}
+	return found
+}
+
+// readReceipts is the receipt nodes the client has sent, as `type to participant ids`: the ids of the first message and
+// of the list items, in order.
+func (server *fakeWhatsApp) readReceipts() []string {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	var found []string
+	for _, node := range server.receipts {
+		line := fmt.Sprint(node.Attrs["type"], " ", node.Attrs["to"], " ", node.Attrs["participant"], " ", node.Attrs["id"])
+		for _, child := range node.GetChildren() {
+			for _, item := range child.GetChildren() {
+				line += fmt.Sprint(" ", item.Attrs["id"])
+			}
+		}
+		found = append(found, line)
 	}
 	return found
 }
