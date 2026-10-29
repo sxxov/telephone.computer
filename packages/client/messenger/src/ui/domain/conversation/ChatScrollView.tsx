@@ -89,6 +89,44 @@ const NONE: ChatScroll = { offset: 0, onInsetChange: () => undefined };
 export const ChatScrollContext = createContext<ChatScroll>(NONE);
 
 /**
+ * The composer's growth writes the list's offset by the same rule as the dock's room and a send's glide, from the same running total (a send's
+ * glide and the field's collapse move together on one spring): the offset follows the field 1:1, from the offset the move began at plus the
+ * change since, never a read of the view's events, which are a frame behind its own writes and would lose part of every frame's change.
+ */
+function useFieldFollow(
+  view: r<AnimatedRef<Reanimated.ScrollView>>,
+  written: wr<SharedValue<number>>,
+  following: wr<SharedValue<boolean>>,
+  offsetNow: () => number,
+) {
+  const { dock, glide } = useContext(ChatScrollContext);
+  useAnimatedReaction(
+    () => dock?.field?.grown.get() ?? 0,
+    (current, before) => {
+      const field = dock?.field;
+      if (field === undefined || before === null || current === before) return;
+      const base = following.get() ? written.get() : offsetNow();
+      written.set(Math.max(0, base + current - before));
+      following.set(field.moving.get() || (glide?.busy.get() ?? false));
+      scrollTo(
+        view as AnimatedRef<Reanimated.ScrollView>,
+        0,
+        written.get(),
+        false,
+      );
+    },
+  );
+  useAnimatedReaction(
+    () => dock?.field?.moving.get() ?? false,
+    (moving, before) => {
+      if (moving || before === null) return;
+      if (!(glide?.busy.get() ?? false) && !(dock?.moving.get() ?? false))
+        following.set(false);
+    },
+  );
+}
+
+/**
  * The scroll view's ref and the offset the JS side heard of (`heard`), and what runs on the view's own thread: the hold's put back, the
  * one writer of the list's offset while the dock's room moves, and where the list lands as the sheet goes. The offset a move starts
  * from is the one the view's own events gave (`position`) when it has one, else `heard`.
@@ -176,28 +214,7 @@ function useScrollHandles() {
         following.value = false;
     },
   );
-  // The composer's growth writes by the same rule from the same running total (a send's glide and the field's collapse move together on one
-  // spring): the offset follows the field 1:1, from the offset the move began at plus the change since, never a read of the view's events,
-  // which are a frame behind its own writes and would lose part of every frame's change.
-  useAnimatedReaction(
-    () => dock?.field?.grown.get() ?? 0,
-    (current, before) => {
-      const field = dock?.field;
-      if (field === undefined || before === null || current === before) return;
-      const base = following.value ? written.value : offsetNow();
-      written.value = Math.max(0, base + current - before);
-      following.value = field.moving.get() || (glide?.busy.value ?? false);
-      scrollTo(view, 0, written.value, false);
-    },
-  );
-  useAnimatedReaction(
-    () => dock?.field?.moving.get() ?? false,
-    (moving, before) => {
-      if (moving || before === null) return;
-      if (!(glide?.busy.value ?? false) && !(dock?.moving.value ?? false))
-        following.value = false;
-    },
-  );
+  useFieldFollow(view, written, following, offsetNow);
   return { view, heard };
 }
 

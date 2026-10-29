@@ -80,6 +80,15 @@ function useOpened() {
   return { pickingFor, pickReaction, memoriesOf, openMemories };
 }
 
+/** Settled: every read that is on has answered (a read that is off, a chat whose source takes neither, is not waited for). */
+function answered(
+  results: readonly r<{ isPending: boolean; fetchStatus: string }>[],
+): boolean {
+  return results.every(
+    (result) => !(result.isPending && result.fetchStatus !== "idle"),
+  );
+}
+
 /**
  * Gives the timeline's bubbles what their menus need (see `MessageState`). The
  * reactions are read only where the chat's source takes them, the stars only
@@ -119,14 +128,10 @@ export function MessageStateProvider(
   });
   const react = useReactToMessage(account, chat, chatKey);
   const star = useStarMessage(account, chat, chatKey);
+  const results = [...reactions, ...stars];
+  const read = features !== null && answered(results);
   // A result's `dataUpdatedAt` changes whenever its answer does.
-  // Settled: every read that is on has answered (a read that is off, a chat whose source takes neither, is not waited for), and what the chat's source takes is itself known.
-  const read =
-    features !== null &&
-    [...reactions, ...stars].every(
-      (result) => !(result.isPending && result.fetchStatus !== "idle"),
-    );
-  const readAt = [...reactions, ...stars]
+  const readAt = results
     .map((result) => String(result.dataUpdatedAt))
     .join("|");
   const value = useMemo((): MessageState => {
