@@ -6,6 +6,7 @@ import { useTheme } from "../../ui/theme/useTheme";
 import type { PaidAccount } from "../groups/api";
 import { planOffers } from "../groups/plans";
 import { billingApi } from "./api";
+import { bypassGrants } from "./bypass";
 import { liveBillingConfig, storeChoice } from "./config";
 import {
   ensureCredit,
@@ -25,7 +26,8 @@ import { useResubscribeMutation } from "./useResubscribeMutation";
  * store, or with the operator's pilot grant (an end-to-end build). In store mode `buy` runs the store's purchase
  * for the plan in the lowest free slot of the store account (C134), sends the transaction to the server, and
  * resolves `ready` when a Space can be created; `restore` sends what the store still holds; `resubscribe` pays a
- * paused Space again (P3-22); `change` moves a Space to another plan of its own slot (BP-07). Each resolves with an
+ * paused Space again (P3-22); `change` moves a Space to another plan of its own slot (BP-07). `buy` first lets a
+ * staging build's allowlisted WhatsApp number through with no purchase (C150). Each resolves with an
  * outcome for each expected result and throws only for a failed request (the screen shows it). `plans` is the
  * catalogue's copy with the store's localised prices, as they arrive.
  */
@@ -46,9 +48,14 @@ export function useStoreBilling(paid: PaidAccount) {
   };
   const buy = useMutation({
     mutationFn: async (
-      request: r<{ plan: StorePlanId }>,
+      request: r<{ plan: StorePlanId; phone?: string | null }>,
     ): Promise<CreditOutcome> => {
-      if (choice === null || account === null) return { kind: "ready" };
+      if (account === null) return { kind: "ready" };
+      // A staging build's listed number needs no purchase (C150), in a store build and a pilot build alike.
+      const api = billingApi(account.api.client);
+      if (await bypassGrants(api, request.phone ?? null))
+        return { kind: "ready" };
+      if (choice === null) return { kind: "ready" };
       return ensureCredit(deps(), {
         plan: request.plan,
         accountId: account.userId,

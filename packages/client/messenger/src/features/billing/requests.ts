@@ -1,5 +1,7 @@
 import {
   ListSubscriptionsResult,
+  PlanBypass,
+  PlanBypassResult,
   RestorePurchases,
   RestorePurchasesResult,
   SubmitPurchase,
@@ -34,6 +36,12 @@ const billingRoutes = {
     "/v2/billing/restore",
     RestorePurchases,
     RestorePurchasesResult,
+  ),
+  planBypass: route(
+    "POST",
+    "/v2/billing/plan-bypass",
+    PlanBypass,
+    PlanBypassResult,
   ),
   subscriptions: route(
     "GET",
@@ -126,4 +134,17 @@ export async function readSubscriptions(
     signal,
   );
   return body.items.map(subscriptionOf);
+}
+
+/**
+ * Asks the staging API whether this number (E.164) is on its plan allowlist (C150). True when the API has made a Space
+ * available with no purchase; false when nothing applies, which is every answer a production API gives.
+ */
+export async function claimPlanBypass(
+  client: ApiClient,
+  phone: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const body = await call(client, billingRoutes.planBypass, { phone }, signal);
+  return body.kind === "granted";
 }

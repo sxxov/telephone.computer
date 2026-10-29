@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import type { StorePlanId } from "@common/contracts/plans";
 import { creditText, restoreNote } from "../../billing/text";
+import { useStagingBypassPhone } from "../../billing/useStagingBypassPhone";
 import { useStoreBilling } from "../../billing/useStoreBilling";
 import { usePaidAccount } from "../api";
 import {
@@ -45,7 +46,8 @@ function createInput(
  * Subscribe on the subscription step and Continue on All Plans (C129): the plan is bought through the native
  * store, whose transaction the server turns into a Space to create, and the Space is then created. A build with
  * `EXPO_PUBLIC_PILOT_GRANTS=1` skips the purchase and runs the operator-granted creation, for the end-to-end
- * stack. On success the flow goes on to the import gift (C134). `status` is what went wrong; `note` is what the
+ * stack. A staging build (`EXPO_PUBLIC_STAGING_PLAN_BYPASS=1`) first asks the API whether its linked WhatsApp number is
+ * on the staging allowlist and, if so, creates the Space with no purchase (C150). On success the flow goes on to the import gift (C134). `status` is what went wrong; `note` is what the
  * person is waiting on, or what a restore found; `plans` the catalogue with the store's prices.
  */
 export function useSubscribe(plan: StorePlanId) {
@@ -55,6 +57,7 @@ export function useSubscribe(plan: StorePlanId) {
   const { chats, reading } = useEveryChat();
   const create = useCreateSpace(paid);
   const billing = useStoreBilling(paid);
+  const bypassPhone = useStagingBypassPhone();
   const [status, setStatus] = useState("");
   const [note, setNote] = useState("");
   const [stuck, setStuck] = useState<SubscribeStuck | null>(null);
@@ -74,7 +77,7 @@ export function useSubscribe(plan: StorePlanId) {
     setNote("");
     setStuck(null);
     try {
-      const outcome = await billing.buy({ plan });
+      const outcome = await billing.buy({ plan, phone: bypassPhone });
       if (outcome.kind === "ready") return createSpace();
       if (outcome.kind === "pending")
         setNote(creditText(outcome, billing.platform));
@@ -92,7 +95,8 @@ export function useSubscribe(plan: StorePlanId) {
       setStatus(errorText(error));
     }
   };
-  const offered = billing.offers(plan);
+  // A staging build's number may be on the allowlist, which needs no store product (C150).
+  const offered = billing.offers(plan) || bypassPhone !== null;
   return {
     subscribe: () => void subscribe(),
     restore: () => void restore(),

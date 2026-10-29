@@ -47,6 +47,15 @@ export function liveBillingConfig(): BillingConfig {
   });
 }
 
+/**
+ * Whether this is a staging build (`EXPO_PUBLIC_STAGING_PLAN_BYPASS=1`, C150): it asks the API before a Space is bought
+ * or created whether its linked WhatsApp number is on the staging allowlist. A build without it never sends the number.
+ * The setting is read by name so the bundler can embed it.
+ */
+export function liveStagingBypass(): boolean {
+  return process.env.EXPO_PUBLIC_STAGING_PLAN_BYPASS === "1";
+}
+
 /** What a store build buys, for one platform: the store, its slots, and the product of a plan in a slot. */
 export type StoreChoice = {
   storeName: StoreName;
