@@ -95,6 +95,9 @@ export const CONVERSATION = {
     failY: 10,
     /** The Reply symbol grows in from this share of its size. */
     symbolFrom: 0.6,
+    /** The Reply symbol's slot, and the air between it and the message it follows (C151: it stands beside the message, not at the row's far left). */
+    symbolSlot: 32,
+    symbolGap: 8,
   },
   group: {
     /** The suggestions sit this far in from the inline group's edge, concentric with it. */

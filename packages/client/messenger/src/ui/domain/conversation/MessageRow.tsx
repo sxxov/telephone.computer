@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useContext, type ReactNode } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import { HIDDEN } from "../../primitives/a11y";
 import { CONVERSATION } from "../../theme/conversation";
+import { useTheme } from "../../theme/useTheme";
+import { SwipeEdgeContext } from "./swipeEdge";
 import { ReactionsMark, type ReactionCount } from "./parts/ReactionsMark";
 
 const { row, reactions } = CONVERSATION;
@@ -36,6 +38,10 @@ export type { ReactionCount };
  * its own side, so the row is that much taller and nothing moves when one comes.
  */
 export function MessageRow(props: r<MessageRowProps>) {
+  const edge = useContext(SwipeEdgeContext);
+  // iOS tells where an own bubble begins, for the swipe's arrow to stand beside it (C151). The bubble's width there is a number of points,
+  // so the view around it changes nothing of its size; Android's may be a share of the row and is left as it was.
+  const iOwn = useTheme().platform === "ios" && props.mine;
   return (
     <View
       style={{ paddingTop: props.gap === "run" ? row.runGap : row.betweenRuns }}
@@ -56,7 +62,17 @@ export function MessageRow(props: r<MessageRowProps>) {
             {props.avatar === "shown" && props.photo}
           </View>
         )}
-        {props.bubble}
+        {iOwn && edge !== null ? (
+          <View
+            onLayout={(event: r<LayoutChangeEvent>) =>
+              edge.set(event.nativeEvent.layout.x)
+            }
+          >
+            {props.bubble}
+          </View>
+        ) : (
+          props.bubble
+        )}
       </View>
       {props.reactions !== undefined && props.reactions.length > 0 && (
         <View

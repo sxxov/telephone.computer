@@ -23,7 +23,7 @@ import { firstRouteShown } from "../splash";
  *   light; iOS's follows the appearance by itself, and the app's status bar is
  *   not per screen there (Info.plist), so a screen's style would only raise
  *   an error in a debug build;
- * - the system's own back button, with the menu a long press on it opens;
+ * - the system's own back button, with the menu a long press on it opens, and a back swipe from the far left edge only (C151);
  * - the bar's items: on iOS no tint is set, so bar buttons and the back chevron
  *   are the system's own monochrome glass (C135); on Android the Material top
  *   app bar draws its icons in the foreground colour, flat, with no shadow
@@ -43,6 +43,10 @@ function shellOptions(theme: r<Theme>, fontScale: number): BarOptions {
       ? {}
       : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
     headerBackButtonMenuEnabled: true,
+    // Back is the far left edge's swipe, as in WhatsApp and Messages, and nothing else: iOS 26's own default is a back swipe from
+    // anywhere on the page, which beat a message's swipe to reply on a real phone (C151, the owner: "back action should only
+    // happen on the far edge, not mid screen").
+    ...(ios ? { fullScreenGestureEnabled: false } : {}),
     // One back for every pushed page: the chevron alone, so a title stays on the screen's centre whatever the previous
     // page's title is (a long label beside it pushed the title 73 pt off centre; the art director, UL-66).
     ...(ios ? { headerBackButtonDisplayMode: "minimal" } : {}),

@@ -58,7 +58,9 @@ function flowOptions(theme: r<Theme>, fontScale: number): BarOptions {
     headerTitleStyle: { color: title, ...fonts?.title },
     headerLargeTitleStyle: { color: title, ...fonts?.largeTitle },
   };
-  if (theme.platform === "ios") return shared;
+  // Back is the far left edge's swipe only, as in the app's other stacks (`shellOptions`, C151).
+  if (theme.platform === "ios")
+    return { ...shared, fullScreenGestureEnabled: false };
   return {
     ...shared,
     statusBarStyle: theme.scheme === "dark" ? "light" : "dark",

@@ -9,12 +9,12 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { haptic } from "../../../lib/platform/haptic";
 import type { PlatformName } from "../../../lib/platform/text";
-import { SWIPE_REPLY_AT } from "../../../limits";
 import { HIDDEN } from "../../primitives/a11y";
 import { Icon } from "../../primitives/Icon";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { swipeOffset, swipeProgress, swipeReplies } from "./gestures";
+import { SwipeEdgeContext } from "./swipeEdge";
 
 const { swipe } = CONVERSATION;
 
@@ -34,7 +34,8 @@ export type SwipeToReplyProps = {
  * Swipe to reply (C137), as WhatsApp does: a drag right moves the message
  * with the finger and brings the Reply symbol in behind it; crossing the reply
  * distance plays a haptic, and letting go past it starts the reply. The
- * message springs back either way. A drag that runs up or down is the
+ * message springs back either way. The arrow stands beside the message, a gap to the left of its leading edge, and travels with it
+ * (C151, as WhatsApp's does), so an own message's arrow is by its own left side, never at the row's far left. A drag that runs up or down is the
  * timeline's scroll, and a drag left does nothing. The gesture and the motion
  * run on the UI thread; only the haptic and the reply cross to JavaScript.
  */
@@ -42,6 +43,7 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
   const theme = useTheme();
   const x = useSharedValue(0);
   const crossed = useSharedValue(false);
+  const edge = useSharedValue(0);
   const { platform } = theme;
   const { onReply } = props;
   const pan = usePanGesture({
@@ -70,6 +72,7 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
     const progress = swipeProgress(x.get());
     const from = swipe.symbolFrom;
     return {
+      left: edge.get() + x.get() - swipe.symbolSlot - swipe.symbolGap,
       opacity: progress,
       transform: [{ scale: from + (1 - from) * progress }],
     };
@@ -83,10 +86,9 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
           style={[
             {
               position: "absolute",
-              left: 0,
               top: 0,
               bottom: 0,
-              width: SWIPE_REPLY_AT,
+              width: swipe.symbolSlot,
               alignItems: "center",
               justifyContent: "center",
             },
@@ -95,7 +97,9 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
         >
           <Icon name="reply" size="iconButton" tone="secondary" />
         </Animated.View>
-        <Animated.View style={moved}>{props.children}</Animated.View>
+        <SwipeEdgeContext value={edge}>
+          <Animated.View style={moved}>{props.children}</Animated.View>
+        </SwipeEdgeContext>
       </View>
     </GestureDetector>
   );
