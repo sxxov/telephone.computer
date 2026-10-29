@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSoftEdge } from "../../ui/domain/conversation/softEdge";
-import { fieldHeight, firstFrameLines } from "../../ui/fields/MessageInput";
+import { fieldHeight, firstFrameLines } from "../../ui/fields/messageLines";
 import { COMPOSER } from "../../ui/theme/composer";
 import { useTheme } from "../../ui/theme/useTheme";
 

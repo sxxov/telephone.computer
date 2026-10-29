@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 import {
   createElement,
   draw,
+  env,
   everyNode,
   load,
   modifiersOf,
   mount,
   nodes,
+  styleOf,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -106,10 +108,14 @@ test("the composer's row is one group in one SwiftUI host and one container; its
   // React Native glass is not used: the row is one SwiftUI group.
   expect(nodes(tree, "GlassContainer")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
-  const rows = nodes(tree, "GlassEffectContainer").filter(
-    (container) => nodes(container, "TextInput").length > 0,
+  // The row's own container is the one whose group stands on the row's bottom; the text view is React Native's, over the glass.
+  const rows = nodes(tree, "GlassEffectContainer").filter((container) =>
+    nodes(container, "HStack").some(
+      (group) => group.props.alignment === "bottom",
+    ),
   );
   expect(rows).toHaveLength(1);
+  expect(nodes(tree, "TextInput")).toHaveLength(1);
   expect(rows[0]?.props.spacing).toBe(8);
   // The attach button's circle (a modifier set on the menu's trigger), the field's rounded rectangle and Send's circle: three glass shapes of one container, in one row aligned at the bottom.
   const [row] = nodes(rows[0], "HStack");
@@ -123,6 +129,57 @@ test("the composer's row is one group in one SwiftUI host and one container; its
       (host) => nodes(host, "GlassEffectContainer").length > 0,
     ),
   ).toHaveLength(2);
+});
+
+test("the dock hands the composer one value for the field's growth: the first read is set at once, a new line is one move of it, and the row's own layout height stays one line (C150)", () => {
+  useThemeKind("ios");
+  const grown = {
+    value: 0,
+    get: () => grown.value,
+    set: (to: number) => (grown.value = to),
+  };
+  const dock = mount(ComposerDock, {
+    ...docked(undefined, {
+      text: "On my way",
+      onChange: noop,
+      placeholder: "Message",
+      canSend: true,
+      onSend: noop,
+      sendLabel: "Send",
+    }),
+    field: grown,
+  });
+  dock.flush();
+  const line = env.theme.textStyle.body.rn.lineHeight;
+  // The field opened at one line: nothing to grow by, and nothing animates.
+  expect(grown.value).toBe(0);
+  const copy = () =>
+    nodes(dock.tree, "Text").find(
+      (node) => node.props.onTextLayout !== undefined,
+    );
+  // The text view's clip ends where the last line's room does, so the line the field has not grown to is not seen under the last.
+  const clip = nodes(dock.tree, "View").find(
+    (node) => styleOf(node).overflow === "hidden",
+  );
+  expect(styleOf(clip!).bottom).toBe((env.theme.size.hit - line) / 2);
+  // The field reads its room, then a hidden copy of the words says three lines: the field grows by two, as one write.
+  const roomOf = nodes(dock.tree, "View").find(
+    (node) =>
+      typeof node.props.onLayout === "function" &&
+      styleOf(node).paddingVertical !== undefined,
+  );
+  (roomOf?.props.onLayout as (event: unknown) => void)({
+    nativeEvent: { layout: { width: 300 } },
+  });
+  dock.flush();
+  const probe = copy();
+  expect(probe).toBeDefined();
+  (probe?.props.onTextLayout as (event: unknown) => void)({
+    nativeEvent: { lines: [{}, {}, {}] },
+  });
+  dock.flush();
+  expect(grown.value).toBe(2 * line);
+  dock.unmount();
 });
 
 test("the reply's strip is a glass host of its own above the row, so the row's host and the composer's frame never change with it (UL-71-PUSH-5 N1)", () => {

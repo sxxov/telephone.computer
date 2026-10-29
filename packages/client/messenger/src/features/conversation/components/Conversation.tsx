@@ -192,6 +192,7 @@ function Floating(
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
           room={dock.room}
+          field={dock.field}
           // The page dims with the sheet's first frame: its panel and the dim are one layer (UL-71-PUSH-5 N3), the hold lifting the message after.
           dimmed={model.lift !== null || asSheet}
           // The phone's draft store is still opening: the composer is drawn and takes no touch until it has (NO_DRAFTS).

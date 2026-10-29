@@ -348,6 +348,56 @@ test("the message input is as tall as the lines its text needs, however the text
   }
 });
 
+test("told its lines, the message input says each change of them and is drawn its most lines tall, so a new line is already there when its parent makes room for it (C150)", () => {
+  useThemeKind("ios");
+  const line = env.theme.textStyle.body.rn.lineHeight;
+  const told: number[] = [];
+  const shown = mount(MessageInput as Component, {
+    value:
+      "Jom makan tengah hari lepas mesyuarat esok? Boleh kita pergi bersama",
+    onChange: noop,
+    placeholder: "Message",
+    onLines: (lines: number) => told.push(lines),
+  });
+  shown.flush();
+  const read = (count: number) => {
+    const copy = nodes(shown.tree, "Text").find(
+      (node) => node.props.onTextLayout !== undefined,
+    );
+    (copy?.props.onTextLayout as (event: unknown) => void)({
+      nativeEvent: { lines: Array.from({ length: count }, () => ({})) },
+    });
+    shown.flush();
+  };
+  const room = nodes(shown.tree, "View").find(
+    (node) => typeof node.props.onLayout === "function",
+  );
+  (room?.props.onLayout as (event: unknown) => void)({
+    nativeEvent: { layout: { width: 300 } },
+  });
+  shown.flush();
+  read(2);
+  expect(told.at(-1)).toBe(2);
+  // The text view keeps its most lines whatever it holds; what shows is the parent's clip.
+  expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(6 * line);
+  read(3);
+  expect(told.at(-1)).toBe(3);
+  expect(styleOf(nodes(shown.tree, "TextInput")[0]!).height).toBe(6 * line);
+  // Said once per change, never once per render.
+  const count = told.length;
+  shown.flush();
+  expect(told).toHaveLength(count);
+  shown.update({
+    value: "",
+    onChange: noop,
+    placeholder: "Message",
+    onLines: (lines: number) => told.push(lines),
+  });
+  shown.flush();
+  expect(told.at(-1)).toBe(1);
+  shown.unmount();
+});
+
 test("on Android a line of the message input is the line height at the text size the system's curve draws, so the view is whole lines tall at the largest text (AD3-10)", () => {
   useThemeKind("android");
   const body = env.theme.textStyle.body.rn;

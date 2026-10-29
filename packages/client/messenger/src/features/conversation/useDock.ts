@@ -31,6 +31,8 @@ export type Dock = {
   room: SharedValue<number>;
   /** The strip's own room, once its host measured it. */
   stripRoom: SharedValue<number>;
+  /** How much taller than one line the composer's field is, written by the composer on its own spring (C150); the list and the dock's layers follow it. */
+  field: SharedValue<number>;
   /** A move of `room` is running: the list's keyboard handling is frozen, and the scroll view follows the room itself. */
   moving: SharedValue<boolean>;
   /** Where the list lands as the sheet goes (its offset before the hold), -1 for none: the room's next change writes it. */
@@ -117,6 +119,7 @@ function flagSheet(
 export function useDock(): Dock {
   const room = useSharedValue(0);
   const stripRoom = useSharedValue(0);
+  const field = useSharedValue(0);
   const moving = useSharedValue(false);
   const landing = useSharedValue(-1);
   const rest = useSharedValue(-1);
@@ -167,6 +170,7 @@ export function useDock(): Dock {
     () => ({
       room,
       stripRoom,
+      field,
       moving,
       landing,
       rest,
@@ -179,6 +183,7 @@ export function useDock(): Dock {
     [
       room,
       stripRoom,
+      field,
       moving,
       landing,
       rest,

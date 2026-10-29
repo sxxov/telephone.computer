@@ -21,6 +21,7 @@ import { useScrolledBarTone } from "../../screens/barTone";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
+import { FieldGrowthContext } from "./fieldGrowth";
 import { PageFade } from "./parts/PageFade";
 import { useSoftEdge } from "./softEdge";
 
@@ -70,6 +71,12 @@ export type ComposerDockProps = {
    */
   room?: SharedValue<number>;
   /**
+   * How much taller than one line the composer's field is now (`FieldGrowthContext`): the field grows upward out of the dock's own height,
+   * so the page's tone and soft edge behind it, the slot above it and the notices follow it in the frame it is written, and the
+   * timeline's end room does too (C150).
+   */
+  field?: SharedValue<number>;
+  /**
    * The reply's strip or sheet, the one reply indicator: it stands in a slot above the dock's own content and out of its flow, so the
    * dock's height is the row's and the notices' only, and what the slot holds takes the room the screen gives it (UL-71 S2). The slot
    * is a child of the dock's full-height layer, not of the composer: every ancestor of the strip spans it, so its accessibility
@@ -96,6 +103,7 @@ export type ComposerDockProps = {
 function DockBehind(
   props: r<{
     room: SharedValue<number>;
+    field: SharedValue<number>;
     extent: number;
     still: boolean;
     side: number;
@@ -103,10 +111,10 @@ function DockBehind(
   }>,
 ) {
   const theme = useTheme();
-  const { room } = props;
-  const reach = useAnimatedStyle(() => ({ top: 0 - room.value }));
+  const { room, field } = props;
+  const reach = useAnimatedStyle(() => ({ top: 0 - room.get() - field.get() }));
   const reachAndroid = useAnimatedStyle(() => ({
-    top: -float.backdropAbove - room.value,
+    top: -float.backdropAbove - room.get() - field.get(),
   }));
   const behind = {
     position: "absolute",
@@ -149,12 +157,16 @@ function DockBehind(
 function DockSlot(
   props: r<{
     extent: number;
+    field: SharedValue<number>;
     asking: boolean;
     onLayout: ((height: number) => void) | undefined;
     children: ReactNode;
   }>,
 ) {
   const theme = useTheme();
+  const { field } = props;
+  // The slot rides on the field's growth by a layout offset, not a transform (a glass host under one stayed where its spring left it).
+  const raised = useAnimatedStyle(() => ({ top: -field.get() }));
   return (
     <View
       collapsable={false}
@@ -167,16 +179,19 @@ function DockSlot(
         zIndex: 1,
       }}
     >
-      <View
+      <Animated.View
         collapsable={false}
         pointerEvents="box-none"
         onLayout={(event: r<LayoutChangeEvent>) =>
           props.onLayout?.(event.nativeEvent.layout.height)
         }
-        style={{ paddingBottom: props.asking ? 0 : theme.layout.item }}
+        style={[
+          { paddingBottom: props.asking ? 0 : theme.layout.item },
+          raised,
+        ]}
       >
         {props.children}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -220,63 +235,68 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   const side = theme.spacing[4];
   const none = useSharedValue(0);
   const room = props.room ?? none;
+  const field = props.field ?? none;
   const slot = props.strip !== undefined && props.strip !== null;
   return (
-    // The dock's layer: the dock's width and the screen's height above its bottom, so the slot above the content is inside it (see
-    // `strip`). It holds the content at its end, takes no touch itself and draws nothing.
-    <View
-      collapsable={false}
-      pointerEvents={props.idle === true ? "none" : "box-none"}
-      style={{
-        position: "absolute",
-        left: side,
-        right: side,
-        top: 0,
-        bottom: props.bottom,
-        justifyContent: "flex-end",
-      }}
-    >
-      {slot ? (
-        <DockSlot
-          extent={extent}
-          asking={props.asking === true}
-          onLayout={props.onSlotLayout}
-        >
-          {props.strip}
-        </DockSlot>
-      ) : null}
+    <FieldGrowthContext value={props.field ?? null}>
+      {/* The dock's layer: the dock's width and the screen's height above its bottom, so the slot above the content is inside it (see
+          `strip`). It holds the content at its end, takes no touch itself and draws nothing. */}
       <View
-        // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
-        {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
         collapsable={false}
-        pointerEvents="box-none"
-        onLayout={(event) =>
-          props.onHeight(event.nativeEvent.layout.height - extent)
-        }
+        pointerEvents={props.idle === true ? "none" : "box-none"}
+        style={{
+          position: "absolute",
+          left: side,
+          right: side,
+          top: 0,
+          bottom: props.bottom,
+          justifyContent: "flex-end",
+        }}
       >
-        <DockBehind
-          room={room}
-          extent={extent}
-          still={props.dimmed}
-          side={side}
-          bottom={props.bottom}
-        />
-        {props.dimmed && <DockDim side={side} bottom={props.bottom} />}
-        {soft ? (
-          <View style={{ paddingTop: extent }}>
-            <View
-              collapsable={false}
-              pointerEvents="box-none"
-              {...(props.id === undefined ? {} : { nativeID: props.id })}
-            >
-              {props.children}
+        {slot ? (
+          <DockSlot
+            extent={extent}
+            field={field}
+            asking={props.asking === true}
+            onLayout={props.onSlotLayout}
+          >
+            {props.strip}
+          </DockSlot>
+        ) : null}
+        <View
+          // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11); with the soft edge's room above the glass, it is the glass's own box that carries it.
+          {...(props.id === undefined || soft ? {} : { nativeID: props.id })}
+          collapsable={false}
+          pointerEvents="box-none"
+          onLayout={(event) =>
+            props.onHeight(event.nativeEvent.layout.height - extent)
+          }
+        >
+          <DockBehind
+            room={room}
+            field={field}
+            extent={extent}
+            still={props.dimmed}
+            side={side}
+            bottom={props.bottom}
+          />
+          {props.dimmed && <DockDim side={side} bottom={props.bottom} />}
+          {soft ? (
+            <View style={{ paddingTop: extent }}>
+              <View
+                collapsable={false}
+                pointerEvents="box-none"
+                {...(props.id === undefined ? {} : { nativeID: props.id })}
+              >
+                {props.children}
+              </View>
             </View>
-          </View>
-        ) : (
-          props.children
-        )}
+          ) : (
+            props.children
+          )}
+        </View>
       </View>
-    </View>
+    </FieldGrowthContext>
   );
 }
 

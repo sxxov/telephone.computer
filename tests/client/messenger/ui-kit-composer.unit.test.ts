@@ -98,12 +98,22 @@ function controls(tree: unknown): string[] {
     });
 }
 
+/**
+ * The controls in the order they are drawn. On iOS the text view is React Native's, over the glass the host draws (it is drawn after
+ * the host, and a screen reader reads by place: Attach, the field, Send); Android draws the row in its reading order.
+ */
+function drawnOrder(kind: ThemeKind, names: readonly string[]): string[] {
+  if (!kind.startsWith("ios")) return [...names];
+  const field = names.filter((name: string) => name === "Message");
+  return [...names.filter((name: string) => name !== "Message"), ...field];
+}
+
 test("the row is the Attach menu, the field and Send, in that order, on both platforms; the field holds its text only and there is no microphone (C145)", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
     const names = controls(await drawOn(kind, {}));
     expect({ kind, names }).toEqual({
       kind,
-      names: ["Attach", "Message", "Send"],
+      names: drawnOrder(kind, ["Attach", "Message", "Send"]),
     });
     expect(JSON.stringify(names)).not.toMatch(/mic|voice|record/iu);
   }
@@ -178,12 +188,12 @@ function shapesOf(tree: unknown) {
 }
 
 test("iOS: the field takes its own width, the row's less the buttons beside it and the gaps, so its words wrap at the capsule (DR-09)", async () => {
+  // The text view's clip: the glass field's room, a React Native view over the glass (it clips the lines the field has not grown to).
   const widthOf = async (props: r<Record<string, unknown>>) =>
     styleOf(
-      nodes(
-        nodes(await drawOn("ios", props), "SwiftRNHostView")[0],
-        "View",
-      )[0]!,
+      nodes(await drawOn("ios", props), "View").find(
+        (view) => styleOf(view).overflow === "hidden",
+      )!,
     ).width;
   const hit = 44;
   const gap = 8;
@@ -346,7 +356,7 @@ test("a chat that takes no kind of attachment has no Attach button", async () =>
     });
     expect({ kind, names: controls(bare) }).toEqual({
       kind,
-      names: ["Message", "Send"],
+      names: drawnOrder(kind, ["Message", "Send"]),
     });
     const noAttach = await drawOn(kind, { attach: undefined });
     expect(controls(noAttach)).not.toContain("Attach");
