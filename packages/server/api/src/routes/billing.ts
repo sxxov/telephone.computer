@@ -1,4 +1,5 @@
 import {
+  PlanBypass,
   RestorePurchases,
   SubmitPurchase,
   SubscriptionsPage,
@@ -11,6 +12,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import type { PlanBypassService } from "../billing/plan-bypass";
 import type { BillingService, NotificationOutcome } from "../billing/service";
 import { STORE_WEBHOOK_BODY_LIMIT_BYTES } from "../limits";
 
@@ -58,10 +60,26 @@ async function readBody<S extends Type>(
 /**
  * The signed-in caller's billing routes (C129): send a purchase the store gave the app, restore the ones the
  * store still holds, and read the caller's subscriptions. The service answers with `kind` results and these
- * tables turn each into a status; the store's proof is checked by the service, never trusted here.
+ * tables turn each into a status; the store's proof is checked by the service, never trusted here. The staging
+ * plan bypass (C150) answers the staging build's phone number with a grant, or `none` everywhere else.
  */
-export function createBillingRoutes(billing: r<BillingService>) {
+export function createBillingRoutes(
+  billing: r<BillingService>,
+  bypass: r<PlanBypassService>,
+) {
   const routes = new Hono<ApiEnvironment>();
+  routes.post("/plan-bypass", async (context) => {
+    const input = await readBody(context, PlanBypass);
+    if (input instanceof Response) return input;
+    return context.json(
+      await bypass.claim(
+        context.get("actor").userId,
+        input,
+        context.get("requestId"),
+        context.req.raw.signal,
+      ),
+    );
+  });
   routes.post("/purchases", async (context) => {
     const input = await readBody(context, SubmitPurchase);
     if (input instanceof Response) return input;

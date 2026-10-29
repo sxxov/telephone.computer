@@ -59,6 +59,7 @@
     "./control-db/queries/account-erasure": "./control-db/queries/account-erasure.ts",
     "./control-db/queries/auth-nonces": "./control-db/queries/auth-nonces.ts",
     "./control-db/queries/store-subscriptions": "./control-db/queries/store-subscriptions.ts",
+    "./control-db/queries/staging-grants": "./control-db/queries/staging-grants.ts",
     "./control-db/queries/store-funding": "./control-db/queries/store-funding.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/eraser": "./tenant-db/eraser.ts",

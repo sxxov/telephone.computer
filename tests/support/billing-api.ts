@@ -25,19 +25,20 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 type Api = Awaited<ReturnType<typeof spawnAuthApi>>;
 type Session = Api["request"];
 
-/** The API as its own process with the stores configured (or none), and the fake stores it asks. */
-async function startStack(configured: boolean) {
+/** The API as its own process with the stores configured (or none), and the fake stores it asks. `env` adds settings, such as the staging plan bypass's. */
+async function startStack(configured: boolean, env: r<Record<string, string>>) {
   const stores = await startFakeStores();
   try {
-    const api = await spawnAuthApi(
-      configured
+    const api = await spawnAuthApi({
+      ...(configured
         ? {
             ...stores.env(storeProductsSetting(), PLAY_PACKAGE, BUNDLE_ID),
             PLAY_PUBSUB_AUDIENCE: PUSH_AUDIENCE,
             PLAY_PUBSUB_SERVICE_ACCOUNT: PUSH_ACCOUNT,
           }
-        : {},
-    );
+        : {}),
+      ...env,
+    });
     return { api, stores };
   } catch (error) {
     await stores.stop();
@@ -155,9 +156,16 @@ function storeCalls(origin: string) {
 
 /** Everything an end-to-end billing test needs: the API as its own process, the fake stores, signed-in users. */
 export async function spawnBillingApi(
-  options: r<{ users?: number; stores?: boolean }> = {},
+  options: r<{
+    users?: number;
+    stores?: boolean;
+    env?: r<Record<string, string>>;
+  }> = {},
 ) {
-  const { api, stores } = await startStack(options.stores !== false);
+  const { api, stores } = await startStack(
+    options.stores !== false,
+    options.env ?? {},
+  );
   const cleanup = async () => {
     try {
       await api.cleanup();

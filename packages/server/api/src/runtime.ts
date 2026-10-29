@@ -31,7 +31,7 @@ import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
 import type { ControlAuth } from "./auth/auth";
 import { createApiAuth } from "./auth/api-auth";
-import { createBilling, NO_STORES } from "./billing/wiring";
+import { createBilling, mountBilling, NO_STORES } from "./billing/wiring";
 import type { StoreVerifiers } from "./billing";
 import type { BillingService } from "./billing/service";
 import type { IdTokenSource } from "./auth/id-token";
@@ -46,10 +46,6 @@ import {
 } from "./limits";
 import { createAccountDeletionRoutes } from "./routes/account-deletion";
 import { createChangesRoutes } from "./routes/changes";
-import {
-  createBillingRoutes,
-  createBillingWebhookRoutes,
-} from "./routes/billing";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
 import { createPushRoutes } from "./routes/push-capability";
@@ -410,10 +406,7 @@ export async function startApi(
       workerSide(machinePool, policy, tenantMigrationWaitMs),
       sentry,
     );
-    // The signed-in billing routes sit behind the session middleware; the stores' webhooks carry no session
-    // and each message is checked against the store's own signature (C129).
-    app.public.route("/v2/billing", createBillingRoutes(billing));
-    app.public.route("/webhooks", createBillingWebhookRoutes(billing, logger));
+    mountBilling(app.public, billing, db, clock, env, logger);
     const servers = listen(app, env);
     return new ApiRuntime(db, running.stop, servers.shutdown);
   } catch (error) {

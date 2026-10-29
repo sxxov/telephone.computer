@@ -372,4 +372,12 @@ export const API_SECRETS: readonly ManifestRow[] = [
     purpose:
       "`true` (the default) accepts test purchases (the App Store sandbox, Play licence testers), which App Review and TestFlight make; `false` refuses them.",
   },
+  {
+    key: "STAGING_PLAN_BYPASS_PHONES",
+    where: "fly-secret-optional",
+    secret: true,
+    source: "owner",
+    purpose:
+      "Staging only (C150): the testers' phone numbers, `+<E.164>[=<plan>]` separated by commas (`personal`, `team` or `company`; `company` when none is named), whose Space creation needs no store purchase. The API refuses to start with it set unless `SENTRY_ENVIRONMENT` is `staging`; never set it on production.",
+  },
 ];

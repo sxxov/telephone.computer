@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { WhatsAppPhoneNumber } from "../connector";
 import {
   STORE_PURCHASE_TOKEN_MAX_LENGTH,
   STORE_RESTORE_MAX,
@@ -140,6 +141,29 @@ export const ListSubscriptionsResult = type({
   next: OpaqueId.or("null"),
 });
 export type ListSubscriptionsResult = typeof ListSubscriptionsResult.infer;
+
+/**
+ * `POST /v2/billing/plan-bypass`: a staging build asks whether its linked phone number is on the staging allowlist
+ * (C150). The server never knows a phone number otherwise: sign-in is an email, and the chat account's number stays on
+ * the phone, so a build that has the bypass on sends the one number this request needs.
+ */
+export const PlanBypass = type({
+  "+": "reject",
+  phone: WhatsAppPhoneNumber,
+});
+export type PlanBypass = typeof PlanBypass.infer;
+
+/**
+ * What the bypass made of the number. `granted`: a Space of `plan` can be created now, with no store purchase (an
+ * unused operator grant exists). `none`: no bypass applies, whatever the reason (production, a number that is not
+ * listed), so the app buys as usual and the answer says nothing about who is listed.
+ */
+export const PlanBypassResult = type({
+  "+": "reject",
+  kind: "'granted'",
+  plan: StorePlanId,
+}).or({ "+": "reject", kind: "'none'" });
+export type PlanBypassResult = typeof PlanBypassResult.infer;
 
 export const InvalidBillingRequest = type({
   "+": "reject",

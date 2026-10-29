@@ -133,6 +133,57 @@
     ],
     "additionalProperties": false
   },
+  "PlanBypass": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "phone": {
+        "type": "string",
+        "pattern": "^\\+[1-9][0-9]{6,14}$"
+      }
+    },
+    "required": [
+      "phone"
+    ],
+    "additionalProperties": false
+  },
+  "PlanBypassResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "granted"
+          },
+          "plan": {
+            "enum": [
+              "company",
+              "personal",
+              "team"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "plan"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "PurchaseAnswer": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [

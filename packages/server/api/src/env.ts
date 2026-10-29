@@ -5,11 +5,13 @@ import {
 } from "@server/common/jobs/limits";
 import { OPENAI_API_URL } from "@server/common/llm/openai";
 import { isAbsolute } from "node:path";
+import { parseBypassPhones } from "./billing/bypass-phones";
 import { parseStoreProducts } from "./billing/products";
 import {
   AUTH_SECRET_MIN_LENGTH,
   BODY_LIMIT_BYTES,
   SENTRY_ENVIRONMENT_MAX_LENGTH,
+  STAGING_ENVIRONMENT,
 } from "./limits";
 
 export const AppVersion = type("string").narrow(
@@ -64,6 +66,11 @@ const KeysUrl = type("string.url")
 // Empty, or unset, leaves both stores' billing off (C129): the owner creates the products (owner inputs).
 const StoreProductsJson = type("string").narrow(
   (value) => parseStoreProducts(value) !== null,
+);
+// The staging plan bypass's allowlist (C150) as one line: `+<E.164>[=<plan>]` entries separated by commas. It is only
+// read in staging: `Env` below refuses it anywhere else.
+const StagingBypassPhones = type("string").narrow(
+  (value) => parseBypassPhones(value) !== null,
 );
 // An app or package name: dot-separated words. Empty leaves the store off, as .env.example documents.
 const AppId = type("''").or(
@@ -201,6 +208,13 @@ const EmailSender = type({
   EMAIL_FROM: SingleLine.atLeastLength(3),
 });
 
+// The staging plan bypass (C150) must never run anywhere else: a deployment that sets its list and is not staging does
+// not start. (A refinement of the whole `Env` would drop the parsed fields, so this is a branch like the ones above.)
+const StagingBypass = type({ "STAGING_PLAN_BYPASS_PHONES?": "never" }).or({
+  SENTRY_ENVIRONMENT: `'${STAGING_ENVIRONMENT}'`,
+  STAGING_PLAN_BYPASS_PHONES: StagingBypassPhones,
+});
+
 // Push capabilities go to the notification relay, so a signing key needs the relay's origin too: the API
 // tells the relay when it revokes a device, and the relay revokes that device's registrations (M4b).
 const PushRelay = type({
@@ -246,6 +260,9 @@ export const Env = type(
     // Whether test purchases (App Store sandbox, Play licence testers) are accepted; default true, because App
     // Review and TestFlight buy in the sandbox.
     "STORE_ALLOW_SANDBOX?": "'true' | 'false'",
+    // Staging only (C150): the phone numbers whose testers create a Space without a store purchase. Set in any other
+    // deployment, the API does not start.
+    "STAGING_PLAN_BYPASS_PHONES?": StagingBypassPhones,
     // The API embeds memories for embed_backfill through the LLM gateway.
     OPENAI_API_KEY: Credential,
     TENANT_DB_PROVIDER: "'file' | 'turso'",
@@ -277,6 +294,9 @@ export const Env = type(
     "EMAIL_REPLY_TO?": EmailAddress,
   },
   "&",
-  TenantProvider.and(WorkerMachines).and(PushRelay).and(EmailSender),
+  TenantProvider.and(WorkerMachines)
+    .and(PushRelay)
+    .and(EmailSender)
+    .and(StagingBypass),
 );
 export type Env = typeof Env.infer;

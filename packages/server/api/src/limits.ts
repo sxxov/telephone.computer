@@ -433,3 +433,14 @@ export const LLM_SPEND_LIMIT_RETRY_MS = 30_000;
 // period that has ended while its renewal is still on its way would say a second, and a device obeying it would ask
 // every second. The renewal reaches devices through the change feed, so nothing waits on this number.
 export const QUOTA_RETRY_AFTER_MIN_SECONDS = 300;
+
+// The staging plan bypass (C150) lets the owner's testers create a Space without a store purchase: its allowlist is
+// the owner's own testers' phone numbers in one Fly secret. 50 numbers is far beyond a staging tester group and keeps
+// the line readable, and a list this long still answers a claim with one map lookup.
+export const STAGING_BYPASS_PHONES_MAX = 50;
+// The plan a bypassed number gets when its entry names none: the most generous store plan, as pilot grants give
+// (scripts/owner-run/grant.ts), so a tester is never stopped by a seat or message limit while testing.
+export const STAGING_BYPASS_DEFAULT_PLAN = "company";
+// The one deployment the bypass exists in: the `SENTRY_ENVIRONMENT` the staging Fly config sets
+// (deploy/staging/api.fly.toml). Every other value, production included, has no bypass at all.
+export const STAGING_ENVIRONMENT = "staging";

@@ -234,8 +234,8 @@ describe("production profile", () => {
     expect(env.TENANT_DB_PROVIDER).toBe("turso");
     // Every key of the schema is either set or left to its default or to the optional features.
     const optional = keysWhere("@server/api", "fly-secret-optional");
-    // The sign-in providers (C126), the store billing settings (C129) and the invite emails' provider (C137),
-    // each off until the owner supplies it.
+    // The sign-in providers (C126), the store billing settings (C129), the invite emails' provider (C137) and
+    // the staging plan bypass's list (C150), each off until the owner supplies it.
     expect(optional).toEqual([
       "APPLE_CLIENT_IDS",
       "APP_STORE_API_ISSUER_ID",
@@ -250,6 +250,7 @@ describe("production profile", () => {
       "PLAY_PUBSUB_AUDIENCE",
       "PLAY_PUBSUB_SERVICE_ACCOUNT",
       "PLAY_SERVICE_ACCOUNT",
+      "STAGING_PLAN_BYPASS_PHONES",
       "STORE_PRODUCTS",
     ]);
   });
