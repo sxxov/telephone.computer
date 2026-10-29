@@ -131,19 +131,23 @@ test("the composer's row is one group in one SwiftUI host and no glass container
 
 test("the dock hands the composer one value for the field's growth: the first read is set at once, a new line is one move of it, and the row's own layout height stays one line (C150)", () => {
   useThemeKind("ios");
+  const writes: number[] = [];
   const grown = {
     value: 0,
     get: () => grown.value,
-    set: (to: number) => (grown.value = to),
+    set: (to: number) => {
+      writes.push(to);
+      grown.value = to;
+    },
   };
   const moving = {
     value: false,
     get: () => moving.value,
     set: (to: boolean) => (moving.value = to),
   };
-  const dock = mount(ComposerDock, {
+  const withText = (text: string) => ({
     ...docked(undefined, {
-      text: "On my way",
+      text,
       onChange: noop,
       placeholder: "Message",
       canSend: true,
@@ -152,6 +156,7 @@ test("the dock hands the composer one value for the field's growth: the first re
     }),
     field: { grown, moving },
   });
+  const dock = mount(ComposerDock, withText("On my way"));
   dock.flush();
   const line = env.theme.textStyle.body.rn.lineHeight;
   // The field opened at one line: nothing to grow by, and nothing animates.
@@ -182,6 +187,20 @@ test("the dock hands the composer one value for the field's growth: the first re
   });
   dock.flush();
   expect(grown.value).toBe(2 * line);
+  // The same lines told again by a later render start nothing: a spring on its way is never restarted from rest, which stalled the
+  // collapse for frames at a time (C150, W4-COMPOSER-3).
+  const before = writes.length;
+  dock.update(withText("On my way"));
+  dock.flush();
+  dock.update(withText("On my way"));
+  dock.flush();
+  expect(writes).toHaveLength(before);
+  // A send clears the text: the field's room goes with it, in one write at the tap, to the one-line height, with no wait for the text view's own
+  // report of its content.
+  dock.update(withText(""));
+  dock.flush();
+  expect(writes.slice(before)).toEqual([0]);
+  expect(grown.value).toBe(0);
   dock.unmount();
 });
 

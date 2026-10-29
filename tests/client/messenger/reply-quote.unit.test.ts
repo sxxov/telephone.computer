@@ -11,6 +11,8 @@ function composer(canReply: boolean) {
   const calls: string[] = [];
   return {
     calls,
+    // The dock lets the focus wait for the strip: here it runs when the test says so.
+    later: [] as (() => void)[],
     steps: {
       canReply,
       selectReply: (picked: r<TimelineEvent>) =>
@@ -21,15 +23,18 @@ function composer(canReply: boolean) {
 }
 
 test("a swipe quotes the message in the strip, then asks the field for the keyboard", () => {
-  const { calls, steps } = composer(true);
-  quoteReply(steps, event(false));
+  const { calls, steps, later } = composer(true);
+  quoteReply(steps, event(false), (focus) => later.push(focus));
+  // The message is quoted at once; the field waits for the strip to arrive, and then takes the keyboard.
+  expect(calls).toEqual(["quote m1"]);
+  later.forEach((focus) => focus());
   expect(calls).toEqual(["quote m1", "focus"]);
 });
 
 test("a chat that takes no reply, or a message that is gone, does nothing", () => {
   const closed = composer(false);
-  quoteReply(closed.steps, event(false));
+  quoteReply(closed.steps, event(false), (focus) => focus());
   const gone = composer(true);
-  quoteReply(gone.steps, event(true));
+  quoteReply(gone.steps, event(true), (focus) => focus());
   expect([...closed.calls, ...gone.calls]).toEqual([]);
 });

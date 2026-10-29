@@ -139,16 +139,17 @@ export function useConversation(props: r<ConversationProps>) {
   // Photos read only while the timeline is still.
   const scroll = useScrollIdle();
   const layout = useFloatingLayout(composer.text);
+  const { dock, anchor } = useDockAnchor();
   const { sheet, flow, handlers } = useReplyUi({
     chatKey,
     composer,
     events: timeline.events,
     replyable,
     scope,
+    focusLater: dock.afterArrival,
     scroll: scroll.handlers,
   });
   const merged = useOneTimeline({ account, chat, chatKey, timeline, composer });
-  const { dock, anchor } = useDockAnchor();
   const env = useItemEnv({
     props,
     scope,

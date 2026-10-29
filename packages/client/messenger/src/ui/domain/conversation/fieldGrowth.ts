@@ -29,9 +29,14 @@ export function useFieldGrowth(
 ): (target: number, whole?: boolean) => void {
   const reduced = useReducedMotion();
   const first = useRef(true);
+  // The target the last call moved to: the same target asked for again (a re-render that told the same lines) starts nothing, so a spring
+  // already on its way is never restarted from rest, which stalled it.
+  const last = useRef<number | null>(null);
   return useCallback(
     (target: number, whole = false) => {
       const { grown, moving } = field;
+      if (last.current === target) return;
+      last.current = target;
       if (first.current || reduced.current === true) {
         moving.set(false);
         first.current = false;

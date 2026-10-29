@@ -20,6 +20,8 @@ import { openSheetFor, quoteReply, replyTo } from "./reply-start";
 
 type FlowInput = {
   sheet: ReplySheet;
+  /** Where a swipe's focus of the field waits for the strip (`Dock.afterArrival`). */
+  focusLater: (focus: () => void) => void;
   composer: ComposerModel;
   events: readonly r<TimelineEvent>[];
   replyable: ReadonlyMap<string, ReplyableTarget>;
@@ -51,7 +53,8 @@ function useReplyFlow(input: r<FlowInput>): {
   // A swipe to reply is WhatsApp's: the message is quoted in the strip above the composer and the field takes the keyboard. It opens
   // no sheet: the sheet stays on the inline suggestions and the strip's own control (ui.md 3.4, C150).
   const quote = useCallback(
-    (event: r<TimelineEvent>) => quoteReply(latest.current.composer, event),
+    (event: r<TimelineEvent>) =>
+      quoteReply(latest.current.composer, event, latest.current.focusLater),
     [latest],
   );
   const up = sheet.state.expanded ? sheet.state.target : null;
@@ -110,6 +113,8 @@ type UiInput = {
   events: readonly r<TimelineEvent>[];
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
+  /** Where a swipe's focus of the field waits for the strip (`Dock.afterArrival`). */
+  focusLater: (focus: () => void) => void;
   /** The timeline's own scroll handlers, which a long scroll also shrinks the sheet through. */
   scroll: ScrollHandlers;
 };
@@ -131,6 +136,7 @@ export function useReplyUi(input: r<UiInput>) {
     events: input.events,
     replyable: input.replyable,
     scope: input.scope,
+    focusLater: input.focusLater,
   });
   const { scroll } = input;
   const { collapse } = sheet;

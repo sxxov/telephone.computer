@@ -53,17 +53,19 @@ export function replyTo(
 }
 
 /**
- * A swipe to reply, as WhatsApp's: the message is quoted in the composer's reply strip and the field takes the keyboard. It opens no
+ * A swipe to reply, as WhatsApp's: the message is quoted in the composer's reply strip and the field takes the keyboard (`focusLater` says
+ * when: once the strip has come). It opens no
  * sheet (that stays on the inline suggestions and the strip's own control, ui.md 3.4, C150); a chat that takes no reply, or a message
  * that is gone, does nothing.
  */
 export function quoteReply(
   composer: Pick<ComposerModel, "canReply" | "selectReply" | "askFocus">,
   event: r<TimelineEvent>,
+  focusLater: (focus: () => void) => void,
 ): void {
   if (!composer.canReply || event.removed) return;
   composer.selectReply(event);
-  composer.askFocus();
+  focusLater(composer.askFocus);
 }
 
 /**

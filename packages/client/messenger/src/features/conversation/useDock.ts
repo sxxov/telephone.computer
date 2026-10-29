@@ -54,7 +54,17 @@ export type Dock = {
   /** Whether the list's anchor must leave the offset alone (the dock is moving it, or about to). */
   busy: () => boolean;
   send: (event: r<DockEvent>) => void;
+  /**
+   * Runs `fn` once the reply's strip is at rest: now when it already is, else when its arrival has settled (a swipe to reply puts the
+   * person in the field after the strip has come, so the keyboard's rise never overlaps the strip's move, which freezes the list's
+   * keyboard follow and let the composer and the timeline jump ahead of the keyboard in one frame). A strip that never comes (a chat that
+   * takes no reply, a message that is gone) lets it run after `ARRIVAL_WAIT_MS`.
+   */
+  afterArrival: (fn: () => void) => void;
 };
+
+/** The longest a field's focus waits for the strip to arrive: its spring settles in well under this. */
+const ARRIVAL_WAIT_MS = 900;
 
 /**
  * An at-once move: a timing too short to see, so it lands in the next frame, after the scroll view is told it is moving, then held
@@ -135,6 +145,23 @@ export function useDock(): Dock {
   const state = useRef<DockState>(DOCK_REST);
   const [sheetRoom, setSheetRoom] = useState<number | null>(null);
   const send = useRef<(event: r<DockEvent>) => void>(() => undefined);
+  const waiting = useRef<(() => void) | null>(null);
+  const release = useCallback(() => {
+    const fn = waiting.current;
+    waiting.current = null;
+    fn?.();
+  }, []);
+  const afterArrival = useCallback(
+    (fn: () => void) => {
+      if (state.current.phase === "stripRest") {
+        fn();
+        return;
+      }
+      waiting.current = fn;
+      setTimeout(release, ARRIVAL_WAIT_MS);
+    },
+    [release],
+  );
   const run = useCallback(
     (move: r<DockMove>) => {
       const settled = () => send.current({ kind: "settled" });
@@ -155,6 +182,7 @@ export function useDock(): Dock {
     state.current = step.state;
     if (event.kind === "strip-measured" && event.native)
       stripRoom.value = event.room;
+    if (event.kind === "settled" && step.state.phase === "stripRest") release();
     if (event.kind === "sheet-measured" && step.state.phase === "sheetOpen")
       setSheetRoom(event.room);
     if (event.kind === "sheet" && !event.up) setSheetRoom(null);
@@ -187,6 +215,7 @@ export function useDock(): Dock {
       sheetRoom,
       busy,
       send: stable,
+      afterArrival,
     }),
     [
       room,
@@ -200,6 +229,7 @@ export function useDock(): Dock {
       sheetRoom,
       busy,
       stable,
+      afterArrival,
     ],
   );
 }
