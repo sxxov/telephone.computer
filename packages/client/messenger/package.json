@@ -1,4 +1,10 @@
 {
+  "//reanimated": "Static feature flag, read when the pods are installed, so it needs a native build: Reanimated 4.5.1 holds its layout commits (an animated height, top or width) while a React commit is in flight; the composer's collapse on a send then held 3 to 4 frames and landed in one (C150, W4-COMPOSER-4, 5 and 6: on a build with the flag the collapse runs 8 to 9 frames with no hold). With commit pausing off an animated layout update can land in the same frame as a React commit that touches the same view, so a view whose layout both React and an animation write can show one frame of either; the composer's box is written by its animation only. The reply strip, the sheet and the dock were checked on the same build.",
+  "reanimated": {
+    "staticFeatureFlags": {
+      "DISABLE_COMMIT_PAUSING_MECHANISM": true
+    }
+  },
   "name": "@client/messenger",
   "private": true,
   "type": "module",
