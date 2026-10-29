@@ -56,6 +56,23 @@ function rememberLines(key: string, lines: number): void {
   }
 }
 
+/**
+ * How many lines a text was read to be, at a window's width and text size: kept with the draft, so a draft that opens after a cold start
+ * is as tall as it was left in its first frame, where its lines would be read only once its text view has measured them (a field that
+ * opened a line short dropped 22 pt as the page landed).
+ */
+export type DraftLines = {
+  text: string;
+  width: number;
+  fontScale: number;
+  count: number;
+};
+
+/** Takes in a line count kept with a draft, so the field's first frame for those words is its true height. */
+export function seedLines(read: r<DraftLines> | undefined): void {
+  if (read !== undefined) rememberLines(readKey(read, read.text), read.count);
+}
+
 /** What was read of the field's text: for which words, the lines the text view says its content has, and the lines a hidden copy of the words measures. */
 type LinesRead = { value: string; typed: number; probed: number };
 const NO_READ: LinesRead = { value: "", typed: 0, probed: 0 };
@@ -119,6 +136,7 @@ export function useLines(
   value: string,
   range: r<{ min: number; max: number }>,
   own: r<{ current: string | null }>,
+  onRead?: (read: DraftLines) => void,
 ) {
   const theme = useTheme();
   const window = useWindowDimensions();
@@ -159,6 +177,17 @@ export function useLines(
   const lines = Math.min(range.max, Math.max(range.min, wanted));
   kept.current = lines;
   if (fresh && value !== "") rememberLines(known, lines);
+  // A multi-line draft's line count, once read, is told for the draft to keep (a one-line draft's is what an unknown count falls back to).
+  const counted = fresh && value !== "" && lines >= 2 ? lines : 0;
+  useEffect(() => {
+    if (counted > 0)
+      onRead?.({
+        text: value,
+        width: window.width,
+        fontScale: window.fontScale,
+        count: counted,
+      });
+  }, [counted, value, window.width, window.fontScale]);
   const reading = (part: r<Partial<Pick<LinesRead, "typed" | "probed">>>) =>
     setRead((before: r<LinesRead>) => ({
       ...(before.value === value ? before : { ...NO_READ, value }),

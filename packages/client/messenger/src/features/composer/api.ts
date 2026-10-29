@@ -30,6 +30,7 @@ import {
   type ReadConnection,
   type ReadModel,
 } from "../../native/read-model";
+import { seedLines } from "../../ui/fields/messageLines";
 import { NO_CAPABILITY } from "./capability";
 import type { LiveSend } from "./live-send";
 import { Outbox, type DeliveryNote, type SendBridge } from "./outbox";
@@ -63,10 +64,13 @@ export function useDraft(
   owner: string,
   chat: r<CanonicalChatRef>,
 ): r<ComposerDraft> {
-  return useSyncExternalStore(
+  const draft = useSyncExternalStore(
     (listener: () => void) => drafts.subscribe(listener),
     () => drafts.read(owner, chat),
   );
+  // The lines the draft was read to be, kept with it, are what its field is in its first frame (`firstFrameLines`).
+  seedLines(draft.lines);
+  return draft;
 }
 
 export function useDeliveryNote(

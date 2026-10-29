@@ -79,6 +79,9 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           {...(props.focusAsks === undefined
             ? {}
             : { focusAsks: props.focusAsks })}
+          {...(props.onLinesRead === undefined
+            ? {}
+            : { onRead: props.onLinesRead })}
           {...(disabled ? { disabled: true } : {})}
         />
       </View>

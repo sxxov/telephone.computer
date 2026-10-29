@@ -9,7 +9,11 @@ import {
 import * as Sentry from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import type { DraftAttachment, DraftStore } from "../../../data/drafts";
+import type {
+  ComposerDraft,
+  DraftAttachment,
+  DraftStore,
+} from "../../../data/drafts";
 import { useReadModel } from "../../../native/context";
 import type { ReadModel } from "../../../native/read-model";
 import {
@@ -68,6 +72,8 @@ export type ComposerModel = {
   /** How many times the field was asked to take the keyboard (a swipe to reply quotes a message and puts the person in the field, C150). */
   readonly focusAsks: number;
   askFocus(): void;
+  /** Keeps the lines the draft's text was read to be, so the draft opens at its true height (`ComposerDraft.lines`). */
+  noteLines(read: r<NonNullable<ComposerDraft["lines"]>>): void;
   cancelReply(): void;
   /**
    * Puts a suggestion in the field as a reply to its message (the inline
@@ -203,6 +209,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     selectReply: (event: r<TimelineEvent>) => reply.mutate(event),
     focusAsks,
     askFocus: () => setFocusAsks((asks: number) => asks + 1),
+    noteLines: (read: r<NonNullable<ComposerDraft["lines"]>>) =>
+      void drafts.setLinesRead(owner, chat, read),
     cancelReply: () => {
       reply.reset();
       drafts.setReply(owner, chat, null);

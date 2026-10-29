@@ -53,6 +53,9 @@ export function Composer(props: r<ComposerProps>) {
     onSend: props.onSend,
     sendLabel: props.sendLabel,
     ...(props.focusAsks === undefined ? {} : { focusAsks: props.focusAsks }),
+    ...(props.onLinesRead === undefined
+      ? {}
+      : { onLinesRead: props.onLinesRead }),
     ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
     ...(props.pending === undefined ? {} : { pending: props.pending }),
     ...(props.attach === undefined ? {} : { attach: props.attach }),

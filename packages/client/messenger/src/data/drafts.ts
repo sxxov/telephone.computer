@@ -45,6 +45,8 @@ export interface SendCommand {
 
 export interface ComposerDraft {
   text: string;
+  /** How many lines `text` was read to be, at one window's width and text size: the field opens at its true height from the first frame. */
+  lines?: { text: string; width: number; fontScale: number; count: number };
   revision: number;
   activeGroupId: string | null;
   viewRevision: number;
@@ -208,8 +210,28 @@ export class DraftStore {
     chat: r<CanonicalChatRef>,
     text: string,
   ): r<ComposerDraft> {
-    const current = this.read(owner, chat);
+    const { lines: _read, ...current } = this.read(owner, chat);
     const next = { ...current, text, revision: current.revision + 1 };
+    void this.#update(owner, chat, next);
+    return next;
+  }
+
+  /** Keeps the line count its text was read to be, when it is the draft's text now and says something new. */
+  setLinesRead(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    read: r<NonNullable<ComposerDraft["lines"]>>,
+  ): r<ComposerDraft> {
+    const current = this.read(owner, chat);
+    const same = current.lines;
+    if (
+      current.text !== read.text ||
+      (same?.count === read.count &&
+        same.width === read.width &&
+        same.fontScale === read.fontScale)
+    )
+      return current;
+    const next = { ...current, lines: { ...read } };
     void this.#update(owner, chat, next);
     return next;
   }

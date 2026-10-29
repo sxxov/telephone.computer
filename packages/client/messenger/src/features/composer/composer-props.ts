@@ -67,6 +67,7 @@ export function composerProps(model: r<ComposerModel>): DraftComposerProps {
     ...(model.known ? {} : { pending: true }),
     canSend: model.canSend,
     focusAsks: model.focusAsks,
+    onLinesRead: model.noteLines,
     onSend: model.send,
     sendLabel: "Send",
     attach: {

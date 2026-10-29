@@ -45,6 +45,13 @@ const StoredSend = type({
 const StoredDraft = type({
   "+": "reject",
   text: "string",
+  "lines?": {
+    "+": "reject",
+    text: "string",
+    width: "number > 0",
+    fontScale: "number > 0",
+    count: "number.integer >= 1",
+  },
   revision: SafeNonnegativeRevision,
   activeGroupId: "string | null",
   viewRevision: SafeNonnegativeRevision,

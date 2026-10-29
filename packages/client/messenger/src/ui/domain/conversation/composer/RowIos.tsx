@@ -263,6 +263,9 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
             {...(props.focusAsks === undefined
               ? {}
               : { focusAsks: props.focusAsks })}
+            {...(props.onLinesRead === undefined
+              ? {}
+              : { onRead: props.onLinesRead })}
             onLines={grows}
           />
         </View>

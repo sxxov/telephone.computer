@@ -9,7 +9,13 @@ import {
   type TextLayoutEvent,
 } from "react-native";
 import { caretProps } from "./caret";
-import { LINES, fieldPadding, lineAt, useLines } from "./messageLines";
+import {
+  LINES,
+  fieldPadding,
+  lineAt,
+  useLines,
+  type DraftLines,
+} from "./messageLines";
 import { Text } from "../primitives/Text";
 import { useLayout } from "../primitives/layout";
 import type { Theme } from "../theme/theme";
@@ -41,6 +47,8 @@ export type MessageInputProps = {
   onLines?: (lines: number) => void;
   /** How many times the field was asked to take the keyboard: each new count focuses it. */
   focusAsks?: number;
+  /** The lines a multi-line text was read to be, at this window's width and text size, told once they are read (kept with the draft). */
+  onRead?: (read: DraftLines) => void;
 };
 
 /**
@@ -194,7 +202,12 @@ export function MessageInput(props: r<MessageInputProps>) {
   const padding = fieldPadding(theme);
   // The last words the field sent up itself: what it holds, not words that arrive from outside it.
   const own = useRef<string | null>(null);
-  const { lines, reading, hidden } = useLines(props.value, { min, max }, own);
+  const { lines, reading, hidden } = useLines(
+    props.value,
+    { min, max },
+    own,
+    props.onRead,
+  );
   const { onLines } = props;
   const input = useFocusWhenAsked(props.focusAsks ?? 0);
   useLayoutEffect(() => onLines?.(lines), [lines, onLines]);
