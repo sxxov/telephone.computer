@@ -124,6 +124,9 @@ func ReadTimeline(ctx context.Context, db *sql.DB, query TimelineQuery) (Timelin
 			return err
 		}
 		page.Events = events
+		if err := resolveReplies(ctx, txn, query.Network, chat, page.Events); err != nil {
+			return err
+		}
 		return attachStatus(ctx, txn, chat.roomID, page.Events)
 	})
 	if err != nil {

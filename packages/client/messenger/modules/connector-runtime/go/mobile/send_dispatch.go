@@ -233,6 +233,11 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	extra.ID = types.MessageID(saved.SourceTransactionID)
 	extra.Timeout = 5 * time.Second
 	if replyTo != nil {
+		if err := runtime.quoteInContext(ctx, capture.inner, converted, chat, reply, *replyTo); err != nil {
+			return view, err
+		}
+	}
+	if replyTo != nil {
 		current, e := runtime.store.ReadReplyTarget(ctx, runtime.bridge.DB, chat.Network, chat.AccountID, chat.ConversationID, replyTo.MessageID, replyTo.PartID, replyTo.RevisionID)
 		if e != nil || current == nil || current.RowID != reply.RowID {
 			return view, errors.New("reply target changed")

@@ -2,6 +2,8 @@ package localmatrix
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -33,4 +35,24 @@ func (store *Store) MarkChatRead(ctx context.Context, network, chatKey string) (
 		store.notifyChange(LocalChange{ChatKey: chatKey})
 	}
 	return moved > 0, nil
+}
+
+// ReadQuoteText is what a reply to a message quotes of it: the message's
+// current text, with its latest edit, up to `limit` characters; empty for a
+// message with no text, such as a photo without a caption.
+func (store *Store) ReadQuoteText(ctx context.Context, network, account, portal, messageID, part string, limit int) (string, error) {
+	var text string
+	err := store.db.QueryRowContext(ctx, `SELECT text FROM local_event
+		WHERE network = ? AND account_id = ? AND portal_id = ? AND receiver_id = ? AND message_id = ? AND part_id = ?
+		ORDER BY sequence DESC LIMIT 1`, network, account, portal, account, messageID, part).Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the text a reply quotes: %w", err)
+	}
+	if runes := []rune(text); len(runes) > limit {
+		text = string(runes[:limit])
+	}
+	return text, nil
 }
