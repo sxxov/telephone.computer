@@ -55,16 +55,15 @@ export type Dock = {
   busy: () => boolean;
   send: (event: r<DockEvent>) => void;
   /**
-   * Runs `fn` once the reply's strip is at rest: now when it already is, else when its arrival has settled (a swipe to reply puts the
-   * person in the field after the strip has come, so the keyboard's rise never overlaps the strip's move, which freezes the list's
-   * keyboard follow and let the composer and the timeline jump ahead of the keyboard in one frame). A strip that never comes (a chat that
-   * takes no reply, a message that is gone) lets it run after `ARRIVAL_WAIT_MS`.
+   * Runs `fn` as the reply's strip starts to rise (its host has mounted and measured itself): now when it is already up. A swipe to reply
+   * puts the person in the field then, so the strip and the keyboard rise in one motion and the keyboard never starts while the strip
+   * is still mounting. A strip that never comes (a chat that takes no reply, a message that is gone) lets it run after `ARRIVAL_WAIT_MS`.
    */
   afterArrival: (fn: () => void) => void;
 };
 
-/** The longest a field's focus waits for the strip to arrive: its spring settles in well under this. */
-const ARRIVAL_WAIT_MS = 900;
+/** The longest a field's focus waits for the strip to start rising: its host measures itself within a fraction of this. */
+const ARRIVAL_WAIT_MS = 600;
 
 /**
  * An at-once move: a timing too short to see, so it lands in the next frame, after the scroll view is told it is moving, then held
@@ -148,7 +147,8 @@ function useAfterArrival(state: r<{ current: DockState }>) {
   }, []);
   const afterArrival = useCallback(
     (fn: () => void) => {
-      if (state.current.phase === "stripRest") {
+      const { phase } = state.current;
+      if (phase === "stripRest" || phase === "stripArriving") {
         fn();
         return;
       }
@@ -197,7 +197,10 @@ export function useDock(): Dock {
     state.current = step.state;
     if (event.kind === "strip-measured" && event.native)
       stripRoom.value = event.room;
-    if (event.kind === "settled" && step.state.phase === "stripRest") release();
+    // The strip's host has mounted and measured itself (its heavy first frames are behind it) and its spring starts now: the field takes the
+    // keyboard with it, so the strip and the keyboard rise in one motion. A keyboard that began while the strip mounted stalled the frames
+    // that move the composer and the list, and they caught up in one frame, ahead of it.
+    if (step.move?.kind === "arrive") release();
     if (event.kind === "sheet-measured" && step.state.phase === "sheetOpen")
       setSheetRoom(event.room);
     if (event.kind === "sheet" && !event.up) setSheetRoom(null);

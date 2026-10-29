@@ -177,6 +177,8 @@ function DockSlot(
         justifyContent: "flex-end",
         marginBottom: -props.extent,
         zIndex: 1,
+        // The strip comes up from behind the field: what is below the glass's top is not drawn, so it is never over the row's words or its buttons.
+        overflow: "hidden",
       }}
     >
       <Animated.View
