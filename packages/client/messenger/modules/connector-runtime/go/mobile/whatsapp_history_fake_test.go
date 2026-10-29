@@ -130,13 +130,22 @@ func whatsAppClient(runtime *Runtime) (*wa.WhatsAppClient, error) {
 	return nil, errors.New("no linked WhatsApp client")
 }
 
+// syncTypeOf is the kind of payload number `payload`: WhatsApp's first payload
+// is the bootstrap, the rest are the recent history, in time windows.
+func syncTypeOf(payload int) waHistorySync.HistorySync_HistorySyncType {
+	if payload == 0 {
+		return waHistorySync.HistorySync_INITIAL_BOOTSTRAP
+	}
+	return waHistorySync.HistorySync_RECENT
+}
+
 // sendHistory is the phone sending one payload of the first sync: it
 // uploads the compressed history to the media host and notifies the companion
 // with the keys to download it.
 func sendHistory(ctx context.Context, client *wa.WhatsAppClient, plan historyPlan, payload int, now time.Time) error {
 	conversations, progress := plan.chunk(payload, now)
 	blob, err := proto.Marshal(&waHistorySync.HistorySync{
-		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Conversations: conversations,
+		SyncType: syncTypeOf(payload).Enum(), Conversations: conversations,
 		ChunkOrder: proto.Uint32(uint32(payload + 1)), Progress: proto.Uint32(progress),
 	})
 	if err != nil {
@@ -165,7 +174,7 @@ func sendHistory(ctx context.Context, client *wa.WhatsAppClient, plan historyPla
 			HistorySyncNotification: &waE2E.HistorySyncNotification{
 				FileSHA256: uploaded.FileSHA256, FileLength: proto.Uint64(uploaded.FileLength), MediaKey: uploaded.MediaKey,
 				FileEncSHA256: uploaded.FileEncSHA256, DirectPath: proto.String(uploaded.DirectPath),
-				SyncType:   waE2E.HistorySyncType_INITIAL_BOOTSTRAP.Enum(),
+				SyncType:   waE2E.HistorySyncType(syncTypeOf(payload)).Enum(),
 				ChunkOrder: proto.Uint32(uint32(payload + 1)), Progress: proto.Uint32(progress),
 			},
 		}},

@@ -157,13 +157,18 @@ func (runtime *Runtime) syncLinked(ctx context.Context) (bool, error) {
 // syncSourceHistory reads what the WhatsApp connector's own history tables
 // hold: the history sync notifications still queued, the conversations
 // received, and those not yet made into chats. The connector writes them as
-// the phone's history arrives and as it creates the chats.
+// the phone's history arrives and as it creates the chats. The chunk guard
+// (history_guard.go) adds the furthest progress WhatsApp reported and the
+// chunks given up, from the bridge's key-value table.
 func (runtime *Runtime) syncSourceHistory(ctx context.Context) (devicesync.SourceHistory, error) {
 	var history devicesync.SourceHistory
 	err := runtime.readers.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM whatsapp_history_sync_notification),
 		(SELECT count(*) FROM whatsapp_history_sync_conversation),
-		(SELECT count(*) FROM whatsapp_history_sync_conversation WHERE synced_login_ts IS NULL)`).
-		Scan(&history.Queued, &history.Received, &history.Unbridged)
+		(SELECT count(*) FROM whatsapp_history_sync_conversation WHERE synced_login_ts IS NULL),
+		(SELECT COALESCE(MAX(CAST(value AS INTEGER)), 0) FROM kv_store WHERE bridge_id = ?1 AND key LIKE 'telephone.history_progress.%'),
+		(SELECT COALESCE(SUM(CAST(value AS INTEGER)), 0) FROM kv_store WHERE bridge_id = ?1 AND key LIKE 'telephone.history_unavailable.%')`,
+		localmatrix.BridgeID(runtime.network)).
+		Scan(&history.Queued, &history.Received, &history.Unbridged, &history.Progress, &history.Unavailable)
 	return history, err
 }

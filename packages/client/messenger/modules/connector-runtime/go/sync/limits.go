@@ -156,10 +156,12 @@ const setupBudgetChats = 5 * time.Minute
 // first chunk means the phone is offline or WhatsApp is closed on it.
 const setupBudgetHistoryStart = 3 * time.Minute
 
-// setupBudgetHistory: a chunk of the history reaches the phone every few
-// seconds, and the chats appear a minute after the last one; ten minutes with
-// no count moving means the transfer stopped.
-const setupBudgetHistory = 10 * time.Minute
+// setupBudgetHistory: chunks of the history reach the phone every few seconds
+// and chats are made from each as it lands, so a minute with no count moving
+// means the transfer stopped (owner, C150: a chunk that never arrives shows its
+// reason and fix after a minute, not ten). A chunk WhatsApp no longer has is
+// given up in about half a minute and shows this way at once.
+const setupBudgetHistory = time.Minute
 
 // setupBudgetService: the app starts the sync service right after sign-in;
 // thirty seconds without a start means the app did not.

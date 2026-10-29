@@ -380,6 +380,7 @@ func openRuntime(network, protectedPath string, endToEnd func() bridgev2.Network
 		whatsAppSource.changed, whatsAppSource.reconnected = result.sourceChanged, result.sourceReconnected
 		whatsAppSource.policy, whatsAppSource.lastDataAt = result.policy, result.lastDataAt
 		whatsAppSource.historyStore = store
+		whatsAppSource.queueDB = db
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())
 	}
 	if err := bridge.Start(context.Background()); err != nil {

@@ -92,7 +92,7 @@ func countOf(fact Fact, name string) int64 {
 func TestHistoryMovesThroughItsPhasesAndStaysDone(t *testing.T) {
 	rig := startHistoryRig(t)
 	fact := awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryWaitingForPhone)
-	if fact.Budget != setupBudgetHistoryStart || len(fact.Counts) != 3 || countOf(fact, "conversations") != 0 {
+	if fact.Budget != setupBudgetHistoryStart || len(fact.Counts) != 5 || countOf(fact, "conversations") != 0 {
 		t.Fatalf("history before the phone sent anything = %+v", fact)
 	}
 	rig.move(SourceHistory{Queued: 2})
@@ -153,8 +153,8 @@ func TestHistoryIsStuckOnlyAfterItsBudgetWithoutProgress(t *testing.T) {
 	if rig.history(t).Stuck {
 		t.Fatal("stuck right after the history started to arrive")
 	}
-	// A slow import whose counts move every few minutes is never stuck.
-	step := setupBudgetHistory - time.Minute
+	// A slow import whose counts move every few seconds short of the budget is never stuck.
+	step := setupBudgetHistory - 10*time.Second
 	for range 3 {
 		rig.clock.Advance(step)
 		if fact := rig.history(t); fact.Stuck {
@@ -170,6 +170,31 @@ func TestHistoryIsStuckOnlyAfterItsBudgetWithoutProgress(t *testing.T) {
 	rig.clock.Advance(setupBudgetHistory + time.Minute)
 	if fact := rig.history(t); !fact.Stuck {
 		t.Fatalf("no count moved for longer than the budget: %+v", fact)
+	}
+}
+
+// A chunk WhatsApp no longer had when it was asked for is given up and the
+// phone asked to send it again. When nothing else has come the history says so
+// (its own reason code, stuck after the short budget); once other chunks land
+// the import goes on as usual, and the furthest progress WhatsApp reported
+// rides along in the counts.
+func TestHistoryNamesALostChunkAndGoesOnWhenOthersArrive(t *testing.T) {
+	rig := startHistoryRig(t)
+	awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryWaitingForPhone)
+	rig.move(SourceHistory{Unavailable: 1})
+	fact := awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryChunkUnavailable)
+	if fact.Budget != setupBudgetHistory || fact.Stuck || countOf(fact, "unavailable") != 1 {
+		t.Fatalf("history with a lost chunk = %+v", fact)
+	}
+	rig.clock.Advance(setupBudgetHistory + time.Second)
+	if fact := rig.history(t); !fact.Stuck || fact.Code != HistoryChunkUnavailable {
+		t.Fatalf("nothing came for the whole budget after the lost chunk: %+v", fact)
+	}
+	rig.move(SourceHistory{Received: 10, Unbridged: 10, Progress: 40, Unavailable: 1})
+	awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryReceiving)
+	rig.awaitCount(t, "progress", 40)
+	if fact := rig.history(t); fact.Stuck || countOf(fact, "conversations") != 10 {
+		t.Fatalf("history once other chunks arrived = %+v", fact)
 	}
 }
 

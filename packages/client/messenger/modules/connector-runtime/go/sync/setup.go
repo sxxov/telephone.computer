@@ -157,7 +157,7 @@ func budgetFor(id FactID, state FactState, code string) time.Duration {
 		switch code {
 		case HistoryWaitingForPhone:
 			return setupBudgetHistoryStart
-		case HistoryReceiving, HistoryCreatingChats:
+		case HistoryReceiving, HistoryCreatingChats, HistoryChunkUnavailable:
 			return setupBudgetHistory
 		}
 	case FactSyncRunning:
@@ -198,6 +198,10 @@ const (
 	HistoryWaitingForPhone = "waiting_for_phone"
 	HistoryReceiving       = "receiving"
 	HistoryCreatingChats   = "creating_chats"
+	// HistoryChunkUnavailable: WhatsApp no longer had a chunk of the history
+	// when it was asked for, and nothing else has come; the phone was asked to
+	// send it again.
+	HistoryChunkUnavailable = "history_chunk_unavailable"
 )
 
 func factFrom(row factRow, now time.Time) Fact {

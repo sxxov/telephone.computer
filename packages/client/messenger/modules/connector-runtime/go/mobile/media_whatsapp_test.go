@@ -128,6 +128,7 @@ func connectFakeWhatsApp(t *testing.T, server *fakeWhatsApp, runtime *Runtime, a
 		t.Fatalf("WhatsApp login client = %T", login.Client)
 	}
 	client.Client.DangerousInternals().SetTransport(server.transport(), whatsmeow.SetProxyOptions{})
+	guardHistoryDownloads(t, runtime, accountID, server.transport())
 	login.Client.Connect(context.Background())
 	eventually(t, "the WhatsApp login", func() (bool, bool) { return true, client.Client.IsLoggedIn() })
 	return client

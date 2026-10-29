@@ -2,8 +2,10 @@ package mobile
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"math"
+	"net/http"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"maunium.net/go/mautrix/bridgev2"
 	"telephone.computer/connector-runtime/localmatrix"
+	devicesync "telephone.computer/connector-runtime/sync"
 )
 
 type whatsAppCapture struct {
@@ -26,6 +29,10 @@ type whatsAppCapture struct {
 	changeHandlerID              uint32
 	// policyHandlerID is the handler that feeds the platform policy (whatsapp_policy.go).
 	policyHandlerID uint32
+	// guard keeps the history chunks' downloads in bounds (history_guard.go);
+	// guardHandlerID is the handler that tells it of each notification.
+	guard          *historyGuard
+	guardHandlerID uint32
 }
 
 type nativeWhatsAppConnector struct {
@@ -48,6 +55,9 @@ type nativeWhatsAppConnector struct {
 	// time the store heard from an account (set once, before the bridge starts).
 	policy     *accountPolicy
 	lastDataAt func(accountID string) time.Time
+	// queueDB is the connector's database, for the chunk guard (set once, before
+	// the bridge starts).
+	queueDB *sql.DB
 }
 
 func newNativeWhatsAppConnector() *nativeWhatsAppConnector {
@@ -66,6 +76,9 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 			}
 			if capture.policyHandlerID != 0 {
 				capture.inner.RemoveEventHandler(capture.policyHandlerID)
+			}
+			if capture.guardHandlerID != 0 {
+				capture.inner.RemoveEventHandler(capture.guardHandlerID)
 			}
 		}
 		for _, observer := range detach {
@@ -163,6 +176,7 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		})
 	}
 	source.watchPolicy(&capture)
+	source.watchHistoryChunks(&capture, login)
 	var observer *whatsAppHistoryObserver
 	if version <= math.MaxInt64 && source.historyStore != nil && source.historyCtx.Err() == nil {
 		readCtx, cancel := context.WithTimeout(source.historyCtx, whatsAppHistoryCallbackLimit)
@@ -232,4 +246,39 @@ func (source *nativeWhatsAppConnector) capture(accountID string) (whatsAppCaptur
 func (source *nativeWhatsAppConnector) current(capture whatsAppCapture) bool {
 	saved, ok := source.captures[capture.accountID]
 	return ok && saved == capture && capture.inner.IsLoggedIn() && capture.inner.IsConnected()
+}
+
+// watchHistoryChunks puts the chunk guard on the account's media client and has
+// it hear the account's history notifications. The handler is removed with the
+// capture's other handlers when the login loads again.
+func (source *nativeWhatsAppConnector) watchHistoryChunks(capture *whatsAppCapture, login *bridgev2.UserLogin) {
+	if source.queueDB == nil {
+		return
+	}
+	var linkedAt int64
+	if metadata, ok := login.Metadata.(*waid.UserLoginMetadata); ok && metadata != nil {
+		linkedAt = metadata.LoggedInAt.Unix()
+	}
+	counters := kvCounters{db: source.queueDB, bridgeID: capture.bridgeID, accountID: capture.accountID, linkedAt: linkedAt}
+	guard := newHistoryGuard(capture.accountID, capture.bridgeID, source.queueDB, counters, http.DefaultTransport.(*http.Transport).Clone())
+	inner := capture.inner
+	guard.receipt = inner.SendHistorySyncServerErrorReceipt
+	guard.note = func(event, code string) {
+		if source.policy != nil {
+			source.policy.log(event, devicesync.Fields{"code": code})
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), whatsAppHistoryCallbackLimit)
+	defer cancel()
+	if err := guard.restore(ctx); err != nil {
+		guard.note("history.counters_unreadable", "read_failed")
+	}
+	inner.SetMediaHTTPClient(&http.Client{Transport: guard})
+	capture.guard = guard
+	capture.guardHandlerID = inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
+		if event, ok := raw.(*events.Message); ok {
+			guard.noticed(context.Background(), event)
+		}
+		return true
+	})
 }

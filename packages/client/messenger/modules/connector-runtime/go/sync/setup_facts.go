@@ -48,9 +48,11 @@ func (s *Service) factLinked(ctx context.Context, p *setupPass) error {
 
 // SourceHistory is what the source's own history tables hold: the history
 // sync notifications still queued, the conversations received, and the
-// conversations not yet made into chats.
+// conversations not yet made into chats. Progress is the furthest the source
+// said the history had come, in percent, and Unavailable the chunks of it the
+// source no longer had when they were asked for.
 type SourceHistory struct {
-	Queued, Received, Unbridged int64
+	Queued, Received, Unbridged, Progress, Unavailable int64
 }
 
 // historyPhase is the phase the history fact is in, from the source's tables
@@ -70,6 +72,10 @@ func historyPhase(hasSource bool, src SourceHistory, chats int64) (code string, 
 	case src.Received == 0:
 		if chats > 0 {
 			return "", true
+		}
+		if src.Unavailable > 0 {
+			// A chunk was lost and nothing else has come: the phone was asked to send it again.
+			return HistoryChunkUnavailable, false
 		}
 		return HistoryWaitingForPhone, false
 	case src.Unbridged > 0:
@@ -120,7 +126,8 @@ func (s *Service) factHistory(ctx context.Context, p *setupPass) error {
 	}
 	counts := []Count{{Name: "chats", Value: chats}, {Name: "messages", Value: messages}}
 	if s.cfg.SourceHistory != nil {
-		counts = append([]Count{{Name: "conversations", Value: src.Received}}, counts...)
+		counts = append([]Count{{Name: "conversations", Value: src.Received}, {Name: "progress", Value: src.Progress},
+			{Name: "unavailable", Value: src.Unavailable}}, counts...)
 	}
 	code, done := historyPhase(s.cfg.SourceHistory != nil, src, chats)
 	if done {

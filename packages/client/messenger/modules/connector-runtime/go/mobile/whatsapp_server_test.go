@@ -74,6 +74,13 @@ type fakeWhatsApp struct {
 	// groupError, when not empty, is the error code the next group query gets.
 	iqs        []waBinary.Node
 	groupError string
+	// gone lists media paths the host no longer has: it answers them 410, as it
+	// does an expired blob, and goneHits counts the requests it refused.
+	gone     map[string]bool
+	goneHits int
+	// resends lists the id of each history chunk the client asked the phone to
+	// send again (a server-error receipt).
+	resends []string
 }
 
 type fakePicture struct {
@@ -154,6 +161,31 @@ func (server *fakeWhatsApp) uploaded() int {
 	return server.uploads
 }
 
+// expire has the media host refuse the path from now on, as WhatsApp does a
+// history blob it no longer keeps.
+func (server *fakeWhatsApp) expire(path string) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.gone == nil {
+		server.gone = map[string]bool{}
+	}
+	server.gone[path] = true
+}
+
+// resent lists the chunks the client asked the phone to send again.
+func (server *fakeWhatsApp) resent() []string {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return append([]string(nil), server.resends...)
+}
+
+// refused is how many requests the media host has refused as gone.
+func (server *fakeWhatsApp) refused() int {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return server.goneHits
+}
+
 // served is how many media files the media host has served.
 func (server *fakeWhatsApp) served() int {
 	server.mu.Lock()
@@ -189,6 +221,12 @@ func (server *fakeWhatsApp) serveHTTP(writer http.ResponseWriter, request *http.
 	default:
 		server.mu.Lock()
 		data, ok := server.files[request.URL.Path]
+		if server.gone[request.URL.Path] {
+			server.goneHits++
+			server.mu.Unlock()
+			http.Error(writer, "gone", http.StatusGone)
+			return
+		}
 		if ok {
 			server.downloads++
 		}
@@ -250,6 +288,12 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 			server.mu.Lock()
 			server.chatStates++
 			server.mu.Unlock()
+		case "receipt":
+			if node.Attrs["type"] == "server-error" {
+				server.mu.Lock()
+				server.resends = append(server.resends, fmt.Sprint(node.Attrs["id"]))
+				server.mu.Unlock()
+			}
 		case "message":
 			server.mu.Lock()
 			server.acked++
