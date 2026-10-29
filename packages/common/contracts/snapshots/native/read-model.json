@@ -42,6 +42,9 @@
               "edited": {
                 "type": "boolean"
               },
+              "fromMe": {
+                "type": "boolean"
+              },
               "media": {
                 "anyOf": [
                   {
@@ -154,13 +157,30 @@
                 "type": "string",
                 "pattern": "^[1-9][0-9]{0,18}$"
               },
+              "status": {
+                "anyOf": [
+                  {
+                    "const": "delivered"
+                  },
+                  {
+                    "const": "read"
+                  },
+                  {
+                    "const": "sent"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "text": {
                 "type": "string",
-                "maxLength": 32000
+                "maxLength": 131072
               }
             },
             "required": [
               "edited",
+              "fromMe",
               "media",
               "mediaDurationMs",
               "mediaKind",
@@ -173,6 +193,7 @@
               "senderId",
               "sentAt",
               "sequence",
+              "status",
               "text"
             ]
           },
@@ -508,6 +529,9 @@
                     "edited": {
                       "type": "boolean"
                     },
+                    "fromMe": {
+                      "type": "boolean"
+                    },
                     "media": {
                       "anyOf": [
                         {
@@ -620,13 +644,30 @@
                       "type": "string",
                       "pattern": "^[1-9][0-9]{0,18}$"
                     },
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": "delivered"
+                        },
+                        {
+                          "const": "read"
+                        },
+                        {
+                          "const": "sent"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "text": {
                       "type": "string",
-                      "maxLength": 32000
+                      "maxLength": 131072
                     }
                   },
                   "required": [
                     "edited",
+                    "fromMe",
                     "media",
                     "mediaDurationMs",
                     "mediaKind",
@@ -639,6 +680,7 @@
                     "senderId",
                     "sentAt",
                     "sequence",
+                    "status",
                     "text"
                   ]
                 },
@@ -795,6 +837,41 @@
     "type": "string",
     "pattern": "^[1-9][0-9]{0,18}$"
   },
+  "MarkChatReadRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "chatKey",
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
   "NativeCursor": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "string",
@@ -804,7 +881,7 @@
   "NativeText": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "string",
-    "maxLength": 32000
+    "maxLength": 131072
   },
   "PartId": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -939,6 +1016,9 @@
             "edited": {
               "type": "boolean"
             },
+            "fromMe": {
+              "type": "boolean"
+            },
             "media": {
               "anyOf": [
                 {
@@ -1051,13 +1131,30 @@
               "type": "string",
               "pattern": "^[1-9][0-9]{0,18}$"
             },
+            "status": {
+              "anyOf": [
+                {
+                  "const": "delivered"
+                },
+                {
+                  "const": "read"
+                },
+                {
+                  "const": "sent"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "text": {
               "type": "string",
-              "maxLength": 32000
+              "maxLength": 131072
             }
           },
           "required": [
             "edited",
+            "fromMe",
             "media",
             "mediaDurationMs",
             "mediaKind",
@@ -1070,6 +1167,7 @@
             "senderId",
             "sentAt",
             "sequence",
+            "status",
             "text"
           ]
         }
@@ -1110,9 +1208,10 @@
           "whatsapp"
         ]
       },
-      "beforeSeq": {
+      "before": {
         "type": "string",
-        "pattern": "^[1-9][0-9]{0,18}$"
+        "maxLength": 512,
+        "minLength": 1
       }
     },
     "required": [
@@ -1140,6 +1239,9 @@
           "type": "object",
           "properties": {
             "edited": {
+              "type": "boolean"
+            },
+            "fromMe": {
               "type": "boolean"
             },
             "media": {
@@ -1254,13 +1356,30 @@
               "type": "string",
               "pattern": "^[1-9][0-9]{0,18}$"
             },
+            "status": {
+              "anyOf": [
+                {
+                  "const": "delivered"
+                },
+                {
+                  "const": "read"
+                },
+                {
+                  "const": "sent"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "text": {
               "type": "string",
-              "maxLength": 32000
+              "maxLength": 131072
             }
           },
           "required": [
             "edited",
+            "fromMe",
             "media",
             "mediaDurationMs",
             "mediaKind",
@@ -1273,15 +1392,17 @@
             "senderId",
             "sentAt",
             "sequence",
+            "status",
             "text"
           ]
         }
       },
-      "nextBeforeSeq": {
+      "nextBefore": {
         "anyOf": [
           {
             "type": "string",
-            "pattern": "^[1-9][0-9]{0,18}$"
+            "maxLength": 512,
+            "minLength": 1
           },
           {
             "type": "null"
@@ -1292,7 +1413,7 @@
     "required": [
       "chatKey",
       "events",
-      "nextBeforeSeq"
+      "nextBefore"
     ]
   },
   "ReplyReference": {
@@ -1326,6 +1447,9 @@
     "type": "object",
     "properties": {
       "edited": {
+        "type": "boolean"
+      },
+      "fromMe": {
         "type": "boolean"
       },
       "media": {
@@ -1440,13 +1564,30 @@
         "type": "string",
         "pattern": "^[1-9][0-9]{0,18}$"
       },
+      "status": {
+        "anyOf": [
+          {
+            "const": "delivered"
+          },
+          {
+            "const": "read"
+          },
+          {
+            "const": "sent"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "text": {
         "type": "string",
-        "maxLength": 32000
+        "maxLength": 131072
       }
     },
     "required": [
       "edited",
+      "fromMe",
       "media",
       "mediaDurationMs",
       "mediaKind",
@@ -1459,6 +1600,7 @@
       "senderId",
       "sentAt",
       "sequence",
+      "status",
       "text"
     ]
   }

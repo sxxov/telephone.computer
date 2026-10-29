@@ -1764,7 +1764,7 @@
                     },
                     "text": {
                       "type": "string",
-                      "maxLength": 32000,
+                      "maxLength": 131072,
                       "x-unjsonifiable": [
                         "predicate"
                       ]
@@ -2415,7 +2415,7 @@
                     },
                     "text": {
                       "type": "string",
-                      "maxLength": 32000,
+                      "maxLength": 131072,
                       "x-unjsonifiable": [
                         "predicate"
                       ]
@@ -3464,7 +3464,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000,
+                  "maxLength": 131072,
                   "x-unjsonifiable": [
                     "predicate"
                   ]
@@ -3813,7 +3813,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000,
+                  "maxLength": 131072,
                   "x-unjsonifiable": [
                     "predicate"
                   ]
@@ -4581,7 +4581,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000,
+                  "maxLength": 131072,
                   "x-unjsonifiable": [
                     "predicate"
                   ]
@@ -4908,7 +4908,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000,
+                  "maxLength": 131072,
                   "x-unjsonifiable": [
                     "predicate"
                   ]
@@ -5895,7 +5895,7 @@
                         },
                         "text": {
                           "type": "string",
-                          "maxLength": 32000,
+                          "maxLength": 131072,
                           "x-unjsonifiable": [
                             "predicate"
                           ]

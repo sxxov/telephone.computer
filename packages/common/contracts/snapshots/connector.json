@@ -200,7 +200,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000
+                  "maxLength": 131072
                 }
               },
               "required": [
@@ -434,7 +434,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000
+                  "maxLength": 131072
                 },
                 "version": {
                   "const": 1
@@ -769,7 +769,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000
+                  "maxLength": 131072
                 }
               },
               "required": [
@@ -1003,7 +1003,7 @@
                 },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000
+                  "maxLength": 131072
                 },
                 "version": {
                   "const": 1

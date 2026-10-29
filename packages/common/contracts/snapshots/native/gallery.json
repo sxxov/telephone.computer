@@ -35,6 +35,9 @@
           "edited": {
             "type": "boolean"
           },
+          "fromMe": {
+            "type": "boolean"
+          },
           "media": {
             "anyOf": [
               {
@@ -147,13 +150,30 @@
             "type": "string",
             "pattern": "^[1-9][0-9]{0,18}$"
           },
+          "status": {
+            "anyOf": [
+              {
+                "const": "delivered"
+              },
+              {
+                "const": "read"
+              },
+              {
+                "const": "sent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "text": {
             "type": "string",
-            "maxLength": 32000
+            "maxLength": 131072
           }
         },
         "required": [
           "edited",
+          "fromMe",
           "media",
           "mediaDurationMs",
           "mediaKind",
@@ -166,6 +186,7 @@
           "senderId",
           "sentAt",
           "sequence",
+          "status",
           "text"
         ]
       },
@@ -285,6 +306,9 @@
                 "edited": {
                   "type": "boolean"
                 },
+                "fromMe": {
+                  "type": "boolean"
+                },
                 "media": {
                   "anyOf": [
                     {
@@ -397,13 +421,30 @@
                   "type": "string",
                   "pattern": "^[1-9][0-9]{0,18}$"
                 },
+                "status": {
+                  "anyOf": [
+                    {
+                      "const": "delivered"
+                    },
+                    {
+                      "const": "read"
+                    },
+                    {
+                      "const": "sent"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "text": {
                   "type": "string",
-                  "maxLength": 32000
+                  "maxLength": 131072
                 }
               },
               "required": [
                 "edited",
+                "fromMe",
                 "media",
                 "mediaDurationMs",
                 "mediaKind",
@@ -416,6 +457,7 @@
                 "senderId",
                 "sentAt",
                 "sequence",
+                "status",
                 "text"
               ]
             },
