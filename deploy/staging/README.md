@@ -81,6 +81,21 @@ bun --no-env-file scripts/grant-pilot.ts --remote-env .secrets/staging/api.env -
 
 `--control-url` and `--relay-url` default to the loopback origins of the local owner run, so a build without them is unchanged. A value must be `https://<host>[:port]`, or `http` on `localhost` or `127.0.0.1` only, with no path, query or credentials, as the app itself requires; the script refuses anything else before it builds. `--remote-env` reads `CONTROL_DB_URL` and `CONTROL_DB_AUTH_TOKEN` from the file and opens the database with the API's own control-DB client; `--root <stack root>` is still the local owner run's file. Both take `--user-id <id>` instead of `--email`, and `--count <1-10>`. A grant carries a plan (`--plan personal|team|company`, or `--plan enterprise --seats <n> --messages <n>`), and `--group-id <id> --plan <plan>` changes an existing Space's plan and terms in place instead of adding a grant ([../stores.md](../stores.md), section 7).
 
+## The plan bypass for testing Space creation (C150)
+
+Staging, and only staging, lets listed testers create a paid Space without a store purchase. The server never sees a phone number (sign-in is Apple or Google, and the chat account's number stays on the phone), so a staging build sends the linked WhatsApp number to `POST /v2/billing/plan-bypass` before it buys or creates a Space. If the number is on the allowlist the API makes one unused operator grant of that number's plan, and the Space is created from it exactly as from `scripts/grant-pilot.ts`; any other number gets `none` and buys as usual. Each Space a tester makes asks again, so a number can create as many Spaces as testing needs, one grant at a time.
+
+- **The list** is the Fly secret `STAGING_PLAN_BYPASS_PHONES` on the staging API only: `+<E.164>[=<plan>]` entries separated by commas, the plan `personal`, `team` or `company` (`company` when none is named), for example `+6591234567=team,+14155550100`. It is optional and never in a tracked file. The API **refuses to start** (`env_invalid`) with it set unless `SENTRY_ENVIRONMENT` is `staging`, which only this directory's `api.fly.toml` sets, and builds the bypass only for staging a second time where it is used, so production cannot run it.
+- **The app** asks only when built with `EXPO_PUBLIC_STAGING_PLAN_BYPASS=1`, which `npm run deploy` derives for a staging profile and never for production. Other builds never read the profile or send the number.
+- **Set it** (names only; the value is the owner's testers' numbers, never printed or committed), then deploy the commit that has the route:
+
+  ```sh
+  fly secrets set --stage --app telephone-computer-staging-api 'STAGING_PLAN_BYPASS_PHONES=<+E164[=plan],...>'
+  bun --no-env-file scripts/deploy-staging.ts --org <org> --only api --turso-org <slug> --commit <rev>
+  ```
+
+- **Change or remove it:** run the same `fly secrets set --stage` with the new list, or `fly secrets unset STAGING_PLAN_BYPASS_PHONES --stage --app telephone-computer-staging-api`, then redeploy the API.
+
 ## Secrets
 
 - Values live only in `.secrets/staging/*.env` (directory 0700, files 0600) and are never printed or put on a command line. Every step prints key names. A failed command's error text has every known secret value replaced by `***`.

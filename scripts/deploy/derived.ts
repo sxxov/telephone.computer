@@ -115,6 +115,13 @@ function derivedValues(profile: r<Profile>, vault: r<Vault>): Derived[] {
     },
     { key: "APNS_TOPIC", places: ["relay"], value: push ? PACKAGE_NAME : "" },
     ...storeValues(profile, env.origins.api),
+    // Only a staging build asks the API whether its WhatsApp number may skip the Space purchase (C150); a production
+    // build never sends the number.
+    {
+      key: "EXPO_PUBLIC_STAGING_PLAN_BYPASS",
+      places: ["app"],
+      value: env.kind === "staging" ? "1" : "",
+    },
   ];
 }
 

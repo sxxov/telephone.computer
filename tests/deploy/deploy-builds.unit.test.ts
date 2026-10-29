@@ -84,6 +84,8 @@ describe("derived values", () => {
     expect(free("EXPO_PUBLIC_APPLE_SIGN_IN")).toBe("0");
     expect(free("APPLE_CLIENT_IDS")).toBe("");
     expect(free("EXPO_PUBLIC_PILOT_GRANTS")).toBe("1");
+    // Staging builds ask the API about the staging plan bypass (C150); production builds never do.
+    expect(free("EXPO_PUBLIC_STAGING_PLAN_BYPASS")).toBe("1");
     expect(free("GOOGLE_CLIENT_IDS")).toBe(
       "1-web.apps.googleusercontent.com,1-ios.apps.googleusercontent.com",
     );
@@ -100,6 +102,7 @@ describe("derived values", () => {
     expect(paid("EXPO_PUBLIC_APPLE_SIGN_IN")).toBe("");
     expect(paid("APPLE_CLIENT_IDS")).toBe("computer.telephone.messenger");
     expect(paid("EXPO_PUBLIC_PILOT_GRANTS")).toBe("");
+    expect(paid("EXPO_PUBLIC_STAGING_PLAN_BYPASS")).toBe("");
     expect(paid("EXPO_PUBLIC_STORE_SLOTS")).toBe("1");
     expect(paid("EXPO_PUBLIC_CONTROL_URL")).toBe("https://api.example.com");
     expect(paid("PLAY_PUBSUB_AUDIENCE")).toBe(
