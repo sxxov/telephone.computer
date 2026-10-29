@@ -18,14 +18,11 @@ export type FieldGrowth = {
 
 export const FieldGrowthContext = createContext<FieldGrowth | null>(null);
 
-/** How long a sent field keeps its room before it goes: the timeline's follow of the sent message (`followEnd`) lands within it. */
-const SENT_HOLD_MS = 120;
-
 /**
  * The writer of the field's growth: the first target is set at once (a draft that is there as the screen opens is not a field that
- * grows), later ones run on the spatial spring, without overshoot so the rows around settle once, and at once under Reduce Motion
- * and when the whole text goes at once (`whole`: a send; the timeline takes the sent message in that very frame, and a room that
- * also moves under it left the new message under the field).
+ * grows), later ones run on the spatial spring, without overshoot so the rows around settle once, and at once under Reduce Motion.
+ * When the whole text goes at once (`whole`: a send) the field collapses from the tap on the timeline's glide spring, anchored at its
+ * bottom, and the list's scroll view follows it 1:1 with the sent row's glide (one running total, `ChatScrollView`).
  */
 export function useFieldGrowth(
   field: wr<FieldGrowth>,
@@ -35,13 +32,6 @@ export function useFieldGrowth(
   return useCallback(
     (target: number, whole = false) => {
       const { grown, moving } = field;
-      if (whole && !first.current) {
-        // The room goes after the timeline has taken the sent message and followed it to its end: a room that goes in the same frame left
-        // the list short of the end, the new message under the field.
-        moving.set(false);
-        setTimeout(() => grown.set(target), SENT_HOLD_MS);
-        return;
-      }
       if (first.current || reduced.current === true) {
         moving.set(false);
         first.current = false;
@@ -49,10 +39,15 @@ export function useFieldGrowth(
         return;
       }
       moving.set(true);
+      // A send's collapse runs on the glide spring the timeline's glide runs on (the new row and the list's end move together on it), so
+      // the field's top and the list follow one curve and no element moves more than a step of it in a frame; typing moves on the default.
+      const role = whole
+        ? MOTION_ROLES.spatial.glide
+        : MOTION_ROLES.spatial.default;
       grown.set(
         withSpring(
           target,
-          { ...physics(MOTION_ROLES.spatial.default), overshootClamping: true },
+          { ...physics(role), overshootClamping: true },
           () => {
             "worklet";
             moving.set(false);

@@ -1,4 +1,4 @@
-import { GlassEffectContainer, HStack, Host, Spacer } from "@expo/ui/swift-ui";
+import { HStack, Host, Spacer } from "@expo/ui/swift-ui";
 import { frame } from "@expo/ui/swift-ui/modifiers";
 import { useCallback, useContext, useMemo, useState } from "react";
 import {
@@ -74,7 +74,10 @@ function textWidth(
 
 /**
  * The glass the row draws, in one SwiftUI host that fills the box: (+), the field's rounded rectangle, which takes all the room
- * between the buttons and the box's whole height, and Send, each 8 pt from the next and standing on the box's bottom.
+ * between the buttons and the box's whole height, and Send, each 8 pt from the next and standing on the box's bottom. It is not a
+ * `GlassEffectContainer`: the container morphs its shapes to a new layout, so a field that collapsed on a send dragged (+) and Send
+ * 46 pt below their line and eased them back (C150: nothing jumps on sending; frames in W4-COMPOSER-3); without it the buttons stay on
+ * the bottom line while the box shrinks.
  */
 function RowGlass(props: r<ComposerRowProps>) {
   const theme = useTheme();
@@ -83,39 +86,37 @@ function RowGlass(props: r<ComposerRowProps>) {
   const disabled = props.disabled === true;
   return (
     <Host colorScheme={theme.scheme} {...ROW_HOST}>
-      <GlassEffectContainer spacing={gap}>
+      <HStack
+        alignment="bottom"
+        spacing={gap}
+        modifiers={[
+          frame({
+            maxWidth: ALL_ROOM,
+            maxHeight: ALL_ROOM,
+            alignment: "bottom",
+          }),
+        ]}
+      >
+        <Attach {...props} />
         <HStack
-          alignment="bottom"
-          spacing={gap}
+          spacing={0}
           modifiers={[
             frame({
+              minHeight: hit,
               maxWidth: ALL_ROOM,
               maxHeight: ALL_ROOM,
-              alignment: "bottom",
             }),
+            composerGlass(theme, "field"),
           ]}
         >
-          <Attach {...props} />
-          <HStack
-            spacing={0}
-            modifiers={[
-              frame({
-                minHeight: hit,
-                maxWidth: ALL_ROOM,
-                maxHeight: ALL_ROOM,
-              }),
-              composerGlass(theme, "field"),
-            ]}
-          >
-            <Spacer />
-          </HStack>
-          <GlassSend
-            label={props.sendLabel}
-            enabled={!disabled && props.canSend}
-            onPress={props.onSend}
-          />
+          <Spacer />
         </HStack>
-      </GlassEffectContainer>
+        <GlassSend
+          label={props.sendLabel}
+          enabled={!disabled && props.canSend}
+          onPress={props.onSend}
+        />
+      </HStack>
     </Host>
   );
 }

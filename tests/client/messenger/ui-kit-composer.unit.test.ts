@@ -119,12 +119,12 @@ test("the row is the Attach menu, the field and Send, in that order, on both pla
   }
 });
 
-test("iOS: the row is one SwiftUI host and one container of Liquid Glass: (+), the field and Send are each a system glass shape, none drawn by the app (OWN-2)", async () => {
+test("iOS: the row is one SwiftUI host of Liquid Glass and no glass container: (+), the field and Send are each a system glass shape, none drawn by the app (OWN-2); a container morphs its shapes to a new layout, which dragged (+) and Send off their line when the field collapsed on a send (C150)", async () => {
   for (const kind of IOS) {
     const tree = await drawOn(kind, { canSend: true });
     expect(nodes(tree, "SwiftHost")).toHaveLength(1);
-    const [container] = nodes(tree, "GlassEffectContainer");
-    expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
+    const [container] = nodes(tree, "SwiftHost");
+    expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
     // No React Native glass: the shapes are the host's own system glass.
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     const shapes = shapesOf(tree);
@@ -179,7 +179,7 @@ function shapesOf(tree: unknown) {
   )?.filter((modifier) => modifier.$type === "glassEffect");
   return [
     ...(trigger ?? []),
-    ...everyNode(nodes(tree, "GlassEffectContainer")[0])
+    ...everyNode(nodes(tree, "SwiftHost")[0])
       .filter((node: r<Node>) =>
         modifiersOf(node).some((modifier) => modifier.$type === "glassEffect"),
       )

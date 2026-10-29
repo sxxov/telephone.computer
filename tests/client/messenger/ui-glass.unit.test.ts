@@ -102,21 +102,19 @@ function stacked(over: r<Record<string, unknown>> = {}) {
   );
 }
 
-test("the composer's row is one group in one SwiftUI host and one container; its three shapes are the system's glass, the pieces above it are their own host (OWN-2, T16)", () => {
+test("the composer's row is one group in one SwiftUI host and no glass container; its three shapes are the system's glass, the pieces above it are their own host (OWN-2, T16)", () => {
   useThemeKind("ios");
   const tree = stacked();
   // React Native glass is not used: the row is one SwiftUI group.
   expect(nodes(tree, "GlassContainer")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   // The row's own container is the one whose group stands on the row's bottom; the text view is React Native's, over the glass.
-  const rows = nodes(tree, "GlassEffectContainer").filter((container) =>
-    nodes(container, "HStack").some(
-      (group) => group.props.alignment === "bottom",
-    ),
+  const rows = nodes(tree, "SwiftHost").filter((host) =>
+    nodes(host, "HStack").some((group) => group.props.alignment === "bottom"),
   );
   expect(rows).toHaveLength(1);
+  expect(nodes(rows[0], "GlassEffectContainer")).toHaveLength(0);
   expect(nodes(tree, "TextInput")).toHaveLength(1);
-  expect(rows[0]?.props.spacing).toBe(8);
   // The attach button's circle (a modifier set on the menu's trigger), the field's rounded rectangle and Send's circle: three glass shapes of one container, in one row aligned at the bottom.
   const [row] = nodes(rows[0], "HStack");
   expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
@@ -128,7 +126,7 @@ test("the composer's row is one group in one SwiftUI host and one container; its
     nodes(tree, "SwiftHost").filter(
       (host) => nodes(host, "GlassEffectContainer").length > 0,
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
 });
 
 test("the dock hands the composer one value for the field's growth: the first read is set at once, a new line is one move of it, and the row's own layout height stays one line (C150)", () => {
@@ -213,13 +211,13 @@ test("the reply's strip is a glass host of its own above the row, so the row's h
   );
   composer.flush();
   const tree = composer.tree;
-  // Two glass hosts: the strip's, above, and the row's (the close button inside the strip is a host of its own, as every kit control is).
+  // One glass container, the strip's, above; the row's host holds glass shapes and no container (the close button inside the strip is a host of its own, as every kit control is).
   expect(
     nodes(tree, "SwiftHost").filter(
       (host) => nodes(host, "GlassEffectContainer").length > 0,
     ),
-  ).toHaveLength(2);
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(2);
+  ).toHaveLength(1);
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
   // Nothing is shared between them: no id for the system to morph one shape into the other, and the row's host holds no stack
   // whose height follows the strip, so the strip's coming and going cannot move the field.
   const ids = everyNode(tree).filter((node) =>
@@ -227,7 +225,7 @@ test("the reply's strip is a glass host of its own above the row, so the row's h
   );
   expect(ids).toEqual([]);
   expect(nodes(tree, "VStack")).toEqual([]);
-  // Without a strip the container holds the row alone.
+  // Without a strip there is no container: the row alone is glass shapes in a host.
   const bare = mount(
     ComposerDock,
     docked(null, {
@@ -240,16 +238,16 @@ test("the reply's strip is a glass host of its own above the row, so the row's h
     }),
   );
   bare.flush();
-  expect(nodes(bare.tree, "GlassEffectContainer")).toHaveLength(1);
+  expect(nodes(bare.tree, "GlassEffectContainer")).toHaveLength(0);
   composer.unmount();
   bare.unmount();
 });
 
-test("a composer with nothing above its row draws one host and one container", () => {
+test("a composer with nothing above its row draws one host and no container", () => {
   useThemeKind("ios");
   const bare = stacked({ strip: null, notices: [], attachment: undefined });
   expect(nodes(bare, "SwiftHost")).toHaveLength(1);
-  expect(nodes(bare, "GlassEffectContainer")).toHaveLength(1);
+  expect(nodes(bare, "GlassEffectContainer")).toHaveLength(0);
   expect(nodes(bare, "GlassContainer")).toHaveLength(0);
   expect(nodes(bare, "GlassView")).toHaveLength(0);
 });
