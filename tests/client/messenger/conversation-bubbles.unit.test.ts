@@ -149,6 +149,26 @@ test("the time sits at the bottom-right, with the clock while sending and the ch
   expect(text(edited)).toContain("edited 08:44");
 });
 
+test("the user's own message shows WhatsApp's ticks: one sent, two delivered, two at full strength once read", () => {
+  useThemeKind("ios-glass");
+  const row = (status: string) =>
+    draw(Bubble, {
+      view: bubbleFixture({ mine: true, status }),
+      media: null,
+      sparkle: null,
+    });
+  expect(glyphs(row("sent"))).toEqual(["check"]);
+  expect(glyphs(row("delivered"))).toEqual(["check", "check"]);
+  expect(glyphs(row("read"))).toEqual(["check", "check"]);
+  // Read is told apart from delivered by strength, not by a hue the bubble's fill would hide.
+  const opacityOf = (status: string) =>
+    nodes(row(status), "View")
+      .map((node) => styleOf(node).opacity)
+      .filter((opacity) => opacity !== undefined);
+  expect(opacityOf("delivered")).toEqual([0.62]);
+  expect(opacityOf("read")).toEqual([1]);
+});
+
 test("in a group the sender's name is above the first bubble of a run, in the secondary label", () => {
   useThemeKind("ios-glass");
   const tree = draw(Bubble, {

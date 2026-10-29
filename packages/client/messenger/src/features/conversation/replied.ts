@@ -6,6 +6,7 @@ import type { SourceMessageRef } from "@common/contracts/source";
 import { labelMain, senderLabel } from "../../lib/names";
 import { messageText } from "../chats/format";
 import type { ReplyContext } from "../composer/reply-context";
+import { isMine } from "./bubbles";
 import type { Replies } from "./replies";
 
 /** A real reply, by an explicit reply link: who sent it and what it says. The name is null while the sender's profile is being read (a placeholder, never their source id, C146). */
@@ -14,10 +15,9 @@ export type RepliedRow = { name: string | null; text: string };
 /** Who a message is from, as a line names them: "You" for the user's own. */
 function whoSent(
   event: r<TimelineEvent>,
-  ownId: string,
   senders: ReadonlyMap<string, r<Profile>>,
 ): string {
-  return event.senderId === ownId
+  return isMine(event)
     ? "You"
     : labelMain(senderLabel(event.senderId, senders.get(event.senderId)));
 }
@@ -30,16 +30,15 @@ function whoSent(
 export function repliedRow(
   event: r<TimelineEvent>,
   replies: Replies,
-  ownId: string,
   senders: ReadonlyMap<string, r<Profile>>,
   sendersPending: boolean,
 ): RepliedRow | null {
   const reply = replies.repliesTo.get(event.sequence)?.[0];
   if (reply === undefined) return null;
   const waiting =
-    reply.senderId !== ownId && sendersPending && !senders.has(reply.senderId);
+    !isMine(reply) && sendersPending && !senders.has(reply.senderId);
   return {
-    name: waiting ? null : whoSent(reply, ownId, senders),
+    name: waiting ? null : whoSent(reply, senders),
     text: messageText(reply),
   };
 }
@@ -63,7 +62,7 @@ export function replyContext(
   );
   if (quoted === undefined) return { name: null, text: null };
   return {
-    name: whoSent(quoted, ownId, senders),
+    name: whoSent(quoted, senders),
     text: messageText(quoted),
   };
 }
@@ -84,7 +83,6 @@ export function sheetMessage(
   chat: r<{
     events: readonly r<TimelineEvent>[];
     replies: Replies;
-    ownId: string;
     senders: ReadonlyMap<string, r<Profile>>;
     sendersPending: boolean;
   }>,
@@ -95,15 +93,9 @@ export function sheetMessage(
   if (event === undefined) return { original: null, replied: null };
   return {
     original: {
-      name: whoSent(event, chat.ownId, chat.senders),
+      name: whoSent(event, chat.senders),
       text: messageText(event),
     },
-    replied: repliedRow(
-      event,
-      chat.replies,
-      chat.ownId,
-      chat.senders,
-      chat.sendersPending,
-    ),
+    replied: repliedRow(event, chat.replies, chat.senders, chat.sendersPending),
   };
 }

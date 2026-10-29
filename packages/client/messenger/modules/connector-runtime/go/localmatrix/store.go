@@ -1265,6 +1265,14 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err != nil {
 		return "", fmt.Errorf("read local event insert result: %w", err)
 	}
+	if inserted == 0 && message.SenderID == message.AccountID {
+		// A message of the account's own saved before it was saved under the account's id (C150) takes it when the
+		// source tells it again, so the replay below is the same message.
+		if _, err := txn.ExecContext(ctx, `UPDATE local_event SET sender_id = ? WHERE event_id = ? AND sender_id != ?`,
+			message.AccountID, eventID, message.AccountID); err != nil {
+			return "", fmt.Errorf("save the account's own message under the account: %w", err)
+		}
+	}
 	var saved LocalMessage
 	var savedTime string
 	var savedReplyPart sql.NullString

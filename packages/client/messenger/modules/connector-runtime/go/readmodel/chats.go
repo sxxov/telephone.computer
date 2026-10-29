@@ -191,6 +191,9 @@ func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRo
 			return err
 		}
 		if len(events) == 1 {
+			if err := attachStatus(ctx, txn, row.identity.roomID, events); err != nil {
+				return err
+			}
 			row.chat.LastEvent = &events[0]
 		}
 	}

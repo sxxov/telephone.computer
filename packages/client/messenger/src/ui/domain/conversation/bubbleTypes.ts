@@ -16,8 +16,11 @@ export type Quote =
   | { kind: "pending" }
   | { kind: "earlier" };
 
-/** The mark beside the time of the user's own message: on its way, or sent. */
-type BubbleStatus = "sending" | "sent";
+/**
+ * The mark beside the time of the user's own message (C150): on its way, sent, delivered to the person or read by them
+ * (everyone, in a group), as the source reports it.
+ */
+export type BubbleStatus = "sending" | "sent" | "delivered" | "read";
 
 /**
  * The sender's name line above a bubble. `pending` is a name still being read (the sender's profile is out): the line is a

@@ -8,6 +8,7 @@ import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import type { BubbleName, BubbleView, Quote } from "./bubbleTypes";
+import { Ticks } from "./Ticks";
 
 const { bubble } = CONVERSATION;
 
@@ -173,14 +174,7 @@ export function Meta(props: r<{ view: BubbleView }>) {
       <Text textStyle="micro" tone={tone}>
         {view.edited ? `edited ${view.time}` : view.time}
       </Text>
-      {view.status !== null && (
-        // The mark is the time's size: 1em of the time's style.
-        <Icon
-          name={view.status === "sent" ? "check" : "clock"}
-          size="micro"
-          tone={view.mine ? "onMine" : "secondary"}
-        />
-      )}
+      {view.status !== null && <Ticks status={view.status} />}
     </View>
   );
 }

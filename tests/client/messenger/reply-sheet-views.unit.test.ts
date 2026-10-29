@@ -709,7 +709,6 @@ test("the suggestion states' words are shared by the card and the sheet", () => 
 });
 
 test("the sheet's message and its real reply come from the loaded messages; an older message has neither", () => {
-  const own = "me";
   const events = [
     message(1, { senderId: "wei", text: "Can someone pick up Ah Ma?" }),
     message(2, {
@@ -721,7 +720,6 @@ test("the sheet's message and its real reply come from the loaded messages; an o
   const chat = {
     events,
     replies: indexReplies(events),
-    ownId: own,
     senders: new Map(),
     sendersPending: false,
   };
@@ -734,7 +732,11 @@ test("the sheet's message and its real reply come from the loaded messages; an o
   expect(
     sheetMessage("message-3", {
       ...chat,
-      events: [...events, message(3, { senderId: own })],
+      events: [
+        ...events,
+        // The source names the user by an id of its own, not the account's: the bridge says it is the user's.
+        message(3, { senderId: "lid-of-the-user", fromMe: true }),
+      ],
     }).original?.name,
   ).toBe("You");
   expect(sheetMessage("message-9", chat)).toEqual({

@@ -42,6 +42,13 @@ const MediaKind = type("string").matching(
   /^(image|sticker|video|audio|voice|file)$/,
 );
 
+/**
+ * What the source told of the user's own message (C150): `sent` it went,
+ * `delivered` it reached the person, `read` the person read it (in a group,
+ * everyone has), as WhatsApp's ticks say.
+ */
+const MessageStatus = type("'sent' | 'delivered' | 'read'");
+
 export const ReplyReference = type({
   messageId: OpaqueId,
   partId: PartId.or("null"),
@@ -54,6 +61,14 @@ export const TimelineEvent = type({
   messageId: OpaqueId,
   partId: PartId,
   senderId: OpaqueId,
+  /**
+   * The user sent the message, from this phone or another of their devices:
+   * the bridge says so, since the source names the user in more than one way
+   * and `senderId` may not equal the account's id (C150).
+   */
+  fromMe: "boolean",
+  /** The receipts of the user's own message; null for another person's and for a removed one. */
+  status: MessageStatus.or("null"),
   sentAt: type("string > 0").atMostLength(64),
   text: NativeText,
   edited: "boolean",

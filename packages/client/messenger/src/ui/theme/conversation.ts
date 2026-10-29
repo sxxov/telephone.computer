@@ -19,6 +19,10 @@ export const CONVERSATION = {
     /** Between the time and the user's own message's mark, and the room under them. */
     metaGap: 3,
     metaPadBottom: 2,
+    /** The user's own message's second tick sits over the first by this share of a glyph's width, as WhatsApp's pair does. */
+    tickOverlap: 0.55,
+    /** Sent and delivered ticks and the sending clock are this opaque; a read pair is fully so, which tells it apart on any fill. */
+    tickQuiet: 0.62,
     /** Between a sender's name and their note. */
     nameGap: 4,
     /** A sender's name that is still being read: the placeholder line is a typical name's width (a short first name and a surname), never the id. */

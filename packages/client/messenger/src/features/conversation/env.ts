@@ -55,14 +55,13 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       latest.current.fillReply(event, text),
     [latest],
   );
-  const { connection, accountId } = props.account;
+  const { connection } = props.account;
   const { chatKey } = props;
   const { network } = props.chat;
   return useMemo(
     () => ({
       connection,
       chat: { chatKey, network },
-      ownId: accountId,
       replies: timeline.replies,
       senders: timeline.senders,
       sendersPending: timeline.sendersPending,
@@ -74,7 +73,6 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
     }),
     [
       connection,
-      accountId,
       chatKey,
       network,
       timeline.replies,

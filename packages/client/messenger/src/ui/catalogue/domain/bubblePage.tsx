@@ -37,12 +37,39 @@ const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
       }),
     },
     {
-      name: "The person's own: the accent, sent",
+      name: "The person's own, on its way: a quiet clock",
+      view: view({
+        mine: true,
+        corners: OUT,
+        text: "On my way",
+        status: "sending",
+      }),
+    },
+    {
+      name: "The person's own, sent: one quiet tick",
       view: view({
         mine: true,
         corners: OUT,
         text: "On my way",
         status: "sent",
+      }),
+    },
+    {
+      name: "The person's own, delivered: two quiet ticks",
+      view: view({
+        mine: true,
+        corners: OUT,
+        text: "On my way",
+        status: "delivered",
+      }),
+    },
+    {
+      name: "The person's own, read: two ticks at the bubble text's full strength",
+      view: view({
+        mine: true,
+        corners: OUT,
+        text: "On my way",
+        status: "read",
       }),
     },
     {

@@ -6,7 +6,7 @@ import { formatClock } from "../../lib/format";
 import { labelMain, senderLabel } from "../../lib/names";
 import type { Radii } from "../../ui/theme/scale";
 import { messageText } from "../chats/format";
-import { bubbleCorners, type MessageRow } from "./bubbles";
+import { bubbleCorners, isMine, type MessageRow } from "./bubbles";
 import type { Replies } from "./replies";
 import type {
   BubbleView,
@@ -24,7 +24,6 @@ type ViewContext = {
   sendersPending: boolean;
   /** The messages the replies quote are still being read: an unresolved quote is a placeholder, not "an earlier message" (V20). */
   quotesPending: boolean;
-  ownId: string;
   radius: r<Pick<Radii, "bubble" | "bubbleJoined">>;
 };
 
@@ -37,12 +36,11 @@ function quoteOf(
   if (quoted === undefined)
     return context.quotesPending ? { kind: "pending" } : { kind: "earlier" };
   const profile = context.senders.get(quoted.senderId);
-  const sender =
-    quoted.senderId === context.ownId
-      ? "You"
-      : profile === undefined && context.sendersPending
-        ? null
-        : labelMain(senderLabel(quoted.senderId, profile));
+  const sender = isMine(quoted)
+    ? "You"
+    : profile === undefined && context.sendersPending
+      ? null
+      : labelMain(senderLabel(quoted.senderId, profile));
   return { kind: "quote", sender, text: messageText(quoted) };
 }
 
@@ -52,13 +50,20 @@ function caption(event: r<TimelineEvent>): string | null {
   return shown ? messageText(event) : null;
 }
 
-/** What a screen reader says: the sender, the message, the time, and for the user's own whether it went. */
+const STATUS_WORDS: r<Record<NonNullable<BubbleView["status"]>, string>> = {
+  sending: "Sending",
+  sent: "Sent",
+  delivered: "Delivered",
+  read: "Read",
+};
+
+/** What a screen reader says: the sender, the message, the time, and for the user's own whether it went and was read. */
 function spoken(view: r<Omit<BubbleView, "label">>, media: string): string {
   const parts = [
     view.name === null || view.name.pending === true ? null : view.name.text,
     view.text ?? media,
     view.time,
-    view.status === null ? null : view.status === "sent" ? "Sent" : "Sending",
+    view.status === null ? null : STATUS_WORDS[view.status],
   ];
   return parts.filter((part: string | null) => part !== null).join(", ");
 }
@@ -94,7 +99,8 @@ export function bubbleView(
     time: formatClock(event.sentAt),
     sentAt: Date.parse(event.sentAt),
     edited: event.edited,
-    status: row.mine ? ("sent" as const) : null,
+    // The receipts the source reported; a message of the user's with none yet is sent (C150).
+    status: row.mine ? (event.status ?? "sent") : null,
     photo,
   };
   return {

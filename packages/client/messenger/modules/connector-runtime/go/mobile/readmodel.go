@@ -45,7 +45,8 @@ func (budget *pageBudget) admit(item any) (bool, error) {
 func nativeEvent(event readmodel.Event) timelineEvent {
 	item := timelineEvent{
 		Sequence: strconv.FormatInt(event.Sequence, 10), MessageID: event.MessageID, PartID: event.PartID,
-		SenderID: event.SenderID, SentAt: event.SentAt, Text: event.Text, Edited: event.Edited,
+		SenderID: event.SenderID, FromMe: event.FromMe, Status: nullableStatus(event.Status), SentAt: event.SentAt,
+		Text: event.Text, Edited: event.Edited,
 		Removed: event.Removed, Media: event.Media, MediaKind: event.MediaKind,
 		MediaName: event.MediaName, MediaSize: event.MediaSize, MediaDurationMs: event.MediaDurationMs,
 	}
@@ -53,6 +54,14 @@ func nativeEvent(event readmodel.Event) timelineEvent {
 		item.ReplyTo = &replyReference{MessageID: event.ReplyTo.MessageID, PartID: event.ReplyTo.PartID}
 	}
 	return item
+}
+
+// nullableStatus is a message's receipts status, nil for a message with none.
+func nullableStatus(status string) *string {
+	if status == "" {
+		return nil
+	}
+	return &status
 }
 
 func readFailure(err error) error {

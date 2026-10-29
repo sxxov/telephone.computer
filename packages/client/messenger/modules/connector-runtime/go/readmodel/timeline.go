@@ -64,7 +64,10 @@ func ReadTimeline(ctx context.Context, db *sql.DB, query TimelineQuery) (Timelin
 				AND e.sequence < ? AND e.revision_id IN ('', '0')
 			ORDER BY e.sequence DESC LIMIT ?`,
 			query.Network, chat.accountID, chat.portalID, chat.receiverID, before, query.Limit+1)
-		return err
+		if err != nil {
+			return err
+		}
+		return attachStatus(ctx, txn, chat.roomID, page.Events)
 	})
 	if err != nil {
 		return Timeline{}, err

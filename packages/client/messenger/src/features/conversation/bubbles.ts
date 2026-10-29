@@ -37,9 +37,26 @@ export function bubbleCorners(
     : { ...outer, topRight: edge(true), bottomRight: edge(false) };
 }
 
+/**
+ * Whether a message is the user's own: sent from this phone or from another of their devices. The source says so
+ * (`fromMe`); a sender id equal to the account's would miss a message the source names by another of the user's ids (C150).
+ */
+export function isMine(event: r<Pick<TimelineEvent, "fromMe">>): boolean {
+  return event.fromMe;
+}
+
+/** Whether two messages are from one sender: the user's own are one sender whatever id the source named. */
+function sameSender(
+  before: r<TimelineEvent>,
+  after: r<TimelineEvent>,
+): boolean {
+  if (isMine(before) || isMine(after)) return isMine(before) && isMine(after);
+  return before.senderId === after.senderId;
+}
+
 /** Whether two messages belong to one run: one sender, one day, close in time. */
 function joins(before: r<TimelineEvent>, after: r<TimelineEvent>): boolean {
-  if (before.senderId !== after.senderId) return false;
+  if (!sameSender(before, after)) return false;
   const first = new Date(before.sentAt);
   const second = new Date(after.sentAt);
   if (Number.isNaN(first.getTime()) || Number.isNaN(second.getTime()))
@@ -80,13 +97,10 @@ export type TimelineRow = MessageRow | DayRow;
  * opened from a search): a group where only one other person has spoken reads
  * as a direct chat until it is known (`kind`, M13).
  */
-function speakersSuggestGroup(
-  events: readonly r<TimelineEvent>[],
-  ownId: string,
-): boolean {
+function speakersSuggestGroup(events: readonly r<TimelineEvent>[]): boolean {
   const others = new Set<string>();
   for (const event of events) {
-    if (event.senderId !== ownId) others.add(event.senderId);
+    if (!isMine(event)) others.add(event.senderId);
     if (others.size > 1) return true;
   }
   return false;
@@ -101,11 +115,10 @@ function speakersSuggestGroup(
  */
 export function timelineRows(
   events: readonly r<TimelineEvent>[],
-  ownId: string,
   now: number,
   group: boolean | null,
 ): readonly TimelineRow[] {
-  const inGroup = group ?? speakersSuggestGroup(events, ownId);
+  const inGroup = group ?? speakersSuggestGroup(events);
   const rows: TimelineRow[] = [];
   events.forEach((event: r<TimelineEvent>, index: number) => {
     const before = events[index - 1];
@@ -120,7 +133,7 @@ export function timelineRows(
     const fromPrevious =
       !newDay && before !== undefined && joins(before, event);
     const toNext = after !== undefined && joins(event, after);
-    const mine = event.senderId === ownId;
+    const mine = isMine(event);
     const incoming = !mine && inGroup;
     rows.push({
       kind: "message",

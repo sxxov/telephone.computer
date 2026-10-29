@@ -93,6 +93,12 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 		Text: text, ReplyToID: replyTo, ReplyToPartID: replyToPart,
 	}
 	remote := bridgev2.GetRemoteEventFromContext(ctx)
+	// The bridge sends the account's own message, from this phone or another device, as the account (the double
+	// puppet), or as the account's ghost when it cannot. The source names the account in more than one way (a phone
+	// number, a hidden id), so the message is saved with the account as its sender: "mine" is one id everywhere (C150).
+	if intent.IsDoublePuppet() || (remote != nil && remote.GetSender().IsFromMe) {
+		local.SenderID = local.AccountID
+	}
 	local.OriginalMessageAt = sourceOriginalMessageAt(remote, intent.connector.network, meta)
 	local.ownSendProof = qualifiedOwnSendProof(remote, intent.connector.network, meta, local.OriginalMessageAt)
 	if message.NewContent != nil && (remote == nil || remote.GetType() != bridgev2.RemoteEventEdit) {
@@ -197,7 +203,9 @@ func (intent *Intent) MarkRead(ctx context.Context, roomID id.RoomID, eventID id
 	if err != nil || changed != 1 {
 		return errors.New("unknown local room for read state")
 	}
-	return nil
+	// The unread count in the chats list reads this position: a read made on the phone (a read-self receipt) must
+	// reach it as it happens (C150).
+	return intent.connector.notifyRoom(ctx, roomID)
 }
 
 func (intent *Intent) MarkUnread(ctx context.Context, roomID id.RoomID, unread bool) error {
@@ -209,7 +217,7 @@ func (intent *Intent) MarkUnread(ctx context.Context, roomID id.RoomID, unread b
 	if err != nil || changed != 1 {
 		return errors.New("unknown local room for unread state")
 	}
-	return nil
+	return intent.connector.notifyRoom(ctx, roomID)
 }
 
 func (intent *Intent) MarkTyping(ctx context.Context, roomID id.RoomID, typingType bridgev2.TypingType, timeout time.Duration) error {

@@ -4353,6 +4353,7 @@ func validateSyncStatusChange(value syncStatusChange) bool {
 
 type timelineEvent struct {
 	Edited          bool            `json:"edited"`
+	FromMe          bool            `json:"fromMe"`
 	Media           *string         `json:"media"`
 	MediaDurationMs *int64          `json:"mediaDurationMs"`
 	MediaKind       *string         `json:"mediaKind"`
@@ -4365,6 +4366,7 @@ type timelineEvent struct {
 	SenderID        string          `json:"senderId"`
 	SentAt          string          `json:"sentAt"`
 	Sequence        string          `json:"sequence"`
+	Status          *string         `json:"status"`
 	Text            string          `json:"text"`
 }
 
@@ -4408,6 +4410,11 @@ func validateTimelineEvent(value timelineEvent) bool {
 	}
 	if !nativePattern4.MatchString(value.Sequence) {
 		return false
+	}
+	if value.Status != nil {
+		if !nativeOneOf(*value.Status, "delivered", "read", "sent") {
+			return false
+		}
 	}
 	if !nativeLength(value.Text, 0, 32000) {
 		return false

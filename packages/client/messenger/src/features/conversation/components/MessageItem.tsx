@@ -39,7 +39,6 @@ import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 export type ItemEnv = {
   connection: LocalConnection;
   chat: ChatRoute;
-  ownId: string;
   replies: Replies;
   senders: ReadonlyMap<string, r<Profile>>;
   /** The senders' profiles are still being read: a sender with none yet shows a name placeholder, never their source id (C146). */
@@ -89,7 +88,6 @@ function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
       replied={repliedRow(
         row.event,
         env.replies,
-        env.ownId,
         env.senders,
         env.sendersPending,
       )}
@@ -213,7 +211,6 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
     senders: env.senders,
     sendersPending: env.sendersPending,
     quotesPending: env.quotesPending,
-    ownId: env.ownId,
     radius: useBubbleRadii(),
   });
   const media = mediaFor(row, env);

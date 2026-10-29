@@ -39,6 +39,8 @@ export function message(
     messageId: `message-${String(sequence)}`,
     partId: "",
     senderId: "peer",
+    fromMe: false,
+    status: null,
     sentAt: new Date(BASE + sequence * 60_000).toISOString(),
     text: `text ${String(sequence)}`,
     edited: false,

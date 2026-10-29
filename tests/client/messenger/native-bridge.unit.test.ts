@@ -16,6 +16,7 @@ import {
 } from "./coverage-samples";
 import { invalidSetupRequests, setupMethodSamples } from "./setup-samples";
 import { allInvalid, allSamples } from "./bridge-samples";
+import { message } from "./read-model.support";
 
 type Method = keyof typeof nativeBridge.methods;
 
@@ -25,22 +26,12 @@ const connection = {
   generation: "g".repeat(48),
 } as const;
 const chatKey = "a".repeat(64);
-const event = {
-  sequence: "42",
+const event = message(42, {
   messageId: "message-1",
-  partId: "",
-  senderId: "peer",
   sentAt: "2026-10-01T08:00:00Z",
   text: "hello 你好",
-  edited: false,
-  removed: false,
   replyTo: { messageId: "message-0", partId: null },
-  media: null,
-  mediaKind: null,
-  mediaName: null,
-  mediaSize: null,
-  mediaDurationMs: null,
-};
+});
 const handle = `mxc://telephone.computer.local/${"a".repeat(48)}`;
 const photo = { ...event, sequence: "43", media: handle, mediaKind: "image" };
 const voiceNote = {

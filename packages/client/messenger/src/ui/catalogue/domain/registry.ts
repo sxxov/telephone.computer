@@ -35,6 +35,7 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
       "Meta",
       "RemovedNotice",
       "Sparkle",
+      "Ticks",
     ],
     BubblePage,
   ),

@@ -38,7 +38,7 @@ const Bubble = await loadSource(
 
 const NOW = Date.parse(message(5).sentAt);
 const events: readonly TimelineEvent[] = [1, 2, 3, 4].map((n) => message(n));
-const rows = timelineRows(events, "account", NOW, null);
+const rows = timelineRows(events, NOW, null);
 const indexOf = (messageId: string) =>
   rows.findIndex(
     (row) => row.kind === "message" && row.event.messageId === messageId,

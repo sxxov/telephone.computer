@@ -199,6 +199,17 @@ class ModelBuilder {
     const kept = branches.filter(
       (branch: unknown) => canonical(branch) !== canonical({ type: "null" }),
     );
+    // A union of literals or null (`'a' | 'b' | null`) lists each literal as its own branch: one enum, or null.
+    const consts = kept.map((branch: unknown) => asSchema(branch, hint).const);
+    if (
+      kept.length > 1 &&
+      kept.length === branches.length - 1 &&
+      consts.every((value: unknown) => value !== undefined)
+    )
+      return {
+        kind: "nullable",
+        inner: this.field({ enum: consts }, hint),
+      };
     if (branches.length !== 2 || kept.length !== 1)
       fail(`${hint} unions other than T | null are unsupported`);
     return {

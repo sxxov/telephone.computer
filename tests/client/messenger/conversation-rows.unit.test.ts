@@ -33,7 +33,7 @@ const at = (
   sequence: number,
   sender: string,
   extra: r<Partial<TimelineEvent>> = {},
-) => message(sequence, { senderId: sender, ...extra });
+) => message(sequence, { senderId: sender, fromMe: sender === OWN, ...extra });
 
 function messages(rows: readonly r<ReturnType<typeof timelineRows>[number]>[]) {
   return rows.filter((row): row is MessageRow => row.kind === "message");
@@ -119,7 +119,7 @@ test("a run is one sender, one day and close in time; names and avatars follow r
     // A pause longer than five minutes starts a new run.
     at(30, OWN),
   ];
-  const rows = timelineRows(events, OWN, NOW, null);
+  const rows = timelineRows(events, NOW, null);
   expect(rows[0]).toMatchObject({ kind: "day", label: "Today" });
   const [m1, m2, m3, m4, m5, m6] = messages(rows);
   expect([m1, m2, m3, m4, m5, m6].map((row) => row?.position)).toEqual([
@@ -142,9 +142,55 @@ test("a run is one sender, one day and close in time; names and avatars follow r
   ]);
 });
 
+test("a message the user sent from their phone sits on their side and in their run, whatever id the source named", () => {
+  // The source names the user by a hidden id on the phone's own message, and by the number elsewhere.
+  const phone = (sequence: number) =>
+    at(sequence, "lid-of-the-user", { fromMe: true });
+  const rows = messages(
+    timelineRows([at(1, "ana"), phone(2), at(3, OWN), at(4, "ana")], NOW, true),
+  );
+  expect(rows.map((row) => row.mine)).toEqual([false, true, true, false]);
+  expect(rows.map((row) => row.position)).toEqual([
+    "single",
+    "first",
+    "last",
+    "single",
+  ]);
+  // Neither carries a name or an avatar: they are the user's.
+  expect(rows[1]).toMatchObject({ showName: false, avatar: "none" });
+  // Alone, a chat of only such messages is still a direct one, not a group of strangers.
+  const alone = messages(
+    timelineRows([phone(1), at(2, "ana"), phone(3)], NOW, null),
+  );
+  expect(alone.map((row) => row.showName)).toEqual([false, false, false]);
+});
+
+test("a quote of the user's own message from their phone says You, and the ticks the source reported show on the bubble", () => {
+  const events = [
+    at(1, "lid-of-the-user", {
+      fromMe: true,
+      text: "On my way",
+      status: "read",
+    }),
+    at(2, "ana", { replyTo: { messageId: "message-1", partId: null } }),
+    at(3, OWN, { status: "delivered" }),
+    at(4, OWN),
+  ];
+  expect(viewOf(events, 1).quote).toEqual({
+    kind: "quote",
+    sender: "You",
+    text: "On my way",
+  });
+  expect(viewOf(events, 0).status).toBe("read");
+  expect(viewOf(events, 2).status).toBe("delivered");
+  // Nothing reported yet: sent.
+  expect(viewOf(events, 3).status).toBe("sent");
+  expect(viewOf(events, 0).label).toEndWith(", Read");
+});
+
 test("in a direct chat the other person has no name line and no avatar", () => {
   const rows = messages(
-    timelineRows([at(1, "ana"), at(2, OWN), at(3, "ana")], OWN, NOW, false),
+    timelineRows([at(1, "ana"), at(2, OWN), at(3, "ana")], NOW, false),
   );
   expect(rows.map((row) => [row.showName, row.avatar])).toEqual([
     [false, "none"],
@@ -155,7 +201,7 @@ test("in a direct chat the other person has no name line and no avatar", () => {
 
 test("the read model's kind decides whether a chat shows names and avatars, whoever has spoken", () => {
   const shown = (events: readonly r<TimelineEvent>[], group: boolean | null) =>
-    messages(timelineRows(events, OWN, NOW, group)).map((row) => row.showName);
+    messages(timelineRows(events, NOW, group)).map((row) => row.showName);
   // A group where only one other person has spoken yet still names them.
   expect(shown([at(1, "ana"), at(2, OWN)], true)).toEqual([true, false]);
   // A direct chat never does, even when the loaded messages came from two people.
@@ -172,7 +218,7 @@ test("a day label opens each day, and a new day breaks a run", () => {
     at(3, "ana", { sentAt: "2026-10-01T09:00:00.000Z" }),
   ];
   const now = Date.parse("2026-10-01T09:30:00.000Z");
-  const rows = timelineRows(events, OWN, now, null);
+  const rows = timelineRows(events, now, null);
   const phone = new Intl.DateTimeFormat(undefined, {
     day: "numeric",
     month: "short",
@@ -185,7 +231,7 @@ test("a day label opens each day, and a new day breaks a run", () => {
     "last",
     "single",
   ]);
-  expect(timelineRows([], OWN, now, null)).toEqual([]);
+  expect(timelineRows([], now, null)).toEqual([]);
 });
 
 const context = (events: readonly r<TimelineEvent>[]) => ({
@@ -193,12 +239,11 @@ const context = (events: readonly r<TimelineEvent>[]) => ({
   senders: new Map(),
   sendersPending: false,
   quotesPending: false,
-  ownId: OWN,
   radius: IOS_RADII,
 });
 
 function viewOf(events: readonly r<TimelineEvent>[], index: number) {
-  const row = messages(timelineRows(events, OWN, NOW, null))[index];
+  const row = messages(timelineRows(events, NOW, null))[index];
   if (row === undefined) throw new Error("No such row");
   return bubbleView(row, context(events));
 }
@@ -265,7 +310,7 @@ test("a reply whose target is older than the loaded pages is quoted from the mes
   // Only a loaded message collects its replies.
   expect(replies.repliesTo.size).toBe(0);
   const view = (pending: boolean, index: number, read: boolean) =>
-    bubbleView(messages(timelineRows(events, OWN, NOW, null))[index]!, {
+    bubbleView(messages(timelineRows(events, NOW, null))[index]!, {
       ...context(events),
       replies: read ? replies : indexReplies(events),
       quotesPending: pending,
@@ -287,15 +332,13 @@ test("the real reply's name is a placeholder while its sender's profile is being
     replyTo: { messageId: "message-1", partId: null },
   });
   const replies = indexReplies([target, reply]);
-  expect(repliedRow(target, replies, OWN, new Map(), true)?.name).toBeNull();
-  expect(repliedRow(target, replies, OWN, new Map(), false)?.name).toContain(
-    "lid-",
-  );
+  expect(repliedRow(target, replies, new Map(), true)?.name).toBeNull();
+  expect(repliedRow(target, replies, new Map(), false)?.name).toContain("lid-");
   const own = indexReplies([
     target,
     at(3, OWN, { replyTo: { messageId: "message-1", partId: null } }),
   ]);
-  expect(repliedRow(target, own, OWN, new Map(), true)?.name).toBe("You");
+  expect(repliedRow(target, own, new Map(), true)?.name).toBe("You");
 });
 
 test("a bubble reads as one element: sender, text, time and, for the user's own, that it was sent", () => {
@@ -368,15 +411,15 @@ test("the real reply under a message is the first with an explicit reply link, n
       },
     ],
   ]);
-  expect(repliedRow(target, replies, OWN, senders, false)).toEqual({
+  expect(repliedRow(target, replies, senders, false)).toEqual({
     name: "Daniel",
     text: "I'm near there, I can go",
   });
   // A message nobody replied to by link has none: nothing is inferred.
-  expect(repliedRow(events[1]!, replies, OWN, senders, false)).toBeNull();
+  expect(repliedRow(events[1]!, replies, senders, false)).toBeNull();
   // The user's own reply is "You".
   const own = indexReplies([target, events[3]!]);
-  expect(repliedRow(target, own, OWN, senders, false)?.name).toBe("You");
+  expect(repliedRow(target, own, senders, false)?.name).toBe("You");
 });
 
 test("the composer's reply bar names the sender of the message being answered", () => {
@@ -422,7 +465,7 @@ test("a replyable message is a suggestion target: the key the API names it by, a
 
 test("a sender whose profile is still being read is a name placeholder, never the short source id; a profile that has been read names them", () => {
   const events = [at(1, "lid-1234567890123456789")];
-  const [row] = messages(timelineRows(events, OWN, NOW, true));
+  const [row] = messages(timelineRows(events, NOW, true));
   if (row === undefined) throw new Error("No such row");
   const waiting = bubbleView(row, {
     ...context(events),

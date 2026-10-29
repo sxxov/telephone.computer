@@ -75,7 +75,7 @@ function timeline(
 ) {
   let loads = 0;
   useThemeKind(kind);
-  const rows = timelineRows(events, "account", NOW, null);
+  const rows = timelineRows(events, NOW, null);
   const props = {
     rows,
     ready: true,
@@ -189,7 +189,6 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
   expect(rows.map((row) => getItemType(row))).toEqual(["day", "text", "text"]);
   const withPhoto = timelineRows(
     [message(1, { media: "m", mediaKind: "image" })],
-    "account",
     NOW,
     null,
   );

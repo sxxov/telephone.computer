@@ -41,13 +41,12 @@ export type ConversationProps = {
 /** The timeline as rows; day labels follow the clock, so it is built again each minute. */
 function useTimelineRows(
   events: readonly r<TimelineEvent>[],
-  ownId: string,
   group: boolean | null,
 ): readonly TimelineRow[] {
   const minute = Math.floor(Date.now() / 60_000);
   return useMemo(
-    () => timelineRows(events, ownId, Date.now(), group),
-    [events, ownId, group, minute],
+    () => timelineRows(events, Date.now(), group),
+    [events, group, minute],
   );
 }
 
@@ -138,7 +137,7 @@ export function useConversation(props: r<ConversationProps>) {
     sheet: flow.opener,
   });
   const { dock, anchor } = useDockAnchor();
-  const rows = useTimelineRows(timeline.events, account.accountId, props.group);
+  const rows = useTimelineRows(timeline.events, props.group);
   const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);
   const { target } = sheet.state;
   // The target whose sheet has measured itself: from then, `layout.bottom` holds the sheet.
@@ -177,7 +176,6 @@ export function useConversation(props: r<ConversationProps>) {
         : sheetMessage(target.messageId, {
             events: timeline.events,
             replies: timeline.replies,
-            ownId: account.accountId,
             senders: timeline.senders,
             sendersPending: timeline.sendersPending,
           }),
