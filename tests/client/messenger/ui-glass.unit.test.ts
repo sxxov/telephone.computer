@@ -138,6 +138,11 @@ test("the dock hands the composer one value for the field's growth: the first re
     get: () => grown.value,
     set: (to: number) => (grown.value = to),
   };
+  const moving = {
+    value: false,
+    get: () => moving.value,
+    set: (to: boolean) => (moving.value = to),
+  };
   const dock = mount(ComposerDock, {
     ...docked(undefined, {
       text: "On my way",
@@ -147,7 +152,7 @@ test("the dock hands the composer one value for the field's growth: the first re
       onSend: noop,
       sendLabel: "Send",
     }),
-    field: grown,
+    field: { grown, moving },
   });
   dock.flush();
   const line = env.theme.textStyle.body.rn.lineHeight;
