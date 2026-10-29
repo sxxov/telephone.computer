@@ -142,7 +142,7 @@ export async function seedUser(
     db.run("PRAGMA busy_timeout = 10000");
     for (let grant = 1; grant <= PILOT_GRANTS; grant++)
       db.run(
-        "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
+        "INSERT OR IGNORE INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
         [`e2e-grant-${user.provider}-${grant}`, userId, Date.now()],
       );
   } finally {
