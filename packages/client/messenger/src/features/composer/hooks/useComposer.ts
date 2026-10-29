@@ -101,6 +101,25 @@ function replyProblem(
     : null;
 }
 
+/** How many times the field was asked to take the keyboard, and the ask. */
+function useFocusAsks() {
+  const [focusAsks, setFocusAsks] = useState(0);
+  return {
+    focusAsks,
+    askFocus: () => setFocusAsks((asks: number) => asks + 1),
+  };
+}
+
+/** What keeps the lines a draft's text was read to be, with the draft. */
+function lineNoter(
+  drafts: r<DraftStore>,
+  owner: string,
+  chat: r<CanonicalChatRef>,
+) {
+  return (read: r<NonNullable<ComposerDraft["lines"]>>) =>
+    void drafts.setLinesRead(owner, chat, read);
+}
+
 function attachProblemOf(
   status: "idle" | "pending" | "success" | "error",
   result: r<Awaited<ReturnType<typeof attach>>> | undefined,
@@ -173,7 +192,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     },
     onError: (error: unknown) => Sentry.captureException(error),
   });
-  const [focusAsks, setFocusAsks] = useState(0);
+  const focus = useFocusAsks();
   const { capability, isKnown } = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
   const { sends } = taken;
@@ -207,10 +226,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     send: () => void outbox.send(owner, chat, connection),
     retry: () => void outbox.deliver(owner, chat, connection),
     selectReply: (event: r<TimelineEvent>) => reply.mutate(event),
-    focusAsks,
-    askFocus: () => setFocusAsks((asks: number) => asks + 1),
-    noteLines: (read: r<NonNullable<ComposerDraft["lines"]>>) =>
-      void drafts.setLinesRead(owner, chat, read),
+    ...focus,
+    noteLines: lineNoter(drafts, owner, chat),
     cancelReply: () => {
       reply.reset();
       drafts.setReply(owner, chat, null);

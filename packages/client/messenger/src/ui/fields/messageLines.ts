@@ -136,7 +136,7 @@ export function useLines(
   value: string,
   range: r<{ min: number; max: number }>,
   own: r<{ current: string | null }>,
-  onRead?: (read: DraftLines) => void,
+  onRead?: (read: r<DraftLines>) => void,
 ) {
   const theme = useTheme();
   const window = useWindowDimensions();

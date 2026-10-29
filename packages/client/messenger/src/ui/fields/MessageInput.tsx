@@ -48,7 +48,7 @@ export type MessageInputProps = {
   /** How many times the field was asked to take the keyboard: each new count focuses it. */
   focusAsks?: number;
   /** The lines a multi-line text was read to be, at this window's width and text size, told once they are read (kept with the draft). */
-  onRead?: (read: DraftLines) => void;
+  onRead?: (read: r<DraftLines>) => void;
 };
 
 /**
@@ -202,15 +202,10 @@ export function MessageInput(props: r<MessageInputProps>) {
   const padding = fieldPadding(theme);
   // The last words the field sent up itself: what it holds, not words that arrive from outside it.
   const own = useRef<string | null>(null);
-  const { lines, reading, hidden } = useLines(
-    props.value,
-    { min, max },
-    own,
-    props.onRead,
-  );
-  const { onLines } = props;
+  const found = useLines(props.value, { min, max }, own, props.onRead);
+  const { lines, reading, hidden } = found;
   const input = useFocusWhenAsked(props.focusAsks ?? 0);
-  useLayoutEffect(() => onLines?.(lines), [lines, onLines]);
+  useLayoutEffect(() => props.onLines?.(lines), [lines, props.onLines]);
   const across = Math.max(0, room - theme.spacing[4] - theme.spacing[3]);
   if (props.disabled === true && props.value === "")
     return (
@@ -271,7 +266,7 @@ export function MessageInput(props: r<MessageInputProps>) {
           hidden,
           disabled: props.disabled === true,
           beforeAccessory: props.beforeAccessory === true,
-          whole: onLines !== undefined,
+          whole: props.onLines !== undefined,
         })}
       />
     </View>

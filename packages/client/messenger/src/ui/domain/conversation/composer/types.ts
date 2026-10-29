@@ -50,7 +50,7 @@ export type ComposerProps = {
   /** How many times the field was asked to take the keyboard; a new count focuses it (a swipe to reply puts the person in the field). */
   focusAsks?: number;
   /** The lines a multi-line draft was read to be, told once read: kept with the draft so it opens at its true height. */
-  onLinesRead?: (read: DraftLines) => void;
+  onLinesRead?: (read: r<DraftLines>) => void;
   /** Send is on: there is something to send. Sending is always a tap on it. */
   canSend: boolean;
   onSend: () => void;
