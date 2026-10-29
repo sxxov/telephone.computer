@@ -872,6 +872,69 @@ func validateLocalChange(value localChange) bool {
 	return true
 }
 
+type markChatReadRequest struct {
+	ChatKey      string `json:"chatKey"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateMarkChatReadRequest(value markChatReadRequest) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeMarkChatReadRequest(raw json.RawMessage) (markChatReadRequest, bool) {
+	var value markChatReadRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("chatKey", "connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "chatKey":
+			value.ChatKey, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateMarkChatReadRequest(value)
+}
+
+type markChatReadResponse struct {
+	Outcome string `json:"outcome"`
+}
+
+func validateMarkChatReadResponse(value markChatReadResponse) bool {
+	if !nativeOneOf(value.Outcome, "done", "refused", "unavailable") {
+		return false
+	}
+	return true
+}
+
 type mediaChange struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -4515,6 +4578,7 @@ type nativeHandlers interface {
 	nativeListChats(listChatsRequest) (listChatsResponse, error)
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
 	nativeReadMessages(readMessagesRequest) (readMessagesResponse, error)
+	nativeMarkChatRead(markChatReadRequest) (markChatReadResponse, error)
 	nativeCountMutedChats(countMutedChatsRequest) (countMutedChatsResponse, error)
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
 	nativeReadMedia(readMediaRequest) (readMediaResponse, error)
@@ -4599,6 +4663,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadMessagesResponse)
+	case "markChatRead":
+		decoded, ok := decodeMarkChatReadRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeMarkChatRead(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateMarkChatReadResponse)
 	case "countMutedChats":
 		decoded, ok := decodeCountMutedChatsRequest(json.RawMessage(request))
 		if !ok {

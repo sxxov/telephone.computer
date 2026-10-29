@@ -213,6 +213,18 @@ export const ReadTimelineResponse = type({
 });
 export type ReadTimelineResponse = typeof ReadTimelineResponse.infer;
 
+/**
+ * Marks a chat read on this phone (C150): its newest message becomes the
+ * position the chats list counts unread messages from. The app asks when the
+ * user has the chat open and a message from someone else is the newest.
+ */
+export const MarkChatReadRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+  chatKey: ChatKey,
+});
+export type MarkChatReadRequest = typeof MarkChatReadRequest.infer;
+
 export const GetProfilesRequest = type({
   "+": "reject",
   ...NativeConnection,

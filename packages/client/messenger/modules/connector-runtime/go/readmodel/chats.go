@@ -204,16 +204,20 @@ func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRo
 	if err := describeRoom(ctx, txn, query.Now, row); err != nil {
 		return err
 	}
+	// Unread are the others' messages after the read position, in the order they were seen and in time: a message
+	// of older time that arrives later (history the source sent after the chat was read) is not news (C150).
 	err = txn.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM local_event AS e
 		WHERE e.network = ? AND e.account_id = ? AND e.portal_id = ? AND e.receiver_id = ?
 			AND e.sequence > COALESCE((SELECT read.sequence FROM local_room AS room
+				JOIN local_event AS read ON read.event_id = room.read_event_id WHERE room.room_id = ?), 0)
+			AND julianday(e.source_time) >= COALESCE((SELECT julianday(read.source_time) FROM local_room AS room
 				JOIN local_event AS read ON read.event_id = room.read_event_id WHERE room.room_id = ?), 0)
 			AND e.revision_id IN ('', '0') AND e.sender_id != e.account_id
 			AND NOT EXISTS (SELECT 1 FROM local_message_removal AS m
 				WHERE m.network = e.network AND m.account_id = e.account_id AND m.portal_id = e.portal_id
 					AND m.receiver_id = e.receiver_id AND m.message_id = e.message_id)
 		LIMIT ?)`, query.Network, row.identity.accountID, row.identity.portalID, row.identity.receiverID,
-		row.identity.roomID, query.UnreadMax).Scan(&row.chat.UnreadCount)
+		row.identity.roomID, row.identity.roomID, query.UnreadMax).Scan(&row.chat.UnreadCount)
 	if err != nil {
 		return fmt.Errorf("count unread chat messages: %w", err)
 	}

@@ -49,6 +49,7 @@ import {
   GetProfilesResponse,
   ListChatsRequest,
   ListChatsResponse,
+  MarkChatReadRequest,
   ReadMessagesRequest,
   ReadMessagesResponse,
   ReadTimelineRequest,
@@ -102,6 +103,7 @@ export const nativeMethods = {
     request: ReadMessagesRequest,
     response: ReadMessagesResponse,
   },
+  markChatRead: { request: MarkChatReadRequest, response: ActionResponse },
   countMutedChats: {
     request: CountMutedChatsRequest,
     response: CountMutedChatsResponse,

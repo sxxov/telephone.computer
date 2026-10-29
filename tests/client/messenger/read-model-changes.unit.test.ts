@@ -271,6 +271,52 @@ test("a new message in a chat far down ten loaded pages costs one read, without 
   expect(listed(list)).toEqual(deviceOrder(fake));
 });
 
+test("the user writing in a chat from their phone moves it to the top, and reading it clears its unread count, each at one change", async () => {
+  const { fake, readModel } = setup();
+  const chatAt = (index: number, unreadCount: number): ChatSummary => ({
+    ...chat("whatsapp", index, 100_000 - index),
+    unreadCount,
+  });
+  const first = chatAt(0, 0);
+  const second = chatAt(1, 0);
+  const third = chatAt(2, 3);
+  fake.chats.set("whatsapp", [first, second, third]);
+  const list = await openList(readModel, 1);
+  const unread = () =>
+    ((list.getCurrentResult().data?.pages ?? []) as ListChatsResponse[])
+      .flatMap((page: r<ListChatsResponse>) => page.chats)
+      .map((summary: r<ChatSummary>) => summary.unreadCount);
+  expect(listed(list)).toEqual([first, second, third].map((c) => c.chatKey));
+  expect(unread()).toEqual([0, 0, 3]);
+
+  // The user wrote in the third chat from their phone: it is newest, its last message is theirs, and the three stay unread.
+  fake.chats.set("whatsapp", [
+    {
+      ...third,
+      lastEvent: message(200_000, { senderId: "account", fromMe: true }),
+    },
+    first,
+    second,
+  ]);
+  await applyChange(harness.client(), readModel, change([third.chatKey]));
+  expect(listed(list)).toEqual([third, first, second].map((c) => c.chatKey));
+  expect(unread()).toEqual([3, 0, 0]);
+
+  // They read it on their phone: the same chat, the same place, nothing unread.
+  fake.chats.set("whatsapp", [
+    {
+      ...third,
+      unreadCount: 0,
+      lastEvent: message(200_000, { senderId: "account", fromMe: true }),
+    },
+    first,
+    second,
+  ]);
+  await applyChange(harness.client(), readModel, change([third.chatKey]));
+  expect(listed(list)).toEqual([third, first, second].map((c) => c.chatKey));
+  expect(unread()).toEqual([0, 0, 0]);
+});
+
 test("a burst naming 150 chats reads at most three pages and keeps the list exact", async () => {
   const { fake, readModel } = setup();
   chatList(fake, 600);

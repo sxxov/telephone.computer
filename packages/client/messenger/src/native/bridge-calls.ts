@@ -40,6 +40,11 @@ function nativeCalls1(native: NativeBridgeModule) {
       messageActions.ReadReactionsRequest,
       readModel.ReadMessagesResponse,
     ),
+    markChatRead: call(
+      "markChatRead",
+      readModel.MarkChatReadRequest,
+      chatFeatures.ActionResponse,
+    ),
     countMutedChats: call(
       "countMutedChats",
       media.ClearMediaCacheRequest,
@@ -70,11 +75,6 @@ function nativeCalls1(native: NativeBridgeModule) {
       send.SendMessageRequest,
       send.SendMessageResponse,
     ),
-    sendAttachment: call(
-      "sendAttachment",
-      send.SendAttachmentRequest,
-      send.SendMessageResponse,
-    ),
   };
 }
 function nativeCalls2(native: NativeBridgeModule) {
@@ -84,6 +84,11 @@ function nativeCalls2(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    sendAttachment: call(
+      "sendAttachment",
+      send.SendAttachmentRequest,
+      send.SendMessageResponse,
+    ),
     readSendStatus: call(
       "readSendStatus",
       send.ReadSendStatusRequest,
@@ -125,11 +130,6 @@ function nativeCalls2(native: NativeBridgeModule) {
       messageActions.ReadReactionsRequest,
       messageActions.ReadReactionsResponse,
     ),
-    readMessageInfo: call(
-      "readMessageInfo",
-      messageActions.ReadMessageInfoRequest,
-      messageActions.ReadMessageInfoResponse,
-    ),
   };
 }
 function nativeCalls3(native: NativeBridgeModule) {
@@ -139,6 +139,11 @@ function nativeCalls3(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    readMessageInfo: call(
+      "readMessageInfo",
+      messageActions.ReadMessageInfoRequest,
+      messageActions.ReadMessageInfoResponse,
+    ),
     starMessage: call(
       "starMessage",
       messageActions.StarMessageRequest,
@@ -184,11 +189,6 @@ function nativeCalls3(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       setup.ReadSetupStatusResponse,
     ),
-    reportSetupFact: call(
-      "reportSetupFact",
-      setup.ReportSetupFactRequest,
-      setup.ReadSetupStatusResponse,
-    ),
   };
 }
 function nativeCalls4(native: NativeBridgeModule) {
@@ -198,6 +198,11 @@ function nativeCalls4(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    reportSetupFact: call(
+      "reportSetupFact",
+      setup.ReportSetupFactRequest,
+      setup.ReadSetupStatusResponse,
+    ),
     readAccountStatus: call(
       "readAccountStatus",
       account.ReadAccountProfileRequest,
@@ -239,11 +244,6 @@ function nativeCalls4(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       metaLogin.MetaLoginStep,
     ),
-    readMetaLoginStep: call(
-      "readMetaLoginStep",
-      metaLogin.MetaLoginAttemptRequest,
-      metaLogin.MetaLoginStep,
-    ),
   };
 }
 function nativeCalls5(native: NativeBridgeModule) {
@@ -253,6 +253,11 @@ function nativeCalls5(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    readMetaLoginStep: call(
+      "readMetaLoginStep",
+      metaLogin.MetaLoginAttemptRequest,
+      metaLogin.MetaLoginStep,
+    ),
     submitMetaLoginStep: call(
       "submitMetaLoginStep",
       metaLogin.SubmitMetaLoginStepRequest,

@@ -98,6 +98,10 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     request: { ...connection, chatKey, messageIds: ["message-1", "message-2"] },
     response: { events: [event] },
   },
+  markChatRead: {
+    request: { ...connection, chatKey },
+    response: { outcome: "done" },
+  },
   countMutedChats: {
     request: { ...connection },
     response: { muted: 2 },
@@ -450,6 +454,7 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, chatKey, messageIds: [""] },
       { ...connection, messageIds: ["message-1"] },
     ],
+    markChatRead: [{ ...connection }, { ...connection, chatKey: "short" }],
     countMutedChats: [{ ...connection, chatKey }, { network: "whatsapp" }],
     readMediaCacheSize: [{ ...connection, handle }, { network: "whatsapp" }],
     readAccountProfile: [{ ...connection }, { ...connection, accountId: "" }],

@@ -17,6 +17,7 @@ import { useFloatingLayout } from "./floating";
 import { sheetLift } from "./lift";
 import { NO_DRAFTS } from "./no-drafts";
 import { useMemoryWindow } from "./memory-window";
+import { useMarkChatRead } from "./mark-read";
 import { sheetMessage } from "./replied";
 import { useReplyUi } from "./reply-flow";
 import type { SheetState } from "./reply-sheet";
@@ -105,6 +106,7 @@ function heldLift(
 export function useConversation(props: r<ConversationProps>) {
   const { account, chat, chatKey, groupId } = props;
   const timeline = useTimeline(account.connection, chatKey);
+  useMarkChatRead(account.connection, chatKey, timeline.events);
   const composer = useComposer({
     drafts: props.drafts ?? NO_DRAFTS,
     connection: account.connection,

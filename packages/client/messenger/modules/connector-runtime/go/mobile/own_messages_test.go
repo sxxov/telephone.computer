@@ -187,3 +187,53 @@ func TestAChatMovesToTheTopWhenTheAccountSendsInItFromItsPhone(t *testing.T) {
 		t.Fatalf("the account's own message changed the unread count to %d, want 1 (the person's hello)", unread)
 	}
 }
+
+// fromPeer is one more message from the person of a direct chat, sent at `at`.
+func (fixture *chatFixture) fromPeer(t *testing.T, peer types.JID, id string, at time.Time) {
+	t.Helper()
+	fixture.client.Client.DangerousInternals().DispatchEvent(&events.Message{
+		Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer},
+			ID: types.MessageID(id), Timestamp: at},
+		Message: &waE2E.Message{Conversation: proto.String("again")},
+	})
+	fixture.waitFor(t, "the person's message", `SELECT count(*) FROM local_event WHERE message_id LIKE ?`, "%:"+id)
+}
+
+func TestOpeningAChatInTheAppClearsItsUnreadCountAndLaterNewsCountsAgain(t *testing.T) {
+	fixture := newChatFixture(t, "60123456935")
+	peer := fixture.hearFromPeer(t, "2055550136")
+	chatKey := localmatrix.ChatKey("whatsapp", fixture.account, peer.String())
+	now := time.Now().Truncate(time.Second)
+	fixture.fromPeer(t, peer, "3EB0NEWS1", now.Add(time.Minute))
+	if unread := fixture.listed(t, peer.String()).UnreadCount; unread != 2 {
+		t.Fatalf("unread before opening = %d, want 2", unread)
+	}
+	time.Sleep(200 * time.Millisecond)
+	takeChangedChats(t, fixture.runtime)
+
+	got := callNative[markChatReadResponse](t, fixture.runtime, "markChatRead", nativeRequest(t, fixture.runtime, map[string]any{"chatKey": chatKey}))
+	if got.Outcome != "done" {
+		t.Fatalf("marking the chat read = %+v", got)
+	}
+	if told := takeChangedChats(t, fixture.runtime); !slices.Contains(told, chatKey) {
+		t.Fatalf("the app was told %v, want the chat named so its list reads again", told)
+	}
+	if unread := fixture.listed(t, peer.String()).UnreadCount; unread != 0 {
+		t.Fatalf("unread after opening the chat = %d, want 0", unread)
+	}
+	// Opening a chat that is read changes nothing and tells nobody.
+	callNative[markChatReadResponse](t, fixture.runtime, "markChatRead", nativeRequest(t, fixture.runtime, map[string]any{"chatKey": chatKey}))
+	if told := takeChangedChats(t, fixture.runtime); slices.Contains(told, chatKey) {
+		t.Fatalf("a chat already read was named again: %v", told)
+	}
+	// History the source sends after the chat was read is older than what was read: not news.
+	fixture.fromPeer(t, peer, "3EB0OLD1", now.Add(-24*time.Hour))
+	if unread := fixture.listed(t, peer.String()).UnreadCount; unread != 0 {
+		t.Fatalf("an old message that arrived late made the unread count %d, want 0", unread)
+	}
+	// A new message is.
+	fixture.fromPeer(t, peer, "3EB0NEWS2", now.Add(2*time.Minute))
+	if unread := fixture.listed(t, peer.String()).UnreadCount; unread != 1 {
+		t.Fatalf("unread after a new message = %d, want 1", unread)
+	}
+}
