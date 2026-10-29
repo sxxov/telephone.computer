@@ -112,6 +112,15 @@ const files = new Map<string, string>([
       'export const row = readFileSync("packages/client/messenger/src/ui/lists/Row.tsx", "utf8");',
     ].join("\n"),
   ],
+  ["packages/common/contracts/native/send.ts", "export const Send = 1;"],
+  [
+    "tests/common/contracts/snapshots.unit.test.ts",
+    [
+      'import { test } from "bun:test";',
+      'const name = process.argv[2] ?? "";',
+      'test("x", async () => import(`@common/contracts/${name}`));',
+    ].join("\n"),
+  ],
   ["tests/client/messenger/orphan.support.ts", "export const orphan = 1;"],
   ["tests/scripts/runner.unit.test.ts", "export const runner = 1;"],
   ["tests/scripts/runner.live.test.ts", "export const live = 1;"],
@@ -200,6 +209,20 @@ test("device code no test reads selects nothing and says so, and a Go change nam
   expect(
     pick(`${app}/modules/go/runtime.go`, `${app}/modules/go/other.go`).notes,
   ).toEqual([`go test ./${app}/modules/go/... (a Go file changed)`]);
+});
+
+test("a change under the contracts selects the snapshot test, which imports them by a name it builds", () => {
+  const found = pick("packages/common/contracts/native/send.ts");
+  expect(found.tests).toContain(
+    "tests/common/contracts/snapshots.unit.test.ts",
+  );
+  expect(found.why.get("tests/common/contracts/snapshots.unit.test.ts")).toBe(
+    "packages/common/contracts/native/send.ts",
+  );
+  // A change elsewhere does not.
+  expect(pick(`${app}/src/ui/lists/Row.tsx`).tests).not.toContain(
+    "tests/common/contracts/snapshots.unit.test.ts",
+  );
 });
 
 test("a changed test file selects itself, and a support file selects the tests that import it", () => {

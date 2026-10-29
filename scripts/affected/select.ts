@@ -11,6 +11,11 @@ const CONFIG =
 const DEVICE =
   /\.(?:swift|kt|kts|java|m|mm|h|plist|xml|gradle|properties|pbxproj|entitlements|strings|xcstrings|png|jpe?g|webp|gif|svg|ico|ttf|otf|woff2?|mp[34]|mov|wav|podspec|rb|sh)$/;
 
+// The test that checks every contract schema against its committed snapshot finds the contracts by walking their folder
+// and importing each by a name it builds, so no import reaches it: a change under the contracts selects it by path.
+const CONTRACTS = "packages/common/contracts/";
+const CONTRACT_SNAPSHOTS = "tests/common/contracts/snapshots.unit.test.ts";
+
 export interface Selection {
   /** The test files to run, sorted. */
   tests: string[];
@@ -90,6 +95,8 @@ export function selectAffected(
       notes.push(`go test ./${posix.dirname(file)}/... (a Go file changed)`);
       continue;
     }
+    if (file.startsWith(CONTRACTS) && tests.includes(CONTRACT_SNAPSHOTS))
+      pick([CONTRACT_SNAPSHOTS], file);
     const reached = reaching(graph, seedsOf(graph, file));
     const hits = pick(
       tests.filter((test) => reached.has(test)),
