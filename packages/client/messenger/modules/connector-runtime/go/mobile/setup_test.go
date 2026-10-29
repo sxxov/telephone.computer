@@ -256,7 +256,7 @@ func TestTheHistoryFactFollowsTheConnectorsHistorySyncTables(t *testing.T) {
 	}
 	awaitSetup(t, runtime, "chat_app_linked", "done", "")
 	first := awaitSetup(t, runtime, "history_received", "working", "waiting_for_phone")
-	if first.BudgetMs != 180_000 || len(first.Counts) != 3 || first.Counts[0].Name != "conversations" {
+	if first.BudgetMs != 180_000 || len(first.Counts) != 5 || first.Counts[0].Name != "conversations" {
 		t.Fatalf("history before the phone sent anything = %+v", first)
 	}
 	self := types.NewJID(accountID+"99", types.HiddenUserServer)

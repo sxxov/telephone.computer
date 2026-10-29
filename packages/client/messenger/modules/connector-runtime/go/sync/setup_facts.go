@@ -82,8 +82,14 @@ func historyPhase(hasSource bool, src SourceHistory, chats int64) (code string, 
 		if src.Unbridged < src.Received || chats > 0 {
 			return HistoryCreatingChats, false
 		}
-		// Every conversation is stored, none made a chat yet: the connector
-		// waits a minute after the last chunk before it creates them.
+		// Every conversation is stored, none made a chat yet: the connector makes
+		// them a few seconds after a chunk is stored.
+		return HistoryReceiving, false
+	}
+	if src.Progress > 0 && src.Progress < 100 {
+		// Every chunk so far is stored and made into chats, but WhatsApp said the
+		// history had not all come: another chunk is on its way, or lost and asked
+		// for again.
 		return HistoryReceiving, false
 	}
 	return "", true

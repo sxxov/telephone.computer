@@ -390,3 +390,20 @@ func TestASpaceChangeReportedIntoTheChecklistEndsTheParkingAtOnce(t *testing.T) 
 		t.Fatalf("a repeated report made %d more lock requests", got-asked)
 	}
 }
+
+// Chats are made as chunks land, so everything stored can be a chat while the
+// history is not all here: the history is not done until WhatsApp's own
+// progress says so, and it is once it does.
+func TestHistoryIsNotDoneWhileTheSourceSaysMoreIsComing(t *testing.T) {
+	rig := startHistoryRig(t)
+	awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryWaitingForPhone)
+	rig.saveChats(t, 2)
+	rig.move(SourceHistory{Received: 2, Unbridged: 0, Progress: 40})
+	awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateWorking, HistoryReceiving)
+	rig.awaitCount(t, "progress", 40)
+	rig.move(SourceHistory{Received: 6, Unbridged: 0, Progress: 100})
+	fact := awaitFact(t, rig.hints, rig.db, rig.clock, FactHistoryReceived, StateDone, "")
+	if countOf(fact, "progress") != 100 {
+		t.Fatalf("history done = %+v", fact)
+	}
+}

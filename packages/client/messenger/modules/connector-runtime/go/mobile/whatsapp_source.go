@@ -33,6 +33,8 @@ type whatsAppCapture struct {
 	// guardHandlerID is the handler that tells it of each notification.
 	guard          *historyGuard
 	guardHandlerID uint32
+	// fill throttles the completion of the chats made early (history_fill.go).
+	fill *fillTimer
 }
 
 type nativeWhatsAppConnector struct {
@@ -275,9 +277,11 @@ func (source *nativeWhatsAppConnector) watchHistoryChunks(capture *whatsAppCaptu
 	}
 	inner.SetMediaHTTPClient(&http.Client{Transport: guard})
 	capture.guard = guard
+	capture.fill = &fillTimer{}
+	held := *capture
 	capture.guardHandlerID = inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
-		if event, ok := raw.(*events.Message); ok {
-			guard.noticed(context.Background(), event)
+		if event, ok := raw.(*events.Message); ok && guard.noticed(context.Background(), event) {
+			source.armHistoryFill(held)
 		}
 		return true
 	})

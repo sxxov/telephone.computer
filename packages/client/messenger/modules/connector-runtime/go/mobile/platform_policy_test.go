@@ -36,8 +36,8 @@ func TestWhatsAppBridgeSettingsAreThePlatformPolicy(t *testing.T) {
 	if history.MaxInitialConversations != -1 {
 		t.Errorf("max_initial_conversations = %d, want -1 (every conversation in the first sync)", history.MaxInitialConversations)
 	}
-	if history.DispatchWait != time.Minute {
-		t.Errorf("dispatch_wait = %v, want 1m: zero creates the chats after the first chunk, from a partial history", history.DispatchWait)
+	if history.DispatchWait != whatsAppHistoryDispatchWait || history.DispatchWait <= 0 {
+		t.Errorf("dispatch_wait = %v, want %v: chats are made as chunks land (C150), and zero would make them from the first chunk's partial history before the rest is stored", history.DispatchWait, whatsAppHistoryDispatchWait)
 	}
 	if history.MediaRequests.AutoRequestMedia {
 		t.Error("auto_request_media is on: media would be requested without the person asking")

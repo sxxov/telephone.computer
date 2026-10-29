@@ -335,6 +335,7 @@ var (
 		"displayname_template":    "app identity: the contact name rule of C122 (saved, first, business, push name, then number), without a network suffix",
 		"enable_status_broadcast": "C130 policy: no status broadcast chat",
 		"history_sync.media_requests.auto_request_media": "C130 policy: media is not requested from the phone on its own",
+		"history_sync.dispatch_wait":                     "C150: chats appear while the import runs, five seconds after a chunk is stored, not a minute after the last one",
 		"call_start_notices":                             "local Matrix: a call notice would be a message nobody sent; whether calls show in chats is a product decision, so it stays off as before",
 	}
 	messengerOverrides = map[string]string{

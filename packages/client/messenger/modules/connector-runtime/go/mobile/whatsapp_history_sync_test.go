@@ -30,9 +30,16 @@ func historyMessage(chat types.JID, id, text string, fromMe bool, at time.Time) 
 // the compressed blob rides inside it, so nothing downloads.
 func inlineHistorySync(t *testing.T, self types.JID, conversations []*waHistorySync.Conversation) *events.Message {
 	t.Helper()
+	return inlineHistoryChunk(t, self, "3EB0HISTORYSYNC", waHistorySync.HistorySync_INITIAL_BOOTSTRAP, 1, 100, conversations)
+}
+
+// inlineHistoryChunk is one chunk of a sync, of the given kind, order and
+// progress, with its blob inside the notification.
+func inlineHistoryChunk(t *testing.T, self types.JID, id string, kind waHistorySync.HistorySync_HistorySyncType, order, progress uint32, conversations []*waHistorySync.Conversation) *events.Message {
+	t.Helper()
 	blob, err := proto.Marshal(&waHistorySync.HistorySync{
-		SyncType: waHistorySync.HistorySync_INITIAL_BOOTSTRAP.Enum(), Conversations: conversations,
-		ChunkOrder: proto.Uint32(1), Progress: proto.Uint32(100),
+		SyncType: kind.Enum(), Conversations: conversations,
+		ChunkOrder: proto.Uint32(order), Progress: proto.Uint32(progress),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,13 +55,14 @@ func inlineHistorySync(t *testing.T, self types.JID, conversations []*waHistoryS
 	return &events.Message{
 		Info: types.MessageInfo{
 			MessageSource: types.MessageSource{Chat: self, Sender: self, IsFromMe: true},
-			ID:            "3EB0HISTORYSYNC", Timestamp: time.Now().Truncate(time.Second),
+			ID:            types.MessageID(id), Timestamp: time.Now().Truncate(time.Second),
 		},
 		Message: &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
 			Type: waE2E.ProtocolMessage_HISTORY_SYNC_NOTIFICATION.Enum(),
 			HistorySyncNotification: &waE2E.HistorySyncNotification{
-				SyncType:                          waE2E.HistorySyncType_INITIAL_BOOTSTRAP.Enum(),
+				SyncType:                          waE2E.HistorySyncType(kind).Enum(),
 				InitialHistBootstrapInlinePayload: compressed.Bytes(),
+				ChunkOrder:                        proto.Uint32(order), Progress: proto.Uint32(progress),
 			},
 		}},
 	}

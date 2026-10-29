@@ -74,15 +74,17 @@ func applyBackfillPolicy(config *bridgeconfig.BackfillConfig, network string) {
 //
 // What the first history sync brings in is upstream's default and is not set
 // here: the phone's own bounded sync (request_full_sync is off, about the last
-// three months), every conversation in it (max_initial_conversations -1), and
-// chats created a minute after the last chunk (dispatch_wait). Zero for the
-// first, the value an unset field has, creates no chat at all, and zero for
-// the second creates chats from a partial history. The policy test pins both.
+// three months) and every conversation in it (max_initial_conversations -1).
+// Zero for that, the value an unset field has, creates no chat at all. Chats
+// are made five seconds after a chunk is stored, not a minute after the last
+// one (dispatch_wait, C150), and history_fill.go completes a chat made before
+// an older chunk landed. The policy test pins both.
 func applyWhatsAppPolicy(config *wa.Config) {
 	config.SendPresenceOnTyping = false
 	config.EnableStatusBroadcast = false
 	config.DisableStatusBroadcastSend = true
 	config.HistorySync.RequestFullSync = false
+	config.HistorySync.DispatchWait = whatsAppHistoryDispatchWait
 	config.HistorySync.BackwardsOnDemand = false
 	config.HistorySync.MediaRequests.AutoRequestMedia = false
 }

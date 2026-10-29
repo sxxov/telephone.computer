@@ -33,3 +33,23 @@ const historyGuardTracked = 256
 // historyReceiptTimeout bounds the one request that asks the phone to send a
 // given-up chunk again.
 const historyReceiptTimeout = 15 * time.Second
+
+// whatsAppHistoryDispatchWait is how long the connector waits after a history
+// chunk is stored before it makes chats from the conversations stored so far.
+// Upstream waits a minute for the last chunk and makes every chat in one pass,
+// so a first import sat at 0 chats for that minute and the whole transfer
+// (owner, C150: chats appear while the import runs, as they do in WhatsApp).
+// Five seconds makes a pass for each burst of chunks, newest conversations
+// first; a chat made before an older chunk landed is completed by
+// history_fill.go.
+const whatsAppHistoryDispatchWait = 5 * time.Second
+
+// whatsAppHistoryFillSettle is how long after a history notification the chats
+// made so far are completed from what later chunks stored: a few dispatch
+// waits, so the chunk is stored and the chats it made exist. At most one fill
+// runs for each burst of notifications.
+var whatsAppHistoryFillSettle = 3 * whatsAppHistoryDispatchWait
+
+// whatsAppHistoryFillBudget bounds the messages one fill adds to one chat:
+// the chat's initial window (whatsAppBackfillInitialMessages) less what it has.
+const whatsAppHistoryFillBudget = whatsAppBackfillInitialMessages

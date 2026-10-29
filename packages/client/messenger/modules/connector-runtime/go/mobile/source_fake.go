@@ -18,6 +18,7 @@ import (
 
 	"telephone.computer/connector-runtime/fakeconnector"
 	"telephone.computer/connector-runtime/localmatrix"
+	devicesync "telephone.computer/connector-runtime/sync"
 )
 
 // End-to-end builds (build tag fakeconnector, M5) open WhatsApp as the
@@ -174,4 +175,18 @@ func (runtime *Runtime) fakeSendScope(ctx context.Context, chat chatRef, replyTo
 		return "", fmt.Errorf("read send lineage: %w", err)
 	}
 	return epoch, nil
+}
+
+// scriptedHistory is the scripted source's history as the checklist reads it:
+// what the first replay has sent so far, in chunks (fakeconnector/history.go).
+func (runtime *Runtime) scriptedHistory() func(context.Context) (devicesync.SourceHistory, error) {
+	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
+	if !ok {
+		return nil
+	}
+	return func(context.Context) (devicesync.SourceHistory, error) {
+		sent := fake.History()
+		return devicesync.SourceHistory{Queued: sent.Queued, Received: sent.Received, Unbridged: sent.Unbridged,
+			Progress: sent.Progress, Unavailable: sent.Unavailable}, nil
+	}
 }

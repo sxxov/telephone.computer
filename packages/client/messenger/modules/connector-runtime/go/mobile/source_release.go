@@ -8,6 +8,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/connector-runtime/localmatrix"
+	devicesync "telephone.computer/connector-runtime/sync"
 )
 
 // Release builds open only the real sources. The scripted source of
@@ -32,4 +33,9 @@ func (runtime *Runtime) wakeSource(ctx context.Context) <-chan struct{} {
 // action: release builds have only the real client to capture.
 func (runtime *Runtime) holdActionAccount(connectionID, generation, accountID string, cancel context.CancelFunc, target *actionTarget) (func(), error) {
 	return runtime.holdWhatsAppAccount(connectionID, generation, accountID, cancel, target)
+}
+
+// scriptedHistory: release builds have no scripted source.
+func (runtime *Runtime) scriptedHistory() func(context.Context) (devicesync.SourceHistory, error) {
+	return nil
 }

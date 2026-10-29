@@ -67,6 +67,8 @@ type Network struct {
 	delivered []Delivered
 	// directMedia is on once the runtime turned direct media on (M3d).
 	directMedia atomic.Bool
+	// history is what the first replay has sent so far (history.go).
+	history historyState
 }
 
 var _ bridgev2.NetworkConnector = (*Network)(nil)

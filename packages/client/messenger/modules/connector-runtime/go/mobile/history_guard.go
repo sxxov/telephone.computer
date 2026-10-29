@@ -264,21 +264,22 @@ func pathOf(directPath string) string {
 }
 
 // noticed hears a history sync notification the phone sent: it remembers the
-// blob so asks for it are guarded, and keeps the furthest progress.
-func (guard *historyGuard) noticed(ctx context.Context, event *events.Message) {
+// blob so asks for it are guarded, and keeps the furthest progress. It reports
+// whether the event was a history notification.
+func (guard *historyGuard) noticed(ctx context.Context, event *events.Message) bool {
 	notice := event.Message.GetProtocolMessage().GetHistorySyncNotification()
 	if notice == nil || !event.Info.IsFromMe {
-		return
+		return false
 	}
 	guard.raiseProgress(ctx, notice)
 	path := pathOf(notice.GetDirectPath())
 	if notice.InitialHistBootstrapInlinePayload != nil || path == "" {
-		return
+		return true
 	}
 	guard.mu.Lock()
 	defer guard.mu.Unlock()
 	if _, known := guard.chunks[path]; known {
-		return
+		return true
 	}
 	guard.chunks[path] = &historyChunk{path: path, messageID: event.Info.ID, mediaKey: append([]byte(nil), notice.MediaKey...)}
 	guard.order = append(guard.order, path)
@@ -286,6 +287,7 @@ func (guard *historyGuard) noticed(ctx context.Context, event *events.Message) {
 		delete(guard.chunks, guard.order[0])
 		guard.order = guard.order[1:]
 	}
+	return true
 }
 
 // raiseProgress keeps the furthest progress of the history chunks proper

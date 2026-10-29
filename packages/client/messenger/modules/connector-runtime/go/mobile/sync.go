@@ -150,10 +150,11 @@ func (runtime *Runtime) stopSync() {
 }
 
 // sourceHistory is the reader of the source's history tables, or nil for a
-// connection whose source keeps none (Messenger, Instagram, the scripted source).
+// connection whose source keeps none (Messenger, Instagram); the scripted source
+// of end-to-end builds reports the history it has sent.
 func (runtime *Runtime) sourceHistory() func(context.Context) (devicesync.SourceHistory, error) {
 	if runtime.whatsAppSource == nil {
-		return nil
+		return runtime.scriptedHistory()
 	}
 	return runtime.syncSourceHistory
 }

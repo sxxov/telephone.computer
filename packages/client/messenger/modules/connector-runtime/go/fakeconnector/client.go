@@ -209,29 +209,51 @@ func (source *client) sender(from person) bridgev2.EventSender {
 	return bridgev2.EventSender{Sender: from.id}
 }
 
-// replay queues each chat, then its messages in order. The bridge handles
-// each queued event before QueueRemoteEvent returns.
+// replay sends the script as WhatsApp sends a history: in chunks, each chunk's
+// chats and then their messages in order (history.go). The bridge handles each
+// queued event before QueueRemoteEvent returns.
 func (source *client) replay(ctx context.Context) error {
+	source.network.history.set(func(history *History) { *history = History{} })
 	if err := source.storeContacts(ctx); err != nil {
 		return err
 	}
-	for chatIndex, item := range script {
-		key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
-		last := item.lines[len(item.lines)-1].at(source.pairedAt)
-		info, err := source.chatInfo(ctx, item)
-		if err != nil {
+	gap, resend := time.Duration(0), time.Duration(0)
+	if source.freshReplay(ctx) {
+		gap, resend = ChunkGap, ResendGap
+	}
+	chunks := historyChunks(len(script))
+	for number, group := range chunks {
+		if err := source.network.chunkLands(ctx, number, len(chunks), len(group), gap, resend); err != nil {
 			return err
 		}
-		if err := source.queue(ctx, &simplevent.ChatResync{
-			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: key, CreatePortal: true, Timestamp: last},
-			ChatInfo:  info, LatestMessageTS: last,
-		}); err != nil {
-			return err
-		}
-		for index, entry := range item.lines {
-			if err := source.queue(ctx, source.message(chatIndex+1, item, index+1, entry, key)); err != nil {
+		for _, chatIndex := range group {
+			if err := source.replayChat(ctx, chatIndex); err != nil {
 				return err
 			}
+		}
+		source.network.chunkMade(len(group))
+	}
+	return nil
+}
+
+// replayChat queues one scripted chat, then its messages in order.
+func (source *client) replayChat(ctx context.Context, chatIndex int) error {
+	item := script[chatIndex]
+	key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
+	last := item.lines[len(item.lines)-1].at(source.pairedAt)
+	info, err := source.chatInfo(ctx, item)
+	if err != nil {
+		return err
+	}
+	if err := source.queue(ctx, &simplevent.ChatResync{
+		EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: key, CreatePortal: true, Timestamp: last},
+		ChatInfo:  info, LatestMessageTS: last,
+	}); err != nil {
+		return err
+	}
+	for index, entry := range item.lines {
+		if err := source.queue(ctx, source.message(chatIndex+1, item, index+1, entry, key)); err != nil {
+			return err
 		}
 	}
 	return nil
