@@ -51,7 +51,6 @@ export function repliedRow(
 export function replyContext(
   replyTo: r<SourceMessageRef> | null,
   events: readonly r<TimelineEvent>[],
-  ownId: string,
   senders: ReadonlyMap<string, r<Profile>>,
 ): ReplyContext | null {
   if (replyTo === null) return null;

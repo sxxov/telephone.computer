@@ -178,13 +178,27 @@ final class MenuPresentation {
     return holder
   }
 
+  /** The key of the palette's last button, which opens the picker of every emoji: a control, not a reaction (C150). */
+  private let moreKey = "react:more"
+
   private func makeButton(_ reaction: PaletteReaction) -> UIButton {
     var configuration = UIButton.Configuration.plain()
-    configuration.attributedTitle = AttributedString(
-      reaction.emoji, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 28)]))
-    configuration.contentInsets = .zero
-    configuration.background.cornerRadius = 22
-    configuration.background.backgroundColor = reaction.picked ? UIColor.label.withAlphaComponent(0.12) : .clear
+    if reaction.key == moreKey {
+      // A system `plus` in the secondary label tone, about 0.6 of an emoji's height, in a quiet circle: it reads as a control beside the emoji.
+      configuration.image = UIImage(
+        systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+      configuration.baseForegroundColor = .secondaryLabel
+      configuration.contentInsets = .zero
+      configuration.background.cornerRadius = 16
+      configuration.background.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+      configuration.background.backgroundColor = UIColor.label.withAlphaComponent(0.08)
+    } else {
+      configuration.attributedTitle = AttributedString(
+        reaction.emoji, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 28)]))
+      configuration.contentInsets = .zero
+      configuration.background.cornerRadius = 22
+      configuration.background.backgroundColor = reaction.picked ? UIColor.label.withAlphaComponent(0.12) : .clear
+    }
     let button = UIButton(configuration: configuration)
     button.accessibilityLabel = reaction.title
     button.accessibilityTraits = reaction.picked ? [.button, .selected] : .button

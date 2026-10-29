@@ -14,6 +14,7 @@ import {
   MessageRow,
   RepliedQuote,
   ReplyStrip,
+  RiseIn,
   SendAttachment,
   SendRow,
   SwipeToReply,
@@ -323,6 +324,16 @@ export function SendRowPage() {
           bubble={bubble}
           outcome={{ text: "Not confirmed by WhatsApp", failure: false }}
         />
+      </Variant>
+      <Variant name="Just sent, rising from the composer">
+        <RiseIn rise>
+          <SendRow
+            gap="between"
+            failed={false}
+            bubble={bubble}
+            outcome={null}
+          />
+        </RiseIn>
       </Variant>
     </Variants>
   );

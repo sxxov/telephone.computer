@@ -314,6 +314,14 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       owner: "SendAttachment",
     },
     {
+      job: "Every emoji, to react to a message with (the reaction palette's +)",
+      owner: "EmojiPicker",
+    },
+    {
+      job: "A bubble just sent rises into its place from the composer",
+      owner: "RiseIn",
+    },
+    {
       job: "What floats over the timeline, above the keyboard",
       owner: "FloatingLayer",
     },

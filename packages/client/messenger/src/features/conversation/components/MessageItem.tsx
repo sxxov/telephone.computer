@@ -3,7 +3,13 @@ import type {
   Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
-import { useContext, useRef, type ReactElement, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { senderLabel } from "../../../lib/names";
 import {
   Avatar,
@@ -18,6 +24,7 @@ import { useMediaImage } from "../../media/api";
 import { TimelineMedia } from "./LoadedMedia";
 import type { SuggestionScope } from "../../suggestions/api";
 import { useBubbleRadii } from "../bubble-radii";
+import type { PendingSend } from "../sends";
 import { bubbleView, sparkleTone, type BubbleView } from "../bubble-view";
 import type { MessageRow as Row } from "../bubbles";
 import { MemoriesContext, type ChatMemories } from "../memories";
@@ -34,6 +41,8 @@ import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
 import { MemorySparkle } from "./MemorySparkle";
 import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
+import { PendingMessage } from "./PendingMessage";
+import { useLateGroup } from "./use-late-group";
 
 /** What every message row needs of its chat. */
 export type ItemEnv = {
@@ -51,6 +60,12 @@ export type ItemEnv = {
   /** Fills the composer with a suggestion, as a reply to its message; it never sends (C104). */
   onFill: (event: r<TimelineEvent>, text: string) => void;
   replySheet: SheetOpener;
+  /** The user's sends the source has not echoed, by row key: their rows are the sends', not messages' (`PendingMessage`). */
+  pending: ReadonlyMap<string, PendingSend>;
+  /** Sends the draft again (Retry under a send that did not go). */
+  onRetry: () => void;
+  /** A message's inline group arrived after its row was drawn: the list glides to its new end instead of jumping there (C146). */
+  onLateGroup: () => void;
 };
 
 /**
@@ -200,7 +215,7 @@ function gapOf(row: r<Row>): "run" | "between" {
  * highlighted with a checkbox and the reactions above it, while the top app
  * bar takes the actions. A swipe right starts a reply (C137).
  */
-export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
+function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   const { row, env } = props;
   const memories = useContext(MemoriesContext);
   // The memories are a server read that may answer after the bubble was drawn: a sparkle that arrives then fades in at its place, and one that was known at the first draw is there at once (V9).
@@ -216,6 +231,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const media = mediaFor(row, env);
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
+  useLateGroup(env, row.event.messageId, grouped);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.
   const width = useBubbleWidth(row.avatar !== "none", grouped);
   const hosted = width === undefined ? {} : { width };
@@ -275,5 +291,19 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
         {content}
       </Selected>
     </SwipeToReply>
+  );
+}
+
+/**
+ * One row of the timeline: a message of the source, or a send of the user's
+ * the source has not echoed yet, which holds its place at the end of the list
+ * from the tap (C150).
+ */
+export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
+  const send = props.env.pending.get(props.row.key);
+  return send === undefined ? (
+    <ConfirmedItem {...props} />
+  ) : (
+    <PendingMessage row={props.row} env={props.env} send={send} />
   );
 }

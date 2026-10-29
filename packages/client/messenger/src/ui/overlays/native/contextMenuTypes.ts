@@ -23,6 +23,8 @@ export type ContextReactions = {
   onReact: (emoji: string) => void;
   /** Takes the person's reaction back; the item shows only when it is set (they may have reacted with an emoji outside the palette). */
   remove?: { label: string; onPress: () => void };
+  /** The palette's last button, "+": opens the picker of every emoji, where the chat's source takes any (C150). */
+  more?: { label: string; onPress: () => void };
 };
 
 /** An item of a section; `detail` is its second line (whose a memory is). */

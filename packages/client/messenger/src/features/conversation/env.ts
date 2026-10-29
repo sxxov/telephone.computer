@@ -8,6 +8,7 @@ import type { Timeline as Read } from "./api";
 import type { ItemEnv } from "./components/MessageItem";
 import type { SheetOpener } from "./reply-sheet";
 import { useLatest } from "./latest";
+import type { BottomAnchor } from "./anchor";
 
 /** What the conversation knows of its chat. */
 type ChatProps = {
@@ -40,6 +41,10 @@ type EnvInput = {
   composer: ComposerModel;
   replyable: ItemEnv["replyable"];
   sheet: SheetOpener;
+  /** The sends the source has not echoed, by row key (`oneTimeline`). */
+  pending: ItemEnv["pending"];
+  /** The list's anchor, which a late group arms so the list glides to its new end. */
+  anchor: r<Pick<BottomAnchor, "arm">>;
 };
 
 /**
@@ -48,13 +53,24 @@ type EnvInput = {
  * the reply sheet, do not draw the rows again.
  */
 export function useItemEnv(input: r<EnvInput>): ItemEnv {
-  const { props, scope, timeline, composer, replyable, sheet } = input;
+  const {
+    props,
+    scope,
+    timeline,
+    composer,
+    replyable,
+    sheet,
+    pending,
+    anchor,
+  } = input;
   const latest = useLatest(composer);
   const onFill = useCallback(
     (event: r<TimelineEvent>, text: string) =>
       latest.current.fillReply(event, text),
     [latest],
   );
+  const onRetry = useCallback(() => latest.current.send(), [latest]);
+  const onLateGroup = useCallback(() => anchor.arm(), [anchor]);
   const { connection } = props.account;
   const { chatKey } = props;
   const { network } = props.chat;
@@ -70,6 +86,9 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       scope,
       onFill,
       replySheet: sheet,
+      pending,
+      onRetry,
+      onLateGroup,
     }),
     [
       connection,
@@ -83,6 +102,9 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       scope,
       onFill,
       sheet,
+      pending,
+      onRetry,
+      onLateGroup,
     ],
   );
 }

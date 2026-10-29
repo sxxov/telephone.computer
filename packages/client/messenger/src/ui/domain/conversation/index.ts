@@ -10,6 +10,7 @@ export {
   ConversationHeader,
   type ConversationHeaderProps,
 } from "./ConversationHeader";
+export { EmojiPicker } from "./EmojiPicker";
 export { InlineSuggestions } from "./InlineSuggestions";
 export { ComposerDock, ConversationFrame, FloatingLayer } from "./Floating";
 export { MediaViewer, type MediaViewerProps } from "./MediaViewer";
@@ -19,6 +20,7 @@ export { MessageFile } from "./MessageFile";
 export { MessagePhoto, type MessagePhotoProps } from "./MessagePhoto";
 export { ReactionsRow, type ReactionsRowProps } from "./ReactionsRow";
 export { RepliedQuote } from "./RepliedQuote";
+export { RiseIn } from "./RiseIn";
 export { ReplySheet } from "./ReplySheet";
 export { ReplyStrip } from "./ReplyStrip";
 export { SelectedRow, type SelectedRowProps } from "./SelectedRow";

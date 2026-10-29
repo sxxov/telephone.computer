@@ -12,7 +12,11 @@ import { MessageSkeletonPage } from "./loading";
 import { ReplySheetPage } from "./replySheet";
 import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";
 import { ChatRowPage, MemoryRowPage } from "./pages";
-import { ReactionsRowPage, SelectedRowPage } from "./selection";
+import {
+  EmojiPickerPage,
+  ReactionsRowPage,
+  SelectedRowPage,
+} from "./selection";
 import { ComposerPage } from "./composer";
 import { ConversationHeaderPage } from "./header";
 import { MediaViewerPage, MessageFilePage, MessagePhotoPage } from "./media";
@@ -66,7 +70,12 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
     ["MessageListSkeleton", "Arrival"],
     MessageSkeletonPage,
   ),
-  entry("send-row", "Send row", ["SendRow", "SendAttachment"], SendRowPage),
+  entry(
+    "send-row",
+    "Send row",
+    ["SendRow", "SendAttachment", "RiseIn"],
+    SendRowPage,
+  ),
   entry(
     "composer-dock",
     "Composer dock",
@@ -88,6 +97,7 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
     InlineSuggestionsPage,
   ),
   entry("reactions-row", "Reactions row", ["ReactionsRow"], ReactionsRowPage),
+  entry("emoji-picker", "Emoji picker", ["EmojiPicker"], EmojiPickerPage),
   entry("selected-row", "Selected row", ["SelectedRow"], SelectedRowPage),
   entry(
     "media-viewer",

@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { FIRST_PAINT_BUDGET_MS } from "../../../packages/client/messenger/src/limits";
-import { useFirstPaint } from "../../../packages/client/messenger/src/features/conversation/first-paint";
+import {
+  firstPaintHolds,
+  useFirstPaint,
+} from "../../../packages/client/messenger/src/features/conversation/first-paint";
 import { openingRange } from "../../../packages/client/messenger/src/features/conversation/memory-marks";
 import { message } from "./read-model.support";
 import { fakeTimers } from "./timers.support";
@@ -63,6 +66,39 @@ test("a slow or absent network never holds the messages back: the budget, counte
   shown.flush();
   expect(seen.at(-1)).toBe(true);
   shown.unmount();
+});
+
+test("a stored page draws in the first frame, warm or cold, with no skeleton and no hold: the first paint holds only the page's own reads, never the groups' places or the saved sends", () => {
+  // Every read of the page itself has answered; the replyable groups' read is still draining its pages and the saved sends are still out.
+  const reads = {
+    sendersPending: false,
+    quotesPending: false,
+    reactionsRead: true,
+    memoriesPending: false,
+    groupsPending: true,
+    sendsLoading: true,
+  };
+  expect(firstPaintHolds(reads)).toEqual([true, true, true, true]);
+  const timers = fakeTimers();
+  const seen: boolean[] = [];
+  const probe = () => {
+    seen.push(useFirstPaint(true, firstPaintHolds(reads), timers));
+    return null;
+  };
+  const shown = mount(probe as never, {});
+  shown.flush();
+  // The first frame draws the list: the groups arrive into their slots later, and a late one moves no visible row (`late-group.unit.test.ts`).
+  expect(seen.at(0)).toBe(true);
+  expect(seen.at(-1)).toBe(true);
+  shown.unmount();
+  // The page's own reads still hold it, within the budget (names, quotes, reactions, memories).
+  for (const held of [
+    { sendersPending: true },
+    { quotesPending: true },
+    { reactionsRead: false },
+    { memoriesPending: true },
+  ])
+    expect(firstPaintHolds({ ...reads, ...held })).toContain(false);
 });
 
 test("before the list says what is on screen it is at its newest message, so the newest block's memories, reactions and stars are read with the first page", () => {

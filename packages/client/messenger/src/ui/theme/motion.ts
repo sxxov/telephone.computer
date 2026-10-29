@@ -21,6 +21,11 @@ export const MOTION_ROLES = {
     fast: { dampingRatio: 0.6, stiffness: 800 },
     default: { dampingRatio: 0.8, stiffness: 380 },
     slow: { dampingRatio: 0.8, stiffness: 200 },
+    /**
+     * A list that rises with a new row (a send, C150): critically damped and slower than `default`, so the rows move no more than
+     * a third of the new row's height in any 100 ms (a sampled recording at 10 fps sees no jump), and it never overshoots.
+     */
+    glide: { dampingRatio: 1, stiffness: 150 },
   },
   effects: {
     fast: { dampingRatio: 1, stiffness: 3800 },

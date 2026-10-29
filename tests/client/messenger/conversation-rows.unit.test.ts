@@ -429,13 +429,13 @@ test("the composer's reply bar names the sender of the message being answered", 
     accountId: "a",
     conversationId: "c",
   } as const;
-  expect(replyContext(null, events, OWN, new Map())).toBeNull();
+  expect(replyContext(null, events, new Map())).toBeNull();
   expect(
-    replyContext({ chat, messageId: "message-1" }, events, OWN, new Map()),
+    replyContext({ chat, messageId: "message-1" }, events, new Map()),
   ).toEqual({ name: "ana", text: "Which clinic?" });
   // Older than the loaded pages: the bar still shows, without a name.
   expect(
-    replyContext({ chat, messageId: "message-9" }, events, OWN, new Map()),
+    replyContext({ chat, messageId: "message-9" }, events, new Map()),
   ).toEqual({ name: null, text: null });
 });
 

@@ -49,12 +49,12 @@ const RepliedQuote = await load(
   "RepliedQuote",
 );
 const IconButton = await load("controls/IconButton.tsx", "IconButton");
-const SendRows = await loadSource(
-  "features/conversation/components/SendRows.tsx",
-  "SendRows",
+const PendingMessage = await loadSource(
+  "features/conversation/components/PendingMessage.tsx",
+  "PendingMessage",
 );
 
-// The inline group (C137) and the user's own sends with their U05 marks. The
+// The inline group (C137) and the user's own sends, in the timeline, with their U05 marks. The
 // message memories sheet is in memory-sheet.unit.test.ts.
 
 const OPTIONS = [
@@ -466,50 +466,86 @@ test("while there are no suggestions the group says why in the first item's plac
   expect(labelled(one.tree, OPTIONS[0]!)).toHaveLength(1);
 });
 
-const record = (
+/** A send of the user's the source has not echoed, as the timeline's row and what it knows of the send. */
+function pendingRow(
   index: number,
-  status: string,
-  extra: r<Record<string, unknown>> = {},
-) => ({
-  key: `command-${String(index)}`,
-  gap: 8,
-  bubble: bubbleFixture({
-    mine: true,
-    text: `send ${String(index)}`,
-    status:
-      status === "sending" ? "sending" : status === "sent" ? "sent" : null,
-  }),
-  attachment: null,
-  mark: status,
-  retry: false,
-  ...extra,
-});
-
-function sends(
-  rows: readonly unknown[],
+  mark: string,
   extra: r<Record<string, unknown>> = {},
 ) {
+  const words = `send ${String(index)}`;
+  return {
+    row: {
+      kind: "message",
+      key: `send:command-${String(index)}`,
+      event: {
+        sequence: `9000000000000000${String(index).padStart(3, "0")}`,
+        messageId: `pending-command-${String(index)}`,
+        partId: "",
+        senderId: "me",
+        sentAt: "2026-10-01T08:00:00.000Z",
+        text: words,
+        edited: false,
+        removed: false,
+        replyTo: null,
+        media: null,
+        mediaKind: null,
+        mediaName: null,
+        mediaSize: null,
+        mediaDurationMs: null,
+      },
+      mine: true,
+      position: "single",
+      showName: false,
+      avatar: "none",
+      gap: 8,
+    },
+    send: {
+      commandId: `command-${String(index)}`,
+      mark,
+      attachment: null,
+      retry: false,
+      at: 0,
+      quote: null,
+      ...extra,
+    },
+  };
+}
+
+function sends(
+  fixture: r<ReturnType<typeof pendingRow>>,
+  platform: "ios-glass" | "android" = "ios-glass",
+) {
   const calls: string[] = [];
-  useThemeKind("ios-glass");
-  const tree = draw(SendRows, {
-    rows,
-    hasOlder: false,
-    onLoadOlder: () => calls.push("older"),
-    onRetry: () => calls.push("retry"),
-    ...extra,
+  useThemeKind(platform);
+  if (platform === "android") onAndroid();
+  const tree = draw(PendingMessage, {
+    row: fixture.row,
+    send: fixture.send,
+    env: {
+      replies: { targetOf: new Map() },
+      senders: new Map(),
+      ownId: "me",
+      onRetry: () => calls.push("retry"),
+    },
   });
+  onIos();
   return { tree, calls };
 }
 
 test("a send on its way shows the clock and a sent one the check, with nothing under the bubble", () => {
-  const { tree } = sends([record(1, "sending"), record(2, "sent")]);
-  expect(glyphs(tree)).toEqual(["clock", "check"]);
-  expect(text(tree)).not.toContain("Not sent");
-  expect(text(tree)).not.toContain("Couldn't send");
+  const sending = sends(pendingRow(1, "sending"));
+  const sent = sends(pendingRow(2, "sent"));
+  expect(glyphs(sending.tree)).toEqual(["clock"]);
+  expect(glyphs(sent.tree)).toEqual(["check"]);
+  expect(text(sending.tree)).toContain("send 1");
+  for (const { tree } of [sending, sent]) {
+    expect(text(tree)).not.toContain("Not sent");
+    expect(text(tree)).not.toContain("Couldn't send");
+  }
 });
 
 test("a send that did not go but can be tried again says 'Not sent ·' in red with a Retry button", () => {
-  const { tree, calls } = sends([record(1, "not_sent", { retry: true })]);
+  const { tree, calls } = sends(pendingRow(1, "not_sent", { retry: true }));
   // The alert beside the bubble, no clock or check inside it.
   expect(glyphs(tree)).toEqual(["warning"]);
   expect(symbols(tree, "warning")[0]?.props.tintColor).toBe(
@@ -530,7 +566,7 @@ test("a send that did not go but can be tried again says 'Not sent ·' in red wi
 });
 
 test("a send that cannot be tried again says 'Not sent' without a button", () => {
-  const { tree } = sends([record(1, "not_sent")]);
+  const { tree } = sends(pendingRow(1, "not_sent"));
   expect(nodes(tree, "Pressable").some((node) => text(node) === "Retry")).toBe(
     false,
   );
@@ -539,7 +575,7 @@ test("a send that cannot be tried again says 'Not sent' without a button", () =>
 });
 
 test("a send that is permanently not sent shows the Failed icon and 'Couldn't send' in red, with no Retry", () => {
-  const { tree } = sends([record(1, "failed")]);
+  const { tree } = sends(pendingRow(1, "failed"));
   expect(glyphs(tree)).toEqual(["warning"]);
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Couldn't send",
@@ -551,11 +587,7 @@ test("a send that is permanently not sent shows the Failed icon and 'Couldn't se
 });
 
 test("a send the source did not confirm says so quietly and is never retried", () => {
-  const { tree } = sends([
-    record(1, "unconfirmed", {
-      bubble: bubbleFixture({ mine: true, status: "sent" }),
-    }),
-  ]);
+  const { tree } = sends(pendingRow(1, "unconfirmed"));
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Sent, not confirmed",
   )!;
@@ -565,47 +597,22 @@ test("a send the source did not confirm says so quietly and is never retried", (
   expect(nodes(tree, "Pressable")).toHaveLength(0);
 });
 
-test("an attachment is named inside its bubble, and older sends can be read on request", () => {
-  const withPhoto = sends([
-    record(1, "sending", { attachment: "Photo: lunch.jpg" }),
-  ]);
-  expect(text(withPhoto.tree)).toContain("Photo: lunch.jpg");
-  expect(glyphs(withPhoto.tree)).toContain("photo");
-  const older = sends([], { hasOlder: true });
-  // "Older sent messages" is the kit's button.
-  const button = pressable(older.tree, "Older sent messages");
-  expect(button.props.disabled).toBe(false);
-  call(button, "onPress");
-  expect(older.calls).toEqual(["older"]);
-  expect(
-    draw(SendRows, {
-      rows: [],
-      hasOlder: false,
-      onLoadOlder: () => undefined,
-      onRetry: () => undefined,
-    }),
-  ).toBeNull();
+test("an attachment is named inside its bubble, and a send is never a message with a menu, reactions or a reply", () => {
+  const { tree } = sends(
+    pendingRow(1, "sending", { attachment: "Photo: lunch.jpg" }),
+  );
+  expect(text(tree)).toContain("Photo: lunch.jpg");
+  expect(glyphs(tree)).toContain("photo");
+  // It is the user's bubble on the right with its clock: no context menu, no swipe, no reaction row.
+  expect(nodes(tree, "ContextPreview")).toHaveLength(0);
 });
 
-test("Retry and Older sent messages are the kit's buttons: the platform's native button on each", () => {
+test("Retry is the kit's button: the platform's native button on each", () => {
   for (const kind of ["ios-glass", "android"] as const) {
-    useThemeKind(kind);
-    if (kind === "android") onAndroid();
-    const tree = draw(SendRows, {
-      rows: [record(1, "not_sent", { retry: true })],
-      hasOlder: true,
-      onLoadOlder: () => undefined,
-      onRetry: () => undefined,
-    });
-    onIos();
-    for (const label of ["Retry sending: send 1", "Older sent messages"]) {
-      const button = pressable(tree, label);
-      // A native button of the platform, not a view drawn here.
-      expect(
-        String((button.props.native as Node).type),
-        `${kind} ${label}`,
-      ).toMatch(/Button/u);
-    }
+    const { tree } = sends(pendingRow(1, "not_sent", { retry: true }), kind);
+    const button = pressable(tree, "Retry sending: send 1");
+    // A native button of the platform, not a view drawn here.
+    expect(String((button.props.native as Node).type), kind).toMatch(/Button/u);
   }
 });
 

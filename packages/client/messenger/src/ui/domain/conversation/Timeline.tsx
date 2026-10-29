@@ -28,6 +28,7 @@ import { systemTimers } from "../../../timers";
 import { Arrival } from "./Arrival";
 import { BarUnderContext } from "./barUnder";
 import { MessageListSkeleton } from "./MessageSkeleton";
+import { useGlide } from "./useGlide";
 import { usePinnedEnd } from "./usePinnedEnd";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { Held, type HeldPlace } from "./Held";
@@ -218,6 +219,8 @@ function useChatScroll(
   // The anchor, told through to the scroll view's own thread (`usePinnedEnd`).
   const pin = usePinnedEnd(anchor, theme.platform === "ios");
   const reduced = useReducedMotion();
+  // A send's growth at the list's end springs the offset by it on the UI thread (`useGlide`).
+  const glide = useGlide(pin.anchor, reduced);
   // The notices' room on its own spring; the dock's room (the strip's or the sheet's) is written by the dock's own moves, and the
   // list's end is their sum in every frame.
   const inflow = useSharedValue(rise);
@@ -242,9 +245,10 @@ function useChatScroll(
       onInsetChange,
       extra,
       hold: pin.hold,
+      glide,
       ...(dock === undefined ? {} : { dock }),
     }),
-    [keyboardOffset, onInsetChange, extra, pin.hold, dock],
+    [keyboardOffset, onInsetChange, extra, pin.hold, glide, dock],
   );
   // The anchor reads the list's scroll events, and the frame's bar is told how far it has scrolled, so it steps to its
   // scrolled tone once messages run under it (Android).

@@ -1,7 +1,3 @@
-import type {
-  ListSendsResponse,
-  SendRecord,
-} from "@common/contracts/native/send";
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ComposerDraft } from "../../data/drafts";
 import { networkLabel } from "../../lib/network";
@@ -125,17 +121,4 @@ export function sendStateText(
     case "failed":
       return `${source} could not send this message.`;
   }
-}
-
-/**
- * Sends the chat does not show yet: the timeline shows a send once the
- * source echoes it, and a removed echo is shown by the timeline alone.
- */
-export function unshownSends(
-  pages: readonly r<ListSendsResponse>[],
-): readonly r<SendRecord>[] {
-  return pages
-    .flatMap((page: r<ListSendsResponse>) => page.records)
-    .filter((record: r<SendRecord>) => record.text !== null)
-    .reverse();
 }

@@ -13,7 +13,6 @@ import {
   chatSettingsRoute,
   sourcesRoute,
 } from "../../../packages/client/messenger/src/features/conversation/routes";
-import { sendRows } from "../../../packages/client/messenger/src/features/conversation/sends";
 import type { MemoryBrief } from "../../../packages/client/messenger/src/features/memories/actions";
 import { composerNotices } from "../../../packages/client/messenger/src/features/composer/notices";
 import { IOS_RADII } from "../../../packages/client/messenger/src/ui/theme/scale";
@@ -110,85 +109,6 @@ test("the sparkle takes room on the name line, else the quote, else the text; a 
   expect(sparkleTone(view({ photo: true, name }))).toBe("tint");
   expect(sparkleTone(view({ photo: true, quote }))).toBe("tint");
   expect(sparkleTone(view({}))).toBe("tint");
-});
-
-const record = (
-  index: number,
-  status: SendRecord["status"],
-  extra: r<Partial<SendRecord>> = {},
-): SendRecord => ({
-  commandId: `command-${String(index)}`,
-  sequence: String(index),
-  submittedAt: "2026-10-01T08:00:00.000Z",
-  dispatchStarted: status !== "queued",
-  status,
-  text: `send ${String(index)}`,
-  replyTo: null,
-  echo: null,
-  removed: false,
-  ...extra,
-});
-
-test("a send's mark follows its saved status, and its bubble shows the clock, the check, or neither", () => {
-  const rows = sendRows(
-    [
-      record(1, "queued"),
-      record(2, "source_confirmed"),
-      record(3, "outcome_unknown"),
-      record(4, "retryable_failure"),
-      record(5, "permanent_failure"),
-    ],
-    IOS_RADII,
-    false,
-  );
-  expect(rows.map((row) => row.mark)).toEqual([
-    "sending",
-    "sent",
-    "unconfirmed",
-    "not_sent",
-    "failed",
-  ]);
-  // Failures are told under the bubble, not by an icon in it.
-  expect(rows.map((row) => row.bubble.status)).toEqual([
-    "sending",
-    "sent",
-    "sent",
-    null,
-    null,
-  ]);
-  expect(rows[3]?.bubble.label).toMatch(/Not sent$/u);
-  expect(rows[4]?.bubble.label).toMatch(/Couldn't send$/u);
-  expect(rows.every((row) => row.bubble.mine && !row.retry)).toBe(true);
-});
-
-test("the sends stack as one run of the user's bubbles, with a retry only on the newest failed one when the draft can be sent again", () => {
-  const records = [
-    record(1, "retryable_failure"),
-    record(2, "source_confirmed"),
-    record(3, "retryable_failure"),
-  ];
-  const rows = sendRows(records, IOS_RADII, true);
-  expect(rows.map((row) => row.gap)).toEqual(["between", "run", "run"]);
-  // The last of the run carries the tail, as a single bubble does.
-  expect(rows.map((row) => row.bubble.corners.bottomRight)).toEqual([6, 6, 6]);
-  expect(rows.map((row) => row.bubble.corners.topRight)).toEqual([18, 6, 6]);
-  expect(rows.map((row) => row.retry)).toEqual([false, false, true]);
-  expect(sendRows(records, IOS_RADII, false).some((row) => row.retry)).toBe(
-    false,
-  );
-  // A send with a photo and no text names what it carries.
-  const photo = sendRows(
-    [
-      record(4, "queued", {
-        text: "",
-        attachment: { kind: "image", name: "lunch.jpg" },
-      }),
-    ],
-    IOS_RADII,
-    false,
-  )[0];
-  expect(photo).toMatchObject({ attachment: "Photo: lunch.jpg" });
-  expect(photo?.bubble.text).toBeNull();
 });
 
 const model = (overrides: r<Record<string, unknown>> = {}) =>

@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import type { ReactionOption } from "../../overlays/native/contextMenuTypes";
+import { Icon } from "../../primitives/Icon";
 import { useLayout } from "../../primitives/layout";
 import { Text } from "../../primitives/Text";
 import { Touchable } from "../../primitives/Touchable";
@@ -11,6 +12,8 @@ export type ReactionsRowProps = {
   options: readonly ReactionOption[];
   /** A tap reacts with the emoji; on the picked one the feature takes the reaction back. */
   onReact: (emoji: string) => void;
+  /** The last button, "+": opens the picker of every emoji (C150), where the chat's source takes any. */
+  more?: { label: string; onPress: () => void };
   layout?: Layout;
 };
 
@@ -59,6 +62,32 @@ export function ReactionsRow(props: r<ReactionsRowProps>) {
           </View>
         </Touchable>
       ))}
+      {props.more !== undefined && (
+        <Touchable
+          accessibilityLabel={props.more.label}
+          onPress={props.more.onPress}
+        >
+          <View
+            style={{
+              minWidth: theme.size.hit,
+              height: theme.size.hit,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {/* A quiet circle in the capsule's own fill, the plus in the secondary tone (iOS's capsule draws the same). */}
+            <View
+              style={{
+                padding: theme.spacing[2],
+                borderRadius: theme.radius.control,
+                backgroundColor: modal.inset,
+              }}
+            >
+              <Icon name="add" size="iconButtonSmall" tone="secondary" />
+            </View>
+          </View>
+        </Touchable>
+      )}
     </View>
   );
 }

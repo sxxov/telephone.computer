@@ -13,7 +13,7 @@ import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
 import { MemoriesContext, MemoriesProvider } from "../memories";
-import { useFirstPaint } from "../first-paint";
+import { firstPaintHolds, useFirstPaint } from "../first-paint";
 import { useLeaving } from "../leaving";
 import { NO_DRAFTS } from "../no-drafts";
 import {
@@ -26,13 +26,13 @@ import { COMPOSER_DOCK_ID } from "../view-ids";
 import { RememberProvider } from "../remember";
 import { useDockEvents } from "../useDock";
 import { MemoriesSheet } from "./MemoriesSheet";
+import { ReactionPicker } from "./ReactionPicker";
 import { RememberNotice } from "./MessageMenu";
 import { ReplyStrip } from "./ReplyStrip";
 import { SelectionBar } from "./SelectionBar";
-import { SendFooter } from "./SendFooter";
 import { Timeline } from "./Timeline";
 
-/** The messages, with the user's sends the chat does not show yet below them. */
+/** The one timeline: the messages, and the user's sends the source has not echoed yet at its end. */
 function TimelineLayer(
   props: r<{
     chat: ConversationProps;
@@ -52,17 +52,24 @@ function TimelineLayer(
   // draw without it (a name placeholder, a reaction row arriving after, which the anchor rule keeps still).
   // The memories of the newest block are read with them (a short message's sparkle gives it a line, so its size is known at the first paint, LT-1); one that answers after the budget arrives on a spring.
   const memories = useContext(MemoriesContext);
-  const ready = useFirstPaint(!timeline.loading, [
-    !timeline.sendersPending,
-    !timeline.quotesPending,
-    state.read,
-    !memories.pending,
-  ]);
+  const ready = useFirstPaint(
+    !timeline.loading,
+    firstPaintHolds({
+      sendersPending: timeline.sendersPending,
+      quotesPending: timeline.quotesPending,
+      reactionsRead: state.read,
+      memoriesPending: memories.pending,
+      groupsPending: model.waitingFor.replyable || model.waitingFor.group,
+      sendsLoading: false,
+    }),
+  );
   const { anchor } = model;
-  // A send's bubble is in the list from the tap: the list shows it once it is laid out.
+  // A send's row is in the list from the tap: the list shows it once it is laid out.
   const sending = model.composer.live?.entry.commandId ?? null;
   useEffect(() => {
     if (sending === null) return;
+    // The growth the new row makes is glided, so the whole list rises with it on one spring (C150).
+    anchor.arm();
     const frame = requestAnimationFrame(() => anchor.followEnd());
     return () => cancelAnimationFrame(frame);
   }, [sending, anchor]);
@@ -88,8 +95,13 @@ function TimelineLayer(
           onLoadOlder={timeline.loadOlder}
           onRetry={timeline.retry}
           onVisible={(newest: string, oldest: string) => {
-            timeline.onVisible(newest, oldest);
-            model.memories.onVisible(newest, oldest);
+            // A send the source has not echoed is no message of the phone's read: the newest message stands for it.
+            const real = model.merged.rowSequences.has(newest)
+              ? model.merged.newest
+              : newest;
+            if (real === null || model.merged.rowSequences.has(oldest)) return;
+            timeline.onVisible(real, oldest);
+            model.memories.onVisible(real, oldest);
           }}
           renderMessage={model.renderMessage}
           extraData={model.env}
@@ -100,14 +112,6 @@ function TimelineLayer(
           dock={model.dock}
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
-          footer={
-            <SendFooter
-              account={props.chat.account}
-              chat={props.chat.chat}
-              chatKey={props.chat.chatKey}
-              composer={model.composer}
-            />
-          }
         />
       </ComposerTextContext>
     </MediaReadsOpen.Provider>
@@ -154,7 +158,6 @@ function Floating(
         reply={replyContext(
           composer.replyTo,
           timeline.events,
-          props.chat.account.accountId,
           timeline.senders,
         )}
         drafts={drafts}
@@ -209,13 +212,14 @@ function Floating(
       <RememberNotice chat={model.env.chat} bottom={layout.notice} />
       <SelectionBar chat={model.env.chat} onEnded={props.onSelectionEnd} />
       <MemoriesSheet chat={model.env.chat} />
+      <ReactionPicker />
     </>
   );
 }
 
 /**
- * One chat: its timeline, the user's sends the chat does not show yet, and the
- * composer floating over it. The memories of the messages on screen are read
+ * One chat: its one timeline (the messages and, at its end, the user's sends the
+ * source has not echoed yet) and the composer floating over it. The memories of the messages on screen are read
  * for the sparkles, and what each message's menu needs of the chat (reactions,
  * stars, the selection on Android). The inline group's faded suggestion, the
  * menus' Reply and a swipe to reply open the reply sheet

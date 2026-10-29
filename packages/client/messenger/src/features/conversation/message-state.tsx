@@ -28,6 +28,10 @@ export type MessageState = {
   readonly selection: r<MenuPress> | null;
   /** Selects a message (a long press on Android), or null ends the selection. */
   readonly select: (press: r<MenuPress> | null) => void;
+  /** The message whose reaction picker (every emoji) is open; null when none is. */
+  readonly pickingFor: r<MenuPress> | null;
+  /** Opens a message's reaction picker (the palette's +), or null closes it. */
+  readonly pickReaction: (press: r<MenuPress> | null) => void;
   /** The message whose memories sheet is open; null when none is. */
   readonly memoriesOf: string | null;
   /** Opens a message's memories sheet (its sparkle, the selection bar), or null closes it. */
@@ -50,6 +54,8 @@ const NO_COUNTS: readonly ReactionCount[] = [];
 const NOTHING: MessageState = {
   selection: null,
   select: () => undefined,
+  pickingFor: null,
+  pickReaction: () => undefined,
   memoriesOf: null,
   openMemories: () => undefined,
   canReply: false,
@@ -63,6 +69,13 @@ const NOTHING: MessageState = {
 };
 
 export const MessageStateContext = createContext<MessageState>(NOTHING);
+
+/** What a message opens besides its menu: the picker of every emoji for its reaction, and the sheet of its memories. */
+function useOpened() {
+  const [pickingFor, pickReaction] = useState<r<MenuPress> | null>(null);
+  const [memoriesOf, openMemories] = useState<string | null>(null);
+  return { pickingFor, pickReaction, memoriesOf, openMemories };
+}
 
 /**
  * Gives the timeline's bubbles what their menus need (see `MessageState`). The
@@ -83,7 +96,7 @@ export function MessageStateProvider(
 ) {
   const { account, chat, chatKey, canReply, onReply } = props;
   const [selection, select] = useState<r<MenuPress> | null>(null);
-  const [memoriesOf, openMemories] = useState<string | null>(null);
+  const { pickingFor, pickReaction, memoriesOf, openMemories } = useOpened();
   const readModel = useReadModel();
   const features = useChatFeatureRead(account.connection, chatKey, chat);
   const key = props.messageIds.join("\n");
@@ -123,6 +136,8 @@ export function MessageStateProvider(
     return {
       selection,
       select,
+      pickingFor,
+      pickReaction,
       memoriesOf,
       openMemories,
       canReply,
@@ -136,6 +151,7 @@ export function MessageStateProvider(
     };
   }, [
     selection,
+    pickingFor,
     memoriesOf,
     canReply,
     onReply,

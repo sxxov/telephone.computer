@@ -380,7 +380,8 @@ export function useReplyableTargets(
     knownKey(account?.userId, groupId, chatKey),
     reading,
   );
-  // Nothing to wait for outside a paid group, and nothing is read until the timeline has events to read a range for.
+  // Nothing to wait for outside a paid group, and nothing is read until the timeline has events to read a range for. The first paint
+  // never waits for it (`firstPaintHolds`): the targets the phone last knew are in the first frame, and a group that is new grows in.
   const reads = account !== null && groupId !== null && range !== null;
   return { targets, pending: reads && reading.state === "pending" };
 }

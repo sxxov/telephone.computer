@@ -35,6 +35,9 @@ export function offersNothing(offer: r<ContextOffer>): boolean {
  */
 const REACT = "react:";
 const REMOVE = `${REACT}remove`;
+const MORE = `${REACT}more`;
+/** What the module draws for the palette's "+": its capsule draws an action's emoji, so the heavy plus sign is the glyph of the button. */
+const MORE_GLYPH = "➕";
 /** The group the reactions share in the module's menu. */
 const REACTIONS = `${REACT}group`;
 
@@ -63,16 +66,29 @@ function itemAction(
   };
 }
 
-/** The palette: an emoji per reaction, spoken as the reaction's own label, the picked one marked. */
+/** The palette: an emoji per reaction, spoken as the reaction's own label, the picked one marked, and "+" last where there are more. */
 function paletteActions(reactions: r<ContextReactions>): ContextAction[] {
-  return reactions.options.map((option: r<ReactionOption>): ContextAction => ({
-    key: `${REACT}${option.emoji}`,
-    title: option.accessibilityLabel,
-    emoji: option.emoji,
-    destructive: false,
-    group: REACTIONS,
-    ...(option.picked === true ? { picked: true } : {}),
-  }));
+  const options = reactions.options.map(
+    (option: r<ReactionOption>): ContextAction => ({
+      key: `${REACT}${option.emoji}`,
+      title: option.accessibilityLabel,
+      emoji: option.emoji,
+      destructive: false,
+      group: REACTIONS,
+      ...(option.picked === true ? { picked: true } : {}),
+    }),
+  );
+  if (reactions.more === undefined) return options;
+  return [
+    ...options,
+    {
+      key: MORE,
+      title: reactions.more.label,
+      emoji: MORE_GLYPH,
+      destructive: false,
+      group: REACTIONS,
+    },
+  ];
 }
 
 /** Taking the reaction back: an item that joins the first group of actions, so no section of its own separates it from them. */
@@ -109,6 +125,7 @@ export function chooseAction(offer: r<ContextOffer>, key: string): void {
   const { reactions } = offer;
   if (reactions !== undefined && key.startsWith(REACT)) {
     if (key === REMOVE) reactions.remove?.onPress();
+    else if (key === MORE) reactions.more?.onPress();
     else reactions.onReact(key.slice(REACT.length));
     return;
   }

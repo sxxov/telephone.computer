@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
 import { Timeline as MessageList } from "../../../ui";
 import type { BottomAnchor } from "../anchor";
@@ -29,7 +29,6 @@ export type TimelineProps = {
   extraData: unknown;
   /** The list's scroll events: a long drag shrinks the reply sheet back. */
   scroll?: DragHandlers;
-  footer: ReactElement | null;
   /** Keeps the newest rows in view as content grows below a list that shows its end. */
   anchor: BottomAnchor;
   /** Where content starts below the floating header, and ends above the floating composer. */
@@ -97,7 +96,7 @@ export function Timeline(props: r<TimelineProps>) {
         props.onVisible(newest.event.sequence, oldest.event.sequence)
       }
       {...(props.scroll === undefined ? {} : { scroll: props.scroll })}
-      footer={props.footer}
+      footer={null}
       anchor={props.anchor}
       inset={props.inset}
       rise={props.rise}

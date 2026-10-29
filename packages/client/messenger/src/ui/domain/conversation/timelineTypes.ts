@@ -25,6 +25,10 @@ export type TimelineAnchor = {
   /** The reader scrolled the list, or it has settled: the list is no longer held at its end for the system's corrections. */
   unpin(): void;
   setPadding(bottom: number): void;
+  /** A send was made: the growth at the list's end that follows is glided (`glideWith`), not scrolled to at once. */
+  arm?(): void;
+  /** Where that growth goes: the kit moves the scroll view's offset by it on its spring; null takes it away. */
+  glideWith?(run: ((by: number) => void) | null): void;
   lift(at: r<{ index: number; above: number }>): void;
   letGo(): void;
   release(): void;

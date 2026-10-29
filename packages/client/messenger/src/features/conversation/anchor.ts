@@ -12,6 +12,7 @@
  * that as the content grows.
  */
 
+import { glideOf, type Glide } from "./anchor-glide";
 import { lifter, type HoldTarget } from "./hold";
 import { revealer } from "./reveal";
 
@@ -114,6 +115,10 @@ export type BottomAnchor = {
    * follow that its growth called for was sent.
    */
   followEnd(): void;
+  /** A send was made: the growth at the list's end that follows goes to the glide (`glideWith`), not to an instant scroll (C150). */
+  arm(): void;
+  /** Where that growth goes (the kit springs the offset by it on the scroll view's thread); null takes it away. */
+  glideWith(run: ((by: number) => void) | null): void;
   /**
    * The padding keyboard-controller adds below the content changed. It scrolls
    * nothing: keyboard-controller moves the list's offset by as much as its
@@ -300,6 +305,35 @@ function unpinning<Args extends readonly unknown[]>(
   };
 }
 
+/** Where a change of the list's size sends it: to its end as the view finds it, or to an offset. */
+function scrollAfter(
+  list: r<ScrollTarget>,
+  follow: boolean,
+  offset: number,
+): void {
+  const native = follow ? list.getNativeScrollRef() : null;
+  if (native === null) list.scrollToOffset({ offset, animated: false });
+  else native.scrollToEnd({ animated: false });
+}
+
+/**
+ * Takes in a change of the list's size and moves the list for it: to its end as the view finds it, or, while a send is armed, by the
+ * way to the new end on the glide (the new row's growth and the composer collapsing in the same frame are one move, never a jump).
+ */
+function settleMove(
+  geometry: wr<ListGeometry>,
+  glide: r<Glide>,
+  list: r<ScrollTarget> | null,
+  height: number,
+  contentHeight: number,
+): void {
+  const from = geometry.offset;
+  const step = settled(geometry, height, contentHeight);
+  if (!step.moves || list === null) return;
+  if (!glide.take(step.offset - from, step.follow))
+    scrollAfter(list, step.follow, step.offset);
+}
+
 /** A list nothing is known of yet: pinned to its end until it settles or is scrolled. */
 function emptyGeometry(): ListGeometry {
   return {
@@ -349,24 +383,21 @@ export function bottomAnchor(
   const geometry = emptyGeometry();
   const lifted = lifter(geometry, () => list, land);
   const revealing = revealer(geometry, () => list, lifted.holding);
+  const glide = glideOf();
   const settle = (height: number, contentHeight: number) => {
     if (lifted.holding()) {
       if (takeSize(geometry, height, contentHeight)) lifted.hold(false);
       return;
     }
-    if (busy()) {
-      takeSize(geometry, height, contentHeight);
-      return;
-    }
-    const { offset, follow, moves } = settled(geometry, height, contentHeight);
-    if (!moves || list === null) return;
-    const native = follow ? list.getNativeScrollRef() : null;
-    if (native === null) list.scrollToOffset({ offset, animated: false });
-    else native.scrollToEnd({ animated: false });
+    if (busy()) return void takeSize(geometry, height, contentHeight);
+    settleMove(geometry, glide, list, height, contentHeight);
   };
   return {
     attach: (target) => void (list = target),
-    followEnd: () => followEnd(geometry, list, lifted.holding()),
+    followEnd: () =>
+      glide.unlessRunning(() => followEnd(geometry, list, lifted.holding())),
+    arm: glide.arm,
+    glideWith: glide.to,
     onScroll: (event) => {
       const wasAtEnd = geometry.atEnd;
       scrolled(geometry, event);

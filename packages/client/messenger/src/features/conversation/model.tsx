@@ -9,8 +9,10 @@ import type { DraftStore } from "../../data/drafts";
 import { useComposer } from "../composer/hooks/useComposer";
 import { useScrollIdle } from "../media/api";
 import { bottomAnchor } from "./anchor";
-import { useReplyableTargets, useTimeline } from "./api";
+import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
+import { rekeyed, type OneTimeline } from "./one-timeline";
+import { useOneTimeline } from "./use-one-timeline";
 import { MessageItem } from "./components/MessageItem";
 import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
@@ -39,15 +41,15 @@ export type ConversationProps = {
   group: boolean | null;
 };
 
-/** The timeline as rows; day labels follow the clock, so it is built again each minute. */
+/** The one timeline as rows (the messages, then the sends the source has not echoed); day labels follow the clock, so it is built again each minute. */
 function useTimelineRows(
-  events: readonly r<TimelineEvent>[],
+  merged: r<OneTimeline>,
   group: boolean | null,
 ): readonly TimelineRow[] {
   const minute = Math.floor(Date.now() / 60_000);
   return useMemo(
-    () => timelineRows(events, Date.now(), group),
-    [events, group, minute],
+    () => rekeyed(timelineRows(merged.events, Date.now(), group), merged.keys),
+    [merged, group, minute],
   );
 }
 
@@ -98,6 +100,21 @@ function heldLift(
   );
 }
 
+/** The message the reply sheet is for, with the reply it already has; null while no sheet has a target. */
+function shownOf(
+  target: r<NonNullable<SheetState["target"]>> | null,
+  timeline: r<Timeline>,
+) {
+  return target === null
+    ? null
+    : sheetMessage(target.messageId, {
+        events: timeline.events,
+        replies: timeline.replies,
+        senders: timeline.senders,
+        sendersPending: timeline.sendersPending,
+      });
+}
+
 /**
  * Everything one open chat is made of, for the layers the conversation draws:
  * its timeline and composer, the reply sheet and how it is driven, and the room
@@ -130,6 +147,8 @@ export function useConversation(props: r<ConversationProps>) {
     scope,
     scroll: scroll.handlers,
   });
+  const merged = useOneTimeline({ account, chat, chatKey, timeline, composer });
+  const { dock, anchor } = useDockAnchor();
   const env = useItemEnv({
     props,
     scope,
@@ -137,9 +156,10 @@ export function useConversation(props: r<ConversationProps>) {
     composer,
     replyable,
     sheet: flow.opener,
+    pending: merged.pending,
+    anchor,
   });
-  const { dock, anchor } = useDockAnchor();
-  const rows = useTimelineRows(timeline.events, props.group);
+  const rows = useTimelineRows(merged, props.group);
   const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);
   const { target } = sheet.state;
   // The target whose sheet has measured itself: from then, `layout.bottom` holds the sheet.
@@ -167,20 +187,13 @@ export function useConversation(props: r<ConversationProps>) {
       replyable: replyablePending,
     },
     rows,
+    merged,
     sheetHeight,
     setSheetShown,
     dock,
     lift: heldLift(rows, sheet.state, sheetShown, dock, layout.bottom),
     renderMessage,
-    shown:
-      target === null
-        ? null
-        : sheetMessage(target.messageId, {
-            events: timeline.events,
-            replies: timeline.replies,
-            senders: timeline.senders,
-            sendersPending: timeline.sendersPending,
-          }),
+    shown: shownOf(target, timeline),
   };
 }
 

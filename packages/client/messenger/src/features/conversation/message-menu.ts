@@ -153,6 +153,8 @@ export type ReactionPalette = {
   readonly selected: string | null;
   /** The account's reaction as the source keeps it, which "Remove reaction" takes back; null when it has none. */
   readonly own: string | null;
+  /** The chat's source takes any emoji, so the palette ends with "+", which opens the picker of every emoji (C150). */
+  readonly more: boolean;
 };
 
 /** The palette for a message: null when the chat's source takes no reactions, or the message is gone. */
@@ -168,7 +170,12 @@ export function reactionPalette(
     (choice: r<ReactionChoice>) =>
       own !== null && plainEmoji(choice.emoji) === plainEmoji(own),
   );
-  return { choices, selected: picked?.emoji ?? null, own };
+  return {
+    choices,
+    selected: picked?.emoji ?? null,
+    own,
+    more: features?.reactions?.allowed.length === 0,
+  };
 }
 
 /** The message's memories as its menu lists them: the first few, and how many there are in all. */
@@ -199,6 +206,8 @@ export type MessageMenu = {
   readonly onReact: (emoji: string) => void;
   /** Takes the account's reaction back. */
   readonly onRemoveReaction: () => void;
+  /** Opens the picker of every emoji for this message's reaction. */
+  readonly onMoreReactions: () => void;
   readonly onOpenMemory: (id: string) => void;
   readonly onViewAllMemories: () => void;
   /** Opens the message's memories in their bottom sheet (Android's selection bar). */

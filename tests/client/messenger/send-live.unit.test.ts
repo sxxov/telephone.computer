@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
 import { DraftStore } from "../../../packages/client/messenger/src/data/drafts";
-import {
-  withLiveSend,
-  type LiveSend,
-} from "../../../packages/client/messenger/src/features/composer/live-send";
 import { composerNotices } from "../../../packages/client/messenger/src/features/composer/notices";
 import { Outbox } from "../../../packages/client/messenger/src/features/composer/outbox";
 import {
@@ -94,52 +90,4 @@ test("a send that cannot go yet keeps its bubble on its way, and the notice wait
   expect(
     composerNotices(model(true, { kind: "sent" })).map((n) => n.key),
   ).toEqual(["queued"]);
-});
-
-test("a refused send keeps its bubble as a failure for as long as the composer tells the refusal", async () => {
-  const { runtime, drafts, outbox } = setup();
-  runtime.refuses = true;
-  drafts.setText(owner, chat, "no");
-  await outbox.send(owner, chat, connection);
-  const live = outbox.live(owner, chat) as LiveSend;
-  expect(live.refused).toBe(true);
-  const refused = sendState(drafts.read(owner, chat), null);
-  expect(refused).toMatchObject({ kind: "not_sent", refused: true });
-  expect(withLiveSend([], [], live, refused, null)).toEqual([
-    { ...live.entry, status: "permanent_failure" },
-  ]);
-  // Typing again ends the refusal's telling, and its bubble with it.
-  drafts.setText(owner, chat, "n");
-  drafts.setText(owner, chat, "no?");
-  const after = sendState(drafts.read(owner, chat), null);
-  expect(after).toEqual({ kind: "none" });
-  expect(withLiveSend([], [], live, after, null)).toEqual([]);
-});
-
-test("the live send is drawn until the runtime's list has it, and a saved one only where its bubble was already drawn", () => {
-  const entry = {
-    commandId: "c1",
-    status: "queued" as const,
-    submittedAt: NOW,
-    text: "hi",
-  };
-  const live: LiveSend = { entry, refused: false };
-  const none: SendState = { kind: "none" };
-  const page = (commandId: string) => ({
-    records: [{ commandId }] as never,
-    nextBeforeSeq: null,
-  });
-  // On its way: drawn, after the sends the list shows.
-  expect(withLiveSend([], [], live, none, null)).toEqual([entry]);
-  // The list has it (even echoed, no text): the list's row is the one.
-  expect(withLiveSend([], [page("c1")], live, none, null)).toEqual([]);
-  // Saved, the list does not have it yet: bridged for a bubble that was drawn on its way, not for a chat opened later.
-  const saved = {
-    entry: { ...entry, status: "source_confirmed" as const },
-    refused: false,
-  };
-  expect(withLiveSend([], [page("c0")], saved, none, "c1")).toEqual([
-    saved.entry,
-  ]);
-  expect(withLiveSend([], [page("c0")], saved, none, null)).toEqual([]);
 });

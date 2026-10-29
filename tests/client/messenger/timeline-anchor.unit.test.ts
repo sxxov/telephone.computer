@@ -195,6 +195,86 @@ test("a send keeps its record and then its echo in view above the composer", () 
   }
 });
 
+test("a send's growth is handed to the glide in place of an instant scroll, so no row moves in one frame", () => {
+  const glided: number[] = [];
+  const anchor = bottomAnchor();
+  anchor.glideWith((by: number) => glided.push(by));
+  const model = new ScrollViewModel(anchor, {
+    height,
+    content,
+    y: content - height,
+  });
+  // The send: the new row is laid out in two events (its estimate, then its measure); both go to the glide, none to the view.
+  anchor.arm();
+  model.grow(content + 60);
+  model.settle();
+  model.grow(content + 78);
+  model.settle();
+  expect(glided).toEqual([60, 18]);
+  expect(model.log).toEqual([]);
+  // Growth within the send's window keeps going to the glide: the rows are measured over several events.
+  model.grow(content + 140);
+  model.settle();
+  expect(glided).toEqual([60, 18, 62]);
+  expect(model.log).toEqual([]);
+});
+
+test("the instant follow after a send does not cut a glide short, and a list with no glide still follows at once", () => {
+  const glided: number[] = [];
+  const anchor = bottomAnchor();
+  anchor.glideWith((by: number) => glided.push(by));
+  const model = new ScrollViewModel(anchor, {
+    height,
+    content,
+    y: content - height,
+  });
+  anchor.arm();
+  model.grow(content + 60);
+  model.settle();
+  anchor.followEnd();
+  expect(model.log).toEqual([]);
+  // No glide registered (a screen that has none): the send is followed at once.
+  const plain = bottomAnchor();
+  const other = new ScrollViewModel(plain, {
+    height,
+    content,
+    y: content - height,
+  });
+  plain.arm();
+  other.grow(content + 60);
+  other.settle();
+  expect(other.log).toEqual(["end"]);
+});
+
+test("a send whose composer collapses in the same frame glides the whole way to the new end, in no single frame (the send's rows never jump)", () => {
+  const glided: number[] = [];
+  const anchor = bottomAnchor();
+  anchor.glideWith((by: number) => glided.push(by));
+  const model = new ScrollViewModel(anchor, {
+    height,
+    content,
+    y: content - height,
+  });
+  anchor.arm();
+  // The composer drops from two lines to one: the list gets taller by 22; the new row (86 tall) comes in the same moment.
+  model.resize(height + 22);
+  model.settle();
+  model.grow(content + 86);
+  model.settle();
+  // Neither the taller list nor the new row is scrolled to at once: both go to the glide, which sums to the way to the new end.
+  expect(model.log).toEqual([]);
+  expect(glided.reduce((total, by) => total + by, 0)).toBe(86 - 22);
+  // A change with no send armed in a list that follows its end is still an instant scroll to the end.
+  const plain = new ScrollViewModel(bottomAnchor(), {
+    height,
+    content,
+    y: content - height,
+  });
+  plain.grow(content + 86);
+  plain.settle();
+  expect(plain.log).toEqual(["end"]);
+});
+
 test("a reader scrolling away from the end is not pulled back", () => {
   const model = list({ automatic: home });
   model.drag(1_000);

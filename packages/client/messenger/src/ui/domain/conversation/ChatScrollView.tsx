@@ -39,6 +39,12 @@ export type ChatScroll = {
   /** iOS: where the list's end is and whether it is held there while it opens, for the view's own thread (`useEndPutBack`). */
   hold?: EndHold;
   /**
+   * The glide of a send: the list's growth at its end, as a value that springs to its total on the UI thread. The scroll view
+   * moves its offset by each frame's change, so the whole list rises with the new row on one spring and no row moves in one
+   * frame (C150). `busy` is true until the spring ends.
+   */
+  glide?: { value: SharedValue<number>; busy: SharedValue<boolean> };
+  /**
    * The dock's room and whether a move of it runs. The scroll view moves its offset by the room's change itself, from the offset
    * the move started at, in the frame the room is written, and leaves the keyboard handling alone for the move: the keyboard
    * controller adds each frame's change to the offset it last heard of, which lags a frame behind its own writes and loses part of
@@ -79,7 +85,7 @@ export const ChatScrollContext = createContext<ChatScroll>(NONE);
  * from is the one the view's own events gave (`position`) when it has one, else `heard`.
  */
 function useScrollHandles() {
-  const { hold, dock } = useContext(ChatScrollContext);
+  const { hold, dock, glide } = useContext(ChatScrollContext);
   const view = useAnimatedRef<Reanimated.ScrollView>();
   // A list that opened at its end and is held there (`EndHold`) goes back to its offset, from the scroll view's own thread,
   // in the frame the system takes it off its end: the JS anchor acts when the event reaches it, and for a list already on
@@ -128,7 +134,7 @@ function useScrollHandles() {
     (moving, before) => {
       // Not at mount: the list is not where it will rest yet (its offset is read 0), and a rest of 0 would land the next sheet's close at the start.
       if (moving || before === null) return;
-      following.value = false;
+      if (!(glide?.busy.value ?? false)) following.value = false;
       if (dock === undefined) return;
       // Where a move ended with no sheet up (the strip's arrival, a close): the offset to land at as the next sheet goes.
       if (!dock.sheetUp.value) dock.rest.value = offsetNow();
@@ -137,6 +143,24 @@ function useScrollHandles() {
       const landing = landingOf(asked, dock.rest.value);
       dock.landing.value = -1;
       if (landing >= 0) scrollTo(view, 0, landing, false);
+    },
+  );
+  // The send's glide writes the offset by the same rule as the dock's room, from the same running total, so the two compose when they move together.
+  useAnimatedReaction(
+    () => glide?.value.value ?? 0,
+    (current, before) => {
+      if (glide === undefined || before === null || current === before) return;
+      const base = following.value ? written.value : offsetNow();
+      written.value = Math.max(0, base + current - before);
+      following.value = true;
+      scrollTo(view, 0, written.value, false);
+    },
+  );
+  useAnimatedReaction(
+    () => glide?.busy.value ?? false,
+    (busy, before) => {
+      if (busy || before === null) return;
+      if (!(dock?.moving.value ?? false)) following.value = false;
     },
   );
   return { view, heard };

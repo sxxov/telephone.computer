@@ -39,6 +39,7 @@ folderContract(
     "ComposerDock",
     "ConversationFrame",
     "ConversationHeader",
+    "EmojiPicker",
     "FloatingLayer",
     "InlineSuggestions",
     "MediaViewer",
@@ -50,6 +51,7 @@ folderContract(
     "RepliedQuote",
     "ReplySheet",
     "ReplyStrip",
+    "RiseIn",
     "SelectedRow",
     "SendAttachment",
     "SendRow",
@@ -246,6 +248,20 @@ folderContract(
       },
       // On iOS the strip draws nothing of its own: it places its glass shape in the composer's host (read in reply-sheet-views).
       quiet: true,
+    },
+    EmojiPicker: {
+      props: {
+        open: true,
+        onDismiss: noop,
+        onPick: noop,
+        title: "Choose a reaction",
+        fieldHint: "Or type any emoji",
+      },
+      shows: "Choose a reaction",
+    },
+    RiseIn: {
+      props: { rise: true, children: "Just sent" },
+      shows: "Just sent",
     },
     SendAttachment: {
       props: { icon: "photo", label: "Photo: a.jpg" },

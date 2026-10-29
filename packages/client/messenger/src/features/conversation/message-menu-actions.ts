@@ -113,6 +113,10 @@ export function useMessageMenu(input: r<MenuInput>): MessageMenu {
       onDone();
       react(null);
     },
+    onMoreReactions: () => {
+      onDone();
+      state.pickReaction(press);
+    },
     onOpenMemory: (id: string) => {
       onDone();
       const entry = memories?.entries.find(

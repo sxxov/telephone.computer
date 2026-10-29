@@ -3,10 +3,10 @@ import { ReactionsRow } from "../../../ui";
 import { usePaidAccount } from "../../groups/api";
 import { useRememberRequest } from "../../memories/remember";
 import { useChatSpaces } from "../../memories/search-api";
-import { reactionOptions } from "../context-items";
+import { moreReactions, reactionOptions } from "../context-items";
 import type { BubbleView } from "../bubble-view";
 import type { MenuPress } from "../message-menu";
-import { useMessageMenu } from "../message-menu-actions";
+import { useMessageMenu, type MessageMenu } from "../message-menu-actions";
 import { MessageStateContext } from "../message-state";
 import { RememberContext, type Remember } from "../remember";
 import { latestAsked, rememberRow, requestOf } from "../remember-row";
@@ -54,6 +54,12 @@ export function MessageContextMenu(
   );
 }
 
+/** The "+" of the palette as the row takes it: nothing where the chat's source takes only the six. */
+function moreProp(menu: r<MessageMenu>) {
+  const more = moreReactions(menu);
+  return more === undefined ? {} : { more };
+}
+
 /**
  * The reactions above the selected message on Android, when the chat's source
  * takes them: the account's own is shown picked, and a tap reacts or takes it
@@ -73,6 +79,7 @@ export function SelectedReactions(
     <ReactionsRow
       options={reactionOptions(menu.palette)}
       onReact={menu.onReact}
+      {...moreProp(menu)}
       layout={{
         align: props.mine ? "end" : "start",
         margin: { bottom: "item" },

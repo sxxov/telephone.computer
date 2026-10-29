@@ -1,10 +1,5 @@
+import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { SendRecord } from "@common/contracts/native/send";
-import { formatClock } from "../../lib/format";
-import type { Radii } from "../../ui/theme/scale";
-import { attachmentLabel } from "../composer/attachment";
-import type { SendEntry } from "../composer/live-send";
-import type { BubbleView } from "./bubble-view";
-import { bubbleCorners, type StackPosition } from "./bubbles";
 
 /**
  * How a send of the user's stands (U05): on its way, sent, sent but not
@@ -24,7 +19,7 @@ export const MARK_TEXT: Record<SendMark, string> = {
 };
 
 /** The mark of a saved send, from its status. */
-function sendMark(record: r<Pick<SendRecord, "status">>): SendMark {
+export function sendMark(record: r<Pick<SendRecord, "status">>): SendMark {
   switch (record.status) {
     case "queued":
       return "sending";
@@ -39,76 +34,26 @@ function sendMark(record: r<Pick<SendRecord, "status">>): SendMark {
   }
 }
 
-/** One saved send the chat does not show yet, as a row. */
-export type SendRow = {
-  key: string;
-  /** The room above it: close under the send before it, or a run's gap above the first. */
-  gap: "run" | "between";
-  bubble: BubbleView;
-  /** What it carries besides text: "Photo: lunch.jpg". */
-  attachment: string | null;
-  mark: SendMark;
-  /** "Retry" is offered: the draft still holds this send, and may be sent again. */
-  retry: boolean;
-};
-
-function positionAt(index: number, count: number): StackPosition {
-  if (count === 1) return "single";
-  if (index === 0) return "first";
-  return index === count - 1 ? "last" : "middle";
-}
-
-/** The icon beside the time: the failures have none, they are told under the bubble. */
-function statusOf(mark: SendMark): BubbleView["status"] {
-  if (mark === "sending") return "sending";
-  return mark === "sent" || mark === "unconfirmed" ? "sent" : null;
+/** A send that failed: the warning glyph and the line under its bubble. */
+export function failed(mark: SendMark): boolean {
+  return mark === "not_sent" || mark === "failed";
 }
 
 /**
- * The sends the chat does not show yet, oldest first, as bubbles of the user
- * stacked in one run. `retryable` says the composer's draft is the latest send
- * and can be sent again; only the newest not-sent row takes it.
+ * A send of the user's the source has not echoed yet, as the timeline's row
+ * for it (C150): the row sits at the end of the one list from the tap, keyed
+ * by its command id, and becomes the confirmed message in that place when the
+ * source echoes it.
  */
-export function sendRows(
-  records: readonly r<SendEntry>[],
-  radius: r<Pick<Radii, "bubble" | "bubbleJoined">>,
-  retryable: boolean,
-): readonly SendRow[] {
-  const last = records.length - 1;
-  return records.map((record: r<SendEntry>, index: number) => {
-    const mark = sendMark(record);
-    const text =
-      record.text === null || record.text === "" ? null : record.text;
-    const attachment =
-      record.attachment === undefined
-        ? null
-        : attachmentLabel(record.attachment);
-    const time = formatClock(record.submittedAt);
-    const bubble = {
-      mine: true,
-      corners: bubbleCorners(positionAt(index, records.length), true, radius),
-      name: null,
-      quote: null,
-      text,
-      removed: false,
-      time,
-      sentAt: Date.parse(record.submittedAt),
-      edited: false,
-      status: statusOf(mark),
-      photo: false,
-    };
-    return {
-      key: record.commandId,
-      gap: index === 0 ? "between" : "run",
-      bubble: {
-        ...bubble,
-        label: [text ?? attachment, time, MARK_TEXT[mark]]
-          .filter((part: string | null) => part !== null && part !== "")
-          .join(", "),
-      },
-      attachment,
-      mark,
-      retry: retryable && mark === "not_sent" && index === last,
-    };
-  });
-}
+export type PendingSend = {
+  readonly commandId: string;
+  readonly mark: SendMark;
+  /** What it carries besides text: "Photo: lunch.jpg". */
+  readonly attachment: string | null;
+  /** "Retry" is offered: the draft still holds this send, and may be sent again. */
+  readonly retry: boolean;
+  /** When the tap was, in epoch milliseconds: a send that is only just drawn rises from the composer. */
+  readonly at: number;
+  /** The loaded message a reply send quotes, which its bubble shows from the tap; null for a send that is no reply, or whose message is not loaded. */
+  readonly quote: r<TimelineEvent> | null;
+};

@@ -148,6 +148,7 @@ const paletteWith = (own: string | null) => ({
       : (choices.find((choice) => plainEmoji(choice.emoji) === plainEmoji(own))
           ?.emoji ?? null),
   own,
+  more: true,
 });
 
 test("the kit is given every reaction with what a screen reader says, and the account's own picked", () => {

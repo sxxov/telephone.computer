@@ -24,6 +24,8 @@ import type { ReactionChoice } from "./reactions";
 const REMOVE_REACTION = "Remove reaction";
 /** What a screen reader calls the palette. */
 const REACTIONS = "Reactions";
+/** What a screen reader calls the palette's "+". */
+const MORE_REACTIONS = "More reactions";
 /** The title of the section that lists the message's memories. */
 const MEMORIES_TITLE = "Memories";
 /** The row that opens every memory of the message. */
@@ -65,16 +67,27 @@ export function reactionOptions(
   });
 }
 
+/** The palette's "+", which opens the picker of every emoji; undefined where the chat's source takes only the six. */
+export function moreReactions(
+  menu: r<MessageMenu>,
+): ContextReactions["more"] | undefined {
+  return menu.palette?.more === true
+    ? { label: MORE_REACTIONS, onPress: menu.onMoreReactions }
+    : undefined;
+}
+
 /** The reaction palette with the account's own picked, and Remove reaction when it has one; undefined where the chat's source takes none. */
 export function contextReactions(
   menu: r<MessageMenu>,
 ): ContextReactions | undefined {
   const { palette } = menu;
   if (palette === null) return undefined;
+  const more = moreReactions(menu);
   return {
     label: REACTIONS,
     options: reactionOptions(palette),
     onReact: menu.onReact,
+    ...(more === undefined ? {} : { more }),
     ...(palette.own === null
       ? {}
       : {
