@@ -200,16 +200,18 @@ export const ReadTimelineRequest = type({
   "+": "reject",
   ...NativeConnection,
   chatKey: ChatKey,
-  "beforeSeq?": LocalSequence,
+  /** The `nextBefore` of the previous page; absent reads from the newest message. */
+  "before?": NativeCursor,
   limit: PageLimit,
 });
 export type ReadTimelineRequest = typeof ReadTimelineRequest.infer;
 
-/** One chat's messages in observation order, newest first. */
+/** One chat's messages in the order they were sent (by time, then observation sequence), newest first. */
 export const ReadTimelineResponse = type({
   chatKey: ChatKey,
   events: TimelineEvent.array().atMostLength(NATIVE_PAGE_MAX),
-  nextBeforeSeq: LocalSequence.or("null"),
+  /** What reads the page after this one (`before`); null when there is none. */
+  nextBefore: NativeCursor.or("null"),
 });
 export type ReadTimelineResponse = typeof ReadTimelineResponse.infer;
 

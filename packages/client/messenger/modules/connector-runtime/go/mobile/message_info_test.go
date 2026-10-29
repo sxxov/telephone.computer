@@ -51,7 +51,8 @@ func TestMessageInfoOfADirectChatsOwnMessageShowsDeliveryAndReadAndIgnoresNobody
 	fixture := newChatFixture(t, "60123456921")
 	peer := fixture.hearFromPeer(t, "2055550121")
 	fixture.ownEcho(t, peer, "3EB0MINE1", time.Now().Add(-time.Hour).Truncate(time.Second))
-	messageID := fixture.newestMessage(t, peer.String())
+	// The account's message is an hour older than the person's hello, so it is not the newest in the timeline (C150).
+	messageID := peer.String() + ":" + fixture.self.String() + ":3EB0MINE1"
 	if info := fixture.info(t, peer.String(), messageID); info.Kind != "found" || !info.Mine || info.Read.Total != 0 || info.Delivered.Total != 0 {
 		t.Fatalf("a message nobody has acknowledged = %+v", info)
 	}

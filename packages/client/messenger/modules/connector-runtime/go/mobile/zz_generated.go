@@ -3025,7 +3025,7 @@ type readTimelineRequest struct {
 	Generation   string  `json:"generation"`
 	Limit        int64   `json:"limit"`
 	Network      string  `json:"network"`
-	BeforeSeq    *string `json:"beforeSeq,omitempty"`
+	Before       *string `json:"before,omitempty"`
 }
 
 func validateReadTimelineRequest(value readTimelineRequest) bool {
@@ -3050,8 +3050,8 @@ func validateReadTimelineRequest(value readTimelineRequest) bool {
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
 		return false
 	}
-	if value.BeforeSeq != nil {
-		if !nativePattern4.MatchString(*value.BeforeSeq) {
+	if value.Before != nil {
+		if !nativeLength(*value.Before, 1, 512) {
 			return false
 		}
 	}
@@ -3076,10 +3076,10 @@ func decodeReadTimelineRequest(raw json.RawMessage) (readTimelineRequest, bool) 
 			value.Limit, ok = nativeInteger(item)
 		case "network":
 			value.Network, ok = nativeString(item)
-		case "beforeSeq":
+		case "before":
 			var decoded string
 			decoded, ok = nativeString(item)
-			value.BeforeSeq = &decoded
+			value.Before = &decoded
 		default:
 			ok = false
 		}
@@ -3091,9 +3091,9 @@ func decodeReadTimelineRequest(raw json.RawMessage) (readTimelineRequest, bool) 
 }
 
 type readTimelineResponse struct {
-	ChatKey       string          `json:"chatKey"`
-	Events        []timelineEvent `json:"events"`
-	NextBeforeSeq *string         `json:"nextBeforeSeq"`
+	ChatKey    string          `json:"chatKey"`
+	Events     []timelineEvent `json:"events"`
+	NextBefore *string         `json:"nextBefore"`
 }
 
 func validateReadTimelineResponse(value readTimelineResponse) bool {
@@ -3111,8 +3111,8 @@ func validateReadTimelineResponse(value readTimelineResponse) bool {
 			return false
 		}
 	}
-	if value.NextBeforeSeq != nil {
-		if !nativePattern4.MatchString(*value.NextBeforeSeq) {
+	if value.NextBefore != nil {
+		if !nativeLength(*value.NextBefore, 1, 512) {
 			return false
 		}
 	}

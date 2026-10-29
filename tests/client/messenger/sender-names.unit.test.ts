@@ -30,7 +30,7 @@ const harness = queryHarness();
 afterEach(() => harness.reset());
 
 function page(events: readonly TimelineEvent[]): ReadTimelineResponse {
-  return { chatKey: chatKeyOf(1), events: [...events], nextBeforeSeq: null };
+  return { chatKey: chatKeyOf(1), events: [...events], nextBefore: null };
 }
 
 /** Messages from the given senders, one each, from sequence `first` on. */

@@ -32,6 +32,7 @@ import {
   chat,
   chatKeyOf,
   connection,
+  cursorOf,
   message,
 } from "./read-model.support";
 
@@ -173,7 +174,7 @@ test("an edit or removal of an older message is read again once its page is on s
     "360",
     "340",
   );
-  expect(onScreen).toEqual(["401"]);
+  expect(onScreen).toEqual([cursorOf(message(401))]);
   const shownAgain = await reads(fake, async () => {
     for (const pageParam of onScreen)
       await revalidateTimelinePage(
@@ -195,6 +196,44 @@ test("an edit or removal of an older message is read again once its page is on s
   expect(after.map((event: r<TimelineEvent>) => event.sequence)).toEqual(
     range(1, 1_000),
   );
+});
+
+test("a message the source tells late lands at its own time among the loaded ones, and the pages after it still read on without a gap", async () => {
+  const { fake, readModel } = setup();
+  history(fake, 300);
+  const timeline = await openTimeline(readModel);
+  expect(
+    shown(timeline).map((event: r<TimelineEvent>) => event.sequence),
+  ).toEqual(range(1, 300));
+  // The phone sends history: a message sent between 250 and 251, observed last, so it has the highest sequence.
+  const late = message(301, {
+    sentAt: new Date(Date.parse(message(250).sentAt) + 30_000).toISOString(),
+    text: "late",
+  });
+  fake.timelines.set(key, [late, ...(fake.timelines.get(key) ?? [])]);
+  await applyChange(harness.client(), readModel, change([key]));
+
+  const data = timeline.getCurrentResult().data;
+  if (data === undefined) throw new Error("Timeline not loaded");
+  // The stale page holding the late message's place is on screen: it is read again and takes the message in.
+  const onScreen = staleOnScreen(
+    data as { pages: TimelinePage[]; pageParams: unknown[] },
+    "290",
+    "240",
+  );
+  for (const pageParam of onScreen)
+    await revalidateTimelinePage(
+      harness.client(),
+      readModel.bridge,
+      whatsapp,
+      key,
+      pageParam,
+    );
+  const sequences = shown(timeline).map(
+    (event: r<TimelineEvent>) => event.sequence,
+  );
+  // In time order, the late message is between 250 and 251, not at the bottom with the newest.
+  expect(sequences).toEqual([...range(1, 250), "301", ...range(251, 300)]);
 });
 
 // ---- chat list

@@ -32,7 +32,7 @@ function nativeCalls1(native: NativeBridgeModule) {
     ),
     readTimeline: call(
       "readTimeline",
-      messageActions.ReadStarredRequest,
+      readModel.ReadTimelineRequest,
       readModel.ReadTimelineResponse,
     ),
     readMessages: call(

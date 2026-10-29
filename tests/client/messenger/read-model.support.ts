@@ -55,6 +55,11 @@ export function message(
   };
 }
 
+/** What reads the page after a message: the fake device's cursor, opaque to the app (the real one is time and sequence). */
+export function cursorOf(event: r<TimelineEvent>): string {
+  return `${String(Date.parse(event.sentAt))}/${event.sequence}`;
+}
+
 /** A chat whose newest message was sent `minute` minutes after the base. */
 export function chat(
   network: SourceNetwork,
@@ -376,24 +381,31 @@ export class FakeDevice {
     return { events };
   }
 
+  /** The timeline in the order the messages were sent: by time, then by sequence, newest first (C150). */
   #readTimeline(request: r<Record<string, unknown>>) {
     const chatKey = String(request.chatKey);
-    const before =
-      request.beforeSeq === undefined
-        ? null
-        : BigInt(String(request.beforeSeq));
-    const older = (this.timelines.get(chatKey) ?? []).filter(
+    const [beforeTime = "", beforeSequence = ""] =
+      request.before === undefined ? [] : String(request.before).split("/");
+    const inOrder = [...(this.timelines.get(chatKey) ?? [])].sort(
+      (left: r<TimelineEvent>, right: r<TimelineEvent>) =>
+        Date.parse(right.sentAt) - Date.parse(left.sentAt) ||
+        Number(BigInt(right.sequence) - BigInt(left.sequence)),
+    );
+    const older = inOrder.filter(
       (event: r<TimelineEvent>) =>
-        before === null || BigInt(event.sequence) < before,
+        request.before === undefined ||
+        Date.parse(event.sentAt) < Number(beforeTime) ||
+        (Date.parse(event.sentAt) === Number(beforeTime) &&
+          BigInt(event.sequence) < BigInt(beforeSequence)),
     );
     const events = older.slice(0, Number(request.limit));
     const last = events.at(-1);
     return {
       chatKey,
       events,
-      nextBeforeSeq:
+      nextBefore:
         older.length > events.length && last !== undefined
-          ? last.sequence
+          ? cursorOf(last)
           : null,
     };
   }

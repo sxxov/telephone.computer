@@ -149,7 +149,8 @@ func benchmarkReadTimeline(b *testing.B, runtime *Runtime, keys []string) {
 	for range b.N {
 		fields := map[string]any{"limit": 50, "chatKey": keys[random.IntN(len(keys))]}
 		if random.IntN(2) == 0 {
-			fields["beforeSeq"] = strconv.Itoa(1 + random.IntN(benchmarkEvents))
+			at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(random.IntN(3_000_000)) * time.Minute)
+			fields["before"] = at.Format("2006-01-02T15:04:05.000000000Z") + "/" + strconv.Itoa(1+random.IntN(benchmarkEvents))
 		}
 		request := nativeRequest(b, runtime, fields)
 		started := time.Now()

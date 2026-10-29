@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eventInHand } from "../../../packages/client/messenger/src/features/conversation/in-hand";
 import { readModelKeys } from "../../../packages/client/messenger/src/native/read-model";
 import { queryHarness } from "./query.support";
-import { connection, message } from "./read-model.support";
+import { connection, cursorOf, message } from "./read-model.support";
 
 // The words of a message the timeline already shows are on the phone and in the cache one tap earlier: Select text draws them
 // at once and its read confirms them (C146).
@@ -19,12 +19,12 @@ test("a message of the chat's loaded pages is in hand by its id, from any page; 
       {
         chatKey: "chat-1",
         events: [message(5), message(4)],
-        nextBeforeSeq: "4",
+        nextBefore: cursorOf(message(4)),
       },
       {
         chatKey: "chat-1",
         events: [message(3), message(2)],
-        nextBeforeSeq: null,
+        nextBefore: null,
       },
     ],
     pageParams: [null, "4"],

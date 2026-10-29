@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -113,7 +114,7 @@ func timelineSequences(events []Event) []int64 {
 	return sequences
 }
 
-func TestReadTimelinePagesOneChatNewestFirstByObservationSequence(t *testing.T) {
+func TestReadTimelinePagesOneChatNewestFirstInTimeOrder(t *testing.T) {
 	fixture := openReadModelFixture(t)
 	var sequences []int64
 	for index := range 5 {
@@ -122,7 +123,7 @@ func TestReadTimelinePagesOneChatNewestFirstByObservationSequence(t *testing.T) 
 	}
 	chatKey := localmatrix.ChatKey("whatsapp", "owner", "chat-a")
 	var got []int64
-	before := int64(0)
+	before := ""
 	for pages := 0; ; pages++ {
 		if pages > 3 {
 			t.Fatal("timeline paging did not finish")
@@ -135,7 +136,7 @@ func TestReadTimelinePagesOneChatNewestFirstByObservationSequence(t *testing.T) 
 		if !page.More {
 			break
 		}
-		before = page.Events[len(page.Events)-1].Sequence
+		before = page.Events[len(page.Events)-1].Cursor()
 	}
 	want := []int64{sequences[4], sequences[3], sequences[2], sequences[1], sequences[0]}
 	if fmtInts(got) != fmtInts(want) {
@@ -147,6 +148,55 @@ func TestReadTimelinePagesOneChatNewestFirstByObservationSequence(t *testing.T) 
 	}
 	if _, err := ReadTimeline(fixture.ctx, fixture.readers, TimelineQuery{Network: "whatsapp", ChatKey: chatKey}); !errors.Is(err, ErrInvalidQuery) {
 		t.Fatalf("zero-limit timeline query returned %v", err)
+	}
+}
+
+func TestReadTimelinePutsALateOlderMessageAtItsPlaceInTimeAcrossPages(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	// Messages at minutes 10, 20, 30 and 40 arrive in order; then history delivers minute 5 and 25, and a removed one at 35.
+	sequenceOf := map[int]int64{}
+	for _, minute := range []int{10, 20, 30, 40} {
+		sequenceOf[minute] = fixture.save(t, whatsAppMessage("chat-a", "m"+strconv.Itoa(minute), "peer", "text", minute))
+	}
+	for _, minute := range []int{5, 25, 35} {
+		sequenceOf[minute] = fixture.save(t, whatsAppMessage("chat-a", "m"+strconv.Itoa(minute), "peer", "late", minute))
+	}
+	var removedEvent string
+	if err := fixture.writer.QueryRowContext(fixture.ctx, `SELECT event_id FROM local_event WHERE sequence=?`, sequenceOf[35]).Scan(&removedEvent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.store.SaveRemoval(fixture.ctx, localmatrix.InboundRemoval{Network: "whatsapp", AccountID: "owner", PortalID: "chat-a",
+		ReceiverID: "owner", MessageID: "m35", MappedEventID: removedEvent}); err != nil {
+		t.Fatal(err)
+	}
+	chatKey := localmatrix.ChatKey("whatsapp", "owner", "chat-a")
+	var got []int
+	before := ""
+	for pages := 0; ; pages++ {
+		if pages > 5 {
+			t.Fatal("timeline paging did not finish")
+		}
+		page, err := ReadTimeline(fixture.ctx, fixture.readers, TimelineQuery{Network: "whatsapp", ChatKey: chatKey, Before: before, Limit: 2})
+		if err != nil || !page.Found {
+			t.Fatalf("read timeline page: %+v, %v", page, err)
+		}
+		for _, event := range page.Events {
+			for minute, sequence := range sequenceOf {
+				if sequence == event.Sequence {
+					got = append(got, minute)
+				}
+			}
+		}
+		if !page.More {
+			break
+		}
+		before = page.Events[len(page.Events)-1].Cursor()
+	}
+	if want := []int{40, 35, 30, 25, 20, 10, 5}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("timeline in time order = %v, want %v (late and removed messages in their places)", got, want)
+	}
+	if _, err := ReadTimeline(fixture.ctx, fixture.readers, TimelineQuery{Network: "whatsapp", ChatKey: chatKey, Before: "not a cursor", Limit: 2}); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("a malformed cursor returned %v", err)
 	}
 }
 

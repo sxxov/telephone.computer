@@ -87,11 +87,11 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     },
   },
   readTimeline: {
-    request: { ...connection, chatKey, beforeSeq: "43", limit: 50 },
+    request: { ...connection, chatKey, before: "43", limit: 50 },
     response: {
       chatKey,
       events: [voiceNote, photo, event],
-      nextBeforeSeq: null,
+      nextBefore: null,
     },
   },
   readMessages: {
@@ -442,7 +442,7 @@ test("invalid requests never reach the native module", async () => {
     ],
     readTimeline: [
       { ...connection, chatKey: "A".repeat(64), limit: 1 },
-      { ...connection, chatKey, beforeSeq: "0", limit: 1 },
+      { ...connection, chatKey, before: "", limit: 1 },
     ],
     getProfiles: [
       { ...connection, refs: [] },

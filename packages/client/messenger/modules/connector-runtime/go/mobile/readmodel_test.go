@@ -111,12 +111,12 @@ func TestNativeCallRoundTripsEveryReadMethod(t *testing.T) {
 	}
 
 	timeline := callNative[readTimelineResponse](t, runtime, "readTimeline", nativeRequest(t, runtime, map[string]any{"chatKey": chatA, "limit": 1}))
-	if timeline.ChatKey != chatA || len(timeline.Events) != 1 || timeline.Events[0].Text != "newer" || timeline.NextBeforeSeq == nil {
+	if timeline.ChatKey != chatA || len(timeline.Events) != 1 || timeline.Events[0].Text != "newer" || timeline.NextBefore == nil {
 		t.Fatalf("first timeline page: %+v", timeline)
 	}
 	older := callNative[readTimelineResponse](t, runtime, "readTimeline", nativeRequest(t, runtime,
-		map[string]any{"chatKey": chatA, "limit": 1, "beforeSeq": *timeline.NextBeforeSeq}))
-	if len(older.Events) != 1 || older.Events[0].Text != "older" || older.NextBeforeSeq != nil || older.Events[0].ReplyTo != nil {
+		map[string]any{"chatKey": chatA, "limit": 1, "before": *timeline.NextBefore}))
+	if len(older.Events) != 1 || older.Events[0].Text != "older" || older.NextBefore != nil || older.Events[0].ReplyTo != nil {
 		t.Fatalf("second timeline page: %+v", older)
 	}
 

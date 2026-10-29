@@ -14,20 +14,31 @@ import {
 
 /*
  * How the read model changes a timeline (M1, `localmatrix` and `readmodel`):
- * - a new message is a new ordinary row with a new, highest observation
- *   sequence, so it always lands above every loaded message;
+ * - the timeline is in the order the messages were sent: by time, then by
+ *   observation sequence (C150). A new message is a new row that usually
+ *   lands above every loaded one, but a message the source told late, or
+ *   history that arrived after newer messages, lands at its own time, which
+ *   may be among the loaded rows;
  * - an edit is a new revision row, which the timeline folds into the row it
  *   edits, and a removal sets that row's `removed` in place.
- * So rows below any sequence never come or go; only their content changes.
  * A change re-reads the newest messages down to the newest loaded one, and
- * marks the older loaded pages stale: each is read again, by its own
- * `beforeSeq`, when it is next on screen.
+ * marks the older loaded pages stale: each is read again, by its own cursor,
+ * when it is next on screen, and takes the rows it now holds between its
+ * boundaries, a late message among them.
  */
 
-/** Orders decimal observation sequences without parsing them. */
-function compare(left: string, right: string): number {
+/** Orders two sequences without parsing them: decimal strings of any length. */
+function compareSequence(left: string, right: string): number {
   if (left.length !== right.length) return left.length - right.length;
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** Orders two messages as the timeline does: by time sent, then by observation sequence. */
+function compare(left: r<TimelineEvent>, right: r<TimelineEvent>): number {
+  const difference = Date.parse(left.sentAt) - Date.parse(right.sentAt);
+  return difference !== 0 && !Number.isNaN(difference)
+    ? difference
+    : compareSequence(left.sequence, right.sequence);
 }
 
 async function readDown(
@@ -35,7 +46,7 @@ async function readDown(
   connection: r<ReadConnection>,
   chatKey: string,
   from: string | null,
-  until: string | null,
+  until: r<TimelineEvent> | null,
 ): Promise<ReadTimelineResponse[]> {
   const pages: ReadTimelineResponse[] = [];
   let before = from;
@@ -46,18 +57,18 @@ async function readDown(
       generation: connection.generation,
       chatKey,
       limit: NATIVE_PAGE_MAX,
-      ...(before === null ? {} : { beforeSeq: before }),
+      ...(before === null ? {} : { before }),
     });
     pages.push(page);
-    const oldest = page.events.at(-1)?.sequence;
+    const oldest = page.events.at(-1);
     if (
-      page.nextBeforeSeq === null ||
+      page.nextBefore === null ||
       oldest === undefined ||
       until === null ||
       compare(oldest, until) <= 0
     )
       break;
-    before = page.nextBeforeSeq;
+    before = page.nextBefore;
   }
   return pages;
 }
@@ -78,14 +89,14 @@ function mergeTimelineHead(
     null,
     ...fresh
       .slice(0, -1)
-      .map((page: r<ReadTimelineResponse>) => page.nextBeforeSeq),
+      .map((page: r<ReadTimelineResponse>) => page.nextBefore),
   ];
   const last = fresh.at(-1);
-  const bottom = last?.events.at(-1)?.sequence;
-  const newest = old.pages[0]?.events[0]?.sequence;
+  const bottom = last?.events.at(-1);
+  const newest = old.pages[0]?.events[0];
   if (
     last === undefined ||
-    last.nextBeforeSeq === null ||
+    last.nextBefore === null ||
     bottom === undefined ||
     newest === undefined ||
     compare(bottom, newest) > 0
@@ -93,20 +104,26 @@ function mergeTimelineHead(
     return { pages, pageParams };
   old.pages.forEach((page: r<TimelinePage>, index: number) => {
     const below = page.events.filter(
-      (event: r<TimelineEvent>) => compare(event.sequence, bottom) < 0,
+      (event: r<TimelineEvent>) => compare(event, bottom) < 0,
     );
     if (below.length === 0) return;
     pages.push({ ...page, events: below, stale: true });
+    // The cursor after the fresh rows is the newest cut page's: the fresh page's own `nextBefore`.
     pageParams.push(
       below.length === page.events.length
-        ? (old.pageParams[index] ?? bottom)
-        : bottom,
+        ? (old.pageParams[index] ?? last.nextBefore)
+        : last.nextBefore,
     );
   });
   return { pages, pageParams };
 }
 
-/** Replaces one loaded page's rows if the page is still where it was read. */
+/**
+ * Replaces one loaded page's rows with the rows it now holds between its
+ * boundaries, if it is still where it was read: its newest row is below the
+ * page above's oldest (it was cut there), and its oldest is where it was. A
+ * message that landed between them (a late one, at its time) is in the page.
+ */
 function replaceTimelinePage(
   old: r<TimelinePages>,
   pageParam: string | null,
@@ -114,15 +131,22 @@ function replaceTimelinePage(
 ): r<TimelinePages> {
   const index = old.pageParams.indexOf(pageParam);
   const page = old.pages[index];
-  const first = page?.events[0]?.sequence;
-  const last = page?.events.at(-1)?.sequence;
-  if (page === undefined || first === undefined || last === undefined)
-    return old;
+  const last = page?.events.at(-1);
+  if (page === undefined || last === undefined) return old;
+  const above = old.pages[index - 1]?.events.at(-1);
   const events = rows.filter(
     (event: r<TimelineEvent>) =>
-      compare(event.sequence, last) >= 0 && compare(event.sequence, first) <= 0,
+      compare(event, last) >= 0 &&
+      (above === undefined || compare(event, above) < 0),
   );
-  if (events.length !== page.events.length) return old;
+  const intact = [page.events[0], last].every(
+    (edge: r<TimelineEvent> | undefined) =>
+      edge !== undefined &&
+      events.some(
+        (event: r<TimelineEvent>) => event.sequence === edge.sequence,
+      ),
+  );
+  if (!intact) return old;
   const pages = [...old.pages];
   pages[index] = { ...page, events, stale: false };
   return { ...old, pages };
@@ -132,20 +156,34 @@ function pageParamOf(param: unknown): string | null {
   return typeof param === "string" ? param : null;
 }
 
-/** The params of stale pages that overlap the rows on screen. */
+/** The loaded message with this sequence, if there is one. */
+function loaded(
+  data: r<{ pages: readonly TimelinePage[] }>,
+  sequence: string,
+): r<TimelineEvent> | undefined {
+  for (const page of data.pages)
+    for (const event of page.events)
+      if (event.sequence === sequence) return event;
+  return undefined;
+}
+
+/** The params of stale pages that overlap the rows on screen, named by the sequences of the newest and oldest. */
 export function staleOnScreen(
   data: r<{ pages: readonly TimelinePage[]; pageParams: readonly unknown[] }>,
   newest: string,
   oldest: string,
 ): (string | null)[] {
+  const top = loaded(data, newest);
+  const bottom = loaded(data, oldest);
+  if (top === undefined || bottom === undefined) return [];
   return data.pages.flatMap((page: r<TimelinePage>, index: number) => {
-    const first = page.events[0]?.sequence;
-    const last = page.events.at(-1)?.sequence;
+    const first = page.events[0];
+    const last = page.events.at(-1);
     return page.stale &&
       first !== undefined &&
       last !== undefined &&
-      compare(first, oldest) >= 0 &&
-      compare(last, newest) <= 0
+      compare(first, bottom) >= 0 &&
+      compare(last, top) <= 0
       ? [pageParamOf(data.pageParams[index])]
       : [];
   });
@@ -186,7 +224,7 @@ export function refreshTimeline(
     guarded(cache, queryKey, async () => {
       const data = cache.getQueryData(queryKey) as r<TimelinePages> | undefined;
       if (data === undefined) return;
-      const newest = data.pages[0]?.events[0]?.sequence ?? null;
+      const newest = data.pages[0]?.events[0] ?? null;
       const fresh = await readDown(bridge, connection, chatKey, null, newest);
       await settle(cache, queryKey);
       cache.setQueryData(queryKey, (old: unknown) =>
@@ -198,7 +236,7 @@ export function refreshTimeline(
   );
 }
 
-/** Reads one stale page again by its own `beforeSeq`. */
+/** Reads one stale page again by its own cursor. */
 export function revalidateTimelinePage(
   cache: ReadModelCache,
   bridge: NativeBridge,
@@ -212,7 +250,7 @@ export function revalidateTimelinePage(
     guarded(cache, queryKey, async () => {
       const data = cache.getQueryData(queryKey) as r<TimelinePages> | undefined;
       const page = data?.pages[data.pageParams.indexOf(pageParam)];
-      const oldest = page?.events.at(-1)?.sequence;
+      const oldest = page?.events.at(-1);
       if (page?.stale !== true || oldest === undefined) return;
       const fresh = await readDown(
         bridge,

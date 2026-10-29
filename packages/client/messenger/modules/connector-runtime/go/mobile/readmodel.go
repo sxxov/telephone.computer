@@ -127,10 +127,8 @@ func (runtime *Runtime) nativeReadTimeline(request readTimelineRequest) (readTim
 		return readTimelineResponse{}, err
 	}
 	query := readmodel.TimelineQuery{Network: runtime.network, ChatKey: request.ChatKey, Limit: int(request.Limit)}
-	if request.BeforeSeq != nil {
-		if query.Before, err = strconv.ParseInt(*request.BeforeSeq, 10, 64); err != nil {
-			return readTimelineResponse{}, errNativeRequest
-		}
+	if request.Before != nil {
+		query.Before = *request.Before
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer cancel()
@@ -152,7 +150,8 @@ func (runtime *Runtime) nativeReadTimeline(request readTimelineRequest) (readTim
 		response.Events = append(response.Events, item)
 	}
 	if count := len(response.Events); count > 0 && (page.More || count < len(page.Events)) {
-		response.NextBeforeSeq = &response.Events[count-1].Sequence
+		cursor := page.Events[count-1].Cursor()
+		response.NextBefore = &cursor
 	}
 	return response, nil
 }

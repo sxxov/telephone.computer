@@ -26,6 +26,7 @@ import {
   chat,
   chatKeyOf,
   connection,
+  cursorOf,
   message,
 } from "./read-model.support";
 
@@ -196,10 +197,9 @@ test("a timeline reads older pages by sequence and lists them oldest first", asy
     fake
       .callsFor("readTimeline", { chatKey: key })
       .map(
-        (call: r<{ request: Record<string, unknown> }>) =>
-          call.request.beforeSeq,
+        (call: r<{ request: Record<string, unknown> }>) => call.request.before,
       ),
-  ).toEqual([undefined, "131", "31"]);
+  ).toEqual([undefined, cursorOf(message(131)), cursorOf(message(31))]);
 });
 
 test("a change event refetches the named connection's mounted list and chat only", async () => {
