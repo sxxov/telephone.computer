@@ -129,6 +129,37 @@ function useFieldValues(): FieldGrowth {
   return useMemo(() => ({ grown, moving }), [grown, moving]);
 }
 
+/** Tells the dock's machine the system's Reduce Motion setting once it is known, and when it changes. */
+function useReducedDock(send: r<{ current: (event: r<DockEvent>) => void }>) {
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (reduced.current !== null)
+      send.current({ kind: "reduced", on: reduced.current });
+  }, [reduced.current]);
+}
+
+/** The wait of `Dock.afterArrival`: what waits for the strip, and the release the dock's settling (or the wait's end) gives it. */
+function useAfterArrival(state: r<{ current: DockState }>) {
+  const waiting = useRef<(() => void) | null>(null);
+  const release = useCallback(() => {
+    const fn = waiting.current;
+    waiting.current = null;
+    fn?.();
+  }, []);
+  const afterArrival = useCallback(
+    (fn: () => void) => {
+      if (state.current.phase === "stripRest") {
+        fn();
+        return;
+      }
+      waiting.current = fn;
+      setTimeout(release, ARRIVAL_WAIT_MS);
+    },
+    [state, release],
+  );
+  return { afterArrival, release };
+}
+
 /**
  * The conversation's dock (UL-71): the reducer's phase in a ref, the shared values on the UI thread, and the moves that write
  * the room. The strip and the list never read a layout report for the room: the strip's host measures itself once, the sheet's
@@ -145,23 +176,7 @@ export function useDock(): Dock {
   const state = useRef<DockState>(DOCK_REST);
   const [sheetRoom, setSheetRoom] = useState<number | null>(null);
   const send = useRef<(event: r<DockEvent>) => void>(() => undefined);
-  const waiting = useRef<(() => void) | null>(null);
-  const release = useCallback(() => {
-    const fn = waiting.current;
-    waiting.current = null;
-    fn?.();
-  }, []);
-  const afterArrival = useCallback(
-    (fn: () => void) => {
-      if (state.current.phase === "stripRest") {
-        fn();
-        return;
-      }
-      waiting.current = fn;
-      setTimeout(release, ARRIVAL_WAIT_MS);
-    },
-    [release],
-  );
+  const { afterArrival, release } = useAfterArrival(state);
   const run = useCallback(
     (move: r<DockMove>) => {
       const settled = () => send.current({ kind: "settled" });
@@ -189,11 +204,7 @@ export function useDock(): Dock {
     flagSheet(event, step.move, sheetUp);
     if (step.move !== null) run(step.move);
   };
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    if (reduced.current !== null)
-      send.current({ kind: "reduced", on: reduced.current });
-  }, [reduced.current]);
+  useReducedDock(send);
   const busy = useCallback(() => busyIn(state.current), []);
   const land = useCallback(
     (offset: number) => {
