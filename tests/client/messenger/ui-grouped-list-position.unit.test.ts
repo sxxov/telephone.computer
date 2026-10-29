@@ -52,6 +52,9 @@ test("the grouped list pads its own top and bottom and leaves no inset to the sy
     expect(list?.props.contentInsetAdjustmentBehavior).toBe("never");
     // Without a bar over it the list starts at its top.
     const header = list?.props.ListHeaderComponent as Node;
-    expect(styleOf(header).paddingTop).toBe(0);
+    // The room is a value that moves to a new room rather than jumping (W5-home); with no bar over it, it is at rest at 0.
+    expect(
+      (styleOf(header).paddingTop as unknown as { value: number }).value,
+    ).toBe(0);
   }
 });

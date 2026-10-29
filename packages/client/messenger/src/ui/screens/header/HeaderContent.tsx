@@ -14,6 +14,11 @@ type ContentProps = {
   state: HeaderState;
   /** Inside a native form, which already keeps its content in the margins. */
   inForm?: boolean;
+  /**
+   * iOS: the page keeps its rows, and so its pills, under the search results while search is active (`SearchLayer`), so
+   * the pills stay: taking them away at once moved the rows up under the fade (W5-home).
+   */
+  kept?: boolean;
 };
 
 /**
@@ -106,12 +111,14 @@ function AndroidHeader(props: r<ContentProps>) {
  * iOS: the system bar draws the large title and the stacked search, and the
  * content starts under the field (16 pt under the title's baseline without
  * one); the pills are the content's first block, with `headerToList` under
- * them as drawn. They give way while search is active.
+ * them as drawn. They give way while search is active, unless the page keeps
+ * them under its results (`kept`).
  */
 function IosHeader(props: r<ContentProps>) {
   const theme = useTheme();
   const { header, state } = props;
-  if (header.filters === undefined || state.searching) return null;
+  if (header.filters === undefined || (state.searching && props.kept !== true))
+    return null;
   return (
     <View style={{ paddingBottom: listGap(theme, true) }}>
       <Filters bar={header.filters} />

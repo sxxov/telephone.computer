@@ -278,7 +278,7 @@ function chatsList(
       ...chatsHeader(heard),
       actions: {
         leading: { label: "Settings", icon: "person", onPress: noop },
-        trailing: [{ label: "Compose", icon: "compose", onPress: noop }],
+        trailing: [{ label: "New chat", icon: "compose", onPress: noop }],
       },
     },
     before: createElement("View", { testID: "callouts" }),
@@ -314,19 +314,73 @@ test("a list's callouts sit above its rows, and while search is active its resul
     }
     list.flush();
     expect(testIds(list.tree)).toContain("results");
-    expect(testIds(list.tree)).not.toContain("callouts");
-    expect(nodes(list.tree, "FlashList")).toHaveLength(0);
     if (kind === "android") {
+      expect(testIds(list.tree)).not.toContain("callouts");
+      expect(nodes(list.tree, "FlashList")).toHaveLength(0);
       // The toolbar's buttons would show the bar again, so they go with it; the field sits under the status bar.
       expect(barOf(list.tree).headerShown).toBe(false);
       expect(nodes(list.tree, "Stack.Toolbar")).toHaveLength(0);
       expect(nodes(list.tree, "SearchFieldView")).toHaveLength(1);
     } else {
+      // iOS keeps the rows (and the pills above them) mounted under the results, out of reach, never swapped out (W5-home).
+      expect(testIds(list.tree)).toContain("callouts");
+      expect(nodes(list.tree, "FlashList")).toHaveLength(1);
       expect(barOf(list.tree).headerShown).toBe(true);
       expect(nodes(list.tree, "Stack.Toolbar").length).toBeGreaterThan(0);
     }
   }
   onPlatform("ios");
+});
+
+/** The wrapper that keeps iOS's rows out of reach while the results are over them. */
+const keptRows = (tree: unknown) =>
+  nodes(tree, "View").find(
+    (node: r<Node>) => node.props.accessibilityElementsHidden !== undefined,
+  )!;
+
+/** The results' layer over the rows: its container, when it is drawn. */
+const resultsLayer = (tree: unknown) =>
+  nodes(tree, "Animated.View").find((node: r<Node>) =>
+    testIds(node).includes("results"),
+  );
+
+test("iOS: search opens as one motion: the rows stay mounted and in place, out of touch and VoiceOver's reach, while the results fade in over them on the page's tone; Cancel fades them out and takes the layer away (W5-home: opening search jumped)", () => {
+  onPlatform("ios");
+  env.native.motion.length = 0;
+  const list = mount(ListScreen, chatsList([]));
+  list.flush();
+  // Not searching: the rows are reachable, and no layer is drawn.
+  expect(keptRows(list.tree).props).toMatchObject({
+    pointerEvents: "auto",
+    accessibilityElementsHidden: false,
+  });
+  expect(resultsLayer(list.tree)).toBeUndefined();
+  const bar = () => nodes(list.tree, "Stack.SearchBar")[0]!;
+  (bar().props.onFocus as () => void)();
+  list.flush();
+  const layer = resultsLayer(list.tree)!;
+  expect(layer.props.pointerEvents).toBe("auto");
+  // Over the rows, filling the page, in the page's own tone (the rows never show through).
+  expect(styleOf(layer).position).toBe("absolute");
+  expect(styleOf(layer).backgroundColor).toBeDefined();
+  expect(keptRows(list.tree).props).toMatchObject({
+    pointerEvents: "none",
+    accessibilityElementsHidden: true,
+    importantForAccessibility: "no-hide-descendants",
+  });
+  // The rows are still the one list drawn, with what sits above them, for the fade to cover.
+  expect(nodes(list.tree, "FlashList")).toHaveLength(1);
+  expect(testIds(list.tree)).toContain("callouts");
+  expect(env.native.motion).toContain("timing 1 js");
+  // Cancel: the results fade out, then the layer is taken away and the rows are reachable again.
+  (bar().props.onCancelButtonPress as () => void)();
+  list.flush();
+  expect(env.native.motion).toContain("timing 0 js");
+  expect(resultsLayer(list.tree)).toBeUndefined();
+  expect(keptRows(list.tree).props).toMatchObject({
+    pointerEvents: "auto",
+    accessibilityElementsHidden: false,
+  });
 });
 
 test("the list's scroll indicator ends where its end room does, so it keeps clear of the fade a bottom floor or action area draws under the rows (AD5-6)", () => {

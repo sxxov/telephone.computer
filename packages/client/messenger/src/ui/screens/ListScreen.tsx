@@ -14,6 +14,7 @@ import { HeaderContent } from "./header/HeaderContent";
 import { ListSheet } from "./ListSheet";
 import { ListSkeleton, type ListSkeletonShape } from "./ListSkeleton";
 import { Arriving, Cover, useCoverReveal } from "./reveal/coverReveal";
+import { KeptRows, SearchLayer } from "./header/SearchLayer";
 import { SelectionBar } from "./SelectionBar";
 import type { SelectionBarProps } from "./selectionTypes";
 import { useHeaderState, type HeaderState } from "./header/state";
@@ -286,7 +287,7 @@ function noChange(): void {}
 /** The rows of a contained list scroll inside their container, never under the bar: the bar and its title stay as they are. */
 function noScroll(): void {}
 
-/** While search is active its results take the rows' place, under the header. */
+/** While search is active its results take the rows' place, under the header (Android; iOS draws them over the rows, `SearchLayer`). */
 function Searching(props: r<ListParts & { results: ReactElement }>) {
   const theme = useTheme();
   return (
@@ -336,23 +337,38 @@ function ListBody(props: r<ListBodyProps>) {
         header={props.header}
         state={state}
         page={pageColor(theme, surface)}
+        followsScroll
       >
         {contained ? (
           <ContainedList {...parts} results={results} />
-        ) : results !== undefined ? (
+        ) : android && results !== undefined ? (
           <Searching {...parts} results={results} />
         ) : (
-          <Swiped header={props.header} searching={state.searching}>
-            <Rows
-              {...parts}
-              top={
-                <View>
-                  <HeaderContent header={props.header} state={state} />
-                  {props.before ?? null}
-                </View>
-              }
-            />
-          </Swiped>
+          <>
+            <KeptRows hidden={results !== undefined}>
+              <Swiped
+                header={props.header}
+                searching={android && state.searching}
+              >
+                <Rows
+                  {...parts}
+                  top={
+                    <View>
+                      <HeaderContent
+                        header={props.header}
+                        state={state}
+                        kept={!android}
+                      />
+                      {props.before ?? null}
+                    </View>
+                  }
+                />
+              </Swiped>
+            </KeptRows>
+            {android ? null : (
+              <SearchLayer results={results} page={pageColor(theme, surface)} />
+            )}
+          </>
         )}
         {props.action === undefined ? null : <ActionArea {...props.action} />}
         {props.selection === undefined ? null : (

@@ -470,12 +470,13 @@ test("a chat's photo is read for its avatar, and one that fails to draw is read 
   expect(photoErrors).toEqual(["photo-3"]);
 });
 
-test("while search is active its results take the chats' place: no pills, notices or rows; Android's toolbar gives way to the field", () => {
+test("while search is active its results take the chats' place: on Android no pills, notices or rows and the toolbar gives way to the field; on iOS the rows, notices and pills stay under the results, which fade in over them (W5-home)", () => {
   for (const kind of ["ios", "android"] as const) {
     const { mounted, tree, log } = page(kind);
     expect(
       nodes(tree(), "View").some((node) => node.props.testID === "notices"),
     ).toBe(true);
+    const pillsBefore = pillNames(tree());
     if (kind === "ios") {
       (nodes(tree(), "Stack.SearchBar")[0]!.props.onFocus as () => void)();
     } else {
@@ -488,10 +489,17 @@ test("while search is active its results take the chats' place: no pills, notice
     expect(log).toEqual(["active true"]);
     const ids = everyNode(tree()).map((node: r<Node>) => node.props.testID);
     expect(ids).toContain("results");
-    expect(ids).not.toContain("notices");
-    expect(nodes(tree(), "FlashList")).toHaveLength(0);
-    expect(pillNames(tree())).toEqual([]);
-    if (kind === "android") expect(barOf(tree()).headerShown).toBe(false);
+    if (kind === "android") {
+      expect(ids).not.toContain("notices");
+      expect(nodes(tree(), "FlashList")).toHaveLength(0);
+      expect(pillNames(tree())).toEqual([]);
+      expect(barOf(tree()).headerShown).toBe(false);
+    } else {
+      // Nothing under the results moves: the same rows, notices and pills, so the fade covers a page that did not jump.
+      expect(ids).toContain("notices");
+      expect(nodes(tree(), "FlashList")).toHaveLength(1);
+      expect(pillNames(tree())).toEqual(pillsBefore);
+    }
   }
   env.system.os = "ios";
 });

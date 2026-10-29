@@ -1,7 +1,14 @@
 import { FlashList } from "@shopify/flash-list";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useContext, useState, type ReactElement } from "react";
 import {
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
+import {
+  Animated,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
@@ -9,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useActionAreaInset } from "../controls/actionInset";
 import { screenMargin } from "../theme/layout";
+import { MOTION_ROLES } from "../theme/motion";
 import { useTheme } from "../theme/useTheme";
 
 export type GroupedListProps<Item> = {
@@ -63,6 +71,31 @@ function useBarRoom(): {
 }
 
 /**
+ * The room as a value that moves to a new one instead of jumping to it (W5-home, "opening the search bar jumps a lot"):
+ * the bar's height is reported when the bar has changed, which is after search has started and the results are drawn, so
+ * the list's first control sat under the old large title's height and then dropped into place in one frame. The first
+ * room is taken as it is; each later one is reached over `insert`, the length of the bar's own change.
+ */
+function useSettledRoom(room: number): Animated.Value {
+  const value = useRef(new Animated.Value(room)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return undefined;
+    }
+    Animated.timing(value, {
+      toValue: room,
+      duration: MOTION_ROLES.duration.insert,
+      // A padding is layout: the native driver cannot move it.
+      useNativeDriver: false,
+    }).start();
+    return () => value.stopAnimation();
+  }, [room, value]);
+  return value;
+}
+
+/**
  * A long list of groups inside a page or a sheet, virtualised (FlashList):
  * headers, rows in their groups and the notes under them, item by item, so a
  * group of a thousand rows costs only the rows on screen. It starts under the
@@ -85,6 +118,7 @@ export function GroupedList<Item>(props: r<GroupedListProps<Item>>) {
     useWindowDimensions().width,
   ).list;
   const bar = useBarRoom();
+  const room = useSettledRoom(bar.room);
   // Nothing adjusts the list's insets for it, so its end clears the home indicator, the navigation bar and the action area itself.
   const end = Math.max(useActionAreaInset(), useSafeAreaInsets().bottom);
   return (
@@ -109,7 +143,7 @@ export function GroupedList<Item>(props: r<GroupedListProps<Item>>) {
               onEndReachedThreshold: END_THRESHOLD,
             })}
         ListHeaderComponent={
-          <View style={{ paddingTop: bar.room }}>
+          <Animated.View style={{ paddingTop: room }}>
             {props.top === undefined ? null : (
               <View
                 style={{
@@ -121,7 +155,7 @@ export function GroupedList<Item>(props: r<GroupedListProps<Item>>) {
                 {props.top}
               </View>
             )}
-          </View>
+          </Animated.View>
         }
         ListFooterComponent={
           <View style={{ paddingBottom: end + theme.layout.section }} />

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { Animated } from "react-native";
 import type { SearchFieldProps } from "../../fields/types";
 import { useTheme } from "../../theme/useTheme";
 import type { ScreenHeaderProps } from "./types";
@@ -22,6 +23,12 @@ type LeadLayout = r<{ y: number }>;
  */
 const UNDER = 1;
 
+/**
+ * The offset before any scroll event has said where the page is: far above the large title's rest, so everything that
+ * follows the offset draws the rest (the large title whole) until the page reports.
+ */
+const UNREPORTED = -10_000;
+
 /** What a screen's header keeps while the page is on screen. */
 export type HeaderState = {
   /** Search is active: the title and the pills give way to the results. */
@@ -40,6 +47,12 @@ export type HeaderState = {
   search: HeaderSearch | undefined;
   /** The page's scroll events, which collapse the title once it has gone under the bar. */
   onScroll: (event: ScrollEvent) => void;
+  /**
+   * iOS: the page's scroll offset as the system reports it (the negative of the bar's height while a large title
+   * collapses), for what follows the scroll a frame at a time (`BarVeil`). Starts where a page rests with its large
+   * title whole; only a list that reports its scroll moves it.
+   */
+  offset: Animated.Value;
   /** The title's layout in the scrolled content: its end is where it has gone under the bar. */
   onTitleLayout: (event: LayoutEvent) => void;
   /**
@@ -73,6 +86,7 @@ export function useHeaderState(header: r<ScreenHeaderProps>): HeaderState {
   const lead = useRef({ rest: Number.NEGATIVE_INFINITY, scrolled: 0 });
   const latest = useRef(header.search);
   latest.current = header.search;
+  const offset = useRef(new Animated.Value(UNREPORTED)).current;
   const handlers = useMemo(() => {
     const scrollTo = (offset: number) => {
       const past = offset >= titleEnd.current;
@@ -81,8 +95,12 @@ export function useHeaderState(header: r<ScreenHeaderProps>): HeaderState {
       if (lifted !== live.current.under) setUnder(lifted);
     };
     return {
-      onScroll: (event: ScrollEvent) =>
-        scrollTo(event.nativeEvent.contentOffset.y),
+      onScroll: (event: ScrollEvent) => {
+        const { y } = event.nativeEvent.contentOffset;
+        // Android's header follows the scroll through `scrollTo` alone.
+        if (!live.current.android) offset.setValue(y);
+        scrollTo(y);
+      },
       onLeadPlaced: (layout: LeadLayout) => {
         lead.current.rest = Math.max(lead.current.rest, layout.y);
         lead.current.scrolled = lead.current.rest - layout.y;
@@ -101,7 +119,7 @@ export function useHeaderState(header: r<ScreenHeaderProps>): HeaderState {
         latest.current?.onActiveChange?.(active);
       },
     };
-  }, []);
+  }, [offset]);
   const search =
     header.search === undefined
       ? undefined
@@ -112,6 +130,7 @@ export function useHeaderState(header: r<ScreenHeaderProps>): HeaderState {
     under: under && !searching,
     search,
     onScroll: handlers.onScroll,
+    offset,
     onTitleLayout: handlers.onTitleLayout,
     onLeadPlaced: handlers.onLeadPlaced,
     onLeadGone: handlers.onLeadGone,

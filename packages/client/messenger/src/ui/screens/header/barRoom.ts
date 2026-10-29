@@ -64,7 +64,7 @@ const PLAUSIBLE = 12;
  * system's reports where they are not the bar's own (the body opened 66 pt too high under its title and dropped into
  * place one frame later, UL-69).
  */
-function declaredHeight(
+export function declaredHeight(
   top: number,
   fontScale: number,
   search: boolean,

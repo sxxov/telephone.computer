@@ -122,6 +122,11 @@ function veiled(
   );
 }
 
+/** What the veil is told of the scroll: the page's offset, while a list that reports it is on screen and search is not active. */
+function offsetOf(follows: boolean, state: r<HeaderState>) {
+  return follows && !state.searching ? { offset: state.offset } : {};
+}
+
 /**
  * The bar part of the header stack: the route's bar options, the bar's
  * buttons (`actions`) and, on iOS, the bar's own search stacked under the
@@ -141,6 +146,8 @@ export function HeaderBar(
     ownBack?: boolean;
     /** iOS: the page opened with its large title scrolled away (`RestState`). */
     rest?: RestState;
+    /** The page's list reports its scroll to `state.onScroll`: the bar's veil follows that offset (`BarVeil`). */
+    followsScroll?: boolean;
     /** The page's content: the bar's views come after it. */
     children?: ReactNode;
   }>,
@@ -182,6 +189,7 @@ export function HeaderBar(
           large={header.display !== "inline" && props.rest !== "held"}
           opened={props.rest !== undefined}
           search={state.search !== undefined}
+          {...offsetOf(props.followsScroll === true, state)}
         />
       ) : null}
       {theme.platform === "ios" && state.search !== undefined ? (
