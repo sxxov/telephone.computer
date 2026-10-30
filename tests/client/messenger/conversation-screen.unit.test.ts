@@ -289,12 +289,15 @@ test("the reply sheet's hold names the row by its place in the list's own order,
   shown.flush();
   expect(calls).toEqual(["lift 0 300"]);
   shown.unmount();
+  // The list leaving the screen lets the menu's copy go (the release of an anchor with no hold does nothing).
+  expect(calls.at(-1)).toBe("release");
+  calls.length = 0;
   const none = mount(
     Timeline,
     timeline([message(1)], { anchor, lift: null }).props,
   );
   none.flush();
-  expect(calls).toEqual(["lift 0 300", "release"]);
+  expect(calls).toEqual(["release"]);
   none.unmount();
 });
 

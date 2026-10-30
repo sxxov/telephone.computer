@@ -91,6 +91,7 @@ export {
   ContextMenu,
   dialogs,
   holdMenuMessage,
+  holdsMenuMessage,
   releaseMenuMessage,
   InfoPopover,
   InlineSnackbar,

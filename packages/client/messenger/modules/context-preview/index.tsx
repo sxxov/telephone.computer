@@ -23,6 +23,7 @@ export function ContextPreviewView(props: r<ContextPreviewProps>) {
 
 /** What the module gives a screen besides its view. */
 type ContextPreviewModule = {
+  holdsMessage(): boolean;
   holdMessage(bottom: number): void;
   releaseMessage(): void;
 };
@@ -35,6 +36,15 @@ export function holdMenuMessage(bottom: number): void {
   requireOptionalNativeModule<ContextPreviewModule>(
     "ContextPreview",
   )?.holdMessage(bottom);
+}
+
+/** Whether a menu is keeping its message lifted for a reply sheet: the row it came from is then hidden under the copy. */
+export function holdsMenuMessage(): boolean {
+  return (
+    requireOptionalNativeModule<ContextPreviewModule>(
+      "ContextPreview",
+    )?.holdsMessage() ?? false
+  );
 }
 
 /** The reply sheet went: the message goes back to its row. */

@@ -1,6 +1,10 @@
 // Overlays and services (ui-library.md §7.5): menus, sheets, and the dialog and snackbar services with their hosts.
 export { ContextMenu, type ContextMenuProps } from "./ContextMenu";
-export { holdMenuMessage, releaseMenuMessage } from "./heldMenu";
+export {
+  holdMenuMessage,
+  holdsMenuMessage,
+  releaseMenuMessage,
+} from "./heldMenu";
 export { DialogHost } from "./DialogHost";
 export {
   dialogs,

@@ -35,6 +35,8 @@ export type EndAnchor = {
   lift(at: r<{ index: number; above: number }>): void;
   /** The reader scrolled the list while it held a row: the row is let go and the list goes back nowhere. */
   letGo(): void;
+  /** Whether the menu's lifted copy stands for the held row: the row is hidden while it does. */
+  copying(): boolean;
   /** The sheet went: the list returns to where it was before the hold, unless the reader let it go. */
   release(): void;
   unpin(): void;
@@ -44,6 +46,8 @@ export type EndAnchor = {
 
 /** The message the menu's Reply keeps lifted over the sheet (modules/context-preview): given its place, let go. Nothing without a menu. */
 export type HeldMessage = {
+  /** Whether a menu keeps its message lifted now. */
+  has(): boolean;
   hold(bottom: number): void;
   release(): void;
 };
@@ -74,6 +78,9 @@ export function endAnchor(held?: r<HeldMessage>): EndAnchor {
         viewOffset: at.above,
         animated: true,
       });
+    },
+    copying() {
+      return held?.has() ?? false;
     },
     letGo() {
       rest = null;

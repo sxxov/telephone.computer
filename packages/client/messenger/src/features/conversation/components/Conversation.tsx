@@ -118,6 +118,7 @@ function TimelineLayer(
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
           sheetUp={sheetIsUp(model.sheet.state, model.scope)}
+          heldRow={model.heldRow}
         />
       </ComposerTextContext>
     </MediaReadsOpen.Provider>

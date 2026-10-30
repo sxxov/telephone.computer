@@ -8,7 +8,11 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import type { DraftStore } from "../../data/drafts";
 import { useComposer } from "../composer/hooks/useComposer";
 import { useScrollIdle } from "../media/api";
-import { holdMenuMessage, releaseMenuMessage } from "../../ui";
+import {
+  holdMenuMessage,
+  holdsMenuMessage,
+  releaseMenuMessage,
+} from "../../ui";
 import { endAnchor } from "./end-anchor";
 import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
@@ -17,7 +21,7 @@ import { useOneTimeline } from "./use-one-timeline";
 import { MessageItem } from "./components/MessageItem";
 import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
-import { sheetLift } from "./lift";
+import { sheetLift, sheetRow } from "./lift";
 import { NO_DRAFTS } from "./no-drafts";
 import { useMemoryWindow } from "./memory-window";
 import { useMarkChatRead } from "./mark-read";
@@ -82,7 +86,11 @@ function useSheetHeight(area: number, expanded: boolean): number {
 function useDockAnchor() {
   const dock = useDock();
   const [anchor] = useState(() =>
-    endAnchor({ hold: holdMenuMessage, release: releaseMenuMessage }),
+    endAnchor({
+      has: holdsMenuMessage,
+      hold: holdMenuMessage,
+      release: releaseMenuMessage,
+    }),
   );
   return { dock, anchor };
 }
@@ -195,6 +203,7 @@ export function useConversation(props: r<ConversationProps>) {
     setSheetShown,
     dock,
     lift: heldLift(rows, sheet.state, sheetShown, dock, layout.bottom),
+    heldRow: sheetRow(rows, sheet.state),
     renderMessage,
     shown: shownOf(target, timeline),
   };

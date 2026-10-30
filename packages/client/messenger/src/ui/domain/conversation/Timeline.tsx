@@ -111,6 +111,8 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
    * followed by a move of the offset in one frame before the hold's own scroll (W4-SHEET-3).
    */
   sheetUp?: boolean;
+  /** The row of the sheet's message, in the rows, while the sheet is up: hidden under the menu's lifted copy of it, when there is one. */
+  heldRow?: number | null;
 };
 
 /** A line above the oldest message: what is happening, or a button that reads on. */
@@ -161,6 +163,7 @@ function useLift(
   lift: r<TimelineLift> | null,
   count: number,
   grown: wr<SharedValue<number>> | undefined,
+  sheetUp: boolean,
 ): { held: number | null; letGo: () => void } {
   const [freed, setFreed] = useState<string | null>(null);
   const key = lift?.key ?? null;
@@ -170,14 +173,16 @@ function useLift(
   // A layout effect: in the commit that brings the sheet or takes it away, before the dock's own moves of that commit are sent on to the UI
   // thread, so the list's landing is known when the room moves back (a passive effect ran a frame or more after it).
   useLayoutEffect(() => {
-    if (lift === null) anchor.release();
-    else if (holding)
+    // Not while the sheet is up and has no place for the message yet: the menu's lifted copy is let go only with the sheet.
+    if (lift === null) {
+      if (!sheetUp) anchor.release();
+    } else if (holding)
       // The sheet stands over the field as it is: a draft's lines raise the sheet's top, and the `above` the screen gives is for a one-line field, with the layout's own gap (`ABOVE_COMPOSER`) over the sheet.
       anchor.lift({
         index: count - 1 - index,
         above: above + (grown?.get() ?? 0),
       });
-  }, [anchor, key, holding, index, above]);
+  }, [anchor, key, holding, index, above, sheetUp]);
   return {
     held: holding ? index : null,
     letGo: () => {
@@ -205,9 +210,27 @@ function Entry<Message extends { kind: "message"; key: string }>(
   );
 }
 
-/** Where a row stands in the hold: none while nothing is held. */
-function placeOf(held: number | null, index: number): HeldPlace {
-  return held !== null && index > held ? "covered" : "none";
+/** Where a row stands in the hold: none while nothing is held; the row under the menu's lifted copy is hidden, so the message is drawn once. */
+function placeOf(
+  held: number | null,
+  hidden: number | null,
+  index: number,
+): HeldPlace {
+  return (held !== null && index > held) || index === hidden
+    ? "covered"
+    : "none";
+}
+
+/** Whether the menu's lifted copy stands for the sheet's message: from the sheet's first commit, since the menu set it before. */
+function useCopy(anchor: TimelineAnchor, sheetUp: boolean): boolean {
+  const [copy, setCopy] = useState(false);
+  useLayoutEffect(
+    () => setCopy(sheetUp && anchor.copying()),
+    [anchor, sheetUp],
+  );
+  // The list leaves the screen with the copy up: it is let go, or it would stay over the next page.
+  useEffect(() => () => anchor.release(), [anchor]);
+  return copy;
 }
 
 /**
@@ -445,7 +468,10 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
     props.lift,
     props.rows.length,
     props.dock?.field?.grown,
+    props.sheetUp === true,
   );
+  const copy = useCopy(anchor, props.sheetUp === true);
+  const hidden = copy ? (props.heldRow ?? null) : null;
   const scroll = useChatScroll(props, held !== null || props.sheetUp === true);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
@@ -453,8 +479,8 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const fresh = useFreshRows(newestFirst);
   // The rows draw again when the hold changes which of them are hidden.
   const extraData = useMemo(
-    () => ({ env: props.extraData, held }),
-    [props.extraData, held],
+    () => ({ env: props.extraData, held, hidden }),
+    [props.extraData, held, hidden],
   );
   const side = theme.spacing[4];
   const insets = useSafeAreaInsets();
@@ -490,7 +516,10 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
             fresh={fresh.get(item.key) === true}
             done={() => fresh.set(item.key, false)}
           >
-            <Held place={placeOf(held, rows.length - 1 - index)} side={side}>
+            <Held
+              place={placeOf(held, hidden, rows.length - 1 - index)}
+              side={side}
+            >
               <Entry item={item} render={props.renderMessage} />
             </Held>
           </Rise>

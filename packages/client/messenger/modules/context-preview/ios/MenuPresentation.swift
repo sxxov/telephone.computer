@@ -74,6 +74,8 @@ final class MenuPresentation {
   /** The menu that is keeping its message lifted above the reply sheet: the one `hold` gives a place to and `release` lets go of (W4-SHEET-3). */
   static weak var holding: MenuPresentation?
   private var keeping = false
+  /** The sheet has given the message its place: a reply that never gets one lets it go home (the sheet did not open). */
+  private var placed = false
   /** Where the message and its attachment stood in the window when the menu opened. */
   private var home = CGRect.zero
   private var attachmentHome: CGRect?
@@ -382,6 +384,9 @@ final class MenuPresentation {
     keeping = true
     Self.holding = self
     overlay.isUserInteractionEnabled = false
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+      if let self, self.keeping, !self.placed { self.release() }
+    }
     UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
       self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
       for view in [self.palette, self.card] {
@@ -394,6 +399,7 @@ final class MenuPresentation {
   /** The reply sheet has a place for the message: its bottom edge `bottom` over the window's bottom. The message springs there and stays. */
   func hold(bottom: CGFloat) {
     guard keeping else { return }
+    placed = true
     let target = CGRect(
       x: home.minX, y: window.bounds.height - bottom - home.height, width: home.width, height: home.height)
     UIView.animate(
@@ -426,13 +432,8 @@ final class MenuPresentation {
 
   /** At once, with no motion: the view left the screen. */
   func cancel() {
-    if keeping {
-      keeping = false
-      Self.holding = nil
-      teardown()
-      onEnd()
-      return
-    }
+    // The row the copy was lifted from is replaced as the sheet opens (the bubble leaves its group), which is no reason to end the copy: `release` does.
+    if keeping { return }
     guard !ended else { return }
     ended = true
     teardown()

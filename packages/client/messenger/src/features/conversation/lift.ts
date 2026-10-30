@@ -24,6 +24,20 @@ export type SheetLift = {
  * already holds the sheet's height), or for a message older than the loaded
  * rows.
  */
+/** The row of the message an open sheet is for, in the timeline's rows; null while no sheet is up, or for a message older than the loaded rows. */
+export function sheetRow(
+  rows: readonly r<TimelineRow>[],
+  sheet: r<SheetState>,
+): number | null {
+  const { target } = sheet;
+  if (target === null || !sheet.expanded) return null;
+  const index = rows.findIndex(
+    (row: r<TimelineRow>) =>
+      row.kind === "message" && row.event.messageId === target.messageId,
+  );
+  return index < 0 ? null : index;
+}
+
 export function sheetLift(
   rows: readonly r<TimelineRow>[],
   sheet: r<SheetState>,
@@ -31,11 +45,8 @@ export function sheetLift(
   above: number,
 ): SheetLift | null {
   const { target } = sheet;
-  if (target === null || !sheet.expanded || shown !== target.targetKey)
+  const index = sheetRow(rows, sheet);
+  if (target === null || shown !== target.targetKey || index === null)
     return null;
-  const index = rows.findIndex(
-    (row: r<TimelineRow>) =>
-      row.kind === "message" && row.event.messageId === target.messageId,
-  );
-  return index < 0 ? null : { key: target.targetKey, index, above };
+  return { key: target.targetKey, index, above };
 }

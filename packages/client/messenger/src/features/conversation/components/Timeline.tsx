@@ -43,6 +43,8 @@ export type TimelineProps = {
   lift: SheetLift | null;
   /** The reply sheet is up (its first commit on). */
   sheetUp: boolean;
+  /** The row of the sheet's message in the rows while the sheet is up. */
+  heldRow: number | null;
 };
 
 /** What sits above the oldest loaded message: what is happening, or a button that reads on. */
@@ -106,6 +108,7 @@ export function Timeline(props: r<TimelineProps>) {
       keyboardOffset={props.keyboardOffset}
       lift={props.lift}
       sheetUp={props.sheetUp}
+      heldRow={props.heldRow}
     />
   );
 }

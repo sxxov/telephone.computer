@@ -5,7 +5,9 @@ import { endAnchor } from "../../../packages/client/messenger/src/features/conve
 
 type Scroll = readonly [string, ...unknown[]];
 
-function listed(held?: r<{ hold(bottom: number): void; release(): void }>) {
+function listed(
+  held?: r<{ has(): boolean; hold(bottom: number): void; release(): void }>,
+) {
   const calls: Scroll[] = [];
   const list = {
     scrollToOffset: (options: r<{ offset: number; animated: boolean }>) =>
@@ -91,11 +93,15 @@ test("nothing moves before the list is attached or after it is let go, and a sen
 test("the menu's lifted message is given the same place as the held row, and let go with it (W4-SHEET-3)", () => {
   const seen: string[] = [];
   const { anchor } = listed({
+    has: () => true,
     hold: (bottom: number) => seen.push(`hold ${bottom}`),
     release: () => seen.push("release"),
   });
   anchor.lift({ index: 0, above: 580 });
   anchor.lift({ index: 0, above: 620 });
+  expect(anchor.copying()).toBe(true);
   anchor.release();
   expect(seen).toEqual(["hold 580", "hold 620", "release"]);
+  // Without a menu's copy the row is not hidden.
+  expect(listed().anchor.copying()).toBe(false);
 });

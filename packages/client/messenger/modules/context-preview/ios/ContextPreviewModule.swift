@@ -66,6 +66,7 @@ public final class ContextPreviewModule: Module {
     Function("holdMessage") { (bottom: Double) in
       DispatchQueue.main.async { MenuPresentation.holding?.hold(bottom: CGFloat(bottom)) }
     }
+    Function("holdsMessage") { () -> Bool in MenuPresentation.holding != nil }
     Function("releaseMessage") {
       DispatchQueue.main.async { MenuPresentation.holding?.release() }
     }

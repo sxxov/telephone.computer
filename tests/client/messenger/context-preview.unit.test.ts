@@ -24,6 +24,7 @@ type Views = {
   ContextPreviewView: (props: r<ContextPreviewProps>) => Drawn;
   contextPreviewAvailable: () => boolean;
   holdMenuMessage: (bottom: number) => void;
+  holdsMenuMessage: () => boolean;
   releaseMenuMessage: () => void;
 };
 
@@ -289,6 +290,7 @@ async function moduleWith(modules: readonly string[]) {
       modules.includes(moduleName)
         ? {
             name: moduleName,
+            holdsMessage: () => true,
             holdMessage: (bottom: number) => asked.push(`hold ${bottom}`),
             releaseMessage: () => asked.push("release"),
           }
@@ -333,16 +335,23 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   expect(swift).toContain("overlay.isUserInteractionEnabled = false");
   expect(swift).toContain('Function("holdMessage")');
   expect(swift).toContain('Function("releaseMessage")');
-  // A view that leaves the screen ends the held copy at once, or it would stay over the page for good.
+  expect(swift).toContain('Function("holdsMessage")');
+  // The row the copy came from is replaced as the sheet opens (its bubble leaves its group): that view leaving the window does not end the copy, only
+  // `release` does, and a reply that never gets a place for it lets it go home after a wait.
   const cancel = swift.slice(swift.indexOf("func cancel()"));
-  expect(cancel.indexOf("if keeping {")).toBeLessThan(
+  expect(cancel.indexOf("if keeping { return }")).toBeLessThan(
     cancel.indexOf("guard !ended"),
   );
+  expect(swift).toContain(
+    "if let self, self.keeping, !self.placed { self.release() }",
+  );
   const built = await moduleWith(["ContextPreview"]);
+  expect(built.views.holdsMenuMessage()).toBe(true);
   built.views.holdMenuMessage(572);
   built.views.releaseMenuMessage();
   expect(built.asked).toEqual(["hold 572", "release"]);
   const without = await moduleWith([]);
+  expect(without.views.holdsMenuMessage()).toBe(false);
   without.views.holdMenuMessage(572);
   without.views.releaseMenuMessage();
   expect(without.asked).toEqual([]);
