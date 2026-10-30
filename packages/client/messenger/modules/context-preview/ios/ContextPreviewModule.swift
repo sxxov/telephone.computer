@@ -62,6 +62,14 @@ public final class ContextPreviewModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ContextPreview")
 
+    // The message of a menu whose Reply opened the sheet: given its place above the sheet, and let go when the sheet goes (W4-SHEET-3).
+    Function("holdMessage") { (bottom: Double) in
+      DispatchQueue.main.async { MenuPresentation.holding?.hold(bottom: CGFloat(bottom)) }
+    }
+    Function("releaseMessage") {
+      DispatchQueue.main.async { MenuPresentation.holding?.release() }
+    }
+
     View(ContextPreviewView.self) {
       Events("onActionChosen")
 

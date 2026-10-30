@@ -13,6 +13,8 @@ const host = (type: string) => (props: r<Record<string, unknown>>) => ({
  * the system menu that draws without it sets this false, and true again after.
  */
 export const contextPreview = { available: true };
+/** What a reply sheet asked of the menu's lifted message (W4-SHEET-3): the places it gave it, and the times it let it go. */
+export const heldMenu = { holds: [] as number[], releases: 0 };
 /** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
 export const segmentedControl = { available: true, systemWeights: true };
 export const scrollEdge = { available: true };
@@ -40,6 +42,12 @@ await mock.module(ownModule("material-expressive"), () =>
 await mock.module(ownModule("context-preview"), () => ({
   ContextPreviewView: host("ContextPreviewView"),
   contextPreviewAvailable: () => contextPreview.available,
+  holdMenuMessage: (bottom: number) => {
+    heldMenu.holds.push(bottom);
+  },
+  releaseMenuMessage: () => {
+    heldMenu.releases += 1;
+  },
 }));
 
 // The app's own iOS modules (UL-38): the segmented control with titles that follow the text size, and the container that gives the page's scroll view its bottom edge effect.

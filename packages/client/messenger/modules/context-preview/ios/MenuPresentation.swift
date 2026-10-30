@@ -71,6 +71,12 @@ final class MenuPresentation {
   private var palette: UIView?
   private var card: MenuCard?
   private var ended = false
+  /** The menu that is keeping its message lifted above the reply sheet: the one `hold` gives a place to and `release` lets go of (W4-SHEET-3). */
+  static weak var holding: MenuPresentation?
+  private var keeping = false
+  /** Where the message and its attachment stood in the window when the menu opened. */
+  private var home = CGRect.zero
+  private var attachmentHome: CGRect?
 
   private let gap: CGFloat = 10
   /**
@@ -104,7 +110,8 @@ final class MenuPresentation {
       let card = MenuCard(items: items, width: min(MenuMetrics.width, window.bounds.width - 2 * edge))
       card.onChosen = { [weak self] key in
         self?.onChosen(key)
-        self?.finish()
+        // Reply opens the sheet over the page: the message stays lifted, to be given its place above the sheet (`hold`), not sent home.
+        self?.finish(keepsMessage: key == "reply")
       }
       self.card = card
     }
@@ -115,6 +122,8 @@ final class MenuPresentation {
 
   private func build(_ snapshot: UIView) {
     let from = source.convert(source.bounds, to: window)
+    home = from
+    attachmentHome = attachment.map { $0.convert($0.bounds, to: window) }
     overlay.frame = window.bounds
     overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     overlay.accessibilityViewIsModal = true
@@ -336,10 +345,14 @@ final class MenuPresentation {
 
   @objc private func tappedOutside() { finish() }
 
-  /** The menu is done: the message goes back to its place and the content shows again. */
-  func finish() {
+  /** The menu is done: the message goes back to its place and the content shows again; or stays lifted for the reply sheet (`keepsMessage`). */
+  func finish(keepsMessage: Bool = false) {
     guard !ended else { return }
     ended = true
+    if keepsMessage {
+      keep()
+      return
+    }
     let from = source.convert(source.bounds, to: window)
     UIView.animate(
       withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: []
@@ -361,8 +374,65 @@ final class MenuPresentation {
     }
   }
 
+  /**
+   * Reply: the dim and the menu fade, and the message stays where it is lifted, bright, above the page's own dim, with the row it came from still
+   * hidden under it, so the message is drawn once. The overlay takes no touch from here on. It ends in `release`.
+   */
+  private func keep() {
+    keeping = true
+    Self.holding = self
+    overlay.isUserInteractionEnabled = false
+    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+      self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
+      for view in [self.palette, self.card] {
+        view?.alpha = 0
+        view?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+      }
+    }
+  }
+
+  /** The reply sheet has a place for the message: its bottom edge `bottom` over the window's bottom. The message springs there and stays. */
+  func hold(bottom: CGFloat) {
+    guard keeping else { return }
+    let target = CGRect(
+      x: home.minX, y: window.bounds.height - bottom - home.height, width: home.width, height: home.height)
+    UIView.animate(
+      withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState]
+    ) {
+      self.lifted.transform = .identity
+      self.lifted.frame = target
+      if let copy = self.liftedAttachment, let place = self.attachmentHome {
+        copy.transform = .identity
+        copy.frame = place.offsetBy(dx: 0, dy: target.minY - self.home.minY)
+      }
+    }
+  }
+
+  /** The sheet went: the row under the copy shows, and the copy fades off it. */
+  func release() {
+    guard keeping else { return }
+    keeping = false
+    Self.holding = nil
+    source.alpha = 1
+    attachment?.alpha = 1
+    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+      self.lifted.alpha = 0
+      self.liftedAttachment?.alpha = 0
+    } completion: { _ in
+      self.teardown()
+      self.onEnd()
+    }
+  }
+
   /** At once, with no motion: the view left the screen. */
   func cancel() {
+    if keeping {
+      keeping = false
+      Self.holding = nil
+      teardown()
+      onEnd()
+      return
+    }
     guard !ended else { return }
     ended = true
     teardown()

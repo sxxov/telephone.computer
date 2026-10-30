@@ -49,6 +49,7 @@ const compound = (type: string, parts: readonly string[]) =>
   );
 export {
   contextPreview,
+  heldMenu,
   segmentedControl,
   scrollEdge,
   searchGlass,

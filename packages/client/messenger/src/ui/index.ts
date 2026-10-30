@@ -90,6 +90,8 @@ export {
 export {
   ContextMenu,
   dialogs,
+  holdMenuMessage,
+  releaseMenuMessage,
   InfoPopover,
   InlineSnackbar,
   Menu,

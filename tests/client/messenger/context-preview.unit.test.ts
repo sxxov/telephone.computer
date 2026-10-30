@@ -23,6 +23,8 @@ type Drawn = { type: unknown; props: Record<string, unknown> };
 type Views = {
   ContextPreviewView: (props: r<ContextPreviewProps>) => Drawn;
   contextPreviewAvailable: () => boolean;
+  holdMenuMessage: (bottom: number) => void;
+  releaseMenuMessage: () => void;
 };
 
 const module = fileURLToPath(
@@ -284,7 +286,13 @@ async function moduleWith(modules: readonly string[]) {
       return moduleName;
     },
     requireOptionalNativeModule: (moduleName: string) =>
-      modules.includes(moduleName) ? { name: moduleName } : null,
+      modules.includes(moduleName)
+        ? {
+            name: moduleName,
+            holdMessage: (bottom: number) => asked.push(`hold ${bottom}`),
+            releaseMessage: () => asked.push("release"),
+          }
+        : null,
   }));
   const views = (await import(anchor)) as Views;
   return { asked, views };
@@ -313,4 +321,29 @@ test("a build says whether it has the native view, without asking for the view",
   const built = await moduleWith(["ContextPreview"]);
   expect(built.views.contextPreviewAvailable()).toBe(true);
   expect(built.asked).toEqual([]);
+});
+
+test("Reply keeps the menu's message lifted over the page's dim, which the sheet gives a place and lets go of: the module's two functions, a build without it asks nothing (W4-SHEET-3)", async () => {
+  // Swift: Reply is the one action that keeps the copy (the others send it home), the copy springs to a frame the screen names by its bottom edge and
+  // fades off its row when it is let go; the row stays hidden under it meanwhile, so the message is drawn once.
+  expect(swift).toContain('finish(keepsMessage: key == "reply")');
+  expect(swift).toContain("static weak var holding: MenuPresentation?");
+  expect(swift).toContain("func hold(bottom: CGFloat)");
+  expect(swift).toContain("func release()");
+  expect(swift).toContain("overlay.isUserInteractionEnabled = false");
+  expect(swift).toContain('Function("holdMessage")');
+  expect(swift).toContain('Function("releaseMessage")');
+  // A view that leaves the screen ends the held copy at once, or it would stay over the page for good.
+  const cancel = swift.slice(swift.indexOf("func cancel()"));
+  expect(cancel.indexOf("if keeping {")).toBeLessThan(
+    cancel.indexOf("guard !ended"),
+  );
+  const built = await moduleWith(["ContextPreview"]);
+  built.views.holdMenuMessage(572);
+  built.views.releaseMenuMessage();
+  expect(built.asked).toEqual(["hold 572", "release"]);
+  const without = await moduleWith([]);
+  without.views.holdMenuMessage(572);
+  without.views.releaseMenuMessage();
+  expect(without.asked).toEqual([]);
 });

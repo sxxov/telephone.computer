@@ -21,6 +21,29 @@ export function ContextPreviewView(props: r<ContextPreviewProps>) {
   return <View {...props} />;
 }
 
+/** What the module gives a screen besides its view. */
+type ContextPreviewModule = {
+  holdMessage(bottom: number): void;
+  releaseMessage(): void;
+};
+
+/**
+ * The reply sheet has a place for the message its menu's Reply was chosen on: its bottom edge `bottom` over the screen's bottom. The menu
+ * keeps the message lifted, bright, over the page's dim, and springs it there (W4-SHEET-3). Nothing where there is no menu or no module.
+ */
+export function holdMenuMessage(bottom: number): void {
+  requireOptionalNativeModule<ContextPreviewModule>(
+    "ContextPreview",
+  )?.holdMessage(bottom);
+}
+
+/** The reply sheet went: the message goes back to its row. */
+export function releaseMenuMessage(): void {
+  requireOptionalNativeModule<ContextPreviewModule>(
+    "ContextPreview",
+  )?.releaseMessage();
+}
+
 /**
  * Whether this build has the module's native view: false on a dev client built
  * before the module's Swift was added, where asking for the view would crash

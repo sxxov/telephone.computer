@@ -42,7 +42,13 @@ export type EndAnchor = {
   reveal(index: number, gap: number): void;
 };
 
-export function endAnchor(): EndAnchor {
+/** The message the menu's Reply keeps lifted over the sheet (modules/context-preview): given its place, let go. Nothing without a menu. */
+export type HeldMessage = {
+  hold(bottom: number): void;
+  release(): void;
+};
+
+export function endAnchor(held?: r<HeldMessage>): EndAnchor {
   let list: r<EndList> | null = null;
   let offset = 0;
   /** Where the list was before the hold: null while nothing is held. */
@@ -60,6 +66,8 @@ export function endAnchor(): EndAnchor {
     arm() {},
     lift(at) {
       rest ??= offset;
+      // The menu's lifted copy of the message goes to the same place, over the page's dim.
+      held?.hold(at.above);
       // The row's bottom edge stands `above` over the list's bottom edge: the offset is the row's own less that (the list's `viewOffset`).
       list?.scrollToIndex({
         index: at.index,
@@ -71,6 +79,7 @@ export function endAnchor(): EndAnchor {
       rest = null;
     },
     release() {
+      held?.release();
       if (rest === null) return;
       list?.scrollToOffset({ offset: rest, animated: true });
       rest = null;

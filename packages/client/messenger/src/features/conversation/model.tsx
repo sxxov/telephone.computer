@@ -8,6 +8,7 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import type { DraftStore } from "../../data/drafts";
 import { useComposer } from "../composer/hooks/useComposer";
 import { useScrollIdle } from "../media/api";
+import { holdMenuMessage, releaseMenuMessage } from "../../ui";
 import { endAnchor } from "./end-anchor";
 import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
@@ -80,7 +81,9 @@ function useSheetHeight(area: number, expanded: boolean): number {
 /** The dock and the list's anchor, which leaves the offset to the dock while it moves. */
 function useDockAnchor() {
   const dock = useDock();
-  const [anchor] = useState(() => endAnchor());
+  const [anchor] = useState(() =>
+    endAnchor({ hold: holdMenuMessage, release: releaseMenuMessage }),
+  );
   return { dock, anchor };
 }
 
