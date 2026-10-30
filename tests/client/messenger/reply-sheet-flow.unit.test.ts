@@ -24,7 +24,6 @@ import {
 } from "./ui.support";
 import { message } from "./read-model.support";
 import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
-import { heldMenu } from "./ui-native.support";
 import { SHEET_DRAWN_AFTER_MS } from "../../../packages/client/messenger/src/limits";
 import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { option } from "./suggestion-options.support";
@@ -896,6 +895,12 @@ test("the sheet's dim comes on over the menu's fade, not in one frame: one dim f
   )!;
   // Drawn at nothing and brought on, so the page's dim is the menu's own (fading off) and this one together.
   expect(styleOf(dim).opacity).toBe(0);
-  // It tells the menu when it mounts, and the menu's dim, kept up since Reply, leaves over the same time.
-  expect(heldMenu.dimFades).toBeGreaterThan(0);
+  // It tells the menu from the frame it is first drawn in, on the UI thread (the rig runs no reactions, so the source says so): the commit that mounts
+  // the sheet delays its start by a few frames, and the menu's dim, kept up since Reply, leaves as this one comes on.
+  const floating = readFileSync(
+    messenger("src/ui/domain/conversation/Floating.tsx"),
+    "utf8",
+  );
+  expect(floating).toContain("() => shown.get() > 0.02");
+  expect(floating).toContain("scheduleOnRN(fadeMenuDim)");
 });

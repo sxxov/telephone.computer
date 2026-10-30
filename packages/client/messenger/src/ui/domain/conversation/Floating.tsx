@@ -15,7 +15,9 @@ import {
 } from "../../../../modules/scroll-edge";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { scheduleOnRN } from "react-native-worklets";
 import Animated, {
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -254,8 +256,15 @@ function DockDim(props: r<{ side: number; bottom: number }>) {
   // The menu's own dim fades off over the same time as this one comes on, so the page is dimmed continuously from the menu to the sheet: this
   // one came on in one frame while the menu's had already faded to a clear page (W4-SHEET-4).
   const shown = useSharedValue(reduced.current === true ? 1 : 0);
+  // The menu's dim, kept up since Reply, leaves from the frame this one is first drawn in (on the UI thread: the commit that mounts the sheet delays
+  // this dim's own start by a few frames, so telling the menu at mount left a clear page between them).
+  useAnimatedReaction(
+    () => shown.get() > 0.02,
+    (on: boolean, was: boolean | null) => {
+      if (on && was !== true) scheduleOnRN(fadeMenuDim);
+    },
+  );
   useEffect(() => {
-    fadeMenuDim();
     shown.set(
       reduced.current === true
         ? 1
