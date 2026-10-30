@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Worker machines start after their recreate (owner's direct ask: memories never arrive) — 2026-10-30
+
+- Cause: on staging no window job ever ran (5 queued at attempt 0 from 07:37; Remember this request 01a18bc9 stuck `processing`), so no memory, Remember this result or suggestion came. The API created a pooled machine unbooted and updated it with `skip_launch: false` expecting a boot; Fly logged "leaving the new version stopped", the wait for `started` timed out and the manager destroyed and recreated the machine, 69 times by 08:15.
+- Change: the update sends `skip_launch: true`, then `POST /machines/{id}/start` under the same lease. The Machines API fake booted on any update and answered every wait at once; it now keeps a machine that was not started stopped, serves start, and answers wait 408 until the state is reached.
+- Commit 22f56fdf. Evidence (CI): `fly-machines.e2e.test.ts` 4 pass (2 fail on the old adapter against the corrected fake, one by hanging as staging did); `test:affected` 119 files, 539 pass; guard, format:check, lint, typecheck, knip pass.
+- Owed: deploy the API to staging (not done); a worker's first real run on staging (device connection, `nrt` placement, the model call) is still unproven. Remember this in a chat the server has not registered (2 of the owner's chats are) answers "This chat is still syncing", unconfirmed as the snackbar the owner saw.
+
 ## v0.3 build 435362 installed on the owner's iPhone — 2026-10-30
 
 - v0.3 = main 889ae786 (v0.2's 2abe1009 plus the own-send copy and time-ordered sends, fbcfb024), staging, plan bypass on; worktree `v01-iphone` on branch `rebuild/v03`, built with `v01-iphone-build.sh` (`V01_MIN_FREE_GIB=6`: 3.6 GiB of v0.2's `ios/build` removed first, as prebuild would).
