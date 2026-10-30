@@ -274,6 +274,9 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	if persistErr != nil {
 		return view, errors.New("send outcome requires recovery")
 	}
+	if next == localmatrix.SendSourceConfirmed {
+		runtime.whatsAppSource.echoOwnSend(capture, target, response, converted)
+	}
 	readCtx, end := context.WithTimeout(context.Background(), time.Second)
 	defer end()
 	return runtime.savedSend(readCtx, chat, command.CommandID)

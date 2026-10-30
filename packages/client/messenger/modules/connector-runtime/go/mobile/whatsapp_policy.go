@@ -75,6 +75,10 @@ func (source *nativeWhatsAppConnector) watchPolicy(capture *whatsAppCapture) {
 	}
 	policy.linked(accountID, seen)
 	capture.policyHandlerID = inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
+		// The runtime's copy of a send says nothing of the primary phone.
+		if _, own := source.ownEchoes.Load(raw); own {
+			return true
+		}
 		// Disconnect outside the handler: it waits for the socket to close.
 		policy.observeWhatsApp(accountID, raw, func() { go inner.Disconnect() })
 		return true

@@ -41,8 +41,8 @@ export function failed(mark: SendMark): boolean {
 
 /**
  * A send of the user's the source has not echoed yet, as the timeline's row
- * for it (C150): the row sits at the end of the one list from the tap, keyed
- * by its command id, and becomes the confirmed message in that place when the
+ * for it (C150): the row sits in the one list at the time of its tap, keyed by
+ * its command id, and becomes the confirmed message in that place when the
  * source echoes it.
  */
 export type PendingSend = {

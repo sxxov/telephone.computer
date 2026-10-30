@@ -73,3 +73,23 @@ func TestAccountLastDataIsTheNewestEventThenTheLinkTime(t *testing.T) {
 		t.Fatalf("an unreadable newest value = %v, %v, want the link time %v", got, err, linked)
 	}
 }
+
+// A WhatsApp send of this phone is saved as the account's own message by the
+// runtime, not told by the source (send_echo.go): it does not reset the quiet
+// count, while the person's message before it does.
+func TestAccountLastDataIsNoSendOfThisPhone(t *testing.T) {
+	ctx, db := openActivityStore(t)
+	heard := time.Date(2026, 10, 2, 9, 0, 0, 0, time.UTC)
+	insertActivityEvent(t, db, 1, "100", heard.Format(time.RFC3339Nano))
+	insertActivityEvent(t, db, 2, "100", heard.Add(time.Hour).Format(time.RFC3339Nano))
+	at := heard.Add(time.Hour).Format(time.RFC3339Nano)
+	if _, err := db.Exec(`INSERT INTO local_send_outbox (network, account_id, command_id, payload, source_transaction_id, event_id, status,
+		created_at, updated_at, send_sequence, send_link_epoch, dispatch_started, echo_event_id)
+		VALUES ('whatsapp', '100', 'command-1', '{}', '3EB0000000000000000001', '$send-1', 'source_confirmed', ?, ?, 1, ?, 1, '$event-2')`,
+		at, at, fmt.Sprintf("%048x", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadAccountLastDataAt(ctx, db, "whatsapp", "100"); err != nil || !got.Equal(heard) {
+		t.Fatalf("an account whose newest message is its own send = %v, %v, want the person's message %v", got, err, heard)
+	}
+}

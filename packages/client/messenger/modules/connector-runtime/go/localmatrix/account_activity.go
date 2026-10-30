@@ -16,8 +16,11 @@ import (
 // sequence index, so the read does not scan the account's history.
 func ReadAccountLastDataAt(ctx context.Context, queryer Queryer, network, accountID string) (time.Time, error) {
 	var observed sql.NullString
+	// The runtime's own copy of a WhatsApp send of this phone is no data from the source.
 	err := queryer.QueryRowContext(ctx, `SELECT observed_at FROM local_event
-		WHERE network=? AND account_id=? AND observed_at IS NOT NULL
+		WHERE network=?1 AND account_id=?2 AND observed_at IS NOT NULL
+			AND event_id NOT IN (SELECT echo_event_id FROM local_send_outbox
+				WHERE network='whatsapp' AND account_id=?2 AND echo_event_id IS NOT NULL)
 		ORDER BY sequence DESC LIMIT 1`, network, accountID).Scan(&observed)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, fmt.Errorf("read newest account event time: %w", err)

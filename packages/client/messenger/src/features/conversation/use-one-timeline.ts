@@ -44,17 +44,25 @@ export function useOneTimeline(
     () =>
       oneTimeline({
         events: timeline.events,
+        hasOlder: timeline.hasOlder,
         records,
         live,
         refusalShown,
         seen: seen.current,
         retryable,
       }),
-    [timeline.events, records, live, refusalShown, retryable],
+    [
+      timeline.events,
+      timeline.hasOlder,
+      records,
+      live,
+      refusalShown,
+      retryable,
+    ],
   );
   useEffect(() => {
     seen.current = merged.seen;
   }, [merged]);
-  // The first paint never waits for the saved sends (C146): the page is drawn at once, and a send still waiting from before is added at the end when its read answers, with nothing above it moving.
+  // The first paint never waits for the saved sends (C146): the page is drawn at once, and a send still waiting from before is added at its time when its read answers.
   return merged;
 }

@@ -25,8 +25,8 @@ import {
   message,
 } from "./read-model.support";
 
-// What the user sees of a conversation (C150): one list in time order, a send at its bottom from the tap that changes in
-// place when the source echoes it, and every message of the history with all of its words.
+// What the user sees of a conversation (C150): one list in time order, a send at its tap's time among the messages that
+// changes in place when the source echoes it, and every message of the history with all of its words.
 
 const ME = "me";
 const NOW = "2026-10-01T08:00:00.000Z";
@@ -34,7 +34,11 @@ const NOW = "2026-10-01T08:00:00.000Z";
 const harness = queryHarness();
 afterEach(() => harness.reset());
 
-/** A message of the phone's read model: the user's own when `mine`. */
+/** The time `seconds` from NOW. */
+const at = (seconds: number): string =>
+  new Date(Date.parse(NOW) + seconds * 1000).toISOString();
+
+/** A message of the phone's read model, from before NOW unless told otherwise: the user's own when `mine`. */
 function event(
   sequence: number,
   words: string,
@@ -46,7 +50,7 @@ function event(
     senderId: mine ? ME : "peer",
     fromMe: mine,
     status: mine ? ("sent" as const) : null,
-    sentAt: new Date(Date.parse(NOW) + sequence * 1000).toISOString(),
+    sentAt: at(sequence - 10_000),
     ...extra,
   });
 }
@@ -95,6 +99,7 @@ function show(
 ): Screen {
   const timeline = oneTimeline({
     events: [],
+    hasOlder: false,
     records: [],
     live: null,
     refusalShown: false,
@@ -215,7 +220,7 @@ test("the message is read before the saved send names it: it is not drawn twice"
   expect(early.rows.at(-1)).toMatchObject({ key: "send:c1", mark: null });
 });
 
-test("a message that arrives while the send waits goes above it, and the echo then takes the send's place", () => {
+test("a message that arrives while the send waits goes by its time: above it when sent before the tap, below it after", () => {
   const events = [event(1, "Lunch?")];
   const sending = show({ events, live: live("c1", "On my way") });
   const heard = show(
@@ -229,6 +234,23 @@ test("a message that arrives while the send waits goes above it, and the echo th
     "Lunch?",
     "Where are you?",
     "On my way",
+  ]);
+  const later = show(
+    {
+      events: [
+        ...events,
+        event(2, "Where are you?"),
+        event(3, "Never mind, I see you", false, { sentAt: at(5) }),
+      ],
+      live: live("c1", "On my way"),
+    },
+    heard.timeline.seen,
+  );
+  expect(later.rows.map((row) => [row.words, row.mark])).toEqual([
+    ["Lunch?", null],
+    ["Where are you?", null],
+    ["On my way", "sending"],
+    ["Never mind, I see you", null],
   ]);
   const echoed = show(
     {
@@ -380,6 +402,62 @@ test("a send with a photo and no words is a bubble that names the photo, never '
     attachment: "Photo: lunch.jpg",
   });
   expect(screen.rows.at(-1)?.words).toBe("");
+});
+
+test("sends the source never echoed sit among the messages by the time of their taps, not after all of them", () => {
+  // WhatsApp never tells the phone that sent a message of it, so a send from before the runtime saved its own sends
+  // stays a saved send; the person's replies are after it, and messages from before it are above it.
+  const screen = show({
+    events: [
+      event(1, "Are you coming tonight?", false, { sentAt: at(-120) }),
+      event(2, "Great, see you at 8", false, { sentAt: at(30) }),
+      event(3, "Sent from my phone", true, { sentAt: at(45) }),
+      event(4, "Bring the cake", false, { sentAt: at(90) }),
+    ],
+    records: [
+      record("c2", "I'll bring it", {
+        status: "source_confirmed",
+        submittedAt: at(120),
+      }),
+      record("c1", "Yes, I'll be there", {
+        status: "source_confirmed",
+        submittedAt: at(0),
+      }),
+    ],
+  });
+  expect(screen.rows.map((row) => [row.words, row.mine])).toEqual([
+    ["Are you coming tonight?", false],
+    ["Yes, I'll be there", true],
+    ["Great, see you at 8", false],
+    ["Sent from my phone", true],
+    ["Bring the cake", false],
+    ["I'll bring it", true],
+  ]);
+  // The rows a range on screen names stand for the confirmed message next to them.
+  const [first, last] = [...screen.timeline.rowSequences];
+  expect(screen.timeline.standIns.get(first!)).toBe("1");
+  expect(screen.timeline.standIns.get(last!)).toBe("4");
+});
+
+test("a send from before the oldest loaded message waits for its page, and shows at its place once that page is read", () => {
+  const records = [
+    record("c1", "Happy birthday!", {
+      status: "source_confirmed",
+      submittedAt: at(-50_000),
+    }),
+  ];
+  const events = [event(10, "Thanks!"), event(11, "Dinner?", false)];
+  const paged = show({ events, records, hasOlder: true });
+  expect(paged.rows.map((row) => row.words)).toEqual(["Thanks!", "Dinner?"]);
+  expect(paged.timeline.pending.size).toBe(0);
+  const older = event(1, "It's my birthday", false, { sentAt: at(-60_000) });
+  const all = show({ events: [older, ...events], records, hasOlder: false });
+  expect(all.rows.map((row) => row.words)).toEqual([
+    "It's my birthday",
+    "Happy birthday!",
+    "Thanks!",
+    "Dinner?",
+  ]);
 });
 
 test("the list has no length cap: a long history and any number of waiting sends are all rows, with every message's whole text", () => {

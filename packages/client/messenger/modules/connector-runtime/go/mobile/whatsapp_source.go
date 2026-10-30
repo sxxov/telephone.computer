@@ -60,6 +60,9 @@ type nativeWhatsAppConnector struct {
 	// queueDB is the connector's database, for the chunk guard (set once, before
 	// the bridge starts).
 	queueDB *sql.DB
+	// ownEchoes holds the runtime's own copy of a send while the connector
+	// hears it (send_echo.go): it is no data from the source.
+	ownEchoes sync.Map
 }
 
 func newNativeWhatsAppConnector() *nativeWhatsAppConnector {

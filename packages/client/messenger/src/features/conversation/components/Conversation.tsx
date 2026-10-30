@@ -16,6 +16,7 @@ import { MemoriesContext, MemoriesProvider } from "../memories";
 import { firstPaintHolds, useFirstPaint } from "../first-paint";
 import { useLeaving } from "../leaving";
 import { NO_DRAFTS } from "../no-drafts";
+import { readRange } from "../one-timeline";
 import {
   useConversation,
   type ConversationModel,
@@ -100,13 +101,10 @@ function TimelineLayer(
           onLoadOlder={timeline.loadOlder}
           onRetry={timeline.retry}
           onVisible={(newest: string, oldest: string) => {
-            // A send the source has not echoed is no message of the phone's read: the newest message stands for it.
-            const real = model.merged.rowSequences.has(newest)
-              ? model.merged.newest
-              : newest;
-            if (real === null || model.merged.rowSequences.has(oldest)) return;
-            timeline.onVisible(real, oldest);
-            model.memories.onVisible(real, oldest);
+            const range = readRange(model.merged, newest, oldest);
+            if (range === null) return;
+            timeline.onVisible(range.newest, range.oldest);
+            model.memories.onVisible(range.newest, range.oldest);
           }}
           renderMessage={model.renderMessage}
           extraData={model.env}

@@ -7,10 +7,12 @@ import { sendMark, type PendingSend } from "./sends";
 
 /*
  * One timeline (C150). A conversation is one list in time order: the messages
- * the source has confirmed, and after them the user's sends it has not echoed
- * yet, each from the moment of the tap. A send's row has one key from the tap
- * to its echo (`send:<command id>`), and the echoed message takes that key, so
- * the list shows one row that changes in place: no second row, no jump.
+ * the source has confirmed, and among them the user's sends it has not echoed
+ * yet, each at the moment of its tap, so a message sent to the user after a
+ * tap is below that send and one sent before it is above. A send's row has one
+ * key from the tap to its echo (`send:<command id>`), and the echoed message
+ * takes that key, so the list shows one row that changes in place: no second
+ * row, no jump.
  *
  * The two reads that make the list (the messages, the saved sends) are made
  * and answered separately, in either order, so the match of a send with its
@@ -31,6 +33,8 @@ export type SeenSends = ReadonlyMap<string, SeenSend>;
 export type OneTimelineInput = {
   /** The confirmed messages, oldest first. */
   events: readonly r<TimelineEvent>[];
+  /** Older messages are not loaded yet: a send from before the oldest loaded message waits for its page. */
+  hasOlder: boolean;
   /** The chat's saved sends, newest first, as many pages as are loaded. */
   records: readonly r<SendRecord>[];
   /** The chat's latest send as this run knows it, until the runtime's list has it. */
@@ -43,7 +47,7 @@ export type OneTimelineInput = {
 };
 
 export type OneTimeline = {
-  /** The messages, then the sends not echoed yet as messages of the user's: oldest first. */
+  /** The messages and the sends not echoed yet, as messages of the user's: oldest first, in time order. */
   events: readonly r<TimelineEvent>[];
   /** The row key of every message that echoes a send (by its sequence): the send's own key. */
   keys: ReadonlyMap<string, string>;
@@ -51,8 +55,8 @@ export type OneTimeline = {
   pending: ReadonlyMap<string, PendingSend>;
   /** The sequences of the rows made for pending sends: they are not messages of the phone's read model. */
   rowSequences: ReadonlySet<string>;
-  /** The newest confirmed message's sequence. */
-  newest: string | null;
+  /** For each pending send's row, the confirmed message next to it (the one before it, else the one after it), which stands for it in a range on screen. */
+  standIns: ReadonlyMap<string, string>;
   /** What this run has seen, to hand to the next call. */
   seen: SeenSends;
 };
@@ -189,7 +193,7 @@ function quotedBy(
   );
 }
 
-/** The row of a pending send, as a message of the user's that is last in the list. */
+/** The row of a pending send, as a message of the user's at the time of its tap. */
 function pendingEvent(
   known: r<Known>,
   shown: r<Shown>,
@@ -216,12 +220,71 @@ function pendingEvent(
   };
 }
 
+/** A send from before the oldest loaded message, while older pages are still unread: its place is not loaded yet. */
+function beforeLoaded(known: r<Known>, input: r<OneTimelineInput>): boolean {
+  const oldest = input.events[0];
+  return (
+    input.hasOlder &&
+    oldest !== undefined &&
+    Date.parse(known.entry.submittedAt) < Date.parse(oldest.sentAt)
+  );
+}
+
+/**
+ * The confirmed messages with the pending sends' rows among them, in time
+ * order: a send goes after every message from its tap's instant or before it.
+ * Both lists are oldest first, so one walk places them.
+ */
+function interleaved(
+  events: readonly r<TimelineEvent>[],
+  rows: readonly r<TimelineEvent>[],
+): readonly r<TimelineEvent>[] {
+  if (rows.length === 0) return events;
+  const merged: r<TimelineEvent>[] = [];
+  let placed = 0;
+  events.forEach((event: r<TimelineEvent>) => {
+    const at = Date.parse(event.sentAt);
+    for (
+      let row = rows[placed];
+      row !== undefined && Date.parse(row.sentAt) < at;
+      row = rows[placed]
+    ) {
+      merged.push(row);
+      placed += 1;
+    }
+    merged.push(event);
+  });
+  return [...merged, ...rows.slice(placed)];
+}
+
+/** For each pending row, the confirmed message before it, else the one after it (`OneTimeline.standIns`). */
+function standInsOf(
+  merged: readonly r<TimelineEvent>[],
+  rowSequences: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const standIns = new Map<string, string>();
+  let before: string | null = null;
+  const waiting: string[] = [];
+  merged.forEach((event: r<TimelineEvent>) => {
+    if (rowSequences.has(event.sequence)) {
+      if (before === null) waiting.push(event.sequence);
+      else standIns.set(event.sequence, before);
+      return;
+    }
+    before = event.sequence;
+    waiting
+      .splice(0)
+      .forEach((row: string) => standIns.set(row, event.sequence));
+  });
+  return standIns;
+}
+
 /**
  * The messages and the user's sends as one list (see the note above). A send
  * the source echoed is not a row of its own: its message takes its key. A send
- * the list has not echoed is the user's message at the end, with how it stands;
- * a removed echo shows nothing; and a saved send whose words this run never saw
- * (a chat opened after the echo) is the message alone.
+ * the list has not echoed is the user's message at the time of its tap, with
+ * how it stands; a removed echo shows nothing; and a saved send whose words
+ * this run never saw (a chat opened after the echo) is the message alone.
  */
 export function oneTimeline(input: r<OneTimelineInput>): OneTimeline {
   const newest = input.events.at(-1)?.sequence ?? null;
@@ -248,6 +311,7 @@ export function oneTimeline(input: r<OneTimelineInput>): OneTimeline {
     const shown = shownOf(known, before);
     if (known.record?.removed === true) return;
     if (shown.text === null && shown.attachment === null) return;
+    if (beforeLoaded(known, input)) return;
     const baseline = before === undefined ? newest : before.baseline;
     seen.set(commandId, {
       entry: {
@@ -289,14 +353,35 @@ export function oneTimeline(input: r<OneTimelineInput>): OneTimeline {
       : pending.get(lastKey);
   if (final !== undefined && input.retryable && final.mark === "not_sent")
     pending.set(sendKey(final.commandId), { ...final, retry: true });
+  const events = interleaved(input.events, rows);
   return {
-    events: rows.length === 0 ? input.events : [...input.events, ...rows],
+    events,
     keys,
     pending,
     rowSequences,
-    newest,
+    standIns: standInsOf(events, rowSequences),
     seen,
   };
+}
+
+/**
+ * The range of the phone's read model a range on screen covers: a send the
+ * source has not echoed is no message of it, so the message next to it stands
+ * for it; null when no confirmed message is near.
+ */
+export function readRange(
+  merged: r<Pick<OneTimeline, "rowSequences" | "standIns">>,
+  newest: string,
+  oldest: string,
+): { newest: string; oldest: string } | null {
+  const real = (sequence: string): string | undefined =>
+    merged.rowSequences.has(sequence)
+      ? merged.standIns.get(sequence)
+      : sequence;
+  const range = { newest: real(newest), oldest: real(oldest) };
+  return range.newest === undefined || range.oldest === undefined
+    ? null
+    : { newest: range.newest, oldest: range.oldest };
 }
 
 /**

@@ -18,7 +18,6 @@ import (
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
-	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/connector-runtime/localmatrix"
@@ -96,18 +95,6 @@ func (fixture *sendFixture) sentMessage(t *testing.T, commandID string) (string,
 	return rawID, &message
 }
 
-// echo delivers a sent message back as WhatsApp does to the account's other
-// devices, with the id the send used.
-func (fixture *sendFixture) echo(rawID string, message *waE2E.Message, after time.Duration) {
-	fixture.client.Client.DangerousInternals().DispatchEvent(&events.Message{
-		Info: types.MessageInfo{
-			MessageSource: types.MessageSource{Chat: fixture.peer, Sender: fixture.ownLID, IsFromMe: true},
-			ID:            types.MessageID(rawID), Timestamp: time.Now().Truncate(time.Second).Add(after),
-		},
-		Message: message,
-	})
-}
-
 func writeJPEG(t *testing.T, dir, name string, width int) (string, []byte) {
 	t.Helper()
 	canvas := image.NewRGBA(image.Rect(0, 0, width, width/2))
@@ -146,10 +133,12 @@ func TestWhatsAppSendsAPhotoAFileAndALocationThatEchoWithTheirCommandIds(t *test
 		"file-1":  {"file": map[string]any{"kind": "file", "uri": fileURI(notesPath), "name": "notes.txt", "mime": "text/plain"}},
 		"place-1": {"caption": "KLCC", "location": map[string]any{"latitudeE6": 3139000, "longitudeE6": 101686900}},
 	}
+	hints := &mediaHints{handles: make(chan string, 64), chats: make(chan struct{}, 1)}
+	fixture.runtime.SetLocalChangeSink(hints)
 	for _, commandID := range []string{"photo-1", "file-1", "place-1"} {
 		sent := fixture.sendAttachment(t, commandID, sends[commandID])
 		if sent.Outcome != "saved" || sent.Record == nil || sent.Record.Status != "source_confirmed" ||
-			sent.Record.Attachment == nil || sent.Record.Echo != nil || sent.Record.CommandID != commandID {
+			sent.Record.CommandID != commandID {
 			t.Fatalf("send %s = %+v", commandID, sent)
 		}
 	}
@@ -163,29 +152,25 @@ func TestWhatsAppSendsAPhotoAFileAndALocationThatEchoWithTheirCommandIds(t *test
 	}
 
 	// What went to the source: the file, the caption and the place.
-	photoID, photoMessage := fixture.sentMessage(t, "photo-1")
+	_, photoMessage := fixture.sentMessage(t, "photo-1")
 	image := photoMessage.GetImageMessage()
 	if image.GetMimetype() != "image/jpeg" || image.GetCaption() != "The lunch place" || image.GetFileLength() == 0 || image.GetWidth() != 64 {
 		t.Fatalf("image message = %+v", image)
 	}
-	fileID, fileMessage := fixture.sentMessage(t, "file-1")
+	_, fileMessage := fixture.sentMessage(t, "file-1")
 	document := fileMessage.GetDocumentMessage()
 	if document.GetFileName() != "notes.txt" || document.GetCaption() != "" || document.GetFileLength() == 0 {
 		t.Fatalf("document message = %+v", document)
 	}
-	placeID, placeMessage := fixture.sentMessage(t, "place-1")
+	_, placeMessage := fixture.sentMessage(t, "place-1")
 	place := placeMessage.GetLocationMessage()
 	if place.GetDegreesLatitude() != 3.139 || place.GetDegreesLongitude() != 101.6869 || place.GetComment() != "KLCC" {
 		t.Fatalf("location message = %+v", place)
 	}
 
-	// The source echoes each to the account's other devices; each echo
-	// reconciles with its command, and the photo and file read back.
-	hints := &mediaHints{handles: make(chan string, 64), chats: make(chan struct{}, 1)}
-	fixture.runtime.SetLocalChangeSink(hints)
-	fixture.echo(photoID, photoMessage, 0)
-	fixture.echo(fileID, fileMessage, time.Second)
-	fixture.echo(placeID, placeMessage, 2*time.Second)
+	// WhatsApp tells only the account's other devices of a send; the runtime
+	// saves each as the account's own message, which reconciles with its
+	// command, and the photo and file read back.
 	for _, commandID := range []string{"photo-1", "file-1", "place-1"} {
 		record := eventually(t, "the echo of "+commandID, func() (*sendRecord, bool) {
 			status := callSend[readSendStatusResponse](t, fixture.runtime, "readSendStatus", sendRequest(fixture.runtime, fixture.chat, map[string]any{"commandId": commandID}))
