@@ -298,6 +298,41 @@ test("the reply sheet's hold names the row by its place in the list's own order,
   none.unmount();
 });
 
+/** The `holding` the timeline gives its scroll view's context, found in the drawn tree. */
+function holdingOf(tree: unknown): unknown {
+  const seen = new Set<unknown>();
+  const walk = (value: unknown): unknown => {
+    if (typeof value !== "object" || value === null || seen.has(value))
+      return undefined;
+    seen.add(value);
+    if ("holding" in value) return (value as { holding: unknown }).holding;
+    for (const inner of Object.values(value)) {
+      const found = walk(inner);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return walk(tree);
+}
+
+test("the keyboard controller leaves the offset to the hold from the sheet's first commit, before the hold has a place for the message (W4-SHEET-3)", () => {
+  // The sheet is up and its height is not final: no lift yet, and the room the sheet makes is not followed by a move of the offset.
+  const up = mount(
+    Timeline,
+    timeline([message(1)], { lift: null, sheetUp: true }).props,
+  );
+  up.flush();
+  expect(holdingOf(up.tree)).toBe(true);
+  up.unmount();
+  const down = mount(
+    Timeline,
+    timeline([message(1)], { lift: null, sheetUp: false }).props,
+  );
+  down.flush();
+  expect(holdingOf(down.tree)).toBe(false);
+  down.unmount();
+});
+
 test("the timeline hands its list's scroll events to its anchor", () => {
   const seen: number[] = [];
   const anchor = {

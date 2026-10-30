@@ -117,6 +117,7 @@ function TimelineLayer(
           dock={model.dock}
           keyboardOffset={layout.keyboardOffset}
           lift={model.lift}
+          sheetUp={sheetIsUp(model.sheet.state, model.scope)}
         />
       </ComposerTextContext>
     </MediaReadsOpen.Provider>

@@ -106,6 +106,11 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
   keyboardOffset: number;
   /** The reply sheet's message, held over the sheet; null while the sheet is down. */
   lift: TimelineLift | null;
+  /**
+   * The reply sheet is up, from its first commit: the keyboard controller leaves the offset to the hold, so the sheet's room is not
+   * followed by a move of the offset in one frame before the hold's own scroll (W4-SHEET-3).
+   */
+  sheetUp?: boolean;
 };
 
 /** A line above the oldest message: what is happening, or a button that reads on. */
@@ -441,7 +446,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
     props.rows.length,
     props.dock?.field?.grown,
   );
-  const scroll = useChatScroll(props, held !== null);
+  const scroll = useChatScroll(props, held !== null || props.sheetUp === true);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
