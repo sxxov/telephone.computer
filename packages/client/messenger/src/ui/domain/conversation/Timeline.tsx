@@ -453,7 +453,9 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const up = props.sheetUp === true;
   const { held, letGo } = useLift(anchor, props, up);
   const hidden = useHiddenRow(anchor, up, props.heldRow ?? null);
-  const scroll = useChatScroll(props, held !== null || up);
+  // The keyboard controller follows the sheet's room as it does the strip's, on its spring: the rows rise with it. Left to the hold alone, the room came at
+  // once, the rows left the screen for 3 frames and the hold's scroll brought them back (W4-SHEET-4).
+  const scroll = useChatScroll(props, false);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);

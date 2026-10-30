@@ -319,22 +319,16 @@ function holdingOf(tree: unknown): unknown {
   return walk(tree);
 }
 
-test("the keyboard controller leaves the offset to the hold from the sheet's first commit, before the hold has a place for the message (W4-SHEET-3)", () => {
-  // The sheet is up and its height is not final: no lift yet, and the room the sheet makes is not followed by a move of the offset.
-  const up = mount(
-    Timeline,
-    timeline([message(1)], { lift: null, sheetUp: true }).props,
-  );
-  up.flush();
-  expect(holdingOf(up.tree)).toBe(true);
-  up.unmount();
-  const down = mount(
-    Timeline,
-    timeline([message(1)], { lift: null, sheetUp: false }).props,
-  );
-  down.flush();
-  expect(holdingOf(down.tree)).toBe(false);
-  down.unmount();
+test("the keyboard controller follows the sheet's room as it does the strip's, so the rows rise with it on the spring and never leave the screen (W4-SHEET-4)", () => {
+  for (const sheetUp of [true, false]) {
+    const shown = mount(
+      Timeline,
+      timeline([message(1)], { lift: null, sheetUp }).props,
+    );
+    shown.flush();
+    expect(holdingOf(shown.tree), String(sheetUp)).toBe(false);
+    shown.unmount();
+  }
 });
 
 test("the timeline hands its list's scroll events to its anchor", () => {
