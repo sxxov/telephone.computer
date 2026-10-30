@@ -1,7 +1,6 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { CanonicalChatRef } from "@common/contracts/source";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
 import { useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +14,7 @@ import {
   releaseMenuMessage,
 } from "../../../modules/context-preview";
 import { endAnchor } from "./end-anchor";
+import { useReleaseOnBlur } from "./held-release";
 import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
 import { rekeyed, type OneTimeline } from "./one-timeline";
@@ -93,8 +93,7 @@ function useDockAnchor() {
       release: releaseMenuMessage,
     }),
   );
-  // The menu's lifted copy is let go as the screen is left, from the start of its going: it is a window of its own over the app, and stayed over the chat list.
-  useFocusEffect(useCallback(() => () => anchor.release(), [anchor]));
+  useReleaseOnBlur(anchor);
   return { dock, anchor };
 }
 
