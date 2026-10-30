@@ -25,6 +25,7 @@ type Views = {
   contextPreviewAvailable: () => boolean;
   holdMenuMessage: (bottom: number) => void;
   holdsMenuMessage: () => boolean;
+  fadeMenuDim: () => void;
   releaseMenuMessage: (now?: boolean) => void;
 };
 
@@ -291,6 +292,7 @@ async function moduleWith(modules: readonly string[]) {
         ? {
             name: moduleName,
             holdsMessage: () => true,
+            fadeDim: () => asked.push("fade dim"),
             holdMessage: (bottom: number) => asked.push(`hold ${bottom}`),
             releaseMessage: (now: boolean) =>
               asked.push(now ? "release now" : "release"),
@@ -335,10 +337,15 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   expect(swift).toContain("func hold(bottom: CGFloat)");
   expect(swift).toContain("func release(now: Bool = false)");
   expect(swift).toContain("overlay.isUserInteractionEnabled = false");
-  // The menu's dim leaves after the palette and the card, over the time the sheet's dim comes on, so the page is dimmed continuously (W4-SHEET-4).
-  expect(swift).toContain(
-    "withDuration: 0.2, delay: 0.1, options: [.curveEaseOut]",
+  // The menu's dim stays through Reply and leaves when the page's own is on screen (`fadeDim`, told by the sheet's dim as it mounts), over the same
+  // time, so the page is dimmed continuously from the menu to the sheet; any other end of the copy clears it too (W4-SHEET-4).
+  expect(swift).toContain("func fadeDim()");
+  expect(swift).toContain('Function("fadeDim")');
+  const keep = swift.slice(
+    swift.indexOf("private func keep()"),
+    swift.indexOf("func fadeDim()"),
   );
+  expect(keep).not.toContain("self.dim.backgroundColor");
   expect(swift).toContain('Function("holdMessage")');
   expect(swift).toContain('Function("releaseMessage")');
   expect(swift).toContain('Function("holdsMessage")');
@@ -356,7 +363,13 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   built.views.holdMenuMessage(572);
   built.views.releaseMenuMessage();
   built.views.releaseMenuMessage(true);
-  expect(built.asked).toEqual(["hold 572", "release", "release now"]);
+  built.views.fadeMenuDim();
+  expect(built.asked).toEqual([
+    "hold 572",
+    "release",
+    "release now",
+    "fade dim",
+  ]);
   const without = await moduleWith([]);
   expect(without.views.holdsMenuMessage()).toBe(false);
   without.views.holdMenuMessage(572);

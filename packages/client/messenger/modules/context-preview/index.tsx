@@ -24,6 +24,7 @@ export function ContextPreviewView(props: r<ContextPreviewProps>) {
 /** What the module gives a screen besides its view. */
 type ContextPreviewModule = {
   holdsMessage(): boolean;
+  fadeDim(): void;
   holdMessage(bottom: number): void;
   releaseMessage(now: boolean): void;
 };
@@ -45,6 +46,13 @@ export function holdsMenuMessage(): boolean {
       "ContextPreview",
     )?.holdsMessage() ?? false
   );
+}
+
+/** The page's own dim is on screen: the menu's, kept up since Reply, leaves over the same time. Nothing where there is no menu or no module. */
+export function fadeMenuDim(): void {
+  requireOptionalNativeModule<ContextPreviewModule>(
+    "ContextPreview",
+  )?.fadeDim();
 }
 
 /** The reply sheet went: the message goes back to its row; with `now`, the screen is going and the copy is gone at once. */

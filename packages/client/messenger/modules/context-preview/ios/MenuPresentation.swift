@@ -394,9 +394,14 @@ final class MenuPresentation {
         view?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
       }
     }
-    // The menu's own dim leaves as the page's does (the sheet's, which fades in over the same 0.2 s from the commit a few frames after the tap),
-    // so the page is dimmed continuously from the menu to the sheet: it went first, to a clear page, and the sheet's came on in one frame.
-    UIView.animate(withDuration: 0.2, delay: 0.1, options: [.curveEaseOut]) {
+    // The menu's own dim stays until the page's is on screen (`fadeDim`, the sheet's dim telling it as it mounts), so the page is dimmed
+    // continuously from the menu to the sheet: it went first, to a clear page, and the sheet's came on in one frame, a few frames after the tap.
+  }
+
+  /** The page's own dim is on screen (it fades in): the menu's leaves over the same time. Nothing when the menu is not keeping its message. */
+  func fadeDim() {
+    guard keeping else { return }
+    UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
       self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
     }
   }
@@ -435,6 +440,7 @@ final class MenuPresentation {
       return
     }
     UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
+      self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
       self.lifted.alpha = 0
       self.liftedAttachment?.alpha = 0
     } completion: { _ in

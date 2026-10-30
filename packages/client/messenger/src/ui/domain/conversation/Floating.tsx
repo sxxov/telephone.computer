@@ -7,6 +7,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
+import { fadeMenuDim } from "../../../../modules/context-preview";
 import {
   BarBlurView,
   ScrollEdgeView,
@@ -254,6 +255,7 @@ function DockDim(props: r<{ side: number; bottom: number }>) {
   // one came on in one frame while the menu's had already faded to a clear page (W4-SHEET-4).
   const shown = useSharedValue(reduced.current === true ? 1 : 0);
   useEffect(() => {
+    fadeMenuDim();
     shown.set(
       reduced.current === true
         ? 1

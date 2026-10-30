@@ -14,7 +14,12 @@ const host = (type: string) => (props: r<Record<string, unknown>>) => ({
  */
 export const contextPreview = { available: true };
 /** What a reply sheet asked of the menu's lifted message (W4-SHEET-3): the places it gave it, and the times it let it go. */
-export const heldMenu = { holding: false, holds: [] as number[], releases: 0 };
+export const heldMenu = {
+  holding: false,
+  holds: [] as number[],
+  releases: 0,
+  dimFades: 0,
+};
 /** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
 export const segmentedControl = { available: true, systemWeights: true };
 export const scrollEdge = { available: true };
@@ -43,6 +48,9 @@ await mock.module(ownModule("context-preview"), () => ({
   ContextPreviewView: host("ContextPreviewView"),
   contextPreviewAvailable: () => contextPreview.available,
   holdsMenuMessage: () => heldMenu.holding,
+  fadeMenuDim: () => {
+    heldMenu.dimFades += 1;
+  },
   holdMenuMessage: (bottom: number) => {
     heldMenu.holds.push(bottom);
   },

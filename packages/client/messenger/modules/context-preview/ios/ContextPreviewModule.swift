@@ -67,6 +67,10 @@ public final class ContextPreviewModule: Module {
       DispatchQueue.main.async { MenuPresentation.holding?.hold(bottom: CGFloat(bottom)) }
     }
     Function("holdsMessage") { () -> Bool in MenuPresentation.holding != nil }
+    // The page's own dim is on screen: the menu's leaves as it comes on, so the page is dimmed continuously (W4-SHEET-4).
+    Function("fadeDim") {
+      DispatchQueue.main.async { MenuPresentation.holding?.fadeDim() }
+    }
     Function("releaseMessage") { (now: Bool) in
       DispatchQueue.main.async { MenuPresentation.holding?.release(now: now) }
     }

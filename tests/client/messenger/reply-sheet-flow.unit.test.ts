@@ -24,6 +24,7 @@ import {
 } from "./ui.support";
 import { message } from "./read-model.support";
 import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
+import { heldMenu } from "./ui-native.support";
 import { SHEET_DRAWN_AFTER_MS } from "../../../packages/client/messenger/src/limits";
 import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { option } from "./suggestion-options.support";
@@ -895,4 +896,6 @@ test("the sheet's dim comes on over the menu's fade, not in one frame: one dim f
   )!;
   // Drawn at nothing and brought on, so the page's dim is the menu's own (fading off) and this one together.
   expect(styleOf(dim).opacity).toBe(0);
+  // It tells the menu when it mounts, and the menu's dim, kept up since Reply, leaves over the same time.
+  expect(heldMenu.dimFades).toBeGreaterThan(0);
 });
