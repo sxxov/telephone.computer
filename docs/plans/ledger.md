@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Chat rebuilt on an end-anchored list; v0.2 build 435107 waiting for the phone — 2026-10-30
+
+- Merged on main, full gate green each: W4 composer growth, collapse (Reanimated commit pausing off), swipe-to-quote, back from the far edge only, strip in the dock (12ba93ac, 4c19a7db); reply sheet laid out first, one list move, native held-message copy with leak-tested release, one continuous dim (2947e60a, 80a5b8ca, 8baf3040, 9be98aab); W3 timeline as an inverted list in KeyboardChatScrollView plus W4's banded progressive blur under the bar and over the composer (b02f14f2, squashed); W3 rounds 10 to 12: hold gap, framed list end above the dock, WhatsApp text measure with the time inline, bubble widths decided at first paint, no re-wrap on entry (7271232c, 2abe1009).
+- AD: W3-TIMELINE-12 PASS, W4-EDGE-3 PASS, W4-SHEET-4 PASS (one major left: two moves add during the sheet's open, W4-SHEET-5 running). Earlier rounds were merged as strict improvements on main with open majors noted in their verdicts.
+- v0.2 build 435107 (main 2abe1009, staging, plan bypass on) is built and installs from the watcher when the phone is reachable over Wi-Fi; profile valid to 2026-11-05.
+- Evidence: simulator captures measured at native rate (shift.py, edges.py) with AD verdicts in docs/scratch/design-review/checks/W3-TIMELINE-*, W4-*; nothing on the owner's device or a real WhatsApp account yet.
+
 ## Walkthrough round W (C150) merged; v0.2 built for the owner's iPhone — 2026-10-30
 
 - Merged on main, full gate green each: W6 staging plan bypass (a2a2ee9b); W1 history-chunk guard, early chats, FTUE08 progress (57d112e7); W2 fromMe, ticks, live unread, time-ordered timeline, 65,536-character text (f8041624); W5 home veil, search, no Compose button, search glass (48a51951); W2 reply quotes, read receipts to WhatsApp, real cases in the e2e fake (b5b5445f); W3 one timeline, no "Older sent messages", send glide, own long-press, emoji picker (686c14cc).
