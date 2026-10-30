@@ -329,7 +329,8 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   // Swift: Reply is the one action that keeps the copy (the others send it home), the copy springs to a frame the screen names by its bottom edge and
   // fades off its row when it is let go; the row stays hidden under it meanwhile, so the message is drawn once.
   expect(swift).toContain('finish(keepsMessage: key == "reply")');
-  expect(swift).toContain("static weak var holding: MenuPresentation?");
+  expect(swift).toContain("static var holding: MenuPresentation?");
+  expect(swift).not.toContain("static weak var holding");
   expect(swift).toContain("func hold(bottom: CGFloat)");
   expect(swift).toContain("func release()");
   expect(swift).toContain("overlay.isUserInteractionEnabled = false");

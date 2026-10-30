@@ -72,7 +72,8 @@ final class MenuPresentation {
   private var card: MenuCard?
   private var ended = false
   /** The menu that is keeping its message lifted above the reply sheet: the one `hold` gives a place to and `release` lets go of (W4-SHEET-3). */
-  static weak var holding: MenuPresentation?
+  /** Held strongly: the view that opened the menu is replaced as the sheet opens and goes, and the menu would go with it (measured: a screen left soon after Reply left the copy over the chat list for good). */
+  static var holding: MenuPresentation?
   private var keeping = false
   /** The sheet has given the message its place: a reply that never gets one lets it go home (the sheet did not open). */
   private var given = false
