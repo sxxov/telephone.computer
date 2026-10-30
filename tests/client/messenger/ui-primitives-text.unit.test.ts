@@ -140,13 +140,13 @@ test("Text: the last two words of plain prose are tied on both platforms; a snip
   });
 });
 
-test("Text: a message's words (`message`) keep their own numbers and are tied only at their last pair; a number is tied to its unit in other prose and nowhere else (AD5-3, AD5-8)", () => {
+test("Text: a message's words (`message`) are set as they are, with no number or pair tied and no pass after the first layout; a number is tied to its unit in other prose and nowhere else (AD5-3, AD5-8, N7)", () => {
   const TIED = "\u00a0";
   const words = (props: r<Record<string, unknown>>) =>
     textStyleOf(Text, { textStyle: "body", ...props }).children;
   onEach(() => {
     expect(words({ children: "Pay 10 dollars at 8 pm", message: true })).toBe(
-      `Pay 10 dollars at 8${TIED}pm`,
+      "Pay 10 dollars at 8 pm",
     );
     // Prose ties a number to its unit wherever it falls, and the last pair as before.
     expect(words({ children: "the 48 dp field is tall" })).toBe(
@@ -758,4 +758,22 @@ test("Text on iOS: a centred heading whose last line is a stub is set again at t
     (styleOf(nodes(android.tree, "Text")[0]!) as { maxWidth?: number })
       .maxWidth,
   ).toBeUndefined();
+});
+
+test("Text: a message's words are one layout, with its tail laid inline after them: nothing listens for a second pass, so the first wrap is the final one (N7)", () => {
+  const tail = createElement("View", { testID: "time-slot" });
+  const drawn = (props: r<Record<string, unknown>>) =>
+    nodes(mount(Text, { textStyle: "body", ...props }).tree, "Text")[0];
+  const message = drawn({ children: "Lunch at 12", message: true, tail });
+  // No report of the lines is asked for: the words are not tied, balanced or drawn again.
+  expect(message?.props.onTextLayout).toBeUndefined();
+  // The tail is a child after the words, in the same text.
+  expect(
+    nodes(message, "View").some((node) => node.props.testID === "time-slot"),
+  ).toBe(true);
+  // Prose still listens for its passes.
+  expect(
+    drawn({ children: "Some prose that may wrap onto two lines of words here" })
+      ?.props.onTextLayout,
+  ).toBeDefined();
 });

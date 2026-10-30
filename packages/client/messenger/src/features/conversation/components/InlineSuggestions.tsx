@@ -22,6 +22,8 @@ export type InlineSuggestionsProps = {
   /** Fills the composer with a suggestion; it never sends (C104). */
   onFill: (text: string) => void;
   replySheet: SheetOpener;
+  /** The group arrived after its message's bubble was drawn: it hugs that bubble's width, whatever it is (`groupLayout`). */
+  fit?: boolean;
 };
 
 /**
@@ -52,7 +54,8 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     <SuggestionGroup
       bubble={props.bubble}
       shown={shown}
-      {...(width === undefined ? {} : { width })}
+      {...(width === undefined || props.fit === true ? {} : { width })}
+      fit={props.fit === true}
       replied={
         props.replied === null ? null : (
           <RepliedQuote name={props.replied.name} text={props.replied.text} />

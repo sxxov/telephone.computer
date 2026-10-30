@@ -153,8 +153,8 @@ test("a tap opens the link's target, a long press on a link is the bubble's long
 test("a message with no link is its text alone, and `selectable` lets the person select it", () => {
   const plain = words({ parts: messageParts("Lunch at 12", SENT) });
   expect(links(plain)).toHaveLength(0);
-  // The words are one child of their Text, with their last two tied (AD3-3).
-  expect(nodes(plain, "Text")[0]?.props.children).toBe("Lunch at\u00A012");
+  // The words are one child of their Text, set as they are: a message's words are tied and balanced by nothing, so their first wrap is the final one (N7).
+  expect(nodes(plain, "Text")[0]?.props.children).toBe("Lunch at 12");
   expect(nodes(plain, "Text")[0]?.props.selectable).toBeUndefined();
   const chosen = words({ selectable: true });
   expect(nodes(chosen, "Text")[0]?.props.selectable).toBe(true);

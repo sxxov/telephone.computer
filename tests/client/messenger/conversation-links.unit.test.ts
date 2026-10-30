@@ -159,10 +159,11 @@ test("a message with no links, and a removed one, draw their text alone", () => 
     sparkle: null,
   });
   expect(links(plain)).toHaveLength(0);
-  // The text is the one child of its Text, as before links, its last two words tied (AD3-3).
-  expect(nodes(plain, "Text")[0]?.props.children).toBe(
-    "Lunch at 12, bring the\u00A0durian",
-  );
+  // The text is the one child of its Text, as before links, set as it is (a message's words are tied by nothing, N7).
+  // The time's room is laid inline after it (the second child of a fragment).
+  const children = nodes(plain, "Text")[0]?.props.children as
+    { props: { children: unknown[] } } | undefined;
+  expect(children?.props.children[0]).toBe("Lunch at 12, bring the durian");
   const removed = draw(Bubble, {
     view: withLinks({
       removed: true,

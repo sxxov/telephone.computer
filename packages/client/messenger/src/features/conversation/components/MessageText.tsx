@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { tieEndChars } from "../../../lib/tie";
 import { LinkText, Text } from "../../../ui";
 import { linkLabel, type LinkTarget, type TextPart } from "../message-links";
@@ -15,6 +16,8 @@ export type MessageTextProps = {
   onLongPress?: () => void;
   /** The person can select the words, as in the system's own text. */
   selectable?: boolean;
+  /** Laid inline after the words: the bubble's time slot. */
+  tail?: ReactNode;
 };
 
 /**
@@ -37,6 +40,7 @@ export function MessageText(props: r<MessageTextProps>) {
       {...(props.selectable === undefined
         ? {}
         : { selectable: props.selectable })}
+      {...(props.tail === undefined ? {} : { tail: props.tail })}
     >
       {plain
         ? drawn(only.text)

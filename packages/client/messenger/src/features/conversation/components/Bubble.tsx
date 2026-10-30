@@ -101,12 +101,16 @@ export function Bubble(props: r<BubbleProps>) {
       words={
         parts === null
           ? null
-          : (onLongPress: (() => void) | undefined) => (
+          : (
+              onLongPress: (() => void) | undefined,
+              tail: r<ReactNode> | null,
+            ) => (
               <MessageText
                 parts={parts}
                 tone={toneOf(view)}
                 onOpen={(target: r<LinkTarget>) => void openMessageLink(target)}
                 {...(onLongPress === undefined ? {} : { onLongPress })}
+                {...(tail === null ? {} : { tail: tail as ReactNode })}
               />
             )
       }

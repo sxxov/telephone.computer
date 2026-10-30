@@ -1,17 +1,20 @@
 import { expect, test } from "bun:test";
-import { hasGroupWidth } from "../../../packages/client/messenger/src/features/conversation/group-width";
+import { groupLayout } from "../../../packages/client/messenger/src/features/conversation/group-width";
 
-// The width a bubble is drawn at before an inline group arrives and after.
+// How a bubble is sized beside its inline group: decided at first paint, never changed by a group that arrives.
 
-test("a message that heads a group has the group's width", () => {
-  expect(hasGroupWidth({ mine: false }, true, true)).toBe(true);
+test("a message that is a replyable target at first paint takes the group's width, its words wrapping to all of it", () => {
+  expect(groupLayout(true, true)).toEqual({ wide: true, fit: false });
 });
 
-test("an incoming message where a Space answers has the group's width before its group arrives, so the group adds height only", () => {
-  expect(hasGroupWidth({ mine: false }, false, true)).toBe(true);
+test("a message with no group hugs its words", () => {
+  expect(groupLayout(false, false)).toEqual({ wide: false, fit: false });
 });
 
-test("the user's own message and a chat with no Space keep the plain width", () => {
-  expect(hasGroupWidth({ mine: true }, false, true)).toBe(false);
-  expect(hasGroupWidth({ mine: false }, false, false)).toBe(false);
+test("a group that arrives late fits the bubble it came to; the bubble keeps the width it had", () => {
+  expect(groupLayout(false, true)).toEqual({ wide: false, fit: true });
+});
+
+test("the width a bubble had at first paint stays if its group goes", () => {
+  expect(groupLayout(true, false)).toEqual({ wide: true, fit: false });
 });

@@ -462,3 +462,20 @@ export function touchHeight(node: r<Node>): number {
   const slop = (node.props.hitSlop ?? {}) as { top?: number; bottom?: number };
   return drawn + (slop.top ?? 0) + (slop.bottom ?? 0);
 }
+
+/**
+ * A drawn tree as a person sees it: the invisible copy of a bubble's time, which only keeps the words' room for it (a host view with no
+ * touch and no opacity), is left out, so its text and its glyphs are not counted twice.
+ */
+export function visible(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(visible);
+  if (value === null || typeof value !== "object") return value;
+  const node = value as { props?: Record<string, unknown> };
+  const style = node.props?.style as { opacity?: number } | undefined;
+  if (node.props?.pointerEvents === "none" && style?.opacity === 0) return null;
+  if (node.props === undefined) return value;
+  return {
+    ...node,
+    props: { ...node.props, children: visible(node.props.children) },
+  };
+}

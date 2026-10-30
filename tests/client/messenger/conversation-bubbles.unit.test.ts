@@ -16,6 +16,7 @@ import {
   type Node,
 } from "./conversation.support";
 import { onAndroid, onIos } from "./native-conversation.support";
+import { visible } from "./ui-nodes.support";
 import { createElement, load, mount } from "./ui.support";
 import { bubbleBudget } from "../../../packages/client/messenger/src/ui/domain/conversation/budget";
 import { reactionsViewId } from "../../../packages/client/messenger/src/features/conversation/view-ids";
@@ -47,9 +48,13 @@ const useBubbleWidth = (await load(
 
 const incoming = { name: { text: "Mum", note: null } };
 
+/** A bubble as a person sees it. */
+const drawn = (props: r<Record<string, unknown>>) =>
+  visible(draw(Bubble, props)) as Node;
+
 test("incoming bubbles are the raised surface and the user's own the accent's mine role (a grey step in dark, C144), 9 by 13 inside, at most 78% wide", () => {
   useThemeKind("ios-glass");
-  const theirs = draw(Bubble, {
+  const theirs = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
@@ -63,7 +68,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
     borderBottomLeftRadius: 6,
   });
   expect(nodes(theirs, "View")[0]?.props.style).toEqual({ maxWidth: "78%" });
-  const mine = draw(Bubble, {
+  const mine = drawn({
     view: bubbleFixture({ mine: true, status: "sent" }),
     media: null,
     sparkle: null,
@@ -80,7 +85,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
   );
   // Android draws the same two roles: raised for incoming, the accent fill for the user's own.
   useThemeKind("android");
-  const android = draw(Bubble, {
+  const android = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
@@ -88,7 +93,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
   expect(styleOf(bubbleSurface(android)).backgroundColor).toBe(
     env.theme.color.surface.conversation.bubble,
   );
-  const androidMine = draw(Bubble, {
+  const androidMine = drawn({
     view: bubbleFixture({ mine: true, status: "sent" }),
     media: null,
     sparkle: null,
@@ -98,7 +103,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
   );
   // Dark appearance keeps the incoming bubble lighter than the page it sits on.
   useThemeKind("ios-dark");
-  const dark = draw(Bubble, {
+  const dark = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
@@ -113,7 +118,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
 
 test("a bubble's corners come from its place in the run", () => {
   useThemeKind("ios-glass");
-  const middle = draw(Bubble, {
+  const middle = drawn({
     view: bubbleFixture({
       mine: true,
       corners: { topLeft: 18, topRight: 6, bottomRight: 6, bottomLeft: 18 },
@@ -132,7 +137,7 @@ test("a bubble's corners come from its place in the run", () => {
 test("the time sits at the bottom-right, with the clock while sending and the check once sent", () => {
   useThemeKind("ios-glass");
   const row = (status: string | null) =>
-    draw(Bubble, {
+    drawn({
       view: bubbleFixture({ mine: true, status }),
       media: null,
       sparkle: null,
@@ -141,7 +146,7 @@ test("the time sits at the bottom-right, with the clock while sending and the ch
   expect(glyphs(row("sent"))).toEqual(["check"]);
   expect(glyphs(row("sending"))).toEqual(["clock"]);
   expect(glyphs(row(null))).toEqual([]);
-  const edited = draw(Bubble, {
+  const edited = drawn({
     view: bubbleFixture({ edited: true }),
     media: null,
     sparkle: null,
@@ -152,7 +157,7 @@ test("the time sits at the bottom-right, with the clock while sending and the ch
 test("the user's own message shows WhatsApp's ticks: one sent, two delivered, two at full strength once read", () => {
   useThemeKind("ios-glass");
   const row = (status: string) =>
-    draw(Bubble, {
+    drawn({
       view: bubbleFixture({ mine: true, status }),
       media: null,
       sparkle: null,
@@ -171,7 +176,7 @@ test("the user's own message shows WhatsApp's ticks: one sent, two delivered, tw
 
 test("in a group the sender's name is above the first bubble of a run, in the secondary label", () => {
   useThemeKind("ios-glass");
-  const tree = draw(Bubble, {
+  const tree = drawn({
     view: bubbleFixture(incoming),
     media: null,
     sparkle: null,
@@ -184,7 +189,7 @@ test("in a group the sender's name is above the first bubble of a run, in the se
   });
   // Avatars are neutral (C135), so the name has no colour of its own.
   expect(styleOf(name).color).toBe(env.theme.color.text.secondary);
-  const noted = draw(Bubble, {
+  const noted = drawn({
     view: bubbleFixture({
       name: { text: "+1 555-010-0006 ~Ben", note: "~Ben" },
     }),
@@ -201,7 +206,7 @@ test("in a group the sender's name is above the first bubble of a run, in the se
 
 test("a reply shows its quote with a 3 pt bar in the secondary label, and an unreachable one says so", () => {
   useThemeKind("ios-glass");
-  const quoted = draw(Bubble, {
+  const quoted = drawn({
     view: bubbleFixture({
       quote: { kind: "quote", sender: "Wei Jie", text: "Which clinic?" },
     }),
@@ -217,7 +222,7 @@ test("a reply shows its quote with a 3 pt bar in the secondary label, and an unr
       env.theme.color.surface.conversation.reply,
   );
   expect(box).toBeDefined();
-  const earlier = draw(Bubble, {
+  const earlier = drawn({
     view: bubbleFixture({ quote: { kind: "earlier" } }),
     media: null,
     sparkle: null,
@@ -267,7 +272,7 @@ test("a short bubble whose memory arrives after it was drawn gains the sparkle's
 test("the memory sparkle sits inside the bubble's top-right corner and takes no room from the words, so its arrival changes no line (V9): one memory one sparkle, several two", () => {
   useThemeKind("ios-glass");
   const withSparkle = (count: number, view = bubbleFixture(incoming)) =>
-    draw(Bubble, {
+    drawn({
       view,
       media: null,
       sparkle: createElement(Sparkle, { count, onPress: () => undefined }),
@@ -296,30 +301,30 @@ test("the memory sparkle sits inside the bubble's top-right corner and takes no 
     (node) => styleOf(node).position === "absolute",
   );
   expect(styleOf(corner!)).toMatchObject({ top: 3, right: 13 });
-  const without = draw(Bubble, {
+  const without = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
   });
-  // The text row is the same with and without the sparkle.
+  // A bubble drawn with its sparkle keeps the words' free column for it (the time beside the words); one without sets its time inline after the words (WhatsApp's wrap).
   const row = (tree: unknown) =>
     nodes(tree, "View").filter(
       (node) => styleOf(node).justifyContent === "flex-end",
     );
-  expect(row(bare).map((node) => styleOf(node))).toEqual(
-    row(without).map((node) => styleOf(node)),
-  );
+  expect(row(bare)).toHaveLength(1);
+  expect(row(without)).toEqual([]);
   // The tap is the sparkle's own button; the bubble under it is not one, as nothing acts on it.
   expect(nodes(one, "Pressable")).toHaveLength(1);
   expect(bubbleSurface(one).props.accessibilityRole).toBeUndefined();
   // No sparkle, no slot, no room.
-  const none = draw(Bubble, {
+  const none = drawn({
     view: bubbleFixture(incoming),
     media: null,
     sparkle: null,
   });
+  // No slot (the time's own corner, a plain view, is not one).
   expect(
-    [...nodes(none, "View"), ...nodes(none, "Animated.View")].some(
+    nodes(none, "Animated.View").some(
       (node) => styleOf(node).position === "absolute",
     ),
   ).toBe(false);
@@ -356,7 +361,7 @@ test("on Android a long press asks for the message's options, which a screen rea
   useThemeKind("android");
   onAndroid();
   let pressed = 0;
-  const tree = draw(Bubble, {
+  const tree = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
@@ -377,7 +382,7 @@ test("on Android a long press asks for the message's options, which a screen rea
   expect(pressed).toBe(2);
   // A send not yet in the chat has no options to ask for.
   const sent = bubbleSurface(
-    draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
+    drawn({ view: bubbleFixture(), media: null, sparkle: null }),
   );
   expect(sent.props.onLongPress).toBeUndefined();
   expect(sent.props.accessibilityActions).toBeUndefined();
@@ -389,7 +394,7 @@ test("on Android a long press asks for the message's options, which a screen rea
   useThemeKind("ios-glass");
   onIos();
   const ios = bubbleSurface(
-    draw(Bubble, {
+    drawn({
       view: bubbleFixture(),
       media: null,
       sparkle: null,
@@ -418,14 +423,14 @@ test("a bubble in the context menu's host has no parent to take 78% of, so its w
   expect(budget(44, 40)).toBe(0);
 
   // A text bubble is at most that wide; a photo is exactly that wide: numbers, never a percentage.
-  const text = draw(Bubble, {
+  const text = drawn({
     view: bubbleFixture(),
     media: null,
     sparkle: null,
     width: budget(44),
   });
   expect(nodes(text, "View")[0]?.props.style).toEqual({ maxWidth: 244 });
-  const photo = draw(Bubble, {
+  const photo = drawn({
     view: bubbleFixture({ photo: true, text: null }),
     media: () => createElement("View", { testID: "photo" }),
     sparkle: null,
@@ -435,7 +440,7 @@ test("a bubble in the context menu's host has no parent to take 78% of, so its w
   // Where nothing hosts the bubble (Android, and its preview of nothing) the row's 78% stands.
   expect(
     nodes(
-      draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
+      drawn({ view: bubbleFixture(), media: null, sparkle: null }),
       "View",
     )[0]?.props.style,
   ).toEqual({ maxWidth: "78%" });
@@ -498,7 +503,7 @@ test("a photo fills the bubble at the message width, inset 3 with concentric cor
     frames.push(frame);
     return createElement("View", { testID: "photo" });
   };
-  const bare = draw(Bubble, {
+  const bare = drawn({
     view: bubbleFixture({ photo: true, text: null }),
     media,
     sparkle: null,
@@ -510,7 +515,7 @@ test("a photo fills the bubble at the message width, inset 3 with concentric cor
     pill: "08:44",
   });
   // Under a name the top corners are 8, and a caption below carries the time.
-  const captioned = draw(Bubble, {
+  const captioned = drawn({
     view: bubbleFixture({ ...incoming, photo: true, text: "Lunch" }),
     media,
     sparkle: null,
@@ -531,7 +536,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     tone: "onFixed",
     onPress: () => undefined,
   });
-  const bare = draw(Bubble, {
+  const bare = drawn({
     view: bubbleFixture({ mine: true, photo: true, text: null }),
     media: () => createElement("View", {}),
     sparkle,
@@ -550,7 +555,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
   );
   for (const kind of ["ios-dark", "android-dark"] as const) {
     useThemeKind(kind);
-    const dark = draw(Bubble, {
+    const dark = drawn({
       view: bubbleFixture({ photo: true, text: null }),
       media: () => createElement("View", {}),
       sparkle,
@@ -558,7 +563,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     expect(symbols(dark, "memory")[0]?.props.tintColor).toBe("#FFFFFF");
   }
   useThemeKind("ios-glass");
-  const named = draw(Bubble, {
+  const named = drawn({
     view: bubbleFixture({ ...incoming, photo: true, text: null }),
     media: () => createElement("View", {}),
     sparkle: createElement(Sparkle, { count: 1, onPress: () => undefined }),

@@ -15,6 +15,7 @@ import {
   type Node,
 } from "./conversation.support";
 import { onAndroid, onIos } from "./native-conversation.support";
+import { visible } from "./ui-nodes.support";
 import {
   createElement,
   load,
@@ -535,8 +536,8 @@ function sends(
 test("a send on its way shows the clock and a sent one the check, with nothing under the bubble", () => {
   const sending = sends(pendingRow(1, "sending"));
   const sent = sends(pendingRow(2, "sent"));
-  expect(glyphs(sending.tree)).toEqual(["clock"]);
-  expect(glyphs(sent.tree)).toEqual(["check"]);
+  expect(glyphs(visible(sending.tree))).toEqual(["clock"]);
+  expect(glyphs(visible(sent.tree))).toEqual(["check"]);
   expect(text(sending.tree)).toContain("send 1");
   for (const { tree } of [sending, sent]) {
     expect(text(tree)).not.toContain("Not sent");

@@ -39,7 +39,12 @@ export type BubbleProps = {
    * line, given what a long press on a link does (the bubble's own long press,
    * where the bubble has one); null when an attachment says it all.
    */
-  words: ((onLongPress: (() => void) | undefined) => ReactNode) | null;
+  words:
+    | ((
+        onLongPress: (() => void) | undefined,
+        tail: r<ReactNode> | null,
+      ) => ReactNode)
+    | null;
   /** The attachment's view, given the frame it fills; null for a message without one. */
   media: ((frame: r<PhotoFrame>) => ReactNode) | null;
   /** The memory sparkle, drawn inside at the bubble's top-right; null when the message has none. */
@@ -75,16 +80,43 @@ export type BubbleProps = {
 };
 
 /**
- * The words and the time, the time at the bottom-right whatever the words' length. The time's column is the width every line of
- * the words already leaves free on the right, so the sparkle stands over it (`SparkleSlot`) and the words keep their measure
- * whether or not the message has memories (V9).
+ * The words and the time, as WhatsApp sets them: the words wrap to the bubble's whole inner width and the time stands at the bottom-right,
+ * on the last line when it has room and on a line of its own when it has not. The time's room is laid inline after the last word as an
+ * invisible copy of the time (`Meta`, so its width is exactly the time's and the ticks'), and the real one is drawn over it at the corner:
+ * the words' first wrap is the final one, whatever the bubble's width or the status that follows (N7). A bubble whose sparkle was there when
+ * it was drawn keeps a free column for it beside the words (V9: the sparkle stands over the time's column); so does a removed message's notice.
  */
 function TextRow(
-  props: r<{ view: BubbleView; words: ReactNode; sparkleLine: boolean }>,
+  props: r<{
+    view: BubbleView;
+    words: (tail: r<ReactNode> | null) => ReactNode;
+    sparkleLine: boolean;
+    inline: boolean;
+  }>,
 ) {
   const line = useSparkleLine();
-  // A sparkle that arrives after the bubble was drawn opens its line on one spring, not in one frame (LT-1).
   const above = useLineGrowth(props.sparkleLine ? line : 0);
+  const { view } = props;
+  if (props.inline)
+    return (
+      // A sparkle that arrives after the bubble was drawn gains its line above the words on the same spring as the one beside a short message's time (LT-1).
+      <Animated.View style={{ paddingTop: above }}>
+        {props.words(
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{ opacity: 0, paddingLeft: bubble.timeGap }}
+          >
+            <Meta view={view} />
+          </View>,
+        )}
+        <View style={{ position: "absolute", right: 0, bottom: 0 }}>
+          <Meta view={view} />
+        </View>
+      </Animated.View>
+    );
+  const words = props.words(null);
   return (
     <View
       style={{
@@ -94,12 +126,12 @@ function TextRow(
         gap: bubble.timeGap,
       }}
     >
-      {props.words !== null && (
-        <View style={{ flexShrink: 1, flexGrow: 1 }}>{props.words}</View>
+      {words !== null && (
+        <View style={{ flexShrink: 1, flexGrow: 1 }}>{words}</View>
       )}
       {/* A message that is one line gives its sparkle a line of its own over the time (LT-1): the time's column is as tall as the sparkle's line and the time; a longer message is taller than that already, and its sparkle stands over the free column of its first line. */}
       <Animated.View style={{ paddingTop: above }}>
-        <Meta view={props.view} />
+        <Meta view={view} />
       </Animated.View>
     </View>
   );
@@ -138,8 +170,15 @@ type BodyProps = {
   view: BubbleView;
   media: BubbleProps["media"];
   room: SparkleRoom;
-  words: ReactNode;
+  words: (tail: r<ReactNode> | null) => ReactNode;
+  /** The sparkle was there when the bubble was drawn: the words keep a column free for it. */
+  sparkleKnown: boolean;
 };
+
+/** Whether the words take the time inline after them: not a removed notice, nor a bubble that keeps a column free for its sparkle. */
+function takesTime(props: r<BodyProps>, sparkleLine: boolean): boolean {
+  return !props.view.removed && !(sparkleLine && props.sparkleKnown);
+}
 
 /** A photo's frame inside its bubble, and the time it carries when no caption does. */
 function photoFrame(view: r<BubbleView>): PhotoFrame {
@@ -179,7 +218,12 @@ function PhotoBody(props: r<BodyProps>) {
             paddingBottom: padV,
           }}
         >
-          <TextRow view={view} words={props.words} sparkleLine={false} />
+          <TextRow
+            view={view}
+            words={props.words}
+            sparkleLine={false}
+            inline={takesTime(props, false)}
+          />
         </View>
       )}
     </>
@@ -189,6 +233,7 @@ function PhotoBody(props: r<BodyProps>) {
 /** A text bubble, with a named attachment (a file, a voice message) above its words if it has one. */
 function TextBody(props: r<BodyProps>) {
   const { view } = props;
+  const sparkleLine = props.room === "text" && props.media === null;
   return (
     <>
       <Header view={view} room={props.room} />
@@ -196,7 +241,8 @@ function TextBody(props: r<BodyProps>) {
       <TextRow
         view={view}
         words={props.words}
-        sparkleLine={props.room === "text" && props.media === null}
+        sparkleLine={sparkleLine}
+        inline={takesTime(props, sparkleLine)}
       />
     </>
   );
@@ -362,12 +408,17 @@ export function Bubble(props: r<BubbleProps>) {
     ...resolveSurface(theme, ON_SCREEN, "raised", undefined),
     fill: theme.color.surface.conversation.bubble,
   };
-  const words = view.removed ? (
-    <RemovedNotice text={view.text ?? ""} mine={view.mine} />
-  ) : props.words === null ? null : (
-    props.words(longPress?.press)
-  );
-  const body = { view, media: props.media, room, words };
+  const words = (tail: r<ReactNode> | null): ReactNode =>
+    view.removed ? (
+      <RemovedNotice text={view.text ?? ""} mine={view.mine} />
+    ) : props.words === null ? null : (
+      props.words(longPress?.press, tail)
+    );
+  // The words' layout is decided at the first draw: a sparkle that is there then keeps its column free; one that arrives later is drawn over the corner.
+  const sparkleKnown = useRef(
+    props.sparkle !== null && props.sparkleLate !== true,
+  ).current;
+  const body = { view, media: props.media, room, words, sparkleKnown };
   // A bubble with nothing to press is a view: only what acts is a button to a screen reader.
   const acts = longPress !== undefined || props.onPress !== undefined;
   const Surface = acts ? Pressable : View;

@@ -39,7 +39,7 @@ import { suggestionTarget } from "../targets";
 import { reactionsViewId } from "../view-ids";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
-import { hasGroupWidth } from "../group-width";
+import { groupLayout } from "../group-width";
 import { MemorySparkle } from "./MemorySparkle";
 import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 import { PendingMessage } from "./PendingMessage";
@@ -91,7 +91,12 @@ function SenderAvatar(props: r<{ row: Row; env: ItemEnv }>) {
 }
 
 /** A message that needs a reply, as its inline group around the bubble; null elsewhere. */
-function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
+function groupFor(
+  row: r<Row>,
+  env: r<ItemEnv>,
+  bubble: r<ReactNode>,
+  fit: boolean,
+) {
   const listed = env.replyable.get(row.event.messageId);
   if (listed === undefined || env.scope === null) return null;
   return (
@@ -107,6 +112,7 @@ function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
       )}
       onFill={(text: string) => env.onFill(row.event, text)}
       replySheet={env.replySheet}
+      fit={fit}
     />
   );
 }
@@ -231,10 +237,10 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.
-  // Every incoming bubble where a Space answers has the group's width, exactly, from its first paint (`hasGroupWidth`): a group arriving later (its targets read after the page) adds height and re-wraps nothing, and a one-line bubble does not widen to the group's width in one frame.
-  const wide = hasGroupWidth(row, grouped, env.scope !== null);
+  // The group the phone knew at first paint decides the bubble's width for good (`groupLayout`).
+  const hadGroup = useRef(grouped).current;
+  const { wide, fit } = groupLayout(hadGroup, grouped);
   const width = useBubbleWidth(row.avatar !== "none", wide);
-  const atGroupWidth = grouped || (wide && width !== undefined);
   const hosted = width === undefined ? {} : { width };
   const selected = state.selection?.event.messageId === row.event.messageId;
   // The reply sheet is up for this message: the timeline holds it over the sheet, and a tap shrinks the sheet.
@@ -245,7 +251,7 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
       media={media}
       sparkle={sparkleFor(row, view, memories, false)}
       sparkleLate={late}
-      grouped={atGroupWidth}
+      grouped={wide}
       onLongPress={() => state.select(press)}
       {...(lifted ? { onPress: env.replySheet.collapse } : {})}
       {...hosted}
@@ -262,13 +268,13 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
           view={view}
           media={media}
           sparkle={sparkleFor(row, view, memories, true)}
-          grouped={atGroupWidth}
+          grouped={wide}
           {...hosted}
         />
       }
     />
   );
-  const group = groupFor(row, env, menuBubble);
+  const group = groupFor(row, env, menuBubble, fit);
   const content = (
     <MessageRow
       reactionsId={reactionsViewId(row.event.messageId)}

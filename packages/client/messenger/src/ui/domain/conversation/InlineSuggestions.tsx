@@ -45,6 +45,11 @@ export type InlineSuggestionsProps = {
    * cards' edge. Left out, the group is its share of the row and the bubble fills it.
    */
   width?: number;
+  /**
+   * The group came after its bubble was drawn: the card hugs the bubble's width and the slots take it, wrapping nothing wider, so the
+   * bubble is never widened to the group's (N4). Left out, the card is the group's width.
+   */
+  fit?: boolean;
   /** The real reply ("Daniel already replied"), first; null when there is none. */
   replied: ReactNode;
   /** The first two suggestions' words; the second fades out. Both put their words in the field. */
@@ -292,7 +297,9 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     <View
       testID="inline-suggestions"
       style={{
-        width: props.width ?? bubble.share,
+        ...(props.fit === true
+          ? { maxWidth: bubble.share }
+          : { width: props.width ?? bubble.share }),
         alignSelf: "flex-start",
         borderRadius: theme.radius.inlineCard,
         overflow: "hidden",
@@ -306,6 +313,8 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
           gap: spacing,
           paddingHorizontal: group.inset,
           paddingBottom: group.inset,
+          // Width of nothing to the card's own measure, the card's width to the layout: the slots never make the card wider than its bubble.
+          ...(props.fit === true ? { width: 0, minWidth: "100%" } : {}),
         }}
       >
         {/* The real reply on the suggestions' edges: one inset for every child of the group (AD0-50). */}

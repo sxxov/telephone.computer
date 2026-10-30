@@ -67,7 +67,6 @@ test("Text: a text that may wrap is painted in its first frame, and through ever
   env.window = { ...env.window, width: 401 };
   const view = mount(Text, {
     textStyle: "body",
-    message: true,
     children: MESSAGE,
   });
   // Before the platform has said anything: painted, as the platform sets it, with the pass listening.
@@ -109,7 +108,6 @@ test("Text: words the kit has balanced before are drawn at their settled width i
   env.window = { ...env.window, width: 403 };
   const first = mount(Text, {
     textStyle: "body",
-    message: true,
     children: MESSAGE,
   });
   laid(first, UNEVEN);
@@ -119,7 +117,6 @@ test("Text: words the kit has balanced before are drawn at their settled width i
   // Another row with the same words: balanced and painted in its first frame, before any report of its lines.
   const again = mount(Text, {
     textStyle: "body",
-    message: true,
     children: MESSAGE,
   });
   expect(drawnOf(again).maxWidth).toBe(settled);
@@ -127,16 +124,14 @@ test("Text: words the kit has balanced before are drawn at their settled width i
   // A recycled row that held other words is given these.
   const recycled = mount(Text, {
     textStyle: "body",
-    message: true,
     children: "Other words.",
   });
   expect(drawnOf(recycled).maxWidth).toBeUndefined();
-  recycled.update({ textStyle: "body", message: true, children: MESSAGE });
+  recycled.update({ textStyle: "body", children: MESSAGE });
   expect(drawnOf(recycled).maxWidth).toBe(settled);
   // A text that has not settled is not taken for one: other words at the same window start as any text does.
   const unknown = mount(Text, {
     textStyle: "body",
-    message: true,
     children: `${MESSAGE} Thanks.`,
   });
   expect(drawnOf(unknown)).toEqual({
@@ -150,12 +145,11 @@ test("Text: what a text settled to holds only for its own window, platform and s
   env.window = { ...env.window, width: 404 };
   const first = mount(Text, {
     textStyle: "body",
-    message: true,
     children: MESSAGE,
   });
   laid(first, UNEVEN);
   laid(first, EVEN);
-  const props = { textStyle: "body", message: true, children: MESSAGE };
+  const props = { textStyle: "body", children: MESSAGE };
   expect(drawnOf(mount(Text, props)).maxWidth).toBe(balanced(UNEVEN));
   // Another window width, another text size, another style: asked again.
   env.window = { ...env.window, width: 405 };

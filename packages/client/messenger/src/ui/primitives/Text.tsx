@@ -52,6 +52,11 @@ export type TextProps = {
    * pair forced onto one line at a narrow measure breaks into one-word lines.
    */
   message?: boolean;
+  /**
+   * An element laid inline after the words, as the last word of the last line (a bubble's time slot): it wraps to a line of its own
+   * when the last line has no room, as a word would. Only a message takes it.
+   */
+  tail?: ReactNode;
   /** The words, and any `LinkText` inside them. */
   children: ReactNode;
 };
@@ -116,6 +121,7 @@ function fixedPair(props: r<TextProps>): boolean {
 /** What `Drawn` is given besides the text's own props: the words as drawn and the layout it reports. */
 type DrawnProps = TextProps & {
   words: ReactNode;
+  tail?: ReactNode;
   /** The text is set no wider than this: the balance pass's narrower measure. */
   maxWidth?: number;
   onTextLayout?: (event: r<{ nativeEvent: TextLayoutEventData }>) => void;
@@ -158,7 +164,14 @@ function Drawn(props: r<DrawnProps>) {
         placement,
       ]}
     >
-      {props.words}
+      {props.tail === undefined ? (
+        props.words
+      ) : (
+        <>
+          {props.words}
+          {props.tail}
+        </>
+      )}
     </NativeTextView>
   );
 }
@@ -278,6 +291,11 @@ function FixedText(props: r<TextProps & { words: string }>) {
  * last line; a heading, a label or centred words break balanced (AD3-3, AD4-8).
  */
 export function Text(props: r<TextProps>) {
+  // A message's words are set once, as the platform breaks them, with no tie or balance pass after the first layout: a bubble's text wrapped
+  // greedily in its first frame, then again tied, then again balanced to a narrower measure while the page slid in, and a bubble is as wide
+  // as its words (WhatsApp's wrap, N7).
+  if (props.message === true)
+    return <Drawn {...props} words={props.children} tail={props.tail} />;
   const plain = plainWords(props);
   if (plain === null) return <Drawn {...props} words={props.children} />;
   const words = numbered(props, plain);
