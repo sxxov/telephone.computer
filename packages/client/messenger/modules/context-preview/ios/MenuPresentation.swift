@@ -415,13 +415,21 @@ final class MenuPresentation {
     }
   }
 
-  /** The sheet went: the row under the copy shows, and the copy fades off it. */
-  func release() {
+  /**
+   * The sheet went: the row under the copy shows, and the copy fades off it. `now`: the screen is going (popped, covered), and the copy is gone
+   * at once, since a fade of 0.2 s left it over the chat list for frames.
+   */
+  func release(now: Bool = false) {
     guard keeping else { return }
     keeping = false
     Self.holding = nil
     source.alpha = 1
     attachment?.alpha = 1
+    if now {
+      teardown()
+      onEnd()
+      return
+    }
     UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
       self.lifted.alpha = 0
       self.liftedAttachment?.alpha = 0

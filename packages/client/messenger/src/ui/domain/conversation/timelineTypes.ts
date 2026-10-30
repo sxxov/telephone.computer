@@ -18,6 +18,8 @@ export type TimelineAnchor = {
   release(): void;
   /** Whether the menu's lifted copy of the held message is up: its row is hidden under it. */
   copying(): boolean;
+  /** The screen is going: the menu's copy is gone at once. */
+  leave(): void;
   /** Brings the row (newest-first place) `gap` below the list's top. */
   reveal(index: number, gap: number): void;
 };

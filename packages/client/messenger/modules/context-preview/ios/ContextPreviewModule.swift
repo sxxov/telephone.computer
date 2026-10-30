@@ -67,8 +67,8 @@ public final class ContextPreviewModule: Module {
       DispatchQueue.main.async { MenuPresentation.holding?.hold(bottom: CGFloat(bottom)) }
     }
     Function("holdsMessage") { () -> Bool in MenuPresentation.holding != nil }
-    Function("releaseMessage") {
-      DispatchQueue.main.async { MenuPresentation.holding?.release() }
+    Function("releaseMessage") { (now: Bool) in
+      DispatchQueue.main.async { MenuPresentation.holding?.release(now: now) }
     }
 
     View(ContextPreviewView.self) {

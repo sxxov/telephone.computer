@@ -281,6 +281,7 @@ test("the reply sheet's hold names the row by its place in the list's own order,
     lift: (at: r<{ index: number; above: number }>) =>
       calls.push(`lift ${String(at.index)} ${String(at.above)}`),
     release: () => calls.push("release"),
+    leave: () => calls.push("leave"),
   };
   // [day, 1, 2]: the row 2 places from the oldest is the newest, index 0 of the list.
   const lift = { key: "k", index: 2, above: 300 };
@@ -289,8 +290,8 @@ test("the reply sheet's hold names the row by its place in the list's own order,
   shown.flush();
   expect(calls).toEqual(["lift 0 300"]);
   shown.unmount();
-  // The list leaving the screen lets the menu's copy go (the release of an anchor with no hold does nothing).
-  expect(calls.at(-1)).toBe("release");
+  // The list leaving the screen takes the menu's copy off at once.
+  expect(calls.at(-1)).toBe("leave");
   calls.length = 0;
   const none = mount(
     Timeline,

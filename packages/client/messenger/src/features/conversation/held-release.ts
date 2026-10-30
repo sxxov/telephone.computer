@@ -17,11 +17,11 @@ type Leaving = {
  * ends, and `blur`, which a popped screen never gets), covered by another (`blur`), or removed with no transition (`beforeRemove`). The
  * focus effect's cleanup and the list's unmount follow as the last word.
  */
-export function useReleaseOnBlur(anchor: r<Pick<EndAnchor, "release">>): void {
-  useFocusEffect(useCallback(() => () => anchor.release(), [anchor]));
+export function useReleaseOnBlur(anchor: r<Pick<EndAnchor, "leave">>): void {
+  useFocusEffect(useCallback(() => () => anchor.leave(), [anchor]));
   const navigation = useNavigation() as unknown as Leaving;
   useEffect(() => {
-    const release = () => anchor.release();
+    const release = () => anchor.leave();
     const stops = [
       navigation.addListener("transitionStart", (event) => {
         if (event.data?.closing === true) release();

@@ -6,7 +6,11 @@ import { endAnchor } from "../../../packages/client/messenger/src/features/conve
 type Scroll = readonly [string, ...unknown[]];
 
 function listed(
-  held?: r<{ has(): boolean; hold(bottom: number): void; release(): void }>,
+  held?: r<{
+    has(): boolean;
+    hold(bottom: number): void;
+    release(now: boolean): void;
+  }>,
 ) {
   const calls: Scroll[] = [];
   const list = {
@@ -95,7 +99,7 @@ test("the menu's lifted message is given the same place as the held row, and let
   const { anchor } = listed({
     has: () => true,
     hold: (bottom: number) => seen.push(`hold ${bottom}`),
-    release: () => seen.push("release"),
+    release: (now: boolean) => seen.push(now ? "release now" : "release"),
   });
   anchor.lift({ index: 0, above: 580 });
   anchor.lift({ index: 0, above: 620 });

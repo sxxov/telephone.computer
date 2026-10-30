@@ -37,6 +37,8 @@ export type EndAnchor = {
   letGo(): void;
   /** Whether the menu's lifted copy stands for the held row: the row is hidden while it does. */
   copying(): boolean;
+  /** The screen is going (popped, covered, unmounted): the menu's copy is gone at once, with no scroll back. */
+  leave(): void;
   /** The sheet went: the list returns to where it was before the hold, unless the reader let it go. */
   release(): void;
   unpin(): void;
@@ -49,7 +51,8 @@ export type HeldMessage = {
   /** Whether a menu keeps its message lifted now. */
   has(): boolean;
   hold(bottom: number): void;
-  release(): void;
+  /** `now`: the screen is going, and the copy is gone at once. */
+  release(now: boolean): void;
 };
 
 export function endAnchor(held?: r<HeldMessage>): EndAnchor {
@@ -85,8 +88,11 @@ export function endAnchor(held?: r<HeldMessage>): EndAnchor {
     letGo() {
       rest = null;
     },
+    leave() {
+      held?.release(true);
+    },
     release() {
-      held?.release();
+      held?.release(false);
       if (rest === null) return;
       list?.scrollToOffset({ offset: rest, animated: true });
       rest = null;

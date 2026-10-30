@@ -27,6 +27,6 @@ export function useHiddenRow(
     () => setCopy(sheetUp && anchor.copying()),
     [anchor, sheetUp],
   );
-  useEffect(() => () => anchor.release(), [anchor]);
+  useEffect(() => () => anchor.leave(), [anchor]);
   return copy ? row : null;
 }

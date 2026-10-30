@@ -21,20 +21,21 @@ const Timeline = await loadSource(
 const useReleaseOnBlur = (await loadSource(
   "features/conversation/held-release.ts",
   "useReleaseOnBlur",
-)) as unknown as (anchor: { release: () => void }) => void;
+)) as unknown as (anchor: { leave: () => void }) => void;
 
 const NOW = Date.parse(message(5).sentAt);
 
 /** The module's copy as the screen sees it: up from the Reply (the module set it in the tap), given places, let go. */
 function copyOf() {
-  const copy = { up: true, places: [] as number[] };
+  const copy = { up: true, places: [] as number[], gone: [] as string[] };
   const held = {
     has: () => copy.up,
     hold: (bottom: number) => {
       copy.places.push(bottom);
     },
-    release: () => {
+    release: (now: boolean) => {
       copy.up = false;
+      copy.gone.push(now ? "at once" : "faded");
     },
   };
   return { copy, anchor: endAnchor(held) };
@@ -84,6 +85,8 @@ test("the sheet put away lets the copy go; before it has a place for the message
   shown.update(props(anchor, "gone"));
   shown.flush();
   expect(copy.up).toBe(false);
+  // The sheet's going fades the copy off its row, which shows under it.
+  expect(copy.gone).toEqual(["faded"]);
   shown.unmount();
 });
 
@@ -96,6 +99,8 @@ test("the list leaving the screen lets the copy go, with the sheet up or not yet
     expect(copy.up, sheet).toBe(true);
     shown.unmount();
     expect(copy.up, sheet).toBe(false);
+    // A screen going takes the copy off at once: a fade left it over the chat list for frames.
+    expect(copy.gone, sheet).toEqual(["at once"]);
   }
 });
 
@@ -108,7 +113,7 @@ function screenWithCopy() {
   const { copy, anchor } = copyOf();
   env.native.focused = true;
   const probe = mount(
-    ((inner: { anchor: { release: () => void } }) => {
+    ((inner: { anchor: { leave: () => void } }) => {
       useReleaseOnBlur(inner.anchor);
       return null;
     }) as never,
@@ -137,6 +142,7 @@ test("a screen popped (the back button, a gesture) lets the copy go as the trans
   expect(copy.up).toBe(true);
   fire("transitionStart", { closing: true });
   expect(copy.up).toBe(false);
+  expect(copy.gone).toEqual(["at once"]);
   probe.unmount();
 });
 
@@ -195,7 +201,7 @@ test("a Reply that gets no sheet lets the copy go after the module's wait, and o
     "if let self, self.keeping, !self.given { self.release() }",
   );
   // `release` ends everything the copy is: the row shows, the copy fades and the overlay goes, and a second call does nothing.
-  const release = swift.slice(swift.indexOf("func release()"));
+  const release = swift.slice(swift.indexOf("func release(now: Bool = false)"));
   expect(release.slice(0, release.indexOf("func cancel()"))).toContain(
     "guard keeping else { return }",
   );

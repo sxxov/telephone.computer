@@ -25,7 +25,7 @@ type Views = {
   contextPreviewAvailable: () => boolean;
   holdMenuMessage: (bottom: number) => void;
   holdsMenuMessage: () => boolean;
-  releaseMenuMessage: () => void;
+  releaseMenuMessage: (now?: boolean) => void;
 };
 
 const module = fileURLToPath(
@@ -292,7 +292,8 @@ async function moduleWith(modules: readonly string[]) {
             name: moduleName,
             holdsMessage: () => true,
             holdMessage: (bottom: number) => asked.push(`hold ${bottom}`),
-            releaseMessage: () => asked.push("release"),
+            releaseMessage: (now: boolean) =>
+              asked.push(now ? "release now" : "release"),
           }
         : null,
   }));
@@ -332,7 +333,7 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   expect(swift).toContain("static var holding: MenuPresentation?");
   expect(swift).not.toContain("static weak var holding");
   expect(swift).toContain("func hold(bottom: CGFloat)");
-  expect(swift).toContain("func release()");
+  expect(swift).toContain("func release(now: Bool = false)");
   expect(swift).toContain("overlay.isUserInteractionEnabled = false");
   expect(swift).toContain('Function("holdMessage")');
   expect(swift).toContain('Function("releaseMessage")');
@@ -350,7 +351,8 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   expect(built.views.holdsMenuMessage()).toBe(true);
   built.views.holdMenuMessage(572);
   built.views.releaseMenuMessage();
-  expect(built.asked).toEqual(["hold 572", "release"]);
+  built.views.releaseMenuMessage(true);
+  expect(built.asked).toEqual(["hold 572", "release", "release now"]);
   const without = await moduleWith([]);
   expect(without.views.holdsMenuMessage()).toBe(false);
   without.views.holdMenuMessage(572);

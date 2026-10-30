@@ -25,7 +25,7 @@ export function ContextPreviewView(props: r<ContextPreviewProps>) {
 type ContextPreviewModule = {
   holdsMessage(): boolean;
   holdMessage(bottom: number): void;
-  releaseMessage(): void;
+  releaseMessage(now: boolean): void;
 };
 
 /**
@@ -47,11 +47,11 @@ export function holdsMenuMessage(): boolean {
   );
 }
 
-/** The reply sheet went: the message goes back to its row. */
-export function releaseMenuMessage(): void {
+/** The reply sheet went: the message goes back to its row; with `now`, the screen is going and the copy is gone at once. */
+export function releaseMenuMessage(now = false): void {
   requireOptionalNativeModule<ContextPreviewModule>(
     "ContextPreview",
-  )?.releaseMessage();
+  )?.releaseMessage(now);
 }
 
 /**

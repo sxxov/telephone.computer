@@ -46,7 +46,7 @@ await mock.module(ownModule("context-preview"), () => ({
   holdMenuMessage: (bottom: number) => {
     heldMenu.holds.push(bottom);
   },
-  releaseMenuMessage: () => {
+  releaseMenuMessage: (_now?: boolean) => {
     heldMenu.releases += 1;
   },
 }));
