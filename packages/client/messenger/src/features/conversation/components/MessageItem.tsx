@@ -39,6 +39,7 @@ import { suggestionTarget } from "../targets";
 import { reactionsViewId } from "../view-ids";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
+import { hasGroupWidth } from "../group-width";
 import { MemorySparkle } from "./MemorySparkle";
 import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 import { PendingMessage } from "./PendingMessage";
@@ -230,7 +231,11 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.
-  const width = useBubbleWidth(row.avatar !== "none", grouped);
+  // A message that can take a group has the group's width from its first paint, so a group that arrives later adds height and re-wraps nothing (`hasGroupWidth`).
+  const width = useBubbleWidth(
+    row.avatar !== "none",
+    hasGroupWidth(row, grouped, env.scope !== null),
+  );
   const hosted = width === undefined ? {} : { width };
   const selected = state.selection?.event.messageId === row.event.messageId;
   // The reply sheet is up for this message: the timeline holds it over the sheet, and a tap shrinks the sheet.

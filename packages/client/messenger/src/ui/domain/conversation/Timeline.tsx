@@ -155,10 +155,9 @@ function useLift(
   anchor: TimelineAnchor,
   lift: r<TimelineLift> | null,
   count: number,
+  grown: wr<SharedValue<number>> | undefined,
 ): { held: number | null; letGo: () => void } {
   const [freed, setFreed] = useState<string | null>(null);
-  // The held row stands one row gap clear of the sheet's top: its bottom edge is the bubble's, and the bubble's shadow and time sit on it.
-  const gap = useTheme().spacing[2];
   const key = lift?.key ?? null;
   const holding = lift !== null && freed !== key;
   const index = lift?.index ?? -1;
@@ -168,8 +167,12 @@ function useLift(
   useLayoutEffect(() => {
     if (lift === null) anchor.release();
     else if (holding)
-      anchor.lift({ index: count - 1 - index, above: above + gap });
-  }, [anchor, key, holding, index, above, gap]);
+      // The sheet stands over the field as it is: a draft's lines raise the sheet's top, and the `above` the screen gives is for a one-line field, with the layout's own gap (`ABOVE_COMPOSER`) over the sheet.
+      anchor.lift({
+        index: count - 1 - index,
+        above: above + (grown?.get() ?? 0),
+      });
+  }, [anchor, key, holding, index, above]);
   return {
     held: holding ? index : null,
     letGo: () => {
@@ -432,7 +435,12 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
 ) {
   const theme = useTheme();
   const { anchor } = props;
-  const { held, letGo } = useLift(anchor, props.lift, props.rows.length);
+  const { held, letGo } = useLift(
+    anchor,
+    props.lift,
+    props.rows.length,
+    props.dock?.field?.grown,
+  );
   const scroll = useChatScroll(props, held !== null);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
@@ -462,8 +470,8 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         renderScrollComponent={renderScroll}
         // An inverted scroll view's automatic inset lands on the wrong side: the bar's height is the start line's padding.
         contentInsetAdjustmentBehavior="never"
-        // A tap on the status bar sends a flipped list to the other end (its newest rows): while a row is held the hold's scroll is the only writer.
-        scrollsToTop={held === null}
+        // UIKit's status bar tap scrolls a list to the start of its content, which a flipped list has at its newest rows: the opposite of what iOS people expect (the oldest). React Native has no hook to choose the target, so the tap is off.
+        scrollsToTop={false}
         itemLayoutAnimation={LAYOUT}
         // A row whose height grows is its cell's animated frame (`LAYOUT`) and the cell clips it: the grown card is drawn only as far as the cell has grown, so it never covers the row beside it (N1).
         CellRendererComponentStyle={CLIP}

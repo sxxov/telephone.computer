@@ -287,17 +287,14 @@ test("the reply sheet's hold names the row by its place in the list's own order,
   const { props } = timeline([message(1), message(2)], { anchor, lift });
   const shown = mount(Timeline, props);
   shown.flush();
-  expect(calls).toEqual([`lift 0 ${String(300 + env.theme.spacing[2])}`]);
+  expect(calls).toEqual(["lift 0 300"]);
   shown.unmount();
   const none = mount(
     Timeline,
     timeline([message(1)], { anchor, lift: null }).props,
   );
   none.flush();
-  expect(calls).toEqual([
-    `lift 0 ${String(300 + env.theme.spacing[2])}`,
-    "release",
-  ]);
+  expect(calls).toEqual(["lift 0 300", "release"]);
   none.unmount();
 });
 
@@ -313,6 +310,31 @@ test("the timeline hands its list's scroll events to its anchor", () => {
     nativeEvent: { contentOffset: { y: 40 } },
   });
   expect(seen).toEqual([40]);
+});
+
+test("the hold stands over the sheet as the field is: the field's growth, a draft's lines, is added to the room above the sheet", () => {
+  const calls: string[] = [];
+  const anchor = {
+    ...endAnchor(),
+    lift: (at: r<{ index: number; above: number }>) =>
+      calls.push(`lift ${String(at.index)} ${String(at.above)}`),
+  };
+  const grown = { value: 22, get: () => 22 };
+  const lift = { key: "k", index: 2, above: 300 };
+  const { props } = timeline([message(1), message(2)], {
+    anchor,
+    lift,
+    dock: { room: { value: 0 }, field: { grown, moving: { value: false } } },
+  });
+  const shown = mount(Timeline, props);
+  shown.flush();
+  expect(calls).toEqual(["lift 0 322"]);
+  shown.unmount();
+});
+
+test("the list's status bar tap is off: UIKit would send a flipped list to its newest rows, the opposite of what the tap means", () => {
+  const { element } = timeline([message(1)]);
+  expect(list(element).props.scrollsToTop).toBe(false);
 });
 
 test("the timeline's scroll view is keyboard-controller's chat scroll view, inverted, lifting with the keyboard by the offset the timeline gave it", () => {
