@@ -1,5 +1,13 @@
 # Planning ledger
 
+## The user's sends sit among the person's messages by time (C150, owner's direct ask) — 2026-10-30
+
+- Cause: WhatsApp never delivers a send to the device that sent it (whatsmeow skips its own device, `send.go` `encryptMessageForDevices`), so every in-app WhatsApp send stayed a saved send with no echo, drawn after all messages, without ticks or a quotable message. The tests faked the echo; no real account ran.
+- Runtime: a source-confirmed WhatsApp send is handed to mautrix-whatsapp as the account's own message, as WhatsApp tells the other devices (`mobile/send_echo.go`); it is saved at WhatsApp's time with the account as sender and binds to its command. The account policy and `ReadAccountLastDataAt` ignore that copy, so the quiet-source warning still counts only the source.
+- Client: a send not echoed yet sits at its tap's time among the loaded messages, not after them; one older than the oldest loaded message waits for its page (`one-timeline.ts`).
+- Owed: a send already confirmed with no echo before this change, or one whose process died between WhatsApp's ack and the copy, stays a saved send (shown at its time, no ticks); nothing run on a real WhatsApp account or the owner's phone yet.
+- Commit fbcfb024. Evidence (CI): `one-timeline.unit.test.ts` 15 pass (3 new, failing before); `test:affected` 9 files, 112 pass; Go `mobile` and `localmatrix` under both tag sets, new `send_echo_test.go` (fails without the copy) and `TestAccountLastDataIsNoSendOfThisPhone`; guard, format, lint, typecheck, typecheck:mobile, knip pass.
+
 ## Chat rebuilt on an end-anchored list; v0.2 build 435107 waiting for the phone — 2026-10-30
 
 - Merged on main, full gate green each: W4 composer growth, collapse (Reanimated commit pausing off), swipe-to-quote, back from the far edge only, strip in the dock (12ba93ac, 4c19a7db); reply sheet laid out first, one list move, native held-message copy with leak-tested release, one continuous dim (2947e60a, 80a5b8ca, 8baf3040, 9be98aab); W3 timeline as an inverted list in KeyboardChatScrollView plus W4's banded progressive blur under the bar and over the composer (b02f14f2, squashed); W3 rounds 10 to 12: hold gap, framed list end above the dock, WhatsApp text measure with the time inline, bubble widths decided at first paint, no re-wrap on entry (7271232c, 2abe1009).
