@@ -1,10 +1,21 @@
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import {
+  Pressable,
+  ScrollView,
+  View,
+  type LayoutChangeEvent,
+} from "react-native";
 import {
   GestureDetector,
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { SHEET_DRAWN_AFTER_MS } from "../../../limits";
+import { MOTION_ROLES, physics } from "../../theme/motion";
 import { hitSlopFor } from "../../primitives/hit";
 import { SheetHandle } from "../../overlays/native/SheetHandle";
 import { Surface } from "../../primitives/Surface";
@@ -78,6 +89,41 @@ function Handle(props: r<{ onCollapse: () => void; label: string }>) {
 }
 
 /**
+ * How the sheet comes in: laid out at once (the dock measures it and the list lifts the message it answers), and not drawn until its
+ * layout has been still for `SHEET_DRAWN_AFTER_MS`, then risen from the dock's bottom edge, which clips it, on the spatial spring. Its
+ * first frames were the sheet at half height with its rows overlapping and the lifted message over them (C150, W4-SHEET-1).
+ */
+function useRise() {
+  const shown = useSharedValue(0);
+  const height = useSharedValue(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drawn = useRef(false);
+  const laidOut = useCallback(
+    (measured: number) => {
+      height.set(measured);
+      if (drawn.current) return;
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        drawn.current = true;
+        shown.set(withSpring(1, physics(MOTION_ROLES.spatial.default)));
+      }, SHEET_DRAWN_AFTER_MS);
+    },
+    [shown, height],
+  );
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const style = useAnimatedStyle(() => ({
+    opacity: shown.get() > 0 ? 1 : 0,
+    transform: [{ translateY: (1 - shown.get()) * height.get() }],
+  }));
+  return { style, laidOut };
+}
+
+/**
  * The reply sheet, up (ui.md 3.4, C137): drawn by the app above the composer,
  * which stays in view below it, since the platform sheets open in their own
  * window over the composer (DR-05). It sits on the kit `Sheet`'s surface, the
@@ -94,10 +140,14 @@ export function ReplySheet(props: r<ReplySheetProps>) {
   const inset = theme.spacing[4];
   // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
   const drag = useSheetDrag(props.onCollapse);
+  const rise = useRise();
   return (
     <Animated.View
-      style={[{ maxHeight: props.maxHeight }, drag.moved]}
-      onLayout={props.onLayout}
+      style={[{ maxHeight: props.maxHeight }, rise.style, drag.moved]}
+      onLayout={(event: r<LayoutChangeEvent>) => {
+        rise.laidOut(event.nativeEvent.layout.height);
+        props.onLayout();
+      }}
     >
       <View
         style={{

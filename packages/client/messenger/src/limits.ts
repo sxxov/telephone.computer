@@ -205,3 +205,8 @@ export const CHAT_KEEP_MS = 30 * 60_000;
 // line records (about half a kilobyte), and a conversation page is 50 messages, so 2,000 hold the messages of the dozens of
 // chats a person moves between in a session (about a megabyte), and the oldest go first.
 export const SETTLED_TEXTS_MAX = 2_000;
+// The reply sheet, from the long-press menu (C150, W4-SHEET-1): the panel is laid out at once and drawn once its layout has been
+// still this long, so no frame shows it at half height with its rows overlapping, and the message the list lifts above it has
+// cleared the sheet's place by then (the lift scrolls over the same few frames): two frames at 60 Hz for the layout to be final, and
+// a few more for the lift. A first estimate; the sheet then rises from the dock's bottom edge on the spatial spring.
+export const SHEET_DRAWN_AFTER_MS = 120;
