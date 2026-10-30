@@ -145,7 +145,7 @@ class MemoryAccessQueries {
       shared AS (${shared(groupId, this.#policy.requiredSchemaVersion, assignmentId)})
       SELECT scope.access_epoch, shared.owner_tenant_id,
         CASE shared.mode WHEN 'chat' THEN json_array(shared.chat_key)
-          ELSE (SELECT json_group_array(chats.chat_key ORDER BY chats.chat_key)
+          ELSE (SELECT json_group_array(chats.chat_key)
             FROM chats WHERE chats.owner_tenant_id = shared.owner_tenant_id)
         END AS chat_keys
       FROM scope LEFT JOIN shared ON 1`.execute(this.#control.db);
@@ -158,8 +158,9 @@ class MemoryAccessQueries {
           ? null
           : {
               tenantId: row.owner_tenant_id,
-              // The statement builds this array of chat keys itself.
-              chatKeys: JSON.parse(row.chat_keys) as string[],
+              // The statement builds this array of chat keys itself, unordered: hosted libSQL rejects
+              // ORDER BY inside an aggregate.
+              chatKeys: (JSON.parse(row.chat_keys) as string[]).sort(),
             },
     };
   }

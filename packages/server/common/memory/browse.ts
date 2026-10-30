@@ -1,5 +1,6 @@
 import type { TenantSchema } from "@server/common/tenant-db/schema";
 import { sql, type Kysely, type RawBuilder } from "kysely";
+import { oldestCitationFirst } from "./sql-order";
 
 // Memory browsing (C17, C31, C33): one page of chats' memories, newest first
 // by when their evidence was sent, with each memory's history. Memories are
@@ -84,10 +85,12 @@ function afterFilter(after: r<MemoryPosition> | undefined) {
 }
 
 function memoryOf(row: r<Row>): BrowsedMemory {
-  // The statement builds these arrays itself.
-  const supersededBy = JSON.parse(row.superseded_by) as string[];
-  const reasons = JSON.parse(row.reasons) as InvalidationReason[];
-  const citations = JSON.parse(row.citations) as [string, string, string][];
+  // The statement builds these arrays itself, unordered.
+  const supersededBy = (JSON.parse(row.superseded_by) as string[]).sort();
+  const reasons = (JSON.parse(row.reasons) as InvalidationReason[]).sort();
+  const citations = (
+    JSON.parse(row.citations) as [string, string, string][]
+  ).sort(oldestCitationFirst);
   return {
     id: row.id,
     chatKey: row.chat_key,
@@ -121,15 +124,14 @@ function memoryOf(row: r<Row>): BrowsedMemory {
 function withHistory(pageSql: RawBuilder<unknown>) {
   return sql<Row>`WITH page AS (${pageSql})
     SELECT page.*,
-      (SELECT json_group_array(link.new_memory_id ORDER BY link.new_memory_id)
+      (SELECT json_group_array(link.new_memory_id)
         FROM memory_supersessions AS link
         WHERE link.old_memory_id = page.id) AS superseded_by,
-      (SELECT json_group_array(reason ORDER BY reason) FROM (
+      (SELECT json_group_array(reason) FROM (
         SELECT DISTINCT reason FROM memory_invalidations
         WHERE memory_id = page.id)) AS reasons,
       (SELECT json_group_array(json_array(
-          source.source_message_id, source.revision, source.sent_at)
-          ORDER BY source.sent_at, source.source_message_id, source.revision)
+          source.source_message_id, source.revision, source.sent_at))
         FROM memory_citations AS citation
         JOIN source_messages AS source ON source.id = citation.source_ref_id
         WHERE citation.memory_id = page.id) AS citations

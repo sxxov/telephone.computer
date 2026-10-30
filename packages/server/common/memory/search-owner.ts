@@ -5,6 +5,7 @@ import {
   type SearchPlan,
 } from "@server/common/tenant-db/search-text";
 import { sql, type Kysely, type RawBuilder } from "kysely";
+import { binaryOrder, oldestCitationFirst } from "./sql-order";
 
 /** One owner search: the chats to search and the query embedding. */
 export type OwnerSearch = {
@@ -109,13 +110,15 @@ function checked(search: r<OwnerSearch>, policy: r<OwnerSearchPolicy>) {
 }
 
 function citationsOf(json: string): OwnerMemoryCitation[] {
-  // The statement builds this array itself: [source message id, revision, sent at], oldest first.
+  // The statement builds this array itself, unordered: [source message id, revision, sent at].
   const rows = JSON.parse(json) as [string, string, string][];
-  return rows.map(([sourceMessageId, revision, sentAt]) => ({
-    sourceMessageId,
-    revision,
-    sentAt,
-  }));
+  return rows
+    .sort(oldestCitationFirst)
+    .map(([sourceMessageId, revision, sentAt]) => ({
+      sourceMessageId,
+      revision,
+      sentAt,
+    }));
 }
 
 type HeadRow = [
@@ -129,8 +132,9 @@ type HeadRow = [
 ];
 
 function calendarOf(json: string): CalendarHead[] {
-  // The statement builds this array itself; the table's CHECKs fix which fields each kind has.
+  // The statement builds this array itself, unordered; the table's CHECKs fix which fields each kind has.
   const rows = JSON.parse(json) as HeadRow[];
+  rows.sort((a, b) => binaryOrder(a[0], b[0]));
   return rows.map(([id, kind, fromDate, toDate, fromAt, toAt, timeZone]) =>
     kind === "date"
       ? { id, kind, fromDate: fromDate!, toDate: toDate! }
@@ -302,13 +306,12 @@ export async function searchOwnerMemories(
       memory.speaker_ref, memory.subject_ref,
       memory.source_start_at, memory.source_end_at,
       (SELECT json_group_array(json_array(
-          source.source_message_id, source.revision, source.sent_at)
-          ORDER BY source.sent_at, source.source_message_id, source.revision)
+          source.source_message_id, source.revision, source.sent_at))
         FROM memory_citations AS citation
         JOIN source_messages AS source ON source.id = citation.source_ref_id
         WHERE citation.memory_id = top.memory_id) AS citations,
       (SELECT json_group_array(json_array(entry.id, entry.kind, entry.from_date,
-          entry.to_date, entry.from_at, entry.to_at, entry.time_zone) ORDER BY entry.id)
+          entry.to_date, entry.from_at, entry.to_at, entry.time_zone))
         FROM calendar_entries AS entry
         WHERE entry.memory_id = top.memory_id AND entry.kind <> 'cancel'
           AND NOT EXISTS (SELECT 1 FROM calendar_entries AS next

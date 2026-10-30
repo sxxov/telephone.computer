@@ -31,7 +31,7 @@ export function scope(groupId: string, actor: string) {
  */
 function eligibleOwners(groupId: string, requiredSchemaVersion: number) {
   return sql`SELECT assigned.owner,
-      json_group_array(assigned.chat_key ORDER BY assigned.chat_key) AS chat_keys
+      json_group_array(assigned.chat_key) AS chat_keys
     FROM (
       SELECT owner_tenant_id AS owner, chat_key FROM group_assignments
       WHERE group_id = ${groupId} AND mode = 'chat'
@@ -83,8 +83,9 @@ export function createEligibilityQueries(
             : [
                 {
                   tenantId: row.owner,
-                  // The statement builds this array of chat keys itself.
-                  chatKeys: JSON.parse(row.chat_keys) as string[],
+                  // The statement builds this array of chat keys itself, unordered: hosted libSQL rejects
+                  // ORDER BY inside an aggregate.
+                  chatKeys: (JSON.parse(row.chat_keys) as string[]).sort(),
                 },
               ],
         ),
