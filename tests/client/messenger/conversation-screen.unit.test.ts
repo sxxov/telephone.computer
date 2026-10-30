@@ -5,7 +5,7 @@ import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 import { scrollEdge } from "./ui-native-modules.support";
-import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
+import { endAnchor } from "../../../packages/client/messenger/src/features/conversation/end-anchor";
 import { timelineRows } from "../../../packages/client/messenger/src/features/conversation/bubbles";
 import {
   call,
@@ -48,7 +48,7 @@ const FloatingLayer = await loadSource(
 const useFloatingLayout = (await loadSource(
   "features/conversation/floating.ts",
   "useFloatingLayout",
-)) as unknown as (draft: string) => unknown;
+)) as unknown as (draft: string, docked?: boolean) => unknown;
 const useLeaving = (await loadSource(
   "features/conversation/leaving.ts",
   "useLeaving",
@@ -94,7 +94,7 @@ function timeline(
       createElement("View", { testID: `row-${row.event.sequence}` }),
     extraData: undefined,
     footer: null,
-    anchor: bottomAnchor(),
+    anchor: endAnchor(),
     inset: { top: 134, bottom: 100 },
     keyboardOffset: 26,
     ...overrides,
@@ -103,31 +103,10 @@ function timeline(
   return { element, rows, props, loads: () => loads };
 }
 
-/** The scroll view's settings the timeline provides (the keyboard's offset, the inset callback, the strip's room), wherever it sits in the tree. */
-function scrollContext(value: unknown): Node | undefined {
-  if (Array.isArray(value)) {
-    for (const part of value) {
-      const found = scrollContext(part);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  }
-  if (value === null || typeof value !== "object") return undefined;
-  const node = value as Node;
-  const provided = node.props?.value as Record<string, unknown> | undefined;
-  if (
-    provided !== undefined &&
-    typeof provided === "object" &&
-    "onInsetChange" in provided
-  )
-    return node;
-  return scrollContext(node.props?.children);
-}
-
-/** The FlashList the timeline drew, whatever is around it (the keyboard's context, Android's gesture area). */
+/** The list the timeline drew, whatever is around it (the keyboard's context, Android's gesture area). */
 const list = (element: r<Node>): Node => {
-  const found = nodes(element, "FlashList")[0];
-  if (found === undefined) throw new Error("Expected a FlashList");
+  const found = nodes(element, "FlatList")[0];
+  if (found === undefined) throw new Error("Expected a FlatList");
   return found;
 };
 
@@ -139,32 +118,35 @@ function press(value: unknown, label: string): void {
   call(button, "onPress");
 }
 
-test("the timeline opens at the newest message and reads older pages from the top", () => {
+test("the timeline is an inverted list, newest first, that opens at the newest message and reads older pages at its far end", () => {
   const events = [message(1), message(2), message(3)];
   const { element, rows, loads } = timeline(events);
-  expect(list(element).props.data).toBe(rows);
-  expect(list(element).props.maintainVisibleContentPosition).toMatchObject({
-    startRenderingFromBottom: true,
-  });
-  call(list(element), "onStartReached");
+  const data = list(element).props.data as readonly { key: string }[];
+  expect(data.map((row) => row.key)).toEqual(
+    [...rows].reverse().map((row) => row.key),
+  );
+  expect(list(element).props.inverted).toBe(true);
+  call(list(element), "onEndReached");
   press(
-    draw(() => list(element).props.ListHeaderComponent, {}),
+    draw(() => list(element).props.ListFooterComponent, {}),
     "Earlier messages",
   );
   expect(loads()).toBe(2);
 });
 
-test("the list's content gets the home indicator's height as well, which iOS's scroll to its end would not reach: held over the reply sheet (AD1-32) and at rest above the composer (AD4-11)", () => {
+test("the list's room at its end is the composer's row and, on iOS, the home indicator's, as a height at once: the field's growth is the dock's, on its own spring", () => {
   const events = [message(1), message(2)];
-  const lift = { key: "k", index: 2, above: 300 };
-  const style = (kind: "ios-glass" | "android", given: unknown) =>
-    list(timeline(events, { lift: given }, kind).element).props
-      .contentContainerStyle;
-  // The scroll view's own clamp is the content and its contentInset, not the adjusted inset the home indicator adds.
-  expect(style("ios-glass", lift)).toEqual({ paddingBottom: 100 + 34 });
-  expect(style("ios-glass", null)).toEqual({ paddingBottom: 100 + 34 });
+  const room = (kind: "ios-glass" | "android") => {
+    const end = draw(
+      () => list(timeline(events, {}, kind).element).props.ListHeaderComponent,
+      {},
+    );
+    return nodes(end, "View").find((node) => styleOf(node).height !== undefined)
+      ?.props.style;
+  };
+  expect(room("ios-glass")).toEqual({ height: 100 + 34 });
   // Android has no automatic inset.
-  expect(style("android", lift)).toEqual({ paddingBottom: 100 });
+  expect(room("android")).toEqual({ height: 100 });
 });
 
 test("the timeline draws a day label for a day row and the screen's bubble for a message row", () => {
@@ -173,7 +155,8 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
   const renderItem = list(element).props.renderItem as (
     info: unknown,
   ) => unknown;
-  const day = draw(() => renderItem({ item: rows[0], index: 0 }) as never, {});
+  // The rows come newest first: the list's index 2 is the day label, the oldest row.
+  const day = draw(() => renderItem({ item: rows[0], index: 2 }) as never, {});
   expect(text(day)).toBe("Today");
   expect(nodes(day, "Text")[0]?.props.accessibilityRole).toBe("header");
   const first = draw(
@@ -183,17 +166,6 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
   expect(
     nodes(first, "View").some((node) => node.props.testID === "row-1"),
   ).toBe(true);
-  const getItemType = list(element).props.getItemType as (
-    item: unknown,
-  ) => string;
-  expect(rows.map((row) => getItemType(row))).toEqual(["day", "text", "text"]);
-  const withPhoto = timelineRows(
-    [message(1, { media: "m", mediaKind: "image" })],
-    NOW,
-    null,
-  );
-  expect(withPhoto.map((row) => getItemType(row))).toEqual(["day", "media"]);
-  expect(list(element).props.keyExtractor).toBeDefined();
   expect(
     rows.map((row) =>
       (list(element).props.keyExtractor as (r: unknown) => string)(row),
@@ -201,13 +173,11 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
   ).toEqual(["day-1", "1", "2"]);
 });
 
-test("the timeline's content starts below the floating header and ends above the floating composer, with the screen's sides", () => {
+test("the timeline's content starts below the floating header, with the screen's sides", () => {
   const { element, rows } = timeline([message(1)]);
-  // The list pads its end by the composer and, on iOS, the home indicator's room, which the scroll to its end does not reach (AD4-11); the start and the sides are the kit's rows' own.
-  expect(list(element).props.contentContainerStyle).toEqual({
-    paddingBottom: 100 + 34,
-  });
-  const start = draw(() => list(element).props.ListHeaderComponent, {});
+  // The start line sits at the list's far end, below the bar: an inverted scroll view's automatic inset lands on the wrong side.
+  expect(list(element).props.contentInsetAdjustmentBehavior).toBe("never");
+  const start = draw(() => list(element).props.ListFooterComponent, {});
   expect(
     nodes(start, "View").some((node) => styleOf(node).paddingTop === 134),
   ).toBe(true);
@@ -234,9 +204,9 @@ test("the timeline reports the newest and oldest messages on screen, not day lab
   const changed = list(element).props.onViewableItemsChanged as (
     info: unknown,
   ) => void;
-  // [day, 1, 2, 3]: the day row is not a message.
+  // [day, 1, 2, 3], as the list reports them, newest first: the day row is not a message.
   changed({
-    viewableItems: [{ item: rows[0] }, { item: rows[2] }, { item: rows[3] }],
+    viewableItems: [{ item: rows[3] }, { item: rows[2] }, { item: rows[0] }],
   });
   changed({ viewableItems: [{ item: rows[0] }] });
   changed({ viewableItems: [] });
@@ -244,30 +214,28 @@ test("the timeline reports the newest and oldest messages on screen, not day lab
 });
 
 test("the timeline stops reading at the start of the chat and offers a retry on failure", () => {
-  const header = (props: r<Record<string, unknown>>) =>
+  const start = (props: r<Record<string, unknown>>) =>
     draw(
       () =>
-        list(timeline([message(1)], props).element).props.ListHeaderComponent,
+        list(timeline([message(1)], props).element).props.ListFooterComponent,
       {},
     );
-  expect(text(header({ hasOlder: false }))).toBe(
+  expect(text(start({ hasOlder: false }))).toBe(
     "Start of this chat on this phone.",
   );
-  expect(text(header({ hasOlder: false, rows: [] }))).toBe(
+  expect(text(start({ hasOlder: false, rows: [] }))).toBe(
     "No messages in this chat on this phone.",
   );
   // The first page is read under the list's skeleton (`ready`), never under a line of words that the list then replaces; reading older pages above is a line of its own (OWN-6).
-  expect(text(header({ ready: false }))).not.toContain("Loading messages");
-  expect(text(header({ loadingOlder: true }))).toBe(
-    "Loading earlier messages…",
-  );
+  expect(text(start({ ready: false }))).not.toContain("Loading messages");
+  expect(text(start({ loadingOlder: true }))).toBe("Loading earlier messages…");
   expect(
     list(timeline([message(1)], { loadingOlder: true }).element).props
-      .onStartReached,
+      .onEndReached,
   ).toBeUndefined();
   expect(
     list(timeline([message(1)], { hasOlder: false }).element).props
-      .onStartReached,
+      .onEndReached,
   ).toBeUndefined();
   let retries = 0;
   const failed = draw(
@@ -279,15 +247,15 @@ test("the timeline stops reading at the start of the chat and offers a retry on 
             retries += 1;
           },
         }).element,
-      ).props.ListHeaderComponent,
+      ).props.ListFooterComponent,
     {},
   );
   press(failed, "Try again");
   expect(retries).toBe(1);
 });
 
-test("dragging the timeline follows the finger with the keyboard, and it hands its list and scroll events to its anchor", () => {
-  const anchor = bottomAnchor();
+test("dragging the timeline follows the finger with the keyboard, and it hands its list to its anchor", () => {
+  const anchor = endAnchor();
   const scroll = {
     onScrollBeginDrag: () => undefined,
     onScrollEndDrag: () => undefined,
@@ -298,94 +266,86 @@ test("dragging the timeline follows the finger with the keyboard, and it hands i
   expect(list(element).props).toMatchObject({
     keyboardDismissMode: "interactive",
     keyboardShouldPersistTaps: "handled",
-    // The list's scroll view is the one that follows the keyboard.
-    renderScrollComponent: ChatScrollView,
     ref: anchor.attach,
-    onScroll: anchor.onScroll,
-    onLayout: anchor.onLayout,
-    onContentSizeChange: anchor.onContentSizeChange,
     // Media reads wait for the list to settle.
-    onScrollBeginDrag: scroll.onScrollBeginDrag,
     onMomentumScrollEnd: scroll.onMomentumScrollEnd,
   });
+  // The list's scroll view is the one that follows the keyboard.
+  expect(typeof list(element).props.renderScrollComponent).toBe("function");
 });
 
-test("the timeline hands each scroll event to its anchor and tells the conversation's bar how far it has scrolled (Android's bar steps to its scrolled tone, AD4-19)", () => {
-  const seen: string[] = [];
-  const real = bottomAnchor();
+test("the reply sheet's hold names the row by its place in the list's own order, newest first, and the sheet going releases it", () => {
+  const calls: string[] = [];
   const anchor = {
-    ...real,
-    onScroll: (event: r<{ nativeEvent: { contentOffset: { y: number } } }>) =>
-      seen.push(`anchor ${String(event.nativeEvent.contentOffset.y)}`),
+    ...endAnchor(),
+    lift: (at: r<{ index: number; above: number }>) =>
+      calls.push(`lift ${String(at.index)} ${String(at.above)}`),
+    release: () => calls.push("release"),
   };
-  provide(BarUnderContext, {
-    under: false,
-    report: (offset: number) => seen.push(`bar ${String(offset)}`),
-  });
+  // [day, 1, 2]: the row 2 places from the oldest is the newest, index 0 of the list.
+  const lift = { key: "k", index: 2, above: 300 };
+  const { props } = timeline([message(1), message(2)], { anchor, lift });
+  const shown = mount(Timeline, props);
+  shown.flush();
+  expect(calls).toEqual([`lift 0 ${String(300 + env.theme.spacing[2])}`]);
+  shown.unmount();
+  const none = mount(
+    Timeline,
+    timeline([message(1)], { anchor, lift: null }).props,
+  );
+  none.flush();
+  expect(calls).toEqual([
+    `lift 0 ${String(300 + env.theme.spacing[2])}`,
+    "release",
+  ]);
+  none.unmount();
+});
+
+test("the timeline hands its list's scroll events to its anchor", () => {
+  const seen: number[] = [];
+  const anchor = {
+    ...endAnchor(),
+    onScroll: (event: r<{ nativeEvent: { contentOffset: { y: number } } }>) =>
+      seen.push(event.nativeEvent.contentOffset.y),
+  };
   const { element } = timeline([message(1)], { anchor });
   call(list(element), "onScroll", {
-    nativeEvent: { contentOffset: { y: 240 } },
+    nativeEvent: { contentOffset: { y: 40 } },
   });
-  expect(seen).toEqual(["anchor 240", "bar 240"]);
-  provide(BarUnderContext, { under: false, report: () => undefined });
+  expect(seen).toEqual([40]);
 });
 
-test("the timeline's scroll view is keyboard-controller's chat scroll view, lifting with the keyboard by the offset the timeline gave it", () => {
+test("the timeline's scroll view is keyboard-controller's chat scroll view, inverted, lifting with the keyboard by the offset the timeline gave it", () => {
   useThemeKind("ios-glass");
-  const insets: number[] = [];
-  provide(ChatScrollContext, {
-    offset: 26,
-    onInsetChange: (inset: r<{ bottom: number }>) => insets.push(inset.bottom),
-  });
+  provide(ChatScrollContext, { offset: 26 });
   const given = { contentContainerStyle: { paddingBottom: 100 } };
   const [view] = nodes(draw(ChatScrollView, given), "KeyboardChatScrollView");
-  // FlashList's own props go through; the keyboard's settings are added.
+  // The list's own props go through; the keyboard's settings are added.
   expect(view?.props).toMatchObject({
     ...given,
+    inverted: true,
     keyboardLiftBehavior: "always",
     offset: 26,
   });
-  call(view!, "onContentInsetChange", { bottom: 300 });
-  expect(insets).toEqual([300]);
 });
 
-test("the timeline hands its anchor the padding the keyboard adds, and not the home indicator's room, which the content's own padding carries (AD5-12)", () => {
-  env.insets.bottom = 34;
-  const seen: string[] = [];
-  const real = bottomAnchor();
-  const anchor = {
-    ...real,
-    setAutomatic: (bottom: number) => seen.push(`automatic ${String(bottom)}`),
-    setPadding: (bottom: number) => seen.push(`padding ${String(bottom)}`),
-  };
-  const { props } = timeline([message(1)], { anchor });
-  const shown = mount(Timeline, props);
-  shown.flush();
-  const context = scrollContext(shown.tree);
-  expect(context?.props.value).toMatchObject({ offset: 26 });
-  (
-    context?.props.value as {
-      onInsetChange: (inset: r<{ bottom: number }>) => void;
-    }
-  ).onInsetChange({ bottom: 291 });
-  // The end the list rests at (React Native's) is the end the anchor knows: the room iOS adds is in the content's padding already.
-  expect(seen).toEqual(["padding 291"]);
-  shown.unmount();
-  seen.length = 0;
-  onAndroid();
-  const android = timeline([message(1)], { anchor }, "android");
-  const mounted = mount(Timeline, android.props);
-  mounted.flush();
-  expect(seen).toEqual([]);
-  mounted.unmount();
-  onIos();
+test("while the reply sheet holds a row the keyboard controller leaves the list's offset alone, so the hold's one scroll is the only writer", () => {
+  useThemeKind("ios-glass");
+  provide(ChatScrollContext, { offset: 26, holding: true });
+  const [held] = nodes(draw(ChatScrollView, {}), "KeyboardChatScrollView");
+  expect(held?.props.keyboardLiftBehavior).toBe("never");
+  provide(ChatScrollContext, { offset: 26, holding: false });
+  const [free] = nodes(draw(ChatScrollView, {}), "KeyboardChatScrollView");
+  expect(free?.props.keyboardLiftBehavior).toBe("always");
 });
 
 test("a list whose data is in at its first frame is drawn at once: no skeleton, no wait for its rows (a chat opened again)", () => {
   const { props } = timeline([message(1), message(2)]);
   const mounted = mount(Timeline, props);
   mounted.flush();
-  const views = nodes(mounted.tree, "Animated.View");
+  const views = nodes(mounted.tree, "Animated.View").filter(
+    (node) => node.props.pointerEvents !== undefined,
+  );
   // The list's own layer only, shown and touchable at the first frame; the skeleton layer was never drawn.
   expect(views).toHaveLength(1);
   expect(views[0]?.props.pointerEvents).toBe("auto");
@@ -419,7 +379,7 @@ test("on Android the timeline sits in a gesture area that drags the keyboard dow
     interpolator: "ios",
     style: { flex: 1 },
   });
-  expect(nodes(element, "FlashList")).toHaveLength(1);
+  expect(nodes(element, "FlatList")).toHaveLength(1);
   onIos();
   useThemeKind("ios-glass");
   expect(nodes(timeline([message(1)]).element, "KeyboardGestureArea")).toEqual(
@@ -623,10 +583,10 @@ test("the conversation's header is declared once: the route asks for the bar, an
 });
 
 /** The floating layout's numbers, read by a probe that mounts the hook. */
-function floating(draft = "") {
+function floating(draft = "", docked = false) {
   const seen: { current: Record<string, unknown> } = { current: {} };
   const probe = () => {
-    seen.current = useFloatingLayout(draft) as unknown as Record<
+    seen.current = useFloatingLayout(draft, docked) as unknown as Record<
       string,
       unknown
     >;
@@ -696,6 +656,21 @@ test("a chat opened with a draft has the composer at the draft's height from its
     empty.shown.unmount();
     drafted.shown.unmount();
   }
+});
+
+test("a docked composer's row is one line high whatever its draft holds: the field's growth is the dock's, which the list's end room has, so the draft's lines are not the room twice until the composer is measured (T13)", () => {
+  const draft =
+    "Okay, I will bring the lychee deck to the client meeting and we can go through the numbers together before the call at three";
+  useThemeKind("ios-glass");
+  env.insets.bottom = 34;
+  const empty = floating("", true);
+  const drafted = floating(draft, true);
+  expect(drafted.seen.current.bottom).toBe(empty.seen.current.bottom);
+  expect(drafted.seen.current.timelineBottom).toBe(
+    empty.seen.current.timelineBottom,
+  );
+  empty.shown.unmount();
+  drafted.shown.unmount();
 });
 
 test("the composer and the list follow the keyboard frame by frame and settle a fixed gap above it, with or without a home indicator", () => {
@@ -772,12 +747,6 @@ test("the floating layer is the screen's size and moves with the keyboard withou
       left: 0,
     },
   });
-});
-
-test("the timeline lays out under the bar by the list's own content inset", () => {
-  useThemeKind("ios-glass");
-  const { element } = timeline([message(1)]);
-  expect(list(element).props.contentInsetAdjustmentBehavior).toBe("automatic");
 });
 
 test("on Android a group's avatar in the bar's title is M3 Expressive's 4-sided cookie, and a person's or an unknown chat's a circle; iOS keeps circles", () => {

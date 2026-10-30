@@ -32,6 +32,7 @@ import {
 } from "../../native/read-model";
 import { seedLines } from "../../ui/fields/messageLines";
 import { NO_CAPABILITY } from "./capability";
+import { sendsQuery } from "./sends-query";
 import type { LiveSend } from "./live-send";
 import { Outbox, type DeliveryNote, type SendBridge } from "./outbox";
 
@@ -134,32 +135,6 @@ export function useOutboxDelivery(
       foreground.remove();
     };
   }, [outbox, connections, readModel]);
-}
-
-/** One chat's saved sends, newest first, older pages on request. */
-function sendsQuery(
-  readModel: ReadModel,
-  connection: r<ReadConnection>,
-  chatKey: string,
-  chat: r<CanonicalChatRef>,
-) {
-  return infiniteQueryOptions({
-    queryKey: readModelKeys.sends(connection, chatKey),
-    queryFn: ({ pageParam }: r<{ pageParam: string | null }>) =>
-      readModel.bridge.listSends({
-        network: connection.network,
-        connectionId: connection.connectionId,
-        generation: connection.generation,
-        accountId: chat.accountId,
-        conversationId: chat.conversationId,
-        limit: NATIVE_SEND_PAGE_MAX,
-        ...(pageParam === null ? {} : { beforeSeq: pageParam }),
-      }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last: r<ListSendsResponse>) => last.nextBeforeSeq,
-    // Change events naming the chat read them again.
-    staleTime: Infinity,
-  });
 }
 
 export function useSends(

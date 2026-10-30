@@ -413,15 +413,15 @@ test("the sheet says the Ask field is in use while it has the keyboard or holds 
 });
 
 /** The dock with the composer in it, as the conversation puts them together. */
-function dockOf(
+function dockProps(
   over: r<{
     asking?: boolean;
     strip?: unknown;
     dimmed?: boolean;
     bottom?: number;
   }> = {},
-): Node {
-  return mount(ComposerDock, {
+) {
+  return {
     bottom: over.bottom ?? 34,
     onHeight: () => undefined,
     dimmed: over.dimmed ?? false,
@@ -431,7 +431,11 @@ function dockOf(
       model: composerStub(),
       hideRow: over.asking === true,
     }),
-  }).tree as Node;
+  };
+}
+
+function dockOf(over: r<Parameters<typeof dockProps>[0]> = {}): Node {
+  return mount(ComposerDock, dockProps(over)).tree as Node;
 }
 
 test("the dock is a native view that carries the name the screen gives it, so the iOS long-press menu keeps its card above it (AD5-11)", () => {
@@ -621,7 +625,7 @@ test("the composer's dock puts the reply area above the composer's field, in the
   expect(nodes(without, "TextInput")).toHaveLength(1);
 });
 
-test("on Android the composer sits on the page colour, which runs past the dock's sides and down to the screen's bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", () => {
+test("on Android the composer sits on the page colour, which runs past the dock's sides and down to the screen's bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", async () => {
   reset();
   const backdrop = (tree: unknown) =>
     nodes(tree, "Animated.View").find(
@@ -645,10 +649,32 @@ test("on Android the composer sits on the page colour, which runs past the dock'
   const ios = backdrop(dockOf());
   expect(ios).toBeDefined();
   expect(styleOf(ios!)).toMatchObject({ bottom: -34, top: 0 });
-  const [ramp] = nodes(ios, "Svg");
+  // With the module's blur (W4-EDGE-2) the edge is a blur of the system's material from the screen's bottom, near-opaque under the home
+  // indicator and faded over the same 24 pt above the glass; the tone and ramp below are its fallback (a build without the view, Reduce Transparency).
+  const [blur] = nodes(ios, "BarBlurView");
+  expect(blur?.props).toMatchObject({
+    from: "bottom",
+    solid: 34,
+    ramp: COMPOSER.ios.blurFade,
+  });
+  expect(styleOf(blur!)).toMatchObject({
+    bottom: 0,
+    top: COMPOSER.ios.softAbove - COMPOSER.ios.ramp,
+  });
+  expect(nodes(ios, "Svg")).toHaveLength(0);
+  // Under Reduce Transparency the system's materials are solid, so the page's plain tone and ramp stand in.
+  env.native.reduceTransparency = true;
+  const reduced = mount(ComposerDock, dockProps());
+  reduced.flush();
+  await Promise.resolve();
+  reduced.flush();
+  env.native.reduceTransparency = false;
+  const plain = backdrop(reduced.tree);
+  expect(nodes(plain, "BarBlurView")).toHaveLength(0);
+  const [ramp] = nodes(plain, "Svg");
   expect(ramp?.props.height).toBe(COMPOSER.ios.ramp);
   expect(styleOf(ramp!).top).toBe(COMPOSER.ios.softAbove - COMPOSER.ios.ramp);
-  const solid = nodes(ios, "View").find(
+  const solid = nodes(plain, "View").find(
     (node) => styleOf(node).top === COMPOSER.ios.softAbove,
   );
   expect(styleOf(solid!)).toMatchObject({
@@ -691,9 +717,13 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     // of it over the dim). The tone below the glass stays either way.
     const ramp = (tree: unknown) =>
       nodes(tree, "Svg").map((node) => styleOf(node).opacity);
+    // At rest iOS draws the blur instead of the ramp; while the sheet is up the ramp stands in, clear, and the blur is gone in the same update.
     expect(ramp(held)).toEqual(kind === "ios-glass" ? [0] : []);
-    expect(ramp(dockOf({ strip: marker }))).toEqual(
-      kind === "ios-glass" ? [1] : [],
+    expect(nodes(held, "BarBlurView")).toHaveLength(0);
+    const rest = dockOf({ strip: marker });
+    expect(ramp(rest)).toEqual([]);
+    expect(nodes(rest, "BarBlurView")).toHaveLength(
+      kind === "ios-glass" ? 1 : 0,
     );
   }
 });

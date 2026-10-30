@@ -35,9 +35,11 @@ const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
 
 const listeners = new Map<string, Set<(on: boolean) => void>>();
 
-/** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, and a change is fired through `env.native.accessibility`. */
+/** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, Reduce Transparency `env.native.reduceTransparency`, and a change is fired through `env.native.accessibility`. */
 const accessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(env.native.reduceMotion),
+  isReduceTransparencyEnabled: () =>
+    Promise.resolve(env.native.reduceTransparency),
   announceForAccessibility: (words: string) => {
     env.native.announced.push(words);
   },
@@ -333,6 +335,7 @@ export const env = {
     finishes: true,
     /** Whether the system asks for less motion, and the settings listeners the app is listening with. */
     reduceMotion: false,
+    reduceTransparency: false,
     accessibility: new Map<string, (on: boolean) => void>(),
     /** The navigator themes the stacks were given, in order. */
     navigationThemes: [] as unknown[],

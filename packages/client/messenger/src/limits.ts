@@ -172,6 +172,10 @@ export const CONVERSATION_SKELETON_AFTER_MS = 100;
 // before the tap. Eight are the rows one Chats screen shows (a tap on the fourth row drew a page-wide skeleton over messages
 // the phone had, UL-71-OWN6-part7-1); each costs one page of messages in memory, and they are read one after another.
 export const CHAT_OPEN_AHEAD = 8;
+// The replyable targets of an opening chat are read ahead with its page (`readChatOpening`, from Chats' read-ahead): this many of
+// their pages at most, so the groups of the newest messages are known before the tap and a group never arrives into a drawn list
+// (C146). A page of targets is a few hundred short records; a chat with more is read on, a page at a time, by the screen.
+export const REPLYABLE_AHEAD_PAGES = 5;
 // How long after Chats shows its top chats the reads above start: its own first draws are done by then, and the reads
 // (which run on the JS thread when they answer) do not take the first frames from them.
 export const CHAT_OPEN_AHEAD_DELAY_MS = 500;

@@ -8,7 +8,7 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import type { DraftStore } from "../../data/drafts";
 import { useComposer } from "../composer/hooks/useComposer";
 import { useScrollIdle } from "../media/api";
-import { bottomAnchor } from "./anchor";
+import { endAnchor } from "./end-anchor";
 import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
 import { rekeyed, type OneTimeline } from "./one-timeline";
@@ -80,7 +80,7 @@ function useSheetHeight(area: number, expanded: boolean): number {
 /** The dock and the list's anchor, which leaves the offset to the dock while it moves. */
 function useDockAnchor() {
   const dock = useDock();
-  const [anchor] = useState(() => bottomAnchor(dock.busy, dock.land));
+  const [anchor] = useState(() => endAnchor());
   return { dock, anchor };
 }
 
@@ -138,7 +138,7 @@ export function useConversation(props: r<ConversationProps>) {
   const scope = useSuggestionScope(props);
   // Photos read only while the timeline is still.
   const scroll = useScrollIdle();
-  const layout = useFloatingLayout(composer.text);
+  const layout = useFloatingLayout(composer.text, true);
   const { dock, anchor } = useDockAnchor();
   const { sheet, flow, handlers } = useReplyUi({
     chatKey,
@@ -158,7 +158,6 @@ export function useConversation(props: r<ConversationProps>) {
     replyable,
     sheet: flow.opener,
     pending: merged.pending,
-    anchor,
   });
   const rows = useTimelineRows(merged, props.group);
   const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);

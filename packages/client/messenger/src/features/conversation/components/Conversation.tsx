@@ -73,13 +73,18 @@ function TimelineLayer(
     const frame = requestAnimationFrame(() => anchor.followEnd());
     return () => cancelAnimationFrame(frame);
   }, [sending, anchor]);
+  // A send that lands at the end after the first paint (the saved sends answered late, a send from another surface) is growth the glide takes, as a tapped send is: the page is never replaced in one frame (C146).
+  const waiting = [...model.merged.pending.keys()].join(" ");
+  useEffect(() => {
+    if (waiting !== "") anchor.arm();
+  }, [waiting, anchor]);
   useEffect(() => {
     if (selected === null) return;
     const index = model.rows.findIndex(
       (row) => row.kind === "message" && row.event.messageId === selected,
     );
     // The selected row's band (its capsule has its own room above it) starts at the bar's edge: no sliver of the message above shows between them.
-    if (index >= 0) anchor.reveal(index, 0);
+    if (index >= 0) anchor.reveal(model.rows.length - 1 - index, 0);
   }, [selected, anchor]);
   return (
     <MediaReadsOpen.Provider value={model.scroll.idle}>

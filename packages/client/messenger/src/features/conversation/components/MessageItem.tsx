@@ -42,7 +42,6 @@ import { InlineSuggestions } from "./InlineSuggestions";
 import { MemorySparkle } from "./MemorySparkle";
 import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 import { PendingMessage } from "./PendingMessage";
-import { useLateGroup } from "./use-late-group";
 
 /** What every message row needs of its chat. */
 export type ItemEnv = {
@@ -65,7 +64,6 @@ export type ItemEnv = {
   /** Sends the draft again (Retry under a send that did not go). */
   onRetry: () => void;
   /** A message's inline group arrived after its row was drawn: the list glides to its new end instead of jumping there (C146). */
-  onLateGroup: () => void;
 };
 
 /**
@@ -231,7 +229,6 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   const media = mediaFor(row, env);
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
-  useLateGroup(env, row.event.messageId, grouped);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.
   const width = useBubbleWidth(row.avatar !== "none", grouped);
   const hosted = width === undefined ? {} : { width };

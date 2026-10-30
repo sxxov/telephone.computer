@@ -107,7 +107,7 @@ export function useGroupMemories(
  * the rows change the previous answer stays, so the indicators do not blink.
  */
 export function useMemoriesForMessages(
-  account: ReadyAccount,
+  account: ReadyAccount | null,
   chatKey: string,
   sourceMessageIds: readonly string[],
 ): {
@@ -115,21 +115,27 @@ export function useMemoriesForMessages(
   /** Other members' memories were not all read; the counts are never too high. */
   readonly partial: boolean;
   readonly pending: boolean;
+  /** The answer shown is the previous window's, kept while this window's is read. */
+  readonly stale: boolean;
   readonly failed: boolean;
   retry(): void;
 } {
   const key = sourceMessageIds.join("\n");
   const chunks = useMemo(() => sourceChunks(sourceMessageIds), [key]);
+  // Nobody signed in reads nothing; the hook is the same either way, so the conversation that asks it stays mounted when the account arrives.
   const results = useQueries({
-    queries: chunks.map((ids: readonly string[]) => ({
-      ...memoriesForMessagesQuery(
-        account.api.client,
-        account.userId,
-        chatKey,
-        ids,
-      ),
-      placeholderData: keepPreviousData,
-    })),
+    queries:
+      account === null
+        ? []
+        : chunks.map((ids: readonly string[]) => ({
+            ...memoriesForMessagesQuery(
+              account.api.client,
+              account.userId,
+              chatKey,
+              ids,
+            ),
+            placeholderData: keepPreviousData,
+          })),
   });
   const combined = combineSources(
     results.map((result) => result.data as SourcesRead | undefined),
@@ -138,6 +144,7 @@ export function useMemoriesForMessages(
     byMessage: combined.byMessage,
     partial: combined.partial,
     pending: results.some((result) => result.isPending),
+    stale: results.some((result) => result.isPlaceholderData),
     failed: combined.unavailable || results.some((result) => result.isError),
     retry: () => {
       for (const result of results) void result.refetch();

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import {
   useCallback,
   useContext,
@@ -10,9 +9,16 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
-import { KeyboardGestureArea } from "react-native-keyboard-controller";
 import {
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewProps,
+} from "react-native";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { KeyboardGestureArea } from "react-native-keyboard-controller";
+import Reanimated, {
+  LinearTransition,
+  useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withSpring,
@@ -24,14 +30,11 @@ import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { MOTION_ROLES, physics } from "../../theme/motion";
 import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
-import { systemTimers } from "../../../timers";
 import { Arrival } from "./Arrival";
-import { BarUnderContext } from "./barUnder";
 import { MessageListSkeleton } from "./MessageSkeleton";
-import { useGlide } from "./useGlide";
-import { usePinnedEnd } from "./usePinnedEnd";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { type FieldGrowth } from "./fieldGrowth";
+import { markFresh } from "./freshRows";
 import { Held, type HeldPlace } from "./Held";
 import type {
   TimelineAnchor,
@@ -96,11 +99,7 @@ export type TimelineProps<Message extends { kind: "message"; key: string }> = {
    */
   dock?: {
     room: SharedValue<number>;
-    moving: SharedValue<boolean>;
-    landing: SharedValue<number>;
-    rest: SharedValue<number>;
-    sheetUp: SharedValue<boolean>;
-    /** How much taller than one line the composer's field is now (C150): the list makes that room below its content in the frame it is written. */
+    /** How much taller than one line the composer's field is now (C150): the list makes that room at its end, and the keyboard controller moves the offset with it. */
     field?: FieldGrowth;
   };
   /** How much less than its own height the keyboard lifts the list. */
@@ -145,21 +144,6 @@ function Day(props: r<{ label: string }>) {
 }
 
 /**
- * The list starts at its end and keeps its place as older pages arrive. A
- * gliding scroll reports positions short of the end on its way, which the
- * anchor would take for the reader scrolling away, so it does not glide.
- */
-const FROM_BOTTOM = {
-  startRenderingFromBottom: true,
-  // No autoscroll of FlashList's own: it was one more writer of the offset on its own clock beside the anchor's and the dock's
-  // (UL-71 S0). The anchor follows new messages, and only while the dock is at rest.
-  animateAutoScrollToBottom: false,
-};
-
-// A row counts as on screen once any of it shows; fixed for the list's life.
-const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
-
-/**
  * The reply sheet's hold on the list (DR-17): while the sheet is up, its
  * message is held floating just over it; the rows after it, which the sheet
  * covers, are hidden so none shows between the message and the sheet, and
@@ -170,8 +154,11 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
 function useLift(
   anchor: TimelineAnchor,
   lift: r<TimelineLift> | null,
+  count: number,
 ): { held: number | null; letGo: () => void } {
   const [freed, setFreed] = useState<string | null>(null);
+  // The held row stands one row gap clear of the sheet's top: its bottom edge is the bubble's, and the bubble's shadow and time sit on it.
+  const gap = useTheme().spacing[2];
   const key = lift?.key ?? null;
   const holding = lift !== null && freed !== key;
   const index = lift?.index ?? -1;
@@ -180,8 +167,9 @@ function useLift(
   // thread, so the list's landing is known when the room moves back (a passive effect ran a frame or more after it).
   useLayoutEffect(() => {
     if (lift === null) anchor.release();
-    else if (holding) anchor.lift({ index, above });
-  }, [anchor, key, holding, index, above]);
+    else if (holding)
+      anchor.lift({ index: count - 1 - index, above: above + gap });
+  }, [anchor, key, holding, index, above, gap]);
   return {
     held: holding ? index : null,
     letGo: () => {
@@ -192,83 +180,6 @@ function useLift(
       setFreed(key);
     },
   };
-}
-
-/**
- * What the timeline tells its scroll view, and its anchor of the room below
- * the content: the keyboard's padding. The home indicator's height, which
- * iOS's automatic content inset adds, is returned for the content's own
- * padding and is not the anchor's: React Native scrolls a list to its end
- * without that inset, and the padding makes the end it scrolls to clear of
- * the indicator, so that is where the list rests and the anchor's end. Told
- * the room as well, the anchor put its end that far past where the list
- * rests: the list never showed its end, what it was owed by a follow never
- * cleared, and a change under a list scrolled up (a reaction's capsule)
- * took it to the end (AD5-12).
- */
-function useChatScroll(
-  anchor: TimelineAnchor,
-  spec: r<
-    Pick<
-      TimelineProps<never>,
-      "keyboardOffset" | "rise" | "lift" | "dock" | "ready"
-    >
-  >,
-) {
-  // The dock's shared values are library handles, handed on as they are and never written here; `r<>` made them read-only deep.
-  const dock = spec.dock as TimelineProps<never>["dock"];
-  const { keyboardOffset, rise } = spec;
-  const theme = useTheme();
-  // The anchor, told through to the scroll view's own thread (`usePinnedEnd`).
-  const pin = usePinnedEnd(anchor, theme.platform === "ios");
-  const reduced = useReducedMotion();
-  // A send's growth at the list's end springs the offset by it on the UI thread (`useGlide`).
-  const glide = useGlide(pin.anchor, reduced);
-  // The notices' room on its own spring; the dock's room (the strip's or the sheet's) is written by the dock's own moves, and the
-  // list's end is their sum in every frame.
-  const inflow = useSharedValue(rise);
-  // Without a dock (the kit's own pages) there is no room beyond the notices'.
-  const none = useSharedValue(0);
-  const room = dock?.room ?? none;
-  const field = dock?.field?.grown ?? none;
-  const extra = useDerivedValue(() => inflow.value + room.value + field.value);
-  useLayoutEffect(() => {
-    // Reduce Motion: the room is made at once, with no travel.
-    if (reduced.current === true) inflow.value = rise;
-    else inflow.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
-  }, [rise]);
-  const insets = useSafeAreaInsets();
-  const automatic = theme.platform === "ios" ? insets.bottom : 0;
-  const onInsetChange = useCallback(
-    (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
-    [anchor],
-  );
-  const scroll = useMemo(
-    () => ({
-      offset: keyboardOffset,
-      onInsetChange,
-      extra,
-      hold: pin.hold,
-      glide,
-      ...(dock === undefined ? {} : { dock }),
-    }),
-    [keyboardOffset, onInsetChange, extra, pin.hold, glide, dock],
-  );
-  // The anchor reads the list's scroll events, and the frame's bar is told how far it has scrolled, so it steps to its
-  // scrolled tone once messages run under it (Android).
-  // While the list is hidden under its placeholders its scrolling is not the reader's: the placeholders run under the bar,
-  // and say so, so the bar's tone does not change as the list arrives (OWN-6, T13); the offset it rests at is reported then.
-  const bar = useContext(BarUnderContext);
-  const offset = useRef(0);
-  const onScroll = (event: Parameters<TimelineAnchor["onScroll"]>[0]) => {
-    anchor.onScroll(event);
-    offset.current = event.nativeEvent.contentOffset.y;
-    if (spec.ready) bar.report(offset.current);
-  };
-  useEffect(() => {
-    if (spec.ready) bar.report(offset.current);
-  }, [spec.ready]);
-  return { scroll, automatic, onScroll, anchor: pin.anchor };
 }
 
 /** One row of the timeline: a day's label, or the message the screen draws. */
@@ -289,22 +200,6 @@ function Entry<Message extends { kind: "message"; key: string }>(
 /** Where a row stands in the hold: none while nothing is held. */
 function placeOf(held: number | null, index: number): HeldPlace {
   return held !== null && index > held ? "covered" : "none";
-}
-
-/** Reports the on-screen range of messages; day labels are not messages. */
-function visibleRange<Message extends { kind: "message" }>(
-  viewable: readonly r<{ item: TimelineEntry<Message> | null }>[],
-  onVisible: (newest: r<Message>, oldest: r<Message>) => void,
-): void {
-  const messages = viewable.flatMap(
-    (entry: r<{ item: TimelineEntry<Message> | null }>) =>
-      entry.item === null || entry.item.kind === "day"
-        ? []
-        : [entry.item as r<Message>],
-  );
-  const oldest = messages[0];
-  const newest = messages.at(-1);
-  if (oldest !== undefined && newest !== undefined) onVisible(newest, oldest);
 }
 
 /**
@@ -350,169 +245,268 @@ function Framed(
   );
 }
 
-/**
- * Whether the list has mounted a row: FlashList mounts none in its first cycle, and none until it has measured its
- * window, so a list shown as soon as its data is ready may show its canvas empty for a frame (OWN-6, T13). A cell's
- * `renderItem` is the sign that rows are mounted, and the next commit's layout effect (`onCommit`) says they are in the
- * tree: the reveal starts there, a frame before the cells' paint, instead of on `onLoad` or on the first report of rows
- * on screen (`onViewableItemsChanged`, which waits for the viewability delay). Both stay as the fallback for a list that
- * was laid out before it had rows.
- */
-function useDrawn() {
-  const [drawn, setDrawn] = useState(false);
-  const rendered = useRef(false);
-  return {
-    drawn,
-    /** `renderItem` ran: a cell is being mounted. */
-    rendering: () => {
-      rendered.current = true;
-    },
-    /** A commit's layout effect ran: its cells are mounted. */
-    committed: () => {
-      if (rendered.current) setDrawn(true);
-    },
-    mark: (rows: number) => {
-      if (rows > 0) setDrawn(true);
-    },
-  };
+/** A row counts as on screen once any of it shows; fixed for the list's life. */
+const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
+
+/** The rows move to their new places on the glide's spring when one arrives or changes height (a send, a late group, a composer that grows). */
+const GLIDE = physics(MOTION_ROLES.spatial.glide);
+const LAYOUT = LinearTransition.springify()
+  .stiffness(GLIDE.stiffness)
+  .damping(GLIDE.damping)
+  .mass(GLIDE.mass);
+
+/** Where a new row waits until it is measured: below the list's end, out of sight. */
+const WAITING = 4000;
+
+/** Which rows are new at the list's end since it first drew (`markFresh`), by key. */
+function useFreshRows(rows: readonly r<{ key: string }>[]) {
+  const seen = useRef(new Map<string, boolean>());
+  const started = useRef(false);
+  useMemo(() => {
+    markFresh(seen.current, rows, started.current);
+    started.current = true;
+  }, [rows]);
+  return seen.current;
 }
 
-/** What sits above the oldest message and below the newest: the start line and the screen's footer, covered while the reply sheet holds a message. */
+/**
+ * One row of the list. A row that is new at the list's end enters from one of its own heights below its place, on the spring the rows
+ * it pushes up move on (`LAYOUT`): the two move together and nothing is drawn over another (N1). Until it is measured it waits out of
+ * sight below the end, so it is never drawn in its place for a frame while the rows above are still where they were.
+ */
+function Rise(
+  props: r<{ fresh: boolean; done: () => void; children: ReactNode }>,
+) {
+  const { fresh, done } = props;
+  const reduced = useReducedMotion();
+  const lift = useSharedValue(fresh ? WAITING : 0);
+  const entered = useRef(false);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: lift.value }],
+  }));
+  const onLayout = (event: r<LayoutChangeEvent>) => {
+    if (!fresh || entered.current) return;
+    entered.current = true;
+    done();
+    if (reduced.current === true) {
+      lift.value = 0;
+      return;
+    }
+    lift.value = event.nativeEvent.layout.height;
+    lift.value = withSpring(0, { ...GLIDE, overshootClamping: true });
+  };
+  return (
+    <Reanimated.View onLayout={onLayout} style={style}>
+      {props.children}
+    </Reanimated.View>
+  );
+}
+
+/** A cell clips its row to the frame the layout animation has reached. */
+const CLIP = { overflow: "hidden" } as const;
+
+/** The list's scroll view: one component for the list's life (the list takes its type). */
+function renderScroll(
+  props: r<ScrollViewProps>,
+): ReactElement<ScrollViewProps> {
+  return <ChatScrollView {...(props as ScrollViewProps)} />;
+}
+
+/**
+ * What the timeline tells its scroll view: the keyboard's offset, and the room it makes at its end besides the composer's (the
+ * notices' on their own spring; the dock's, the reply strip's or sheet's, written by the dock's own moves).
+ */
+function useChatScroll(
+  spec: r<Pick<TimelineProps<never>, "keyboardOffset" | "rise" | "dock">>,
+  holding: boolean,
+) {
+  // The dock's shared values are library handles, handed on as they are and never written here; `r<>` made them read-only deep.
+  const dock = spec.dock as TimelineProps<never>["dock"];
+  const { keyboardOffset, rise } = spec;
+  const reduced = useReducedMotion();
+  const inflow = useSharedValue(rise);
+  // Without a dock (the kit's own pages) there is no room beyond the notices'.
+  const none = useSharedValue(0);
+  const room = dock?.room ?? none;
+  const field = dock?.field?.grown ?? none;
+  const extra = useDerivedValue(() => inflow.value + room.value + field.value);
+  useLayoutEffect(() => {
+    // Reduce Motion: the room is made at once, with no travel.
+    if (reduced.current === true) inflow.value = rise;
+    else inflow.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
+  }, [rise]);
+  return useMemo(
+    () => ({ offset: keyboardOffset, extra, holding }),
+    [keyboardOffset, extra, holding],
+  );
+}
+
+/**
+ * The room below the newest message that the composer's row holds: its height at once, as the layout measures it. The field's growth
+ * line by line is not here: it is the dock's `FieldGrowth`, on its own spring in the list's end room (`useChatScroll`), and a spring
+ * on this height as well moved the list the other way while that one moved (a draft's page drifted down on opening).
+ */
+function EndRoom(props: r<{ room: number; children: ReactNode }>) {
+  return (
+    <View>
+      {props.children}
+      <View style={{ height: props.room }} />
+    </View>
+  );
+}
+
+/** Reports the on-screen range of messages; the rows come newest first, and day labels are not messages. */
+function visibleRange<Message extends { kind: "message" }>(
+  viewable: readonly r<{ item: TimelineEntry<Message> | null }>[],
+  onVisible: (newest: r<Message>, oldest: r<Message>) => void,
+): void {
+  const messages = viewable.flatMap(
+    (entry: r<{ item: TimelineEntry<Message> | null }>) =>
+      entry.item === null || entry.item.kind === "day"
+        ? []
+        : [entry.item as r<Message>],
+  );
+  const newest = messages[0];
+  const oldest = messages.at(-1);
+  if (oldest !== undefined && newest !== undefined) onVisible(newest, oldest);
+}
+
+/** The list's report of what is on screen, as one handler for the list's life (the list does not take a new one on the fly). */
+function useViewable<Message extends { kind: "message" }>(
+  onVisible: (newest: r<Message>, oldest: r<Message>) => void,
+) {
+  const latest = useRef(onVisible);
+  useEffect(() => {
+    latest.current = onVisible;
+  });
+  return useCallback(
+    (change: r<{ viewableItems: { item: TimelineEntry<Message> | null }[] }>) =>
+      visibleRange(
+        change.viewableItems,
+        (newest: r<Message>, oldest: r<Message>) =>
+          latest.current(newest, oldest),
+      ),
+    [],
+  );
+}
+
+/**
+ * What sits at the list's two ends: at its start, the bottom, the footer the screen gives and then the composer's room (covered while the
+ * reply sheet holds a message); at its far end, the top, the start line below the floating bar.
+ */
 function listEnds<Message extends { kind: "message"; key: string }>(
   props: r<TimelineProps<Message>>,
-  held: number | null,
-  side: number,
+  place: r<{ held: number | null; side: number; room: number; bar: number }>,
 ) {
+  const { held, side } = place;
   return {
-    header: (
+    bottom: (
+      <EndRoom room={place.room}>
+        {props.footer === null ? null : (
+          <Held place={held === null ? "none" : "covered"} side={side}>
+            {props.footer}
+          </Held>
+        )}
+      </EndRoom>
+    ),
+    top: (
       <Held place="none" side={side}>
-        <View style={{ paddingTop: props.inset.top }}>
+        <View style={{ paddingTop: props.inset.top + place.bar }}>
           <StartLine {...props.start} />
         </View>
       </Held>
     ),
-    footer:
-      props.footer === null ? null : (
-        <Held place={held === null ? "none" : "covered"} side={side}>
-          {props.footer}
-        </Held>
-      ),
   };
 }
 
-/** How long after the list's rows are mounted it is taken to have settled at its end: the opening scroll (two commands, the second on the next turn, FlashList's own) is long over. */
-const SETTLE_MS = 700;
-
 /**
- * True once the list has been drawn for `SETTLE_MS`; never false again. From then on a scroll away from the end is the
- * reader's, and the anchor stops putting the list back (`unpin`).
- */
-function useSettled(drawn: boolean, anchor: TimelineAnchor): boolean {
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    if (!drawn || settled) return;
-    return systemTimers.after(SETTLE_MS, () => {
-      anchor.unpin();
-      setSettled(true);
-    });
-  }, [drawn, settled, anchor]);
-  return settled;
-}
-
-/**
- * A chat's messages, newest at the bottom (ui-library.md §7.10): FlashList
- * starting from the bottom, keeping its place when older pages arrive above
- * and reading the next older page near the top. Its scroll view follows the
- * keyboard (`ChatScrollView`), so the messages and the composer rise together
- * and dragging the list down puts the keyboard away as the finger moves
- * (Android through a keyboard gesture area around it); its anchor keeps the
- * bottom edge in place as content grows. The composer floats over it, so its
- * content ends above it (`inset`); the native bar floats over it on iOS, which
- * the list's automatic content inset accounts for.
+ * A chat's messages, newest at the bottom (ui-library.md §7.10), laid out from its end: an inverted list, so its first layout
+ * is already at the newest message, a send or a late group grows away from where the reader looks, and older pages arrive at
+ * the far end without moving anything. Its scroll view is the keyboard controller's (`ChatScrollView`): the messages and the
+ * composer rise together with the keyboard. The composer floats over it, so its room is the list's end (`EndRoom`); the native
+ * bar floats over it on iOS, whose height is the list's start line's padding (an inverted scroll view's automatic inset would
+ * land on the wrong side).
  */
 export function Timeline<Message extends { kind: "message"; key: string }>(
   props: r<TimelineProps<Message>>,
 ) {
   const theme = useTheme();
-  const chat = useChatScroll(props.anchor, props);
-  const { anchor } = chat;
-  const { held, letGo } = useLift(anchor, props.lift);
-  const arrived = useDrawn();
+  const { anchor } = props;
+  const { held, letGo } = useLift(anchor, props.lift, props.rows.length);
+  const scroll = useChatScroll(props, held !== null);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
+  const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
+  const fresh = useFreshRows(newestFirst);
   // The rows draw again when the hold changes which of them are hidden.
   const extraData = useMemo(
     () => ({ env: props.extraData, held }),
     [props.extraData, held],
   );
   const side = theme.spacing[4];
-  const ends = listEnds(props, held, side);
-  // The scroll indicator waits until the list has settled at its end: the platform shows it for any scroll, and the list's own scroll to its end as it opens (a position it is put at, not one the reader made) flashed it (Android, T13).
-  const indicator = useSettled(arrived.drawn, anchor);
+  const insets = useSafeAreaInsets();
+  const header = useContext(HeaderHeightContext) ?? 0;
+  const ios = theme.platform === "ios";
+  const onViewable = useViewable<Message>(props.onVisible);
+  const room = props.inset.bottom + (ios ? insets.bottom : 0);
+  const ends = listEnds(props, { held, side, room, bar: ios ? header : 0 });
   const list = (
-    <ChatScrollContext value={chat.scroll}>
-      <FlashList
+    <ChatScrollContext value={scroll}>
+      <Reanimated.FlatList
         {...props.scroll}
         onScrollBeginDrag={(event) => {
           letGo();
           props.scroll?.onScrollBeginDrag(event);
         }}
-        renderScrollComponent={ChatScrollView}
-        // iOS starts the messages below the transparent bar.
-        contentInsetAdjustmentBehavior="automatic"
+        inverted
+        renderScrollComponent={renderScroll}
+        // An inverted scroll view's automatic inset lands on the wrong side: the bar's height is the start line's padding.
+        contentInsetAdjustmentBehavior="never"
+        // A tap on the status bar sends a flipped list to the other end (its newest rows): while a row is held the hold's scroll is the only writer.
+        scrollsToTop={held === null}
+        itemLayoutAnimation={LAYOUT}
+        // A row whose height grows is its cell's animated frame (`LAYOUT`) and the cell clips it: the grown card is drawn only as far as the cell has grown, so it never covers the row beside it (N1).
+        CellRendererComponentStyle={CLIP}
         ref={anchor.attach}
-        onScroll={chat.onScroll}
-        onLayout={anchor.onLayout}
-        onContentSizeChange={anchor.onContentSizeChange}
-        onCommitLayoutEffect={() => {
-          anchor.onCommit();
-          arrived.committed();
-        }}
-        data={rows}
+        onScroll={anchor.onScroll}
+        data={newestFirst}
         keyExtractor={(row) => row.key}
-        getItemType={(row) =>
-          row.kind === "day" ? "day" : props.typeOf(row as r<Message>)
-        }
         extraData={extraData}
-        renderItem={({ item, index }) => {
-          arrived.rendering();
-          return (
-            <Held place={placeOf(held, index)} side={side}>
+        renderItem={({ item, index }) => (
+          <Rise
+            fresh={fresh.get(item.key) === true}
+            done={() => fresh.set(item.key, false)}
+          >
+            <Held place={placeOf(held, rows.length - 1 - index)} side={side}>
               <Entry item={item} render={props.renderMessage} />
             </Held>
-          );
-        }}
-        // React Native's scroll to the end, which FlashList and the anchor use and which the list rests at, reaches the content and the scroll view's own inset, not the adjusted inset the home indicator adds on iOS (AD1-32): the list rested that far short of the true end, the home indicator's height, and its last row sat under the composer (AD4-11). That room is content too, so the end React Native scrolls to is clear of the composer.
-        contentContainerStyle={{
-          paddingBottom: props.inset.bottom + chat.automatic,
-        }}
-        maintainVisibleContentPosition={FROM_BOTTOM}
-        onStartReached={props.onOlder}
-        onStartReachedThreshold={0.5}
+          </Rise>
+        )}
+        // Older pages are read near the far end (the top of the screen).
+        onEndReached={props.onOlder}
+        onEndReachedThreshold={0.5}
         // Dragging down follows the finger with the keyboard; a tap while typing acts at once.
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         viewabilityConfig={VIEWABILITY}
-        onViewableItemsChanged={({ viewableItems }) => {
-          visibleRange(viewableItems, props.onVisible);
-        }}
-        showsVerticalScrollIndicator={indicator}
-        ListHeaderComponent={ends.header}
-        ListFooterComponent={ends.footer}
+        onViewableItemsChanged={onViewable}
+        // The list's start is its bottom: the footer the screen gives, then the composer's room.
+        ListHeaderComponent={ends.bottom}
+        ListFooterComponent={ends.top}
       />
     </ChatScrollContext>
   );
   return (
     <Framed
       list={list}
-      // The data is in; the list is shown at once when it was in at the first frame, else once its rows are mounted (an empty chat has none to wait for).
+      // The data is in; an inverted list is at its end from its first layout, so it is drawn at once (an empty chat has no rows to wait for).
       ready={props.ready}
-      drawn={arrived.drawn || rows.length === 0}
+      drawn
       skeletonAfter={props.skeletonAfter}
       {...(props.openedAt === undefined ? {} : { openedAt: props.openedAt })}
       group={props.group}
       // The skeleton rests where the content ends: above the composer (iOS's own inset adds the home indicator's room to the list's padding).
-      bottom={props.inset.bottom + chat.automatic}
+      bottom={room}
     />
   );
 }

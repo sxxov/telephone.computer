@@ -1,10 +1,4 @@
-import {
-  createContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useMemo, type ReactNode } from "react";
 import { useSignedInAccount } from "../account/api";
 import type { ReadyAccount } from "../groups/api";
 import { useMemoriesForMessages } from "../memories/api";
@@ -32,49 +26,11 @@ const NO_MEMORIES: ChatMemories = {
 
 export const MemoriesContext = createContext<ChatMemories>(NO_MEMORIES);
 
-type ReaderProps = {
-  account: ReadyAccount;
-  chatKey: string;
-  messageIds: readonly string[];
-  onRead: (read: Omit<ChatMemories, "pending">) => void;
-};
-
-/** A signature of what was read, so an unchanged answer is not published again. */
-function signature(byMessage: ReadonlyMap<string, MessageMemories>): string {
-  return [...byMessage]
-    .map(
-      ([id, memories]: readonly [string, MessageMemories]) =>
-        `${id}:${String(memories.count)}:${memories.memoryIds.join(",")}`,
-    )
-    .join("|");
-}
-
 /**
- * Reads the memories of the messages on screen (P3-17) and publishes them. It
- * is mounted only with a signed-in account, beside the timeline rather than
- * above it, so the timeline stays mounted when the account becomes ready.
- */
-function MemoryReader(props: r<ReaderProps>) {
-  const { account, chatKey, messageIds, onRead } = props;
-  const read = useMemoriesForMessages(account, chatKey, messageIds);
-  const sign = signature(read.byMessage);
-  const ids = messageIds.join("\n");
-  useEffect(() => {
-    onRead({
-      byMessage: read.byMessage,
-      account,
-      chatKey,
-      // Once the window's first read has answered, even with nothing (a failure, a message with no memory).
-      readFor: read.pending ? null : ids,
-    });
-  }, [sign, account, chatKey, read.pending, ids]);
-  return null;
-}
-
-/**
- * Gives the timeline's rows the memories of the messages named. A row reads
- * its own message's entry, so a message that scrolled away is not asked for
- * again (the ids are the visible window's, `memoryWindowIds`).
+ * Gives the timeline's rows the memories of the messages named, read in the same render that draws them: a window whose answer is in
+ * the query cache (the opening read put it there, `readChatOpening`) is known at the first frame, so the first paint never waits a
+ * render for an effect to publish it (C146). A row reads its own message's entry, so a message that scrolled away is not asked for again
+ * (the ids are the visible window's, `memoryWindowIds`).
  */
 export function MemoriesProvider(
   props: r<{
@@ -83,32 +39,24 @@ export function MemoriesProvider(
     children: ReactNode;
   }>,
 ) {
-  // The signed-in account keeps one identity until the user changes: the reader publishes when it does, and a new object each render would publish again without end.
+  // The signed-in account keeps one identity until the user changes.
   const account = useSignedInAccount();
-  const [read, setRead] = useState<Omit<ChatMemories, "pending">>(NO_MEMORIES);
+  const read = useMemoriesForMessages(account, props.chatKey, props.messageIds);
   const ids = props.messageIds.join("\n");
+  const answered = !read.pending && !read.stale;
   const value = useMemo(
     (): ChatMemories =>
       account === null
         ? NO_MEMORIES
         : {
-            ...read,
-            // Derived from the window now, not from what the reader has published, so there is no render between the window arriving and the read being known to be out.
-            pending: props.messageIds.length > 0 && read.readFor !== ids,
+            byMessage: read.byMessage,
+            account,
+            chatKey: props.chatKey,
+            // Once the window's first read has answered, even with nothing (a failure, a message with no memory).
+            readFor: answered ? ids : null,
+            pending: props.messageIds.length > 0 && !answered,
           },
-    [account === null, read, ids],
+    [account, read.byMessage, props.chatKey, answered, ids],
   );
-  return (
-    <MemoriesContext value={value}>
-      {account !== null && (
-        <MemoryReader
-          account={account}
-          chatKey={props.chatKey}
-          messageIds={props.messageIds}
-          onRead={setRead}
-        />
-      )}
-      {props.children}
-    </MemoriesContext>
-  );
+  return <MemoriesContext value={value}>{props.children}</MemoriesContext>;
 }

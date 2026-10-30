@@ -28,6 +28,9 @@ import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { timelineInHand } from "../conversation/in-hand";
 import { readChatOpening, type MemoryAccess } from "../conversation/open-read";
 import { useSignedInAccount } from "../account/api";
+import { useSpaceReads } from "../chat-settings/api";
+import { suggestionGroupOf } from "../conversation/space";
+import { usePaidAccount } from "../groups/api";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 import { chatTabs, type ChatTab } from "./tabs";
 
@@ -85,8 +88,23 @@ export function useOpenAhead(
   const client = useQueryClient();
   const readModel = useReadModel();
   const memories = useMemoryAccess();
+  // Which Space each of the top chats is in: its replyable targets are read with its page, so its first open knows its groups (C146).
+  const paid = usePaidAccount();
+  const { spaces, reads, pending } = useSpaceReads(paid);
+  const groupOf = (chatKey: string): string | null =>
+    suggestionGroupOf({
+      chatKey,
+      spaces,
+      reads,
+      spacesPending: pending,
+      tab: null,
+    });
   const top = rows.slice(0, CHAT_OPEN_AHEAD);
-  const keys = top.map((row: r<ChatListRow>) => row.chatKey).join(" ");
+  const keys = top
+    .map(
+      (row: r<ChatListRow>) => `${row.chatKey}:${groupOf(row.chatKey) ?? ""}`,
+    )
+    .join(" ");
   useEffect(() => {
     if (top.length === 0) return;
     let live = true;
@@ -98,7 +116,12 @@ export function useOpenAhead(
           await readChatOpening(
             client,
             readModel,
-            { connection, chatKey: row.chatKey, chat: row.chat },
+            {
+              connection,
+              chatKey: row.chatKey,
+              chat: row.chat,
+              groupId: groupOf(row.chatKey),
+            },
             memories,
           );
         }

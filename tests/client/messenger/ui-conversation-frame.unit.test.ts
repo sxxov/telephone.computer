@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   draw,
   env,
@@ -11,6 +13,7 @@ import {
 } from "./ui.support";
 import { kitModule } from "./ui-kit.support";
 import { scrollEdge } from "./ui-native.support";
+import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
 
 // The bar over a conversation (AD0-51): the system's soft scroll edge effect on iOS, not the automatic style that drew a
 // lighter band with a hard edge and a divider under the bar, which read as a white title bar over the page.
@@ -113,4 +116,53 @@ test("on iOS the frame keeps no scrolled tone: the system's edge effect fades wh
     headerTransparent: true,
     scrollEdgeEffects: { top: "soft" },
   });
+});
+
+const { HeaderHeightContext } = (await import(
+  realpathSync(
+    Bun.resolveSync(
+      "expo-router/react-navigation",
+      fileURLToPath(
+        new URL(
+          "../../../packages/client/messenger/src/ui/primitives/Icon.tsx",
+          import.meta.url,
+        ),
+      ),
+    ),
+  )
+)) as { HeaderHeightContext: { _currentValue: number | undefined } };
+
+test("on iOS the soft edge under the bar is a blur of the system's material from the screen's top, and the page's tone and ramp only under Reduce Transparency (C147, W4-EDGE-2)", async () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  const was = HeaderHeightContext._currentValue;
+  HeaderHeightContext._currentValue = 96;
+  scrollEdge.available = true;
+  const blurred = draw(ConversationFrame, { children: "Page" });
+  const [blur] = nodes(blurred, "BarBlurView");
+  // Near-opaque for the status bar's height, full to the controls' lower edge and fading to clear over the blur's own length below it; it takes no touch.
+  expect(blur?.props).toMatchObject({
+    from: "top",
+    solid: env.insets.top,
+    ramp: COMPOSER.ios.blurFade,
+    pointerEvents: "none",
+  });
+  expect(blur?.props.style).toMatchObject({ top: 0, height: 96 + 24 });
+  expect(nodes(blurred, "Svg")).toHaveLength(0);
+  // Reduce Transparency, once the system has said so: the plain tone and its ramp.
+  env.native.reduceTransparency = true;
+  const frame = mount(ConversationFrame, { children: "Page" });
+  frame.flush();
+  await Promise.resolve();
+  frame.flush();
+  env.native.reduceTransparency = false;
+  expect(nodes(frame.tree, "BarBlurView")).toHaveLength(0);
+  expect(nodes(frame.tree, "Svg")).toHaveLength(1);
+  // A build without the module draws the plain tone and ramp too.
+  scrollEdge.available = false;
+  const plain = draw(ConversationFrame, { children: "Page" });
+  expect(nodes(plain, "BarBlurView")).toHaveLength(0);
+  expect(nodes(plain, "Svg")).toHaveLength(1);
+  scrollEdge.available = true;
+  HeaderHeightContext._currentValue = was;
 });

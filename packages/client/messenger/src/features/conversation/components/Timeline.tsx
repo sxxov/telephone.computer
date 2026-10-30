@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
 import { Timeline as MessageList } from "../../../ui";
-import type { BottomAnchor } from "../anchor";
+import type { EndAnchor } from "../end-anchor";
 import type { MessageRow, TimelineRow } from "../bubbles";
 import type { SheetLift } from "../lift";
 import type { DragHandlers } from "../reply-sheet";
@@ -30,7 +30,7 @@ export type TimelineProps = {
   /** The list's scroll events: a long drag shrinks the reply sheet back. */
   scroll?: DragHandlers;
   /** Keeps the newest rows in view as content grows below a list that shows its end. */
-  anchor: BottomAnchor;
+  anchor: EndAnchor;
   /** Where content starts below the floating header, and ends above the floating composer. */
   inset: { top: number; bottom: number };
   /** The room the composer's notices take above its row: the list makes it as they come, on a spring (OWN-2). */

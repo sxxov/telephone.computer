@@ -50,6 +50,7 @@ await mock.module(ownModule("segmented-control"), () => ({
 }));
 await mock.module(ownModule("scroll-edge"), () => ({
   ScrollEdgeView: host("ScrollEdgeView"),
+  BarBlurView: host("BarBlurView"),
   scrollEdgeAvailable: () => scrollEdge.available,
 }));
 // The app's own iOS module that gives the navigation bar's stacked search field the system glass (UL-72).

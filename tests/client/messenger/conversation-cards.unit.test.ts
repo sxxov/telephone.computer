@@ -657,3 +657,17 @@ test("on Android the two suggestions are segments of one M3 Expressive list in t
     borderBottomLeftRadius: outer,
   });
 });
+
+test("the mark beside a message's time is one slot whatever it is: a send's clock and its echo's tick, double tick and read ticks measure the same, so the words never re-wrap when the clock becomes the check (C150)", async () => {
+  const Ticks = await load("domain/conversation/Ticks.tsx", "Ticks");
+  const widths = (["sending", "sent", "delivered", "read"] as const).map(
+    (status) => {
+      useThemeKind("ios-glass");
+      const tree = draw(Ticks, { status });
+      const [slot] = nodes(tree, "View");
+      return styleOf(slot!).width;
+    },
+  );
+  expect(typeof widths[0]).toBe("number");
+  expect(new Set(widths).size).toBe(1);
+});

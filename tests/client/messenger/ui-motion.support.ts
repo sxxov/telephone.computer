@@ -1,4 +1,7 @@
-import { layoutAnimations } from "./reanimated-layout.support";
+import {
+  animatedFlatList,
+  layoutAnimations,
+} from "./reanimated-layout.support";
 import { mock } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -54,7 +57,7 @@ const react = (await import(resolved("react"))) as {
 };
 await mock.module(resolved("react-native-reanimated"), () => ({
   ...layoutAnimations,
-  default: { View: "Animated.View" },
+  default: { View: "Animated.View", FlatList: animatedFlatList },
   useSharedValue: <T>(initial: T) =>
     react.useRef({
       value: initial,

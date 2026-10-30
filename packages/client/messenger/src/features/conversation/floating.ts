@@ -38,11 +38,11 @@ const NOTICE_ABOVE_COMPOSER = 16;
  * (`timelineBottom`, `rest`): the newest message at rest sits wholly above the edge, so none of it is faded or blurred, and only
  * what is scrolled under the edge softens. The reply sheet's and the notice's measures (`bottom`, `notice`) stay the glass's own.
  *
- * `draft` is the text the field holds when the screen opens: the composer's height in the first frame is the field's
+ * `docked` is a composer whose growth is the dock's: its row is one line high. `draft` is the text the field holds when the screen opens: the composer's height in the first frame is the field's
  * for those words (`firstFrameLines`, the count the field itself starts from), so the list's room above it and the
  * field are laid out in one commit and the history does not move a draft's lines when the field is measured.
  */
-export function useFloatingLayout(draft: string) {
+export function useFloatingLayout(draft: string, docked = false) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const window = useWindowDimensions();
@@ -52,7 +52,8 @@ export function useFloatingLayout(draft: string) {
     fieldHeight(
       theme,
       window.fontScale,
-      firstFrameLines(theme, window, draft),
+      // A docked composer's row is one line high whatever its field holds: the field's growth is the dock's (`FieldGrowth`), which the list's end room has; counting the draft's lines here as well was the room twice until the composer was measured.
+      docked ? 1 : firstFrameLines(theme, window, draft),
       ios ? theme.size.hit : COMPOSER.android.fieldHeight,
     ),
   );

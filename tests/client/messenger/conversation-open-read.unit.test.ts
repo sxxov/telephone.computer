@@ -1,5 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import type { Profile } from "@common/contracts/native/read-model";
+import type {
+  Profile,
+  ReadTimelineResponse,
+} from "@common/contracts/native/read-model";
+import { sendsQuery } from "../../../packages/client/messenger/src/features/composer/sends-query";
+import {
+  replyableQuery,
+  timelineRange,
+} from "../../../packages/client/messenger/src/features/conversation/replyable";
+import { timelineEvents } from "../../../packages/client/messenger/src/features/conversation/timeline";
 import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import { readChatOpening } from "../../../packages/client/messenger/src/features/conversation/open-read";
 import {
@@ -51,6 +60,10 @@ const FEATURES = {
 
 function device(features: r<Record<string, unknown>> = FEATURES) {
   const fake = new FakeDevice();
+  // The saved sends are read with the page: none are saved here.
+  fake.extensions.push((method: string) =>
+    method === "listSends" ? { records: [], nextBeforeSeq: null } : undefined,
+  );
   fake.open.set("whatsapp", whatsapp);
   fake.timelines.set(KEY, [
     message(3, { senderId: "ana" }),
@@ -102,6 +115,69 @@ test("the tap's chain reads the page, then the senders' profiles and the newest 
   ).toBeDefined();
   expect(
     dataOf(starsQuery(readModel, whatsapp, KEY, ids).queryKey),
+  ).toBeDefined();
+});
+
+test("the user's saved sends are read with the page, as the query the screen asks, so a send still waiting from before is in the first render's rows (C146)", async () => {
+  const fake = device();
+  const readModel = createReadModel(fake.native);
+  const client = clientOf();
+  await readChatOpening(client, readModel, {
+    connection: whatsapp,
+    chatKey: KEY,
+    chat: CHAT,
+  });
+  expect(
+    dataOf(sendsQuery(readModel, whatsapp, KEY, CHAT).queryKey),
+  ).toBeDefined();
+});
+
+test("a chat in a Space has its replyable targets read ahead with the account, over the page's range and as the query the screen asks, so its first open already knows its groups; a chat in none reads none", async () => {
+  const fake = device();
+  const readModel = createReadModel(fake.native);
+  const client = clientOf();
+  const { client: api, sent } = scriptedClient(() =>
+    Response.json({
+      kind: "replyable",
+      accessEpoch: 1,
+      items: [
+        {
+          sourceMessageId: "message-3",
+          targetKey: "a".repeat(64),
+          sentAt: "2026-10-01T08:00:00.000Z",
+        },
+      ],
+      next: null,
+      watermark: null,
+    }),
+  );
+  const opening = { connection: whatsapp, chatKey: KEY, chat: CHAT };
+  // No Space: nothing is asked of the server for its groups.
+  await readChatOpening(client, readModel, opening, { api, userId: "user-1" });
+  expect(sent.some((request) => request.url.includes("replyable"))).toBe(false);
+  await readChatOpening(
+    client,
+    readModel,
+    { ...opening, groupId: "space-1" },
+    { api, userId: "user-1" },
+  );
+  const asked = sent.filter((request) => request.url.includes("replyable"));
+  expect(asked).toHaveLength(1);
+  const range = timelineRange(
+    KEY,
+    timelineEvents(
+      (
+        dataOf(timelineQuery(readModel, whatsapp, KEY).queryKey) as {
+          pages: ReadTimelineResponse[];
+        }
+      ).pages,
+    ),
+  );
+  expect(
+    dataOf(
+      replyableQuery(api, { userId: "user-1", groupId: "space-1" }, range!)
+        .queryKey,
+    ),
   ).toBeDefined();
 });
 

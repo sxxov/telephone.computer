@@ -1,7 +1,8 @@
 import type { CanonicalChatRef } from "@common/contracts/source";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
-import { MEMORY_WINDOW_SEQUENCES } from "../../limits";
+import { MEMORY_WINDOW_SEQUENCES, REPLYABLE_AHEAD_PAGES } from "../../limits";
+import { sendsQuery } from "../composer/sends-query";
 import {
   chatFeaturesQuery,
   profilesQuery,
@@ -15,6 +16,7 @@ import { sourceChunks } from "../memories/actions";
 import { memoriesForMessagesQuery } from "../memories/queries";
 import { memoryWindowIds, openingRange, pagesOf } from "./memory-marks";
 import { quotedIds } from "./replies";
+import { replyableQuery, timelineRange } from "./replyable";
 import { senderRefs } from "./senders";
 import { timelineEvents } from "./timeline";
 
@@ -23,6 +25,8 @@ type OpeningChat = {
   connection: r<ReadConnection>;
   chatKey: string;
   chat: r<Pick<CanonicalChatRef, "accountId" | "conversationId">>;
+  /** The Space the chat is in, when it is in one: its replyable targets are read ahead with the page (needs the account). */
+  groupId?: string | null;
 };
 
 /** The signed-in account the newest block's memory marks are read through; null when nobody is signed in, and then none is read. */
@@ -89,6 +93,10 @@ export async function readChatOpening(
       pages,
       events,
     ),
+    // The user's saved sends are read with the page, so one still waiting from before is in the first render's rows (C146).
+    client.prefetchInfiniteQuery(
+      sendsQuery(readModel, connection, chatKey, chat),
+    ),
     client.prefetchQuery(features).then(() => {
       const taken = client.getQueryData(features.queryKey);
       return Promise.all(
@@ -110,6 +118,18 @@ export async function readChatOpening(
   // The marks come last, after everything the first paint needs, and only where the caller passes the account (Chats' read-ahead):
   // the tap's own chain never reads from the server.
   if (memories === null) return;
+  // The groups' places: the replyable targets of the page's range, read ahead so the first open already knows them.
+  const range = timelineRange(chatKey, events);
+  const groupId = opening.groupId ?? null;
+  if (groupId !== null && range !== null)
+    await client.prefetchInfiniteQuery({
+      ...replyableQuery(
+        memories.api,
+        { userId: memories.userId, groupId },
+        range,
+      ),
+      pages: REPLYABLE_AHEAD_PAGES,
+    });
   await Promise.all(
     sourceChunks(ids).map((chunk: readonly string[]) =>
       client.prefetchQuery(

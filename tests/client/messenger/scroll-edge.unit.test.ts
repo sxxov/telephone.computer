@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 type Drawn = { type: unknown; props: Record<string, unknown> };
 type Views = {
   ScrollEdgeView: (props: r<{ children: unknown }>) => Drawn;
+  BarBlurView: (props: r<Record<string, unknown>>) => Drawn;
   scrollEdgeAvailable: () => boolean;
 };
 
@@ -28,6 +29,7 @@ const watchSwift = await readFile(
   join(module, "ios/ScrollWatch.swift"),
   "utf8",
 );
+const blurSwift = await readFile(join(module, "ios/BarBlur.swift"), "utf8");
 
 test("the container carries the system's scroll edge interaction for the bottom edge of the page's scroll view", () => {
   expect(swift).toContain('Name("ScrollEdge")');
@@ -138,7 +140,11 @@ test("a page at rest at its top shows the bar's large title: once the push is ov
 
 test("the bottom edge effect is soft, asked for as the page's content changes size: the interaction's own automatic style drew nothing under the controls (AD0-104, AD0-54)", () => {
   expect(swift).toContain("default: .soft");
-  expect(swift).toContain("scroll.bottomEdgeEffect.style = style");
+  expect(swift).toContain("controls.style = style");
+  // The controls' effect is the scroll view's bottom edge, or its top edge for an inverted list (`flipped`).
+  expect(swift).toContain(
+    "flipped ? scroll.topEdgeEffect : scroll.bottomEdgeEffect",
+  );
   // The content's size is watched through the page's watch, and the container's own layouts ask again.
   expect(swift).toContain("ScrollWatch(scroll: scroll, kind: .size)");
   const laidOut = swift.slice(
@@ -154,9 +160,68 @@ test("the bottom edge effect is soft, asked for as the page's content changes si
 test("with the top edge the container marks the page's scroll view soft under the bar, and holds no interaction (AD0-51)", () => {
   expect(swift).toContain('Prop("edge")');
   expect(swift).toContain('if edge == "top" {');
+  expect(swift).toContain("bar.style = UIScrollEdgeEffect.Style.soft");
+  // The bar's effect is the scroll view's top edge, or its bottom edge for an inverted list (`flipped`).
   expect(swift).toContain(
-    "scroll.topEdgeEffect.style = UIScrollEdgeEffect.Style.soft",
+    "flipped ? scroll.bottomEdgeEffect : scroll.topEdgeEffect",
   );
+});
+
+test("an inverted list (flipped): the bar's container asks for the scroll view's bottom edge and the page rests under the bar at the end of its content, not at offset zero (C147)", () => {
+  expect(swift).toContain('Prop("flipped")');
+  expect(swift).toContain('if edge == "top", flipped {');
+  expect(swift).toContain("next.edge = .bottom");
+  // The controls' container at the page's bottom is the scroll view's top edge for such a list.
+  expect(swift).toContain("next.edge = flipped ? .top : .bottom");
+  expect(swift).toContain(
+    "scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom",
+  );
+  expect(swift).toContain("scroll.contentOffset.y >= end - 0.5");
+});
+
+test("the soft edge the system does not draw for an inverted list is a blur of its own material under the bar, masked by a gradient, from public API only (C147, W4-EDGE-2)", () => {
+  // A second view of the same module: a new module needs a native config file the incremental build does not copy.
+  expect(swift).toContain("View(BarBlurView.self)");
+  for (const prop of ["from", "solid", "ramp", "tone"]) {
+    expect(swift).toContain(`Prop("${prop}")`);
+  }
+  // The system's material in effect views, so the content behind the bar is blurred and not painted over.
+  expect(blurSwift).toContain("UIBlurEffect(style: .systemThinMaterial)");
+  expect(blurSwift).toContain("UIVisualEffectView(effect: nil)");
+  // Progressive by steps: a mask does not fade an effect view's blur (measured: the blur ran to the mask's last row and stopped on a line), and a view a
+  // few points tall blurs only what is inside it (a smear of streaks, W4-EDGE-3). So the ramp is ten bands, each a taller effect view (its band and the
+  // blur's reach either side) cut to the band by an opaque rectangle, at a part of the material's radius that a paused animator holds, falling by a cube
+  // from the full blur to none, so the bands that meet crisp text blur by a fraction of a point.
+  expect(blurSwift).toContain("private static let steps = 10");
+  expect(blurSwift).toContain("private static let reach: CGFloat = 28");
+  expect(blurSwift).toContain(
+    "pow(1 - CGFloat($0 + 1) / CGFloat(BarBlurView.steps + 1), 3)",
+  );
+  expect(blurSwift).toContain("BlurBand(fraction: 1)");
+  expect(blurSwift).toContain("animator.fractionComplete = fraction");
+  expect(blurSwift).toContain("animator.pausesOnCompletion = true");
+  expect(blurSwift).toContain("view.mask = cut");
+  // The parts of the effect take only once the view has a size: the bands are held again after the first layout (measured: held at once, every band drew the full blur).
+  expect(blurSwift).toContain("if !laidOut, !bounds.isEmpty, window != nil {");
+  expect(blurSwift).toContain(
+    "DispatchQueue.main.async { [weak self] in self?.holdBands() }",
+  );
+  expect(blurSwift).toContain("cut.backgroundColor = .black");
+  // An animator left active when its view is gone crashes: it is ended on deinit, on leaving the window and before it is made again.
+  expect(blurSwift).toContain("animator?.stopAnimation(true)");
+  expect(blurSwift).toContain("deinit { release() }");
+  expect(blurSwift).toContain("didBecomeActiveNotification");
+  // The tone is its own view over the steps and fades to clear with them; the view never takes a touch; public API only.
+  expect(blurSwift).toContain("CAGradientLayer.self");
+  expect(blurSwift).toContain("isUserInteractionEnabled = false");
+  expect(blurSwift).not.toMatch(
+    /_UI|NSSelectorFromString|value\(forKey|CAFilter/,
+  );
+  // Dimmed hardest under the status bar, less under the controls, gone at the ramp's end; the dock's edge is the same view turned over.
+  expect(blurSwift).toContain(
+    "(0, 0.94), (solidAt, 0.94), (edge, 0.7), (fullTo, 0.7), (1, 0)",
+  );
+  expect(blurSwift).toContain("if fromBottom { stops = stops.reversed()");
 });
 
 test("the top edge effect is drawn only while content has passed under the bar: hidden at rest at the page's top, a page that does not scroll never draws one (AD5-1)", () => {
@@ -168,7 +233,7 @@ test("the top edge effect is drawn only while content has passed under the bar: 
   expect(settle).toContain(
     "scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 0.5",
   );
-  expect(settle).toContain("scroll.topEdgeEffect.isHidden = resting");
+  expect(settle).toContain("effect.isHidden = resting");
   // It follows the page's own scrolling: the offset is watched, and the style stays soft for when it shows.
   expect(swift).toContain("ScrollWatch(scroll: scroll, kind: .offset)");
   expect(swift).toContain("self.settleTopEffect(scroll)");
@@ -239,5 +304,13 @@ test("the view draws the module's native view once, and a build says whether it 
     "ScrollEdge",
   );
   built.views.ScrollEdgeView({ children: null });
+  expect(built.asked).toEqual(["ScrollEdge"]);
+});
+
+test("the blur is the module's native view by its class name, drawn once per build that has the module", async () => {
+  const built = await moduleWith(["ScrollEdge"]);
+  const drawn = built.views.BarBlurView({ from: "top", solid: 54, ramp: 24 });
+  expect(drawn.type).toBe("ScrollEdge");
+  built.views.BarBlurView({ from: "bottom", solid: 34, ramp: 24 });
   expect(built.asked).toEqual(["ScrollEdge"]);
 });

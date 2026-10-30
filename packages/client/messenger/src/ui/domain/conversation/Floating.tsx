@@ -1,5 +1,6 @@
 import { Stack as Router } from "expo-router";
-import type { ReactNode } from "react";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { useContext, type ReactNode } from "react";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -7,6 +8,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import {
+  BarBlurView,
   ScrollEdgeView,
   scrollEdgeAvailable,
 } from "../../../../modules/scroll-edge";
@@ -23,6 +25,11 @@ import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
 import { FieldGrowthContext, type FieldGrowth } from "./fieldGrowth";
 import { PageFade } from "./parts/PageFade";
+import { BarFade } from "./parts/BarFade";
+import { COLOR_ROLES } from "../../theme/colors";
+import { COMPOSER } from "../../theme/composer";
+import { useReducedTransparency } from "../../hooks/useReducedTransparency";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSoftEdge } from "./softEdge";
 
 const { float } = CONVERSATION;
@@ -92,6 +99,37 @@ export type ComposerDockProps = {
 };
 
 /**
+ * The conversation's bottom edge on iOS, the same treatment as the top's (`TopEdge`): a blur of the system's material masked by a gradient,
+ * near-opaque only under the home indicator, dimmed under the composer's glass, fading to clear above it. The page's plain tone and
+ * ramp (`PageFade`) stand under Reduce Transparency and while the reply sheet is up (the modal scrim); a build without the module draws no
+ * dock edge at all (the dock's extent is 0).
+ */
+function DockEdge(props: r<{ edge: number; still: boolean }>) {
+  const theme = useTheme();
+  const bottom = useSafeAreaInsets().bottom;
+  const reduced = useReducedTransparency();
+  const { ramp, blurFade } = COMPOSER.ios;
+  if (props.still || reduced)
+    return <PageFade edge={props.edge} still={props.still} />;
+  return (
+    <BarBlurView
+      from="bottom"
+      solid={bottom}
+      ramp={blurFade}
+      tone={COLOR_ROLES.surface.conversation.canvas.ios[theme.scheme]}
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        top: props.edge - ramp,
+      }}
+    />
+  );
+}
+
+/**
  * What the dock draws behind its own content, each as one function of the room the strip or sheet holds above it (the room is
  * one value, written in the frame the strip or sheet appears): Android's opaque page tone behind it, iOS's page tone from the glass's top
  * edge (the strip's, when it is up) to the screen's bottom (OWN-2), and iOS's soft scroll edge, so none leads or trails the strip
@@ -137,13 +175,14 @@ function DockBehind(
   return (
     <>
       <Animated.View pointerEvents="none" style={[behind, reach]}>
-        <PageFade edge={props.extent} still={props.still} />
+        <DockEdge edge={props.extent} still={props.still} />
       </Animated.View>
       <Animated.View
         pointerEvents="none"
         style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, reach]}
       >
-        <ScrollEdgeView pointerEvents="none" style={{ flex: 1 }} />
+        {/* The timeline is an inverted list: its UIKit edges are the screen's the other way round (`flipped`). */}
+        <ScrollEdgeView flipped pointerEvents="none" style={{ flex: 1 }} />
       </Animated.View>
     </>
   );
@@ -305,6 +344,35 @@ export function ComposerDock(props: r<ComposerDockProps>) {
 }
 
 /**
+ * The conversation's top edge on iOS (C147): a blur of the system's material under the bar, masked by a gradient (`BarBlurView`), with
+ * the page's tone as its dimming; under Reduce Transparency, or in a build without the view, the page's plain tone and ramp (`BarFade`).
+ */
+function TopEdge(props: r<{ header: number }>) {
+  const theme = useTheme();
+  const status = useSafeAreaInsets().top;
+  const reduced = useReducedTransparency();
+  const { ramp, blurFade } = COMPOSER.ios;
+  if (reduced || !scrollEdgeAvailable())
+    return <BarFade header={props.header} />;
+  return (
+    <BarBlurView
+      from="top"
+      solid={status}
+      ramp={blurFade}
+      tone={COLOR_ROLES.surface.conversation.canvas.ios[theme.scheme]}
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height: props.header + ramp,
+      }}
+    />
+  );
+}
+
+/**
  * iOS: the bar over a conversation is transparent with the system's soft
  * scroll edge effect (AD0-51). The `automatic` style drew a lighter band with
  * a hard edge and a divider under the bar, which read as a white title bar
@@ -325,6 +393,7 @@ const CONVERSATION_BAR = {
  */
 export function ConversationFrame(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
+  const header = useContext(HeaderHeightContext) ?? 0;
   const android = theme.platform === "android";
   const bar = useBarUnderState(android);
   const scrolled = useScrolledBarTone();
@@ -347,17 +416,22 @@ export function ConversationFrame(props: r<{ children: ReactNode }>) {
         // The screen option reaches only a scroll view that is the first descendant; the timeline's is not, so the page marks its own.
         <ScrollEdgeView
           edge="top"
+          flipped
           pointerEvents="none"
           style={{
             position: "absolute",
             top: 0,
             left: 0,
             right: 0,
-            height: StyleSheet.hairlineWidth,
+            // The inverted list's soft edge is asked for by a container over the bar's whole region (`flipped`); a normal page's mark holds nothing.
+            height: header > 0 ? header : StyleSheet.hairlineWidth,
           }}
         />
       ) : null}
       <BarUnderContext value={bar}>{props.children}</BarUnderContext>
+      {theme.platform === "ios" && header > 0 ? (
+        <TopEdge header={header} />
+      ) : null}
     </GestureHandlerRootView>
   );
 }

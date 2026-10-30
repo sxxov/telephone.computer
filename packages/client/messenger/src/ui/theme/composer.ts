@@ -15,6 +15,11 @@ export const COMPOSER = {
     softAbove: 24,
     /** The page-tone ramp over this much above the top glass shape's top edge, solid below it (the AD's 16 to 24 pt). */
     ramp: 24,
+    /**
+     * The progressive blur's own length (W4-EDGE-3): the page-tone ramp's 24 pt and the last 10 pt of the controls' band, over which its strength
+     * and its tone fade to clear together, so a bubble crossing the edge softens over 34 pt and is never cut by a line (the AD: at least 30 pt).
+     */
+    blurFade: 34,
   },
   android: {
     /** M3's text field: 56 dp tall at one line, its corners half of that kept as it grows, so a taller field is a rounded rectangle, never a stretched pill. */
