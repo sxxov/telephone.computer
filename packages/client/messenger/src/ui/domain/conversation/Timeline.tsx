@@ -34,7 +34,7 @@ import { Arrival } from "./Arrival";
 import { MessageListSkeleton } from "./MessageSkeleton";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { type FieldGrowth } from "./fieldGrowth";
-import { markFresh } from "./freshRows";
+import { useFreshRows } from "./useFreshRows";
 import { Held } from "./Held";
 import { placeOf, useHiddenRow } from "./heldRow";
 import type {
@@ -280,17 +280,6 @@ const LAYOUT = LinearTransition.springify()
 
 /** Where a new row waits until it is measured: below the list's end, out of sight. */
 const WAITING = 4000;
-
-/** Which rows are new at the list's end since it first drew (`markFresh`), by key. */
-function useFreshRows(rows: readonly r<{ key: string }>[]) {
-  const seen = useRef(new Map<string, boolean>());
-  const started = useRef(false);
-  useMemo(() => {
-    markFresh(seen.current, rows, started.current);
-    started.current = true;
-  }, [rows]);
-  return seen.current;
-}
 
 /**
  * One row of the list. A row that is new at the list's end enters from one of its own heights below its place, on the spring the rows
