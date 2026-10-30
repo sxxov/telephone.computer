@@ -1,5 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, View, type ViewStyle } from "react-native";
+import {
+  Pressable,
+  View,
+  type LayoutChangeEvent,
+  type ViewStyle,
+} from "react-native";
 import { CONVERSATION_SKELETON_AFTER_MS } from "../../../limits";
 import { systemTimers, type Timers } from "../../../timers";
 import { FadeOut } from "./parts/FadeOut";
@@ -268,6 +273,32 @@ function Status(props: r<{ status: SuggestionStatus }>) {
   );
 }
 
+/** The rows the group holds: two while it waits (their final size), else as many suggestions as it has. */
+function rowsOf(
+  props: r<Pick<InlineSuggestionsProps, "loading">>,
+  hasSecond: boolean,
+  hasFirst: boolean,
+): number {
+  if (props.loading === true || hasSecond) return 2;
+  return hasFirst ? 1 : 0;
+}
+
+/** The bubble of a group that came to it: its measured width is what the slots take, so the card is never wider than the bubble. */
+function FitBubble(
+  props: r<{ onWidth: (width: number) => void; children: ReactNode }>,
+) {
+  return (
+    <View
+      style={{ alignSelf: "flex-start" }}
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        props.onWidth(event.nativeEvent.layout.width)
+      }
+    >
+      {props.children}
+    </View>
+  );
+}
+
 /**
  * The inline group under a message that needs a reply (C137, ui.md 3.2): one
  * surface, the incoming bubble's own raised tone, that holds the message and
@@ -280,17 +311,12 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const theme = useTheme();
   const timers = props.timers ?? systemTimers;
   const [first, second] = props.suggestions;
-  // The rows the group holds: two while it waits (their final size), else as many suggestions as it has.
-  const rows =
-    props.loading === true
-      ? 2
-      : second !== undefined
-        ? 2
-        : first === undefined
-          ? 0
-          : 1;
+  const rows = rowsOf(props, second !== undefined, first !== undefined);
   const spacing =
     theme.platform === "ios" ? theme.spacing[1] : theme.layout.segmentGap;
+  // A group that came to a bubble already drawn takes that bubble's measured width for its slots, so the card is never wider than the bubble.
+  const [fitted, setFitted] = useState<number | null>(null);
+  const fit = props.fit === true;
   if (!props.shown)
     return <View style={{ maxWidth: bubble.share }}>{props.bubble}</View>;
   return (
@@ -306,50 +332,56 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
         backgroundColor: theme.color.surface.conversation.bubble,
       }}
     >
-      {props.bubble}
-      <View
-        accessibilityLabel="Reply suggestions"
-        style={{
-          gap: spacing,
-          paddingHorizontal: group.inset,
-          paddingBottom: group.inset,
-          // Width of nothing to the card's own measure, the card's width to the layout: the slots never make the card wider than its bubble.
-          ...(props.fit === true ? { width: 0, minWidth: "100%" } : {}),
-        }}
-      >
-        {/* The real reply on the suggestions' edges: one inset for every child of the group (AD0-50). */}
-        {props.replied !== null && (
-          <View style={{ paddingBottom: theme.spacing[1] }}>
-            {props.replied}
-          </View>
-        )}
-        {rows === 0 ? (
-          props.status === null ? null : (
-            <Status status={props.status} />
-          )
-        ) : (
-          <>
-            <Item
-              text={first}
-              last={rows === 1}
-              faded={false}
-              seed={0}
-              onFill={props.onFill}
-              timers={timers}
-            />
-            {rows === 2 && (
+      {fit ? (
+        <FitBubble onWidth={setFitted}>{props.bubble}</FitBubble>
+      ) : (
+        props.bubble
+      )}
+      {fit && fitted === null ? null : (
+        <View
+          accessibilityLabel="Reply suggestions"
+          style={{
+            gap: spacing,
+            paddingHorizontal: group.inset,
+            paddingBottom: group.inset,
+            // The bubble's own width: the slots never make the card wider than its bubble.
+            ...(fit && fitted !== null ? { width: fitted } : {}),
+          }}
+        >
+          {/* The real reply on the suggestions' edges: one inset for every child of the group (AD0-50). */}
+          {props.replied !== null && (
+            <View style={{ paddingBottom: theme.spacing[1] }}>
+              {props.replied}
+            </View>
+          )}
+          {rows === 0 ? (
+            props.status === null ? null : (
+              <Status status={props.status} />
+            )
+          ) : (
+            <>
               <Item
-                text={second}
-                last
-                faded
-                seed={1}
+                text={first}
+                last={rows === 1}
+                faded={false}
+                seed={0}
                 onFill={props.onFill}
                 timers={timers}
               />
-            )}
-          </>
-        )}
-      </View>
+              {rows === 2 && (
+                <Item
+                  text={second}
+                  last
+                  faded
+                  seed={1}
+                  onFill={props.onFill}
+                  timers={timers}
+                />
+              )}
+            </>
+          )}
+        </View>
+      )}
     </View>
   );
 }
