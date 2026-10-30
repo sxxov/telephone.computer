@@ -165,36 +165,38 @@ function DockSlot(
 ) {
   const theme = useTheme();
   const { field } = props;
-  // The slot rides on the field's growth by a layout offset, not a transform (a glass host under one stayed where its spring left it).
+  // The slot rides on the field's growth by a layout offset, not a transform (a glass host under one stayed where its spring left it). The
+  // offset is the slot's own, clip included, so the clip ends at the composer row's top however many lines the field has: a sheet rising
+  // in it was drawn over the top third of a two-line field (W4-SHEET-2).
   const raised = useAnimatedStyle(() => ({ top: -field.get() }));
   return (
-    <View
+    <Animated.View
       collapsable={false}
       pointerEvents="box-none"
-      style={{
-        flex: 1,
-        minHeight: 0,
-        justifyContent: "flex-end",
-        marginBottom: -props.extent,
-        zIndex: 1,
-        // The strip comes up from behind the field: what is below the glass's top is not drawn, so it is never over the row's words or its buttons.
-        overflow: "hidden",
-      }}
+      style={[
+        {
+          flex: 1,
+          minHeight: 0,
+          justifyContent: "flex-end",
+          marginBottom: -props.extent,
+          zIndex: 1,
+          // The strip comes up from behind the field: what is below the glass's top is not drawn, so it is never over the row's words or its buttons.
+          overflow: "hidden",
+        },
+        raised,
+      ]}
     >
-      <Animated.View
+      <View
         collapsable={false}
         pointerEvents="box-none"
         onLayout={(event: r<LayoutChangeEvent>) =>
           props.onLayout?.(event.nativeEvent.layout.height)
         }
-        style={[
-          { paddingBottom: props.asking ? 0 : theme.layout.item },
-          raised,
-        ]}
+        style={{ paddingBottom: props.asking ? 0 : theme.layout.item }}
       >
         {props.children}
-      </Animated.View>
-    </View>
+      </View>
+    </Animated.View>
   );
 }
 

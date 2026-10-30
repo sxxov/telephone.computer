@@ -470,7 +470,7 @@ test("the strip's slot is a child of the dock's full-height layer, as the field'
     });
     expect(layer.props.pointerEvents).toBe("box-none");
     // The slot holds the strip and none of the composer's fields; the strip is not absolute (its parent's bounds are the slot's).
-    const slot = nodes(layer, "View").find(
+    const slot = nodes(layer, "Animated.View").find(
       (node) =>
         styleOf(node).flex === 1 &&
         nodes(node, "View").some((inner) => inner.props.testID === "strip"),
@@ -479,6 +479,9 @@ test("the strip's slot is a child of the dock's full-height layer, as the field'
     expect(nodes(slot as Node, "TextInput")).toHaveLength(0);
     expect(styleOf(slot as Node).position).toBeUndefined();
     expect(styleOf(slot as Node).zIndex).toBe(1);
+    // The slot is the clip and it rides on the field's growth, so the clip ends at the row's top whatever the field's height (W4-SHEET-2).
+    expect(styleOf(slot as Node).overflow).toBe("hidden");
+    expect(styleOf(slot as Node)).toHaveProperty("top");
     // Nothing in the slot is placed outside its parent's box (the old slot was `bottom: 100%` of the composer's box).
     expect(
       nodes(slot as Node, "View").some(
@@ -605,7 +608,7 @@ test("the composer's dock puts the reply area above the composer's field, in the
   expect(holds(withStrip)).toBe(true);
   // The strip stands in a slot above the composer's own content and out of its flow (UL-71 S2), so the dock's height is the row's: the
   // slot is the dock's layer's first child, ending at the composer's top, and the composer's field is not in it.
-  const slot = nodes(withStrip, "View").find(
+  const slot = nodes(withStrip, "Animated.View").find(
     (node) =>
       styleOf(node).flex === 1 &&
       nodes(node, "View").some((inner) => inner.props.testID === "strip"),
@@ -674,7 +677,7 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     expect(Number(styleOf(dim!).left)).toBeLessThan(0);
     expect(Number(styleOf(dim!).right)).toBeLessThan(0);
     // The slot stands first in the dock's layer (it holds the room above the content) and is drawn over the dock's own layers by its z-index.
-    const slot = nodes(held, "View").find(
+    const slot = nodes(held, "Animated.View").find(
       (node) =>
         styleOf(node).flex === 1 &&
         nodes(node, "View").some((inner) => inner.props.testID === "strip"),
