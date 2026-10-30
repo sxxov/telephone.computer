@@ -33,7 +33,7 @@ export function fieldPadding(theme: r<Theme>): number {
 }
 
 /** The width of an average character as a share of the font size, for the rough count of lines before the words are read. */
-const ROUGH_CHAR = 0.5;
+const ROUGH_CHAR = 0.45;
 
 /** The longest the field keeps whole-arrival words hidden while it reads how tall they need it to be. */
 const HIDDEN_MS = 250;
@@ -97,19 +97,49 @@ export function firstFrameLines(
 ): number {
   const known = READ_LINES.get(readKey(window, value));
   if (known !== undefined) return known;
-  return Math.ceil(
-    (value.length *
-      theme.textStyle.body.rn.fontSize *
-      ROUGH_CHAR *
-      window.fontScale) /
-      Math.max(
-        1,
-        window.width -
-          2 * theme.size.hit -
-          4 * theme.spacing[4] -
-          2 * theme.layout.item,
-      ),
+  if (value === "") return 0;
+  const width = Math.max(
+    1,
+    window.width -
+      2 * theme.size.hit -
+      4 * theme.spacing[4] -
+      2 * theme.layout.item,
   );
+  const capacity = Math.max(
+    1,
+    Math.floor(
+      width /
+        (theme.textStyle.body.rn.fontSize * ROUGH_CHAR * window.fontScale),
+    ),
+  );
+  return roughLines(value, capacity);
+}
+
+/**
+ * How many lines `value` wraps to when a line holds `capacity` average characters: the words laid out one after another as the field
+ * breaks them (a word that does not fit starts the next line), not the length divided by the width, which rounds a text that just
+ * passes a line up a whole line and opened a two-line draft three lines tall (it shrank when it was read).
+ */
+function roughLines(value: string, capacity: number): number {
+  let lines = 0;
+  for (const paragraph of value.split("\n")) {
+    let used = 0;
+    let count = 1;
+    for (const word of paragraph.split(" ")) {
+      const next = used === 0 ? word.length : used + 1 + word.length;
+      if (used > 0 && next > capacity) {
+        count += 1;
+        used = word.length;
+      } else used = next;
+      // A word longer than a line is broken across lines.
+      while (used > capacity) {
+        count += 1;
+        used -= capacity;
+      }
+    }
+    lines += count;
+  }
+  return lines;
 }
 
 const readKey = (

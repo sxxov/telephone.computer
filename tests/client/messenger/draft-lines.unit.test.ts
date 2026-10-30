@@ -70,3 +70,36 @@ test("a field opens at the lines its draft was read to be, from its first frame,
     9,
   );
 });
+
+test("a draft with no count kept is guessed by wrapping its words, so two lines of words are two lines and not three (C150, N3)", async () => {
+  const firstFrameLines = (await load(
+    "fields/messageLines.ts",
+    "firstFrameLines",
+  )) as (theme: unknown, window: unknown, text: string) => number;
+  const theme = {
+    textStyle: { body: { rn: { fontSize: 17 } } },
+    size: { hit: 44 },
+    spacing: { 4: 16 },
+    layout: { item: 8 },
+  };
+  const window = { width: 402, fontScale: 1 };
+  // The AD's two-line draft (59 characters: its length over a line's width rounded up to three).
+  expect(
+    firstFrameLines(
+      theme,
+      window,
+      "Yes: Who can send the lychee deck to the client before 3pm?",
+    ),
+  ).toBe(2);
+  // The five-line text of round 9 (its words are long to break): five.
+  expect(
+    firstFrameLines(
+      theme,
+      window,
+      "Yes: Who can send the lychee deck to the clientWe will bring the cake and the fruit for everyone on Sunday okay before 3pm?",
+    ),
+  ).toBe(5);
+  // Nothing is no line; a break in the words is a line.
+  expect(firstFrameLines(theme, window, "")).toBe(0);
+  expect(firstFrameLines(theme, window, "one\ntwo\nthree")).toBe(3);
+});
