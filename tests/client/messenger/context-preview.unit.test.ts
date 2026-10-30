@@ -343,7 +343,7 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
     cancel.indexOf("guard !ended"),
   );
   expect(swift).toContain(
-    "if let self, self.keeping, !self.placed { self.release() }",
+    "if let self, self.keeping, !self.given { self.release() }",
   );
   const built = await moduleWith(["ContextPreview"]);
   expect(built.views.holdsMenuMessage()).toBe(true);
