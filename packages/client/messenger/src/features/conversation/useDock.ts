@@ -90,8 +90,12 @@ function writeRoom(
         ? withTiming(0, { duration: MOTION_ROLES.duration.fade }, done)
         : withSpring(0, physics(MOTION_ROLES.spatial.default), done);
       return;
-    case "retarget":
     case "open":
+      room.value = move.still
+        ? withTiming(move.room, { duration: MOTION_ROLES.duration.fade }, done)
+        : withSpring(move.room, physics(MOTION_ROLES.spatial.default), done);
+      return;
+    case "retarget":
     case "close":
       room.value = withSequence(
         withTiming(move.room, { duration: AT_ONCE_MS }),

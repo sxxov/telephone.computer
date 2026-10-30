@@ -107,13 +107,13 @@ test("the sheet opens at its own measure, and closes to the strip's cached room,
   ]);
   expect(moves).toEqual([
     { kind: "arrive", room: 84, still: false },
-    { kind: "open", room: 334 },
+    { kind: "open", room: 334, still: false },
     { kind: "close", room: 84 },
   ]);
   expect(state.phase).toBe("stripRest");
 });
 
-test("a sheet whose panel measures twice moves the room to the second at once", () => {
+test("a sheet whose panel measures twice moves the room to the second, on the same spring", () => {
   const { moves } = run([
     reply,
     line,
@@ -124,8 +124,8 @@ test("a sheet whose panel measures twice moves the room to the second at once", 
     { kind: "sheet-measured", room: 334 },
   ]);
   expect(moves.slice(1)).toEqual([
-    { kind: "open", room: 290 },
-    { kind: "open", room: 334 },
+    { kind: "open", room: 290, still: false },
+    { kind: "open", room: 334, still: false },
   ]);
 });
 
@@ -139,7 +139,7 @@ test("the sheet asked for before the strip has arrived opens on the arrival's ro
   ]);
   expect(moves).toEqual([
     { kind: "arrive", room: 84, still: false },
-    { kind: "open", room: 334 },
+    { kind: "open", room: 334, still: false },
   ]);
   expect(state.phase).toBe("sheetOpen");
 });
@@ -232,8 +232,29 @@ test("a sheet asked for before the strip has measured opens on its own measure, 
     strip(84),
   ]);
   expect(moves).toEqual([
-    { kind: "open", room: 334 },
+    { kind: "open", room: 334, still: false },
     { kind: "close", room: 84 },
   ]);
   expect(state.phase).toBe("sheetClosing");
+});
+
+test("the sheet's room comes on the spring, as the strip's does, so the rows above it never leave the screen; under Reduce Motion it is a fade (W4-SHEET-4)", () => {
+  const steps = [
+    reply,
+    line,
+    strip(84),
+    { kind: "settled" },
+    { kind: "sheet", up: true },
+    { kind: "sheet-measured", room: 334 },
+  ] as const;
+  expect(run([...steps]).moves.at(-1)).toEqual({
+    kind: "open",
+    room: 334,
+    still: false,
+  });
+  expect(run([{ kind: "reduced", on: true }, ...steps]).moves.at(-1)).toEqual({
+    kind: "open",
+    room: 334,
+    still: true,
+  });
 });

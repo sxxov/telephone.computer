@@ -51,7 +51,8 @@ export type DockMove =
   | { kind: "arrive"; room: number; still: boolean }
   /** The strip's room changed after it arrived (its text wrapped otherwise): at once. */
   | { kind: "retarget"; room: number }
-  | { kind: "open"; room: number }
+  /** The sheet's room, on the spring the strip's arrival has (a fade under Reduce Motion): at once, the rows above it left the screen for 3 frames and came back (W4-SHEET-4). */
+  | { kind: "open"; room: number; still: boolean }
   | { kind: "close"; room: number }
   | { kind: "leave"; still: boolean };
 
@@ -149,7 +150,7 @@ function sheetMeasured(state: r<DockState>, room: number): DockStep {
     return { state: { ...state }, move: null };
   return {
     state: { ...state, phase: "sheetOpen" },
-    move: { kind: "open", room },
+    move: { kind: "open", room, still: state.reduced },
   };
 }
 
