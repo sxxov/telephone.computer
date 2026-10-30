@@ -12,7 +12,7 @@ import {
   holdMenuMessage,
   holdsMenuMessage,
   releaseMenuMessage,
-} from "../../ui";
+} from "../../../modules/context-preview";
 import { endAnchor } from "./end-anchor";
 import { useReplyableTargets, useTimeline, type Timeline } from "./api";
 import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
