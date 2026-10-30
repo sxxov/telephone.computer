@@ -241,7 +241,7 @@ test("the sheet, up, holds no copy of the message, which the timeline holds over
   for (const value of OPTIONS) expect(words).toContain(value);
   // Laid out, the sheet says so for its message, and that it has gone when it goes.
   const [sheet] = nodes(shown.tree, "Animated.View");
-  call(sheet!, "onLayout");
+  call(sheet!, "onLayout", { nativeEvent: { layout: { height: 300 } } });
   expect(shownKeys).toEqual([target.targetKey]);
   shown.unmount();
   expect(shownKeys).toEqual([target.targetKey, null]);

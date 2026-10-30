@@ -88,19 +88,41 @@ function Handle(props: r<{ onCollapse: () => void; label: string }>) {
   );
 }
 
+/** iOS sets a sheet's title in the middle, Android's on the leading edge, as the kit's `Sheet` does. */
+function SheetTitle(props: r<{ title: string }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        paddingHorizontal: theme.spacing[4],
+        paddingBottom: theme.spacing[3],
+      }}
+    >
+      <Text
+        textStyle="heading"
+        heading
+        align={theme.platform === "ios" ? "center" : "start"}
+      >
+        {props.title}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * How the sheet comes in: laid out at once (the dock measures it and the list lifts the message it answers), and not drawn until its
  * layout has been still for `SHEET_DRAWN_AFTER_MS`, then risen from the dock's bottom edge, which clips it, on the spatial spring. Its
  * first frames were the sheet at half height with its rows overlapping and the lifted message over them (C150, W4-SHEET-1).
  */
-function useRise() {
+function useRise(laidOut: () => void) {
   const shown = useSharedValue(0);
   const height = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drawn = useRef(false);
-  const laidOut = useCallback(
-    (measured: number) => {
-      height.set(measured);
+  const onLayout = useCallback(
+    (event: r<LayoutChangeEvent>) => {
+      height.set(event.nativeEvent.layout.height);
+      laidOut();
       if (drawn.current) return;
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
@@ -108,7 +130,7 @@ function useRise() {
         shown.set(withSpring(1, physics(MOTION_ROLES.spatial.default)));
       }, SHEET_DRAWN_AFTER_MS);
     },
-    [shown, height],
+    [shown, height, laidOut],
   );
   useEffect(
     () => () => {
@@ -120,7 +142,7 @@ function useRise() {
     opacity: shown.get() > 0 ? 1 : 0,
     transform: [{ translateY: (1 - shown.get()) * height.get() }],
   }));
-  return { style, laidOut };
+  return { style, onLayout };
 }
 
 /**
@@ -140,86 +162,74 @@ export function ReplySheet(props: r<ReplySheetProps>) {
   const inset = theme.spacing[4];
   // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
   const drag = useSheetDrag(props.onCollapse);
-  const rise = useRise();
+  const rise = useRise(props.onLayout);
   return (
+    // The rise and the drag each write a transform, so each has a view of its own: one style array would keep only the last.
     <Animated.View
-      style={[{ maxHeight: props.maxHeight }, rise.style, drag.moved]}
-      onLayout={(event: r<LayoutChangeEvent>) => {
-        rise.laidOut(event.nativeEvent.layout.height);
-        props.onLayout();
-      }}
+      style={[{ maxHeight: props.maxHeight }, rise.style]}
+      onLayout={rise.onLayout}
     >
-      <View
-        style={{
-          maxHeight: props.maxHeight,
-          borderRadius: theme.radius.sheet,
-          overflow: "hidden",
-        }}
-      >
-        <Surface level="base" context="modal" shape="none">
-          {/* The panel takes the bubble step of the conversation's ladder and its rows the reply step, so the sheet and the inline group are the same two tones in each look (OWN-4, T14). */}
-          <View
-            style={{ backgroundColor: theme.color.surface.conversation.bubble }}
-          >
-            {/*
-             * A drag down takes hold of the handle. The sheet brings the root
-             * its gesture needs, so it works wherever it is drawn (its
-             * catalogue page crashed without one); under the conversation's
-             * own root, gesture-handler keeps the outer one.
-             */}
-            <GestureHandlerRootView style={GESTURE_ROOT}>
-              <GestureDetector gesture={drag.gesture}>
-                <View>
-                  <Handle
-                    onCollapse={props.onCollapse}
-                    label={props.collapseLabel}
-                  />
-                </View>
-              </GestureDetector>
-            </GestureHandlerRootView>
-            {/* iOS sets a sheet's title in the middle, Android's on the leading edge, as the kit's `Sheet` does. */}
+      <Animated.View style={[{ maxHeight: props.maxHeight }, drag.moved]}>
+        <View
+          style={{
+            maxHeight: props.maxHeight,
+            borderRadius: theme.radius.sheet,
+            overflow: "hidden",
+          }}
+        >
+          <Surface level="base" context="modal" shape="none">
+            {/* The panel takes the bubble step of the conversation's ladder and its rows the reply step, so the sheet and the inline group are the same two tones in each look (OWN-4, T14). */}
             <View
               style={{
-                paddingHorizontal: inset,
-                paddingBottom: theme.spacing[3],
+                backgroundColor: theme.color.surface.conversation.bubble,
               }}
             >
-              <Text
-                textStyle="heading"
-                heading
-                align={theme.platform === "ios" ? "center" : "start"}
+              {/*
+               * A drag down takes hold of the handle. The sheet brings the root
+               * its gesture needs, so it works wherever it is drawn (its
+               * catalogue page crashed without one); under the conversation's
+               * own root, gesture-handler keeps the outer one.
+               */}
+              <GestureHandlerRootView style={GESTURE_ROOT}>
+                <GestureDetector gesture={drag.gesture}>
+                  <View>
+                    <Handle
+                      onCollapse={props.onCollapse}
+                      label={props.collapseLabel}
+                    />
+                  </View>
+                </GestureDetector>
+              </GestureHandlerRootView>
+              <SheetTitle title={props.title ?? "Reply"} />
+              {props.replied !== null && (
+                <View
+                  style={{
+                    paddingHorizontal: inset,
+                    paddingBottom: theme.spacing[3],
+                    borderBottomWidth: theme.size.line,
+                    borderBottomColor: theme.color.line.separator,
+                    marginHorizontal: 0,
+                  }}
+                >
+                  {props.replied}
+                </View>
+              )}
+              <View style={{ height: theme.spacing[3] }} />
+              <ScrollView
+                // A suggestion tapped while the Ask field has the keyboard acts at once.
+                keyboardShouldPersistTaps="handled"
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={{ paddingHorizontal: inset }}
               >
-                {props.title ?? "Reply"}
-              </Text>
-            </View>
-            {props.replied !== null && (
-              <View
-                style={{
-                  paddingHorizontal: inset,
-                  paddingBottom: theme.spacing[3],
-                  borderBottomWidth: theme.size.line,
-                  borderBottomColor: theme.color.line.separator,
-                  marginHorizontal: 0,
-                }}
-              >
-                {props.replied}
+                {props.suggestions}
+              </ScrollView>
+              <View style={{ padding: inset, paddingTop: theme.spacing[3] }}>
+                {props.ask}
               </View>
-            )}
-            <View style={{ height: theme.spacing[3] }} />
-            <ScrollView
-              // A suggestion tapped while the Ask field has the keyboard acts at once.
-              keyboardShouldPersistTaps="handled"
-              style={{ flexShrink: 1 }}
-              contentContainerStyle={{ paddingHorizontal: inset }}
-            >
-              {props.suggestions}
-            </ScrollView>
-            <View style={{ padding: inset, paddingTop: theme.spacing[3] }}>
-              {props.ask}
             </View>
-          </View>
-        </Surface>
-      </View>
+          </Surface>
+        </View>
+      </Animated.View>
     </Animated.View>
   );
 }
