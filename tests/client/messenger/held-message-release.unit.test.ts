@@ -7,6 +7,7 @@ import { timelineRows } from "../../../packages/client/messenger/src/features/co
 import { env, loadSource, useThemeKind } from "./conversation.support";
 import { createElement, mount } from "./ui.support";
 import { message } from "./read-model.support";
+import { transitions } from "./navigation.support";
 
 // The menu's lifted copy of the message Reply was chosen on is a window of its own over the app (modules/context-preview). It is up from the
 // Reply to the sheet's going, so every way that ends the sheet or the screen must let it go, or it stays over the next page (W4-SHEET-3: once, for
@@ -98,7 +99,12 @@ test("the list leaving the screen lets the copy go, with the sheet up or not yet
   }
 });
 
-test("the screen losing focus, the first thing a screen left does, lets the copy go before the list is gone", () => {
+/** The stack tells the screen one of its events (the router mock records each listener by name). */
+const fire = (name: string, data?: unknown) =>
+  transitions.get(name)?.({ data });
+
+/** A screen with a copy up and the hook that lets it go, drawn once. */
+function screenWithCopy() {
   const { copy, anchor } = copyOf();
   env.native.focused = true;
   const probe = mount(
@@ -109,14 +115,48 @@ test("the screen losing focus, the first thing a screen left does, lets the copy
     { anchor },
   );
   probe.flush();
+  return { copy, probe, anchor };
+}
+
+test("the screen losing focus lets the copy go before the list is gone", () => {
+  const { copy, probe, anchor } = screenWithCopy();
   expect(copy.up).toBe(true);
-  // Another screen opens over it (the back button, a link, the app's own navigation).
+  // Another screen opens over it (a link, the app's own navigation): the focus effect's cleanup.
   env.native.focused = false;
   probe.update({ anchor });
   probe.flush();
   expect(copy.up).toBe(false);
   env.native.focused = true;
   probe.unmount();
+});
+
+test("a screen popped (the back button, a gesture) lets the copy go as the transition starts, not as it ends: the copy stayed over the chat list for the transition and after", () => {
+  const { copy, probe } = screenWithCopy();
+  // A transition that opens a screen is not a going.
+  fire("transitionStart", { closing: false });
+  expect(copy.up).toBe(true);
+  fire("transitionStart", { closing: true });
+  expect(copy.up).toBe(false);
+  probe.unmount();
+});
+
+test("a screen covered by another, or removed with no transition, lets the copy go at its first sign", () => {
+  for (const sign of ["blur", "beforeRemove"]) {
+    const { copy, probe } = screenWithCopy();
+    expect(copy.up, sign).toBe(true);
+    fire(sign);
+    expect(copy.up, sign).toBe(false);
+    probe.unmount();
+  }
+});
+
+test("a screen that is gone listens to nothing", () => {
+  const { copy, probe } = screenWithCopy();
+  probe.unmount();
+  copy.up = true;
+  fire("transitionStart", { closing: true });
+  fire("blur");
+  expect(copy.up).toBe(true);
 });
 
 test("with no copy up the anchor lets nothing go and the row is not hidden", () => {
