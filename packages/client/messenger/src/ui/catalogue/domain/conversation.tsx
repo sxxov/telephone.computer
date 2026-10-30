@@ -144,6 +144,7 @@ const STILL: TimelineAnchor = {
   lift: NOTHING,
   letGo: NOTHING,
   release: NOTHING,
+  copying: () => false,
 };
 
 /** The timeline, and with `?state=held` the reply sheet's hold: the last message at full tone, the rest dimmed. */

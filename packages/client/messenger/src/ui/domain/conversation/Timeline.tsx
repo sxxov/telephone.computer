@@ -35,7 +35,8 @@ import { MessageListSkeleton } from "./MessageSkeleton";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { type FieldGrowth } from "./fieldGrowth";
 import { markFresh } from "./freshRows";
-import { Held, type HeldPlace } from "./Held";
+import { Held } from "./Held";
+import { placeOf, useHiddenRow } from "./heldRow";
 import type {
   TimelineAnchor,
   TimelineDrag,
@@ -208,29 +209,6 @@ function Entry<Message extends { kind: "message"; key: string }>(
   ) : (
     props.render(item as r<Message>)
   );
-}
-
-/** Where a row stands in the hold: none while nothing is held; the row under the menu's lifted copy is hidden, so the message is drawn once. */
-function placeOf(
-  held: number | null,
-  hidden: number | null,
-  index: number,
-): HeldPlace {
-  return (held !== null && index > held) || index === hidden
-    ? "covered"
-    : "none";
-}
-
-/** Whether the menu's lifted copy stands for the sheet's message: from the sheet's first commit, since the menu set it before. */
-function useCopy(anchor: TimelineAnchor, sheetUp: boolean): boolean {
-  const [copy, setCopy] = useState(false);
-  useLayoutEffect(
-    () => setCopy(sheetUp && anchor.copying()),
-    [anchor, sheetUp],
-  );
-  // The list leaves the screen with the copy up: it is let go, or it would stay over the next page.
-  useEffect(() => () => anchor.release(), [anchor]);
-  return copy;
 }
 
 /**
@@ -463,16 +441,16 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
 ) {
   const theme = useTheme();
   const { anchor } = props;
+  const up = props.sheetUp === true;
   const { held, letGo } = useLift(
     anchor,
     props.lift,
     props.rows.length,
     props.dock?.field?.grown,
-    props.sheetUp === true,
+    up,
   );
-  const copy = useCopy(anchor, props.sheetUp === true);
-  const hidden = copy ? (props.heldRow ?? null) : null;
-  const scroll = useChatScroll(props, held !== null || props.sheetUp === true);
+  const hidden = useHiddenRow(anchor, up, props.heldRow ?? null);
+  const scroll = useChatScroll(props, held !== null || up);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);

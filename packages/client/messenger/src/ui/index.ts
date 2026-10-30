@@ -88,11 +88,14 @@ export {
 } from "./fields";
 
 export {
-  ContextMenu,
-  dialogs,
   holdMenuMessage,
   holdsMenuMessage,
   releaseMenuMessage,
+} from "./overlays/heldMenu";
+
+export {
+  ContextMenu,
+  dialogs,
   InfoPopover,
   InlineSnackbar,
   Menu,
