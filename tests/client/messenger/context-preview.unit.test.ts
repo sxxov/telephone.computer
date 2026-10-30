@@ -335,6 +335,10 @@ test("Reply keeps the menu's message lifted over the page's dim, which the sheet
   expect(swift).toContain("func hold(bottom: CGFloat)");
   expect(swift).toContain("func release(now: Bool = false)");
   expect(swift).toContain("overlay.isUserInteractionEnabled = false");
+  // The menu's dim leaves after the palette and the card, over the time the sheet's dim comes on, so the page is dimmed continuously (W4-SHEET-4).
+  expect(swift).toContain(
+    "withDuration: 0.2, delay: 0.1, options: [.curveEaseOut]",
+  );
   expect(swift).toContain('Function("holdMessage")');
   expect(swift).toContain('Function("releaseMessage")');
   expect(swift).toContain('Function("holdsMessage")');

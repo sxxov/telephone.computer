@@ -1,6 +1,6 @@
 import { Stack as Router } from "expo-router";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useContext, type ReactNode } from "react";
+import { useContext, useEffect, type ReactNode } from "react";
 import {
   StyleSheet,
   useWindowDimensions,
@@ -17,6 +17,7 @@ import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { useScrolledBarTone } from "../../screens/barTone";
@@ -28,7 +29,9 @@ import { PageFade } from "./parts/PageFade";
 import { BarFade } from "./parts/BarFade";
 import { COLOR_ROLES } from "../../theme/colors";
 import { COMPOSER } from "../../theme/composer";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { useReducedTransparency } from "../../hooks/useReducedTransparency";
+import { MOTION_ROLES } from "../../theme/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSoftEdge } from "./softEdge";
 
@@ -246,17 +249,32 @@ function DockSlot(
 function DockDim(props: r<{ side: number; bottom: number }>) {
   const theme = useTheme();
   const window = useWindowDimensions();
+  const reduced = useReducedMotion();
+  // The menu's own dim fades off over the same time as this one comes on, so the page is dimmed continuously from the menu to the sheet: this
+  // one came on in one frame while the menu's had already faded to a clear page (W4-SHEET-4).
+  const shown = useSharedValue(reduced.current === true ? 1 : 0);
+  useEffect(() => {
+    shown.set(
+      reduced.current === true
+        ? 1
+        : withTiming(1, { duration: MOTION_ROLES.duration.fade }),
+    );
+  }, [shown]);
+  const fade = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
-    <View
+    <Animated.View
       pointerEvents="none"
-      style={{
-        position: "absolute",
-        left: -props.side,
-        right: -props.side,
-        bottom: -props.bottom,
-        top: -window.height,
-        backgroundColor: theme.color.scrim.modal,
-      }}
+      style={[
+        {
+          position: "absolute",
+          left: -props.side,
+          right: -props.side,
+          bottom: -props.bottom,
+          top: -window.height,
+          backgroundColor: theme.color.scrim.modal,
+        },
+        fade,
+      ]}
     />
   );
 }

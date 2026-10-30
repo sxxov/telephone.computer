@@ -389,11 +389,15 @@ final class MenuPresentation {
       if let self, self.keeping, !self.given { self.release() }
     }
     UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut]) {
-      self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
       for view in [self.palette, self.card] {
         view?.alpha = 0
         view?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
       }
+    }
+    // The menu's own dim leaves as the page's does (the sheet's, which fades in over the same 0.2 s from the commit a few frames after the tap),
+    // so the page is dimmed continuously from the menu to the sheet: it went first, to a clear page, and the sheet's came on in one frame.
+    UIView.animate(withDuration: 0.2, delay: 0.1, options: [.curveEaseOut]) {
+      self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
     }
   }
 

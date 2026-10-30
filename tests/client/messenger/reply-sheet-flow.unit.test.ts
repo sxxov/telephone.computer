@@ -690,7 +690,7 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
   reset();
   const marker = createElement("View", { testID: "strip" });
   const scrim = (tree: unknown) =>
-    nodes(tree, "View").filter(
+    nodes(tree, "Animated.View").filter(
       (node) =>
         node.props.pointerEvents === "none" &&
         styleOf(node).backgroundColor === env.theme.color.scrim.modal,
@@ -880,4 +880,19 @@ test("the sheet draws on the modal base surface on both platforms, with the shee
   const handle = labelled(shown.tree, "Hide reply suggestions")[0]!;
   expect(styleOf(handle).height).toBeUndefined();
   useThemeKind("ios-glass");
+});
+
+test("the sheet's dim comes on over the menu's fade, not in one frame: one dim from the menu to the sheet (W4-SHEET-4)", () => {
+  reset();
+  useThemeKind("ios-glass");
+  env.native.reduceMotion = false;
+  const held = mount(ComposerDock, dockProps({ dimmed: true }));
+  held.flush();
+  const dim = nodes(held.tree, "Animated.View").find(
+    (node) =>
+      node.props.pointerEvents === "none" &&
+      styleOf(node).backgroundColor === env.theme.color.scrim.modal,
+  )!;
+  // Drawn at nothing and brought on, so the page's dim is the menu's own (fading off) and this one together.
+  expect(styleOf(dim).opacity).toBe(0);
 });
