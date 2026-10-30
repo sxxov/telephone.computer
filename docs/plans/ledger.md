@@ -1,5 +1,11 @@
 # Planning ledger
 
+## v0.3 build 435362 installed on the owner's iPhone — 2026-10-30
+
+- v0.3 = main 889ae786 (v0.2's 2abe1009 plus the own-send copy and time-ordered sends, fbcfb024), staging, plan bypass on; worktree `v01-iphone` on branch `rebuild/v03`, built with `v01-iphone-build.sh` (`V01_MIN_FREE_GIB=6`: 3.6 GiB of v0.2's `ios/build` removed first, as prebuild would).
+- Verify step passed (UDID in the profile, no applesignin, widget, client id scheme, build number, staging URL in the bundle); the bundle holds `standIns` and the binary `echoOwnSend`. Installed over Wi-Fi at 16:06 (`docs/scratch/agents/v03-install.out`).
+- Evidence type: physical device install only; not yet opened on the phone or run against the owner's WhatsApp. Disk is at 3.8 GiB free after the build.
+
 ## The user's sends sit among the person's messages by time (C150, owner's direct ask) — 2026-10-30
 
 - Cause: WhatsApp never delivers a send to the device that sent it (whatsmeow skips its own device, `send.go` `encryptMessageForDevices`), so every in-app WhatsApp send stayed a saved send with no echo, drawn after all messages, without ticks or a quotable message. The tests faked the echo; no real account ran.
