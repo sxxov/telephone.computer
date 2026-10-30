@@ -21,7 +21,7 @@ const Timeline = await loadSource(
 const useReleaseOnBlur = (await loadSource(
   "features/conversation/held-release.ts",
   "useReleaseOnBlur",
-)) as unknown as (anchor: { leave: () => void }) => void;
+)) as unknown as (anchor: r<{ leave: () => void }>) => void;
 
 const NOW = Date.parse(message(5).sentAt);
 
@@ -113,7 +113,7 @@ function screenWithCopy() {
   const { copy, anchor } = copyOf();
   env.native.focused = true;
   const probe = mount(
-    ((inner: { anchor: { leave: () => void } }) => {
+    ((inner: r<{ anchor: r<{ leave: () => void }> }>) => {
       useReleaseOnBlur(inner.anchor);
       return null;
     }) as never,

@@ -6,7 +6,7 @@ import type { EndAnchor } from "./end-anchor";
 type Leaving = {
   addListener(
     name: string,
-    run: (event: { data?: { closing?: boolean } }) => void,
+    run: (event: r<{ data?: r<{ closing?: boolean }> }>) => void,
   ): () => void;
 };
 
