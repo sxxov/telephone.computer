@@ -262,3 +262,40 @@ export function useDockEvents(
   useLayoutEffect(() => send({ kind: "reply", on: reply }), [send, reply]);
   useLayoutEffect(() => send({ kind: "sheet", up: sheet }), [send, sheet]);
 }
+
+/**
+ * The dock's measure of the reply sheet, held until the sheet's layout is final (W4-SHEET-3). The sheet lays out at once and again as its
+ * suggestions arrive (338 then 470 pt, 90 ms apart, in a run), and each layout was an `open` move of the room and a new hold of the
+ * message over it: three writers of the list's offset in turn, and a snap. Now the room is measured once, with the sheet's own settled
+ * signal (`onSettled`, as the sheet starts to rise), which is also when the list is told the sheet has shown and holds its message once.
+ * Layouts after that, a longer wait for the suggestions, go through at once as a retarget.
+ */
+export function useSheetMeasure(
+  dock: r<Pick<Dock, "send">>,
+  asSheet: boolean,
+  setShown: (targetKey: string | null) => void,
+) {
+  const room = useRef(0);
+  const settled = useRef(false);
+  const armed = useRef(asSheet);
+  armed.current = asSheet;
+  const { send } = dock;
+  const onSlotLayout = useCallback(
+    (next: number) => {
+      room.current = next;
+      if (armed.current && !settled.current) return;
+      send({ kind: "sheet-measured", room: next });
+    },
+    [send],
+  );
+  const onShown = useCallback(
+    (targetKey: string | null) => {
+      settled.current = targetKey !== null;
+      if (targetKey !== null)
+        send({ kind: "sheet-measured", room: room.current });
+      setShown(targetKey);
+    },
+    [send, setShown],
+  );
+  return { onSlotLayout, onShown };
+}

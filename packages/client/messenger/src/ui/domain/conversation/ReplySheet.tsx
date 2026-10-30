@@ -44,8 +44,11 @@ export type ReplySheetProps = {
   onCollapse: () => void;
   /** What the handle says to a screen reader: "Hide reply suggestions". */
   collapseLabel: string;
-  /** The sheet has been laid out, at its height. */
-  onLayout: () => void;
+  /**
+   * The sheet's layout has been still for `SHEET_DRAWN_AFTER_MS`: the one signal that its height is final, given as the sheet starts to
+   * rise. What waits for the sheet's height (the dock's room, the list's hold of the message over it) waits for it (W4-SHEET-3).
+   */
+  onSettled: () => void;
 };
 
 /**
@@ -114,7 +117,7 @@ function SheetTitle(props: r<{ title: string }>) {
  * layout has been still for `SHEET_DRAWN_AFTER_MS`, then risen from the dock's bottom edge, which clips it, on the spatial spring. Its
  * first frames were the sheet at half height with its rows overlapping and the lifted message over them (C150, W4-SHEET-1).
  */
-function useRise(laidOut: () => void) {
+function useRise(settled: () => void) {
   const shown = useSharedValue(0);
   const height = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,15 +125,15 @@ function useRise(laidOut: () => void) {
   const onLayout = useCallback(
     (event: r<LayoutChangeEvent>) => {
       height.set(event.nativeEvent.layout.height);
-      laidOut();
       if (drawn.current) return;
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
         drawn.current = true;
+        settled();
         shown.set(withSpring(1, physics(MOTION_ROLES.spatial.default)));
       }, SHEET_DRAWN_AFTER_MS);
     },
-    [shown, height, laidOut],
+    [shown, height, settled],
   );
   useEffect(
     () => () => {
@@ -162,7 +165,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
   const inset = theme.spacing[4];
   // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
   const drag = useSheetDrag(props.onCollapse);
-  const rise = useRise(props.onLayout);
+  const rise = useRise(props.onSettled);
   return (
     // The rise and the drag each write a transform, so each has a view of its own: one style array would keep only the last.
     <Animated.View

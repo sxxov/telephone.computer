@@ -18,28 +18,37 @@ const PROPS = {
   ask: null,
   onCollapse: noop,
   collapseLabel: "Hide reply suggestions",
-  onLayout: noop,
+  onSettled: noop,
 };
 
-test("the sheet is not drawn while its layout is still arriving, and is drawn, risen into place, once the layout has been still", async () => {
+test("the sheet is not drawn while its layout is still arriving, and is drawn, risen into place, once the layout has been still, and says so once", async () => {
   useThemeKind("ios");
-  const shown = mount(ReplySheet, PROPS);
+  let settled = 0;
+  const props = {
+    ...PROPS,
+    onSettled: () => {
+      settled += 1;
+    },
+  };
+  const shown = mount(ReplySheet, props);
   const root = () => nodes(shown.tree, "Animated.View")[0]!;
   // Mounted, it holds its place (the dock measures it) and draws nothing.
   expect(styleOf(root()).opacity).toBe(0);
   call(root(), "onLayout", { nativeEvent: { layout: { height: 300 } } });
-  shown.update(PROPS);
+  shown.update(props);
   expect(styleOf(root()).opacity).toBe(0);
   // Its layout changed again before the wait ran out (rows wrapping at their width): the wait starts over.
   await Bun.sleep(SHEET_DRAWN_AFTER_MS / 2);
   call(root(), "onLayout", { nativeEvent: { layout: { height: 340 } } });
   await Bun.sleep(SHEET_DRAWN_AFTER_MS / 2 + 20);
-  shown.update(PROPS);
+  shown.update(props);
   expect(styleOf(root()).opacity).toBe(0);
   await Bun.sleep(SHEET_DRAWN_AFTER_MS);
-  shown.update(PROPS);
+  shown.update(props);
   expect(styleOf(root()).opacity).toBe(1);
   const [lift] = styleOf(root()).transform as readonly { translateY: number }[];
   expect(lift?.translateY).toBe(0);
+  // The settle is one signal, given as the sheet starts to rise, not once per layout.
+  expect(settled).toBe(1);
   shown.unmount();
 });

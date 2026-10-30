@@ -34,8 +34,8 @@ type ReplySheetViewProps = {
   onAskNow: () => void;
   onAskFocus: (focused: boolean) => void;
   onCollapse: () => void;
-  /** The sheet has been laid out, at its height. */
-  onLayout: () => void;
+  /** The sheet's layout has been still: its height is final. */
+  onSettled: () => void;
   /** The sheet has been told to go and is drawn once more without its rows' own exits. */
   closing: boolean;
 };
@@ -52,7 +52,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
   return (
     <SheetFrame
       maxHeight={props.maxHeight}
-      onLayout={props.onLayout}
+      onSettled={props.onSettled}
       onCollapse={props.onCollapse}
       collapseLabel="Hide reply suggestions"
       replied={
@@ -194,7 +194,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
       }}
       onAskNow={() => asking.now(request(askText))}
       onAskFocus={setAskFocused}
-      onLayout={() => onShown(target.targetKey)}
+      onSettled={() => onShown(target.targetKey)}
       onCollapse={() => setClosing(true)}
       closing={closing}
     />

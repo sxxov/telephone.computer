@@ -56,7 +56,7 @@ function Sample(
     <OverScrim>
       <ReplySheet
         maxHeight={560}
-        onLayout={NOTHING}
+        onSettled={NOTHING}
         onCollapse={NOTHING}
         collapseLabel="Hide reply suggestions"
         replied={props.replied ?? null}

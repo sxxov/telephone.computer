@@ -24,7 +24,7 @@ import {
 import { MessageStateContext, MessageStateProvider } from "../message-state";
 import { COMPOSER_DOCK_ID } from "../view-ids";
 import { RememberProvider } from "../remember";
-import { useDockEvents } from "../useDock";
+import { useDockEvents, useSheetMeasure } from "../useDock";
 import { MemoriesSheet } from "./MemoriesSheet";
 import { ReactionPicker } from "./ReactionPicker";
 import { RememberNotice } from "./MessageMenu";
@@ -153,6 +153,8 @@ function Floating(
   const [asking, setAsking] = useState(false);
   // The reply's strip: the sheet while it is up, else the collapsed strip, which is held while it goes back into the field (OWN-2).
   const asSheet = sheetIsUp(sheet.state, scope);
+  const { dock } = model;
+  const measure = useSheetMeasure(dock, asSheet, model.setSheetShown);
   const live =
     sheet.state.target === null && composer.replyTo === null ? null : (
       <ReplyStrip
@@ -169,7 +171,7 @@ function Floating(
         dock={model.dock}
         maxHeight={model.sheetHeight}
         onAsking={setAsking}
-        onSheetShown={model.setSheetShown}
+        onSheetShown={measure.onShown}
         onFill={composer.setText}
         // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
         onClose={() => {
@@ -187,7 +189,6 @@ function Floating(
     (leaving && last.current !== null
       ? cloneElement(last.current, { leaving: true })
       : null);
-  const { dock } = model;
   useDockEvents(dock, live !== null, asSheet);
   return (
     <>
@@ -204,9 +205,7 @@ function Floating(
           idle={props.idle}
           strip={shownStrip}
           asking={asking && sheet.state.expanded}
-          onSlotLayout={(room: number) =>
-            dock.send({ kind: "sheet-measured", room })
-          }
+          onSlotLayout={measure.onSlotLayout}
         >
           <ChatComposer
             model={composer}

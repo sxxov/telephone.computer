@@ -24,6 +24,7 @@ import {
 } from "./ui.support";
 import { message } from "./read-model.support";
 import { COMPOSER } from "../../../packages/client/messenger/src/ui/theme/composer";
+import { SHEET_DRAWN_AFTER_MS } from "../../../packages/client/messenger/src/limits";
 import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { option } from "./suggestion-options.support";
 
@@ -228,7 +229,7 @@ const press = (tree: unknown, label: string) => {
   call(found, "onPress");
 };
 
-test("the sheet, up, holds no copy of the message, which the timeline holds over it: a drag handle, three suggestions and the Ask field", () => {
+test("the sheet, up, holds no copy of the message, which the timeline holds over it: a drag handle, three suggestions and the Ask field", async () => {
   reset();
   const { shown, shownKeys } = area(OPEN);
   const words = text(shown.tree);
@@ -239,9 +240,11 @@ test("the sheet, up, holds no copy of the message, which the timeline holds over
   ).toHaveLength(0);
   expect(dividers(shown.tree)).toHaveLength(0);
   for (const value of OPTIONS) expect(words).toContain(value);
-  // Laid out, the sheet says so for its message, and that it has gone when it goes.
+  // Once its layout has been still the sheet says so for its message (the settle: the first layout alone does not), and that it has gone when it goes.
   const [sheet] = nodes(shown.tree, "Animated.View");
   call(sheet!, "onLayout", { nativeEvent: { layout: { height: 300 } } });
+  expect(shownKeys).toEqual([]);
+  await Bun.sleep(SHEET_DRAWN_AFTER_MS + 40);
   expect(shownKeys).toEqual([target.targetKey]);
   shown.unmount();
   expect(shownKeys).toEqual([target.targetKey, null]);
