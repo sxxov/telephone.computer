@@ -1,7 +1,5 @@
-import {
-  createFlyMachines,
-  workerMachineConfig,
-} from "@server/api/adapters/fly-machines";
+import { createFlyMachines } from "@server/api/adapters/fly-machines";
+import { workerMachineConfig } from "@server/api/adapters/worker-machine-config";
 import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
 import { createManualClock } from "../../support/clock";
@@ -83,7 +81,8 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
     expect(created).toMatchObject({ name: "pool-1", state: "created" });
     const updated = await machines.update(created.id, config(jobEnv), signal);
     expect(updated.instanceId).not.toBe(created.instanceId);
-    // The machine was never started, so only the start after the update boots it.
+    // The machine was never started, so only the start after the update boots it, and only once the
+    // replacement has settled: a start sent while it is replaced is refused.
     await machines.waitFor(created.id, "started", signal, updated.instanceId!);
     const started = { ...updated, state: "started" };
     expect(await machines.get(created.id, signal)).toEqual(started);
@@ -98,6 +97,7 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
       "create",
       "lease",
       "update",
+      "wait",
       "start",
       "lease_release",
       "wait",
@@ -127,17 +127,22 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
       skip_launch: true,
       config: { ...pinned, env: jobEnv },
     });
-    expect(requests[3]!.path).toBe(
+    expect(requests[3]!.query).toEqual({
+      state: "stopped",
+      timeout: "1",
+      instance_id: updated.instanceId!,
+    });
+    expect(requests[4]!.path).toBe(
       `/v1/apps/tc-worker/machines/${created.id}/start`,
     );
-    expect(requests[3]!.nonce).toBe(nonce);
     expect(requests[4]!.nonce).toBe(nonce);
-    expect(requests[5]!.query).toEqual({
+    expect(requests[5]!.nonce).toBe(nonce);
+    expect(requests[6]!.query).toEqual({
       state: "started",
       timeout: "1",
       instance_id: updated.instanceId!,
     });
-    expect(requests[9]!.query).toEqual({ force: "true" });
+    expect(requests[10]!.query).toEqual({ force: "true" });
     expect(fake.api.leases.size).toBe(0);
     expect(lines.join("")).not.toContain(TOKEN);
     expect(lines.join("")).toContain('"event":"fly.machines"');
@@ -221,6 +226,7 @@ test("a held lease refuses the recreate and a failed update or start still relea
       "lease_release",
       "lease",
       "update",
+      "wait",
       "start",
       "lease_release",
     ]);

@@ -4,10 +4,8 @@ import type { Clock } from "@server/common/platform/clock";
 import { errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
-import {
-  workerMachineConfig,
-  type FlyMachines,
-} from "../adapters/fly-machines";
+import type { FlyMachines } from "../adapters/fly-machines";
+import { workerMachineConfig } from "../adapters/worker-machine-config";
 
 type Registry = ReturnType<typeof createRegistry>;
 type MachinePolicy = {

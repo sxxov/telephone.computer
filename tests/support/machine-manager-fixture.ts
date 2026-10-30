@@ -1,8 +1,5 @@
-import type {
-  FlyMachines,
-  Machine,
-  WorkerMachineConfig,
-} from "@server/api/adapters/fly-machines";
+import type { FlyMachines, Machine } from "@server/api/adapters/fly-machines";
+import type { WorkerMachineConfig } from "@server/api/adapters/worker-machine-config";
 import { startMachineManager } from "@server/api/schedulers/machine-manager";
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
 import { assignmentOrder } from "@server/common/jobs/assignment-order";

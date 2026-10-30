@@ -119,30 +119,45 @@ class FakeMachinesApi {
     const machine = this.machines.get(id)!;
     if (op === "update") {
       const input = UpdateBody.assert(body);
+      const answer = { ...machine, instance_id: this.#version() };
       machine.config = input.config;
-      machine.instance_id = this.#version();
-      // As Fly does: a running machine reboots into the new version; one that was not started stays stopped.
+      machine.instance_id = answer.instance_id;
+      // As Fly does: a running machine reboots into the new version; one that was not started is replaced
+      // after the update answers (with its old state) and then stays stopped.
       machine.state =
         machine.state === "started" && !input.skip_launch
           ? "started"
-          : "stopped";
-      return Response.json(machine);
+          : "replacing";
+      return Response.json(answer);
     }
     if (op === "start") return this.#start(machine.id);
     if (op === "destroy") {
       this.machines.delete(machine.id);
       return Response.json({ ok: true });
     }
-    // The real wait answers 408 when its timeout passes before the machine reaches the state.
-    if (op === "wait")
-      return machine.state === query.get("state")
-        ? Response.json({ ok: true })
-        : Response.json({ error: "timeout" }, { status: 408 });
+    if (op === "wait") return this.#wait(machine.id, query.get("state"));
     return Response.json(machine);
+  }
+
+  /** A wait settles a replacement, as time does on Fly; it answers 408 when the machine never reaches the state. */
+  #wait(id: string, state: string | null) {
+    const machine = this.machines.get(id)!;
+    if (machine.state === "replacing") machine.state = "stopped";
+    return machine.state === state
+      ? Response.json({ ok: true })
+      : Response.json({ error: "timeout" }, { status: 408 });
   }
 
   #start(id: string) {
     const machine = this.machines.get(id)!;
+    if (machine.state === "replacing")
+      return Response.json(
+        {
+          error:
+            "failed_precondition: machine getting replaced, refusing to start",
+        },
+        { status: 412 },
+      );
     if (machine.state === "started")
       return Response.json(
         { error: "unable to start machine from current state: 'started'" },

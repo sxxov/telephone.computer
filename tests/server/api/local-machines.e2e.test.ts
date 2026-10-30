@@ -1,4 +1,4 @@
-import { workerMachineConfig } from "@server/api/adapters/fly-machines";
+import { workerMachineConfig } from "@server/api/adapters/worker-machine-config";
 import { createLocalMachines } from "@server/api/adapters/local-machines";
 import { createLogger } from "@server/common/platform/logger";
 import { Database } from "bun:sqlite";

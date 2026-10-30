@@ -3,6 +3,7 @@ import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import { retry } from "@server/common/platform/retry";
 import { type } from "arktype";
+import type { WorkerMachineConfig } from "./worker-machine-config";
 
 export const FLY_MACHINES_API_URL = "https://api.machines.dev/v1/";
 
@@ -14,38 +15,6 @@ export type Machine = {
   instanceId: string | null;
 };
 export type MachineWaitState = "started" | "stopped";
-type Guest = {
-  cpu_kind: "shared" | "performance";
-  cpus: number;
-  memory_mb: number;
-};
-
-/**
- * A worker machine's full Machines API config (C103): a pinned image, no restart,
- * an ephemeral root filesystem and no volumes, so every update reboots it clean.
- * The http service lets the Fly proxy route `fly-replay` to the machine but never
- * boots (autostart) or suspends (autostop) one.
- */
-export type WorkerMachineConfig = {
-  image: string;
-  env: Readonly<Record<string, string>>;
-  restart: { policy: "no" };
-  auto_destroy: false;
-  guest: Guest & { persist_rootfs: "never" };
-  mounts: readonly [];
-  services: readonly [
-    {
-      protocol: "tcp";
-      internal_port: number;
-      autostart: false;
-      autostop: "off";
-      ports: readonly [
-        { port: 80; handlers: readonly ["http"] },
-        { port: 443; handlers: readonly ["tls", "http"] },
-      ];
-    },
-  ];
-};
 
 /** Machines API operations; only the API's machine manager calls them. */
 export interface FlyMachines {
@@ -71,36 +40,6 @@ export interface FlyMachines {
   /** Destroys the machine; a machine that is already gone counts as destroyed. */
   destroy(id: string, signal: AbortSignal): Promise<void>;
   list(signal: AbortSignal): Promise<readonly Machine[]>;
-}
-
-export function workerMachineConfig(
-  input: r<{
-    image: string;
-    guest: Guest;
-    port: number;
-    env: Record<string, string>;
-  }>,
-): WorkerMachineConfig {
-  return {
-    image: input.image,
-    env: input.env,
-    restart: { policy: "no" },
-    auto_destroy: false,
-    guest: { ...input.guest, persist_rootfs: "never" },
-    mounts: [],
-    services: [
-      {
-        protocol: "tcp",
-        internal_port: input.port,
-        autostart: false,
-        autostop: "off",
-        ports: [
-          { port: 80, handlers: ["http"] },
-          { port: 443, handlers: ["tls", "http"] },
-        ],
-      },
-    ],
-  };
 }
 
 type Configuration = { app: string; token: string };
@@ -315,6 +254,18 @@ class FlyMachinesClient implements FlyMachines {
             }),
           ),
         );
+        // The replacement finishes after the update answers, and a start before the new version is
+        // stopped is refused ("machine getting replaced, refusing to start"); the wait takes at most one
+        // wait request's time.
+        await this.#reach(
+          id,
+          "stopped",
+          AbortSignal.any([
+            signal,
+            AbortSignal.timeout(this.#policy.waitSeconds * 1000),
+          ]),
+          updated.instanceId ?? undefined,
+        );
         await this.#json(
           await this.#send("start", signal, {
             method: "POST",
@@ -368,28 +319,38 @@ class FlyMachinesClient implements FlyMachines {
     signal: AbortSignal,
     instanceId?: string,
   ) {
-    return this.#operation("wait", signal, true, async () => {
-      // The wait endpoint blocks server-side for up to waitSeconds per request.
-      for (;;) {
-        signal.throwIfAborted();
-        const response = await this.#send("wait", signal, {
-          method: "GET",
-          path: `${encodeURIComponent(id)}/wait`,
-          query: {
-            state,
-            timeout: String(this.#policy.waitSeconds),
-            ...(instanceId === undefined ? {} : { instance_id: instanceId }),
-          },
-          timeoutMs:
-            this.#policy.requestTimeoutMs + this.#policy.waitSeconds * 1000,
-        });
-        if (response.status !== 408) {
-          await this.#json(response);
-          return;
-        }
-        await discard(response);
+    return this.#operation("wait", signal, true, () =>
+      this.#reach(id, state, signal, instanceId),
+    );
+  }
+
+  /** Waits until the machine (the given version, when named) is in the state, for as long as the signal allows. */
+  async #reach(
+    id: string,
+    state: MachineWaitState,
+    signal: AbortSignal,
+    instanceId?: string,
+  ): Promise<void> {
+    // The wait endpoint blocks server-side for up to waitSeconds per request.
+    for (;;) {
+      signal.throwIfAborted();
+      const response = await this.#send("wait", signal, {
+        method: "GET",
+        path: `${encodeURIComponent(id)}/wait`,
+        query: {
+          state,
+          timeout: String(this.#policy.waitSeconds),
+          ...(instanceId === undefined ? {} : { instance_id: instanceId }),
+        },
+        timeoutMs:
+          this.#policy.requestTimeoutMs + this.#policy.waitSeconds * 1000,
+      });
+      if (response.status !== 408) {
+        await this.#json(response);
+        return;
       }
-    });
+      await discard(response);
+    }
   }
 
   destroy(id: string, signal: AbortSignal) {

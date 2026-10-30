@@ -12,6 +12,7 @@
     "./auth/push-capability": "./src/auth/push-capability.ts",
     "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
     "./adapters/fly-machines": "./src/adapters/fly-machines.ts",
+    "./adapters/worker-machine-config": "./src/adapters/worker-machine-config.ts",
     "./adapters/local-machines": "./src/adapters/local-machines.ts",
     "./adapters/fly-replay": "./src/adapters/fly-replay.ts",
     "./adapters/local-router": "./src/adapters/local-router.ts",

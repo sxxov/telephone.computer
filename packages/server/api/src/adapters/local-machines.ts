@@ -5,12 +5,8 @@ import { type } from "arktype";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import type {
-  FlyMachines,
-  Machine,
-  MachineWaitState,
-  WorkerMachineConfig,
-} from "./fly-machines";
+import type { FlyMachines, Machine, MachineWaitState } from "./fly-machines";
+import type { WorkerMachineConfig } from "./worker-machine-config";
 
 type LocalOptions = {
   /** Holds the registry file and each machine's scratch directory. */
