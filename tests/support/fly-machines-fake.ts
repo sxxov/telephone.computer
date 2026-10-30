@@ -29,6 +29,7 @@ function operation(method: string, parts: readonly string[]): string {
   if (id === undefined) return method === "GET" ? "list" : "create";
   if (action === "lease") return method === "POST" ? "lease" : "lease_release";
   if (action === "wait") return "wait";
+  if (action === "start") return "start";
   if (method === "GET") return "get";
   return method === "DELETE" ? "destroy" : "update";
 }
@@ -69,6 +70,7 @@ class FakeMachinesApi {
       parts[0],
       request.headers,
       text === "" ? undefined : JSON.parse(text),
+      url.searchParams,
     );
   }
 
@@ -76,7 +78,13 @@ class FakeMachinesApi {
     return `01J${String(++this.#versions).padStart(23, "0")}`;
   }
 
-  #route(op: string, id: string | undefined, headers: Headers, body: unknown) {
+  #route(
+    op: string,
+    id: string | undefined,
+    headers: Headers,
+    body: unknown,
+    query: URLSearchParams,
+  ) {
     if (op === "list") return Response.json([...this.machines.values()]);
     if (op === "create") {
       const input = CreateBody.assert(body);
@@ -96,22 +104,57 @@ class FakeMachinesApi {
     const nonce = headers.get("fly-machine-lease-nonce");
     if (op === "lease" || op === "lease_release")
       return this.#lease(op, machine.id, nonce);
+    const lease = this.leases.get(machine.id);
+    if (
+      (op === "update" || op === "start") &&
+      lease !== undefined &&
+      lease !== nonce
+    )
+      return Response.json({ error: "lease mismatch" }, { status: 409 });
+    return this.#act(op, machine.id, body, query);
+  }
+
+  /** One existing machine's update, start, destroy, wait or read, past its lease check. */
+  #act(op: string, id: string, body: unknown, query: URLSearchParams) {
+    const machine = this.machines.get(id)!;
     if (op === "update") {
-      const lease = this.leases.get(machine.id);
-      if (lease !== undefined && lease !== nonce)
-        return Response.json({ error: "lease mismatch" }, { status: 409 });
       const input = UpdateBody.assert(body);
       machine.config = input.config;
       machine.instance_id = this.#version();
-      machine.state = input.skip_launch ? "stopped" : "started";
+      // As Fly does: a running machine reboots into the new version; one that was not started stays stopped.
+      machine.state =
+        machine.state === "started" && !input.skip_launch
+          ? "started"
+          : "stopped";
       return Response.json(machine);
     }
+    if (op === "start") return this.#start(machine.id);
     if (op === "destroy") {
       this.machines.delete(machine.id);
       return Response.json({ ok: true });
     }
-    if (op === "wait") return Response.json({ ok: true });
+    // The real wait answers 408 when its timeout passes before the machine reaches the state.
+    if (op === "wait")
+      return machine.state === query.get("state")
+        ? Response.json({ ok: true })
+        : Response.json({ error: "timeout" }, { status: 408 });
     return Response.json(machine);
+  }
+
+  #start(id: string) {
+    const machine = this.machines.get(id)!;
+    if (machine.state === "started")
+      return Response.json(
+        { error: "unable to start machine from current state: 'started'" },
+        { status: 412 },
+      );
+    const previous = machine.state;
+    machine.state = "started";
+    return Response.json({
+      previous_state: previous,
+      migrated: false,
+      new_host: "",
+    });
   }
 
   #lease(op: string, id: string, nonce: string | null) {

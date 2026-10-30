@@ -82,12 +82,13 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
     const created = await machines.create("pool-1", config({}), signal);
     expect(created).toMatchObject({ name: "pool-1", state: "created" });
     const updated = await machines.update(created.id, config(jobEnv), signal);
-    expect(updated.state).toBe("started");
     expect(updated.instanceId).not.toBe(created.instanceId);
+    // The machine was never started, so only the start after the update boots it.
     await machines.waitFor(created.id, "started", signal, updated.instanceId!);
-    expect(await machines.get(created.id, signal)).toEqual(updated);
+    const started = { ...updated, state: "started" };
+    expect(await machines.get(created.id, signal)).toEqual(started);
     expect(await machines.get("e2missing", signal)).toBeNull();
-    expect(await machines.list(signal)).toEqual([updated]);
+    expect(await machines.list(signal)).toEqual([started]);
     await machines.destroy(created.id, signal);
     await machines.destroy(created.id, signal);
     expect(await machines.list(signal)).toEqual([]);
@@ -97,6 +98,7 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
       "create",
       "lease",
       "update",
+      "start",
       "lease_release",
       "wait",
       "get",
@@ -122,16 +124,20 @@ test("create, recreate, wait, list and destroy send pinned, volume-free configs 
     const nonce = requests[2]!.nonce;
     expect(nonce).toStartWith("nonce-");
     expect(requests[2]!.body).toEqual({
-      skip_launch: false,
+      skip_launch: true,
       config: { ...pinned, env: jobEnv },
     });
+    expect(requests[3]!.path).toBe(
+      `/v1/apps/tc-worker/machines/${created.id}/start`,
+    );
     expect(requests[3]!.nonce).toBe(nonce);
-    expect(requests[4]!.query).toEqual({
+    expect(requests[4]!.nonce).toBe(nonce);
+    expect(requests[5]!.query).toEqual({
       state: "started",
       timeout: "1",
       instance_id: updated.instanceId!,
     });
-    expect(requests[8]!.query).toEqual({ force: "true" });
+    expect(requests[9]!.query).toEqual({ force: "true" });
     expect(fake.api.leases.size).toBe(0);
     expect(lines.join("")).not.toContain(TOKEN);
     expect(lines.join("")).toContain('"event":"fly.machines"');
@@ -187,7 +193,7 @@ test("idempotent calls retry overload; create, update and refusals do not retry"
   }
 });
 
-test("a held lease refuses the recreate and a failed update still releases its lease", async () => {
+test("a held lease refuses the recreate and a failed update or start still releases its lease", async () => {
   const { fake, machines, signal } = makeAdapter();
   try {
     const created = await machines.create("pool-1", config({}), signal);
@@ -203,11 +209,19 @@ test("a held lease refuses the recreate and a failed update still releases its l
     await expect(
       machines.update(created.id, config(jobEnv), signal),
     ).rejects.toMatchObject({ code: "fly_machines_unavailable" });
+    fake.fail("start", 500);
+    await expect(
+      machines.update(created.id, config(jobEnv), signal),
+    ).rejects.toMatchObject({ code: "fly_machines_unavailable" });
     expect(fake.api.requests.map((request) => request.operation)).toEqual([
       "create",
       "lease",
       "lease",
       "update",
+      "lease_release",
+      "lease",
+      "update",
+      "start",
       "lease_release",
     ]);
     expect(fake.api.leases.size).toBe(0);
@@ -223,6 +237,7 @@ test("a wait that times out on the server is asked again until the machine reach
   const { fake, machines, signal } = makeAdapter();
   try {
     const created = await machines.create("pool-1", config({}), signal);
+    fake.api.machines.get(created.id)!.state = "stopped";
     fake.fail("wait", 408);
     fake.fail("wait", 408);
     await machines.waitFor(created.id, "stopped", signal, "01Jversion");

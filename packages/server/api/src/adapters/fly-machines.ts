@@ -55,7 +55,7 @@ export interface FlyMachines {
     config: r<WorkerMachineConfig>,
     signal: AbortSignal,
   ): Promise<Machine>;
-  /** The platform recreate: a full config replacement that boots a fresh instance. */
+  /** The platform recreate: a full config replacement, then a start that boots the fresh instance. */
   update(
     id: string,
     config: r<WorkerMachineConfig>,
@@ -302,16 +302,27 @@ class FlyMachinesClient implements FlyMachines {
       if (lease instanceof type.errors)
         throw new AppError("fly_machines_invalid_response", {});
       try {
-        return machine(
+        // Fly leaves a machine that was not started stopped after an update, whatever skip_launch says
+        // ("leaving the new version stopped"), and every pooled machine is stopped: the update only
+        // replaces the config, and the start boots the new version under the same lease.
+        const updated = machine(
           await this.#json(
             await this.#send("update", signal, {
               method: "POST",
               path: encodeURIComponent(id),
-              body: { config, skip_launch: false },
+              body: { config, skip_launch: true },
               nonce: lease.data.nonce,
             }),
           ),
         );
+        await this.#json(
+          await this.#send("start", signal, {
+            method: "POST",
+            path: `${encodeURIComponent(id)}/start`,
+            nonce: lease.data.nonce,
+          }),
+        );
+        return updated;
       } finally {
         await this.#release(id, lease.data.nonce, signal);
       }
