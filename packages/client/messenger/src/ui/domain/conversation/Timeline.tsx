@@ -151,6 +151,13 @@ function Day(props: r<{ label: string }>) {
   );
 }
 
+/** What the hold reads of the timeline's props. */
+type LiftSpec = {
+  lift: TimelineLift | null;
+  rows: readonly unknown[];
+  dock?: { field?: FieldGrowth };
+};
+
 /**
  * The reply sheet's hold on the list (DR-17): while the sheet is up, its
  * message is held floating just over it; the rows after it, which the sheet
@@ -161,11 +168,13 @@ function Day(props: r<{ label: string }>) {
  */
 function useLift(
   anchor: TimelineAnchor,
-  lift: r<TimelineLift> | null,
-  count: number,
-  grown: wr<SharedValue<number>> | undefined,
+  spec: r<LiftSpec>,
   sheetUp: boolean,
 ): { held: number | null; letGo: () => void } {
+  const { lift } = spec;
+  const count = spec.rows.length;
+  // The dock's shared values are library handles, read here and never written; `r<>` made them read-only deep.
+  const grown = (spec.dock as LiftSpec["dock"])?.field?.grown;
   const [freed, setFreed] = useState<string | null>(null);
   const key = lift?.key ?? null;
   const holding = lift !== null && freed !== key;
@@ -442,13 +451,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const theme = useTheme();
   const { anchor } = props;
   const up = props.sheetUp === true;
-  const { held, letGo } = useLift(
-    anchor,
-    props.lift,
-    props.rows.length,
-    props.dock?.field?.grown,
-    up,
-  );
+  const { held, letGo } = useLift(anchor, props, up);
   const hidden = useHiddenRow(anchor, up, props.heldRow ?? null);
   const scroll = useChatScroll(props, held !== null || up);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
