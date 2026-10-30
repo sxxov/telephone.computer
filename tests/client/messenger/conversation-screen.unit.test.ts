@@ -345,24 +345,36 @@ test("the timeline hands its list's scroll events to its anchor", () => {
   expect(seen).toEqual([40]);
 });
 
-test("the hold stands over the sheet as the field is: the field's growth, a draft's lines, is added to the room above the sheet", () => {
+test("the hold's offset is from the list's own frame, which ends above the dock by the sheet's room and the notices': the room is less in the `above` the screen gives", () => {
   const calls: string[] = [];
   const anchor = {
     ...endAnchor(),
     lift: (at: r<{ index: number; above: number }>) =>
       calls.push(`lift ${String(at.index)} ${String(at.above)}`),
   };
-  const grown = { value: 22, get: () => 22 };
-  const lift = { key: "k", index: 2, above: 300 };
+  const lift = { key: "k", index: 2, above: 300, room: 60 };
   const { props } = timeline([message(1), message(2)], {
     anchor,
     lift,
-    dock: { room: { value: 0 }, field: { grown, moving: { value: false } } },
+    rise: 20,
   });
   const shown = mount(Timeline, props);
   shown.flush();
-  expect(calls).toEqual(["lift 0 322"]);
+  expect(calls).toEqual(["lift 0 220"]);
   shown.unmount();
+});
+
+test("the list's frame ends above the dock by the room the dock, the field's growth and the notices make, as one value, so the rows rise with the dock's top in the same frame", () => {
+  const { element } = timeline([message(1)], {
+    dock: {
+      room: { value: 61, get: () => 61 },
+      field: { grown: { value: 24, get: () => 24 }, moving: { value: false } },
+    },
+  });
+  const frame = nodes(element, "Animated.View").find(
+    (node) => styleOf(node).marginBottom !== undefined,
+  );
+  expect(styleOf(frame!).marginBottom).toBe(85);
 });
 
 test("the list's status bar tap is off: UIKit would send a flipped list to its newest rows, the opposite of what the tap means", () => {

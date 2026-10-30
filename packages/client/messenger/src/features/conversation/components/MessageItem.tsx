@@ -231,11 +231,10 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
   const press: MenuPress = { event: row.event, mine: row.mine };
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
   // A message that heads an inline group is the group's width wherever it is drawn (the group, or alone while the reply sheet is up), so it never sets again.
-  // A message that can take a group has the group's width from its first paint, so a group that arrives later adds height and re-wraps nothing (`hasGroupWidth`).
-  const width = useBubbleWidth(
-    row.avatar !== "none",
-    hasGroupWidth(row, grouped, env.scope !== null),
-  );
+  // Every incoming bubble where a Space answers has the group's width, exactly, from its first paint (`hasGroupWidth`): a group arriving later (its targets read after the page) adds height and re-wraps nothing, and a one-line bubble does not widen to the group's width in one frame.
+  const wide = hasGroupWidth(row, grouped, env.scope !== null);
+  const width = useBubbleWidth(row.avatar !== "none", wide);
+  const atGroupWidth = grouped || (wide && width !== undefined);
   const hosted = width === undefined ? {} : { width };
   const selected = state.selection?.event.messageId === row.event.messageId;
   // The reply sheet is up for this message: the timeline holds it over the sheet, and a tap shrinks the sheet.
@@ -246,7 +245,7 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
       media={media}
       sparkle={sparkleFor(row, view, memories, false)}
       sparkleLate={late}
-      grouped={grouped}
+      grouped={atGroupWidth}
       onLongPress={() => state.select(press)}
       {...(lifted ? { onPress: env.replySheet.collapse } : {})}
       {...hosted}
@@ -263,7 +262,7 @@ function ConfirmedItem(props: r<{ row: Row; env: ItemEnv }>) {
           view={view}
           media={media}
           sparkle={sparkleFor(row, view, memories, true)}
-          grouped={grouped}
+          grouped={atGroupWidth}
           {...hosted}
         />
       }

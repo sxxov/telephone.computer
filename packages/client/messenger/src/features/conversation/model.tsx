@@ -110,6 +110,7 @@ function heldLift(
     sheet,
     dock.sheetRoom === null ? null : shown,
     bottom + (dock.sheetRoom ?? 0),
+    dock.sheetRoom ?? 0,
   );
 }
 

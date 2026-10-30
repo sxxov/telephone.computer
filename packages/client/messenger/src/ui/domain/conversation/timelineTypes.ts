@@ -29,7 +29,13 @@ export type TimelineAnchor = {
  * lift for another message starts afresh), its row, and how far above the
  * list's bottom edge its bottom rests.
  */
-export type TimelineLift = { key: string; index: number; above: number };
+export type TimelineLift = {
+  key: string;
+  index: number;
+  above: number;
+  /** The room the sheet takes at the list's end, which the list's frame leaves once the sheet has risen. */
+  room?: number;
+};
 
 /** A scroll event's offset, as the list's drag handlers read it. */
 type DragEvent = { nativeEvent: { contentOffset: { y: number } } };

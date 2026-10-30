@@ -16,6 +16,8 @@ export type SheetLift = {
   index: number;
   /** From the list's bottom edge to where the message's bottom rests, with the keyboard down. */
   above: number;
+  /** The room the sheet takes at the list's end (the dock's room once it has risen). */
+  room: number;
 };
 
 /**
@@ -43,10 +45,11 @@ export function sheetLift(
   sheet: r<SheetState>,
   shown: string | null,
   above: number,
+  room: number,
 ): SheetLift | null {
   const { target } = sheet;
   const index = sheetRow(rows, sheet);
   if (target === null || shown !== target.targetKey || index === null)
     return null;
-  return { key: target.targetKey, index, above };
+  return { key: target.targetKey, index, above, room };
 }

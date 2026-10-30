@@ -155,7 +155,8 @@ function Day(props: r<{ label: string }>) {
 type LiftSpec = {
   lift: TimelineLift | null;
   rows: readonly unknown[];
-  dock?: { field?: FieldGrowth };
+  /** The notices' room the list's frame leaves above the dock besides the sheet's. */
+  rise: number;
 };
 
 /**
@@ -173,13 +174,13 @@ function useLift(
 ): { held: number | null; letGo: () => void } {
   const { lift } = spec;
   const count = spec.rows.length;
-  // The dock's shared values are library handles, read here and never written; `r<>` made them read-only deep.
-  const grown = (spec.dock as LiftSpec["dock"])?.field?.grown;
+  const { rise } = spec;
   const [freed, setFreed] = useState<string | null>(null);
   const key = lift?.key ?? null;
   const holding = lift !== null && freed !== key;
   const index = lift?.index ?? -1;
   const above = lift?.above ?? 0;
+  const room = lift?.room ?? 0;
   // A layout effect: in the commit that brings the sheet or takes it away, before the dock's own moves of that commit are sent on to the UI
   // thread, so the list's landing is known when the room moves back (a passive effect ran a frame or more after it).
   useLayoutEffect(() => {
@@ -187,12 +188,9 @@ function useLift(
     if (lift === null) {
       if (!sheetUp) anchor.release();
     } else if (holding)
-      // The sheet stands over the field as it is: a draft's lines raise the sheet's top, and the `above` the screen gives is for a one-line field, with the layout's own gap (`ABOVE_COMPOSER`) over the sheet.
-      anchor.lift({
-        index: count - 1 - index,
-        above: above + (grown?.get() ?? 0),
-      });
-  }, [anchor, key, holding, index, above, sheetUp]);
+      // The row's bottom stands `above` over the screen's bottom; the list's frame itself ends above the dock by the room (the sheet's, the notices' and the field's growth, which the sheet's top stands over), so the offset is from the frame's bottom edge: `above` less the room the frame leaves.
+      anchor.lift({ index: count - 1 - index, above: above - rise - room });
+  }, [anchor, key, holding, index, above, rise, room, sheetUp]);
   return {
     held: holding ? index : null,
     letGo: () => {
@@ -235,16 +233,23 @@ function Framed(
     openedAt?: number;
     group: boolean | null;
     bottom: number;
+    /** The room the list's frame leaves at its bottom: the dock's, the field's growth and the notices'. */
+    extra: SharedValue<number>;
   }>,
 ) {
   const theme = useTheme();
+  const { extra } = props;
+  const frame = useAnimatedStyle(() => ({ marginBottom: extra.value }));
+  const sized = (
+    <Reanimated.View style={[{ flex: 1 }, frame]}>{props.list}</Reanimated.View>
+  );
   const placed =
     theme.platform === "android" ? (
       <KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
-        {props.list}
+        {sized}
       </KeyboardGestureArea>
     ) : (
-      props.list
+      sized
     );
   return (
     <View style={{ flex: 1 }}>
@@ -331,8 +336,12 @@ function renderScroll(
 }
 
 /**
- * What the timeline tells its scroll view: the keyboard's offset, and the room it makes at its end besides the composer's (the
- * notices' on their own spring; the dock's, the reply strip's or sheet's, written by the dock's own moves).
+ * What the timeline tells its scroll view (the keyboard's offset), and the room the list's end makes besides the composer's row: the
+ * notices' on their own spring, the dock's (the reply strip's or sheet's, written by the dock's own moves) and the field's growth. That room
+ * is the list's own frame ending above the dock, as one value on the UI thread (`Framed`): an inverted list's rows stand on its bottom
+ * edge, so they rise with the dock's top in the same frame, whatever the offset. The keyboard controller followed the same room as a
+ * padding, writing the offset each frame from a scroll position a frame stale, and lost half of it (the strip and a two-line field: the dock's
+ * top rose 85 pt and the list 44).
  */
 function useChatScroll(
   spec: r<Pick<TimelineProps<never>, "keyboardOffset" | "rise" | "dock">>,
@@ -353,10 +362,11 @@ function useChatScroll(
     if (reduced.current === true) inflow.value = rise;
     else inflow.value = withSpring(rise, physics(MOTION_ROLES.spatial.default));
   }, [rise]);
-  return useMemo(
-    () => ({ offset: keyboardOffset, extra, holding }),
-    [keyboardOffset, extra, holding],
+  const scroll = useMemo(
+    () => ({ offset: keyboardOffset, holding }),
+    [keyboardOffset, holding],
   );
+  return { scroll, extra };
 }
 
 /**
@@ -453,9 +463,9 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const up = props.sheetUp === true;
   const { held, letGo } = useLift(anchor, props, up);
   const hidden = useHiddenRow(anchor, up, props.heldRow ?? null);
-  // The keyboard controller follows the sheet's room as it does the strip's, on its spring: the rows rise with it. Left to the hold alone, the room came at
-  // once, the rows left the screen for 3 frames and the hold's scroll brought them back (W4-SHEET-4).
-  const scroll = useChatScroll(props, false);
+  // The sheet's room is the list's frame ending above the dock (`Framed`), on the strip's spring: the rows rise with it in the same frame, and the keyboard
+  // controller is left to the keyboard alone (W4-SHEET-4: left to the hold alone the room came at once and the rows left the screen for 3 frames).
+  const chat = useChatScroll(props, false);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
   const newestFirst = useMemo(() => [...rows].reverse(), [rows]);
@@ -473,7 +483,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   const room = props.inset.bottom + (ios ? insets.bottom : 0);
   const ends = listEnds(props, { held, side, room, bar: ios ? header : 0 });
   const list = (
-    <ChatScrollContext value={scroll}>
+    <ChatScrollContext value={chat.scroll}>
       <Reanimated.FlatList
         {...props.scroll}
         onScrollBeginDrag={(event) => {
@@ -532,6 +542,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
       group={props.group}
       // The skeleton rests where the content ends: above the composer (iOS's own inset adds the home indicator's room to the list's padding).
       bottom={room}
+      extra={chat.extra}
     />
   );
 }
