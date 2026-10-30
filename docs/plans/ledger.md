@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Hosted libSQL rejects ORDER BY inside an aggregate (owner's direct ask: memories still never arrive) — 2026-10-30
+
+- Cause: with workers starting, the phone connected (12:14, 9 messages admitted, embedded), then `memory-context` answered 5xx three times and the job failed `worker_error`. Turso's server (SQLite 3.47) parses SQL itself and refuses `json_group_array(x ORDER BY y)` with SQL_PARSE_ERROR; local SQLite accepts it, so no test saw it. The same form broke the chat memory list (`browse.ts`), group eligibility and shared-chat reads.
+- Change (ca9e6023): the seven aggregates build their arrays unordered; callers sort the parsed arrays (`memory/sql-order.ts` for citations and calendar ids, `.sort()` for ids, reasons and chat keys). Every other newer form the code uses (FILTER, NULLS LAST, `->>`, IS NOT DISTINCT FROM, MATERIALIZED, window clauses, string_agg, concat) parses on staging.
+- Evidence (CI): the 7 files covering these queries, 21 pass (incl. citations oldest first from sources written newest first); `test:affected` 145 files, 727 pass (groups.e2e and space-creation.e2e passed on retry, 3/3 alone); guard, format:check, lint, typecheck, knip pass. Staging, read-only: before, the owner search failed with the parse error in both chats; after, the owner search, memory page, eligibility and sharedChats all answer. Not yet deployed.
+- Open: the API claim sometimes takes 9.6 to 15.4 s, over the worker's 10 s API timeout, which burns the attempt and holds the job leased 120 s; the Remember this job 01a18cbb-1de9 then ended `device_absent` at 12:20 (app not in the foreground), so request 01a18bc9 reads failed.
+
 ## Worker machines start after their recreate (owner's direct ask: memories never arrive) — 2026-10-30
 
 - Cause: on staging no window job ever ran (5 queued at attempt 0 from 07:37; Remember this request 01a18bc9 stuck `processing`), so no memory, Remember this result or suggestion came. The API created a pooled machine unbooted and updated it with `skip_launch: false` expecting a boot; Fly logged "leaving the new version stopped", the wait for `started` timed out and the manager destroyed and recreated the machine, 69 times by 08:15.
