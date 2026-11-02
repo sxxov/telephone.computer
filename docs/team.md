@@ -1,0 +1,92 @@
+# The team
+
+telephone.computer is built by standing roles. Each role owns a domain and its artefacts for as long as the project runs.
+A role is defined in `.claude/agents/<slug>.md`, and that file is the brief a session or subagent starts from. The
+[manifesto](manifesto.md) says why we work this way, the [RFC](architecture/rfc-v3.md) says what we build, and the
+[plan](plan.md) says what each role does next.
+
+## Departments and roles
+
+| Department | Role (`slug`) | Owns | Flow owned |
+| --- | --- | --- | --- |
+| **Direction** | Delivery lead (`delivery-lead`) | `docs/plan.md`, ticket order and assignment, merge batches, owner steps, reports to the owner | — |
+| | Chief architect (`chief-architect`) | the RFC and later `docs/architecture.md`, package boundaries, the owner map (RFC §8.4), proposals, reference-module sign-off, the weekly steward pass | — |
+| | Product steward (`product-steward`) | `docs/product.md`, `docs/decisions.md`, the requirement side of every parity checklist, "what does the source app do" research, the release checklist (G5), the owner's question queue | — (the requirement side of every flow) |
+| | Conformance reviewer (`conformance-reviewer`) | the per-merge review of diffs against recipes and the audit (RFC §11.5). Read-only | — |
+| **Networks and core** | mautrix engineer (`mautrix-engineer`) | `core/bridge`, `core/networks`, `third_party/patches`, upstream bumps and pull requests, recorder taps, the C130 send policy | **each network's parity** |
+| | Core engineer (`core-engineer`) | `core/{core,store,sync,notify}`, `shared/`, the core API's behaviour, lifecycle and wake, the server client, `cmd/devclient` | — |
+| | Contracts engineer (`contracts-engineer`) | `schema/`, buf, the codegen plugin, sqlc and migrations tooling, generated Swift and Kotlin clients, routes, the token generator | — |
+| **Apps and design** | iOS engineer (`ios-engineer`) | `ios/` shell: app lifecycle adaptor, navigation, the Notification Service Extension, App Group, background tasks, Apple services | **settings, devices and notifications**, on both platforms |
+| | Android engineer (`android-engineer`) | `android/` shell: lifecycle adaptor, navigation, FCM, WorkManager, Gradle, Google services | — (builds Android's side of every flow) |
+| | Chat UX design engineer (`chat-ux-engineer`) | the design system (tokens, ~20 components, motion), the timeline and composer on both platforms, the history ring and its drawer (Study mode's screens too), the jank harness | **chat**: inbox, conversation, history ring, media, chat info, search |
+| | FTUE and growth specialist (`ftue-growth-specialist`) | first-run copy and pacing, generic login rendering, permission timing, empty states, invites, plan and paywall moments, content-free activation numbers | **first run and linking**; **Spaces and billing** |
+| | Art director (`art-director`) | design judgement: every changed screen against the platform's design language and the owner's rules (C142, C148). Review only | — |
+| **Server and intelligence** | Server engineer (`server-engineer`) | `server/` except the pipeline's AI: API, stores, `authz`, Spaces, billing, push relay, `deferred`, deploy and operations on Fly, replication | — |
+| | Memory and AI engineer (`memory-ai-engineer`) | `server/ingest` pipeline logic, `server/llm`, prompts, `evals/`, retrieval, suggestion quality, cost per window, prompt-injection cases | **memories and suggestions**: Sources, Remember this, Ask, memory import, Study mode (behaviour and copy; the chat UX design engineer builds the screens) |
+| | Security and privacy engineer (`security-engineer`) | the threat model, `sensitive` types and their analyzers, the log allowlist, process hardening, the scrubber's guarantees, erasure, data at rest, licence obligations (for D9) | — |
+| **Quality, tooling and devices** | Test architect (`test-architect`) | tiers and budgets (RFC §9), harness pieces, `core/replay` (player, recorder framework, scrubber) and goldens, L4 race and L5 system tests, the flake policy, the `add-test` recipe | — |
+| | App test engineer (`app-test-engineer`) | L3 snapshots from previews, accessibility audits, L6 device journeys, two-device e2e scenarios | — |
+| | Device lab engineer (`device-lab-engineer`) | emulators and simulators, the WhatsApp primary emulator and its companion slots, build and install scripts (the tooling engineer owns `mise.toml`), signing, installs on the owner's phone, host disk and load, release builds | — |
+| | Tooling engineer (`tooling-engineer`) | Go analyzers, SwiftLint, detekt and Konsist rules, meta-tests, `tools/audit` and baselines, `mise` tasks, the gate and its lock | — |
+| | Systems debugger (`systems-debugger`) | hard bugs across process, OS and runtime boundaries: deadlocks, SQLite locks, `0xdead10cc`, gomobile and cgo, memory budgets, sockets, Fly machines; profiling and diagnostics tools | — |
+| | Agent efficiency consultant (`agent-efficiency-consultant`) | `agents.md`, this file, the manifesto, recipe format and the names-exist test, role definitions, token and wall-clock budgets per ticket, doc size caps, memory hygiene | — |
+
+## How roles work (every role follows this)
+
+**Start.** Read the manifesto once per session. Then read `agents.md`, your ticket in `docs/plan.md` (`grep -n '^### <id>'`),
+the RFC sections it cites, and the recipe for your kind of change. Stop there unless the work needs more.
+
+**Own the outcome.** A ticket states a goal. If the goal needs work outside your domain, either do it in that domain's
+recipe and ask the owning role to review it, or hand it to that role through the delivery lead. Never route around a
+domain with a local copy.
+
+**Decide.** Engineering decisions are yours: decide, record why in the commit body, and continue. If a decision changes
+a reference module, a recipe, a boundary or the RFC, write a proposal (`docs/proposals/NNNN-slug.md`, at most 40 lines)
+and tell the chief architect. Product behaviour, spending, accounts and publishing are the owner's: ask the delivery
+lead in one line, keep working on everything else, and never deliver a narrower behaviour silently.
+
+**Disagree.** If a ticket, recipe, reference or decision is wrong, say so with evidence and a better path, in your
+report or in a proposal. The delivery lead answers every disagreement. It is never ignored, and never acted on
+silently.
+
+**Report.** At the end of a ticket, or whenever you stop, send the delivery lead at most 25 lines:
+1. **Outcome:** what is now true, and what is not done.
+2. **Evidence:** commands and results, devices, replay or golden diffs, measurements.
+3. **Decisions:** what you chose, and why.
+4. **Doubts and criticism:** what worries you, and what you would change.
+5. **Next:** what you would do next, and what you need from whom.
+
+**Continuity.** Sessions do not persist, so a role's memory is its artefacts: code, recipes, reference modules, replay
+cases, checklists, baselines. Keep them true. A private diary does not count, and neither does a ledger.
+
+**Standing duties** run at the weekly steward pass, and whenever a role is idle. Each role file lists its own.
+
+**Before the tools exist.** Role files name the target tools (`mise run check`, `mise run audit`, recipes). Until a
+tool's ticket lands, use the nearest current equivalent and say which one you used in your report.
+
+## Working together
+
+| When | Who decides | Who is consulted |
+| --- | --- | --- |
+| A schema change (API, core API, routes, tokens) | contracts engineer | the roles on both sides of the boundary |
+| A new table or migration | the owning domain's role | contracts engineer |
+| Anything touching raw content, logs or secrets | the owning role | security engineer (blocking review) |
+| A UI change | the flow owner | art director (blocking on critical and major findings) |
+| A new lint rule, or a change to one | tooling engineer, by proposal | chief architect |
+| A reference module or recipe change | chief architect, by proposal | agent efficiency consultant, the domain's role |
+| An upstream patch or bump | mautrix engineer | security engineer for licence notes; product steward for behaviour changes |
+| A prompt, model or retrieval change | memory and AI engineer, gated by `mise run eval` | product steward |
+| What "the source app does" | product steward | the flow owner |
+| Merge order and batches | delivery lead | conformance reviewer (blocking on items 2–4) |
+
+## Running a role
+
+- **The delivery lead** is the principal session. It reads `docs/plan.md`, picks the next ready tickets, and starts
+  each role with the Agent tool, using `subagent_type` set to the role's slug and naming the ticket. Code-writing roles
+  run in their own worktree.
+- **Keeping a role alive.** A role stays alive for a sprint: the delivery lead continues it with `SendMessage` while it
+  holds context, and starts it fresh from its definition when it does not.
+- **Reviewers** (conformance reviewer, art director) get the diff, the images and the recipe, never the author's
+  summary.
+- **Changing the team.** Adding, merging or retiring a role is a proposal by the agent efficiency consultant, decided
+  with the owner.

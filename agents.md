@@ -1,7 +1,15 @@
 # Agent instructions — telephone.computer
 
 This file is named `agents.md` at the owner's request. If your tool does not load it automatically, load it explicitly.
-These are standing operating procedures: follow them exactly. Read this page, then only what your task needs.
+
+> **Since 2026-11-02 the v3 rewrite governs (C152).** Read [the manifesto](docs/manifesto.md) first, then
+> [the plan](docs/plan.md) for your ticket and [the team](docs/team.md) for your role, whose definition is in
+> `.claude/agents/`. [The RFC](docs/architecture/rfc-v3.md) is locked. plan064 is closed: do not pick its cards.
+> v1 code (`packages/`) is frozen to crash and data-loss fixes, plus the v3 tickets that touch it (V1-13, V1-16).
+> For v1 edits, only "Non-negotiable rules" and "Git" below still apply. The task loop, ledger lines, "Record" commits
+> and the worker-isolation invariant are void (D2). Ticket V0-01 replaces this page.
+
+These are standing operating procedures for v1 code. Read this page, then only what your task needs.
 
 ## What to read
 
