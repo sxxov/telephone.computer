@@ -1,0 +1,1654 @@
+# RFC v3: native apps, one Go core, one Go server
+
+| | |
+| --- | --- |
+| Status | **Proposed**, awaiting the owner's ratification of §16 |
+| Date | 2026-11-02 (revision 2, after adversarial review) |
+| Author | External principal engineer, with seven consultant audits and one adversarial review (working papers in `docs/scratch/rfc-2026-11/`, untracked) |
+| Scope | Product architecture, codebase, testing, tooling, agent operating model |
+| Replaces on approval | `docs/architecture/target.md`, `anti-patterns.md`, `ui-library.md`; the operating model in `agents.md` and `docs/agents/*`; plan064 |
+| Keeps | The product requirements (consolidated in §2), prompts and eval sets, whatsmeow, the proven platform code (push, pairing surfaces, cookies, attachments), the owner's copy and design tokens |
+
+---
+
+## 0. Summary
+
+telephone.computer is a phone messenger that must behave exactly like WhatsApp (later Instagram and Messenger) and
+add source-cited memories and Space-shared reply suggestions on top (C150). The product is right. The system built for
+it is about ten times larger than the product needs, and its size is the cause of the owner's complaints, not a side
+effect of them.
+
+**What we found** (evidence in §1):
+- The backend has **never turned one real message into a memory**, two weeks after the staging deploy.
+  - A window needs a phone, a freshly recreated Fly VM and two API replicas to meet over remote databases.
+  - 27% of the server code is job, lease and machine machinery.
+  - 80% of database traffic is idle sweeps.
+- The on-device core converts WhatsApp into Matrix and back, and **every defect from the real-account walkthrough lives
+  in that round trip**. It also silently drops pinned and archived chats, and deletes history beyond 1,000 messages per
+  chat.
+- The app draws native controls as islands inside React Native. Each island is a measurement boundary, and that is
+  where the jumps come from.
+  - It runs three animation systems and several writers of one scroll offset.
+  - Six resume handlers run with nothing ordering them.
+  - **iOS does nothing in the background at all.**
+- Per-file tests are fast. The loop is slow because of a ~97 s serial static gate, multi-process e2e under load
+  averages of 40–120, retries that hide flakes, and capture loops. Most proof ran against fakes that shared our
+  assumptions.
+- The agents did what the operating model told them: "the card is your approved scope", "smallest change", file
+  allowlists, and prose rules with no recipes. Owner answers to agent-written option lists became untouchable
+  invariants.
+
+**What we propose:**
+1. **Three deliverables, one shared core.**
+   - An iOS app in SwiftUI and an Android app in Jetpack Compose (Material 3 Expressive).
+   - Both link one **Go core** (gomobile).
+   - The core owns every non-visual behaviour: connectors, storage, timeline composition, outbox, sync, lifecycle and
+     the server client.
+2. **WhatsApp on whatsmeow directly**, behind a small connector interface we own. The bridgev2 + Matrix shim goes.
+   Instagram and Messenger come later through mautrix-meta behind the same interface.
+3. **One Go server binary.**
+   - **Storage.** A SQLite file per tenant plus one control file, on a Fly volume, continuously replicated to object
+     storage.
+   - **The device is the durable queue.** Windows are accepted into a bounded RAM buffer and processed apart from the
+     connection. Interactive calls are synchronous.
+   - **No job system.** No leases, fences, outbox, worker VMs, tickets or WebSockets. One small deferred-work table
+     holds a handful of follow-up kinds.
+   - **Raw content stays in request memory.** It is never persisted, and types and lint enforce that.
+   - **The push relay** folds into the same binary.
+4. **One schema** (`schema/`, Protobuf + Buf) generates the types for every boundary.
+   - SQL migrations plus sqlc generate the database code.
+   - Validation happens once, in boundary decoders. Nothing is hand-copied.
+5. **Tests at the seams that break, with real data.**
+   - Recorded, scrubbed WhatsApp traffic replays through the real connector code.
+   - Snapshots are generated from previews.
+   - Backend tests run in process on the real database engine.
+   - Per-commit check ≤ 30 s, merge gate ≤ 5 min, nightly ≤ 30 min. No retries.
+6. **An operating model that makes the happy path the only path.**
+   - A short `agents.md`, one recipe per kind of change, one reference module per shape.
+   - Rules move up from prose to lint to types, under a shrink-only audit.
+   - Agents refactor by the rule of two and write proposals instead of workarounds.
+   - Flow owners replace slice cards.
+   - Docs describe only the present.
+7. **Migration: a clean rewrite in parallel tracks, judged by gate exit criteria on real platforms.**
+   - The first gate: a real WhatsApp message becomes a memory on the new server, driven by the new core.
+   - iOS first, Android one milestone behind.
+   - Nothing is migrated; the owner's phone pairs again at cutover. There are no production users.
+
+| | Today | Target (estimate) |
+| --- | --- | --- |
+| Production code | ~157k TS + 27k hand-written Go + 6.7k Swift/Kotlin | ~19k Go core + ~15k Go server + ~22k Swift + ~22k Kotlin |
+| Test code | ~225k lines | ~35–45k lines |
+| Deployables | 3 Fly apps, N+2 Turso DBs, a VM pool | 1 Fly app, 1 volume, 1 bucket |
+| Server work per live window | ~25 control + ~5 tenant network round trips, 4 Fly API calls, a VM boot, the phone online throughout | 1 HTTPS request, ~4 local SQLite transactions; the phone may sleep once the upload is accepted |
+| Languages in the product | TS, Go, Swift, Kotlin, SQL, ArkType | Go, Swift, Kotlin, SQL, Protobuf |
+| Docs an agent reads before a change | 6–30k words | ≤ 2k words: `agents.md`, one recipe, one reference |
+
+The server and core decisions do not depend on the UI decision. If the owner rejects two native UI codebases, §15
+gives Plan B: keep React Native, restructured.
+
+---
+
+## 1. Diagnosis
+
+### 1.1 Measured state (2026-11-02)
+
+| Area | Fact | Source |
+| --- | --- | --- |
+| Backend outcome | P4-04 "real backfill run" still `todo`; no window ever completed on staging | plan064:130-131, ledger 2026-10-30 |
+| Backend size | 48.6k lines TS, 13.1k of it job/lease/machine/stream/outbox/fleet machinery; 44 control tables, 13 tenant tables, 10 triggers, 12 job kinds | 02 F2–F3 |
+| DB load | 20.3 control-DB calls a second idle across 2 replicas; a hot-row write every second per replica; ~25 control round trips per live window | 02 F4 |
+| Tenant bytes | 9 MB per 1,000 messages at the live yield (0.315 memories per message). In the 1M-message run (yield 0.1) the DiskANN index was 59% of tenant bytes | 01 F6, 02 F7 |
+| Core | 32k lines of our Go on 118k upstream; 73 tables in 4 schema owners; ~10 dead tables; 1,000-message cap; pins and archives dropped | 04 F1–F4 |
+| App | 100k TS; a 49k-line kit with ~397 components; 160 platform branches in 98 kit files; 6 foreground handlers; no iOS push, NSE or background task | 03 F1–F6 |
+| Tests | ~1,010 files, ~225k lines, 1.2× the code under test. Unit median 0.17 s a file; full suite ~13 CPU-minutes. 0 XCTest or JUnit targets; ~400 assertions on Swift/Kotlin source text | 05 F1–F5 |
+| Docs | 525k words tracked: plan064 61k over 248 cards, ledger 98.5k, 151 decisions. 30% of commits are "Record …"; 2,480 card/decision ids in production code | 06 F4 |
+
+### 1.2 Five failure patterns
+
+**1. A distributed system for a one-process workload.** The work per window is a few KB of text, one to three LLM
+calls and two small transactions. The design spreads it across:
+- two API replicas that agree through a remote database;
+- N remote tenant databases that share no transaction with the control DB, which forces outboxes, pending marks,
+  repair sweeps and invalidation markers;
+- a VM pool driven through Fly's eventually consistent Machines API;
+- a phone that must stay in the foreground for the whole job.
+
+Each choice was locally defensible and is recorded as an owner decision (C96, C101, C103, C32, AP-01). Tests proved the
+design on local files and a Fly fake (P2-09: 1M messages, 110 seeded kills). The platform then broke it four ways:
+- 69 recreate loops;
+- hosted libSQL rejecting `ORDER BY` inside aggregates;
+- claims slower than their timeout;
+- `device_absent` as the normal iOS case.
+
+**2. A framework that does not match the product.** C74 chose the mautrix bridge family, so the core runs bridgev2 with
+an in-process Matrix side (`localmatrix`). An incoming message becomes Matrix content and is parsed back into our rows.
+The walkthrough defects all live in that layer:
+- backfill stuck at 0%: upstream's history queue hot-loops;
+- the user's own sends shown as received: the sender is a LID;
+- in-app sends never echoed: WhatsApp does not echo to the sending device;
+- no read receipts and no quotes.
+
+Each fix wraps upstream: deleting rows from its private tables, dispatching through `DangerousInternals`, intercepting
+HTTP transports. The same layer drops pins and archives, and caps history at 1,000 messages, which C150 forbids
+(04 F2).
+
+**3. A cross-platform UI fighting the native look.** C132, C137, C147 and C150/C151 asked for Liquid Glass, M3
+Expressive, the system scroll edge and WhatsApp scroll, keyboard and swipe behaviour. React Native views cannot produce
+these, so each requirement became one of three things:
+- a SwiftUI or Compose island measured back into Yoga a frame late;
+- a hack into private UIKit views (`search-glass`);
+- a hand copy of a system effect (`BarBlurView`, the long-press menu).
+
+JS also rebuilds the core's read model:
+- page merging;
+- echo matching "by the same words";
+- a second outbox;
+- a `last_known` copy.
+
+So the first frame waits on six flags, and "no jump" becomes a matter of timing. The resume bugs come from three
+places:
+- machinery started inside a cache library's `queryFn`;
+- six unordered foreground handlers;
+- a core with no lifecycle API (03 F4–F7, 04 F6).
+
+**4. Proof against fakes that shared our assumptions.**
+- `fakeconnector` replaced the network connector *above* the code that broke. It assumed `senderId == ownId`, instant
+  history and no receipts.
+- The Fly fake booted on any update.
+- The local `file:` database accepted SQL that Turso rejects.
+
+The real failure classes (platform semantics, protocol shapes, background limits) were invisible until a real phone or
+account arrived (05 F5e, 02 F8.9).
+
+**5. An operating model that rewards local patches.**
+- The SOP said "the card is your approved scope" and "implement the smallest change". Cards carried file allowlists,
+  and the only off-ramp was `blocked`.
+- 114 UI cards owned slices of one chat. The conversation was touched by 28 cards and 171 commits, and nobody judged
+  it end to end against WhatsApp.
+- Rules were bans with incident stories. Lint-enforced rules hold at 100%; prose rules drifted.
+- Docs only grow, and stale text contradicts the code: `agents.md` still lists free groups as an invariant.
+- Owner answers to agent-written option lists (C96, C101, C103, C114, C120) were then listed as *product* invariants,
+  so no later card could question them (01 F9, 06 F4–F5).
+
+### 1.3 Verdict on the owner's hypothesis
+
+| Claim | Verdict |
+| --- | --- |
+| Agents became myopic, fulfilling cards instead of the convention | **Right**, and the SOP prescribed it (§1.2 item 5). |
+| Fragile code was maintained instead of replaced | **Right** for the core (wrappers around upstream) and the backend (each card optimised inside the VM-per-job constraint). Half right for the UI: the timeline was replaced twice, each time inside the same design. |
+| Lots of extraneous validation and defensive programming | **Real but small** in lines: ~340 lines of strictly redundant checks, mostly forced by string job payloads with no decode-once step. The bigger problem is **duplicated truth**, ~5–7k lines: enums in 5–20 places across 5 languages, 14 Go copies of TS limits, chat key and canonical JSON implemented 3 times, bridge types in 4 layers (06 F1–F2). |
+| No convention for adding a feature or a test | **Right.** "How to add" appears zero times in the agent docs. Background work has 3 mechanisms, screens load data 4 ways, tests use 12 API harnesses (06 F3). |
+| The test system is super slow | **Mostly wrong as stated, right in effect.** Tests are fast per file. What is slow: fixed static-check cost, multi-process e2e on an overloaded shared machine, retries, and capture and art-director loops. The bigger defect is that tests could not see what breaks (05 F2, F8). |
+| The DB holds too much data | **Right for tenant DBs** (vectors and index, per-message source rows). **Wrong for job bookkeeping**: its cost is code and round trips, not bytes (02 F7). |
+
+The common root: **constraints were treated as fixed, and the cheapest local move was always to add** a check, a
+wrapper, a timer, a sweep or a rule.
+
+---
+
+## 2. Requirements this design serves
+
+The consultant consolidation (`01-requirements.md` §3.1) becomes `docs/product.md` in Phase 0. It is the single product
+spec, with stable ids (PU, CN, CH, HI, ME, SU, SP, ID, BI, NO, FR, NF) and no mechanism text. The appendix traces every
+group to the section, test tier and gate that delivers it. Summary:
+
+- **Purpose.** One list of the user's WhatsApp chats (then Instagram and Messenger) that behaves exactly like those
+  apps (C150). On top of it:
+  - source-cited, immutable memories from chats in a paid **Space**;
+  - reply suggestions that may use the memories every member shares in that Space. C104: three options; tapping one
+    fills the composer; sending is always explicit.
+- **Chat parity** (CH-1…CH-13):
+  - own sends from any device shown as the user's;
+  - ticks, quotes and reactions;
+  - the source's order, unread counts, pins and archives;
+  - all local history, with no unapproved caps;
+  - no visible jumps.
+- **Two imports.** The phone import puts history onto the phone. The memory import turns history into memories for
+  chats in a Space. The memory import (HI-1…HI-4):
+  - is bounded and resumable;
+  - is quota-aware: gift first, auto-pause at gift + 50%;
+  - can be paused, resumed and cancelled;
+  - reports coverage honestly;
+  - always lets live messages go first.
+- **Spaces** (SP-1…SP-7, BI-1…BI-8):
+  - paid and store-billed, one subscription per Space;
+  - capped in membership by seats, with roles owner, admin and member;
+  - members see memories from assigned chats, never raw messages;
+  - unassigning revokes at once.
+- **Identity** (ID-1…ID-4): Apple or Google sign-in only; one user is one tenant; several phones per account, each
+  message processed once.
+- **Notifications** (NO-1…NO-4): background on both OSes, through content-free pushes the device decrypts locally.
+- **Platforms** (NF-5, NF-6): iOS 26+ (iOS 27 design language) and Android phones (Material 3 Expressive). The UI is
+  in English; the AI understands English, Chinese and Malay.
+
+### 2.1 Threat model
+
+It was never written down. This is 01 §3.3, with the residual risk of D2 stated. It becomes `docs/product.md`
+§Privacy.
+
+| Threat | 01's minimal defence | v3 default (D2) | Residual risk accepted by D2 |
+| --- | --- | --- | --- |
+| T1 A server breach takes over users' WhatsApp/Meta accounts | Source sessions and keys never leave the device | Same | — |
+| T2 Bans or ToS exposure from bridging in a datacentre | Traffic comes from the user's phone | Same | — |
+| T3 A breach or legal demand yields bulk history | No raw content persisted server-side | Same, enforced by types, lint and hardening (§7.4) | — |
+| T4 One tenant's raw residue visible to another's processing | The process holding raw content never holds two tenants, and nothing survives the job | No shared mutable state in the content path, no disk, request-scoped values | A logic or memory-disclosure bug in the server process could cross tenants. The process-per-request option (§7.4) restores 01's defence |
+| T5 Hostile content compromises the pipeline and pivots | The process holding raw content has only a job capability and the LLM key | No native decoders; media goes unparsed to OpenAI; a memory-safe runtime | An exploit would land in the process that holds every tenant file and the push and store keys. Same option |
+| T6 Push providers read content | Payload-free doorbells | Same | — |
+| T7 Prompt injection: a hostile message becomes a memory, is shared into a Space and steers other members' suggestions | (not treated) | Memories are quoted as data with role-labelled speakers. Extraction treats content as data. Suggestions never send. Injection cases are in the eval set. Provenance shows in the Sources sheet | Some steering of suggestion *text* is possible; the user always reviews before sending |
+| Accepted by the owner | OpenAI sees the raw text of chats in a Space (C83, C136) | | |
+
+### 2.2 Self-imposed complexity this RFC removes
+
+Rows in **bold** need owner ratification (§16).
+- **The per-job VM (C96, C103).**
+- **Live context calls back to the device (C32).**
+- **Two API replicas (AP-01).**
+- **The bridge family for WhatsApp (C74).**
+- **The mutability convention (C100).**
+- The calendar table: no screen reads it.
+- The upload lock with leases.
+- The change feed's per-member entries.
+- The server-side import queue.
+- The DiskANN index.
+- The per-message `source_messages` table, replaced by a ~40-byte processed set.
+
+---
+
+## 3. Principles
+
+1. **One owner per fact, and the owner is a data structure, not a convention.** Everything else is generated from it
+   or asks it.
+2. **The happy path is the only path.**
+   - Every kind of change has one recipe and one reference module.
+   - A misfit becomes a proposal, never a workaround.
+3. **Validate once at the boundary, then trust the types.** The boundaries are where bytes enter a process: the
+   network, the bridge and the database.
+4. **No distributed machinery without a measured need.**
+   - One process, local files and requests come first.
+   - A queue, a replica or a lease needs a number behind it.
+   - Where state must outlive a request, its durable copy is the one that already exists: the device's.
+5. **Native where the user touches, shared where they don't.** Views, gestures, motion, keyboard and system services
+   are per platform. Behaviour is written once, in Go.
+6. **Test the seam that breaks, with data from the real world.**
+   - Use recorded protocol traffic, real database engines, real renderers through previews, and real platforms at
+     every gate.
+   - A fake is allowed only where its shape is captured from the real thing.
+7. **Product decisions are the owner's; engineering decisions are revisable with evidence.** An engineering choice
+   never becomes an invariant because the owner picked it from an agent's list.
+8. **Docs describe the present; git holds the past.**
+9. **Delete as soon as replaced.** No legacy exemptions, frozen files or spikes left in the tree.
+
+---
+
+## 4. System overview
+
+```mermaid
+flowchart LR
+  subgraph Phone
+    UI_iOS["iOS app (SwiftUI)"]
+    UI_And["Android app (Compose)"]
+    Core["Go core (gomobile)\nconnectors · core.sqlite · outbox\ntimeline · sync · lifecycle · server client"]
+    UI_iOS -- "commands / observed queries" --> Core
+    UI_And -- "commands / observed queries" --> Core
+  end
+  WA["WhatsApp servers"] <-- "whatsmeow (companion device)" --> Core
+  Core -- "Connect over HTTPS" --> Server
+  subgraph Fly["Fly app (one machine)"]
+    Server["server (Go binary)\nAPI · ingest · suggestions · billing · push relay · ticker"]
+    Vol[("volume\ncontrol.db\ntenants/<id>.db")]
+    Server --- Vol
+  end
+  Vol -. "continuous replication" .-> Bucket[("object storage")]
+  Server -- "raw text, in request memory only" --> OpenAI["OpenAI"]
+  WA -- "web push (encrypted, opaque)" --> Server
+  Server -- "content-free doorbell" --> APNs["APNs / FCM"] --> Phone
+  Stores["App Store / Play"] -- "server notifications" --> Server
+```
+
+| Component | Source of truth for | Never holds |
+| --- | --- | --- |
+| Go core (phone) | Source sessions and keys (per-network secret DBs). Raw history, chat state, drafts, outbox, local search, the memory-import plan and every window until its receipt, first-run progress and cached server answers (`core.sqlite`) | Space or billing rules: it asks the server |
+| iOS and Android apps | View state only | Data copies, caches, business logic |
+| server | Identity, sessions, devices, Spaces, roles, assignments, entitlements, usage, suggestion cache, replyable flags, chat versions, epochs (`control.db`). Each user's memories, citations, supersessions, invalidations, vectors, FTS, processed set and receipts (`tenants/<id>.db`) | Raw content beyond one request; source credentials |
+| Object storage | Replicas of the SQLite files | Anything else |
+
+---
+
+## 5. The on-device core (Go)
+
+### 5.1 Responsibilities
+
+The core does everything that is not drawing:
+- it connects to the source networks;
+- it stores and composes what the user sees;
+- it sends, and keeps the outbox;
+- it plans and uploads memory windows, keeping each until the server acknowledges it;
+- it talks to our server;
+- it owns the lifecycle;
+- it answers the UI through one API.
+
+There is one `Core` per app process, created by the app (`App.init`, `Application.onCreate`), never by a screen.
+
+### 5.2 Layout
+
+```text
+core/                         Go module telephone.computer/core
+  api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes) → bytes; Subscribe(...)
+  core/       Core: Start, Foreground, Background, Wake(reason, deadline), Stop; one per process
+  store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
+  connector/  the Connector interface, the Mutation type, the C130 policy wrapper (pacing, send gate, ban stop, reminders)
+  whatsapp/   whatsmeow adapter: pairing, inbound mapping, history sync and re-requests, send/edit/delete, receipts,
+              app state, media with retry receipts, contacts and LID, chat admin, web-push registration
+  meta/       (later) mautrix-meta on bridgev2 behind Connector, slim Matrix shim writing product rows
+  sync/       window planner and upload queue, state and chat-state refresh, suggestions, setup facts (C131)
+  notify/     the notification pass shared by the NSE and FCM entry points
+  replay/     recorder (debug builds, test accounts) and player (tests, e2e builds)
+  cmd/devclient/  a Mac CLI over the same core: pair by code, receive, upload (gate G1, debugging)
+shared/                       Go module used by core and server: generated server-API types, searchtext, chat key,
+                              digests, `sensitive` types, limits
+```
+
+### 5.3 Connectors
+
+```go
+type Connector interface {
+    Start(ctx context.Context, account Account, out chan<- Mutation) error // connect; history and live events become Mutations
+    Probe(ctx context.Context) error                                       // foreground liveness; reconnect now when stale
+    Stop(ctx context.Context) error
+    Send(ctx context.Context, m OutgoingMessage) (Ack, error)              // text, media, reply, location
+    React(ctx context.Context, target MessageRef, emoji string) error
+    Edit(ctx context.Context, target MessageRef, text string) error
+    Delete(ctx context.Context, target MessageRef, forEveryone bool) error
+    MarkRead(ctx context.Context, chat ChatRef, upTo []MessageRef) error
+    SetChatState(ctx context.Context, chat ChatRef, s ChatState) error     // pin, archive, mute, star
+    RequestHistory(ctx context.Context, req HistoryRequest) error          // re-request missing chunks (HI-1)
+    ChatInfo(ctx context.Context, chat ChatRef) (ChatInfo, error)          // description, members, permissions, invite link, timer (CH-10)
+    ChatAction(ctx context.Context, chat ChatRef, a ChatAdminAction) error // leave, report, set timer, invite link
+    Media(ctx context.Context, ref MediaRef, w io.Writer) error
+}
+```
+
+**WhatsApp: whatsmeow directly** (~4k lines of adapter). This amends C74. What the bridge did for us comes back as our
+own small code:
+- login;
+- proto-to-message conversion;
+- history-sync handling: it keeps everything the phone sends, in chunk order, one transaction per chunk, and
+  re-requests lost chunks;
+- app state (pins, archives, mutes);
+- LID↔phone-number mapping.
+
+A send is a `message` row from the tap, which the ack updates in place. WhatsApp never echoes a send to the sending
+device, so nothing is matched by words. The store applies mutations idempotently by `(chat, source_id, part)`.
+
+**The C130 policy wraps `Send` once for every network.** It covers:
+- human pacing;
+- one chat at a time;
+- no bulk, scheduled or agent sends;
+- a ban or checkpoint stops sync, with no automatic re-pair;
+- the 12–14-day "open WhatsApp on your phone" reminder, as a local notification (CN-5).
+
+**Instagram and Messenger** (post-v1, behind a flag): mautrix-meta on bridgev2 behind the same interface, with a
+~1.5k-line shim that writes product rows.
+
+**Licence.** whatsmeow needs `go.mau.fi/libsignal` (GPL-3.0), and mautrix-meta is AGPL-3.0. **Every option ships a
+GPL-family app**, so licensing does not choose the architecture; it is a distribution decision for the owner (§16 D9).
+
+### 5.4 Storage on the device
+
+- `whatsapp.sqlite`: whatsmeow's own `sqlstore` (keys, sessions, contacts, the LID map, app state). Unlinking deletes
+  it.
+- `core.sqlite`: the product schema, the single truth for everything a screen shows.
+
+```text
+account(id, network, self_pn, self_lid, name, state, last_data_at)
+chat(key, account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts)
+message(rowid, chat_key, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status,
+        failure, edited_ts, deleted, command_id)
+  -- status: pending | waiting_network | sent | delivered | read | failed_retryable | failed_permanent | unknown (CH-4)
+reaction(chat_key, source_id, sender, emoji, ts)      receipt(chat_key, source_id, reader, kind, ts)
+person(network, id, pn, lid, saved_name, push_name, business_name, avatar)   -- C122 naming, in one place
+outbox(command_id, message_rowid, attempts, next_at, state)                   -- the only outbox
+media(ref, path, size, pinned_by_command)            -- cache the user can clear; a pending send's files are pinned (CH-9)
+history(account_id, chunk_order, progress, state, reason)                   -- the phone import's phases and progress (HI-1)
+upload(window_key, chat_key, kind, range, file, state, accepted_at, next_at) -- memory windows held until their receipt
+draft(chat_key, text, reply_to, revision)            app_state(key, value)   -- first-run progress, recent searches
+setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
+server_cache(key, etag, version, body, fetched_at)   -- state, chat state, suggestions, memory marks
+message_fts                                          -- FTS5 with the C105 tokenizer from shared/searchtext
+```
+
+- **One writer connection and a pool of WAL readers.** The UI never opens the database: two SQLite copies in one
+  process corrupt files, and a shared database would couple both UIs to the schema (04 §3.5).
+- **Data at rest** as C102 specifies: OS protection, keychain `AfterFirstUnlockThisDeviceOnly`, backups off. Drop the
+  `isProtectedDataAvailable` gate that blocks background opens; the files' protection class does that job.
+
+### 5.5 The API the apps use
+
+It is defined in `schema/core/*.proto` (§8.1) and generated into a Go dispatcher plus idiomatic Swift and Kotlin
+clients. The transport is three gomobile functions: `Call(method, bytes) → bytes`,
+`Subscribe(method, bytes, sink) → handle`, and a `PlatformHost` callback interface.
+
+| Family | Examples (~60 in all) |
+| --- | --- |
+| Lifecycle (5) | `Start(config)`, `Foreground()`, `Background()`, `Wake(reason, deadline)`, `NetworkChanged()` |
+| Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery` |
+| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, pairing and Meta login steps, Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, role changes, plan actions, settings, erase |
+| Platform host (~12, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, database directory, time zone, store purchase hand-off |
+
+- **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
+  diffs: insert, update, remove, move. This is the model Element X uses over matrix-rust-sdk's timeline.
+- **A timeline row carries everything it needs:** sender, quote, reactions, ticks, send state, memory mark,
+  reply-target flag. The first frame is complete, and no screen holds or waits on flags.
+- **No re-validation in process.** Types are generated on both sides. The core validates only data from WhatsApp, Meta
+  or our server.
+- **Limits and capabilities reach the UI from the core** (`ObserveAccount`, `ObserveChat`), so no constant is copied
+  into Swift or Kotlin.
+
+### 5.6 Lifecycle and background
+
+| Event | Core call | iOS | Android |
+| --- | --- | --- | --- |
+| Process start | `Start` | `App.init` | `Application.onCreate` |
+| Foreground | `Foreground`: probe each account (keepalive IQ with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
+| Background | `Background`: flush the outbox, end write transactions, hand pending windows to the background uploader, disconnect when the grace ends | inside `beginBackgroundTask` | ON_STOP |
+| Push doorbell | `Wake("push", deadline)`: connect, wait for offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
+| Catch-up | `Wake("refresh", deadline)` | `BGAppRefreshTask` | WorkManager |
+| Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
+
+- **One platform adapter** maps OS events to these calls. Screens never start or stop machinery.
+- **What iOS can do in the background**, stated plainly:
+  - a suspended iOS app cannot *plan* new windows; that needs the core running;
+  - the memory import advances in the foreground and in BG tasks;
+  - a background `URLSession` only delivers windows already written as files;
+  - because the server processes apart from the connection (§7.3), the phone may sleep the moment an upload is
+    accepted.
+- **Process death is already handled well**, and that handling is kept:
+  - sends are claimed durably before dispatch;
+  - interrupted sends reconcile at start;
+  - a send that had started dispatch becomes `unknown`.
+
+### 5.7 Talking to the server
+
+The core is the only server client.
+- **Client.** Connect clients are generated from `schema/api`. The session token sits in the keychain through
+  `PlatformHost`. Each method has an explicit deadline; nothing relies on library defaults.
+- **Memory windows.**
+  - **Planning.** The planner cuts windows by day and token budget, newest-active chats first, live always first. It
+    writes each window to `upload` with a stable `window_key` (a digest of chat, kind and source ids).
+  - **The upload.** `UploadWindow` carries the messages and a bounded context bundle: K preceding messages and every
+    quoted target.
+  - **The acknowledgement.** The ack is the server's receipt. The core keeps a window until it sees that receipt: in
+    the upload's answer, in `GetChatState` or after a doorbell.
+  - **Retries.** Re-uploading an unacknowledged window after `next_at` is always safe: it joins the server's in-flight
+    run or hits its receipt.
+- **State.** `GetState` (user level) and `GetChatState` (per chat) run with versions at start, on foreground, on a
+  doorbell, on chat open and after the core's own mutations (§7.8).
+- **Suggestions** are read on chat open. A miss or Ask sends the target with its context in one request.
+- **Setup facts** (C131) live in `setup_fact`, with an owner, an `ensure` and a budget each. One reconciler runs on
+  every trigger, and `ReportSetup` sends the content-free summary (FR-2).
+
+### 5.8 Notifications
+
+The existing design is sound and is kept:
+1. whatsmeow registers a web-push endpoint with WhatsApp: `https://<server>/push/<secret>`.
+2. WhatsApp posts encrypted, opaque pushes to it.
+3. The server rings a content-free APNs or FCM doorbell.
+4. The phone wakes the core, which fetches and decrypts locally and decides what to show.
+
+**Android** already works: 0.73–0.87 s median from push to notification.
+
+**iOS is the largest product risk in the plan** (§14 R1). It must pass gate G2b early (§13), with four parts:
+1. **Memory.** A slim, whatsmeow-only build of the core must run inside the Notification Service Extension's memory
+   limit (about 24 MB, to measure).
+2. **Silence.** WhatsApp's web push also fires for receipts, app-state changes and reads on other devices, and NO-3
+   requires muted and already-read chats to stay silent. An NSE can drop a push only with Apple's
+   `com.apple.developer.usernotifications.filtering` entitlement, which needs a request and Apple's approval. Without
+   it, every push shows something.
+3. **One owner of the connection.** The app and the NSE share `whatsapp.sqlite` through the App Group. One
+   cross-process file lock decides which of them is connected, so two processes never run the same companion session
+   or write Signal ratchets concurrently.
+4. **Lock discipline.** Locks are released before suspension (no SQLite locks held in the App Group at suspend, or
+   `0xdead10cc` kills the process). Before the first unlock, the NSE shows nothing (with the entitlement) or a generic
+   line.
+
+**State doorbells** for a suspended iOS app are silent pushes, which iOS throttles, and drops after a force-quit. They
+are hints only. Truth is re-read on foreground.
+
+---
+
+## 6. The apps (SwiftUI and Compose)
+
+### 6.1 Why native
+
+| Option | Native feel | Verdict |
+| --- | --- | --- |
+| **SwiftUI + Compose over the Go core** | Best: system components, Liquid Glass, scroll edges, keyboard, context menus, predictive back | **Recommended** (ratified after G3, §16 D1). The UI is written twice (~22k lines each); logic once in Go |
+| Keep React Native, restructured | Better, still hybrid: every island keeps a Yoga↔native boundary | Plan B (§15), ~60% of the cost |
+| Kotlin or Compose Multiplatform | Fails C132/C137 on iOS: Compose draws its own widgets there | Rejected. It would also add a second shared-logic language beside Go |
+| Flutter (the sibling's stack) | Same problem: no real Liquid Glass or M3 Expressive | Rejected. Copy its process, not its renderer |
+| Skip (SwiftUI → Compose) | iOS genuine; Android gets Material 3, not M3 Expressive | Only if the owner relaxes C137 on Android |
+
+**Order.** iOS goes first through G4: the owner's phone is an iPhone, and the Android emulator is shared. Android
+follows one milestone behind on the same core API and view-model contracts.
+
+### 6.2 Layout
+
+```text
+ios/                                   project.yml (XcodeGen; no hand-edited pbxproj)
+  App/                                 @main, scene phase → core, AppDelegate adaptor (APNs, BGTaskScheduler), deep links
+  Packages/CoreClient/                 generated client over the xcframework + a generated fake for previews and tests
+  Packages/DesignSystem/               generated tokens, ~20 components, previews
+  Packages/Features/<Area>/            Chats, Conversation, Spaces, Settings, FirstRun, Search, Memories, Billing
+  Extensions/NotificationService/      slim core, Wake("push")
+  Extensions/PairingLiveActivity/      kept
+android/
+  app/  core-client/  designsystem/  feature/<area>/  push/ (kept)  pairing/ (kept)
+```
+
+### 6.3 State and navigation
+
+- **One view model per screen.** iOS uses `@Observable`; Android uses a `ViewModel` exposing `StateFlow`.
+  - It subscribes to core queries for the screen's lifetime (`.task {}`, `collectAsStateWithLifecycle`).
+  - It sends commands.
+  - It holds no other cache, no copy of data, and no connection generation in any key.
+- **Optimistic state lives in the core.** A send is a row from the tap.
+- **One route table in the schema** (name, parameters, deep link) generates a Swift enum and a Kotlin sealed type.
+  - iOS: `NavigationStack` with a typed path.
+  - Android: type-safe Navigation Compose or Navigation 3, with predictive back.
+  - C151's back-gesture rule is one stack-level setting.
+- **Write outcomes are a closed type per command** (for example `Sent | Refused(code) | Unconfirmed | Denied`). It is
+  classified once in the core, and each screen has one exhaustive `switch`/`when` (the sibling's `WriteOutcome`). This
+  removes the reason to write defensive code.
+
+### 6.4 The chat timeline
+
+The highest-risk screen is built first, as a measured spike (gate G3).
+- **iOS candidates:**
+  - a `UICollectionView` with a diffable data source and SwiftUI cells (`UIHostingConfiguration`), the expected winner
+    for prepending without a jump;
+  - SwiftUI `ScrollView` + `LazyVStack` with `defaultScrollAnchor(.bottom)` and `scrollPosition`.
+
+  The list is never inverted, so the system scroll edge, status-bar tap and bar insets work unchanged.
+- **Android:** `LazyColumn(reverseLayout = true)`, stable keys, `Modifier.animateItem()`.
+- **Rules for no jumps:**
+  - stable ids;
+  - heights from content only;
+  - a complete first snapshot;
+  - late suggestions enter through the list's own item animation;
+  - **exactly one writer of the scroll position.**
+- **Keyboard.** The composer plus the reply strip or sheet is one bottom inset: `safeAreaInset(edge: .bottom)` or the
+  keyboard layout guide on iOS; `imePadding()` with `imeNestedScroll()` on Android. The list shrinks in the same frame
+  as the keyboard, and interactive dismissal is the platform's.
+- **Long-press.** The system `contextMenu` where the design allows. The reaction palette is an overlay in the same view
+  tree.
+- **Motion is owned by the design system:** one `ContentSwitch` (SwiftUI `.transition` on a `switch`, Compose
+  `AnimatedContent`). Lint bans ad-hoc `withAnimation` and `animate*AsState` outside it.
+
+### 6.5 Design system
+
+- **Tokens.** Today's theme values (grey ladder, type roles, spacing, radii, springs) move to
+  `schema/design/tokens.yaml`, which generates `Tokens.swift` and `Tokens.kt` (the latter feeding
+  `MaterialExpressiveTheme`).
+- **Components.** About 20 per platform: Bubble, Composer, ReplySheet, pills, Avatar, Callout, EmptyState, the skeleton
+  row, the Space tile. Everything else is a system component.
+- **Rules.** ui.md R-1…R-13 become root defaults (list and button styles, tint) plus lint. Feature modules may not use
+  literal colours, fonts, spacing or platform checks (AP-24's intent, enforced per language).
+- **Previews are the catalogue and the art director's board.** Snapshot tests are generated from them (§9).
+- **Owner rules that fight system components** cost custom code natively too: R-5 (radio on iOS), R-3 (glass on
+  in-row buttons), R-9 (long-press preview without the system shadow), R-1 (raised surfaces on Android), and C151
+  (disabling iOS's full-screen back swipe). §16 D13 asks which become system defaults.
+
+### 6.6 Kept platform code
+
+**Kept** (moved, not rewritten):
+- Android push, background, pairing PiP, cookie and attachment Kotlin;
+- iOS Live Activity, pairing, cookie, attachment, database-directory and notification-permission Swift.
+
+**Deleted** (03 §3.6):
+- `search-glass`, `scroll-edge`, `segmented-control` and `context-preview`;
+- the Expo config plugins and the `@expo/ui` patch;
+- the Reanimated flag;
+- TanStack Query;
+- `last_known`;
+- the text balance passes and the arrival machinery.
+
+---
+
+## 7. The server (Go)
+
+### 7.1 Shape
+
+**One Go binary, `server`, on one Fly app, on one machine with a volume.** It contains:
+- the API;
+- ingest: windows, edits, deletes, Remember this;
+- Space search, the suggestion cache, and Ask;
+- identity, devices and state;
+- store webhooks and billing;
+- the push relay and the APNs and FCM senders;
+- invite email;
+- a one-minute ticker over a `deferred` table.
+
+There are no worker app, relay app, deploy CLI or VM pool: one `fly.toml`, one Dockerfile stage producing a static
+binary, `fly deploy`.
+
+**Why Go:**
+- One language across the wire with the core: schema types, `searchtext`, chat keys, digests and limits are shared code,
+  not generated copies.
+- A standard library that covers HTTP, `context` deadlines and `database/sql`.
+- `go test -race` in seconds on real SQLite files.
+- A ~20 MB binary.
+- An error style that is verbose but hard to misuse.
+
+**Rejected:**
+- Rust: no shared code, a slower loop, and speed that does not matter for an LLM-bound service.
+- Staying on Bun/TS: it keeps two languages across the wire, the ArkType re-validation culture and the native-binding
+  issues (C89). Defensible only under Plan B.
+
+### 7.2 Storage: a SQLite file per tenant
+
+```text
+/data/control.db            identity, sessions, devices, push registrations, chats (canonical ids), chat versions,
+                            Spaces, members, roles, assignments (incl. select_all), invites, entitlements,
+                            store subscriptions and events, space usage + committed windows, suggestion cache +
+                            dependencies, epochs, replyable targets, state versions, deletion log, deferred
+/data/tenants/<uuid>.db     memories (active flag, vector BLOB), citations, supersessions, invalidations,
+                            processed(chat_key, source_id, revision, outcome), deleted_source, receipts, memory_fts
+```
+
+- **Separation is physical**: one file per user. Erasure is in §7.7.
+- **Migrations run for every file at boot**, before the server serves, and a failure fails the deploy. Each file takes
+  milliseconds. Files created later are migrated on creation. This deletes the fleet migrator, canaries, schema gates,
+  `schema_migrating` and `provision_tenant`.
+- **Control schema**: about 24 tables, from 44. Deleted: the jobs tables, guards, machines, tickets, outbox marks,
+  reservations, history runs, the fleet tables, Better Auth.
+- **Tenant schema**: about 8 tables, from 13, with no triggers.
+  - `source_messages` gives way to inline citations, plus a **processed set** of about 40 bytes per message. The set
+    makes "each message processed once, whichever device uploads it" exact (§7.3).
+  - Vectors are a BLOB on `memories`: 2 KB at today's 512 dimensions, 0.5 KB at 256-d float16 if `eval-recall` holds.
+    Against 26.5 KB today, there is no DiskANN shadow table.
+  - Calendar entries are dropped unless the owner keeps them (D15). C86/C87's date rules stay in extraction.
+- **Engineering rules:**
+  - one writer connection per open tenant file, WAL, `busy_timeout`, and a read pool;
+  - Space search opens member files read-only from an LRU of handles: a sub-millisecond local open, with no token and
+    no network.
+- **Replication**: Litestream (or an equivalent) to object storage.
+  - Sync intervals trade RPO against object-store writes: `control.db` every 10 s, tenant files every 60 s, about
+    US$1–3 a month at S3-class prices (to verify on Tigris).
+  - A restore drill with thousands of files is a Phase 1 gate.
+  - Fly volume snapshots run daily as a second line.
+
+| | Turso DB per tenant (today) | **SQLite file per tenant (chosen)** | Postgres + `tenant_id` + RLS |
+| --- | --- | --- | --- |
+| Separation | Physical | **Physical** | Logical: one missing policy leaks |
+| Hot path | Network per statement; token mint when cold | **Local disk, microseconds** | ~1 ms; full transactions |
+| Test fidelity | Low: local file ≠ hosted dialect | **Exact: same engine and files in tests and production** | High with a real Postgres in tests |
+| Availability | Managed HA | **Single host**: seconds per deploy (plus boot migration), minutes to restore after host loss | Managed HA, stateless replicas |
+| Moving parts | Platform API, tokens, fleet migrations, dialect gaps | **One machine, one volume, one bucket** | One managed instance |
+
+- **Scale-out path**, taken when a number demands it:
+  - shard tenants across machines by id, each owning its files, with `fly-replay` to the owner;
+  - `control.db` moves to a managed database;
+  - Space search becomes a bounded network fan-out across shards.
+
+  Tenant schema and pipeline code do not change; the search transport does.
+- **If the owner needs HA now**, Postgres with RLS is the right second choice, not Turso (D3).
+
+### 7.3 Work model: the device is the durable queue
+
+**Windows** (live, history, edits) go through `ChatService.UploadWindow(window_key, chat, kind, messages, context,
+wait_ms)`.
+
+1. **Authenticate and authorize** through `authz`: the chat is assigned to an active, entitled Space of its owner. The
+   funding Space follows C48: the oldest assignment.
+2. **Admission** happens in memory, before any paid work:
+   - **Quota** is checked and reserved per *Space* under that Space's mutex, against committed usage, the import gift,
+     the history share and pauses (C134, BP-03/04).
+   - **Windows larger than what remains** are refused with the remaining count, so the device sends a smaller window
+     (bounded work, AP-03).
+   - **Interactive work** keeps reserved slots.
+   - **A global byte budget** covers the RAM buffer (16 MiB of media per window × concurrency, sized to the machine).
+   - **Refusals** answer `ResourceExhausted` with a retry time: `resets_at` for quota and pauses, 30 s for the OpenAI
+     spend limit (C143), short for a full buffer.
+   - **A restart** forgets reservations. That is harmless, because counts are committed with the work.
+3. **Accept.** The window joins a single-flight map keyed by `window_key`. A duplicate upload joins the run in flight,
+   or is answered from the receipt.
+4. **Process apart from the connection**, under `context.WithoutCancel` with the server's own deadline, serialized per
+   (tenant, chat):
+   1. drop messages already in `processed` and sources in `deleted_source`;
+   2. run the pipeline (§7.5);
+   3. commit one **tenant transaction**: memories, citations, supersessions, invalidations, `processed` rows for every
+      message in the window (outcome processed, skipped or failed), and the receipt. The receipt also stores the
+      window's content-free control effects: replyable target ids, usage count, suggestion options and their
+      dependencies;
+   4. commit one **control transaction**, idempotent on `committed_windows(window_key)`: usage, replyable flags,
+      suggestion cache rows (conditional, §7.6), chat versions and doorbells (into `deferred`).
+
+   The device's acknowledgement is the control row. After a crash between the two transactions, the next upload of the
+   same window re-applies the control effects from the tenant receipt without calling the LLM.
+5. **Answer.**
+   - If processing finished within `wait_ms`, the answer is the content-free summary. Foreground live windows wait
+     about 20 s.
+   - Otherwise the answer is `accepted`. The device keeps the window, learns of the receipt later (§5.7), and
+     re-uploads idempotently if none appears.
+
+   A server restart loses only unacknowledged work, which devices send again (NF-9).
+
+**What this replaces:**
+- the upload lock with leases and generations;
+- fences and the commit-guard trigger;
+- tombstones racing citations, which become `deleted_source` checked in the same serialized lane;
+- usage reservations and their sweep;
+- the jobs table.
+
+**Several devices.** Each of the user's phones may upload the same chat. The processed set deduplicates by message,
+before any LLM call or quota count (ID-3). Late and gap-filling messages are processed whenever they arrive.
+
+**Throughput.** History runs at up to 4 chats in parallel per tenant (each chat serial), behind live work. Windows are
+sized by token budget, not message count.
+
+**Interactive calls are synchronous**, with explicit client deadlines (60 s) and the same detached, single-flight
+execution, so a retry joins the run:
+- `Generate`, the suggestion miss;
+- `Ask`;
+- `Remember`.
+
+**Edits and deletes.**
+- A delete writes `deleted_source` and invalidates the citing memories in one tenant transaction, in the chat's lane.
+  A window in flight that cites the message drops it at step 4.1, or commits first and is then invalidated.
+- An edit carries its new window and re-extracts (ME-3).
+
+**`deferred(kind, key, due_at, attempts, payload)`** holds only the work that must outlive a request, drained by a
+one-minute ticker:
+- store rechecks (C38);
+- invite-email retries;
+- account-erasure steps (§7.7);
+- deletion of a cancelled Space's state 30 days after cancelling (BI-6, C49);
+- doorbells (§7.8).
+
+This table is the only job-like structure, and it is named so it is not mistaken for none.
+
+### 7.4 Content handling and isolation
+
+**Default (D2): in-request handling in the `server` process**, held to rules that lint, types and configuration
+enforce:
+- **Types.** Raw content lives only in `shared/sensitive` values (`Text`, `Media`). Their `String`, `GoString`,
+  `MarshalJSON` and `slog.LogValuer` print `[redacted]`.
+- **Access.** Only `server/ingest` and `server/llm` may unwrap them.
+- **Logging.** The logger accepts only allowlisted attribute keys.
+- **Upstream errors.** OpenAI error bodies are `sensitive`, because they may echo input.
+- **No disk.** No temporary files; media is buffered in memory under the 16 MiB cap.
+- **No shared state.** No package-level mutable state in `server/ingest`.
+- **No parsing.** Media bytes go unparsed to OpenAI.
+- **Process hardening:**
+  - no swap on the machine;
+  - core dumps disabled;
+  - `GOTRACEBACK` never `crash`;
+  - panics recovered at the handler boundary, logging the stack without arguments;
+  - Sentry configured without request bodies or local variables.
+- **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
+  service) is the option if the owner wants none.
+
+**Why not the VM per job.** It protected less than it seemed:
+- content already transits Fly's edge and OpenAI;
+- the API process already held every tenant's data.
+
+It cost a great deal, measured:
+- two weeks of staging without a single memory;
+- an 8-machine ceiling shared with imports;
+- about 4 s on every interactive suggestion;
+- a phone that had to stay online through processing.
+
+**Hardening option, which restores 01's T4/T5 defence:**
+- `server` execs itself in `ingest` mode for each content request and pipes the window in.
+- The child holds only the OpenAI key and has no file access: a separate uid, no permission on `/data`.
+- It asks the parent for context over the pipe, returns derived results, and exits.
+- Cost: about 10–20 ms a request and about 400 lines.
+- The API does not change, because `ingest.Process(ctx, Window, ContextFn) (Result, error)` is a pure function either
+  way.
+
+### 7.5 AI pipeline
+
+- **Kept verbatim:**
+  - the prompts (`common/llm/prompts/*.md`) with their revision hashing;
+  - the task registry: model `gpt-6-luna` per C81, effort, caps, timeouts;
+  - the eval datasets and thresholds (C98).
+
+  The evals are the regression oracle for the port.
+- **Per window:**
+  1. normalize;
+  2. turn media into text;
+  3. embed;
+  4. retrieve the chat's relevant active memories;
+  5. extract, in one call returning 0..k memories, each with citations;
+  6. validate against the admitted window;
+  7. classify replyability for incoming messages;
+  8. generate options for replyable targets, for the funding Space.
+- **Retrieval at Space scale.** Company plans add about 1.6M memories a month to a Space, so an exact scan of
+  everything does not hold. Each member's file supplies candidates:
+  - FTS5 BM25 over terms from the target and its context (C105 tokenization);
+  - the target chat's recent memories;
+  - memories about the same people.
+
+  The top N per tenant are then reranked exactly by vector. An ANN index is added only if L5 at Company volume misses
+  the p95 budget.
+- **Context.** Bundles replace live context calls (C32). The measured rate was one context call in 200 extraction
+  windows. Ask and suggestion misses send the target, its K preceding messages and its quoted messages. If evals show a
+  loss for Ask, the bundle grows, or a "need more context" answer lets the device send a second, larger request. No
+  socket comes back.
+- **The gateway** (`server/llm`) is the only OpenAI client. It applies timeouts and structured outputs, writes one usage
+  record per call (`usage_ledger`), and defers on the project spend limit (C141, C143).
+
+### 7.6 Spaces, sharing and the suggestion cache
+
+**Authorization has one door:** `authz.Check(actor, action, resource)`, called once per request, for reads and writes.
+- **Actions:**
+  - read memories;
+  - assign or unassign a chat;
+  - set Select All;
+  - invite;
+  - remove a member;
+  - set a role;
+  - transfer ownership;
+  - delete the Space;
+  - manage billing.
+- **Rules (SP-6).** Owner and admin may invite, remove and manage billing. Only the owner may transfer or delete. The
+  last owner cannot be removed or leave.
+- **Reads** require membership, an active entitlement, and the chat assigned to the Space by its owner (C17, C45).
+- **Enforcement.** An arch test fails if any other package reads `space_members` or `space_assignments`.
+
+**Select All (C55).**
+- An assignment row `(space, owner, select_all)` makes `authz` treat every chat that owner registers as assigned.
+- `RegisterChats` therefore covers new chats at once, and the owner's planner starts their memory import.
+- Deselecting one chat writes the explicit list in one transaction, which freezes it.
+
+**Space search** fans out to the members' tenant files (at most 100 by seats). Each read:
+- has a deadline;
+- is filtered to assigned chats;
+- uses §7.5's candidates and rerank.
+
+Coverage is reported (NF-11).
+
+**The suggestion cache** stays group-common (C42, C104).
+- **Rows.** Rows in `control.db` are keyed `(space, target, model_rev, prompt_rev)`. Each row records:
+  - its dependencies, as (tenant, chat, memory);
+  - the `chat_epoch` of every dependency chat;
+  - the Space's `access_epoch`;
+  - the target's `target_rev`;
+  - the producing generation id (an upsert keeps the newer one).
+- **Validity on read.** A row is valid only if all three recorded values still match, which is one control-DB query
+  with no tenant reads. A stale row is a miss.
+- **Conditional write.** A generation's cache write is conditional on the epochs it read at search time, in the same
+  control transaction. A generation racing an invalidation therefore never writes a stale row.
+
+| S06 trigger | Effect |
+| --- | --- |
+| A memory is invalidated or superseded, or a source is deleted or edited in chat C of tenant T | Bump `chat_epoch(T, C)` in `control.db` before the tenant transaction. Delete dependents after it, as a cleanup; validity does not depend on it |
+| A real reply to the target, or an edit or delete of the target message | Bump `target_rev` (the reply is shown before the options, SU-2) |
+| An assignment, membership or entitlement change | Bump the Space's `access_epoch` and delete the Space's affected rows, in the same control transaction |
+| A contributor deletes their account | Bump every chat epoch of that tenant (§7.7) |
+| A model or prompt change | Handled by the key |
+
+This keeps the two epochs that close the real races. It deletes the outbox, pending marks, `apply_outbox`, repair
+sweeps and invalidation markers.
+
+**Replyable flags** stay insert-only (C47) in `control.db`, and so does the per-chat watermark that tells "not processed
+yet" from "no reply needed" (SU-6, S11).
+
+### 7.7 Identity, devices, billing, push and email
+
+- **Sign-in.**
+  - The server verifies an Apple or Google ID token: JWKS cached; issuer, audience, expiry and issue time checked; the
+    nonce accepted once.
+  - It issues an opaque 256-bit session token, stored hashed and bound to the device. Better Auth goes.
+  - A `dev` provider exists only in dev and staging configuration, for the dev client, e2e and gate G1 (fake sign-in is
+    allowed there).
+- **Account deletion** re-confirms with a fresh provider token (C126). It then:
+  1. writes `deletion_log(user, at)`;
+  2. revokes devices and sessions inline;
+  3. queues `deferred` erasure steps, which are resumable and bounded: memberships, owned Spaces and their cache rows,
+     every chat epoch of the tenant, the tenant file, then the file's replica prefix in the bucket;
+  4. lets volume snapshots expire after a stated retention (for example 30 days), which the privacy copy states
+     (ME-7, NF-2).
+
+  After any restore, `deletion_log` is re-applied before serving.
+- **A Space owner deleting their account while members still pay** is a product question (§16).
+- **Billing.**
+  - App Store Server Notifications v2 (JWS verified) and Google Play RTDN (Pub/Sub push, OIDC verified), plus the
+    stores' APIs for rechecks.
+  - `store_subscriptions` and `store_events` are ported from today's state machine.
+  - Plans, seats, quotas, the import gift and the history share follow C134 and BP-03/04.
+  - The staging-only payment bypass by phone number (BI-8) is a configuration flag absent from production config.
+- **Push relay.** `POST /push/<secret>` receives a source's web push, finds the registration and queues a doorbell.
+  Revoking a device deletes its registrations in the same transaction.
+- **Invite email** goes through Resend, once the owner supplies the account. Failures go to `deferred`.
+
+### 7.8 How devices learn of server changes
+
+- **`StateService.GetState(etag)`** returns the caller's user-level state: Spaces, roles, members, assignments
+  (including Select All), entitlements, usage *states*, devices. It is tens of KB at ≤ 100 members, or a `304`.
+  - `state_version` bumps only when that state changes.
+  - Usage counters do not bump it; only usage-state edges do (live work possible or not, history possible or not).
+- **`ChatService.GetChatState(chats, versions)`** returns per-chat derived data for the chats whose `chat_version`
+  changed:
+  - replyable targets and the processing watermark;
+  - which targets have suggestions;
+  - memory marks;
+  - coverage;
+  - the receipts of this device's windows.
+
+  Window commits, invalidations and cache writes bump `chat_version`.
+- **Doorbells are durable and coalesced.**
+  - Writes put doorbell rows in `deferred`, keyed by device, so a restart loses none.
+  - Each device gets at most one doorbell per 10 s, with a collapse id.
+  - Chat doorbells go only to devices whose user has that canonical chat: the uploader's other phones (ID-3) and
+    members who share the source group (C40).
+- This meets C120's requirement ("devices learn of server changes without polling"). It deletes `change_entries`,
+  cursors, sweeps, resets and the doorbell claim loop.
+- **Why not keep the feed (02 kept it):** with at most 100 members and small state, a versioned snapshot plus per-chat
+  versions is one query each, with nothing to sweep or reset.
+
+### 7.9 API
+
+**Connect** (connect-go) services are generated from `schema/api/*.proto`. JSON or binary goes over HTTP POST, so
+`curl` works. protovalidate rules in the schema run once, in a server interceptor. Errors are a Connect code plus a
+typed detail message from the schema.
+
+| Service | Methods |
+| --- | --- |
+| `AuthService` | `SignIn`, `SignOut`, `DeleteAccount` |
+| `DeviceService` | `Register`, `List`, `Revoke`, `SetPushRegistration`, `ReportSetup` |
+| `StateService` | `GetState` |
+| `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
+| `MemoryService` | `List`, `Search`, `BySources`, `Delete` |
+| `SuggestionService` | `Get`, `Generate` (miss, with the context bundle), `Ask` |
+| `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `Invite`, `CreateLink`, `Join`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership`, `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
+| `BillingService` | `VerifyPurchase`, `Restore` |
+| Plain HTTP | `/webhooks/apple`, `/webhooks/google`, `/push/<secret>`, `/healthz` |
+
+That is about 45 methods, against 78 routes plus an internal worker API today.
+
+### 7.10 Deployment and operations
+
+- **Environments.** Fly apps `telephone-computer-staging-v3` (new) and, later, production. Staging v2 is retired at
+  cutover with the owner's go-ahead.
+- **Region.** `sin`, the closest to Malaysian users. `nrt` was chosen only to sit beside Turso (C141). This is the
+  owner's call (D18).
+- **Configuration.** Secrets are Fly secrets, read once into a typed `Config` that fails fast and generates
+  `.env.example`.
+- **Observability.** Sentry (scrubbed, C111), `slog` with the allowlisted logger, `/healthz`, and per-request
+  content-free metrics.
+- **Alerting** for a single host with no HA:
+  - Fly health checks and an external uptime check;
+  - Sentry alerts;
+  - replication lag;
+  - disk use;
+  - deferred-queue age.
+- **Availability.** Seconds of downtime per deploy, which devices absorb with retries; minutes to restore after host
+  loss. Acceptable until real load (D3).
+
+### 7.11 Hot paths after the change
+
+| Path | Today | v3 |
+| --- | --- | --- |
+| Live window | ~25 control + ~5 tenant network round trips, 4 Fly API calls, up to 2 token mints, a VM boot; phone online throughout | 1 HTTPS request; ~4 local transactions; LLM calls only; the phone may sleep after acceptance |
+| Suggestion hit | 1 control round trip | 1 local read plus the validity check |
+| Suggestion miss or Ask | Enqueue, VM, ticket, WebSocket, HTTPS group search, commit | 1 request: N local file reads, 1 LLM call, 1 conditional write |
+| Memory import | 1 job per 64 windows; ~10 sequential round trips per window | 1 request per window; device-driven; up to 4 chats in parallel per tenant |
+| Idle | ~20 requests a second, plus a hot-row write every second per replica | One `deferred` query a minute |
+
+---
+
+## 8. Single source of truth
+
+### 8.1 One schema, generated everywhere
+
+```text
+schema/
+  api/*.proto         server services: requests, responses, typed error details, protovalidate rules
+  core/*.proto        the core API: lifecycle, observed queries and diffs, commands, platform host, write outcomes
+  routes.proto        the app's route table and deep links
+  design/tokens.yaml  design tokens
+buf.yaml, buf.gen.yaml
+```
+
+**Server API (Go on both ends).**
+- `protoc-gen-go` and `protoc-gen-connect-go` generate the types, server and client, in `shared/`.
+- Protobuf earns its place here through `buf breaking`, Connect's typed clients, and protovalidate rules declared once.
+
+**Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own, about 600 lines of Go, emits:
+- the Go dispatcher;
+- **idiomatic** Swift structs and enums;
+- Kotlin data and sealed classes, with **closed** enums and Compose-stable types.
+
+Swift and Kotlin code never sees `swift-protobuf` or `protobuf-kotlin-lite` runtime types. That avoids `UNRECOGNIZED`
+enum cases and Java message classes in UI code.
+
+**Why protobuf, rather than keeping the ArkType generator or plain JSON:**
+- The current generator is TypeScript, and TypeScript leaves the product.
+- We need one IDL for three languages, plus a linter and a breaking-change checker that already exist.
+- JSON stays the wire format wherever humans debug.
+
+**Rules:**
+- Generated code lives under `gen/` directories and is never edited.
+- `mise run gen --check` fails on drift.
+- **Schema changes land first, in their own commit**; parallel tracks rebase and regenerate, and never hand-merge
+  `gen/`.
+
+### 8.2 Database
+
+- **Migrations** are plain numbered SQL files per database (`server/store/control/NNNN_*.sql`,
+  `server/store/tenant/…`, `core/store/…`), embedded in the binaries.
+- **Every schema starts from a fresh baseline.** Nothing has shipped, and staging data is discarded (D14).
+- **sqlc** generates typed Go from the SQL queries. There are no hand-written row types and no mapping code.
+- **Enum CHECK lists** are generated from proto enums into SQL fragments, and an arch test compares them.
+
+### 8.3 Validate once
+
+| Boundary | Validator | After it |
+| --- | --- | --- |
+| Network → server | Connect interceptor running protovalidate | Handlers get typed, valid messages |
+| Webhooks | One decoder per store, with signature verification | Typed events |
+| Source network → core | The connector adapter maps whatsmeow types into `Mutation` | Store and queries trust them |
+| Server → core | The generated Connect client (tolerant decode) | Trusted |
+| Core ↔ UI (in process) | None: both sides use generated types | Trusted |
+| Database → code | sqlc-typed rows | Trusted |
+
+A Go analyzer forbids protovalidate calls, `json.Unmarshal` into product types and re-checks of generated invariants
+outside the boundary packages. A meta-test proves the analyzer is on, and the audit (§11.5) counts any regressions.
+
+### 8.4 Derived values have one owner
+
+| Value | Owner | Everyone else |
+| --- | --- | --- |
+| Chat key, canonical ids, digests, `window_key` | `shared/` (Go), used by core and server | No other implementation, in any language |
+| Display names (C122) | `core/store` (`person`) | The UI renders `ObserveChat`'s fields |
+| Search tokenization (C105) | `shared/searchtext` | — |
+| Timeline order, edits, pending sends, receipts, quotes | `core` | UIs apply diffs |
+| Entitlement and Space authorization (reads and writes) | `server/authz` (one door) | — |
+| Quota and usage presentation | `server`, returned computed in `GetState` | Core and UI display it |
+| Limits | Go constants with a rationale, in the owning package; exposed to the UI through the core | No hand copies |
+
+---
+
+## 9. Testing
+
+### 9.1 Tiers
+
+| Tier | Proves | Lives in | Runs | Budget |
+| --- | --- | --- | --- | --- |
+| L0 static | Format, lint, compile, `buf lint`/`breaking`, gen drift, the audit | each toolchain | every commit | ≤ 10 s |
+| L1 unit | Pure logic: view models, reducers, policy, lifecycle and animation state machines (injected clock), the cache's epoch rules | next to the code | every commit, cached | ≤ 60 s total |
+| L2 protocol replay | Recorded, scrubbed WhatsApp streams (later Meta) through the **real** adapter and store, against golden read-model output | `core/whatsapp/testdata/<case>/` | every commit touching core | ≤ 30 s |
+| L3 snapshot + accessibility | Every preview × light/dark × default/largest text; platform accessibility audits | `ios/SnapshotTests`, `android/*/src/test` | Android per merge (JVM); iOS nightly and on demand (simulator) | ≤ 2 min / ≤ 5 min |
+| L4 server integration | Handlers in process on real SQLite files (a template file copied per test), OpenAI from recorded cassettes, **race tests for every S06 trigger** and for multi-device uploads | next to the handler | every commit | ≤ 60 s |
+| L5 system | `kill -9` mid-window; restore from replica plus the deletion log; 50k-message import; Space search at Company volume | `server/system/` | nightly, pre-release | ≤ 10 min |
+| L6 device journeys | ≤ 8 per platform: link (replay account), import progress, open chat, send, ticks, reply, background→resume, process death, push | `ios/UITests`, `android/app/src/androidTest` | nightly, pre-release | ≤ 15 min |
+| L7 live | Real-account smoke on dedicated test numbers and phones; LLM evals on any prompt or model change, including prompt-injection cases | `evals/`, the owner's checklist | release, prompt change | owner-authorized |
+
+**Budgets.**
+- Per-commit `check`: ≤ 30 s typical.
+- Merge gate: L0–L4 plus Android L3, ≤ 5 min. It runs the **whole** set, so no "affected" selector is needed.
+- Nightly: ≤ 30 min.
+
+**The gate takes a machine-wide lock**, so two gates never overload the Mac. Ready branches merge in **batches**, one
+gate per batch, so the lock does not queue lanes for hours (the sibling's lesson, 07 F7). If the gate's p90 exceeds
+5 min for a week, the steward speeds up or deletes tests. Selection is never narrowed and retries are never added.
+
+### 9.2 Record and replay replaces the hand-written fake
+
+1. **Recorder.** A debug-build tag in the core subscribes at whatsmeow's event handler. It writes type-tagged protojson
+   lines for every inbound event (messages, history chunks, receipts, app state, LID mappings) and for outbound
+   results.
+2. **Scrubber.**
+   - **Never recorded or always dropped:** session material and all key material, including media keys and direct paths,
+     `AppStateSyncKeyShare` and `messageSecret`. Cases that need secrets, such as poll votes and encrypted reactions,
+     use synthetic keys re-encrypted at record time.
+   - **Mapped:** JIDs, LIDs, numbers and push names go through a stable keyed hash, consistently inside text mentions,
+     `quotedMessage` copies and edit targets. Text becomes same-length filler in the same script. Media becomes
+     same-type placeholders. Timestamps become relative.
+   - **Untouched:** structure and field presence.
+   - **Tested.** The scrubber is privacy-critical tooling: tests of its own prove no key material or original
+     identifier survives. A diff summary is reviewed before anything is committed.
+3. **Seed cases:**
+   - pairing and a chunked history with a lost chunk that is re-requested;
+   - a message sent from the phone with a LID sender;
+   - an app send with an ack and no echo;
+   - delivered, read and read-self receipts;
+   - a reply stored under the other id;
+   - edits, revokes, reactions;
+   - pin, archive, mute;
+   - a group with many members, the largest the test numbers can join, with larger shapes synthesized from it.
+4. **Player.** It feeds the real adapter. `-update` rewrites goldens, and the golden diff is the review artefact.
+   **Every whatsmeow bump re-runs the replays.**
+5. **Protocol tests** keep today's Noise-level fake server for pairing, keepalive, half-open sockets ("stop reading for
+   60 s"), reconnect and offline sync.
+6. **Device journeys** link a replay account, so UI flows run the real mapping. `fakeconnector` is deleted.
+7. **Accounts.** Fixtures and live smoke use **dedicated test numbers on dedicated test phones**, including an iPhone,
+   never the owner's account. The owner's own account appears only in the owner's walkthroughs (G4, G5).
+
+### 9.3 UI verification
+
+- **Snapshots, not assertions.** Snapshot tests are generated from previews: Roborazzi or Paparazzi on the JVM,
+  swift-snapshot-testing on iOS. **No test asserts a padding, colour or dp value.**
+- **Accessibility audits** (`performAccessibilityAudit()`, ATF) run at default and largest text and catch clipping,
+  contrast and small targets.
+- **Motion and resume** are state machines tested at L1 with an injected clock. Real transitions are covered at L6,
+  including `ActivityScenario.recreate()` and process death.
+- **Jank.** A timeline jank harness (XCTest scroll metrics, Macrobenchmark `FrameTimingMetric`) replaces frame-by-frame
+  review.
+- **The art director** (C142) reviews only images whose pixels changed, per flow (D12).
+
+### 9.4 Rules
+
+- **One template per kind**, in the `add-test` recipe:
+  - a Go table test with `t.Parallel()`;
+  - Swift Testing `@Test`;
+  - JUnit 5 with `runTest` and Turbine;
+  - a journey that finds controls by accessibility label and role.
+- **New features and bugs.** A new feature arrives with L1 tests and previews. A bug arrives with a failing replay or
+  L1 test first.
+- **Tooling tests: what is allowed.** Allowed: tests of our analyzers (inline-marked expectations), the codegen plugin,
+  the scrubber, the audit tool, and one staleness test per generator.
+- **Tooling tests: what is forbidden:** tests of test runners, shell scripts, deploy wizards and linters' built-in
+  rules.
+- **Also forbidden:**
+  - retries;
+  - sleeps (lint);
+  - reading source or docs;
+  - hand-written protocol payloads;
+  - tests that pin internal shapes;
+  - review or task ids in test titles.
+- **Flaky tests** are fixed or deleted within a day. `tests/quarantine.json`, with owner and date, is the only escape.
+
+---
+
+## 10. Tooling
+
+### 10.1 Toolchain
+
+| Language | Format and lint | Test | Build |
+| --- | --- | --- | --- |
+| Go 1.27 | `gofmt`, `go vet`, golangci-lint (staticcheck, errcheck, exhaustive, forbidigo, depguard) plus our analyzers | `go test` (cached; `-race` nightly) | `go build`, `gomobile bind` |
+| Swift 6 (strict concurrency) | `swift format`, SwiftLint (stock rules plus literal bans in feature modules) | Swift Testing, XCTest/XCUITest, swift-snapshot-testing | XcodeGen + `xcodebuild` |
+| Kotlin 2 | ktlint, detekt, Android Lint, Konsist (architecture and naming) | JUnit 5, Turbine, Roborazzi/Paparazzi, Compose UI tests | Gradle with build and configuration cache |
+| Schema | `buf lint`, `buf breaking` | — | `buf generate`, sqlc, our plugin |
+
+### 10.2 One task runner
+
+`mise.toml` pins every tool version and defines every task. **Tasks are one-liners.** Any logic (the machine lock, the
+audit, the recorder) is a tested Go tool in `tools/`, never shell inside `mise`.
+
+| Task | Contents | Budget |
+| --- | --- | --- |
+| `mise run gen` | buf, sqlc, tokens, routes (`--check` for drift) | seconds |
+| `mise run check` | L0 on changed files; L1, L2 and L4 for touched modules (caches do the selection) | ≤ 30 s |
+| `mise run gate` | Machine lock, rebased tree: L0–L4 plus Android L3 | ≤ 5 min |
+| `mise run nightly` | iOS L3, L5, L6, `-race` | ≤ 30 min |
+| `mise run audit` | The shrink-only audit (§11.5) | seconds |
+| `mise run dev:server`, `dev:ios`, `dev:android` | Local server with seeded SQLite; app builds against it | — |
+| `mise run record`, `mise run eval` | Fixture recording (test accounts); LLM evals | — |
+
+Every task follows the sibling's CLI contract: `--dry-run`, `--verbose` and `--yes`, and no prompt without a TTY.
+
+**Deleted:**
+- `scripts/`: the guard, test runners, the affected selector, `tc`, the deploy wizard, the mvcc spike;
+- `tooling/eslint`, `eslint-suppressions.json`, `tooling/legacy-files.json`, `knip.jsonc`;
+- the Bun workspace.
+
+### 10.3 The rule ladder
+
+**Rules climb from prose to a check to a type.** A rule that matters gets a specific check:
+- a Go analyzer;
+- a Konsist or detekt rule;
+- a SwiftLint rule;
+- an arch test.
+
+Each check has a test whose expected findings are marked inline. Prefer AST-, type- or arch-based checks. A regex rule
+is allowed only for literal bans where no AST tool exists (SwiftLint's custom rules, the task-id ban), each with a
+marked test.
+
+**A new rule lands with its retroactive fix**, the sibling's "promoted patterns apply retroactively". Only a fix over
+~300 lines gets a shrink-only baseline (`tools/baselines/<rule>.txt`), where a stale entry fails.
+
+**Meta-tests and changes.** A meta-test per language fails if a rule file exists but is not switched on. Lint
+configuration changes only through a proposal (§11.6), never to get past a failure.
+
+### 10.4 CI
+
+The locked local `mise run gate` is CI until a private push is authorized (D11). The same task then runs unchanged in
+GitHub Actions.
+
+---
+
+## 11. Agent operating model
+
+### 11.1 What changes
+
+| Today | v3 |
+| --- | --- |
+| "The card is your approved scope"; "smallest change"; file allowlists | The **flow** is the unit. Tasks state a user-visible outcome and an end-to-end acceptance ("behaves as WhatsApp does when …"). Parallel work splits by area (server, core, iOS, Android), never by file allowlist |
+| Bans (AP-01…AP-24) with incident stories | Positive recipes and reference modules; rules as lint, arch tests and types; a shrink-only audit |
+| 6–30k words to read before a change | `agents.md` (≤ 60 lines) + one recipe (≤ 60 lines) + its reference module |
+| A blocker is the only off-ramp | A **proposal** is the off-ramp; preparatory refactors are expected |
+| 114 slice cards on one chat | Flow owners with parity checklists, judged end to end on real platforms |
+| Owner answers to agent option lists become invariants | Typed decisions: product (owner), engineering (revisable with evidence), process, authorization |
+| A ledger, plans 000–064, superseded text in place, procedure in auto-memory notes | `docs/plan.md` (≤ 100 lines), current-only `decisions.md`, commit bodies, history in git; memory holds owner preferences only |
+
+### 11.2 `agents.md` (draft; replaces the current file and `docs/agents/*`)
+
+```markdown
+# telephone.computer — how to change this repo
+
+A WhatsApp-parity messenger with AI memories and Space-shared reply suggestions.
+iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server. Spec: docs/product.md.
+How it is built: docs/architecture.md. What is happening now: docs/plan.md.
+
+## Where truth lives
+- Types for every boundary: `schema/` (protobuf). Run `mise run gen`. Never hand-copy a type, enum, route or limit.
+  Schema changes land first, in their own commit.
+- Database: `*/store/*/NNNN_*.sql` + sqlc. Never hand-write a row type.
+- Behaviour: the Go core. Apps only draw and call the core. The server owns Spaces, billing, memories.
+
+## Every change
+1. Find the recipe for your kind of change in `.claude/skills/` and open the reference module it names.
+   Copy the reference's shape, not whatever file is nearby.
+2. If the recipe does not fit, or you need something that exists elsewhere: refactor first (rule of two),
+   or write a proposal in docs/proposals/. Never work around the path.
+3. Validate only at boundaries (generated decoders, connector adapters, webhooks). Inside, trust the types.
+4. Tests: per the `add-test` recipe. A bug fix starts with a failing test (a replay for protocol bugs).
+5. `mise run check` before each commit; `mise run gate` before merging. Never retry, skip or loosen a check.
+6. Commit subject: a behaviour sentence in sentence case. Body: Why / Change / Evidence.
+
+## Rule of two
+The second place that needs a thing promotes it to its owner in a preparatory commit, then uses it.
+Preparatory refactors up to ~300 changed lines need no approval; list in-flight ones in docs/plan.md.
+Larger ones: a proposal, decided in-session. A changed reference converts every existing site in the same effort.
+
+## Product invariants (docs/product.md has the rest)
+- Source sessions, keys and raw history stay on the phone. Raw content reaches the server only inside one
+  request's memory, in `sensitive` types, and goes on only to OpenAI. Never to disk, logs or analytics.
+- Each user's memories live in their own database file. Every Space read or write goes through `authz`.
+- Memories are immutable and cited; a source delete invalidates only memories citing it.
+- The chat behaves exactly like the source app; WhatsApp on iOS is the reference where the spec is silent.
+
+## Owner only
+Spending, publishing or pushing, accounts and store consoles, deleting the owner's data, product behaviour.
+Ask in one line and keep working on everything else.
+```
+
+### 11.3 Recipes (skills)
+
+Recipes live in `.claude/skills/<name>/SKILL.md`, in the repo, so a recipe changes in the same commit as its reference.
+`.agents/skills` becomes a symlink for other tools. Each is at most 60 lines: when to use, steps, the reference
+module's paths, done checks, and the anti-patterns specific to that kind. **A test fails if any path or symbol a recipe
+names no longer exists.**
+
+| Recipe | Reference module (written in Phases 2–3) |
+| --- | --- |
+| `add-server-method` | `ChatService.Remember` (content-bearing, single-flight) and `SpaceService.Create` (control-only, idempotent) |
+| `add-table-or-migration` | The tenant `memories` migration |
+| `add-core-query` | `ObserveTimeline` (snapshot plus diffs) |
+| `add-core-command` | `Send` (outbox, outcome type) |
+| `add-connector-mapping` | WhatsApp receipts, from a recorded fixture |
+| `add-screen` (an iOS and Android pair) | Chats (list), Conversation (composer flow), New Space (multi-step) |
+| `add-design-component` | Bubble |
+| `add-test` | One template per tier (§9.4) |
+| `change-prompt-or-model` | An extraction prompt revision with evals |
+| `add-lint-rule` | The `sensitive` analyzer |
+| `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
+| `review-conformance` | The reviewer prompt (§11.5) |
+| `deploy-and-operate` | Staging deploy, restore drill, secrets |
+
+**No feature scaffolders.** The sibling shows that a role table, reference modules and lint are cheaper to keep correct
+than templates, and codegen covers the types. If the audit shows agents diverging twice on one shape, a generator
+becomes a proposal.
+
+### 11.4 Reference modules first
+
+Phases 2 and 3 build one module per shape before any second instance exists. The flow owner and the owner review it.
+Later tasks cite the recipe, never "the nearest file".
+
+**Changing a reference** takes a proposal, and its conversion of every existing site happens in the same effort (the
+sibling's "promoted patterns apply retroactively"). A misfit an agent hits mid-task is not a licence to edit the
+reference silently: it is the trigger for that proposal.
+
+### 11.5 Review, audit and coherence
+
+- **The audit** (`tools/audit`, a tested Go tool, run in the gate) counts:
+  - literals of generated enums, routes and limits outside `gen/`;
+  - validation calls outside boundary packages;
+  - hand mappers between generated types;
+  - catch-alls;
+  - files over the size caps;
+  - test helpers outside the harness.
+
+  Each metric has a shrink-only baseline, and a stale entry fails. It is the mechanical duplicate detector that
+  reviewers, being language models, are not.
+- **The conformance reviewer** (`.claude/agents/conformance-reviewer.md`) runs **per merge**. It gets the diff, the
+  recipe and `mise run audit --diff`, never the author's summary, and answers:
+  1. Did the change follow the recipe and its reference?
+  2. Did it add a second implementation of anything?
+  3. Did it validate or guard outside a boundary?
+  4. Did it hand-write a type, enum, route, limit or row?
+  5. Did it add a test style or harness?
+
+  Items 2–4 block. The rest become proposals.
+- **Flow owners.**
+  - Flow ownership is a role assigned per milestone in `docs/plan.md`, because sessions do not persist. The flows are
+    chat; first run and linking; Spaces and billing; memories and suggestions; settings and notifications.
+  - Its lasting artefact is the flow's **parity checklist**: requirement ids (CH, HI, SU, …) with real-device evidence
+    links.
+  - The flow owner judges the flow end to end against the reference app, with the art director, before the owner sees
+    it.
+- **The steward pass** runs **weekly**, and at each gate, in the principal session. It reads the audit's trend, the open
+  proposals and the churn hotspots, and schedules refactors as ordinary tasks.
+
+### 11.6 Decisions and proposals
+
+**`docs/decisions.md` keeps current rows only.** Each row is one sentence with a **kind** tag:
+- **product**: owner-locked;
+- **engineering**: revisable through a proposal with evidence; the owner is told, not asked, unless it costs money;
+- **process**;
+- **authorization**: spend, accounts, publication.
+
+The 151 existing rows are classified once (01 §3.2 is the draft), and **the owner ratifies the kinds**, so "told, not
+asked" can never quietly reverse an owner's choice. Superseded rows are deleted; git keeps them, with ids kept stable.
+
+**When agents bring options to the owner**, each option states what it adds, what it deletes, and what undoing it
+would cost.
+
+**Proposals** live in `docs/proposals/NNNN-slug.md` (≤ 40 lines). They are how engineering changes are made: decided
+in-session, deleted once landed.
+
+### 11.7 Docs and memory
+
+| Keep | Size limit | Replaces |
+| --- | --- | --- |
+| `agents.md` | 60 lines | `agents.md`, `docs/agents/*`, the plan064 protocol |
+| `docs/product.md` | ~5k words, by flow | `docs/requirements/*`, ui.md (the rules that matter become lint) |
+| `docs/architecture.md` | 2.5k words | target.md, anti-patterns.md, ui-library.md; this RFC condensed after approval |
+| `docs/decisions.md` | ≤ 60 live rows, typed | 151 rows with supersession chains |
+| `docs/plan.md` | 100 lines: the milestone, flow owners, ≤ 10 open tasks (3–6 lines each, no file lists), refactors in flight | plan064 (61k words), the ledger (98.5k), `ui-library-ledger` |
+| `docs/research/` | dated, as today | — |
+
+- **History** goes to the git tag `archive/2026-11`, then out of the tree.
+- **Task ids** (`P3-08`, `UL-71`, `AD5-9`) are banned from code and test titles. Decision ids are allowed only where
+  code enforces that product rule.
+- **"Record …" commits end.** The commit body is the record.
+- **Auto-memory is rewritten in Phase 0 to owner preferences only.** Notes that encode the old loop are archived:
+  plan064 execution, the art-director rounds, capture-emulator procedure, rapid AD checks, merge scripts. Procedure
+  lives in recipes, reviewed in-repo.
+
+### 11.8 Evidence
+
+**Every gate includes a run on the real platform:**
+- real Fly staging;
+- a real phone;
+- a dedicated real test account;
+- the real database engine.
+
+A fake proves only what was captured from the real thing. Before telling the owner something is ready, the flow owner
+has run it on a test account on a real device. The owner's walkthrough then uses the owner's own account.
+
+---
+
+## 12. Repository layout (target)
+
+```text
+agents.md                 ≤ 60 lines
+mise.toml                 tools + one-line tasks
+go.work                   core, server, shared, tools
+schema/                   protobuf (api, core, routes), design tokens; buf.yaml, buf.gen.yaml
+shared/                   Go: generated server-API types, searchtext, chat key, digests, sensitive types, limits
+core/                     Go: the on-device core (§5.2)
+server/                   Go: cmd/server, api/, ingest/, llm/ (+ prompts/*.md), authz/, spaces/, billing/, push/,
+                          store/{control,tenant}/ (SQL + sqlc), system/ (L5)
+ios/                      §6.2
+android/                  §6.2
+evals/                    datasets, graders, a Go runner (`mise run eval`)
+tools/                    Go analyzers, SwiftLint/detekt/Konsist rules, baselines, audit, recorder/scrubber,
+                          codegen plugin, gate lock
+docs/                     product.md, architecture.md, decisions.md, plan.md, proposals/, research/
+.claude/skills/           recipes;  .claude/agents/conformance-reviewer.md
+```
+
+---
+
+## 13. Migration plan
+
+There are no production users and staging data is pilot data, so this is a **clean rewrite in parallel**, not a
+strangler. A strangler would keep alive the Turso tenant DBs, the job table and the worker protocol, which are the
+failure sources.
+- The v0.x build stays installed on the owner's iPhone, with crash and data-loss fixes only, until the new iOS app
+  passes G4 on a side-by-side bundle id.
+- At cutover the owner's phone **pairs WhatsApp again**: a fresh `core.sqlite` gets its history from WhatsApp at
+  pairing.
+
+Progress is judged by **gate exit criteria, not weeks**. The binding constraint is the real-platform gates and
+walkthroughs, not code volume. As an indication only, expect about two months of agent execution to G5.
+
+**Phase 0: decide and subtract.**
+- **The owner, day 1:**
+  - ratify D2–D8 (D1 waits for G3);
+  - start the Apple Developer Program **and request the notification-filtering entitlement** (D7);
+  - provide two dedicated test WhatsApp numbers on dedicated test phones, one of them an iPhone (D8).
+- **The freeze.** No feature work on the RN app or the TS server.
+- **Subtract:**
+  - tag `archive/2026-11`;
+  - remove from the tree plans 000–064, the ledger, `ui-library-ledger`, `.agents/skills` and superseded requirement
+    text.
+- **Write:**
+  - `docs/product.md`, from the consolidated spec;
+  - a typed, current-only `docs/decisions.md`, with the kinds for the owner to ratify;
+  - `docs/plan.md`, with these phases and flow owners;
+  - the new `agents.md`.
+- **Rewrite auto-memory** to owner preferences only.
+
+**Phase 1: foundations.** Split across the tracks, so no single week holds it all.
+- **Shared:**
+  - the skeleton (§12), `mise.toml`, `schema/` with buf, sqlc and the plugin;
+  - the core protos needed for track U's fake diff stream;
+  - lint packs with meta-tests, the audit, and harness pieces (clock, strict HTTP stub, SQLite template files).
+- **Track S:** `staging-v3` with its volume and bucket, and a **restore drill**: 5,000 synthetic tenant files
+  replicated, destroyed, restored and timed, plus the deletion log re-applied.
+- **Track C:** the recorder and scrubber, built into the *current* core. Record the seed cases (§9.2) from the test
+  numbers with today's build.
+
+**Phase 2: tracks in parallel.**
+
+| Track | Scope | Exit criteria |
+| --- | --- | --- |
+| **S: server** | Auth (including the dev provider), devices, state, `UploadWindow` with the ported pipeline, the processed set, memories browse/search/by-sources, deletes, Remember this. Then Spaces and `authz`, Space search, the suggestion cache with epochs, Ask, billing, the push relay, erasure | **G1:** a real WhatsApp message on a test number, received by the new core through `core/cmd/devclient`, becomes a memory on staging-v3. The memory is visible through `MemoryService`, with no shims in the RN app. Also: L4 race tests pass for every S06 trigger and for two devices uploading one chat |
+| **C: core** | `core.sqlite`, the whatsmeow adapter behind `Connector`, observed queries with diffs, lifecycle, the generated server client, the upload queue, the replay suite | **G2a:** the replay suite shows every walkthrough defect fixed, pins and archives kept, no history cap, lost chunks re-requested, and the resume probe reconnecting a half-open socket |
+| **N: iOS notifications** (starts as soon as D7 allows) | A slim core in an NSE on the test iPhone; the filtering entitlement; one owner of the connection across processes; App Group lock discipline | **G2b, kill-or-continue:** a WhatsApp message to the test number shows as a notification within seconds with the app suspended; receipts and muted chats stay silent; memory stays under the NSE limit; no `0xdead10cc`. If it fails, the owner decides NO-1's iOS scope before Phase 3 |
+| **U: UI spikes** (iOS first) | The timeline against a fake diff stream: 10,000 mixed rows, prepends, inserts, sends, keyboard, reply sheet. Tokens and the ~20 components with previews | **G3:** no frame where a visible row moves without an animation; jank within the platform budget; the iOS list implementation chosen. Then a **re-plan checkpoint**, and the owner ratifies D1 (native) or chooses Plan B |
+
+**Phase 3: the iOS vertical slice, then Android.**
+- **The slice:** sign-in → Chats → Conversation (send, reply, react, ticks, quotes) → inline suggestions and the memory
+  sparkle, on staging-v3, side by side with v0.x.
+- **References.** The reference modules and recipes are written *from* this slice (§11.4).
+- **G4:** the owner walks through on their own account on the iPhone, against the CH-1…CH-13 parity checklist.
+- **Android** builds the same slice on the same core API and passes the same checklist, one milestone behind.
+
+**Phase 4: the remaining flows, by flow owner.**
+- The flows: first run and linking (pairing code, Live Activity, PiP); Spaces and billing (store sandboxes, an owner
+  step); memories and search; settings and devices; notifications (Android at once, iOS per G2b).
+- **G5:** the release-candidate checklist from `docs/product.md`, every row traced in the appendix, run on real
+  accounts.
+
+**Phase 5: cutover and deletion.**
+- Ship on the existing bundle ids, with keychain service names kept. Users pair again.
+- Retire staging v2 (Fly apps, Turso databases) with the owner's go-ahead.
+- Delete `packages/`, `tests/`, `scripts/`, `tooling/`, the Bun workspace and the TS configs.
+
+**Phase 6: Instagram and Messenger behind a flag** (post-v1). This waits on the licence route (D9) and real-account
+proof.
+
+**If the rewrite is not approved**, the cheap wins on today's tree still pay (05 §3.9, 04 §3.10 step 0). If it is
+approved, skip the TypeScript-side speed-ups, because that work is deleted within weeks. Do only the Go core deletions
+that carry over: the dead history-request machinery, the dead tables, the dead bridge methods.
+
+---
+
+## 14. Risks
+
+| # | Risk | Likelihood / impact | Mitigation |
+| --- | --- | --- | --- |
+| R1 | iOS background notifications are infeasible: NSE memory, no filtering entitlement, connection ownership, lock kills | Medium / high | Gate G2b early, as a kill-or-continue gate; request the entitlement on day 1. Fallback is `BGAppRefreshTask` catch-up plus honest copy; the product decision goes to the owner |
+| R2 | WhatsApp bans unofficial companions | Medium / high | The C130 policy in the connector wrapper; test numbers for automation; never the owner's account in tests |
+| R3 | whatsmeow protocol churn | Medium / medium | Replay goldens on every bump; live smoke on test numbers; the adapter is small and ours |
+| R4 | Single-host loss, volume corruption, restore resurrecting deleted accounts | Low / high | Continuous replication, daily snapshots, a restore drill per gate, the deletion log re-applied after restore, alerting (§7.10) |
+| R5 | Two UI codebases drift apart | Medium / medium | All logic in the core; one token source; one route table; one parity checklist per flow; Android one milestone behind on the same contracts |
+| R6 | The SwiftUI timeline cannot meet "no jumps" | Medium / medium | The spike decides (G3); `UICollectionView` is the planned path |
+| R7 | GPL/AGPL licensing conflicts with store distribution | Medium / high (legal) | The owner settles the route before any external build (D9); internal builds are not blocked |
+| R8 | Second-system effect: the rewrite grows features | Medium / high | Scope is `docs/product.md` only; gate exit criteria; no new product behaviour during the rewrite; delete as soon as replaced |
+| R9 | LLM latency exceeds client or proxy limits | Medium / medium | Accept-then-process for windows; detached, single-flight execution; explicit client deadlines; Fly proxy limits verified in Phase 1 |
+| R10 | Space search slows at Company volume | Medium / medium | Candidates plus exact rerank; L5 at Company volume; an ANN index only on a measured miss |
+| R11 | Agents regress to local patches under pressure | Medium / medium | The audit ratchet, the per-merge conformance reviewer, flow ownership, the weekly steward pass |
+| R12 | Prompt injection steers shared suggestions | Medium / low | Memories quoted as data; suggestions never send; injection cases in evals; visible provenance |
+| R13 | A restart drops accepted, unprocessed windows | High / low | By design: the device holds them until the receipt and re-uploads; the single-flight map plus receipts make it idempotent |
+
+---
+
+## 15. Alternatives considered
+
+- **Fix staging bug by bug.** Rejected. The failure classes are structural: after `device_absent` come head-of-line
+  blocking on 8 VMs and hosted-database throughput (02 F6, F4.6).
+- **Keep Turso, drop the VMs.** Rejected. It keeps the dialect gap, token minting, network round trips and the
+  cross-database outbox.
+- **Postgres with RLS now.** The right choice if HA outranks physical separation. Deferred to D3.
+- **A durable queue (NATS, SQS).** Rejected. The device already holds a durable copy of every window, so the server
+  needs only a RAM buffer.
+- **Keep the upload lock (02's choice) or a per-chat range (this RFC's first draft).** Rejected. The lock is a lease
+  that needs fences. A range drops late messages. The processed set is exact.
+- **Keep the change feed (02's choice).** Rejected for v1. Versioned snapshots are smaller at ≤ 100 members (§7.8).
+- **Keep an interactive WebSocket for suggestion misses and Ask (02's choice).** Rejected. Context bundles, plus a
+  second request if needed, cover it with no socket. Evals decide.
+- **JSON with a generator from Go types (02, 04).** Viable. Protobuf was chosen for a single IDL across three
+  languages, with `buf breaking` and protovalidate. Our plugin keeps the UI types idiomatic.
+- **Fork mautrix-whatsapp, or a better shim.** Rejected. The defects are in bridge policy that a shim cannot reach,
+  and a fork carries 13k lines of Matrix framing for no product value.
+- **Rust and UniFFI for the core.** Rejected: whatsmeow is Go.
+- **The UI reading SQLite directly.** Rejected: two SQLite copies in one process, schema coupling, merge logic written
+  twice.
+- **More rules or a bigger anti-pattern list.** Rejected. Both repositories show that prose does not hold.
+- **Plan B: keep React Native.** If two UI codebases are refused at G3, keep §5 and §7 unchanged (they are
+  UI-independent) and restructure the app (03 §3.2):
+  - core-owned observed queries replace TanStack for native data;
+  - a native timeline view;
+  - one lifecycle owner;
+  - no JS text passes;
+  - no JS read model.
+
+  About 60% of the cost, with a residual hybrid feel.
+
+---
+
+## 16. Decisions for the owner
+
+Each decision has a recommendation and a default. Following the owner's standing instruction ("do first, mark, then
+revert"), engineering defaults proceed unless the owner says otherwise. Anything that spends money, touches accounts or
+changes distribution waits for the owner.
+
+**Phase 0, day 1:**
+
+| # | Decision | Recommendation (default) |
+| --- | --- | --- |
+| D2 | Revise C96/C103: content handled in request memory under §7.4's enforced rules, instead of a VM per job. The residual risk is stated in §2.1 | **Yes, in-request.** Process-per-request is available as hardening |
+| D3 | One machine with a SQLite file per tenant: physical separation, single-host availability. AP-01 becomes "survives `kill -9` and a restart" | **Yes**, until real load. The alternative is Postgres + RLS: HA, logical separation |
+| D4 | Amend C74: WhatsApp on whatsmeow directly; Meta later via mautrix-meta | **Yes** |
+| D5 | Replace C32's live context calls with bounded context bundles | **Yes**, eval-gated |
+| D6 | Release scope: WhatsApp first for v1; Instagram and Messenger behind a flag afterwards | **Yes** |
+| D7 | Buy the Apple Developer Program now and request the notification-filtering entitlement, so G2b can run (C112) | **Yes**. This is spend: it waits for the owner |
+| D8 | Two dedicated test WhatsApp numbers on dedicated test phones (one an iPhone), for scrubbed fixtures and live smoke | **Yes**. This touches accounts: it waits for the owner |
+
+**At G3:**
+- **D1.** Ratify the native rewrite (SwiftUI + Compose, logic once in the Go core) on the spike's evidence, or choose
+  Plan B. **Recommendation: native.**
+
+**Before external distribution:**
+- **D9.** The licence route for a GPL-family app: publish the source on distribution, or seek an exception. Legal
+  advice is needed for App Store terms. **Owner.**
+
+**Engineering and process (defaults proceed):**
+
+| # | Decision | Default |
+| --- | --- | --- |
+| D10 | Archive plans 000–064, the ledger and superseded decisions to a git tag and remove them from the tree. Decisions become current-only and typed, and the owner ratifies the kinds | Yes |
+| D11 | Amend C116: the full L0–L4 suite (≤ 5 min) runs per merge batch under a machine lock; device journeys run nightly; a private CI push only once authorized | Yes. The private push waits |
+| D12 | The art-director gate (C142) applies per flow and to changed snapshots, not per card | Yes |
+| D13 | Owner UI rules that fight system components (R-1, R-3, R-5, R-9, C151) become system defaults | Yes, rule by rule at G3/G4 |
+| D14 | Discard staging pilot data; squash every schema to a fresh baseline; the owner re-pairs at cutover | Yes |
+| D15 | Drop the calendar store; keep the date rules in extraction | Yes |
+| D16 | Drop the mutability convention (C100) | Yes |
+| D17 | Agents may make preparatory refactors up to ~300 changed lines without asking; larger ones need an in-session proposal | Yes |
+| D18 | Region `sin` instead of `nrt` | Yes |
+
+**Product questions** for `docs/product.md` (they do not block the architecture; from 01 §4 and the review):
+- AI for a chat in no Space ("Remember this" outside Spaces).
+- Which Space's suggestions show when a chat is opened from All.
+- Notifications on every message, or only on messages that need a reply.
+- History depth: everything the phone sends, and older history on demand?
+- Parity scope: new chat, edit and delete for everyone, voice notes, typing, polls, read-receipt privacy.
+- Multi-device at launch.
+- Apple-ID users on Android.
+- A group-common suggestion cache versus per-chat options.
+- Member-management screens.
+- What happens to a Space whose owner deletes their account while members still pay.
+- Release criteria.
+
+---
+
+## Appendix A: requirements traceability
+
+Every requirement group maps to the section that delivers it, the tier that verifies it, and the gate that proves it on
+a real platform. Ids are from `01-requirements.md` §3.1 (to become `docs/product.md`).
+
+| Requirements | Delivered by | Verified by | Gate |
+| --- | --- | --- | --- |
+| PU-1, CH-1…CH-3 (inbox and timeline parity, naming, full history) | §5.3, §5.4, §5.5 | L2, L3, L6 | G2a, G4 |
+| CH-4 (send states, other-device sends, ticks) | §5.3 `Send`, §5.4 `message.status` | L2, L1, L6 | G2a, G4 |
+| CH-5, CH-6, CH-7 (quotes and swipe, reactions, long-press) | §5.3, §6.4 | L2, L3, L6 | G4 |
+| CH-8 (composer, one draft per chat) | §5.4 `draft`, §6.4 | L1, L3 | G4 |
+| CH-9 (media, clearable cache, pinned pending files) | §5.3 `Media`, §5.4 `media` | L2, L1 | G5 |
+| CH-10 (chat settings from the source) | §5.3 `ChatInfo`/`ChatAction` | L2 | G5 |
+| CH-11 (search, C105) | §5.4 FTS, `shared/searchtext` | L1 | G5 |
+| CH-12 (motion, no jumps) | §6.4, §6.5 | the jank harness, L3, L6 | G3, G4 |
+| CH-13 (event-driven updates) | §5.5 observed queries, §7.8 | L4, L6 | G4 |
+| CN-1…CN-7 (linking, Meta login, identity, policy, multiple accounts, replacement phone) | §5.3, §5.8, §6.6 | L2 protocol, L6, L7 | G5 (Meta: Phase 6) |
+| HI-1 (phone import, re-requests, progress per app) | §5.3 `RequestHistory`, §5.4 `history` | L2 | G2a, G5 |
+| HI-2…HI-4 (memory import, quota, gift, share, pause/resume/cancel, coverage) | §5.7, §7.3, §7.8 | L4, L5 | G1, G5 |
+| ME-1…ME-3 (immutable cited memories, supersession, source changes) | §7.2, §7.3, §7.5 | L4, evals | G1 |
+| ME-4…ME-6 (Sources sheet, Remember this, delete and clear) | §7.9 `MemoryService`/`ChatService` | L4, L3 | G5 |
+| ME-7 (erasure, including backups) | §7.7 | L4, L5 (restore plus deletion log) | G5 |
+| ME-8 (dates) | §7.5 extraction rules | L7 evals | G1 |
+| SU-1…SU-6 (replyability, inline and sheet options, Ask, Space-common, staleness, "not processed yet") | §7.5, §7.6 | L4 race tests, evals | G4 |
+| SP-1…SP-7 (Spaces, creation, Select All, sharing, revocation, invites, roles) | §7.6 `authz`, §7.9 `SpaceService` | L4 | G5 |
+| ID-1…ID-4 (sign-in, tenant, several phones, profile) | §7.7, §7.3 processed set | L4, L6 | G5 |
+| BI-1…BI-8 (store plans, verification, seats, quotas, gift, cancellation, restore, staging bypass) | §7.7, §7.3 admission | L4 with store fixtures, sandboxes (owner) | G5 |
+| NO-1…NO-4 (background notifications, previews, in-app behaviour, content-free pushes) | §5.6, §5.8, §7.7, §7.8 | L6, device runs | G2b, G5 |
+| FR-1…FR-3 (first run, budgets, copy) | §5.4 `app_state`, `setup_fact`, §5.7 | L1, L6 | G5 |
+| NF-1, NF-3, NF-4 (custody, data at rest, separation) | §2.1, §5.4, §7.2, §7.4 | analyzers, L4 | every gate |
+| NF-5, NF-7 (native platforms, accessibility) | §6 | L3 audits, owner review | G3, G4 |
+| NF-6 (languages) | §7.5 evals, `searchtext` | L7 evals, L1 | G1 |
+| NF-8 (performance) | §6.4, §7.11 | the jank harness, L5 | G3, G5 |
+| NF-9 (no acknowledged work dropped; spend-limit recovery) | §5.7, §7.3 | L4, L5 `kill -9` | G1, G5 |
+| NF-10 (cost) | §7.2 replication trade, §7.10 | operations review | G5 |
+| NF-11 (scale, coverage) | §7.5 retrieval, §7.6 fan-out | L5 at Company volume | G5 |
+| NF-12, NF-13 (observability, legal) | §7.10, D9 | — | G1, before distribution |
+
+## Appendix B: working papers
+
+Seven consultant reports and the adversarial review, with full evidence and `path:line` citations, in
+`docs/scratch/rfc-2026-11/` (untracked):
+
+| File | Area |
+| --- | --- |
+| `01-requirements.md` | The consolidated spec, the classification of C01–C151, the threat model, the complexity drivers |
+| `02-backend.md` | Server inventory, DB load, failure classes, the one-binary proposal |
+| `03-app-shell.md` | App inventory; causes of the animation, layout and resume bugs; the native rewrite |
+| `04-native-core.md` | The Go core's layers, the Matrix round trip, storage, lifecycle, licences, the core API |
+| `05-testing-tooling.md` | Measurements, extraneous tests, tiers, record and replay, tooling |
+| `06-agents-ssot.md` | Validation and duplicated truth, convention gaps, process load, the operating model |
+| `07-sibling-reference.md` | skribble-learn-super-app's mechanisms and what transfers |
+| `08-review.md` | The adversarial review this revision answers |
