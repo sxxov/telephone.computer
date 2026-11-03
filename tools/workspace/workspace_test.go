@@ -1,6 +1,7 @@
 package workspace_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,6 +106,42 @@ func TestEnv(t *testing.T) {
 	}
 }
 
+// A configuration selects the module folders and patterns inside its modules, element by element.
+func TestSelect(t *testing.T) {
+	linux := workspace.Configuration{Modules: []string{"server", "shared"}}
+	paths := []string{"core", "./server/...", "./serverx/...", "shared", "./shared/limits", "./..."}
+	if got, want := linux.Select(paths), []string{"./server/...", "shared", "./shared/limits"}; !slices.Equal(got, want) {
+		t.Errorf("Select = %v, want %v", got, want)
+	}
+	if got := (workspace.Configuration{}).Select(paths); !slices.Equal(got, paths) {
+		t.Errorf("Select over every module = %v, want %v", got, paths)
+	}
+}
+
+// Each configuration builds over the paths in its modules, in env and then its own environment; one that selects none
+// is skipped.
+func TestBuilds(t *testing.T) {
+	t.Parallel()
+	configurations := []workspace.Configuration{
+		{Name: "host"},
+		{Name: "linux", Env: []string{"GOOS=linux"}, Modules: []string{"server"}},
+		{Name: "phone", Env: []string{"GOOS=ios"}, Modules: []string{"ios"}},
+	}
+	got := workspace.Builds(configurations, []string{"./core/...", "./server/..."}, "GOWORK=off")
+	want := []workspace.Build{
+		{Name: "host", Env: []string{"GOWORK=off"}, Patterns: []string{"./core/...", "./server/..."}},
+		{Name: "linux", Env: []string{"GOWORK=off", "GOOS=linux"}, Patterns: []string{"./server/..."}},
+	}
+	if !slices.EqualFunc(got, want, func(a, b workspace.Build) bool {
+		return a.Name == b.Name && slices.Equal(a.Env, b.Env) && slices.Equal(a.Patterns, b.Patterns)
+	}) {
+		t.Fatalf("Builds = %v, want %v", got, want)
+	}
+	if err := got[1].Wrap(errors.New("no")); err.Error() != "the linux build: no" {
+		t.Errorf("Wrap = %v", err)
+	}
+}
+
 // The repository's own go.work parses, and lists the modules the checks must cover.
 func TestRepository(t *testing.T) {
 	modules, err := workspace.Modules(filepath.Join("..", ".."))
@@ -114,6 +151,13 @@ func TestRepository(t *testing.T) {
 	for _, module := range []string{"core", "server", "shared", "tools"} {
 		if !slices.Contains(modules, module) {
 			t.Errorf("go.work does not use %s: %v", module, modules)
+		}
+	}
+	for _, c := range workspace.Configurations {
+		for _, module := range c.Modules {
+			if !slices.Contains(modules, module) {
+				t.Errorf("configuration %s covers %s, which go.work does not use", c.Name, module)
+			}
 		}
 	}
 }

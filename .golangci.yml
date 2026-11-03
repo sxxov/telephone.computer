@@ -76,8 +76,9 @@ linters:
           pkg: ^golang\.org/x/sys/unix$
           msg: product code starts no process, and tools start commands through tools/internal/command
         # The same rule, for a raw system call, which makes any call by its number, fork and execve among them.
-        # Syscall9 is Darwin's; SyscallNoError and RawSyscallNoError are x/sys/unix's on Linux.
-        - pattern: ^(syscall|unix)\.(Raw)?Syscall(6|9|NoError)?$
+        # Syscall9 is Darwin's; SyscallNoError and RawSyscallNoError are x/sys/unix's on Linux; AllThreadsSyscall and
+        # AllThreadsSyscall6, Linux's, make the call on every thread.
+        - pattern: ^(syscall|unix)\.((Raw)?Syscall(6|9|NoError)?|AllThreadsSyscall6?)$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: a raw system call can start a process; product code starts no process, and tools start commands through tools/internal/command
   # Generated code lives under gen/ (RFC 8.1), where check:gen fails on any file no generator writes, so the folder

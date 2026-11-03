@@ -6,9 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
+
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/workspace"
 )
 
 func finding(rule, file, scope string) baselines.Finding {
@@ -79,6 +82,49 @@ func TestDryRunReadsNothing(t *testing.T) {
 	code, stdout, _, _ := run(t, check(), "not a baseline", findings.Options{DryRun: true})
 	if code != 0 || !strings.Contains(stdout, "baseline baseline.txt") {
 		t.Fatalf("exit %d, said %q; want a plan and exit 0", code, stdout)
+	}
+}
+
+// files reports each file it is shown, at its package clause.
+var files = &analysis.Analyzer{
+	Name: "files",
+	Doc:  "reports every file",
+	Run: func(pass *analysis.Pass) (any, error) {
+		for _, file := range pass.Files {
+			pass.Reportf(file.Package, "seen")
+		}
+		return nil, nil
+	},
+}
+
+// Each configuration loads the patterns in its modules, in its environment, and a file two builds share counts once:
+// a Linux file is analysed only by a Linux configuration.
+func TestConfigurations(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{
+		"go.work":              "go 1.27.0\n\nuse (\n\t./core\n\t./server\n)\n",
+		"core/go.mod":          "module telephone.computer/core\n\ngo 1.27.0\n",
+		"core/core.go":         "package core\n",
+		"core/core_linux.go":   "package core\n",
+		"server/go.mod":        "module telephone.computer/server\n\ngo 1.27.0\n",
+		"server/server.go":     "package server\n",
+		"server/drop_linux.go": "package server\n",
+		"baseline.txt":         "rules: files\n1 files core/core.go#\n1 files server/server.go#\n1 files server/drop_linux.go#\n",
+	})
+	c := findings.Check{Name: "analyze", Baseline: "baseline.txt", Analyzers: []*analysis.Analyzer{files},
+		Configurations: []workspace.Configuration{
+			{Name: "host", Env: []string{"GOOS=darwin"}},
+			{Name: "linux", Env: []string{"GOOS=linux", "CGO_ENABLED=0"}, Modules: []string{"server"}},
+		}}
+	var out, errs strings.Builder
+	if code := c.Run(root, nil, findings.Options{}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errs.String())
+	}
+	c.Configurations = c.Configurations[:1]
+	errs.Reset()
+	if code := c.Run(root, nil, findings.Options{}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "server/drop_linux.go") {
+		t.Fatalf("with the host's build alone: exit %d, %s; want server/drop_linux.go stale", code, errs.String())
 	}
 }
 

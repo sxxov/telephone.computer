@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 // Default is the root's go.work: the v3 workspace, which a check covers unless it names another.
@@ -84,11 +86,56 @@ type Configuration struct {
 	Modules []string
 }
 
+// Host is the host's build, with the host's cgo, over every module.
+var Host = Configuration{Name: "host"}
+
 // Server is the server's build as it ships (server/Dockerfile): Linux on amd64 with cgo off, over the server and the
 // shared module it links.
 var Server = Configuration{
 	Name: "server", Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, Modules: []string{"server", "shared"},
 }
+
+// Configurations are the builds check:lint and check:analyzers load, so that every file a product builds is checked as
+// it is built: Host and Server. A file no configuration builds is analysed by nothing, which check:analyzers refuses.
+var Configurations = []Configuration{Host, Server}
+
+// Select returns the paths among paths, module folders or package patterns such as ./server/..., that lie in c's
+// modules, in their order: all of them when c covers every module.
+func (c Configuration) Select(paths []string) []string {
+	if c.Modules == nil {
+		return paths
+	}
+	var selected []string
+	for _, p := range paths {
+		if scope.Within(strings.TrimPrefix(p, "./"), c.Modules...) {
+			selected = append(selected, p)
+		}
+	}
+	return selected
+}
+
+// A Build is one configuration's run over some paths: its name, the go command's environment, and the paths in the
+// configuration's modules.
+type Build struct {
+	Name     string
+	Env      []string
+	Patterns []string
+}
+
+// Builds returns the build of each configuration over the paths in its modules (Select), its environment after env,
+// skipping a configuration that selects none of them.
+func Builds(configurations []Configuration, paths []string, env ...string) []Build {
+	var builds []Build
+	for _, c := range configurations {
+		if selected := c.Select(paths); len(selected) > 0 {
+			builds = append(builds, Build{Name: c.Name, Env: slices.Concat(env, c.Env), Patterns: selected})
+		}
+	}
+	return builds
+}
+
+// Wrap names the build in an error its run returned.
+func (b Build) Wrap(err error) error { return fmt.Errorf("the %s build: %w", b.Name, err) }
 
 // Getenv returns the value c's environment gives key, or "" when it gives none.
 func (c Configuration) Getenv(key string) string {

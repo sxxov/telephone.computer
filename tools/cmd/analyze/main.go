@@ -1,6 +1,7 @@
-// Command analyze runs our analyzers (analyzers.All) over every module go.work uses, tests included. It fails on a
-// finding tools/baselines/analyzers.txt does not hold, and on an entry there found less often than it says. With -v1 it
-// runs analyzers.V1 over v1's connector runtime (packages/go.work) against tools/baselines/analyzers-v1.txt instead.
+// Command analyze runs our analyzers (analyzers.All) over every module go.work uses, tests included, in each build
+// workspace.Configurations names. It fails on a finding tools/baselines/analyzers.txt does not hold, and on an entry
+// there found less often than it says. With -v1 it runs analyzers.V1 over v1's connector runtime (packages/go.work)
+// against tools/baselines/analyzers-v1.txt instead, in the host's build alone.
 //
 //	analyze [-v1] [-dry-run] [-verbose] [-shrink [-yes]] [-diff <commit>] [patterns...]
 //
@@ -14,6 +15,7 @@ import (
 
 	"telephone.computer/tools/analyzers"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/workspace"
 )
 
 var check = findings.Check{
@@ -22,7 +24,8 @@ var check = findings.Check{
 	Header: `The analyzers' baseline (tools/baselines): findings each analyzer tolerates today. It only shrinks.
 mise run check fails on a finding not listed here and on an entry found less often than it says;
 go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.`,
-	Analyzers: analyzers.All,
+	Analyzers:      analyzers.All,
+	Configurations: workspace.Configurations,
 }
 
 var v1 = findings.Check{

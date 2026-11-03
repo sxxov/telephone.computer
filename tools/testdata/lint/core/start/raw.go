@@ -20,6 +20,8 @@ func Raw() {
 	_, _, _ = unix.RawSyscall(0, 0, 0, 0)                                     // want "forbidigo: .*a raw system call can start a process"
 	_, _, _ = unix.RawSyscall6(0, 0, 0, 0, 0, 0, 0)                           // want "forbidigo: .*a raw system call can start a process"
 	_, _ = unix.RawSyscallNoError(0, 0, 0, 0)                                 // want "forbidigo: .*a raw system call can start a process"
+	_, _, _ = unix.AllThreadsSyscall(0, 0, 0, 0)                              // want "forbidigo: .*a raw system call can start a process"
+	_, _, _ = unix.AllThreadsSyscall6(0, 0, 0, 0, 0, 0, 0)                    // want "forbidigo: .*a raw system call can start a process"
 	_ = syscall.Getpid()                                                      // a named call that starts nothing is not raw
 	_ = unix.PtraceSyscall(0, 0)                                              // nor is ptrace's, whose name ends in Syscall
 }

@@ -32,6 +32,9 @@ type Check struct {
 	Extra func(root string) (rules []string, findings []baselines.Finding, err error)
 	// Workspace is the go.work file, relative to the root, whose modules the check loads; empty is workspace.Default.
 	Workspace string
+	// Configurations are the builds the analyzers load, each over the patterns in its modules; nil loads the host's
+	// build alone. A finding two builds share counts once.
+	Configurations []workspace.Configuration
 }
 
 // Options are the flags every baselined check takes.
@@ -56,6 +59,10 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, firstLine(analyzer.Doc))
 		}
 		_, _ = fmt.Fprintf(stdout, "patterns %s, tests included; baseline %s\n", strings.Join(patterns, " "), c.Baseline)
+		for _, build := range c.builds(patterns) {
+			_, _ = fmt.Fprintf(stdout, "build %s [%s] over %s\n", build.Name, strings.Join(build.Env, " "),
+				strings.Join(build.Patterns, " "))
+		}
 		return 0
 	}
 	file, err := Read(filepath.Join(root, c.Baseline))
@@ -96,6 +103,15 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	return 0
 }
 
+// builds are the check's builds over patterns, in env: its configurations', or the host's alone.
+func (c Check) builds(patterns []string, env ...string) []workspace.Build {
+	configurations := c.Configurations
+	if configurations == nil {
+		configurations = []workspace.Configuration{workspace.Host}
+	}
+	return workspace.Builds(configurations, patterns, env...)
+}
+
 func (c Check) findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
 	var rules []string
 	var found []baselines.Finding
@@ -104,8 +120,12 @@ func (c Check) findings(root string, patterns []string) ([]string, []baselines.F
 		if err != nil {
 			return nil, nil, err
 		}
-		if found, err = driver.Run(dir, []string{workspace.Env(gowork)}, c.Analyzers, patterns...); err != nil {
-			return nil, nil, err
+		for _, build := range c.builds(patterns, workspace.Env(gowork)) {
+			built, err := driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
+			if err != nil {
+				return nil, nil, build.Wrap(err)
+			}
+			found = baselines.Unique(append(found, built...))
 		}
 		for _, analyzer := range c.Analyzers {
 			rules = append(rules, analyzer.Name)
