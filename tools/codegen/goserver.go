@@ -15,25 +15,33 @@ import (
 var (
 	goHTTP      = protogen.GoImportPath("net/http")
 	goTime      = protogen.GoImportPath("time")
+	goSlices    = protogen.GoImportPath("slices")
 	goConnect   = protogen.GoImportPath("connectrpc.com/connect")
+	goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
 	goSensitive = protogen.GoImportPath("telephone.computer/shared/sensitive")
 )
 
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
-// Connect handler that converts each request before a handler sees it. prefix is the output directory's import path.
+// Connect handler that converts each request before a handler sees it, with codecs whose errors quote nothing
+// (serverCodecs). prefix is the output directory's import path.
 func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
 	}
 	s := &server{seen: map[*protogen.Message]bool{}}
+	packages := map[string]bool{}
 	for _, f := range files {
 		if len(f.Services) == 0 {
 			continue
 		}
 		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + "server"
-		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go",
-			protogen.GoImportPath(prefix+"/"+dir))
+		pkg := protogen.GoImportPath(prefix + "/" + dir)
+		if !packages[dir] {
+			packages[dir] = true
+			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), string(f.GoPackageName)+"server")
+		}
+		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go", pkg)
 		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + "connect")
 		if err := s.file(f); err != nil {
 			return err
@@ -76,10 +84,11 @@ func (s *server) file(f *protogen.File) error {
 		g.P("}")
 		g.P()
 		impl := lowerCamel(svc.GoName)
-		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns.")
+		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns. Its codecs, which no option")
+		g.P("// replaces, fail a request that does not decode without quoting it.")
 		g.P("func New", svc.GoName, "Handler(srv ", name, "Server, opts ...", goConnect.Ident("HandlerOption"), ") (string, ",
 			goHTTP.Ident("Handler"), ") {")
-		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, opts...)")
+		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, withCodecs(opts)...)")
 		g.P("}")
 		g.P()
 		g.P("type ", impl, " struct{ srv ", name, "Server }")
@@ -199,4 +208,66 @@ var goScalars = map[protoreflect.Kind]string{
 	protoreflect.StringKind: "string", protoreflect.BoolKind: "bool", protoreflect.Int32Kind: "int32",
 	protoreflect.Int64Kind: "int64", protoreflect.Uint32Kind: "uint32", protoreflect.Uint64Kind: "uint64",
 	protoreflect.FloatKind: "float32", protoreflect.DoubleKind: "float64",
+}
+
+// serverCodecs writes, once per server package, the codecs its handlers install in place of Connect's own: they decode
+// alike, binary and JSON, but a request that does not decode fails with one fixed error. Connect's own codecs quote the
+// request in theirs, which reaches the response and any log of it, and a request may hold content.
+func serverCodecs(g *protogen.GeneratedFile, pkg string) {
+	// Each method starts by asserting m is a proto message, as Connect's generated code always passes.
+	message := []any{"msg, ok := m.(", goProto.Ident("Message"), ")\nif !ok {\nreturn "}
+	notProto := []any{goFmt.Ident("Errorf"), "(\"%T is not a proto message\", m)\n}"}
+	g.P(header("//"))
+	g.P()
+	g.P("package ", pkg)
+	g.P()
+	g.P("// errUndecodable is the error of every request that does not decode, whatever it holds.")
+	g.P("var errUndecodable = ", goErrors.Ident("New"), "(\"the request does not decode\")")
+	g.P()
+	g.P("// codecs replace Connect's own codecs, by name: binary, and JSON with and without a charset.")
+	g.P("var codecs = []", goConnect.Ident("HandlerOption"), "{")
+	g.P(goConnect.Ident("WithCodec"), "(protoCodec{}),")
+	g.P(goConnect.Ident("WithCodec"), "(jsonCodec{\"json\"}),")
+	g.P(goConnect.Ident("WithCodec"), "(jsonCodec{\"json; charset=utf-8\"}),")
+	g.P("}")
+	g.P()
+	g.P("// withCodecs is opts, then the codecs, so no option replaces them.")
+	g.P("func withCodecs(opts []", goConnect.Ident("HandlerOption"), ") []", goConnect.Ident("HandlerOption"), " {")
+	g.P("return append(", goSlices.Ident("Clip"), "(opts), codecs...)")
+	g.P("}")
+	g.P()
+	g.P("type protoCodec struct{}")
+	g.P()
+	g.P("func (protoCodec) Name() string { return \"proto\" }")
+	g.P()
+	g.P("func (protoCodec) Marshal(m any) ([]byte, error) {")
+	g.P(append(append(append([]any{}, message...), "nil, "), notProto...)...)
+	g.P("return ", goProto.Ident("Marshal"), "(msg)")
+	g.P("}")
+	g.P()
+	g.P("func (protoCodec) Unmarshal(b []byte, m any) error {")
+	g.P(append(append([]any{}, message...), notProto...)...)
+	g.P("if ", goProto.Ident("Unmarshal"), "(b, msg) != nil {")
+	g.P("return errUndecodable")
+	g.P("}")
+	g.P("return nil")
+	g.P("}")
+	g.P()
+	g.P("type jsonCodec struct{ name string }")
+	g.P()
+	g.P("func (c jsonCodec) Name() string { return c.name }")
+	g.P()
+	g.P("func (jsonCodec) Marshal(m any) ([]byte, error) {")
+	g.P(append(append(append([]any{}, message...), "nil, "), notProto...)...)
+	g.P("return ", goProtoJSON.Ident("Marshal"), "(msg)")
+	g.P("}")
+	g.P()
+	g.P("// Unmarshal drops unknown fields, as Connect's own JSON codec does, so a client on a newer schema still works.")
+	g.P("func (jsonCodec) Unmarshal(b []byte, m any) error {")
+	g.P(append(append([]any{}, message...), notProto...)...)
+	g.P("if len(b) == 0 || (", goProtoJSON.Ident("UnmarshalOptions"), "{DiscardUnknown: true}).Unmarshal(b, msg) != nil {")
+	g.P("return errUndecodable")
+	g.P("}")
+	g.P("return nil")
+	g.P("}")
 }

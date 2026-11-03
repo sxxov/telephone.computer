@@ -1,7 +1,8 @@
 // Command codegen is our protoc plugin, run by buf generate. Its lang option picks the output:
 //   - go: the core API's dispatcher, beside the core's protoc-gen-go types;
 //   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
-//   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types;
+//   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types,
+//     and the codecs their handlers install, whose errors quote no request;
 //   - sql: each enum's CHECK, for the migrations of the database that stores it;
 //   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.
 //

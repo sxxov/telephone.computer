@@ -4,8 +4,6 @@ package fixture
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -34,10 +32,7 @@ func (echo) Echo(_ context.Context, req fixturev1server.EchoRequest) (*v1.EchoRe
 
 func call(t *testing.T, req *v1.EchoRequest) *v1.EchoResponse {
 	t.Helper()
-	mux := http.NewServeMux()
-	mux.Handle(fixturev1server.NewEchoServiceHandler(echo{}))
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
+	srv := serve(t, generated)
 	res, err := fixturev1connect.NewEchoServiceClient(srv.Client(), srv.URL).Echo(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)

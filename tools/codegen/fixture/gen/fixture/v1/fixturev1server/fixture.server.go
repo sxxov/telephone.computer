@@ -21,9 +21,10 @@ type EchoServer interface {
 	Echo(ctx context.Context, req EchoRequest) (*v1.EchoResponse, error)
 }
 
-// NewEchoServiceHandler serves srv over Connect, at the path it returns.
+// NewEchoServiceHandler serves srv over Connect, at the path it returns. Its codecs, which no option
+// replaces, fail a request that does not decode without quoting it.
 func NewEchoServiceHandler(srv EchoServer, opts ...connect.HandlerOption) (string, http.Handler) {
-	return fixturev1connect.NewEchoServiceHandler(echoService{srv}, opts...)
+	return fixturev1connect.NewEchoServiceHandler(echoService{srv}, withCodecs(opts)...)
 }
 
 type echoService struct{ srv EchoServer }
