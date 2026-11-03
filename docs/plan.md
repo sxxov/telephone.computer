@@ -41,10 +41,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
-| V1-17 | Create the iOS project | ios-engineer | — | S1 | in progress |
 | V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
-| V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
-| V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
+| V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
+| V1-19 | Generate the design tokens | chat-ux-engineer | V1-18 | S1 | todo |
 | V1-26 | Close the lint gaps the first reviews found | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
@@ -70,12 +69,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
-| V2-21 | Spike the iOS timeline | chat-ux-engineer | V1-17, V2-06 | G3 | todo |
+| V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | todo |
 | V2-22 | Spike the Android timeline | chat-ux-engineer | V1-18, V2-06 | G3 | todo |
 | V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | todo |
-| V2-24 | Generate snapshots from previews | app-test-engineer | V1-17, V1-18, V2-23 | G3 | todo |
+| V2-24 | Generate snapshots from previews | app-test-engineer | V1-18, V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
-| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V1-17, V1-18 | G2b prep | todo |
+| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V1-18 | G2b prep | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -185,16 +184,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   owner picks, and ends with `stop-week.sh`, which deletes the stack's data.
 - **Done when.** The rate by reason is reported to the owner, with what it would mean for iOS without the entitlement.
 
-### V1-17 · Create the iOS project
-**Role** ios-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
-- **Goal.** An iOS app that builds from `project.yml` and already enforces the feature-module rules.
-- **Notes.** XcodeGen, with `App`, `Packages/CoreClient` (generated), `DesignSystem` and `Features/*`, on a side-by-side
-  bundle id. It links the bound core through `ios/Packages/CoreBinding` (shared with the Notification Service
-  Extension), and `build:ios` depends on `build:core:ios`. SwiftLint with literal bans in feature modules, plus a
-  meta-test. iOS 26+, Swift 6 strict concurrency. `mise run dev:ios` builds against the local server. The nightly runs
-  `test:core-binding:ios`.
-- **Done when.** `mise run build:ios` builds for the Simulator, and a literal colour in a feature module fails lint.
-
 ### V1-18 · Create the Android project
 **Role** android-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
 - **Goal.** An Android app that builds and already enforces the feature-module rules.
@@ -223,7 +212,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** One token file feeds both platforms.
 - **Notes.** Move today's theme values (grey ladder, type roles, spacing, radii, springs) into
   `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
-  `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values. V1-17's
+  `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values. iOS's
   lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
   ban them, so features draw only from tokens. detekt's MagicNumber then skips the design-system module, where token
   values such as `val Gap = 16.dp` live, and nowhere else.
@@ -411,7 +400,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** Generated Connect client with explicit deadlines. The planner cuts by day and token budget, live first,
   newest chats first. `upload` rows have a stable `window_key`, and are re-uploaded after `next_at`. `GetState` and
   `GetChatState` are refreshed with versions. The core gets the server URL in `Start`'s config, as it gets the data
-  directory (RFC §5.5); with the contracts engineer. V1-17's `dev:ios` already sets `TelephoneServer`.
+  directory (RFC §5.5); with the contracts engineer. `dev:ios` already sets `TelephoneServer`.
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
