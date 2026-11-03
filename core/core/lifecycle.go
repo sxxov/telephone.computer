@@ -11,7 +11,8 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// Link is one login's connection to its network, as the lifecycle drives it: bridgev2's NetworkAPI, with a probe.
+// Link stands in for bridgev2's own calls until the core imports bridgev2 (RFC §5.6); nothing new calls it. It is one
+// login's connection to its network, as the lifecycle drives it: bridgev2's NetworkAPI, with a probe.
 type Link interface {
 	// Connect starts connecting and returns; the connection then lives, and reconnects, on its own (bridgev2's
 	// NetworkAPI.Connect). ctx carries values only: Disconnect ends the connection.
@@ -114,7 +115,8 @@ func (c *Core) count(foreground bool) uint64 {
 }
 
 // Foreground ends every Background and Wake sent before it. It connects every link if they are not connected; otherwise
-// it probes every link at once, each within 3 s, and replaces each connection whose probe fails or runs out. It returns
+// it probes every link at once, each within probeDeadline, and replaces each connection whose probe fails or runs out.
+// It returns
 // once every probe has passed or its replacement has begun. While the OS reports no network it probes nothing:
 // NetworkChanged replaces the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
@@ -146,8 +148,8 @@ func probe(ctx context.Context, l Link) error {
 	return l.Probe(ctx)
 }
 
-// Background keeps the connections for a grace of at most 30 s, ending a second before the request's deadline, so a
-// quick return to the app keeps them; then it disconnects every link and returns. Foreground ends the grace early,
+// Background keeps the connections for its grace, backgroundGrace, ending deadlineMargin before the request's deadline,
+// so a quick return to the app keeps them; then it disconnects every link and returns. Foreground ends the grace early,
 // and the connections stay; a Background sent before the latest Foreground does nothing. The outbox's flush, and the
 // gate that holds SQLite transactions until the next Foreground or Wake, are not built.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
@@ -166,7 +168,8 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 	return &corev1.BackgroundResponse{}, nil
 }
 
-// Wake runs one bounded pass while the app is away, and returns a second before the request's deadline at the latest.
+// Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
+// latest.
 // A doorbell runs the background sync of the one login it names, with the doorbell, and nothing when it names no login
 // the core knows: running another login would show its network that the two accounts are linked. A refresh, which has
 // no doorbell, connects every link for refreshFor and then disconnects them; it runs no background sync, which would

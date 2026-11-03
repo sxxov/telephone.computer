@@ -29,7 +29,9 @@ type Core struct {
 	links func() []Link
 	// named finds the link of the login a doorbell names, by the reference the core minted when it registered that
 	// login's push channel, or returns nil. It is nil while the core registers no push channel, so no doorbell names a
-	// login the core knows.
+	// login the core knows. A doorbell names a login, and the content analyzer judges only content, so nothing but this
+	// rule keeps it out of logs: the core only looks a doorbell up here and passes it to ConnectBackground as RawData,
+	// never to fmt, a log or an error.
 	named func(doorbell string) Link
 	life  lifecycle
 }

@@ -162,8 +162,8 @@ func wake(t *testing.T, c *Core, doorbell string, deadline time.Duration) {
 }
 
 // The replay's claim at L1: Foreground probes every login at once, a dead connection is replaced at once, and a
-// half-open one, which never answers, is replaced when the probe's 3 s run out. Foreground answers then.
-func TestForegroundReplacesAHalfOpenConnectionWithin3s(t *testing.T) {
+// half-open one, which never answers, is replaced when probeDeadline runs out. Foreground answers then.
+func TestForegroundReplacesAHalfOpenConnectionWhenItsProbeRunsOut(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		live, dead, half := newLink(closed), newLink(closed), newLink(closed)
@@ -188,8 +188,8 @@ func TestForegroundReplacesAHalfOpenConnectionWithin3s(t *testing.T) {
 	})
 }
 
-// Background keeps the connections for 30 s, or until a second before its deadline, then disconnects every login and
-// answers. A Foreground during the grace ends it, and the connections stay.
+// Background keeps the connections for backgroundGrace, or until deadlineMargin before its deadline, then disconnects
+// every login and answers. A Foreground during the grace ends it, and the connections stay.
 func TestBackgroundDisconnectsBeforeItAnswersUnlessForegroundComes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -235,7 +235,7 @@ func TestARefreshConnectsWhateverTheSocketSeemed(t *testing.T) {
 }
 
 // A refresh has no doorbell, so it runs no login's background sync, which would read one: it connects every login for
-// refreshFor, or until a second before the OS's deadline, then disconnects them. A Foreground ends it, and the
+// refreshFor, or until deadlineMargin before the OS's deadline, then disconnects them. A Foreground ends it, and the
 // connections stay.
 func TestARefreshConnectsEveryLoginAndRunsNoBackgroundSync(t *testing.T) {
 	t.Parallel()
@@ -288,8 +288,8 @@ func TestADoorbellWakesOnlyTheLoginItNames(t *testing.T) {
 	})
 }
 
-// A doorbell's Wake returns a second before the OS's deadline at the latest. In the foreground it does nothing, and a
-// Foreground ends a running pass at once rather than wait it out.
+// A doorbell's Wake returns deadlineMargin before the OS's deadline at the latest. In the foreground it does nothing,
+// and a Foreground ends a running pass at once rather than wait it out.
 func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
