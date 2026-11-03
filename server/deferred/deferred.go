@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"telephone.computer/server/logging"
@@ -21,6 +22,9 @@ const Interval = time.Minute
 // errNoHandler fails a row whose kind no handler runs: a binary older than its data, or a handler not wired in. The
 // row stays, so the work runs once a binary that knows the kind does.
 var errNoHandler = errors.New("no handler for this kind")
+
+// errPanicked fails a row whose handler panicked, in place of the panic's value.
+var errPanicked = errors.New("the handler panicked")
 
 // batch bounds the rows one query reads. A tick reads again while a batch comes back full, so a backlog drains in
 // one tick without holding it all in memory.
@@ -83,7 +87,7 @@ func (t *Ticker) Tick(ctx context.Context) error {
 func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time.Time) error {
 	var err error
 	if handler, ok := t.handlers[row.Kind]; ok {
-		err = handler(ctx, row.Key, row.Payload)
+		err = t.call(ctx, handler, row)
 	} else {
 		err = errNoHandler
 	}
@@ -96,6 +100,20 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 	return t.queries.RetryDeferred(record, controldb.RetryDeferredParams{
 		DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
 	})
+}
+
+// call runs a row's handler at the job's boundary, as Connect does a call's (RFC §7.4): a panic fails only this row,
+// which backs off like any failure, and the ticker goes on to the next. The panic is logged as its type and the
+// frames, never its value, which may hold the work's content. A panic on a goroutine the handler starts is not caught.
+func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			t.logger.Error("deferred work panicked", logging.Attr.Kind(logging.Name(row.Kind)),
+				logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
+			err = errPanicked
+		}
+	}()
+	return handler(ctx, row.Key, row.Payload)
 }
 
 // Backoff is how long work waits after its nth failure: Interval, doubling with each failure, at most an hour. It

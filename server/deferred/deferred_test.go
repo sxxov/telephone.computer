@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,9 @@ import (
 
 // t0 is the tests' fixed now.
 var t0 = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
+
+// sentinel stands for content a handler's work holds: no log may quote it.
+const sentinel = "SENTINEL-raw-content"
 
 // due reads the rows due at at, through the ticker's own query.
 func due(ctx context.Context, control *sql.DB, at time.Time) ([]controldb.DueDeferredRow, error) {
@@ -140,6 +144,76 @@ func TestWorkWithoutAHandlerStays(t *testing.T) {
 	if !strings.Contains(log.String(), `"kind":"doorbell"`) || strings.Contains(log.String(), "PAYLOAD") ||
 		strings.Contains(log.String(), "user-1") {
 		t.Errorf("the log should name the kind and neither key nor payload:\n%s", log.String())
+	}
+}
+
+// A handler's panic fails only its own work: the tick runs the next row, the panicked row backs off and runs again,
+// and the log has the panic's type and frames but neither its value nor the work's key or payload.
+func TestAPanickingHandlerFailsOnlyItsOwnWork(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	for _, w := range []controldb.ScheduleDeferredParams{
+		{Kind: "boom", Key: "key-" + sentinel, DueAt: t0.Add(-2 * time.Second).UnixMilli(), Payload: []byte(sentinel)},
+		{Kind: "recheck", Key: "next", DueAt: t0.Add(-time.Second).UnixMilli(), Payload: []byte{}},
+	} {
+		if err := q.ScheduleDeferred(t.Context(), w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := t0
+	var ran []string
+	var log strings.Builder
+	ticker := New(data.Control, map[string]Handler{
+		"boom": func(_ context.Context, _ string, payload []byte) error {
+			ran = append(ran, "boom")
+			if len(ran) == 1 {
+				panic(errors.New(string(payload)))
+			}
+			return nil
+		},
+		"recheck": func(_ context.Context, key string, _ []byte) error {
+			ran = append(ran, key)
+			return nil
+		},
+	}, logging.New(&log), func() time.Time { return now })
+
+	if err := ticker.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"boom", "next"}; !slices.Equal(ran, want) {
+		t.Fatalf("the first tick ran %q, want %q", ran, want)
+	}
+	rows, err := due(t.Context(), data.Control, t0.Add(Backoff(1)))
+	if err != nil || len(rows) != 1 || rows[0].Kind != "boom" || rows[0].Attempts != 1 {
+		t.Fatalf("rows %+v, %v: want the panicked work kept with one failed attempt", rows, err)
+	}
+	now = t0.Add(Backoff(1))
+	if err := ticker.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := due(t.Context(), data.Control, now.Add(time.Hour)); err != nil || len(ran) != 3 || len(rows) != 0 {
+		t.Fatalf("after the retry the handlers ran %q and %+v is left, %v: want the panicked work run again and gone",
+			ran, rows, err)
+	}
+
+	out := log.String()
+	if strings.Contains(out, sentinel) || strings.Contains(out, "0x") {
+		t.Fatalf("the log holds the panic's value, the work's key or payload, or argument words:\n%s", out)
+	}
+	for _, want := range []string{
+		`"msg":"deferred work panicked","kind":"boom","panic":"*errors.errorString","frames":[`,
+		`"telephone.computer/server/deferred.TestAPanickingHandlerFailsOnlyItsOwnWork.func2 /`,
+		`/server/deferred/deferred_test.go:`,
+		`"msg":"deferred work failed","kind":"boom","attempts":1,"err":"the handler panicked"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the log lacks %s:\n%s", want, out)
+		}
 	}
 }
 
