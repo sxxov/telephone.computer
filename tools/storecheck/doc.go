@@ -1,0 +1,7 @@
+// Package storecheck holds the arch tests over every database's migrations (RFC §8.2): every directory holding a
+// store's SQL files is a database it checks; each database's files are named NNNN_words.sql and numbered from 0001
+// without a gap, since shared/migrate numbers them by their order; each database migrates from empty; every enum CHECK
+// in the schema it ends with lists exactly the names its enum's generated Value stores; and sqlc.yaml overrides each
+// such column to the enum's Go type, so the rows sqlc generates carry the enum. A migration copies the CHECK from the
+// enums.sql that tools/codegen generates beside each schema package's Go types.
+package storecheck

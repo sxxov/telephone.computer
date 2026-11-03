@@ -51,9 +51,12 @@ message EchoResponse {
   repeated uint32 lengths = 2;
 }
 
-// Kind is any enum.
+// Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change
+// never breaks them.
 enum Kind {
   KIND_UNSPECIFIED = 0;
   // A value.
   KIND_A = 1;
+  // A value whose stored name has two words.
+  KIND_TWO_WORDS = 2;
 }

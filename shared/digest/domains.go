@@ -13,4 +13,6 @@ const (
 	CanonicalChat Domain = "canonical_chat.v1"
 	// WindowKey names one window of messages (window.Key).
 	WindowKey Domain = "window_key.v1"
+	// Migration names one migration file's SQL, as shared/migrate records it once applied.
+	Migration Domain = "migration.v1"
 )

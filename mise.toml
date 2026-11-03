@@ -91,11 +91,11 @@ description = "Build the server on Fly's remote builder and deploy it to staging
 run = "fly deploy --config server/fly.toml --remote-only --ha=false"
 
 [tasks.gen]
-description = "Generate every gen/ directory from schema/ (--check: write nothing, fail on drift)"
+description = "Generate every gen/ directory from schema/ (buf) and the SQL (sqlc); --check writes nothing, fails on drift"
 run = "go run ./tools/generate"
 
 [tasks."check:gen"]
-description = "Fail when any gen/ directory differs from what schema/ generates"
+description = "Fail when any gen/ directory differs from what schema/ and the SQL generate"
 run = "go run ./tools/generate --check"
 
 [tasks."test:core-client:ios"]

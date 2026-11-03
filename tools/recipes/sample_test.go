@@ -99,7 +99,8 @@ func repoRoot(t *testing.T) string {
 	}
 }
 
-// editedFS is fsys with one path (and everything under it) hidden, and some files replaced.
+// editedFS is fsys with one path (and everything under it) hidden, and some files replaced. A hidden glob (see
+// nnnnGlob) hides every file it matches.
 type editedFS struct {
 	fs.FS
 	hide  string
@@ -107,7 +108,13 @@ type editedFS struct {
 }
 
 func (e editedFS) hidden(name string) bool {
-	return e.hide != "" && (name == e.hide || strings.HasPrefix(name, e.hide+"/"))
+	if e.hide == "" {
+		return false
+	}
+	if matched, err := path.Match(nnnnGlob(e.hide), name); err == nil && matched {
+		return true
+	}
+	return name == e.hide || strings.HasPrefix(name, e.hide+"/")
 }
 
 func (e editedFS) Open(name string) (fs.File, error) {

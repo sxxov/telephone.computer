@@ -1,11 +1,12 @@
-// Command generate runs every code generator, writing the gen/ directories. With --check it writes nothing and fails
-// when any gen/ directory differs from what the generators would write now.
+// Command generate runs every code generator (buf generate, then sqlc), writing the gen/ directories. With --check it
+// writes nothing and fails when any gen/ directory differs from what the generators would write now.
 package main
 
 import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,12 +48,12 @@ func run(check bool) (err error) {
 		fmt.Println(line)
 	}
 	if len(drift) > 0 {
-		return fmt.Errorf("%d generated files differ from schema/; run `mise run gen`", len(drift))
+		return fmt.Errorf("%d generated files differ from their sources; run `mise run gen`", len(drift))
 	}
 	return nil
 }
 
-// generate runs every generator, rooting its output at dir, or in the tree when dir is empty.
+// generate runs every generator, buf then sqlc, rooting their output at dir, or in the tree when dir is empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
 	// option types in shared/gen, which buf's clean deletes before any plugin starts.
@@ -61,19 +62,61 @@ func generate(dir string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(bin)) }()
-	if err := command(nil, "go", "build", "-o", filepath.Join(bin, "protoc-gen-telephone"), "./tools/codegen"); err != nil {
+	if err := command("", nil, "go", "build", "-o", filepath.Join(bin, "protoc-gen-telephone"), "./tools/codegen"); err != nil {
 		return err
 	}
 	args := []string{"generate"}
 	if dir != "" {
 		args = append(args, "--output", dir)
 	}
-	return command([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, "buf", args...)
+	path := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	if err := command("", path, "buf", args...); err != nil {
+		return err
+	}
+	if dir == "" {
+		return command("", nil, "sqlc", "generate")
+	}
+	return sqlcInto(dir)
 }
 
-// command runs name in the tree, with env added to the environment.
-func command(env []string, name string, args ...string) error {
+// sqlcInto runs sqlc with its output rooted at dir. sqlc writes only where sqlc.yaml says, so it runs on a copy of its
+// inputs (the config and every .sql file outside gen/), and what it writes under gen/ moves into dir.
+func sqlcInto(dir string) (err error) {
+	work, err := os.MkdirTemp("", "generate-sqlc-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(work)) }()
+	inputs, err := lsFiles("sqlc.yaml", ":(glob)**/*.sql")
+	if err != nil {
+		return err
+	}
+	for _, rel := range inputs {
+		if !inGen(rel) {
+			if err := copyFile(rel, filepath.Join(work, rel)); err != nil {
+				return err
+			}
+		}
+	}
+	if err := command(work, nil, "sqlc", "generate"); err != nil {
+		return err
+	}
+	return filepath.WalkDir(work, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(work, p)
+		if err != nil || !inGen(filepath.ToSlash(rel)) {
+			return err
+		}
+		return copyFile(p, filepath.Join(dir, rel))
+	})
+}
+
+// command runs name in dir, or in the tree when dir is empty, with env added to the environment.
+func command(dir string, env []string, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -82,11 +125,25 @@ func command(env []string, name string, args ...string) error {
 	return nil
 }
 
-// genFiles lists the tree's files under any gen/ directory, tracked or not, outside the frozen v1 tree and outside
+func copyFile(from, to string) error {
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(to, b, 0o644)
+}
+
+// genFiles lists the tree's files under any gen/ directory.
+func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
+
+// lsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
-func genFiles() ([]string, error) {
-	out, err := git.Raw("", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-		":(glob)**/gen/**", ":(exclude)packages", ":(exclude,glob)**/testdata/**")
+func lsFiles(pathspecs ...string) ([]string, error) {
+	args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)
+	out, err := git.Raw("", append(args, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
 	if err != nil {
 		return nil, err
 	}

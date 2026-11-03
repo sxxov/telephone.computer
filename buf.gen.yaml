@@ -32,6 +32,11 @@ plugins:
     out: server/api/gen
     opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
     types: [api.v1]
+  - local: protoc-gen-telephone
+    out: server/api/gen
+    opt: lang=sql
+    strategy: all
+    types: [api.v1]
   # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
     out: core/api/gen
@@ -40,6 +45,12 @@ plugins:
   - local: protoc-gen-telephone
     out: core/api/gen
     opt: lang=go
+    strategy: all
+    types: [core.v1]
+  # Each enum's CHECK, for the migrations of the database that stores it (tools/storecheck compares them).
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=sql
     strategy: all
     types: [core.v1]
   # The apps' client of the core API, with the route table. One run sees every file, so it writes one client.
@@ -68,3 +79,15 @@ plugins:
     out: tools/codegen/fixture/gen
     opt: [lang=go-server, go_package_prefix=telephone.computer/tools/codegen/fixture/gen]
     types: [fixture.v1]
+  # Its enum's stored names and CHECK, which the stored-name tests use. Only the enum: lang=go is the core API's
+  # dispatcher, whose rules a server API's fields need not meet.
+  - local: protoc-gen-telephone
+    out: tools/codegen/fixture/gen
+    opt: lang=go
+    strategy: all
+    types: [fixture.v1.Kind]
+  - local: protoc-gen-telephone
+    out: tools/codegen/fixture/gen
+    opt: lang=sql
+    strategy: all
+    types: [fixture.v1.Kind]

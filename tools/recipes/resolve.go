@@ -45,7 +45,12 @@ func resolve(fsys fs.FS, n name, tasks map[string]mise.Task) error {
 	return nil
 }
 
-// resolvePath checks a path, a glob (NNNN stands for four digits) or a {a,b} alternation: each must exist or match.
+// nnnnGlob is p as a glob, with each NNNN, a migration's number in a recipe's paths, standing for four digits.
+func nnnnGlob(p string) string {
+	return strings.ReplaceAll(p, "NNNN", "[0-9][0-9][0-9][0-9]")
+}
+
+// resolvePath checks a path, a glob (see nnnnGlob) or a {a,b} alternation: each must exist or match.
 func resolvePath(fsys fs.FS, p string) error {
 	for _, q := range expandBraces(p) {
 		which := ""
@@ -53,7 +58,7 @@ func resolvePath(fsys fs.FS, p string) error {
 			which = " (" + q + ")"
 		}
 		if strings.ContainsAny(q, "*?[") || strings.Contains(q, "NNNN") {
-			matches, err := fs.Glob(fsys, strings.ReplaceAll(q, "NNNN", "[0-9][0-9][0-9][0-9]"))
+			matches, err := fs.Glob(fsys, nnnnGlob(q))
 			if err != nil {
 				return fmt.Errorf("is not a valid glob%s: %w", which, err)
 			}

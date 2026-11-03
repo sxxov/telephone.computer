@@ -25,13 +25,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Kind is any enum.
+// Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change
+// never breaks them.
 type Kind int32
 
 const (
 	Kind_KIND_UNSPECIFIED Kind = 0
 	// A value.
 	Kind_KIND_A Kind = 1
+	// A value whose stored name has two words.
+	Kind_KIND_TWO_WORDS Kind = 2
 )
 
 // Enum value maps for Kind.
@@ -39,10 +42,12 @@ var (
 	Kind_name = map[int32]string{
 		0: "KIND_UNSPECIFIED",
 		1: "KIND_A",
+		2: "KIND_TWO_WORDS",
 	}
 	Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED": 0,
 		"KIND_A":           1,
+		"KIND_TWO_WORDS":   2,
 	}
 )
 
@@ -323,11 +328,12 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\acaption\x18\x01 \x01(\tR\acaption\"B\n" +
 	"\fEchoResponse\x12\x18\n" +
 	"\aprinted\x18\x01 \x01(\tR\aprinted\x12\x18\n" +
-	"\alengths\x18\x02 \x03(\rR\alengths*(\n" +
+	"\alengths\x18\x02 \x03(\rR\alengths*<\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
-	"\x06KIND_A\x10\x012H\n" +
+	"\x06KIND_A\x10\x01\x12\x12\n" +
+	"\x0eKIND_TWO_WORDS\x10\x022H\n" +
 	"\vEchoService\x129\n" +
 	"\x04Echo\x12\x17.fixture.v1.EchoRequest\x1a\x18.fixture.v1.EchoResponseB\xaa\x01\n" +
 	"\x0ecom.fixture.v1B\fFixtureProtoP\x01ZAtelephone.computer/tools/codegen/fixture/gen/fixture/v1;fixturev1\xa2\x02\x03FXX\xaa\x02\n" +

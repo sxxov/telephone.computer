@@ -15,7 +15,8 @@ var (
 )
 
 // golang writes the core's dispatcher, one file per Go package: an interface per service, and Call and Subscribe,
-// which the app bindings use to reach any method by its procedure name with encoded messages.
+// which the app bindings use to reach any method by its procedure name with encoded messages. Beside it go the
+// enums' stored names (storedNames).
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
 	if _, err := newAPI(files); err != nil {
 		return err
@@ -35,6 +36,7 @@ func golang(gen *protogen.Plugin, files []*protogen.File) error {
 		dispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath),
 			f.GoPackageName, byPackage[f.GoImportPath])
 	}
+	storedNames(gen, files)
 	return nil
 }
 

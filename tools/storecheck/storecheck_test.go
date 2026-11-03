@@ -1,0 +1,346 @@
+package storecheck
+
+import (
+	"database/sql"
+	"database/sql/driver"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"gopkg.in/yaml.v3"
+
+	_ "telephone.computer/core/api/gen/core/v1" // registers the enums a tag may name
+	corestore "telephone.computer/core/store"
+	"telephone.computer/server/store/control"
+	"telephone.computer/server/store/tenant"
+	_ "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/migrate"
+	"telephone.computer/shared/sqlitetest"
+	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
+)
+
+// databases are every database's migrations, by their directory, which sqlc.yaml names as the database's schema.
+var databases = map[string]fs.FS{
+	"server/store/control": control.Migrations,
+	"server/store/tenant":  tenant.Migrations,
+	"core/store":           corestore.Migrations,
+}
+
+func migrated(t *testing.T, migrations fs.FS) *sql.DB {
+	t.Helper()
+	db := sqlitetest.Open(t)
+	if _, err := migrate.Up(t.Context(), db, migrations); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// migrationName is a migration's file name: its four-digit number, then lower-case words, as in 0001_baseline.sql.
+var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
+
+// fileProblems reports each of a database's migrations that is misnamed, or whose number is not the version migrate.Up
+// records for it: Up numbers the files by name order, so they run from 0001_baseline.sql without a gap.
+func fileProblems(t *testing.T, migrations fs.FS) []string {
+	t.Helper()
+	records, err := migrate.Files(migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) == 0 {
+		return []string{"no migrations: a database starts from 0001_baseline.sql"}
+	}
+	var out []string
+	for _, r := range records {
+		if m := migrationName.FindStringSubmatch(r.Name); m == nil {
+			out = append(out, r.Name+": name a migration NNNN_words.sql")
+		} else if m[1] != fmt.Sprintf("%04d", r.Version) {
+			out = append(out, fmt.Sprintf("%s: the next migration is number %04d", r.Name, r.Version))
+		}
+	}
+	return out
+}
+
+// storeDirs are the directories under the repository's root that hold a store's SQL files: <module>/store, or a
+// directory under it.
+func storeDirs(t *testing.T, root string) []string {
+	t.Helper()
+	dirs := map[string]bool{}
+	for _, pattern := range []string{"*/store/*.sql", "*/store/*/*.sql"} {
+		matches, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range matches {
+			rel, err := filepath.Rel(root, filepath.Dir(m))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirs[filepath.ToSlash(rel)] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(dirs))
+}
+
+func read(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Each database's files are named and in turn, it migrates from empty, and its enum columns match their enums. Every
+// directory holding a store's SQL files is one of the databases.
+func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *testing.T) {
+	t.Parallel()
+	if got, want := storeDirs(t, "../.."), slices.Sorted(maps.Keys(databases)); !slices.Equal(got, want) {
+		t.Errorf("the stores' SQL files are in %v, but the databases are %v: add the new one to databases", got, want)
+	}
+	config := read(t, "../../sqlc.yaml")
+	for dir, migrations := range databases {
+		t.Run(dir, func(t *testing.T) {
+			t.Parallel()
+			for _, problem := range fileProblems(t, migrations) {
+				t.Error(problem)
+			}
+			for _, problem := range problems(t, migrated(t, migrations), config, dir) {
+				t.Error(problem)
+			}
+		})
+	}
+}
+
+// A database's files are numbered from 0001 without a gap, each named NNNN_words.sql; other files are not migrations.
+func TestMigrationFilesFailWhenMisnamedOrOutOfTurn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		files []string
+		want  string
+	}{
+		"numbered from 0001 without a gap": {[]string{"0001_baseline.sql", "0002_a.sql", "README.md"}, ""},
+		"no files":                         {nil, "no migrations: a database starts from 0001_baseline.sql"},
+		"a gap":                            {[]string{"0001_baseline.sql", "0003_c.sql"}, "0003_c.sql: the next migration is number 0002"},
+		"a missing baseline":               {[]string{"0002_b.sql"}, "0002_b.sql: the next migration is number 0001"},
+		"a bad name":                       {[]string{"0001_Baseline.sql"}, "0001_Baseline.sql: name a migration NNNN_words.sql"},
+		"a short name":                     {[]string{"1_baseline.sql"}, "1_baseline.sql: name a migration NNNN_words.sql"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fsys := fstest.MapFS{}
+			for _, f := range tc.files {
+				fsys[f] = &fstest.MapFile{}
+			}
+			if got := strings.Join(fileProblems(t, fsys), "\n"); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// check is a CHECK (column IN (...)), with the enum its tag names, if any.
+var check = regexp.MustCompile(`(?is)CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*(?:/\*\s*enum\s+([\w.]+)\s*\*/\s*)?\)`)
+
+// column is a column whose CHECK lists names: table.column, the names, and the enum its tag names ("" for none).
+type column struct {
+	key, enum string
+	listed    []string
+}
+
+// enumColumns returns every column of db's schema whose CHECK lists names.
+func enumColumns(t *testing.T, db *sql.DB) []column {
+	t.Helper()
+	rows, err := db.Query(`SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := rows.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	var columns []column
+	for rows.Next() {
+		var table, ddl string
+		if err := rows.Scan(&table, &ddl); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range check.FindAllStringSubmatch(ddl, -1) {
+			var listed []string
+			for _, v := range strings.Split(m[2], ",") {
+				listed = append(listed, strings.Trim(strings.TrimSpace(v), "'"))
+			}
+			columns = append(columns, column{key: table + "." + m[1], enum: m[3], listed: listed})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return columns
+}
+
+// problems reports each column whose CHECK names no enum this test links, or lists other names than the enum's
+// generated Value stores, and each column sqlc's rows do not carry as its enum.
+func problems(t *testing.T, db *sql.DB, config []byte, dir string) []string {
+	t.Helper()
+	columns := enumColumns(t, db)
+	var out []string
+	for _, c := range columns {
+		want, err := storedNames(c.enum)
+		switch {
+		case err != nil:
+			out = append(out, fmt.Sprintf("%s: %v", c.key, err))
+		case !slices.Equal(c.listed, want):
+			out = append(out, fmt.Sprintf("%s: CHECK lists %v, but %s stores %v: rebuild the table in a new migration",
+				c.key, c.listed, c.enum, want))
+		}
+	}
+	return append(out, overrideProblems(t, columns, config, dir)...)
+}
+
+// storedNames are the names a row stores an enum's cases as: what each case's generated Value returns.
+func storedNames(enum string) ([]string, error) {
+	if enum == "" {
+		return nil, fmt.Errorf("CHECK (... IN ...) names no enum: copy it from the enums.sql beside the enum's Go types")
+	}
+	e, err := protoregistry.GlobalTypes.FindEnumByName(protoreflect.FullName(enum))
+	if err != nil {
+		return nil, fmt.Errorf("the tag names %s, which is no enum this test links", enum)
+	}
+	var names []string
+	values := e.Descriptor().Values()
+	for i := range values.Len() {
+		valuer, ok := e.New(values.Get(i).Number()).(driver.Valuer)
+		if !ok {
+			return nil, fmt.Errorf("%s has no stored names: generate its Go package with lang=go", enum)
+		}
+		if v, err := valuer.Value(); err == nil {
+			names = append(names, fmt.Sprint(v))
+		}
+	}
+	return names, nil
+}
+
+// goType is an enum's Go type as sqlc.yaml names it: its import path, a dot and its name.
+func goType(e protoreflect.EnumType) string {
+	t := reflect.TypeOf(e.New(0))
+	return t.PkgPath() + "." + t.Name()
+}
+
+// sqlcConfig is the part of sqlc.yaml the override check reads.
+type sqlcConfig struct {
+	SQL []struct {
+		Schema any `yaml:"schema"` // a path, or a list of them
+		Gen    struct {
+			Go struct {
+				Overrides []struct {
+					Column string `yaml:"column"`
+					GoType any    `yaml:"go_type"` // "import/path.Type", or {import, type}
+				} `yaml:"overrides"`
+			} `yaml:"go"`
+		} `yaml:"gen"`
+	} `yaml:"sql"`
+}
+
+// overrideProblems reports each enum column that the sqlc.yaml entry for dir does not override to its enum's Go type,
+// and each column that entry overrides to an enum whose CHECK does not name it. A database without an entry has no
+// queries, so sqlc generates no rows for it yet.
+func overrideProblems(t *testing.T, columns []column, config []byte, dir string) []string {
+	t.Helper()
+	var c sqlcConfig
+	if err := yaml.Unmarshal(config, &c); err != nil {
+		t.Fatal(err)
+	}
+	overrides, entry := map[string]string{}, false
+	for _, e := range c.SQL {
+		if schema, ok := e.Schema.([]any); e.Schema == dir || ok && slices.Contains(schema, any(dir)) {
+			entry = true
+			for _, o := range e.Gen.Go.Overrides {
+				if m, ok := o.GoType.(map[string]any); ok {
+					o.GoType = fmt.Sprintf("%v.%v", m["import"], m["type"])
+				}
+				overrides[o.Column] = fmt.Sprint(o.GoType)
+			}
+		}
+	}
+	if !entry {
+		return nil
+	}
+	var out []string
+	carried := map[string]bool{}
+	for _, col := range columns {
+		if e, err := protoregistry.GlobalTypes.FindEnumByName(protoreflect.FullName(col.enum)); err == nil {
+			carried[col.key] = true
+			if want := goType(e); overrides[col.key] != want {
+				out = append(out, fmt.Sprintf("%s: sqlc.yaml must override it to %s, so its rows carry %s", col.key, want,
+					col.enum))
+			}
+		}
+	}
+	enums := map[string]bool{}
+	protoregistry.GlobalTypes.RangeEnums(func(e protoreflect.EnumType) bool {
+		enums[goType(e)] = true
+		return true
+	})
+	for key, typ := range overrides {
+		if enums[typ] && !carried[key] {
+			out = append(out, fmt.Sprintf("%s: sqlc.yaml overrides it to %s, but its CHECK names no enum", key, typ))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// The fixture's Kind stands for every enum, so a product enum's change never breaks this test. Its CHECK, copied from
+// the generated enums.sql and carried by sqlc as the enum, passes; a stale, untagged or mistagged copy fails, and so
+// does a column sqlc's rows carry as text, or as an enum it does not hold.
+func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
+	t.Parallel()
+	line := regexp.MustCompile(`CHECK \(<column> IN .* /\* enum fixture\.v1\.Kind \*/\)`).
+		Find(read(t, "../codegen/fixture/gen/fixture/v1/enums.sql"))
+	if line == nil {
+		t.Fatal("the fixture's enums.sql has no Kind CHECK")
+	}
+	const (
+		enum    = "telephone.computer/tools/codegen/fixture/gen/fixture/v1.Kind"
+		carried = `sql: [{schema: test/store, gen: {go: {overrides: [{column: items.kind,` +
+			` go_type: {import: telephone.computer/tools/codegen/fixture/gen/fixture/v1, type: Kind}}]}}}]`
+		none = "sql: []"
+	)
+	generated := strings.Replace(string(line), "<column>", "kind", 1)
+	for name, tc := range map[string]struct{ check, config, want string }{
+		"as generated": {generated, carried, ""},
+		"carried, in a list of schemas, as a path": {generated, "sql: [{schema: [a, test/store], gen: {go: {overrides:" +
+			" [{column: items.kind, go_type: " + enum + "}]}}}]", ""},
+		"before any query": {generated, none, ""},
+		"stale": {strings.Replace(generated, ", 'two_words'", "", 1), none,
+			"items.kind: CHECK lists [a], but fixture.v1.Kind stores [a two_words]: rebuild the table in a new migration"},
+		"untagged": {strings.Replace(generated, " /* enum fixture.v1.Kind */", "", 1), none,
+			"items.kind: CHECK (... IN ...) names no enum: copy it from the enums.sql beside the enum's Go types"},
+		"mistagged": {strings.Replace(generated, "fixture.v1.Kind", "fixture.v1.Nope", 1), none,
+			"items.kind: the tag names fixture.v1.Nope, which is no enum this test links"},
+		"carried as text": {generated, "sql: [{schema: test/store}]",
+			"items.kind: sqlc.yaml must override it to " + enum + ", so its rows carry fixture.v1.Kind"},
+		"carried as an enum it does not hold": {"", carried,
+			"items.kind: sqlc.yaml overrides it to " + enum + ", but its CHECK names no enum"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db := migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL " + tc.check + ") STRICT;")}})
+			if got := strings.Join(problems(t, db, []byte(tc.config), "test/store"), "\n"); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}

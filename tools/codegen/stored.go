@@ -1,0 +1,93 @@
+package main
+
+import (
+	"path"
+	"strconv"
+	"strings"
+
+	"google.golang.org/protobuf/compiler/protogen"
+)
+
+var goDriver = protogen.GoImportPath("database/sql/driver")
+
+// enumsOf is every enum a file declares, nested ones included.
+func enumsOf(f *protogen.File) []*protogen.Enum {
+	enums := f.Enums
+	_ = eachMessage(f.Messages, func(m *protogen.Message) error {
+		enums = append(enums, m.Enums...)
+		return nil
+	})
+	return enums
+}
+
+// storedName is the name a row stores a case as: its lower-case name without the enum's prefix (RFC 8.2). The CHECKs
+// in enums.sql list these names, and each enum's generated Value and Scan convert to and from them.
+func storedName(e *protogen.Enum, v *protogen.EnumValue) string {
+	return strings.ToLower(caseName(e, v))
+}
+
+// storedNames writes enums.codegen.go beside each Go package's enums: Value and Scan for each enum, so the rows sqlc
+// generates carry the enum (sqlc.yaml's overrides) and no store maps one by hand. The zero value has no stored name.
+func storedNames(gen *protogen.Plugin, files []*protogen.File) {
+	written := map[protogen.GoImportPath]*protogen.GeneratedFile{}
+	for _, f := range files {
+		for _, e := range enumsOf(f) {
+			g := written[f.GoImportPath]
+			if g == nil {
+				g = gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/enums.codegen.go", f.GoImportPath)
+				storedHelpers(g, f.GoPackageName)
+				written[f.GoImportPath] = g
+			}
+			names := strings.ToLower(e.GoIdent.GoName[:1]) + e.GoIdent.GoName[1:] + "Stored"
+			g.P()
+			g.P("// ", names, " is each ", e.GoIdent.GoName, " case's stored name, as the CHECK in enums.sql lists them.")
+			g.P("var ", names, " = map[", e.GoIdent, "]string{")
+			for _, v := range cases(e) {
+				g.P(v.GoIdent, ": ", strconv.Quote(storedName(e, v)), ",")
+			}
+			g.P("}")
+			g.P()
+			g.P("// Value is x's stored name.")
+			g.P("func (x ", e.GoIdent, ") Value() (", goDriver.Ident("Value"), ", error) { return storedValue(x, ", names, ") }")
+			g.P()
+			g.P("// Scan sets x from its stored name.")
+			g.P("func (x *", e.GoIdent, ") Scan(src any) error { return scanStored(x, src, ", names, ") }")
+		}
+	}
+}
+
+// storedHelpers starts an enums.codegen.go with the conversions every enum's Value and Scan share.
+func storedHelpers(g *protogen.GeneratedFile, pkg protogen.GoPackageName) {
+	errorf := goFmt.Ident("Errorf")
+	g.P(header("//"))
+	g.P()
+	g.P("package ", pkg)
+	g.P()
+	g.P("// storedValue is x's stored name, the name a row stores x as. The zero value has none.")
+	g.P("func storedValue[E ~int32](x E, names map[E]string) (", goDriver.Ident("Value"), ", error) {")
+	g.P("if name, ok := names[x]; ok {")
+	g.P("return name, nil")
+	g.P("}")
+	g.P("return nil, ", errorf, "(\"%T %d has no stored name\", x, x)")
+	g.P("}")
+	g.P()
+	g.P("// scanStored sets x from the stored name in src.")
+	g.P("func scanStored[E ~int32](x *E, src any, names map[E]string) error {")
+	g.P("var name string")
+	g.P("switch src := src.(type) {")
+	g.P("case string:")
+	g.P("name = src")
+	g.P("case []byte:")
+	g.P("name = string(src)")
+	g.P("default:")
+	g.P("return ", errorf, "(\"scan %T into %T: want a stored name\", src, *x)")
+	g.P("}")
+	g.P("for e, n := range names {")
+	g.P("if n == name {")
+	g.P("*x = e")
+	g.P("return nil")
+	g.P("}")
+	g.P("}")
+	g.P("return ", errorf, "(\"%q is no stored name of %T\", name, *x)")
+	g.P("}")
+}
