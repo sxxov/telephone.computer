@@ -2,10 +2,8 @@ package synthetic_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -66,7 +64,7 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, store.TenantsName, store.TenantName(run.User(run.Tenants-1))))
+	db, err := store.OpenTenant(t.Context(), store.TenantPath(dir, run.User(run.Tenants-1)))
 	if err == nil {
 		_, err = db.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
 		err = errors.Join(err, db.Close())

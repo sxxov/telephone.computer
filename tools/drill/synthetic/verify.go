@@ -80,7 +80,7 @@ func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int)
 // that is missing or holds other rows. It is empty when nothing is.
 func (r Run) check(ctx context.Context, dir string, keys []string, i int) string {
 	user := r.User(i)
-	path := filepath.Join(dir, store.TenantsName, store.TenantName(user))
+	path := store.TenantPath(dir, user)
 	_, err := os.Stat(path)
 	if i < r.Deleted {
 		switch {

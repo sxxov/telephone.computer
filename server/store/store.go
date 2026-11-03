@@ -22,6 +22,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
@@ -35,14 +36,10 @@ import (
 const (
 	// markerName is the volume marker's file name in the data directory.
 	markerName = "volume-marker"
-	// ControlName is control.db's file name in the data directory.
-	ControlName = "control.db"
-	// TenantsName is the directory of tenant files in the data directory.
-	TenantsName = "tenants"
+	// busyTimeout bounds a wait for another connection's lock on a file, in milliseconds: the replica's snapshots read
+	// beside the server's writer.
+	busyTimeout = 5000
 )
-
-// TenantName is the file name of user's tenant file in TenantsName.
-func TenantName(user string) string { return user + ".db" }
 
 // Data is the opened data directory.
 type Data struct {
@@ -75,11 +72,10 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, ControlName), control.Migrations); err != nil { // OpenControl, counting what it applies
 		return nil, err
 	}
-	tenants := filepath.Join(dir, TenantsName)
-	if err := d.eraseDeleted(ctx, tenants, erase); err != nil {
+	if err := d.eraseDeleted(ctx, dir, erase); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
-	if err := d.migrateTenants(ctx, tenants); err != nil {
+	if err := d.migrateTenants(ctx, dir); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
 	return d, nil
@@ -92,20 +88,27 @@ func OpenControl(ctx context.Context, path string) (*sql.DB, error) {
 	return db, err
 }
 
+// OpenTenant opens and migrates the tenant file at path, creating it if need be, as Open does.
+func OpenTenant(ctx context.Context, path string) (*sql.DB, error) {
+	db, _, err := openFile(ctx, path, tenant.Migrations)
+	return db, err
+}
+
 // Close closes control.db.
 func (d *Data) Close() error { return d.Control.Close() }
 
 // Marker returns the volume marker, read from the volume.
 func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
 
-// eraseDeleted erases the tenant file of every deleted user that has one in dir, with its WAL.
+// eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir, with its side
+// files.
 func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error {
 	users, err := controldb.New(d.Control).DeletedUsers(ctx)
 	if err != nil {
 		return err
 	}
 	for _, user := range users {
-		path := filepath.Join(dir, TenantName(user))
+		path := TenantPath(dir, user)
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
@@ -114,7 +117,8 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 		if err := erase(ctx, user); err != nil {
 			return fmt.Errorf("erase a deleted user's replica: %w", err)
 		}
-		for _, p := range []string{path + "-wal", path + "-shm", path} {
+		wal, shm := SideFiles(path)
+		for _, p := range []string{wal, shm, path} {
 			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
@@ -124,16 +128,17 @@ func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error 
 	return nil
 }
 
+// migrateTenants migrates every tenant file in the data directory dir.
 func (d *Data) migrateTenants(ctx context.Context, dir string) error {
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.Mkdir(filepath.Join(dir, TenantsName), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.db"))
+	users, err := Users(dir)
 	if err != nil {
 		return err
 	}
-	for _, path := range files {
-		db, applied, err := openFile(ctx, path, tenant.Migrations)
+	for _, user := range users {
+		db, applied, err := openFile(ctx, TenantPath(dir, user), tenant.Migrations)
 		if err == nil {
 			err = db.Close()
 		}
@@ -152,8 +157,8 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 // device's acknowledgement is a committed row (RFC §7.3); and BEGIN IMMEDIATE, so a transaction that reads before it
 // writes never fails to upgrade its lock.
 func openFile(ctx context.Context, path string, migrations fs.FS) (*sql.DB, int, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"+
-		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_txlock=immediate")
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)"+
+		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_txlock=immediate", path, busyTimeout))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -165,40 +170,6 @@ func openFile(ctx context.Context, path string, migrations fs.FS) (*sql.DB, int,
 	return db, applied, nil
 }
 
-// Snapshot writes a consistent copy of the SQLite file at path into dst, which must not exist, with VACUUM INTO: it
-// reads in one transaction, so writers carry on, and copies no free pages. It never creates path: a file that is gone
-// is fs.ErrNotExist. The copy is in WAL mode, as every file here is kept, so opening a restored copy writes nothing.
-func Snapshot(ctx context.Context, path, dst string) error {
-	if err := vacuumInto(ctx, path, dst); err != nil {
-		return err
-	}
-	// VACUUM INTO writes a rollback-journal file; opening it in WAL mode sets the mode in its header.
-	copied, err := sql.Open("sqlite", "file:"+dst+"?_pragma=journal_mode(WAL)")
-	if err != nil {
-		return err
-	}
-	return errors.Join(copied.PingContext(ctx), copied.Close())
-}
-
-func vacuumInto(ctx context.Context, path, dst string) error {
-	if _, err := os.Stat(path); err != nil {
-		return err
-	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=busy_timeout(5000)")
-	if err != nil {
-		return err
-	}
-	db.SetMaxOpenConns(1)
-	_, err = db.ExecContext(ctx, "VACUUM INTO ?", dst)
-	if err := errors.Join(err, db.Close()); err != nil {
-		if _, gone := os.Stat(path); errors.Is(gone, fs.ErrNotExist) {
-			return gone
-		}
-		return err
-	}
-	return nil
-}
-
 // ensureMarker writes the marker if it does not exist and otherwise leaves it alone, so /healthz shows a new volume
 // id when a deploy lost or swapped the volume. The data directory is never created here: the image has no /data, so
 // a machine booted without its volume fails instead of writing to its ephemeral disk.
@@ -208,21 +179,8 @@ func ensureMarker(path string, now time.Time) error {
 		return err
 	}
 	content := fmt.Sprintf("volume %s created %s\n", rand.Text(), now.UTC().Format(time.RFC3339))
-	tmp := path + ".tmp"
-	if err := writeSynced(tmp, content); err != nil {
+	if _, err := WriteFile(path, strings.NewReader(content)); err != nil {
 		return fmt.Errorf("write the volume marker (is the volume mounted at %s?): %w", filepath.Dir(path), err)
 	}
-	return os.Rename(tmp, path)
-}
-
-func writeSynced(path, content string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.WriteString(content)
-	if err == nil {
-		err = f.Sync()
-	}
-	return errors.Join(err, f.Close())
+	return nil
 }

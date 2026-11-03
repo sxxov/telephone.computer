@@ -67,10 +67,10 @@ var sets = []set{
 		return []string{store.ControlName}, nil
 	}},
 	{name: "tenant files", marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
-		files, err := filepath.Glob(filepath.Join(dir, store.TenantsName, store.TenantName("*")))
-		keys := make([]string, len(files))
-		for i, f := range files {
-			keys[i] = TenantKey(strings.TrimSuffix(filepath.Base(f), store.TenantName("")))
+		users, err := store.Users(dir)
+		keys := make([]string, len(users))
+		for i, user := range users {
+			keys[i] = TenantKey(user)
 		}
 		return keys, err
 	}},
@@ -278,7 +278,8 @@ func modified(p string, since time.Time) bool {
 	} else if !fi.ModTime().Before(since) {
 		return true
 	}
-	fi, err := os.Stat(p + "-wal")
+	wal, _ := store.SideFiles(p)
+	fi, err := os.Stat(wal)
 	return err == nil && fi.Size() > 0 && !fi.ModTime().Before(since)
 }
 

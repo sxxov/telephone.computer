@@ -80,26 +80,25 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	return copied, nil
 }
 
-// fetch downloads key into its place in the data directory, dated dated, returning its size.
+// fetch downloads key into its place in the data directory, dated dated, returning its size. Side files beside its
+// place are not the copy's, and go first.
 func (r *Replica) fetch(ctx context.Context, key string, dated time.Time) (int64, error) {
 	dst := filepath.Join(r.dir, filepath.FromSlash(key))
-	f, err := os.OpenFile(dst+".restoring", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	n, err := r.bucket.get(ctx, key, f)
-	if err == nil {
-		err = f.Sync()
-	}
-	if err := errors.Join(err, f.Close(), os.Chtimes(dst+".restoring", dated, dated)); err != nil {
-		return 0, err
-	}
-	for _, stale := range []string{dst + "-wal", dst + "-shm"} {
+	wal, shm := store.SideFiles(dst)
+	for _, stale := range []string{wal, shm} {
 		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return 0, err
 		}
 	}
-	return n, os.Rename(dst+".restoring", dst)
+	body, err := r.bucket.get(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	n, err := store.WriteFile(dst, body)
+	if err := errors.Join(err, body.Close()); err != nil {
+		return 0, err
+	}
+	return n, os.Chtimes(dst, dated, dated)
 }
 
 // syncDir makes the renames in dir durable.

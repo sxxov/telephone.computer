@@ -14,14 +14,15 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/store"
 )
 
 // bucket holds the copy. A key is a file's path in the data directory, slash-separated, such as tenants/<user>.db.
 type bucket interface {
 	// put stores f, of size bytes, as key, replacing what key held.
 	put(ctx context.Context, key string, f *os.File, size int64) error
-	// get writes what key holds to w, returning how many bytes it wrote.
-	get(ctx context.Context, key string, w io.Writer) (int64, error)
+	// get opens what key holds, for the caller to read and close.
+	get(ctx context.Context, key string) (io.ReadCloser, error)
 	// list returns every key.
 	list(ctx context.Context) ([]string, error)
 	// remove deletes key, which may not exist.
@@ -60,13 +61,12 @@ func (b s3Bucket) put(ctx context.Context, key string, f *os.File, size int64) e
 	return err
 }
 
-func (b s3Bucket) get(ctx context.Context, key string, w io.Writer) (int64, error) {
+func (b s3Bucket) get(ctx context.Context, key string) (io.ReadCloser, error) {
 	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.bucket), Key: b.object(key)})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	n, err := io.Copy(w, out.Body)
-	return n, errors.Join(err, out.Body.Close())
+	return out.Body, nil
 }
 
 func (b s3Bucket) list(ctx context.Context) ([]string, error) {
@@ -93,10 +93,8 @@ func (b s3Bucket) remove(ctx context.Context, key string) error {
 }
 
 // dirBucket is a directory on this machine, outside the data directory: the replica of mise run dev:server and of
-// the tests. A file is written beside its key and renamed into place, so a key holds a whole copy or none.
+// the tests. A copy is written as store.WriteFile writes, so a key holds a whole copy or none.
 type dirBucket string
-
-const partial = ".part"
 
 func (d dirBucket) path(key string) string { return filepath.Join(string(d), filepath.FromSlash(key)) }
 
@@ -105,25 +103,18 @@ func (d dirBucket) put(_ context.Context, key string, f *os.File, _ int64) error
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	if err := writeFile(dst+partial, f); err != nil {
-		return err
-	}
-	return os.Rename(dst+partial, dst)
+	_, err := store.WriteFile(dst, f)
+	return err
 }
 
-func (d dirBucket) get(_ context.Context, key string, w io.Writer) (int64, error) {
-	f, err := os.Open(d.path(key))
-	if err != nil {
-		return 0, err
-	}
-	n, err := io.Copy(w, f)
-	return n, errors.Join(err, f.Close())
+func (d dirBucket) get(_ context.Context, key string) (io.ReadCloser, error) {
+	return os.Open(d.path(key))
 }
 
 func (d dirBucket) list(context.Context) ([]string, error) {
 	var keys []string
 	err := filepath.WalkDir(string(d), func(p string, e fs.DirEntry, err error) error {
-		if err != nil || !e.Type().IsRegular() || strings.HasSuffix(p, partial) {
+		if err != nil || !e.Type().IsRegular() || strings.HasSuffix(p, store.Partial) {
 			return err
 		}
 		rel, err := filepath.Rel(string(d), p)
@@ -141,17 +132,4 @@ func (d dirBucket) remove(_ context.Context, key string) error {
 		return err
 	}
 	return nil
-}
-
-// writeFile writes r's bytes to a new file at path and syncs it.
-func writeFile(path string, r io.Reader) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(f, r)
-	if err == nil {
-		err = f.Sync()
-	}
-	return errors.Join(err, f.Close())
 }

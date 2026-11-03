@@ -18,8 +18,6 @@ import (
 
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/server/store/tenant"
-	"telephone.computer/shared/migrate"
 )
 
 // rowBytes is a row's size: four rows fill a 4 KiB page, so a file is about its rows' size.
@@ -91,7 +89,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	var mu sync.Mutex
 	err := Each(r.Tenants, workers, func(i int) error {
 		rows := r.rows(i)
-		n, err := writeTenant(ctx, filepath.Join(tenants, store.TenantName(r.User(i))), rows)
+		n, err := writeTenant(ctx, store.TenantPath(dir, r.User(i)), rows)
 		mu.Lock()
 		bytes += n
 		mu.Unlock()
@@ -115,19 +113,13 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	return Seeded{Tenants: r.Tenants, Deleted: r.Deleted, Bytes: bytes, Took: time.Since(start)}, nil
 }
 
-// writeTenant creates the tenant file at path, migrated, with rows, returning their bytes.
+// writeTenant creates the tenant file at path, as the server opens it, with rows, returning their bytes.
 func writeTenant(ctx context.Context, path string, rows [][]byte) (int64, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"+
-		"&_pragma=synchronous(FULL)&_txlock=immediate")
+	db, err := store.OpenTenant(ctx, path)
 	if err != nil {
 		return 0, err
 	}
-	db.SetMaxOpenConns(1)
-	var n int64
-	_, err = migrate.Up(ctx, db, tenant.Migrations)
-	if err == nil {
-		n, err = insert(ctx, db, rows)
-	}
+	n, err := insert(ctx, db, rows)
 	return n, errors.Join(err, db.Close())
 }
 
