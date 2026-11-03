@@ -18,3 +18,5 @@ type Chat struct {
 }
 
 type ChatKind string
+
+type CreateChatParams struct{ Name string }

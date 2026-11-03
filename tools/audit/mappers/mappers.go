@@ -1,7 +1,7 @@
 // Package mappers counts hand mappers between generated types: a hand-written function that takes one generated type
 // and returns a different one, each a type that carries data. The schema should make the two one type, or generate the
 // mapping. A method of a generated interface, such as a service's, is no mapper: the schema gave it its request and
-// its response.
+// its response. Nor is composing a protobuf message from a store's rows, or rows from a message (composes).
 package mappers
 
 import (
@@ -81,12 +81,35 @@ func implementsGenerated(pkg *types.Package, recv *types.Var, name string) bool 
 func mapsBetween(in, out []*types.TypeName) bool {
 	for _, from := range in {
 		for _, to := range out {
-			if from != to {
+			if from != to && !composes(from, to) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// composes reports whether a function from one type to the other composes rather than maps: a protobuf message built
+// from a store's rows or params, or those from a message, the one hand-written step between rows and the API (RFC
+// 8.2). Two messages, two rows, and an enum on either side still map.
+func composes(from, to *types.TypeName) bool {
+	return message(from) && row(to) || row(from) && message(to)
+}
+
+// message reports whether t is a protobuf message: its pointer has protoc-gen-go's ProtoReflect method.
+func message(t *types.TypeName) bool {
+	method := types.NewMethodSet(types.NewPointer(t.Type())).Lookup(nil, "ProtoReflect")
+	if method == nil {
+		return false
+	}
+	results := method.Type().(*types.Signature).Results()
+	return results.Len() == 1 && results.At(0).Type().String() == "google.golang.org/protobuf/reflect/protoreflect.Message"
+}
+
+// row reports whether t is generated rows or params: a struct that is no protobuf message.
+func row(t *types.TypeName) bool {
+	_, ok := t.Type().Underlying().(*types.Struct)
+	return ok && !message(t)
 }
 
 // generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays and
