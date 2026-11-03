@@ -1,35 +1,47 @@
 import SwiftUI
 import UIKit
 
-// Every literal ios/.swiftlint.yml bans in a feature module, each at its mark.
+// Every literal ios/.swiftlint.yml bans in a feature module, each at its mark. The colour and font lines take their
+// numbers from names, so that each line shows one rule.
 struct Literals: View {
+    let level: Double
+    let size: CGFloat
+    let gap: CGFloat = 16 // want "numbers from DesignSystem"
+    let count = 1_000 // want "numbers from DesignSystem"
+    let mask = 0x1F // want "numbers from DesignSystem"
+
     var body: some View {
-        VStack(spacing: 8) { // want "spacing and sizes from DesignSystem"
+        VStack(spacing: 8) { // want "numbers from DesignSystem"
             Text("a")
-                .foregroundStyle(Color(red: 1, green: 0, blue: 0)) // want "colours from DesignSystem"
-                .background(Color(.sRGB, white: 0.5, opacity: 1)) // want "colours from DesignSystem"
-                .tint(Color(hue: 0.5, saturation: 1, brightness: 1)) // want "colours from DesignSystem"
+                .foregroundStyle(Color(red: level, green: level, blue: level)) // want "colours from DesignSystem"
+                .background(Color(.sRGB, white: level, opacity: level)) // want "colours from DesignSystem"
+                .tint(Color(hue: level, saturation: level, brightness: level)) // want "colours from DesignSystem"
             Text("b")
                 .foregroundStyle(Color("Brand")) // want "colours from DesignSystem"
-                .background(Color.gray.opacity(0.2)) // want "colours from DesignSystem"
+                .background(Color.gray.opacity(level)) // want "colours from DesignSystem"
                 .tint(.blue) // want "colours from DesignSystem"
                 .overlay(.black) // want "colours from DesignSystem"
                 .shadow(color: .black, radius: 0) // want "colours from DesignSystem"
             Text("c")
                 .foregroundStyle(Color(uiColor: .systemRed)) // want "colours from DesignSystem"
-                .background(Color(#colorLiteral(red: 1, green: 1, blue: 1, alpha: 1))) // want "colours from DesignSystem"
+                .background(Color(#colorLiteral(red: 0, green: 0, blue: 0, alpha: 0))) // want "colours from DesignSystem"
             Text("d")
-                .font(.system(size: 17, weight: .semibold)) // want "fonts from DesignSystem"
-                .font(.custom("Inter", size: 15)) // want "fonts from DesignSystem"
+                .font(.system(size: size, weight: .semibold)) // want "fonts from DesignSystem"
+                .font(.custom("Inter", size: size)) // want "fonts from DesignSystem"
             Text("e")
-                .padding(16) // want "spacing and sizes from DesignSystem"
-                .padding(.horizontal, 12) // want "spacing and sizes from DesignSystem"
-                .padding([.top, .bottom], 0.5) // want "spacing and sizes from DesignSystem"
-                .frame(width: 44) // want "spacing and sizes from DesignSystem"
-                .frame(maxWidth: 320, alignment: .leading) // want "spacing and sizes from DesignSystem"
-                .offset(y: -2) // want "spacing and sizes from DesignSystem"
-            RoundedRectangle(cornerRadius: 12) // want "spacing and sizes from DesignSystem"
-            Spacer(minLength: 4) // want "spacing and sizes from DesignSystem"
+                .padding(16) // want "numbers from DesignSystem"
+                .padding(.horizontal, 12) // want "numbers from DesignSystem"
+                .padding([.top, .bottom], 0.5) // want "numbers from DesignSystem"
+                .padding(CGFloat(16)) // want "numbers from DesignSystem"
+                .frame(width: 44, height: 44) // want "numbers from DesignSystem"
+                .frame(maxWidth: 320, alignment: .leading) // want "numbers from DesignSystem"
+                .offset(y: -2) // want "numbers from DesignSystem"
+                .lineSpacing(4) // want "numbers from DesignSystem"
+                .shadow(radius: 4) // want "numbers from DesignSystem"
+                .opacity(0.5) // want "numbers from DesignSystem"
+            RoundedRectangle(cornerRadius: 12) // want "numbers from DesignSystem"
+            Spacer(minLength: 4) // want "numbers from DesignSystem"
+            LazyVGrid(columns: [GridItem(.fixed(44))]) {} // want "numbers from DesignSystem"
         }
     }
 
@@ -38,7 +50,7 @@ struct Literals: View {
     }
 
     func newer() -> Bool {
-        if #available(iOS 27, *) { // want "checks no platform"
+        if #available(iOS 27, *) { // want "checks no platform|numbers from DesignSystem"
             return true
         }
         return false

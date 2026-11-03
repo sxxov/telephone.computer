@@ -15,7 +15,7 @@ trailing_comma:
   mandatory_comma: true
 
 # A feature module draws with DesignSystem, so the values below are DesignSystem's to own. Each rule bans a literal
-# where a token belongs; 0 is no value, so layout allows it. Semantic system styles (.primary, .secondary, .tint) are
+# where a token belongs; 0 is no value, so it stays allowed. Semantic system styles (.primary, .secondary, .tint) are
 # not literals.
 custom_rules:
   literal_colour:
@@ -33,13 +33,13 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module takes its fonts from DesignSystem (RFC 6.5)
     severity: error
-  literal_layout:
-    name: Literal spacing or size
+  # Every number token: spacing, sizes, radii, opacity, durations and the rest are DesignSystem's.
+  literal_number:
+    name: Literal number
     included: /Packages/Features/
-    regex: >-
-      (\.padding\s*\(\s*(\.\w+\s*,\s*|\[[^\]]*\]\s*,\s*)?-?[\d.]*[1-9]|\b(spacing|minLength|cornerRadius|width|height|minWidth|idealWidth|maxWidth|minHeight|idealHeight|maxHeight|x|y|top|leading|bottom|trailing)\s*:\s*-?[\d.]*[1-9]|\.cornerRadius\s*\(\s*[\d.]*[1-9])
-    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
-    message: A feature module takes its spacing and sizes from DesignSystem (RFC 6.5)
+    regex: \b(?!0+(?:\.0+)?\b)(?:0x[0-9A-Fa-f_]+|\d[\d_]*(?:\.\d[\d_]*)?)\b
+    match_kinds: [number]
+    message: A feature module takes its numbers from DesignSystem (RFC 6.5)
     severity: error
   platform_check:
     name: Platform check
