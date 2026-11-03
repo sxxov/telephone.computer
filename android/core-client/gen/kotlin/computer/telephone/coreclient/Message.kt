@@ -38,6 +38,8 @@ data class RetryRequest(
     // The message's row.
     val messageKey: String = "",
 ) {
+    override fun toString(): String = "RetryRequest(messageKey=[redacted])"
+
     companion object : ProtoCodec<RetryRequest> {
         override fun read(r: ProtoReader): RetryRequest {
             var messageKey = ""
@@ -116,7 +118,7 @@ data class ReactRequest(
     // The emoji.
     val emoji: String = "",
 ) {
-    override fun toString(): String = "ReactRequest(messageKey=${messageKey}, emoji=[redacted])"
+    override fun toString(): String = "ReactRequest(messageKey=[redacted], emoji=[redacted])"
 
     companion object : ProtoCodec<ReactRequest> {
         override fun read(r: ProtoReader): ReactRequest {
@@ -199,7 +201,7 @@ data class UnreactRequest(
     // The emoji.
     val emoji: String = "",
 ) {
-    override fun toString(): String = "UnreactRequest(messageKey=${messageKey}, emoji=[redacted])"
+    override fun toString(): String = "UnreactRequest(messageKey=[redacted], emoji=[redacted])"
 
     companion object : ProtoCodec<UnreactRequest> {
         override fun read(r: ProtoReader): UnreactRequest {
@@ -240,7 +242,7 @@ data class EditRequest(
     // The new text.
     val text: String = "",
 ) {
-    override fun toString(): String = "EditRequest(messageKey=${messageKey}, text=[redacted])"
+    override fun toString(): String = "EditRequest(messageKey=[redacted], text=[redacted])"
 
     companion object : ProtoCodec<EditRequest> {
         override fun read(r: ProtoReader): EditRequest {
@@ -323,6 +325,8 @@ data class DeleteRequest(
     // Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
     val forEveryone: Boolean = false,
 ) {
+    override fun toString(): String = "DeleteRequest(messageKey=[redacted], forEveryone=${forEveryone})"
+
     companion object : ProtoCodec<DeleteRequest> {
         override fun read(r: ProtoReader): DeleteRequest {
             var messageKey = ""
@@ -404,6 +408,8 @@ data class ForwardRequest(
     // The chat it goes to.
     val toChatKey: String = "",
 ) {
+    override fun toString(): String = "ForwardRequest(messageKey=[redacted], toChatKey=[redacted])"
+
     companion object : ProtoCodec<ForwardRequest> {
         override fun read(r: ProtoReader): ForwardRequest {
             var messageKey = ""
@@ -433,6 +439,8 @@ sealed interface ForwardResponse {
         // The key of the new row.
         val key: String = "",
     ) : ForwardResponse {
+        override fun toString(): String = "Queued(key=[redacted])"
+
         companion object : ProtoCodec<ForwardResponse.Queued> {
             override fun read(r: ProtoReader): ForwardResponse.Queued {
                 var key = ""

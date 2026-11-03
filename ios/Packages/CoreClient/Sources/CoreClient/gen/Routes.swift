@@ -59,6 +59,12 @@ extension Route.Conversation: ProtoMessage {
     }
 }
 
+extension Route.Conversation: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension Route {
     /// The deep-link path of this route.
     public var deepLink: String {

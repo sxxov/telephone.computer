@@ -16,6 +16,8 @@ sealed interface RowChange {
         // The key of the row it follows, or empty for the first position.
         val afterKey: String = "",
     ) : RowChange {
+        override fun toString(): String = "Insert(row=${row}, afterKey=[redacted])"
+
         companion object : ProtoCodec<RowChange.Insert> {
             override fun read(r: ProtoReader): RowChange.Insert {
                 var row = 0
@@ -67,6 +69,8 @@ sealed interface RowChange {
         // The key of the row removed.
         val key: String = "",
     ) : RowChange {
+        override fun toString(): String = "Remove(key=[redacted])"
+
         companion object : ProtoCodec<RowChange.Remove> {
             override fun read(r: ProtoReader): RowChange.Remove {
                 var key = ""
@@ -93,6 +97,8 @@ sealed interface RowChange {
         // The key of the row it now follows, or empty for the first position.
         val afterKey: String = "",
     ) : RowChange {
+        override fun toString(): String = "Move(key=[redacted], afterKey=[redacted])"
+
         companion object : ProtoCodec<RowChange.Move> {
             override fun read(r: ProtoReader): RowChange.Move {
                 var key = ""

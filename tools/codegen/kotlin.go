@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
-	"telephone.computer/tools/internal/privacy"
 )
 
 type kotlin struct{ pkg string }
@@ -57,7 +56,7 @@ func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string) {
 }
 
 // kotlinType writes a message as a data class, a data object when it has no fields, or a sealed interface, each
-// with its codec; a data class with content fields prints them as [redacted]. parent is the sealed interface a case
+// with its codec; a data class prints the fields it may not as [redacted]. parent is the sealed interface a case
 // implements.
 func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent string) {
 	name, supers := string(m.Desc.Name()), []string{}
@@ -120,13 +119,13 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 	fmt.Fprintf(b, "%s    }\n%s}\n", in, in)
 }
 
-// kotlinRedacting writes the toString of a data class with content fields: the data class's own format, with each
-// content field as [redacted].
+// kotlinRedacting writes the toString of a data class with fields it may not print: the data class's own format, with
+// each such field as [redacted].
 func kotlinRedacting(b *strings.Builder, m *protogen.Message, in string) {
 	fields := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := "[redacted]"
-		if !privacy.Content(f.Desc) {
+		if printable(f) {
 			value = "${" + kotlinName(f.Desc.JSONName()) + "}"
 		}
 		fields = append(fields, f.Desc.JSONName()+"="+value)

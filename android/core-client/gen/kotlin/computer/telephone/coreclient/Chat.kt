@@ -34,6 +34,8 @@ data class ObserveChatRequest(
     // The chat.
     val chatKey: String = "",
 ) {
+    override fun toString(): String = "ObserveChatRequest(chatKey=[redacted])"
+
     companion object : ProtoCodec<ObserveChatRequest> {
         override fun read(r: ProtoReader): ObserveChatRequest {
             var chatKey = ""
@@ -109,7 +111,7 @@ data class ChatRow(
     // What the source allows in this chat.
     val capabilities: ChatCapabilities,
 ) : ObservedRow {
-    override fun toString(): String = "ChatRow(key=${key}, title=[redacted], avatar=${avatar}, accountKey=${accountKey}, networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities})"
+    override fun toString(): String = "ChatRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities})"
 
     companion object : ProtoCodec<ChatRow> {
         override fun read(r: ProtoReader): ChatRow {
@@ -248,6 +250,8 @@ data class ObserveTimelineRequest(
     // How many rows the window holds.
     val limit: Int = 0,
 ) {
+    override fun toString(): String = "ObserveTimelineRequest(chatKey=[redacted], anchorKey=[redacted], limit=${limit})"
+
     companion object : ProtoCodec<ObserveTimelineRequest> {
         override fun read(r: ProtoReader): ObserveTimelineRequest {
             var chatKey = ""
@@ -317,7 +321,7 @@ data class SendRequest(
     // The key of the row this message replies to, or empty.
     val replyToKey: String = "",
 ) {
-    override fun toString(): String = "SendRequest(chatKey=${chatKey}, text=[redacted], replyToKey=${replyToKey})"
+    override fun toString(): String = "SendRequest(chatKey=[redacted], text=[redacted], replyToKey=[redacted])"
 
     companion object : ProtoCodec<SendRequest> {
         override fun read(r: ProtoReader): SendRequest {
@@ -351,6 +355,8 @@ sealed interface SendResponse {
         // The key of the new row.
         val key: String = "",
     ) : SendResponse {
+        override fun toString(): String = "Queued(key=[redacted])"
+
         companion object : ProtoCodec<SendResponse.Queued> {
             override fun read(r: ProtoReader): SendResponse.Queued {
                 var key = ""
@@ -435,7 +441,7 @@ data class SendAttachmentRequest(
     // The key of the row this message replies to, or empty.
     val replyToKey: String = "",
 ) {
-    override fun toString(): String = "SendAttachmentRequest(chatKey=${chatKey}, kind=${kind}, path=[redacted], mimeType=${mimeType}, fileName=[redacted], caption=[redacted], replyToKey=${replyToKey})"
+    override fun toString(): String = "SendAttachmentRequest(chatKey=[redacted], kind=${kind}, path=[redacted], mimeType=${mimeType}, fileName=[redacted], caption=[redacted], replyToKey=[redacted])"
 
     companion object : ProtoCodec<SendAttachmentRequest> {
         override fun read(r: ProtoReader): SendAttachmentRequest {
@@ -481,6 +487,8 @@ sealed interface SendAttachmentResponse {
         // The key of the new row.
         val key: String = "",
     ) : SendAttachmentResponse {
+        override fun toString(): String = "Queued(key=[redacted])"
+
         companion object : ProtoCodec<SendAttachmentResponse.Queued> {
             override fun read(r: ProtoReader): SendAttachmentResponse.Queued {
                 var key = ""
@@ -554,6 +562,8 @@ data class MarkReadRequest(
     // The newest row the conversation showed.
     val messageKey: String = "",
 ) {
+    override fun toString(): String = "MarkReadRequest(chatKey=[redacted], messageKey=[redacted])"
+
     companion object : ProtoCodec<MarkReadRequest> {
         override fun read(r: ProtoReader): MarkReadRequest {
             var chatKey = ""
@@ -593,6 +603,8 @@ data class SetTypingRequest(
     // Set while the user types; cleared when they stop or leave the chat.
     val typing: Boolean = false,
 ) {
+    override fun toString(): String = "SetTypingRequest(chatKey=[redacted], typing=${typing})"
+
     companion object : ProtoCodec<SetTypingRequest> {
         override fun read(r: ProtoReader): SetTypingRequest {
             var chatKey = ""

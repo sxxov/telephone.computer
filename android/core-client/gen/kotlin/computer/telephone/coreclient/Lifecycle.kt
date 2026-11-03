@@ -20,6 +20,8 @@ data class StartRequest(
     // protects what is in it (C102).
     val dataDirectory: String = "",
 ) {
+    override fun toString(): String = "StartRequest(dataDirectory=[redacted])"
+
     companion object : ProtoCodec<StartRequest> {
         override fun read(r: ProtoReader): StartRequest {
             var dataDirectory = ""

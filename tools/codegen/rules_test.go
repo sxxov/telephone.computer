@@ -193,6 +193,16 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 			observed(field("snapshot", 1, "TYPE_BOOL")),
 			"t.v1.S.Watch: Res must be `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`",
 		},
+		// A stored description would stand in for the redacting printer it shares a name with.
+		"a field named as Swift's printer": {
+			`message_type { name: "M" ` + field("description", 1, "TYPE_STRING") + ` }`,
+			"t.v1.M.description: a field may not be named description, which Swift's printers use",
+		},
+		"a field named as Swift's debug printer": {
+			`message_type { name: "M" field { name: "debug_description" json_name: "debugDescription" number: 1` +
+				` label: LABEL_OPTIONAL type: TYPE_STRING } }`,
+			"t.v1.M.debug_description: a field may not be named debugDescription, which Swift's printers use",
+		},
 		"a platform host method that streams": {
 			`message_type { name: "M" } service { name: "PlatformHostService" method { name: "Watch"` +
 				` input_type: ".t.v1.M" output_type: ".t.v1.M" server_streaming: true } }`,
@@ -250,15 +260,19 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 	}
 }
 
-// A struct or data class that declares a content field, raw content or a credential, prints it as [redacted], as
-// shared/sensitive's types do on the server; one that declares none keeps the language's printers. WireTest.kt and
-// WireTests.swift print real values every way the languages print.
-func TestContentFieldsPrintRedacted(t *testing.T) {
+// The apps' printers show a field only when it declares NONE, or holds no text and declares nothing. Every other field
+// prints as [redacted], as shared/sensitive's types do on the server: content, an identifier, text that declares
+// nothing, and a level this build does not know. A struct or data class with no such field keeps the language's
+// printers. WireTest.kt and WireTests.swift print real values every way the languages print.
+func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("kind", 2, "TYPE_STRING")+
-		` } message_type { name: "Plain" `+field("kind", 1, "TYPE_STRING")+` }`, func(f *descriptorpb.FileDescriptorProto) {
+	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("key", 2, "TYPE_STRING")+
+		field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+field("count", 5, "TYPE_INT32")+
+		field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+field("kind", 1, "TYPE_STRING")+
+		field("count", 2, "TYPE_INT32")+` }`, func(f *descriptorpb.FileDescriptorProto) {
+		login, plain := f.MessageType[0].Field, f.MessageType[1].Field
 		for fd, s := range map[*descriptorpb.FieldDescriptorProto]privacyv1.Sensitivity{
-			f.MessageType[0].Field[0]: content, f.MessageType[0].Field[1]: none, f.MessageType[1].Field[0]: none,
+			login[0]: content, login[1]: identifier, login[2]: none, login[5]: 9, plain[0]: none,
 		} {
 			fd.Options = &descriptorpb.FieldOptions{}
 			proto.SetExtension(fd.Options, privacyv1.E_Sensitivity, s)
@@ -276,8 +290,10 @@ func TestContentFieldsPrintRedacted(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"T.swift": "extension Login: Redacting {\n    public var customMirror: Mirror {\n" +
-			"        Mirror(self, children: [\"token\": Redacted(), \"kind\": kind], displayStyle: .struct)\n    }\n}",
-		"kotlin/p/T.kt": "override fun toString(): String = \"Login(token=[redacted], kind=${kind})\"",
+			"        Mirror(self, children: [\"token\": Redacted(), \"key\": Redacted(), \"kind\": kind, \"note\": Redacted()," +
+			" \"count\": count, \"level\": Redacted()], displayStyle: .struct)\n    }\n}",
+		"kotlin/p/T.kt": "override fun toString(): String = " +
+			"\"Login(token=[redacted], key=[redacted], kind=${kind}, note=[redacted], count=${count}, level=[redacted])\"",
 	} {
 		if !strings.Contains(out[name], want) {
 			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
@@ -285,7 +301,7 @@ func TestContentFieldsPrintRedacted(t *testing.T) {
 	}
 	for name, plain := range map[string]string{"T.swift": "extension Plain: Redacting", "kotlin/p/T.kt": "\"Plain("} {
 		if strings.Contains(out[name], plain) {
-			t.Errorf("%s redacts Plain, which declares no content:\n%s", name, out[name])
+			t.Errorf("%s redacts Plain, whose fields all print:\n%s", name, out[name])
 		}
 	}
 }

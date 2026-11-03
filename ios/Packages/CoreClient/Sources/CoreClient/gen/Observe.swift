@@ -110,6 +110,12 @@ extension RowChange.Insert: ProtoMessage {
     }
 }
 
+extension RowChange.Insert: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["row": row, "afterKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension RowChange.Update: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var row: UInt32 = 0
@@ -144,6 +150,12 @@ extension RowChange.Remove: ProtoMessage {
     }
 }
 
+extension RowChange.Remove: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension RowChange.Move: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var key: String = ""
@@ -161,5 +173,11 @@ extension RowChange.Move: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.string(1, key)
         w.string(2, afterKey)
+    }
+}
+
+extension RowChange.Move: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted(), "afterKey": Redacted()], displayStyle: .struct)
     }
 }

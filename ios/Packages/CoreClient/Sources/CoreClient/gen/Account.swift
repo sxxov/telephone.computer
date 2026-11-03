@@ -439,6 +439,12 @@ extension StartLoginResponse: ProtoMessage {
     }
 }
 
+extension StartLoginResponse: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["loginKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension SubmitLoginStepRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var loginKey: String = ""
@@ -459,6 +465,12 @@ extension SubmitLoginStepRequest: ProtoMessage {
         w.string(1, loginKey)
         w.string(2, stepKey)
         for v in inputs { w.message(3, v) }
+    }
+}
+
+extension SubmitLoginStepRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["loginKey": Redacted(), "stepKey": stepKey, "inputs": inputs], displayStyle: .struct)
     }
 }
 
@@ -543,6 +555,12 @@ extension CancelLoginRequest: ProtoMessage {
     }
 }
 
+extension CancelLoginRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["loginKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension CancelLoginResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -569,6 +587,12 @@ extension LogoutRequest: ProtoMessage {
     }
 }
 
+extension LogoutRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["accountKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension LogoutResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -592,6 +616,12 @@ extension ObserveLoginRequest: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, loginKey)
+    }
+}
+
+extension ObserveLoginRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["loginKey": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -735,6 +765,12 @@ extension LoginStepKind.Complete: ProtoMessage {
     }
 }
 
+extension LoginStepKind.Complete: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["accountKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension LoginStepKind.Failed: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var message: String = ""
@@ -850,6 +886,6 @@ extension SyncStatusRow: ProtoMessage {
 
 extension SyncStatusRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": key, "networkName": networkName, "accountName": Redacted(), "state": state, "message": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "networkName": networkName, "accountName": Redacted(), "state": state, "message": Redacted()], displayStyle: .struct)
     }
 }

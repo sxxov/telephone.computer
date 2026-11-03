@@ -318,6 +318,12 @@ extension ObserveChatRequest: ProtoMessage {
     }
 }
 
+extension ObserveChatRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension ObserveChatResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var snapshot: Bool = false
@@ -384,7 +390,7 @@ extension ChatRow: ProtoMessage {
 
 extension ChatRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": key, "title": Redacted(), "avatar": avatar, "accountKey": accountKey, "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities], displayStyle: .struct)
     }
 }
 
@@ -472,6 +478,12 @@ extension ObserveTimelineRequest: ProtoMessage {
     }
 }
 
+extension ObserveTimelineRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "anchorKey": Redacted(), "limit": limit], displayStyle: .struct)
+    }
+}
+
 extension ObserveTimelineResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var snapshot: Bool = false
@@ -520,7 +532,7 @@ extension SendRequest: ProtoMessage {
 
 extension SendRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["chatKey": chatKey, "text": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
+        Mirror(self, children: ["chatKey": Redacted(), "text": Redacted(), "replyToKey": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -559,6 +571,12 @@ extension SendResponse.Queued: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, key)
+    }
+}
+
+extension SendResponse.Queued: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -616,7 +634,7 @@ extension SendAttachmentRequest: ProtoMessage {
 
 extension SendAttachmentRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["chatKey": chatKey, "kind": kind, "path": Redacted(), "mimeType": mimeType, "fileName": Redacted(), "caption": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
+        Mirror(self, children: ["chatKey": Redacted(), "kind": kind, "path": Redacted(), "mimeType": mimeType, "fileName": Redacted(), "caption": Redacted(), "replyToKey": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -658,6 +676,12 @@ extension SendAttachmentResponse.Queued: ProtoMessage {
     }
 }
 
+extension SendAttachmentResponse.Queued: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension SendAttachmentResponse.Refused: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var reason: SendRefusal? = nil
@@ -695,6 +719,12 @@ extension MarkReadRequest: ProtoMessage {
     }
 }
 
+extension MarkReadRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "messageKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension MarkReadResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -721,6 +751,12 @@ extension SetTypingRequest: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.string(1, chatKey)
         w.bool(2, typing)
+    }
+}
+
+extension SetTypingRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "typing": typing], displayStyle: .struct)
     }
 }
 

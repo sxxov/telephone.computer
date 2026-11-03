@@ -123,6 +123,12 @@ extension StartChatRequest: ProtoMessage {
     }
 }
 
+extension StartChatRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["accountKey": Redacted(), "contactKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension StartChatResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -158,6 +164,12 @@ extension StartChatResponse.Started: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, chatKey)
+    }
+}
+
+extension StartChatResponse.Started: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -203,7 +215,7 @@ extension ObserveContactsRequest: ProtoMessage {
 
 extension ObserveContactsRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["accountKey": accountKey, "query": Redacted(), "limit": limit], displayStyle: .struct)
+        Mirror(self, children: ["accountKey": Redacted(), "query": Redacted(), "limit": limit], displayStyle: .struct)
     }
 }
 
@@ -258,6 +270,6 @@ extension ContactRow: ProtoMessage {
 
 extension ContactRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": key, "name": Redacted(), "detail": Redacted(), "avatar": avatar], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "name": Redacted(), "detail": Redacted(), "avatar": Redacted()], displayStyle: .struct)
     }
 }

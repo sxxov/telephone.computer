@@ -245,6 +245,12 @@ extension SetPinnedRequest: ProtoMessage {
     }
 }
 
+extension SetPinnedRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "pinned": pinned], displayStyle: .struct)
+    }
+}
+
 extension SetPinnedResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -303,6 +309,12 @@ extension SetArchivedRequest: ProtoMessage {
     }
 }
 
+extension SetArchivedRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "archived": archived], displayStyle: .struct)
+    }
+}
+
 extension SetArchivedResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -332,6 +344,12 @@ extension SetMutedRequest: ProtoMessage {
     }
 }
 
+extension SetMutedRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "duration": duration], displayStyle: .struct)
+    }
+}
+
 extension SetMutedResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -358,6 +376,12 @@ extension SetMarkedUnreadRequest: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.string(1, chatKey)
         w.bool(2, markedUnread)
+    }
+}
+
+extension SetMarkedUnreadRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": Redacted(), "markedUnread": markedUnread], displayStyle: .struct)
     }
 }
 
@@ -465,7 +489,7 @@ extension InboxRow: ProtoMessage {
 
 extension InboxRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": key, "title": Redacted(), "avatar": avatar, "accountKey": accountKey, "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted], displayStyle: .struct)
     }
 }
 

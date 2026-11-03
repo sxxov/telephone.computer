@@ -139,20 +139,24 @@ struct Transport: CoreTransport {
     }
 }
 
-/// A credential or raw content never prints: each content field reads [redacted] in interpolation,
+/// Only a field declared NONE prints. A credential, raw content or a key reads [redacted] in interpolation,
 /// String(reflecting:) and dump, in its own message and in one that holds it.
-@Test func contentFieldsPrintRedacted() {
+@Test func onlyFieldsDeclaredNonePrint() {
     let sentinel = "sentinel-6f1c"
+    let key = "key-sentinel-91d"
     let values: [Any] = [
         WriteSecretRequest(secret: .sessionToken, value: sentinel),
-        SubmitLoginStepRequest(loginKey: "l", stepKey: "s", inputs: [LoginInput(id: "code", value: sentinel)]),
+        SubmitLoginStepRequest(loginKey: key, stepKey: "s", inputs: [LoginInput(id: "code", value: sentinel)]),
         ReadSecretResponse.found(.init(value: sentinel)),
+        SendRequest(chatKey: key, text: sentinel),
+        Route.conversation(.init(chatKey: key)),
     ]
     for value in values {
         var dumped = ""
         dump(value, to: &dumped)
         for printed in ["\(value)", String(reflecting: value), dumped] {
-            #expect(!printed.contains(sentinel) && printed.contains("[redacted]"), "\(printed)")
+            let leaked = printed.contains(sentinel) || printed.contains(key)
+            #expect(!leaked && printed.contains("[redacted]"), "\(printed)")
         }
     }
 }

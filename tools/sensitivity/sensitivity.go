@@ -1,8 +1,8 @@
-// Command sensitivity fails when a field of the server API or the core API that holds text does not declare how
-// sensitive it is. It builds the repository's buf workspace into descriptors, and checks every field in the api/ and
-// core/ files that holds text, as tools/internal/privacy decides it (privacy.Text): a string or bytes field, repeated or
-// not; a map with a string or bytes key or value; and the well-known types that wrap or hold strings. An unset option,
-// or its zero (SENSITIVITY_UNSPECIFIED), fails.
+// Command sensitivity fails when a field of the server API, the core API or the route table that holds text does not
+// declare how sensitive it is. It builds the repository's buf workspace into descriptors, and checks every field in the
+// api/, core/ and routes/ files that holds text, as tools/internal/privacy decides it (privacy.Text): a string or bytes
+// field, repeated or not; a map with a string or bytes key or value; and the well-known types that wrap or hold
+// strings. An unset option, or its zero (SENSITIVITY_UNSPECIFIED), fails.
 //
 // It also fails a content field (privacy.Content) whose protovalidate rules do more than bound its size. The server's
 // interceptor runs every rule on every request, and a violation travels back to the client and into the error it
@@ -13,7 +13,7 @@
 // fields this build cannot read fails closed, and so does a content map keyed by text whose values are messages, since
 // a violation inside a value is named by its key.
 //
-//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/]
+//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/]
 package main
 
 import (
@@ -44,7 +44,7 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "print the buf command and the files checked, and run nothing")
 	verbose := flag.Bool("verbose", false, "print every checked field and its sensitivity")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
-	prefix := flag.String("prefix", "api/,core/", "check the schema files whose path starts with any of these")
+	prefix := flag.String("prefix", "api/,core/,routes/", "check the schema files whose path starts with any of these")
 	flag.Parse()
 	prefixes := strings.Split(*prefix, ",")
 	if *dryRun {

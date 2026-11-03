@@ -21,16 +21,17 @@ public enum CoreAPIError: Error, Equatable, Sendable {
     case unimplemented(String)
 }
 
-/// Redacted stands in for a content field, raw content or a credential, wherever a value is printed, dumped or
-/// reflected, as shared/sensitive's types do on the server.
+/// Redacted stands in for a field that may not print, wherever a value is printed, dumped or reflected, as
+/// shared/sensitive's types do on the server. Only a field declared NONE, or one that holds no text and declares
+/// nothing, prints: content, credentials and identifiers do not.
 public struct Redacted: CustomStringConvertible, CustomDebugStringConvertible, Sendable {
     public var description: String { "[redacted]" }
     public var debugDescription: String { description }
 }
 
-/// Redacting is a type with content fields. Its mirror shows each as Redacted, and its descriptions print the mirror as
-/// Swift prints a struct, so interpolation, String(reflecting:) and dump never show the content, nor does printing any
-/// value that holds one.
+/// Redacting is a type with fields that may not print. Its mirror shows each as Redacted, and its descriptions print
+/// the mirror as Swift prints a struct, so interpolation, String(reflecting:) and dump never show them, nor does
+/// printing any value that holds one.
 public protocol Redacting: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {}
 
 extension Redacting {

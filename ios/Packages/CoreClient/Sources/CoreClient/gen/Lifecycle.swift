@@ -109,6 +109,12 @@ extension StartRequest: ProtoMessage {
     }
 }
 
+extension StartRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["dataDirectory": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension StartResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }

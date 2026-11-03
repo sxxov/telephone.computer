@@ -230,6 +230,12 @@ extension RetryRequest: ProtoMessage {
     }
 }
 
+extension RetryRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension RetryResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -290,7 +296,7 @@ extension ReactRequest: ProtoMessage {
 
 extension ReactRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["messageKey": messageKey, "emoji": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["messageKey": Redacted(), "emoji": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -354,7 +360,7 @@ extension UnreactRequest: ProtoMessage {
 
 extension UnreactRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["messageKey": messageKey, "emoji": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["messageKey": Redacted(), "emoji": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -389,7 +395,7 @@ extension EditRequest: ProtoMessage {
 
 extension EditRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["messageKey": messageKey, "text": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["messageKey": Redacted(), "text": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -451,6 +457,12 @@ extension DeleteRequest: ProtoMessage {
     }
 }
 
+extension DeleteRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": Redacted(), "forEveryone": forEveryone], displayStyle: .struct)
+    }
+}
+
 extension DeleteResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -509,6 +521,12 @@ extension ForwardRequest: ProtoMessage {
     }
 }
 
+extension ForwardRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": Redacted(), "toChatKey": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension ForwardResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -544,6 +562,12 @@ extension ForwardResponse.Queued: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, key)
+    }
+}
+
+extension ForwardResponse.Queued: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": Redacted()], displayStyle: .struct)
     }
 }
 

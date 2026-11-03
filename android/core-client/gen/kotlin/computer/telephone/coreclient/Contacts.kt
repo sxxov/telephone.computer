@@ -18,6 +18,8 @@ data class StartChatRequest(
     // The contact, as its row names it.
     val contactKey: String = "",
 ) {
+    override fun toString(): String = "StartChatRequest(accountKey=[redacted], contactKey=[redacted])"
+
     companion object : ProtoCodec<StartChatRequest> {
         override fun read(r: ProtoReader): StartChatRequest {
             var accountKey = ""
@@ -47,6 +49,8 @@ sealed interface StartChatResponse {
         // The chat's key, which the conversation takes.
         val chatKey: String = "",
     ) : StartChatResponse {
+        override fun toString(): String = "Started(chatKey=[redacted])"
+
         companion object : ProtoCodec<StartChatResponse.Started> {
             override fun read(r: ProtoReader): StartChatResponse.Started {
                 var chatKey = ""
@@ -122,7 +126,7 @@ data class ObserveContactsRequest(
     // How many rows the list holds.
     val limit: Int = 0,
 ) {
-    override fun toString(): String = "ObserveContactsRequest(accountKey=${accountKey}, query=[redacted], limit=${limit})"
+    override fun toString(): String = "ObserveContactsRequest(accountKey=[redacted], query=[redacted], limit=${limit})"
 
     companion object : ProtoCodec<ObserveContactsRequest> {
         override fun read(r: ProtoReader): ObserveContactsRequest {
@@ -194,7 +198,7 @@ data class ContactRow(
     // Their avatar, as a media reference the core resolves, or empty for none.
     val avatar: String = "",
 ) : ObservedRow {
-    override fun toString(): String = "ContactRow(key=${key}, name=[redacted], detail=[redacted], avatar=${avatar})"
+    override fun toString(): String = "ContactRow(key=[redacted], name=[redacted], detail=[redacted], avatar=[redacted])"
 
     companion object : ProtoCodec<ContactRow> {
         override fun read(r: ProtoReader): ContactRow {

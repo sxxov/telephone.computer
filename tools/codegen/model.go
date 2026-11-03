@@ -2,11 +2,13 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/codegen/lang"
 	"telephone.computer/tools/internal/privacy"
 )
@@ -102,11 +104,16 @@ func eachMessage(ms []*protogen.Message, fn func(*protogen.Message) error) error
 }
 
 // check holds a message to the shapes the app languages support: a oneof is a message of its own whose cases are
-// messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps.
+// messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps. No
+// field takes the name of a Swift printer, which as a stored property would replace the redacting one.
 func check(m *protogen.Message) error {
 	for _, f := range m.Fields {
 		if err := supported(f); err != nil {
 			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
+		}
+		if printers[f.Desc.JSONName()] {
+			return fmt.Errorf("%s: a field may not be named %s, which Swift's printers use", f.Desc.FullName(),
+				f.Desc.JSONName())
 		}
 	}
 	if len(m.Oneofs) > 0 && !sealed(m.Desc) {
@@ -144,6 +151,9 @@ func supported(f *protogen.Field) error {
 
 const timestamp = "google.protobuf.Timestamp"
 
+// printers are the Swift names of CustomStringConvertible's and CustomDebugStringConvertible's requirements.
+var printers = lang.Set("description debugDescription")
+
 // scalar is how each app language spells a scalar kind; read names the runtime's reader and writer.
 type scalar struct{ swift, kotlin, swiftZero, kotlinZero, read string }
 
@@ -161,19 +171,20 @@ func sealed(m protoreflect.MessageDescriptor) bool {
 	return m.Oneofs().Len() == 1 && m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
 }
 
-// redacts reports a struct or data class that declares a content field (privacy.Content, the analyzers' rule): raw
-// content or a credential, which its printers show as [redacted], as shared/sensitive's types do on the server. A
-// sealed message declares none of its own: each case's message redacts its own content.
+// printable reports a field the apps' printers show: one that declares NONE, or holds no text (privacy.Text) and
+// declares nothing. Any other prints as [redacted], as shared/sensitive's types do on the server: content, a
+// credential, an identifier, which may be reversible (a chat key is a hash of the chat), and a level this build does
+// not know yet.
+func printable(f *protogen.Field) bool {
+	level := privacy.Level(f.Desc)
+	return level == privacyv1.Sensitivity_SENSITIVITY_NONE ||
+		level == privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED && !privacy.Text(f.Desc)
+}
+
+// redacts reports a struct or data class with a field that is not printable, whose printers it replaces. A sealed
+// message has no field of its own to print: each case's message redacts its own.
 func redacts(m *protogen.Message) bool {
-	if sealed(m.Desc) {
-		return false
-	}
-	for _, f := range m.Fields {
-		if privacy.Content(f.Desc) {
-			return true
-		}
-	}
-	return false
+	return !sealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool { return !printable(f) })
 }
 
 // payloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.

@@ -146,14 +146,15 @@ class WireTest {
         assertFailsWith<CoreAPIException.Unimplemented> { host.answer(method + "DeleteSecret", wire("secret_request")) }
     }
 
-    // A credential or raw content never prints: each content field reads [redacted] in toString and interpolation, in
-    // its own message and in one that holds it.
+    // Only a field declared NONE prints. A credential, raw content or a key reads [redacted] in toString and
+    // interpolation, in its own message and in one that holds it.
     @Test
-    fun contentFieldsPrintRedacted() {
+    fun onlyFieldsDeclaredNonePrint() {
         val sentinel = "sentinel-6f1c"
+        val key = "key-sentinel-91d"
         val login =
             SubmitLoginStepRequest(
-                loginKey = "l",
+                loginKey = key,
                 stepKey = "s",
                 inputs = listOf(LoginInput(id = "code", value = sentinel)),
             )
@@ -162,9 +163,11 @@ class WireTest {
                 WriteSecretRequest(secret = Secret.SESSION_TOKEN, value = sentinel).toString(),
                 "$login",
                 "${ReadSecretResponse.Found(value = sentinel)}",
+                SendRequest(chatKey = key, text = sentinel).toString(),
+                "${Route.Conversation(chatKey = key)}",
             )
         for (text in printed) {
-            assertFalse(sentinel in text, text)
+            assertFalse(sentinel in text || key in text, text)
             assertTrue("[redacted]" in text, text)
         }
     }

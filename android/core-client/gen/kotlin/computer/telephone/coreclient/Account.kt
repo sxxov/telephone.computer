@@ -155,6 +155,8 @@ data class StartLoginResponse(
     // The login's key.
     val loginKey: String = "",
 ) {
+    override fun toString(): String = "StartLoginResponse(loginKey=[redacted])"
+
     companion object : ProtoCodec<StartLoginResponse> {
         override fun read(r: ProtoReader): StartLoginResponse {
             var loginKey = ""
@@ -183,6 +185,8 @@ data class SubmitLoginStepRequest(
     // A value for each of the step's fields.
     val inputs: List<LoginInput> = emptyList(),
 ) {
+    override fun toString(): String = "SubmitLoginStepRequest(loginKey=[redacted], stepKey=${stepKey}, inputs=${inputs})"
+
     companion object : ProtoCodec<SubmitLoginStepRequest> {
         override fun read(r: ProtoReader): SubmitLoginStepRequest {
             var loginKey = ""
@@ -296,6 +300,8 @@ data class CancelLoginRequest(
     // The login.
     val loginKey: String = "",
 ) {
+    override fun toString(): String = "CancelLoginRequest(loginKey=[redacted])"
+
     companion object : ProtoCodec<CancelLoginRequest> {
         override fun read(r: ProtoReader): CancelLoginRequest {
             var loginKey = ""
@@ -330,6 +336,8 @@ data class LogoutRequest(
     // The login, as ObserveSyncStatus names it.
     val accountKey: String = "",
 ) {
+    override fun toString(): String = "LogoutRequest(accountKey=[redacted])"
+
     companion object : ProtoCodec<LogoutRequest> {
         override fun read(r: ProtoReader): LogoutRequest {
             var accountKey = ""
@@ -364,6 +372,8 @@ data class ObserveLoginRequest(
     // The login, as StartLogin named it.
     val loginKey: String = "",
 ) {
+    override fun toString(): String = "ObserveLoginRequest(loginKey=[redacted])"
+
     companion object : ProtoCodec<ObserveLoginRequest> {
         override fun read(r: ProtoReader): ObserveLoginRequest {
             var loginKey = ""
@@ -521,6 +531,8 @@ sealed interface LoginStepKind {
         // The new login's key, as ObserveSyncStatus and the inbox name it.
         val accountKey: String = "",
     ) : LoginStepKind {
+        override fun toString(): String = "Complete(accountKey=[redacted])"
+
         companion object : ProtoCodec<LoginStepKind.Complete> {
             override fun read(r: ProtoReader): LoginStepKind.Complete {
                 var accountKey = ""
@@ -695,7 +707,7 @@ data class SyncStatusRow(
     // The network's own words on a failure, or empty.
     val message: String = "",
 ) : ObservedRow {
-    override fun toString(): String = "SyncStatusRow(key=${key}, networkName=${networkName}, accountName=[redacted], state=${state}, message=[redacted])"
+    override fun toString(): String = "SyncStatusRow(key=[redacted], networkName=${networkName}, accountName=[redacted], state=${state}, message=[redacted])"
 
     companion object : ProtoCodec<SyncStatusRow> {
         override fun read(r: ProtoReader): SyncStatusRow {

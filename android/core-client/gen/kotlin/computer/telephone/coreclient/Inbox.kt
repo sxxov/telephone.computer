@@ -50,6 +50,8 @@ data class SetPinnedRequest(
     // Set to pin it, cleared to unpin it.
     val pinned: Boolean = false,
 ) {
+    override fun toString(): String = "SetPinnedRequest(chatKey=[redacted], pinned=${pinned})"
+
     companion object : ProtoCodec<SetPinnedRequest> {
         override fun read(r: ProtoReader): SetPinnedRequest {
             var chatKey = ""
@@ -131,6 +133,8 @@ data class SetArchivedRequest(
     // Set to archive it, cleared to bring it back.
     val archived: Boolean = false,
 ) {
+    override fun toString(): String = "SetArchivedRequest(chatKey=[redacted], archived=${archived})"
+
     companion object : ProtoCodec<SetArchivedRequest> {
         override fun read(r: ProtoReader): SetArchivedRequest {
             var chatKey = ""
@@ -170,6 +174,8 @@ data class SetMutedRequest(
     // How long, from now.
     val duration: MuteDuration,
 ) {
+    override fun toString(): String = "SetMutedRequest(chatKey=[redacted], duration=${duration})"
+
     companion object : ProtoCodec<SetMutedRequest> {
         override fun read(r: ProtoReader): SetMutedRequest {
             var chatKey = ""
@@ -209,6 +215,8 @@ data class SetMarkedUnreadRequest(
     // Set to mark it unread, cleared to clear the mark.
     val markedUnread: Boolean = false,
 ) {
+    override fun toString(): String = "SetMarkedUnreadRequest(chatKey=[redacted], markedUnread=${markedUnread})"
+
     companion object : ProtoCodec<SetMarkedUnreadRequest> {
         override fun read(r: ProtoReader): SetMarkedUnreadRequest {
             var chatKey = ""
@@ -328,7 +336,7 @@ data class InboxRow(
     // The chat is muted now.
     val muted: Boolean = false,
 ) : ObservedRow {
-    override fun toString(): String = "InboxRow(key=${key}, title=[redacted], avatar=${avatar}, accountKey=${accountKey}, networkName=${networkName}, kind=${kind}, preview=${preview}, lastActivityAt=${lastActivityAt}, unread=${unread}, markedUnread=${markedUnread}, pinned=${pinned}, archived=${archived}, muted=${muted})"
+    override fun toString(): String = "InboxRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, preview=${preview}, lastActivityAt=${lastActivityAt}, unread=${unread}, markedUnread=${markedUnread}, pinned=${pinned}, archived=${archived}, muted=${muted})"
 
     companion object : ProtoCodec<InboxRow> {
         override fun read(r: ProtoReader): InboxRow {

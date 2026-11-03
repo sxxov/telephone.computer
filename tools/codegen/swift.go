@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
-	"telephone.computer/tools/internal/privacy"
 )
 
 type swift struct{}
@@ -53,7 +52,7 @@ func swiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 }
 
 // swiftType writes a message as a struct, or a sealed message as an enum, with its nested types inside. A struct's
-// codec, and its redaction when it has content fields, follow as extensions.
+// codec, and its redaction when it has fields it may not print, follow as extensions.
 func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 	name, conform := m.Desc.Name(), "Hashable, Sendable"
 	if a.rows[m.Desc.FullName()] {
@@ -186,13 +185,13 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	fmt.Fprintf(b, "        %s\n    }\n}\n", strings.Join(writes, "\n        "))
 }
 
-// swiftRedacting writes the Redacting conformance of a struct with content fields: a mirror that shows each as
-// Redacted, from which the runtime prints its descriptions.
+// swiftRedacting writes the Redacting conformance of a struct with fields it may not print: a mirror that shows each
+// as Redacted, from which the runtime prints its descriptions.
 func swiftRedacting(b *strings.Builder, m *protogen.Message) {
 	children := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := swiftName(f.Desc.JSONName())
-		if privacy.Content(f.Desc) {
+		if !printable(f) {
 			value = "Redacted()"
 		}
 		children = append(children, fmt.Sprintf("%q: %s", f.Desc.JSONName(), value))
