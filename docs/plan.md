@@ -239,7 +239,16 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   From V1-14's conformance review: the seed-case readers (`CasePath`, `Cases`, `ReadCase`) move into a package that
   only tests import, listed in `scope.Harness`. devclient takes the login statuses and the linked-account page from
-  the generated core API, not from string literals and JSON.
+  the generated core API, not from string literals and JSON. The three test helpers that write and approve a seed
+  case (`approved`, `toApprove`, review's `main_test`) become one there.
+
+  From V1-14's last security review:
+  - The id map becomes one-to-one at every width: a keyed permutation that keeps the format, so a number maps the
+    same in integers, JIDs and text. The recorded-case check fails on a merge at any width; today it skips values
+    under six characters.
+  - Above MaxInt64, `unsignedRule` and the review honour `isZeroed`.
+  - `msgOrderID` is the phone's message counter and stays zeroed. If a reader ever needs it, write each order's rank
+    among the recording's orders, never the value.
 
   The harness's checks only ever get stricter (V1-07's security review): `logtest.Holds` squeezes every
   non-alphanumeric run to one space and drops `0x`, catching `% #x`, `%c`, `%o`, `%U`, `%b` and comma-separated

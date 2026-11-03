@@ -26,8 +26,8 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
    with their line numbers, are in the worktree.
 2. Read the audit file. Each `+` line is a finding at its key.
 3. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
-4. For each, look for an owner by what it computes, not by its name, in the repository and the worktree: RFC §8.4's
-   table first, then search (grep, find) for the same inputs or the same output, in `shared/` first. The same derived
+4. For each, look for an owner by what it computes, not its name, in the repository, the worktree and the pinned
+   upstream modules: RFC §8.4's table, then a search for the same inputs or output, `shared/` first. The same derived
    value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
 5. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
    (RFC §8.3) and `tools/internal/scope/scope.go#Harness` (tests only). A tool's own flags and files are its boundary.
