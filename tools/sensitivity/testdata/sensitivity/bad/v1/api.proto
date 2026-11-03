@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+// tools/sensitivity's test input, never an API: each field below that can carry text or bytes fails the check.
+package sensitivity.bad.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/wrappers.proto";
+import "privacy/v1/privacy.proto";
+
+// Message holds each shape of field the check looks at.
+message Message {
+  string body = 1;
+  bytes media = 2 [deprecated = true];
+  repeated string participant_ids = 3 [(privacy.v1.sensitivity) = SENSITIVITY_UNSPECIFIED];
+  map<int64, string> titles = 4;
+  google.protobuf.BytesValue thumbnail = 5;
+  google.protobuf.Struct extra = 6;
+  string declared = 7 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+
+  // Inner is a nested message.
+  message Inner {
+    string label = 1;
+  }
+}

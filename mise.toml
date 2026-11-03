@@ -82,6 +82,10 @@ run = "go run ./tools/nightly"
 description = "Fail if the server's build links a module that tools/licence forbids, such as a GPL-family one"
 run = "go run ./tools/cmd/licence ./server/..."
 
+[tasks."check:sensitivity"]
+description = "Fail on a string or bytes field of the server API, request or response, that declares no sensitivity (tools/sensitivity)"
+run = "go run ./tools/sensitivity"
+
 [tasks."check:recipes"]
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
 run = "go run ./tools/recipes"

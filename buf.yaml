@@ -2,8 +2,10 @@
 version: v2
 modules:
   - path: schema
-  # The codegen plugin's test input, never a product API, so tools/breaking compares schema/ alone.
+  # Test input that imports schema/'s options, never a product API, so tools/breaking compares schema/ alone: the
+  # codegen plugin's fixture, and tools/sensitivity's good and bad schemas.
   - path: tools/codegen/fixture/proto
+  - path: tools/sensitivity/testdata
 lint:
   use:
     - STANDARD
