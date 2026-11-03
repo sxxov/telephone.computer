@@ -488,18 +488,20 @@ func (c platformHostServiceClient) TimeZone(req *TimeZoneRequest) (*TimeZoneResp
 	return hostCall(c, PlatformHostServiceTimeZoneProcedure, req, &TimeZoneResponse{})
 }
 
-// hostCall encodes req, has call answer it, and decodes the answer into res.
+// hostCall encodes req, has call answer it, and decodes the answer into res. With an error it returns the zero
+// Res, so no caller reads a half-decoded answer.
 func hostCall[Res proto.Message](call func(string, []byte) ([]byte, error), procedure string, req proto.Message, res Res) (Res, error) {
+	var zero Res
 	b, err := proto.Marshal(req)
 	if err != nil {
-		return res, err
+		return zero, err
 	}
 	answer, err := call(procedure, b)
 	if err != nil {
-		return res, err
+		return zero, err
 	}
 	if err := proto.Unmarshal(answer, res); err != nil {
-		return res, fmt.Errorf("decode %T: %w", res, err)
+		return zero, fmt.Errorf("decode %T: %w", res, err)
 	}
 	return res, nil
 }

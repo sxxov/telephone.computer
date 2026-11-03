@@ -136,7 +136,8 @@ func TestAnUnbuiltMethodFailsNamingItsProcedure(t *testing.T) {
 }
 
 // The core calls the app through the platform host's client: it encodes the request, names the procedure the apps'
-// dispatchers answer, and decodes the answer; a failed call and an answer that does not decode both fail.
+// dispatchers answer, and decodes the answer; a failed call and an answer that does not decode both fail, with no
+// answer.
 func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 	t.Parallel()
 	answer, _ := hex.DecodeString(wireHex(t, "secret_found"))
@@ -155,12 +156,12 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 
 	refused := errors.New("locked")
 	failing := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return nil, refused })
-	if _, err := failing.TimeZone(&corev1.TimeZoneRequest{}); !errors.Is(err, refused) {
-		t.Errorf("a failed call = %v, want the app's error", err)
+	if got, err := failing.TimeZone(&corev1.TimeZoneRequest{}); got != nil || !errors.Is(err, refused) {
+		t.Errorf("a failed call = %v, %v; want nil and the app's error", got, err)
 	}
 	garbled := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return []byte{0xff}, nil })
-	if _, err := garbled.TimeZone(&corev1.TimeZoneRequest{}); err == nil {
-		t.Error("an answer that does not decode was returned")
+	if got, err := garbled.TimeZone(&corev1.TimeZoneRequest{}); got != nil || err == nil {
+		t.Errorf("an answer that does not decode = %v, %v; want nil and an error", got, err)
 	}
 }
 
