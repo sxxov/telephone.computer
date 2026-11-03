@@ -50,6 +50,10 @@ struct Literals: View {
         UIDevice.current.userInterfaceIdiom == .phone // want "checks no platform"
     }
 
+    func inter() -> UIFont? { // want "names no Color or Font type"
+        UIFont(name: "Inter", size: size) // want "names no Color or Font type"
+    }
+
     func onMac() -> Bool {
         ProcessInfo.processInfo.isiOSAppOnMac // want "checks no platform"
             || ProcessInfo.processInfo.isMacCatalystApp // want "checks no platform"

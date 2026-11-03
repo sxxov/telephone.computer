@@ -39,7 +39,7 @@ custom_rules:
   literal_font:
     name: Literal font
     included: /Packages/Features/
-    regex: (\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*")|\bUIFont\s*\(\s*name:)
+    regex: (\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module takes its fonts from DesignSystem (RFC 6.5)
     severity: error
