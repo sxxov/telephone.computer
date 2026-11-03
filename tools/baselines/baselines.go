@@ -55,6 +55,21 @@ type Finding struct {
 
 func (f Finding) String() string { return f.Pos + ": " + f.Message + " (" + f.Rule + ")" }
 
+// Unique returns findings in their order without repeats: a finding is one rule's message at one position, however
+// many loads of its file report it, such as a package and its test variant, or two builds.
+func Unique(findings []Finding) []Finding {
+	type id struct{ pos, rule, message string }
+	seen := map[id]bool{}
+	var unique []Finding
+	for _, finding := range findings {
+		if key := (id{finding.Pos, finding.Rule, finding.Message}); !seen[key] {
+			seen[key] = true
+			unique = append(unique, finding)
+		}
+	}
+	return unique
+}
+
 // File is a baseline: the rules it covers and their tolerated findings.
 type File struct {
 	Rules   []string

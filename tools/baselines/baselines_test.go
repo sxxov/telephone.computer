@@ -18,6 +18,18 @@ func finding(k baselines.Key) baselines.Finding {
 	return baselines.Finding{Key: k, Pos: k.File + ":1:1"}
 }
 
+// A repeat is the same rule's message at the same position; a different rule or message there is another finding.
+func TestUnique(t *testing.T) {
+	t.Parallel()
+	a := baselines.Finding{Key: key("sizes", "a.go", "F"), Pos: "a.go:1:1", Message: "m"}
+	otherRule, otherMessage, otherPos := a, a, a
+	otherRule.Rule, otherMessage.Message, otherPos.Pos = "catchall", "n", "a.go:2:1"
+	got := baselines.Unique([]baselines.Finding{a, otherRule, a, otherMessage, otherPos, otherRule})
+	if want := []baselines.Finding{a, otherRule, otherMessage, otherPos}; !slices.Equal(got, want) {
+		t.Fatalf("Unique = %v, want %v", got, want)
+	}
+}
+
 func TestParseAndFormat(t *testing.T) {
 	text := "# header\n\nrules: sizes networkname\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n1 sizes core/a.go#\n"
 	file, err := baselines.Parse(strings.NewReader(text))

@@ -62,7 +62,6 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 		position token.Position
 	}
 	var errs []error
-	seen := map[string]bool{}
 	var all []located
 	for _, act := range graph.Roots {
 		if act.Err != nil {
@@ -79,10 +78,7 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 				Pos:     fmt.Sprintf("%s:%d:%d", position.Filename, position.Line, position.Column),
 				Message: diagnostic.Message,
 			}
-			if id := finding.Pos + " " + finding.Rule + " " + finding.Message; !seen[id] { // a package and its test variant share files
-				seen[id] = true
-				all = append(all, located{finding, position})
-			}
+			all = append(all, located{finding, position})
 		}
 	}
 	slices.SortFunc(all, func(a, b located) int {
@@ -93,7 +89,7 @@ func collect(dir string, graph *checker.Graph) ([]baselines.Finding, error) {
 	for i, item := range all {
 		findings[i] = item.finding
 	}
-	return findings, errors.Join(errs...)
+	return baselines.Unique(findings), errors.Join(errs...) // a package and its test variant share files
 }
 
 // scope names the top-level declaration that holds pos, in whichever of the package's files holds it.
