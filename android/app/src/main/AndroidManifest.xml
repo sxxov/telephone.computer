@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- No backup and no device transfer: source sessions, keys and raw history stay on this phone (C21, C102). The
-         rules exclude everything for the Android versions that read them, and allowBackup covers the rest. -->
+         rules exclude everything for the Android versions that read them, and allowBackup covers the rest.
+         tools:targetApi is the newest API level an attribute here needs: 33, for predictive back. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
         android:label="${label}"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Telephone">
+        android:theme="@style/Theme.Telephone"
+        tools:targetApi="33">
         <activity
             android:name=".MainActivity"
             android:exported="true">
