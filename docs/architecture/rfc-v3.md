@@ -1392,7 +1392,8 @@ marked test.
 ~300 lines gets a shrink-only baseline (`tools/baselines/<rule>.txt`), where a stale entry fails.
 
 **Meta-tests and changes.** A meta-test per language fails if a rule file exists but is not switched on. Lint
-configuration changes only through a proposal (§11.6), never to get past a failure.
+configuration changes only through a proposal (§11.6), never to get past a failure. Closing another route to what a
+rule already forbids is not a change: it lands with its marked case, and the commit body names the rule it serves.
 
 ### 10.4 CI
 
@@ -1784,7 +1785,9 @@ hand-written step the mapper metric does not count (proposal 0004). §5.5 moves 
 the chief architect's decisions on V1-11's, V1-17's and V1-18's reviews: §8.3 makes the environment the server's
 boundary, read once by `server/config`, and puts `Start`'s config under the in-process row; §8.1 lets a protovalidate
 rule on content only require it or bound its size; §10.2 pins a tool our code compiles against beside that code's
-dependencies; §12 puts the Kotlin rules in `android/lint/` and the SwiftLint rules in `ios/.swiftlint.yml`.
+dependencies; §12 puts the Kotlin rules in `android/lint/` and the SwiftLint rules in `ios/.swiftlint.yml`. §10.3
+says that closing another route to what a rule already forbids is not a lint configuration change (the chief
+architect's decision on V1-25's review).
 
 **Owner decisions:**
 
