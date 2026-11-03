@@ -22,6 +22,11 @@ var (
 	goSensitive = protogen.GoImportPath(scope.Sensitive)
 )
 
+// errShape fails a request field whose shape the server API refuses: content that holds no text, or a message from
+// another package but a Timestamp. check:sensitivity owns both rules, for requests and responses alike, and says why
+// (tools/sensitivity's Shapes); go-server only has no type to give such a field.
+var errShape = errors.New("a shape check:sensitivity refuses, so the server package has no type for it")
+
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
 // Connect handler that converts each request before a handler sees it, with codecs whose errors quote nothing
@@ -193,13 +198,13 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		// The converted message is dropped, so its bytes are handed over, as NewMedia requires.
 		return list(goSensitive.Ident("Media")), append([]any{goSensitive.Ident("NewMedia"), "("}, append(get, ")")...), nil
 	case content:
-		return nil, nil, fmt.Errorf("content is text or media: a %s field may not declare SENSITIVITY_CONTENT", kind)
+		return nil, nil, errShape
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil
 	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
 		return list(goTime.Ident("Time")), append(get, ".AsTime()"), nil
 	case f.Message != nil && f.Message.GoIdent.GoImportPath != f.Parent.GoIdent.GoImportPath:
-		return nil, nil, errors.New("a message from another package is not supported in a server request")
+		return nil, nil, errShape
 	case f.Message != nil:
 		return list(f.Message.GoIdent.GoName), append([]any{"from", f.Message.GoIdent.GoName, "("}, append(get, ")")...), nil
 	case f.Enum != nil:

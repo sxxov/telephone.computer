@@ -104,13 +104,19 @@ func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescri
 	return nil
 }
 
-// Held returns the message fd holds, as Find looks into it: itself, repeated or not, or a map's values. It is nil when
-// fd holds no message, or holds a carrier, for which fd declares.
-func Held(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
-	held := fd.Message()
+// Message returns the message fd holds: its own type, repeated or not, or a map's values. It is nil when fd holds no
+// message.
+func Message(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
 	if fd.IsMap() {
-		held = fd.MapValue().Message()
+		return fd.MapValue().Message()
 	}
+	return fd.Message()
+}
+
+// Held returns the message fd holds (Message) as Find looks into it. It is nil when fd holds no message, or holds a
+// carrier, for which fd declares.
+func Held(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
+	held := Message(fd)
 	if held == nil || Carrier(held) {
 		return nil
 	}

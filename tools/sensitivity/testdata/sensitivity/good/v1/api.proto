@@ -5,6 +5,7 @@ syntax = "proto3";
 package sensitivity.good.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
 // Message holds each shape of field the check looks at.
@@ -61,6 +62,8 @@ message Message {
   ];
   // Text keys with message values pass when the keys are identifiers: a violation's path may name one.
   map<string, Inner> by_label = 12 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // An instant is the one message from outside the API a field may hold.
+  google.protobuf.Timestamp edited_at = 13;
 }
 
 // Labelled's message rule reads a message that holds no content.

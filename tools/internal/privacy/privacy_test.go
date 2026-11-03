@@ -142,28 +142,34 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// Message is the message a field holds, whatever it is; Held leaves out a carrier, for which the field declares.
 func TestHeld(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
 	captions := (&fixturev1.Captions{}).ProtoReflect().Descriptor()
 	for _, tc := range []struct {
-		fd   protoreflect.FieldDescriptor
-		want protoreflect.FullName
+		fd            protoreflect.FieldDescriptor
+		message, held protoreflect.FullName
 	}{
-		{field(request, "part"), "fixture.v1.EchoRequest.Part"},                  // a message
-		{field(captions, "next"), "fixture.v1.Captions"},                         // its own type
-		{field(captions, "captions"), "fixture.v1.EchoRequest.Part"},             // a map's message values
-		{field(request, "at"), "google.protobuf.Timestamp"},                      // a well-known type that holds no text
-		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), ""}, // a carrier: the field declares for it
-		{field((&fixturev1.Notes{}).ProtoReflect().Descriptor(), "notes"), ""},   // a map of strings
-		{field(request, "text"), ""},                                             // a string
+		{field(request, "part"), "fixture.v1.EchoRequest.Part", "fixture.v1.EchoRequest.Part"},                  // a message
+		{field(captions, "next"), "fixture.v1.Captions", "fixture.v1.Captions"},                                 // its own type
+		{field(captions, "captions"), "fixture.v1.EchoRequest.Part", "fixture.v1.EchoRequest.Part"},             // a map's values
+		{field(request, "at"), "google.protobuf.Timestamp", "google.protobuf.Timestamp"},                        // holds no text
+		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), "google.protobuf.StringValue", ""}, // a carrier
+		{field((&fixturev1.Notes{}).ProtoReflect().Descriptor(), "notes"), "", ""},                              // a map of strings
+		{field(request, "text"), "", ""}, // a string
 	} {
-		got := protoreflect.FullName("")
-		if md := privacy.Held(tc.fd); md != nil {
-			got = md.FullName()
+		name := func(md protoreflect.MessageDescriptor) protoreflect.FullName {
+			if md == nil {
+				return ""
+			}
+			return md.FullName()
 		}
-		if got != tc.want {
-			t.Errorf("Held(%s) = %q; want %q", tc.fd.FullName(), got, tc.want)
+		if got := name(privacy.Message(tc.fd)); got != tc.message {
+			t.Errorf("Message(%s) = %q; want %q", tc.fd.FullName(), got, tc.message)
+		}
+		if got := name(privacy.Held(tc.fd)); got != tc.held {
+			t.Errorf("Held(%s) = %q; want %q", tc.fd.FullName(), got, tc.held)
 		}
 	}
 }

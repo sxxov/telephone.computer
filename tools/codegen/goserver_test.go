@@ -30,8 +30,8 @@ func level(s privacyv1.Sensitivity) func(*descriptorpb.FileDescriptorProto) {
 }
 
 // The end-to-end behaviour of go-server's output is tested in tools/codegen/fixture; these are the types it gives each
-// request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing; the plugin
-// fails content of any other kind, which no sensitive type holds.
+// request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing, and content of
+// any other kind (Shapes), for which the plugin has no type.
 func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	t.Parallel()
 	const api = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }` +
@@ -48,7 +48,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		{"STRING", identifier, "A string"},
 		{"BYTES", none, "A []byte"},
 		{"UINT32", unset, "A uint32"},
-		{"UINT32", content, "t.v1.Req.a: content is text or media: a uint32 field may not declare SENSITIVITY_CONTENT"},
+		{"UINT32", content, "t.v1.Req.a: a shape check:sensitivity refuses"},
 	} {
 		gen := pluginOf(t, "t.v1", fmt.Sprintf(api, tc.kind), level(tc.level))
 		got := ""

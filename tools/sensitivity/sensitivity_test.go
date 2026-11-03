@@ -155,9 +155,9 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 	}
 }
 
-// Some shapes are refused whatever a field declares: content that holds no text, and the well-known types that hold a
-// value of any shape or wrap a scalar, as a field, repeated, or as a map's values. Good's optional scalar, its numbers
-// and its messages pass.
+// Some shapes are refused whatever a field declares: content that holds no text, and any message from outside the API
+// but a Timestamp, as a field, repeated, or as a map's values: those that hold a value of any shape, the wrappers, and
+// a type no list names. Good's optional scalar, its numbers, its messages and its Timestamp pass.
 func TestShapesTheAPIRefuses(t *testing.T) {
 	t.Parallel()
 	for fixture, want := range map[string][]string{
@@ -170,6 +170,7 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 			"sensitivity.bad.v1.Message.values holds google.protobuf.Value",
 			"sensitivity.bad.v1.Message.lists holds google.protobuf.ListValue",
 			"sensitivity.bad.v1.Message.limit holds google.protobuf.Int64Value",
+			"sensitivity.bad.v1.Message.wait holds google.protobuf.Duration",
 		},
 		"good": nil,
 	} {
@@ -193,7 +194,7 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 func TestReport(t *testing.T) {
 	t.Parallel()
 	const fail = " fields without a sensitivity, or rules or shapes that can echo content"
-	for fixtures, want := range map[string]string{"bad": "27" + fail, "good": "", "good bad": "19" + fail} {
+	for fixtures, want := range map[string]string{"bad": "28" + fail, "good": "", "good bad": "19" + fail} {
 		var prefixes []string
 		for _, fixture := range strings.Fields(fixtures) {
 			prefixes = append(prefixes, prefix(fixture))

@@ -6,6 +6,7 @@ package sensitivity.bad.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/wrappers.proto";
 import "privacy/v1/privacy.proto";
@@ -63,6 +64,8 @@ message Message {
   repeated google.protobuf.Value values = 18 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   map<int64, google.protobuf.ListValue> lists = 19 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   google.protobuf.Int64Value limit = 20;
+  // A message from outside the API that no rule names is refused too: the check admits only what it knows.
+  google.protobuf.Duration wait = 21;
 }
 
 // Ruled reads its content in a message rule, which can echo it.

@@ -16,9 +16,10 @@
 // It also fails two shapes in the server API, whatever a field declares (Shapes, over the -shapes files). A field that
 // declares SENSITIVITY_CONTENT but holds no text, such as a number, a timestamp or a message of ours, whose own fields
 // declare for themselves: the generator and the analyzers act on what a field declares, so a declaration that cannot
-// be true is refused rather than trusted. And a field of a well-known type that holds a value of any shape or wraps a
-// scalar: Any, Struct, Value and ListValue hold values no declaration on the field can describe, and the server API
-// spells an optional scalar as proto3's optional field, never as a wrapper message.
+// be true is refused rather than trusted. And a field that holds a message from outside those files other than a
+// Timestamp, which fails closed: Any, Struct, Value and ListValue hold values no declaration on the field can describe,
+// the server API spells an optional scalar as proto3's optional field, never as a wrapper message, and any other type
+// waits for a reason to admit it.
 //
 //	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/] [-shapes api/]
 package main
@@ -201,45 +202,8 @@ func keyed(fd protoreflect.FieldDescriptor) bool {
 // Check returns every field of the files under any of prefixes that holds text, in the set's order, with what each
 // declares.
 func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, error) {
-	files, err := described(set, prefixes)
-	if err != nil {
-		return nil, err
-	}
 	var fields []Field
-	for _, file := range files {
-		fields = walk(fields, file.Path(), file.Messages())
-	}
-	return fields, nil
-}
-
-// described returns the set's files under any of prefixes, in the set's order, as descriptors.
-func described(set *descriptorpb.FileDescriptorSet, prefixes []string) ([]protoreflect.FileDescriptor, error) {
-	files, err := protodesc.NewFiles(set)
-	if err != nil {
-		return nil, err
-	}
-	var found []protoreflect.FileDescriptor
-	for _, path := range set.GetFile() {
-		if !slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(path.GetName(), prefix) }) {
-			continue
-		}
-		file, err := files.FindFileByPath(path.GetName())
-		if err != nil {
-			return nil, err
-		}
-		found = append(found, file)
-	}
-	return found, nil
-}
-
-// walk appends the fields that hold text of each message, after those of the messages it nests.
-func walk(fields []Field, file string, messages protoreflect.MessageDescriptors) []Field {
-	for i := range messages.Len() {
-		message := messages.Get(i)
-		if message.IsMapEntry() {
-			continue
-		}
-		fields = walk(fields, file, message.Messages())
+	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
 			if !privacy.Text(fd) {
@@ -258,8 +222,43 @@ func walk(fields []Field, file string, messages protoreflect.MessageDescriptors)
 			}
 			fields = append(fields, field)
 		}
+	})
+	return fields, err
+}
+
+// visit calls fn with each message of the set's files under any of prefixes, in the set's order, each after the
+// messages it nests. A map's synthetic entry is no message of the schema's: its map field speaks for it.
+func visit(set *descriptorpb.FileDescriptorSet, prefixes []string,
+	fn func(file string, message protoreflect.MessageDescriptor),
+) error {
+	files, err := protodesc.NewFiles(set)
+	if err != nil {
+		return err
 	}
-	return fields
+	for _, path := range set.GetFile() {
+		if !slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(path.GetName(), prefix) }) {
+			continue
+		}
+		file, err := files.FindFileByPath(path.GetName())
+		if err != nil {
+			return err
+		}
+		visitMessages(file.Path(), file.Messages(), fn)
+	}
+	return nil
+}
+
+func visitMessages(file string, messages protoreflect.MessageDescriptors,
+	fn func(file string, message protoreflect.MessageDescriptor),
+) {
+	for i := range messages.Len() {
+		message := messages.Get(i)
+		if message.IsMapEntry() {
+			continue
+		}
+		visitMessages(file, message.Messages(), fn)
+		fn(file, message)
+	}
 }
 
 // kind names what a field that holds text holds: string, bytes, map, or the well-known type.
@@ -288,26 +287,8 @@ type Reach struct {
 
 // Reaching returns each rule in the files under any of prefixes that can read content held in another message.
 func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
-	files, err := described(set, prefixes)
-	if err != nil {
-		return nil, err
-	}
 	var reaches []Reach
-	for _, file := range files {
-		reaches = reaching(reaches, file.Path(), file.Messages())
-	}
-	return reaches, nil
-}
-
-// reaching appends the rules of each message, and of its fields, that can read content another message holds, after
-// those of the messages it nests.
-func reaching(reaches []Reach, file string, messages protoreflect.MessageDescriptors) []Reach {
-	for i := range messages.Len() {
-		message := messages.Get(i)
-		if message.IsMapEntry() {
-			continue
-		}
-		reaches = reaching(reaches, file, message.Messages())
+	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
 		unreported := messageRules(message) // one report per message rule, at the first content it reaches
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
@@ -328,8 +309,8 @@ func reaching(reaches []Reach, file string, messages protoreflect.MessageDescrip
 				reaches = append(reaches, Reach{file, string(fd.FullName()), rule, string(content.FullName())})
 			}
 		}
-	}
-	return reaches
+	})
+	return reaches, err
 }
 
 // celRules returns, by path, each CEL rule set in rules, each predefined rule (an extension), which is CEL too, and
