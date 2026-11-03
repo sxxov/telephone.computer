@@ -27,6 +27,10 @@ type Core struct {
 	store atomic.Pointer[store.Store]
 	// links lists the logins' connections, which the lifecycle drives; nil while the core links no network.
 	links func() []Link
+	// named finds the link of the login a doorbell names, by the reference the core minted when it registered that
+	// login's push channel, or returns nil. It is nil while the core registers no push channel, so no doorbell names a
+	// login the core knows.
+	named func(doorbell string) Link
 	life  lifecycle
 }
 

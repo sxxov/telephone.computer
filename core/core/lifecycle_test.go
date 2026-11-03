@@ -34,9 +34,14 @@ type link struct {
 	calls []string
 	// broken, when set, fails ConnectBackground at once.
 	broken error
+	// raw is the doorbell the last ConnectBackground took.
+	raw string
 }
 
 func newLink(c conn) *link { return &link{start: time.Now(), conn: c} }
+
+// doorbell is the doorbell that names l, as the core decodes it.
+func (l *link) doorbell() string { return fmt.Sprintf("a doorbell for %p", l) }
 
 func (l *link) set(to conn) {
 	l.mu.Lock()
@@ -80,9 +85,10 @@ func (l *link) Probe(ctx context.Context) error {
 
 // ConnectBackground runs until ctx ends, as a pass that has more to catch up on than time to do it, unless the link is
 // broken.
-func (l *link) ConnectBackground(ctx context.Context) error {
+func (l *link) ConnectBackground(ctx context.Context, doorbell string) error {
 	l.mu.Lock()
 	l.record("background")
+	l.raw = doorbell
 	broken := l.broken
 	l.mu.Unlock()
 	if broken != nil {
@@ -104,7 +110,7 @@ func (l *link) took() []string {
 	return calls
 }
 
-// started is a core with links, as the bridge will give it.
+// started is a core with links, as the bridge will give it, which knows each link's doorbell.
 func started(links ...*link) *Core {
 	c := New(nil)
 	c.links = func() []Link {
@@ -113,6 +119,14 @@ func started(links ...*link) *Core {
 			ls[i] = l
 		}
 		return ls
+	}
+	c.named = func(doorbell string) Link {
+		for _, l := range links {
+			if l.doorbell() == doorbell {
+				return l
+			}
+		}
+		return nil
 	}
 	return c
 }
@@ -203,8 +217,8 @@ func TestBackgroundDisconnectsBeforeItAnswersUnlessForegroundComes(t *testing.T)
 }
 
 // The systems debugger's case: the app goes to the background and its socket goes half-open while the OS sleeps the
-// device. Outside the foreground the core trusts no connection, so a refresh's Wake still runs its pass.
-func TestWakeRunsItsPassWhateverTheSocketSeemed(t *testing.T) {
+// device. Outside the foreground the core trusts no connection, so a refresh connects afresh.
+func TestARefreshConnectsWhateverTheSocketSeemed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLink(closed)
@@ -215,28 +229,82 @@ func TestWakeRunsItsPassWhateverTheSocketSeemed(t *testing.T) {
 		l.set(halfOpen)
 		wake(t, c, "", 10*time.Second)
 		expect(t, "a refresh", map[*link][]string{
-			l: {"connect@0s", "disconnect@9s", "background@19s", "background ended@28s"},
+			l: {"connect@0s", "disconnect@9s", "connect@19s", "disconnect@28s"},
 		})
 	})
 }
 
-// A push's Wake runs each login's background pass, and returns a second before the OS's deadline at the latest. In the
-// foreground it does nothing, and a Foreground ends a running pass at once rather than wait it out.
+// A refresh has no doorbell, so it runs no login's background sync, which would read one: it connects every login for
+// refreshFor, or until a second before the OS's deadline, then disconnects them. A Foreground ends it, and the
+// connections stay.
+func TestARefreshConnectsEveryLoginAndRunsNoBackgroundSync(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		a, b := newLink(closed), newLink(closed)
+		c := started(a, b)
+		wake(t, c, "", time.Minute)
+		expect(t, "a refresh", map[*link][]string{
+			a: {"connect@0s", "disconnect@20s"}, b: {"connect@0s", "disconnect@20s"},
+		})
+		wake(t, c, "", 10*time.Second)
+		expect(t, "a refresh near its deadline", map[*link][]string{
+			a: {"connect@20s", "disconnect@29s"}, b: {"connect@20s", "disconnect@29s"},
+		})
+		go wake(t, c, "", time.Minute)
+		time.Sleep(5 * time.Second)
+		foreground(t, c)
+		expect(t, "a refresh the app interrupts", map[*link][]string{
+			a: {"connect@29s", "probe@34s"}, b: {"connect@29s", "probe@34s"},
+		})
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// A doorbell names one login, and Wake runs that login's background sync alone, with the doorbell exactly as the OS
+// delivered it: running another login would show its network that the two accounts are linked. A doorbell that names
+// no login the core knows, as every doorbell does while the core registers no push channel, runs nothing, and Wake
+// answers at once.
+func TestADoorbellWakesOnlyTheLoginItNames(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		a, b := newLink(closed), newLink(closed)
+		c := started(a, b)
+		wake(t, c, a.doorbell(), 30*time.Second)
+		expect(t, "a's doorbell", map[*link][]string{a: {"background@0s", "background ended@29s"}, b: nil})
+		if a.raw != a.doorbell() {
+			t.Errorf("a's pass took the doorbell %q; want %q", a.raw, a.doorbell())
+		}
+
+		begin := time.Now()
+		wake(t, c, "a doorbell for a login since removed", 30*time.Second)
+		c.named = nil
+		wake(t, c, a.doorbell(), 30*time.Second)
+		if took := time.Since(begin); took != 0 {
+			t.Errorf("doorbells for no login answered after %s; want at once", took)
+		}
+		expect(t, "doorbells for no login", map[*link][]string{a: nil, b: nil})
+	})
+}
+
+// A doorbell's Wake returns a second before the OS's deadline at the latest. In the foreground it does nothing, and a
+// Foreground ends a running pass at once rather than wait it out.
 func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLink(closed)
 		c := started(l)
-		wake(t, c, "a doorbell", 30*time.Second)
+		wake(t, c, l.doorbell(), 30*time.Second)
 		expect(t, "a wake", map[*link][]string{l: {"background@0s", "background ended@29s"}})
 
-		go wake(t, c, "a doorbell", 30*time.Second)
+		go wake(t, c, l.doorbell(), 30*time.Second)
 		time.Sleep(5 * time.Second)
 		foreground(t, c)
 		expect(t, "a wake the app interrupts", map[*link][]string{
 			l: {"background@29s", "background ended@34s", "connect@34s"},
 		})
-		wake(t, c, "a doorbell", 30*time.Second)
+		wake(t, c, l.doorbell(), 30*time.Second)
 		expect(t, "a wake in the foreground", map[*link][]string{l: nil})
 		if err := c.Close(); err != nil {
 			t.Fatal(err)
@@ -244,23 +312,20 @@ func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	})
 }
 
-// A pass that fails, rather than running out of time, fails the Wake, so the adapter sees it; the others still run. The
-// error is the core's own: the connector's text may name accounts.
+// A pass that fails, rather than running out of time, fails the Wake, so the adapter sees it. The error is the core's
+// own: the connector's text may name accounts.
 func TestWakeFailsWithAPassThatFailed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		broken, l := newLink(closed), newLink(closed)
+		broken := newLink(closed)
 		broken.broken = errors.New("logged out of 15551234567@s.whatsapp.net")
-		c := started(broken, l)
-		req := &corev1.WakeRequest{Deadline: in(10 * time.Second)}
+		c := started(broken)
+		req := &corev1.WakeRequest{Deadline: in(10 * time.Second), Doorbell: broken.doorbell()}
 		_, err := c.Wake(t.Context(), req)
 		if !errors.Is(err, errPass) || strings.Contains(err.Error(), "15551234567") {
 			t.Errorf("Wake = %v; want errPass, without the connector's text", err)
 		}
-		expect(t, "a wake", map[*link][]string{
-			broken: {"background@0s"},
-			l:      {"background@0s", "background ended@9s"},
-		})
+		expect(t, "a wake", map[*link][]string{broken: {"background@0s"}})
 	})
 }
 

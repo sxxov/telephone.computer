@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,8 +22,9 @@ type Link interface {
 	// link is not connected, and returns when the network answers or ctx ends.
 	Probe(ctx context.Context) error
 	// ConnectBackground connects, waits for what arrived while the app was away, and disconnects, returning by the time
-	// ctx ends (bridgev2's BackgroundSyncingNetworkAPI).
-	ConnectBackground(ctx context.Context) error
+	// ctx ends (bridgev2's BackgroundSyncingNetworkAPI). doorbell, exactly as the OS delivered it, is its
+	// ConnectBackgroundParams' RawData, and ExtraData stays empty.
+	ConnectBackground(ctx context.Context, doorbell string) error
 }
 
 const (
@@ -33,6 +33,9 @@ const (
 	// backgroundGrace is the longest the connections outlive Background, so a quick return to the app keeps them (RFC
 	// 5.6). The OS's deadline cuts it shorter.
 	backgroundGrace = 30 * time.Second
+	// refreshFor is how long a refresh, a Wake with no doorbell, keeps every login connected (RFC 5.6), as bridgev2's
+	// RunOnce does without a login. The OS's deadline cuts it shorter.
+	refreshFor = 20 * time.Second
 	// deadlineMargin is how long before the OS's deadline Background and Wake answer, so the OS never suspends the core
 	// mid-call.
 	deadlineMargin = time.Second
@@ -116,19 +119,17 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 	}
 	ctx, end := c.preemptible(ctx, req.GetDeadline())
 	defer end()
-	grace, cancel := context.WithTimeout(ctx, backgroundGrace)
-	defer cancel()
-	<-grace.Done()
-	if !errors.Is(context.Cause(ctx), errForeground) {
-		c.disconnect()
-	}
+	c.hold(ctx, backgroundGrace)
 	return &corev1.BackgroundResponse{}, nil
 }
 
-// Wake runs every link's background pass at once, and returns a second before the request's deadline at the latest.
-// In the foreground it does nothing. Outside it the core trusts no connection, since its timers stop while the OS
-// suspends it, so a link still marked connected is disconnected first. Foreground ends a pass at once. The
-// notification pass and the memory windows are not built.
+// Wake runs one bounded pass while the app is away, and returns a second before the request's deadline at the latest.
+// A doorbell runs the background sync of the one login it names, with the doorbell, and nothing when it names no login
+// the core knows: running another login would show its network that the two accounts are linked. A refresh, which has
+// no doorbell, connects every link for refreshFor and then disconnects them; it runs no background sync, which would
+// read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers stop
+// while the OS suspends it, so a link still marked connected is disconnected first. Foreground ends a pass at once, and
+// a refresh's connections stay. The notification pass and the memory windows are not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	c.life.mu.Lock()
 	defer c.life.mu.Unlock()
@@ -140,17 +141,40 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 	}
 	ctx, end := c.preemptible(ctx, req.GetDeadline())
 	defer end()
-	var failed atomic.Bool
-	c.eachLink(func(l Link) {
-		// A pass that ran out of time did what it could, and the next catches up the rest.
-		if l.ConnectBackground(ctx) != nil && ctx.Err() == nil {
-			failed.Store(true)
-		}
-	})
-	if failed.Load() {
+	doorbell := req.GetDoorbell()
+	if doorbell == "" {
+		c.life.connected = true
+		// The connections end when hold disconnects them, so they keep ctx's values alone.
+		live := context.WithoutCancel(ctx)
+		c.eachLink(func(l Link) { l.Connect(live) })
+		c.hold(ctx, refreshFor)
+		return &corev1.WakeResponse{}, nil
+	}
+	l := c.login(doorbell)
+	// A pass that ran out of time did what it could, and the next catches up the rest.
+	if l != nil && l.ConnectBackground(ctx, doorbell) != nil && ctx.Err() == nil {
 		return nil, errPass
 	}
 	return &corev1.WakeResponse{}, nil
+}
+
+// login is the link of the login doorbell names, or nil.
+func (c *Core) login(doorbell string) Link {
+	if c.named == nil {
+		return nil
+	}
+	return c.named(doorbell)
+}
+
+// hold keeps the connections for at most d, ending when ctx does, then disconnects every link, unless the app came to
+// the foreground: then the connections stay. The caller holds mu.
+func (c *Core) hold(ctx context.Context, d time.Duration) {
+	held, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	<-held.Done()
+	if !errors.Is(context.Cause(ctx), errForeground) {
+		c.disconnect()
+	}
 }
 
 // preemptible bounds ctx by deadline, less deadlineMargin, and lets Foreground end it with errForeground. The caller
