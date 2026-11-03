@@ -150,6 +150,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - Turbine in the Android test dependencies, with
     `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` converted from `fold` to `test {}`
     as the JUnit 5 template's first site (RFC §9.4);
+  - a C21 leak check: a content sentinel and one goroutine-safe captured writer (for an `ErrorLog` or `slog`, with a
+    wait for a phrase), so each server boundary's test asserts that the sentinel reaches neither the response nor the
+    log; `tools/codegen/fixture/codecs_test.go#logs` and the `announcer`s in `tools/gate/gate_test.go` and
+    `tools/nightly/nightly_test.go` convert to it;
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton

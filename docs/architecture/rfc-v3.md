@@ -1132,7 +1132,8 @@ buf.yaml, buf.gen.yaml
 - the Go dispatcher;
 - **idiomatic** Swift structs and enums;
 - Kotlin data and sealed classes, with **closed** enums and Compose-stable types;
-- the server's handler interfaces (above) and the stored enum names (§8.2).
+- the server's handler interfaces (above), the codecs those handlers install, which refuse a request that does not
+  decode with one fixed error that never quotes it, and the stored enum names (§8.2).
 
 Swift and Kotlin code never sees `swift-protobuf` or `protobuf-kotlin-lite` runtime types. That avoids `UNRECOGNIZED`
 enum cases and Java message classes in UI code. Neither runtime is linked at all: the plugin copies its own small
@@ -1169,7 +1170,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 
 | Boundary | Validator | After it |
 | --- | --- | --- |
-| Network → server | Connect interceptor running protovalidate | Handlers get typed, valid messages |
+| Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
@@ -1734,7 +1735,8 @@ The same day §8.1 (the core API's own wire codec, the server's handler request 
 engineering decisions on the conformance reviews' proposals.
 
 **2026-11-04:** §5.2 and §9.2 name one recording path, the chief architect's decision on V1-14's review: a Mac
-companion built with the recorder tag, which in v3 is `core/cmd/devclient`.
+companion built with the recorder tag, which in v3 is `core/cmd/devclient`. §8.1 and §8.3 add the generated codecs
+that refuse an undecodable request with a fixed error, the server boundary's first gate (V1-11's review).
 
 **Owner decisions:**
 
