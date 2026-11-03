@@ -1,7 +1,7 @@
 // A plain Kotlin module: the generated code needs only the JDK and kotlinx.coroutines, so it builds without the
 // Android plugin. The app passes gen/compose-stability.conf to its Compose compiler, so these types skip recomposition.
 plugins {
-    kotlin("jvm") version "2.3.20"
+    alias(libs.plugins.kotlin.jvm)
 }
 
 kotlin {
@@ -20,9 +20,9 @@ tasks.test {
 }
 
 dependencies {
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(kotlin("test"))
-    testImplementation(platform("org.junit:junit-bom:5.13.4"))
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.kotlinx.coroutines.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
