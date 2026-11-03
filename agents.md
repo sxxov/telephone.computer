@@ -54,7 +54,7 @@ committed tree; never edits lint configuration, `scripts/guard.ts`, `tooling/leg
 - The chat behaves exactly like the source app; WhatsApp on iOS is the reference where the spec is silent.
 
 ## Owner only, and Git
-Owner only: spending beyond C133 and C141 (staging and production on Fly, OpenAI by use), publishing or pushing,
-accounts and store consoles, deleting the owner's data, product behaviour. Ask the delivery lead in one line and keep
-working on everything else. Check `git status` and your branch before editing; keep changes you did not make. Commit
-locally on your own branch (C79); the delivery lead merges. Never force-add ignored files or rewrite main's history.
+Owner only: spending beyond C133 and C141, publishing or pushing, accounts and store consoles, deleting the owner's
+data, product behaviour. Ask the delivery lead in one line and keep working on everything else. Check `git status` and
+your branch first; keep changes you did not make. Commit locally on your own branch (C79); the delivery lead merges.
+Never force-add ignored files or rewrite main's history. Adjacent repos (`~/Documents/projects/tielot`) are read-only.

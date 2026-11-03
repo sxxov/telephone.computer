@@ -24,7 +24,7 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
   - dark mode;
   - platform idioms;
   - parity with the source app.
-- Rank findings critical, major or minor. Critical and major findings block; minor ones go to the owner's backlog (C148).
+- Rank findings critical, major or minor. Critical and major findings block; minor ones are listed in your report, and the delivery lead passes them to the owner at the next gate (C148).
 - Point at the owning component or token (C139), never at a per-screen patch. Compare with the platform's own apps and with WhatsApp. Be exact.
 
 **Consult:** the chat UX design engineer and the flow owner.

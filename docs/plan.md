@@ -55,7 +55,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03, V0-04 | S0 | todo |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | todo |
 | V0-04 | Write `docs/product.md` | product-steward | V0-03 | S0 | todo |
-| V0-05 | Rewrite auto-memory to owner preferences | agent-efficiency-consultant | — | S0 | todo |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-01 | Lay out the monorepo and `mise` | tooling-engineer | — | S1 | todo |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | V1-01 | S1 | todo |
@@ -187,15 +186,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   obligations from `connector-licensing.md`. Read 01 from the main checkout. At most ~5k words.
 - **Done when.** Every id in RFC Appendix A exists, and each owner decision quotes its source.
 
-### V0-05 · Rewrite auto-memory to owner preferences
-**Role** agent-efficiency-consultant · **RFC** [§11.7](architecture/rfc-v3.md#117-docs-and-memory)
-- **Goal.** Memory holds who the owner is and how they like to work, not old procedure.
-- **Notes.** Archive the plan064 loop, the AD rounds, the capture procedure, rapid AD checks and the merge scripts.
-  Also archive "Test scope: related only", which D11 replaces. Bring "Art director gate" in line with D12. Keep and
-  update: Beeper as the benchmark; ask the owner before locking product decisions; fake sign-in rules; shared devices;
-  the Go toolchain; disk targets. It lives outside the repository, so report the change in a list.
-- **Done when.** `MEMORY.md` lists only preferences and references that still hold.
-
 ### V0-06 · Create the WhatsApp primary emulator
 **Role** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) (item 7) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D8)
 - **Goal.** A dedicated, persistent Android emulator that runs WhatsApp as the test number's primary device.
@@ -256,7 +246,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   - no validation outside boundary packages;
   - no `DangerousInternals`, SQL on upstream tables, or protocol clients outside `core/networks`;
   - no network-name checks outside `core/networks`;
-  - no sleeps in tests.
+  - no sleeps in tests;
+  - no test reads `docs/`: code holds lists, and docs point to the file.
 
   Each rule has tests with inline-marked expectations, and a meta-test that it is switched on.
 - **Done when.** Each analyzer catches a bad sample and passes a good one, in CI-equivalent `mise run check`.
@@ -265,9 +256,10 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** tooling-engineer · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence) [§9.1](architecture/rfc-v3.md#91-tiers) [§10.2](architecture/rfc-v3.md#102-one-task-runner)
 - **Goal.** One fast check per commit and one honest gate per merge batch, which never overloads the Mac.
 - **Notes.** `tools/audit` holds RFC §11.5's metrics plus the carried-patch count, with shrink-only baselines and
-  `--diff`. `tools/gate` takes a machine-wide lock on a rebased tree and runs batches. `mise run nightly` runs iOS L3,
-  L5, L6 and `-race`. The delivery lead starts it once a day: no background scheduler without the owner's OK. All are
-  tested Go, with `--dry-run`, `--verbose` and `--yes`.
+  `--diff`. `tools/gate` takes a machine-wide lock on a rebased tree, runs batches, and merges only on green in the
+  same command (the Bash tool does not honour `set -e`). `mise run nightly` runs iOS L3, L5, L6 and `-race`. The
+  delivery lead starts it once a day: no background scheduler without the owner's OK. All are tested Go, with
+  `--dry-run`, `--verbose` and `--yes`.
 - **Done when.** `mise run check` takes at most 30 s, `mise run gate` at most 5 min, and two gates started together
   queue instead of racing.
 
