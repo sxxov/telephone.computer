@@ -10,18 +10,16 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// The content path's errors (RFC §7.4, T7). An error made outside server/ingest and server/llm may print what it was
-// given: a provider's answer, a decoder's input, a caller's content. So no such error leaves the two packages as it
-// is: each function of theirs returns only clean errors, and a foreign one is wrapped in sensitive.NewErr, which
-// prints [redacted] and keeps errors.Is and errors.As.
+// The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests. An error made outside them
+// may print what it was given, so the rule reports a return statement whose error may come from another package's
+// function or method, an interface method of another package (ctx.Err, Close), a package variable of another package,
+// or a parameter of an exported function or of a function literal, unless sensitive.NewErr wraps it. It follows
+// local variables by all their assignments and unexported functions' parameters through their calls; errors.New of a
+// constant, and errors.Join and fmt.Errorf of clean errors, are clean.
 //
-// An error is clean when it is nil or a constant; what sensitive.NewErr returns; errors.New of a constant;
-// errors.Join, fmt.Errorf or append of clean errors, constants and numbers; a value or field of a type the content
-// path declares; a function literal (its own returns are checked); what a function or method the content path
-// declares returns; a package variable the content path declares; a local variable whose every assignment is clean;
-// or a parameter of an unexported function that is only ever called, each call passing a clean argument. Anything
-// else is foreign: what another package's function or method returns, an interface's method such as ctx.Err or
-// Close, a parameter of an exported function or method or of a function literal.
+// It is a first cut. Errors still get past it as concrete error types, through sensitive.Err and errors.As, through
+// out-parameters, channels and structs, and through interface methods and fields the content path declares, which it
+// trusts. V2-32 closes these.
 
 // errs checks one content-path package's returns.
 type errs struct {
