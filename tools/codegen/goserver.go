@@ -6,11 +6,11 @@ import (
 	"path"
 
 	"google.golang.org/protobuf/compiler/protogen"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	"telephone.computer/tools/internal/privacy"
 )
 
 var (
@@ -81,7 +81,7 @@ func (s *server) file(f *protogen.File) error {
 			}
 			// Connect serves a method with no side effects over GET too, with the request in the URL.
 			level := m.Desc.Options().(*descriptorpb.MethodOptions).GetIdempotencyLevel()
-			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && unfitForURL(m.Input, map[*protogen.Message]bool{}) {
+			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && unfitForURL(m.Input) {
 				return fmt.Errorf("%s: its request holds content or an identifier, so it may not be NO_SIDE_EFFECTS: "+
 					"Connect would serve it over GET, with the request in the URL, which proxy and access logs record; "+
 					"declare it IDEMPOTENT", m.Desc.FullName())
@@ -183,15 +183,17 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		}
 		return t
 	}
-	kind, content := f.Desc.Kind(), isContent(f)
+	kind, content := f.Desc.Kind(), privacy.Content(f.Desc)
 	switch {
 	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
 		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
 	case content && kind == protoreflect.StringKind:
 		return list(goSensitive.Ident("Text")), append([]any{goSensitive.Ident("NewText"), "("}, append(get, ")")...), nil
-	case content:
+	case content && kind == protoreflect.BytesKind:
 		// The converted message is dropped, so its bytes are handed over, as NewMedia requires.
 		return list(goSensitive.Ident("Media")), append([]any{goSensitive.Ident("NewMedia"), "("}, append(get, ")")...), nil
+	case content:
+		return nil, nil, fmt.Errorf("content is text or media: a %s field may not declare SENSITIVITY_CONTENT", kind)
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil
 	case f.Message != nil && f.Message.Desc.FullName() == timestamp:
@@ -209,34 +211,13 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
 }
 
-// sensitivity is the (privacy.v1.sensitivity) a field declares, UNSPECIFIED if none.
-func sensitivity(f *protogen.Field) privacyv1.Sensitivity {
-	return proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
-}
-
-// isContent says whether a request field holds content: it is string or bytes, and declares itself neither an
-// identifier nor none. check:sensitivity fails one that declares nothing; until it is fixed, that one is content.
-func isContent(f *protogen.Field) bool {
-	level, kind := sensitivity(f), f.Desc.Kind()
-	return (kind == protoreflect.StringKind || kind == protoreflect.BytesKind) &&
-		level != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER && level != privacyv1.Sensitivity_SENSITIVITY_NONE
-}
-
 // unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds content,
 // or an identifier of any kind, which only the allowlisted logger may write, in its own fields or in any message it
-// holds. seen guards a message that holds itself.
-func unfitForURL(m *protogen.Message, seen map[*protogen.Message]bool) bool {
-	if seen[m] {
-		return false
-	}
-	seen[m] = true
-	for _, f := range m.Fields {
-		if isContent(f) || sensitivity(f) == privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER ||
-			f.Message != nil && unfitForURL(f.Message, seen) {
-			return true
-		}
-	}
-	return false
+// holds.
+func unfitForURL(m *protogen.Message) bool {
+	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool {
+		return privacy.Content(fd) || privacy.Level(fd) == privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
+	}) != nil
 }
 
 var goScalars = map[protoreflect.Kind]string{
