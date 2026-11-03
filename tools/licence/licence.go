@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -67,5 +68,5 @@ func matches(rule, module string) bool {
 	if strings.HasSuffix(rule, "-") {
 		return strings.HasPrefix(module, rule)
 	}
-	return module == rule || strings.HasPrefix(module, rule+"/")
+	return scope.Within(module, rule)
 }

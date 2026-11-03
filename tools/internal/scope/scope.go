@@ -31,7 +31,12 @@ const (
 // Under reports whether pkgPath is one of roots or a package inside one of them. An external test package
 // (path_test) belongs to the package it tests.
 func Under(pkgPath string, roots ...string) bool {
-	path := strings.TrimSuffix(pkgPath, "_test")
+	return Within(strings.TrimSuffix(pkgPath, "_test"), roots...)
+}
+
+// Within reports whether path is one of roots or inside one of them, path element by element: a module or import path
+// as it is, with no _test package folded into the package it tests.
+func Within(path string, roots ...string) bool {
 	for _, root := range roots {
 		if path == root || strings.HasPrefix(path, root+"/") {
 			return true
