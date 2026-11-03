@@ -27,9 +27,14 @@ ANDROID_NDK_VERSION = "27.1.12297006"
 ANDROID_MIN_SDK = "24"
 # SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
 GOFLAGS = "-tags=sqlite_fts5"
+# The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead.
+TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
+# The port the local server (dev:server) listens on, on this Mac.
+DEV_SERVER_PORT = "8787"
 
 [vars]
-# build:ios and dev:ios build the one scheme alike, and differ only in the server.
+# build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
+# mise expands $VARIABLES here when it loads this file, before [env].
 xcodebuild_ios = "xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
 
 [tasks.check]
@@ -177,14 +182,15 @@ description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/proj
 run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
 
 [tasks."build:ios"]
-description = "Build the iOS app for the Simulator, against staging-v3"
+description = "Build the iOS app for the Simulator, against TELEPHONE_SERVER (staging-v3)"
 depends = ["build:core:ios", "build:ios:project"]
-run = "{{vars.xcodebuild_ios}}"
+run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
 
 [tasks."dev:ios"]
-description = "Build the iOS app for the Simulator against the local server, mise run dev:server's localhost:8787"
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server on DEV_SERVER_PORT"
 depends = ["build:core:ios", "build:ios:project"]
-run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=http://localhost:8787"
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
 
 [tasks."test:ios-l6"]
 description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue; the device journeys join it"
