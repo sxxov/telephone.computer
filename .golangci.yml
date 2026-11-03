@@ -58,11 +58,20 @@ linters:
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:
+      # Patterns match what an expression names, by package, so a renamed or dot import gets no further than a plain one.
+      analyze-types: true
       forbid:
         - pattern: ^print(ln)?$
           msg: the builtins write to stderr unformatted; log with log/slog, or return the value
         # The depguard rules above, for the calls that start a process without os/exec.
-        - pattern: ^(os\.StartProcess|syscall\.(Exec|ForkExec))$
+        - pattern: ^os\.StartProcess$
+          pkg: ^os$
+          msg: product code starts no process, and tools start commands through tools/internal/command
+        - pattern: ^syscall\.(Exec|ForkExec|StartProcess)$
+          pkg: ^syscall$
+          msg: product code starts no process, and tools start commands through tools/internal/command
+        - pattern: ^unix\.Exec$
+          pkg: ^golang\.org/x/sys/unix$
           msg: product code starts no process, and tools start commands through tools/internal/command
   exclusions:
     generated: lax
