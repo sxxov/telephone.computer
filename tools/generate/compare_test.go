@@ -41,12 +41,6 @@ func TestCompare(t *testing.T) {
 			want:  []string{"stale: shared/gen/old.pb.go"},
 		},
 		{
-			name:  "a tracked file already deleted from the tree is not stale",
-			tree:  map[string]string{"shared/gen/a.pb.go": "a"},
-			fresh: map[string]string{"shared/gen/a.pb.go": "a"},
-			have:  []string{"shared/gen/a.pb.go", "shared/gen/deleted.pb.go"},
-		},
-		{
 			name:  "output outside a gen directory breaks the rule",
 			tree:  map[string]string{"shared/a.pb.go": "a"},
 			fresh: map[string]string{"shared/a.pb.go": "a", "core/gen/b.go": "b"},

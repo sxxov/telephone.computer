@@ -50,16 +50,8 @@ func compare(tree, fresh string, have []string) ([]string, error) {
 		return nil, err
 	}
 	for _, rel := range have {
-		if wrote[rel] {
-			continue
-		}
-		// A tracked file already deleted from the tree is a correct deletion waiting for its commit.
-		_, err := os.Stat(filepath.Join(tree, rel))
-		switch {
-		case err == nil:
+		if !wrote[rel] {
 			drift = append(drift, "stale: "+rel)
-		case !errors.Is(err, fs.ErrNotExist):
-			return nil, err
 		}
 	}
 	sort.Strings(drift)

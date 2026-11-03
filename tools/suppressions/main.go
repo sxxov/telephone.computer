@@ -16,11 +16,9 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -113,8 +111,7 @@ func roots() []string {
 }
 
 // Find returns a finding, at file:line, for each marker on a line of a file that a ban's folder holds, in files
-// (slash-separated from root). A file that is gone is skipped: git lists a deleted file until its deletion is
-// committed.
+// (slash-separated from root).
 func Find(root string, files []string) ([]baselines.Finding, error) {
 	var found []baselines.Finding
 	for _, file := range files {
@@ -123,9 +120,6 @@ func Find(root string, files []string) ([]baselines.Finding, error) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
 		if err != nil {
 			return nil, err
 		}

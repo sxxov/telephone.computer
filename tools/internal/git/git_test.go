@@ -12,7 +12,7 @@ import (
 )
 
 // Files lists tracked files and untracked ones git does not ignore, in order and within the pathspecs; Tracked lists
-// the tracked ones alone. A tracked file deleted from the work tree is still listed.
+// the tracked ones alone. Neither lists a tracked file deleted from the work tree, whose deletion is not staged.
 func TestFilesAndTracked(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
@@ -32,12 +32,12 @@ func TestFilesAndTracked(t *testing.T) {
 		want      []string
 	}{
 		{"files", git.Files, []string{"ios", git.NoTestdata},
-			[]string{"ios/a.swift", "ios/b.swift", "ios/gone.swift", "ios/new.swift"}},
+			[]string{"ios/a.swift", "ios/b.swift", "ios/new.swift"}},
 		{"files, every one", git.Files, nil, []string{".gitignore", "ios/a.swift", "ios/b.swift",
-			"ios/deep/testdata/x/y.swift", "ios/gone.swift", "ios/new.swift", "ios/testdata/stub.swift", "readme.md"}},
+			"ios/deep/testdata/x/y.swift", "ios/new.swift", "ios/testdata/stub.swift", "readme.md"}},
 		{"files, excluding", git.Files, []string{"ios", ":(exclude)ios/b.swift", git.NoTestdata},
-			[]string{"ios/a.swift", "ios/gone.swift", "ios/new.swift"}},
-		{"tracked", git.Tracked, []string{"*.swift"}, []string{"ios/a.swift", "ios/b.swift", "ios/gone.swift"}},
+			[]string{"ios/a.swift", "ios/new.swift"}},
+		{"tracked", git.Tracked, []string{"*.swift"}, []string{"ios/a.swift", "ios/b.swift"}},
 		{"none", git.Files, []string{"android"}, nil},
 	} {
 		got, err := tc.list(repo.Dir, tc.pathspecs...)

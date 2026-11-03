@@ -34,7 +34,8 @@ const NoTestdata = ":(exclude,glob)**/testdata/**"
 
 // Files lists, in order, the files in dir's work tree that match pathspecs (every file when there are none), as git
 // names them from dir: tracked files, and untracked files that git does not ignore. A tracked file deleted from the
-// work tree is listed until its deletion is staged.
+// work tree is not listed, though git's index holds it until its deletion is staged, so a caller reads every file
+// it is given.
 func Files(dir string, pathspecs ...string) ([]string, error) {
 	return list(dir, []string{"--cached", "--others", "--exclude-standard"}, pathspecs)
 }
@@ -44,7 +45,23 @@ func Tracked(dir string, pathspecs ...string) ([]string, error) {
 	return list(dir, []string{"--cached"}, pathspecs)
 }
 
+// list lists the files git ls-files lists with flags, but those deleted from the work tree.
 func list(dir string, flags, pathspecs []string) ([]string, error) {
+	files, err := lsFiles(dir, flags, pathspecs)
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := lsFiles(dir, []string{"--deleted"}, pathspecs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(files, func(file string) bool {
+		_, gone := slices.BinarySearch(deleted, file)
+		return gone
+	}), nil
+}
+
+func lsFiles(dir string, flags, pathspecs []string) ([]string, error) {
 	args := slices.Concat([]string{"ls-files", "-z"}, flags, []string{"--"}, pathspecs)
 	out, err := Raw(dir, nil, args...)
 	if err != nil {

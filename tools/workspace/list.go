@@ -9,7 +9,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -110,10 +109,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	}
 	for _, file := range written {
 		path := filepath.Join(dir, filepath.FromSlash(file))
-		if compiled[path] || linked[path] || scope.InGen(file) {
-			continue
-		}
-		if _, err := os.Stat(path); err == nil { // a deletion waiting for its commit builds nothing
+		if !compiled[path] && !linked[path] && !scope.InGen(file) {
 			unread = append(unread, Unread{File: file, Line: packageLine(path)})
 		}
 	}
