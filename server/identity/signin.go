@@ -21,11 +21,9 @@ var errSignedIn = errors.New("the ID token has signed in already: sign in with t
 
 // SignIn checks the request's ID token and signs its device in: the person the token names, created at their first
 // sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
-// pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable. The
-// clock is read once: the token is checked, the taken nonces forgotten and the device signed in at the same now.
+// pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
-	now := time.Now()
-	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce, now)
+	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce, time.Now())
 	if errors.Is(err, idtoken.ErrUnavailable) {
 		return nil, connect.NewError(connect.CodeUnavailable,
 			errors.New("the provider's signing keys are out of reach: sign in again in a minute"))
@@ -38,6 +36,13 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		return nil, err
 	}
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
+		// The clock is read again once the writer is this call's, and a token past its time by then is refused. A
+		// sign-in that committed while this one waited read its clock earlier, so the nonces it forgot are of tokens
+		// already past their time then, and so at this reading.
+		now := time.Now()
+		if now.After(who.Until) {
+			return connect.NewError(connect.CodeUnauthenticated, idtoken.ErrExpired)
+		}
 		q := controldb.New(tx)
 		if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {
 			return err

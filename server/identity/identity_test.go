@@ -284,6 +284,55 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 	})
 }
 
+// A used token replayed at its last valid instant never signs in, though it waits for the writer beside a sign-in a
+// second later, which forgets the nonces past their time: whichever commits first, the replay finds its nonce taken
+// or itself past its time. The writer goes to a waiter at random, so the race runs many times.
+func TestAReplayWaitingBesideALaterSignInStaysRefused(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := control.Open(t)
+		s := serve(f, logtest.New(t))
+		ctx := t.Context()
+		for trial := range 20 {
+			used, err := signInAs("ana", nonce(2*trial))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.SignIn(ctx, used); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(idtoken.MaxAge) // the token's last valid instant
+			release := make(chan struct{})
+			var racers sync.WaitGroup
+			racers.Go(func() { // holds the writer until both sign-ins wait for it
+				if err := f.Write(ctx, func(*sql.Tx) error { <-release; return nil }); err != nil {
+					t.Error(err)
+				}
+			})
+			synctest.Wait()
+			var replayed error
+			racers.Go(func() { _, replayed = s.SignIn(ctx, used) })
+			synctest.Wait()
+			time.Sleep(time.Second)
+			later, err := signInAs("ben", nonce(2*trial+1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			racers.Go(func() {
+				if _, err := s.SignIn(ctx, later); err != nil {
+					t.Errorf("trial %d: the later sign-in = %v", trial, err)
+				}
+			})
+			synctest.Wait()
+			close(release)
+			racers.Wait()
+			if connect.CodeOf(replayed) != connect.CodeUnauthenticated {
+				t.Fatalf("trial %d: the replay = %v, want Unauthenticated", trial, replayed)
+			}
+		}
+	})
+}
+
 // A token that does not pass is refused with Unauthenticated naming the check, and the provider's keys out of reach
 // answer Unavailable, saying when to retry. Neither the answer nor the log quotes the token.
 func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
