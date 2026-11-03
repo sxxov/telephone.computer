@@ -21,8 +21,8 @@ import (
 )
 
 // Steps are the gate's: the per-commit check, its tests again uncached, with check:test's stop for hung tests, and the
-// baselines' shrink-only rule. Android L3 joins as its task, test:android-l3, once that task exists. Last, the tree
-// must be as committed: what a step wrote belongs in the commit.
+// baselines' shrink-only rule. Then Android L3, its task test:android-l3: Roborazzi compares every feature module's
+// previews with its snapshots. Last, the tree must be as committed: what a step wrote belongs in the commit.
 func Steps(base string) []steps.Step {
 	return []steps.Step{
 		{Name: "check", Args: []string{"mise", "run", "check"}},
