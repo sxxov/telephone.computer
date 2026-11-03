@@ -365,7 +365,7 @@ core/                         Go module telephone.computer/core
   sync/       window planner and upload queue, state and chat-state refresh, suggestions, setup facts (C131)
   notify/     the notification pass shared by the NSE and FCM entry points
   replay/     the player (tests, e2e builds), the recorder framework the network taps plug into, and the scrubber
-  cmd/devclient/  a Mac CLI over the same core: link by pairing code, receive, upload (gate G1, debugging)
+  cmd/devclient/  a Mac CLI over the same core: link by pairing code, record (recorder tag), receive, upload (G1, debugging)
 third_party/patches/          upstream patches we carry, each with its upstream PR link; the audit counts them
 shared/                       Go module used by core and server: generated server-API types, searchtext, chat key,
                               digests, `sensitive` types, limits
@@ -1230,7 +1230,9 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
 
    A debug-build tag writes type-tagged lines for every inbound event (messages, history chunks, receipts, app state,
    LID mappings) and for outbound results. Replay therefore runs the upstream connector, bridgev2 and our Matrix side,
-   which is where the defects were.
+   which is where the defects were. Recording runs on a Mac: `core/cmd/devclient`, built with the recorder tag, links
+   to the test number as a companion and drives one case per run from commands, at human pace. The tap sits below the
+   app's shell, so no app build records.
 2. **Scrubber.**
    - **Never recorded:** session material. Cases that need secrets, such as poll votes and encrypted reactions, use
      synthetic keys re-encrypted at record time.
@@ -1730,6 +1732,9 @@ chat (CH-14), join requests (SP-5), billing roles (SP-6) and the history ring (H
 The same day §8.1 (the core API's own wire codec, the server's handler request types), §8.2 (stored enum names), §9.2
 (where the WhatsApp recorder taps) and §11.5 (the re-implementation metric's scope) took the chief architect's
 engineering decisions on the conformance reviews' proposals.
+
+**2026-11-04:** §5.2 and §9.2 name one recording path, the chief architect's decision on V1-14's review: a Mac
+companion built with the recorder tag, which in v3 is `core/cmd/devclient`.
 
 **Owner decisions:**
 

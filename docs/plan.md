@@ -274,7 +274,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - today's Noise-level fake, ported for sockets;
   - synthetic message-secret keys in the scrubber, so encrypted reactions and phone edits, which now arrive as
     `secretEncryptedMessage`, can be recorded. V1-14 saw one such edit never acknowledged and redelivered at every
-    connect: replay it once the keys exist, and fix it upstream if the cause is there.
+    connect: replay it once the keys exist, and fix it upstream if the cause is there;
+  - `core/cmd/devclient`'s first version, ported from today's `mobile/cmd/recorder`: it links to the test number by
+    pairing code and, built with the recorder tag, drives one case per run from stdin. It is the one recording path
+    (RFC §9.2), and V2-10 grows the same command.
 
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
@@ -400,9 +403,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V2-10 · Build the dev client
 **Role** core-engineer · **RFC** [§5.2](architecture/rfc-v3.md#52-layout) [§13](architecture/rfc-v3.md#13-migration-plan) (G1)
 - **Goal.** A Mac CLI runs the real core, for G1 and for debugging.
-- **Notes.** `core/cmd/devclient` links to the test number with a pairing code, receives, prints chats and messages,
-  and uploads windows to staging-v3 through the dev sign-in provider. It counts as one of WhatsApp's four companion
-  slots.
+- **Notes.** `core/cmd/devclient`, which V2-27 starts as the recorder, gains receiving, printing chats and messages,
+  and uploading windows to staging-v3 through the dev sign-in provider. It keeps the recorder's companion slot, so the
+  Mac holds one of WhatsApp's four.
 - **Done when.** It links, receives a live message and uploads a window to staging-v3.
 
 ### V2-11 · Build the server client, planner and upload queue
