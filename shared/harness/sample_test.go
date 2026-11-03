@@ -134,7 +134,7 @@ func TestSampleL4RacingUploadsOfOneWindowStoreOneMemory(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				db, log := sqlitetest.Open(t, schema), &logtest.Writer{}
+				db, log := sqlitetest.Open(t, sqlitetest.Mattn, schema), &logtest.Writer{}
 				handler := memories(db, slog.New(slog.NewTextHandler(log, nil)))
 				time.Sleep(time.Hour)
 				var uploads sync.WaitGroup

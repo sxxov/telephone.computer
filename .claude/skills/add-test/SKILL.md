@@ -13,7 +13,7 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
    `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once;
-   - SQLite: `sqlitetest.Open(t, migrations)`, a template file copied per test (`nil` opens an empty one);
+   - SQLite: `sqlitetest.Open(t, open, migrations)` with the product's own opener (shared and tools: `Mattn`);
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
      read the cassette's diff, and commit it;
