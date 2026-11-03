@@ -890,7 +890,8 @@ enforce:
   - no swap on the machine;
   - core dumps disabled;
   - `GOTRACEBACK` never `crash`;
-  - panics recovered at the handler boundary, logging the stack without arguments;
+  - panics recovered only where a call or a deferred job enters, failing that one alone and logging the stack
+    without arguments;
   - Sentry configured without request bodies or local variables.
 - **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
   service) is the option if the owner wants none.
@@ -1188,6 +1189,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
 | Core ↔ UI (in process) | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
+| Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
 
 A Go analyzer forbids protovalidate calls, `json.Unmarshal` into product types and re-checks of generated invariants
 outside the boundary packages. A meta-test proves the analyzer is on, and the audit (§11.5) counts any regressions.
@@ -1218,7 +1220,7 @@ outside the boundary packages. A meta-test proves the analyzer is on, and the au
 | L3 snapshot + accessibility | Every preview × light/dark × default/largest text; platform accessibility audits | `ios/SnapshotTests`, `android/*/src/test` | Android per merge (JVM); iOS nightly and on demand (simulator) | ≤ 2 min / ≤ 5 min |
 | L4 server integration | Handlers in process on real SQLite files (a template file copied per test), OpenAI from recorded cassettes, **race tests for every S06 trigger** and for multi-device uploads | next to the handler | every commit | ≤ 60 s |
 | L5 system | `kill -9` mid-window; restore from replica plus the deletion log; 50k-message import; Space search at Company volume | `server/system/` | nightly, pre-release | ≤ 10 min |
-| L6 device journeys | ≤ 8 per platform: link (replay account), import progress, open chat, send, ticks, reply, background→resume, process death, push | `ios/UITests`, `android/app/src/androidTest` | nightly, pre-release | ≤ 15 min |
+| L6 device journeys | ≤ 8 per platform: link (replay account), import progress, open chat, send, ticks, reply, background→resume, process death, push. Also the core binding through gomobile's real glue: `Start`, then one subscribed value | `ios/UITests`, `android/app/src/androidTest`, `ios/Packages/CoreBinding/Tests`, `android/core-binding/src/androidTest` | nightly, pre-release; the binding tests also on demand, after a change to `core/api` or an adapter | ≤ 15 min |
 | L7 live | Real-account smoke on the test number (D8), on the emulator primary; LLM evals on any prompt or model change, including prompt-injection cases | `evals/`, the owner's checklist | release, prompt change | owner-authorized |
 
 **Budgets.**
@@ -1762,6 +1764,9 @@ gomobile passes an empty answer as nil and Swift throws on it, and no app thread
 gomobile's bytes copies them, and the platform adapter awaits each lifecycle call before the next. §8.1 adds the
 plugin's refusal of a `NO_SIDE_EFFECTS` method whose request holds content or an identifier (its security review).
 §9.1, §9.3 and §9.4 name each language's fake time (V1-07's harness): `testing/synctest` in Go, with no clock type.
+§8.3 adds the test harness as the boundary where fixture files enter, imported only by tests, and §7.4 says panics
+are recovered only where a call or a deferred job enters (proposals 0001 and 0002). §9.1 puts the on-device tests of
+the core binding in L6.
 
 **Owner decisions:**
 

@@ -288,8 +288,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
-  joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` (it keeps the connector
-  handling an event the tap panicked on) needs a catch-all baseline entry or a proposal when it moves.
+  joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` goes (proposal 0002): a
+  tap that panics leaves a recording that cannot be committed.
 
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
@@ -781,7 +781,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** test-architect · **With** systems-debugger · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) (L5) [§7.5](architecture/rfc-v3.md#75-ai-pipeline)
 - **Goal.** The system holds under kills, restores and Company volume.
 - **Notes.** `kill -9` mid-window; restore plus the deletion log; a 50k-message import; Space search at Company volume
-  within the p95 budget.
+  within the p95 budget. Its `kill -9` test in `server/system` may add a test-file exemption to depguard's
+  `processes` rule in its own commit, with no new proposal (proposal 0001).
 - **Done when.** It runs nightly in at most 10 minutes, green.
 
 ### V4-12 · Stand up production
