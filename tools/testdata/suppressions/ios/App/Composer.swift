@@ -1,4 +1,4 @@
-// swift-format-ignore-file // want "a swift format command \(swift-format-ignore\) switches its rules off"
+// swift-format-ignore-file // want "a swift format command \(swift-format-ignore\) switches rules off"
 
 // Every form of swift format's ignore directive that swift format obeys, each marked.
 

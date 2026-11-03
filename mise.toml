@@ -83,7 +83,7 @@ description = "Fail on a relative link in a tracked markdown file that does not 
 run = "go run ./tools/links"
 
 [tasks."check:suppressions"]
-description = "Fail on a SwiftLint command (swiftlint:disable or enable) or swift format's swift-format-ignore in any file under ios/, which neither linter can refuse itself (tools/suppressions)"
+description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore or noinspection under android/"
 run = "go run ./tools/suppressions"
 
 [tasks."check:tidy"]

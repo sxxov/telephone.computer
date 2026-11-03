@@ -1,7 +1,11 @@
-// Command suppressions fails on a comment that switches a linter's rules off in one place, where the linter has no way
-// to refuse one itself, in any file under ios/: a SwiftLint command, swiftlint:disable or swiftlint:enable with or
-// without :next, :this or :previous; and swift format's swift-format-ignore, for a declaration or, with -file, a
-// file. A rule that is wrong for a case changes through a proposal, for every case at once (RFC 10.3); a command would
+// Command suppressions fails on a comment, annotation or attribute that switches a linter's rules off in one place,
+// where the linter has no way to refuse one itself:
+//   - in any file under ios/: a SwiftLint command, swiftlint:disable or swiftlint:enable with or without :next, :this
+//     or :previous; and swift format's swift-format-ignore, for a declaration or, with -file, a file;
+//   - in any file under android/: Kotlin's @Suppress and @SuppressWarnings, which detekt and ktlint obey too, with or
+//     without a use-site target such as @file:; and Android Lint's @SuppressLint, tools:ignore and noinspection.
+//
+// A rule that is wrong for a case changes through a proposal, for every case at once (RFC 10.3); a command would
 // switch it off in one place, and nothing would count it. There is no baseline. Go's directives are the nosuppress
 // analyzer's (tools/analyzers/nosuppress).
 //
@@ -33,17 +37,26 @@ type Ban struct {
 	Root string
 	// Marker is in every command of the linter's, as the linter finds them.
 	Marker string
-	// Linter names the linter in a finding.
-	Linter string
+	// Command names the command, and the linters that obey it, in a finding.
+	Command string
 }
 
-// Bans are every folder's. SwiftLint reads a comment that holds swiftlint: as a command, whatever space follows the
-// colon (swiftlint: disable works as well as swiftlint:disable) and wherever in the comment it stands, so the marker
-// is swiftlint: alone. swift format reads a // or /* comment that starts with swift-format-ignore, a rule's name or
-// -file after it or not. Both match their marker in lower case only.
+// Bans are every folder's, each marker matched as written, in its case.
+//   - SwiftLint reads a comment that holds swiftlint: as a command, whatever space follows the colon (swiftlint:
+//     disable works as well as swiftlint:disable) and wherever in the comment it stands, so the marker is swiftlint:
+//     alone. swift format reads a // or /* comment that starts with swift-format-ignore, a rule's name or -file after it
+//     or not.
+//   - A Kotlin annotation's marker is its name and opening parenthesis, so @Suppress(, @file:Suppress( and
+//     @kotlin.Suppress( are found, its import is not, and Suppress( is not in SuppressLint( or SuppressWarnings(.
+//   - Android Lint reads tools:ignore in its XML and a noinspection comment in code.
 var Bans = []Ban{
-	{Root: "ios", Marker: "swiftlint:", Linter: "SwiftLint"},
-	{Root: "ios", Marker: "swift-format-ignore", Linter: "swift format"},
+	{Root: "ios", Marker: "swiftlint:", Command: "a SwiftLint command (swiftlint:)"},
+	{Root: "ios", Marker: "swift-format-ignore", Command: "a swift format command (swift-format-ignore)"},
+	{Root: "android", Marker: "Suppress(", Command: "a @Suppress annotation (Kotlin, detekt and ktlint obey it)"},
+	{Root: "android", Marker: "SuppressWarnings(", Command: "a @SuppressWarnings annotation (detekt and ktlint obey it)"},
+	{Root: "android", Marker: "SuppressLint(", Command: "a @SuppressLint annotation (Android Lint)"},
+	{Root: "android", Marker: "tools:ignore", Command: "a tools:ignore attribute (Android Lint)"},
+	{Root: "android", Marker: "noinspection", Command: "a noinspection comment (Android Lint)"},
 }
 
 func main() {
@@ -58,7 +71,7 @@ func main() {
 	}
 	if *dryRun {
 		for _, ban := range Bans {
-			fmt.Printf("ban %s's commands (%s) under %s/\n", ban.Linter, ban.Marker, ban.Root)
+			fmt.Printf("ban %s under %s/\n", ban.Command, ban.Root)
 		}
 		for _, file := range files {
 			fmt.Println(file)
@@ -121,8 +134,8 @@ func Find(root string, files []string) ([]baselines.Finding, error) {
 				if strings.Contains(line, ban.Marker) {
 					found = append(found, baselines.Finding{
 						Pos: fmt.Sprintf("%s:%d", file, i+1),
-						Message: fmt.Sprintf("a %s command (%s) switches its rules off in one place: fix the code, "+
-							"or propose a change to the rule", ban.Linter, ban.Marker),
+						Message: fmt.Sprintf("%s switches rules off in one place: fix the code, "+
+							"or propose a change to the rule", ban.Command),
 					})
 				}
 			}

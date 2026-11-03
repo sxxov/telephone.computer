@@ -14,7 +14,7 @@ import (
 )
 
 // The bans report each marked line of testdata/suppressions, a tree laid out like the repository, and nothing else:
-// not SwiftLint's marker in another case, nor outside ios/.
+// not SwiftLint's marker in another case, nor outside ios/; not a Kotlin annotation's import or a name in a comment.
 func TestFindOnTheFixture(t *testing.T) {
 	t.Parallel()
 	find := func(root string) ([]baselines.Finding, error) {
@@ -35,12 +35,12 @@ func TestFindOnTheFixture(t *testing.T) {
 	fixture.Lint(t, filepath.Join("..", "testdata", "suppressions"), driver.SlashWant, nil, find)
 }
 
-// The check reads what git lists under ios/, tracked or new, never an ignored build folder, and a tree without ios/
-// passes. A command fails it, naming its file and line.
+// The check reads what git lists under ios/ and android/, tracked or new, never an ignored build folder, and a tree
+// without either passes. A command fails it, naming its file and line.
 func TestRun(t *testing.T) {
 	t.Parallel()
 	repo := fixture.NewRepo(t)
-	repo.Commit("no ios", map[string]string{"android/ChatList.kt": "// swiftlint:disable all\n"})
+	repo.Commit("no ios", map[string]string{"server/ChatList.kt": "// swiftlint:disable all\n@Suppress(\"x\")\n"})
 	check := func() (int, string, []string) {
 		t.Helper()
 		files, err := git.Files(repo.Dir, roots()...)
@@ -69,5 +69,9 @@ func TestRun(t *testing.T) {
 	fixture.Write(t, repo.Dir, map[string]string{"ios/App/Composer.swift": "let height = 0\n// swiftlint: disable all\n"})
 	if code, errs, _ := check(); code != 1 || !strings.Contains(errs, "ios/App/Composer.swift:2: a SwiftLint command") {
 		t.Fatalf("a new file's command: exit %d, stderr %q", code, errs)
+	}
+	fixture.Write(t, repo.Dir, map[string]string{"android/app/Chats.kt": "@Suppress(\"MagicNumber\")\nval rows = 3\n"})
+	if code, errs, _ := check(); code != 1 || !strings.Contains(errs, "android/app/Chats.kt:1: a @Suppress annotation") {
+		t.Fatalf("a new Android file's annotation: exit %d, stderr %q", code, errs)
 	}
 }

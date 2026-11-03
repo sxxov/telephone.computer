@@ -2,7 +2,7 @@
 // repository's root. A want mark names the finding its line must have.
 let anything: Any = 1
 
-// swiftlint:disable force_cast // want "a SwiftLint command \(swiftlint:\) switches its rules off"
+// swiftlint:disable force_cast // want "a SwiftLint command \(swiftlint:\) switches rules off"
 let a = anything as! Int
 // swiftlint:enable force_cast // want "a SwiftLint command"
 

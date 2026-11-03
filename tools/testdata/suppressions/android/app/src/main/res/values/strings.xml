@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Lint's XML suppression, marked. tools:targetApi and tools:node are not one. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="chats_title" tools:ignore="MissingTranslation">Chats</string> <!-- // want "a tools:ignore attribute \(Android Lint\) switches rules off" -->
+    <string name="chats_empty" tools:targetApi="33">No chats</string>
+</resources>
