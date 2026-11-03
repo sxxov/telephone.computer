@@ -226,9 +226,6 @@ func (d *recorderDriver) linkedAccount() error {
 // pair links the runtime by pairing code, as the app's phone login does,
 // and waits until the primary accepts the code.
 func (d *recorderDriver) pair() error {
-	if d.account != "" {
-		return recorderError("already linked")
-	}
 	raw, err := os.ReadFile(d.phoneFile)
 	if err != nil {
 		return recorderError("no phone file")
