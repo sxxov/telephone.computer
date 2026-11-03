@@ -26,13 +26,14 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 8. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
-9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), never beside them;
-   a store's in `<store>/<store>test`, storetest (V2-01) first. Only tests import one; its own test uses `logtest.T`.
+9. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
+   package (`tools/internal/scope/scope.go#Harness`); a store's in `<store>/<store>test`. Only tests import one; its
+   own test uses `logtest.T`. Setup that one package's tests share stays beside them, takes no `testing.TB` and
+   returns an error, so `mise run audit` counts no helper.
 
 ## Not built yet
 - L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
 - L3 snapshots and accessibility audits, generated from previews (V2-24); L5 system tests (V4-09).
-- A product's opener in `sqlitetest.New`: the first come with V1-11 (control.db) and V2-01 (core.sqlite).
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
   `android/core-binding/src/androidTest`); the nightly runs iOS's (`test:ios-l6`), and V1-18 wires in Android's.
 
@@ -48,8 +49,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 
 ## Done when
-- The test fails without the change and passes with it.
-- `mise run check` passes within 30 s, and `mise run audit` counts no new helper.
+- The test fails without the change and passes with it, and `mise run check` passes within 30 s.
 - Kotlin: `mise run test:core-client:android`. Swift: `mise run test:core-client:ios`.
 
 ## Anti-patterns

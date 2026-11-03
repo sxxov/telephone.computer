@@ -13,3 +13,22 @@ sql:
       go:
         package: migratedb
         out: shared/migrate/gen
+  # core.sqlite (RFC §5.4). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
+  - engine: sqlite
+    schema: [core/store, shared/migrate/schema.sql]
+    queries: core/store/queries.sql
+    gen:
+      go:
+        package: coredb
+        out: core/store/gen
+        overrides:
+          - column: message.status
+            go_type: { import: telephone.computer/core/api/gen/core/v1, type: MessageStatus }
+          - column: message.from_me
+            go_type: bool
+          - column: message.deleted
+            go_type: bool
+          - column: chat.archived
+            go_type: bool
+          - column: chat.marked_unread
+            go_type: bool

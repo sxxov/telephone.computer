@@ -1,0 +1,206 @@
+package store
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+)
+
+// rows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.
+func rows(specs ...string) []*corev1.TimelineRow {
+	out := make([]*corev1.TimelineRow, len(specs))
+	for i, spec := range specs {
+		key, text, _ := strings.Cut(spec, ":")
+		out[i] = &corev1.TimelineRow{Key: key, Text: text}
+	}
+	return out
+}
+
+// apply is RowChange's meaning, as each app's Observed<Row> implements it: the oracle the diffs are held to. A change
+// naming a row the list lacks is an error.
+func apply(list []*corev1.TimelineRow, update Update[*corev1.TimelineRow]) ([]*corev1.TimelineRow, error) {
+	if update.Snapshot {
+		return slices.Clone(update.Rows), nil
+	}
+	list = slices.Clone(list)
+	for _, change := range update.Changes {
+		var err error
+		switch change := change.Change.(type) {
+		case *corev1.RowChange_Insert_:
+			list, err = place(list, update.Rows[change.Insert.Row], change.Insert.AfterKey)
+		case *corev1.RowChange_Update_:
+			row := update.Rows[change.Update.Row]
+			var i int
+			if i, err = find(list, row.Key); err == nil {
+				list[i] = row
+			}
+		case *corev1.RowChange_Remove_:
+			var i int
+			if i, err = find(list, change.Remove.Key); err == nil {
+				list = slices.Delete(list, i, i+1)
+			}
+		case *corev1.RowChange_Move_:
+			var i int
+			if i, err = find(list, change.Move.Key); err == nil {
+				row := list[i]
+				list, err = place(slices.Delete(list, i, i+1), row, change.Move.AfterKey)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return list, nil
+}
+
+// find is the index of the row keyed key.
+func find(list []*corev1.TimelineRow, key string) (int, error) {
+	if i := slices.IndexFunc(list, func(row *corev1.TimelineRow) bool { return row.Key == key }); i >= 0 {
+		return i, nil
+	}
+	return 0, fmt.Errorf("no row %q in %v", key, keys(list))
+}
+
+// place puts row after the row keyed afterKey, or first when afterKey is empty.
+func place(list []*corev1.TimelineRow, row *corev1.TimelineRow, afterKey string) ([]*corev1.TimelineRow, error) {
+	at := 0
+	if afterKey != "" {
+		i, err := find(list, afterKey)
+		if err != nil {
+			return nil, err
+		}
+		at = i + 1
+	}
+	return slices.Insert(list, at, row), nil
+}
+
+func keys(list []*corev1.TimelineRow) []string {
+	out := make([]string, len(list))
+	for i, row := range list {
+		out[i] = row.Key
+	}
+	return out
+}
+
+// describe writes an update's changes as short words, for exact expectations.
+func describe(update Update[*corev1.TimelineRow]) string {
+	if update.Snapshot {
+		return "snapshot " + strings.Join(keys(update.Rows), " ")
+	}
+	words := make([]string, len(update.Changes))
+	for i, change := range update.Changes {
+		switch change := change.Change.(type) {
+		case *corev1.RowChange_Insert_:
+			words[i] = fmt.Sprintf("insert %s after %q", update.Rows[change.Insert.Row].Key, change.Insert.AfterKey)
+		case *corev1.RowChange_Update_:
+			words[i] = "update " + update.Rows[change.Update.Row].Key
+		case *corev1.RowChange_Remove_:
+			words[i] = "remove " + change.Remove.Key
+		case *corev1.RowChange_Move_:
+			words[i] = fmt.Sprintf("move %s after %q", change.Move.Key, change.Move.AfterKey)
+		}
+	}
+	return strings.Join(words, ", ")
+}
+
+func equalRows(a, b []*corev1.TimelineRow) bool {
+	return slices.EqualFunc(a, b, func(x, y *corev1.TimelineRow) bool { return proto.Equal(x, y) })
+}
+
+func TestDiffSendsTheFewestKeyedChangesThatTurnTheRowsBeforeIntoTheRowsAfter(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		before, after []*corev1.TimelineRow
+		want          string
+	}{
+		"the same rows":              {rows("a", "b", "c"), rows("a", "b", "c"), ""},
+		"a new last row":             {rows("a", "b", "c"), rows("a", "b", "c", "d"), `insert d after "c"`},
+		"a new first row":            {rows("a", "b", "c"), rows("z", "a", "b", "c"), `insert z after ""`},
+		"a new middle row":           {rows("a", "b", "c"), rows("a", "x", "b", "c"), `insert x after "a"`},
+		"a row that left":            {rows("a", "b", "c"), rows("a", "c"), "remove b"},
+		"a row that changed":         {rows("a", "b:sent", "c"), rows("a", "b:read", "c"), "update b"},
+		"a row that went to the top": {rows("a", "b", "c", "d"), rows("d", "a", "b", "c"), `move d after ""`},
+		"a row that went down":       {rows("a", "b", "c", "d"), rows("b", "c", "a", "d"), `move a after "c"`},
+		"a row that moved and changed": {rows("a", "b", "c:old", "d"), rows("c:new", "a", "b", "d"),
+			`move c after "", update c`},
+		"a window that slid by one": {rows("a", "b", "c", "d"), rows("b", "c", "d", "e"),
+			`remove a, insert e after "d"`},
+		"changes that outnumber the rows": {rows("a", "b", "c"), rows("x", "y"), "snapshot x y"},
+		"every row gone":                  {rows("a", "b"), nil, "snapshot "},
+		"a first row":                     {nil, rows("a"), `insert a after ""`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			update, changed := Diff(tc.before, tc.after)
+			if got := describe(update); got != tc.want || changed != (tc.want != "") {
+				t.Errorf("got %q (changed %v), want %q", got, changed, tc.want)
+			}
+			if got, err := apply(tc.before, update); err != nil || !equalRows(got, tc.after) {
+				t.Errorf("applying %q gives %v (%v), want %v", describe(update), keys(got), err, keys(tc.after))
+			}
+		})
+	}
+}
+
+// For any two windows, the update turns the first into the second, and moves only the rows outside the largest set
+// that keeps its order.
+func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(1, 2))
+	window := func() []*corev1.TimelineRow {
+		var out []*corev1.TimelineRow
+		for _, i := range random.Perm(12)[:random.IntN(13)] {
+			out = append(out, &corev1.TimelineRow{Key: fmt.Sprint(i), Text: fmt.Sprint(random.IntN(2))})
+		}
+		return out
+	}
+	for range 2000 {
+		before, after := window(), window()
+		update, changed := Diff(before, after)
+		got, err := apply(before, update)
+		if err != nil || !equalRows(got, after) || changed == equalRows(before, after) {
+			t.Fatalf("%v to %v: %q (changed %v) gives %v (%v)", keys(before), keys(after), describe(update), changed,
+				keys(got), err)
+		}
+		if update.Snapshot {
+			continue
+		}
+		moves := 0
+		for _, change := range update.Changes {
+			if change.GetMove() != nil {
+				moves++
+			}
+		}
+		if want := fewestMoves(before, after); moves != want {
+			t.Fatalf("%v to %v: %d moves, want %d: %q", keys(before), keys(after), moves, want, describe(update))
+		}
+	}
+}
+
+// fewestMoves counts the kept rows outside a longest run that keeps its order, by the quadratic method.
+func fewestMoves(before, after []*corev1.TimelineRow) int {
+	var order []int
+	for _, row := range before {
+		if i := slices.IndexFunc(after, func(r *corev1.TimelineRow) bool { return r.Key == row.Key }); i >= 0 {
+			order = append(order, i)
+		}
+	}
+	longest := make([]int, len(order))
+	best := 0
+	for i := range order {
+		longest[i] = 1
+		for j := range i {
+			if order[j] < order[i] {
+				longest[i] = max(longest[i], longest[j]+1)
+			}
+		}
+		best = max(best, longest[i])
+	}
+	return len(order) - best
+}

@@ -10,6 +10,7 @@ import (
 
 	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/core"
 )
 
 // host answers no platform host method: the core calls none yet.
@@ -59,7 +60,6 @@ type sinkCase struct {
 	method    string
 	request   []byte
 	answer    proto.Message // the first answer, or nil when Done comes first
-	cancel    bool          // the app cancels once the answer arrives
 	err       error         // Done's error, as errors.Is matches it
 }
 
@@ -74,20 +74,19 @@ func TestSinks(t *testing.T) {
 			answer:  &corev1.WakeResponse{},
 		},
 		"an empty answer still reaches Next": {
-			method:  corev1.LifecycleServiceStartProcedure,
-			request: encode(&corev1.StartRequest{}),
-			answer:  &corev1.StartResponse{},
+			method:  corev1.LifecycleServiceForegroundProcedure,
+			request: encode(&corev1.ForegroundRequest{}),
+			answer:  &corev1.ForegroundResponse{},
 		},
 		"a call to a streaming method ends with the error": {
 			method: corev1.ChatServiceObserveTimelineProcedure,
 			err:    corev1.ErrUnknownProcedure,
 		},
-		"a subscription sends the first snapshot, then ends when the app cancels": {
+		"a subscription before Start ends with the error": {
 			subscribe: true,
 			method:    corev1.ChatServiceObserveTimelineProcedure,
 			request:   encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50}),
-			answer:    &corev1.ObserveTimelineResponse{Snapshot: true},
-			cancel:    true,
+			err:       core.ErrNotStarted,
 		},
 		"a subscription to a unary method ends with the error": {
 			subscribe: true,
@@ -109,12 +108,11 @@ func TestSinks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				core, s := api.NewCore(host{}), make(sink, 4)
-				var subscription *api.Subscription
+				bound, s := api.NewCore(host{}), make(sink, 4)
 				if c.subscribe {
-					subscription = core.Subscribe(c.method, c.request, s)
+					bound.Subscribe(c.method, c.request, s)
 				} else {
-					core.Call(c.method, c.request, s)
+					bound.Call(c.method, c.request, s)
 				}
 				for i := range c.request {
 					c.request[i] = 0xff // bytes that never decode, as freed memory may hold
@@ -126,9 +124,6 @@ func TestSinks(t *testing.T) {
 						t.Fatalf("first event %+v (%t); want the answer %v", e, ok, c.answer)
 					}
 				}
-				if c.cancel {
-					subscription.Cancel()
-				}
 				if e, ok := s.await(); !ok || !e.done || !errors.Is(e.err, c.err) {
 					t.Fatalf("event %+v (%t); want Done(%v)", e, ok, c.err)
 				}
@@ -138,5 +133,39 @@ func TestSinks(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A started core's subscription sends the first snapshot from its own copy of the request, and after the app cancels
+// it ends once, with no error. It runs outside a synctest bubble: Start opens core.sqlite, whose connection pools live
+// as long as the process, and a bubble ends only when its goroutines do.
+func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
+	t.Parallel()
+	bound, started := api.NewCore(host{}), make(sink, 4)
+	bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: t.TempDir()}), started)
+	if e, ok := started.await(); !ok || e.done {
+		t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
+	}
+	if e, ok := started.await(); !ok || !e.done || e.err != nil {
+		t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
+	}
+
+	s := make(sink, 4)
+	request := encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50})
+	subscription := bound.Subscribe(corev1.ChatServiceObserveTimelineProcedure, request, s)
+	for i := range request {
+		request[i] = 0xff
+	}
+	var first corev1.ObserveTimelineResponse
+	if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &first) != nil || !first.GetSnapshot() {
+		t.Fatalf("first event %+v (%t); want the snapshot", e, ok)
+	}
+	subscription.Cancel()
+	if e, ok := s.await(); !ok || !e.done || e.err != nil {
+		t.Fatalf("event after Cancel %+v (%t); want Done(nil)", e, ok)
+	}
+	subscription.Cancel() // a second Cancel is harmless
+	if len(s) != 0 {
+		t.Fatalf("%d more events after Done", len(s))
 	}
 }

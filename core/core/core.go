@@ -6,12 +6,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"sync/atomic"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 )
 
+// ErrNotStarted ends a call that needs what Start opens, made before Start.
+var ErrNotStarted = errors.New("the core has not started")
+
 // Core implements the core API.
-type Core struct{}
+type Core struct {
+	// store is core.sqlite, which Start opens.
+	store atomic.Pointer[store.Store]
+}
 
 var _ corev1.API = (*Core)(nil)
 
@@ -20,8 +29,16 @@ func New() *Core {
 	return &Core{}
 }
 
-// Start opens the core.
-func (c *Core) Start(context.Context, *corev1.StartRequest) (*corev1.StartResponse, error) {
+// Start opens core.sqlite in the request's data directory, migrating it to this build's schema. The directory must
+// exist. A second Start fails, so the process keeps one writer.
+func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.StartResponse, error) {
+	s, err := store.Open(ctx, filepath.Join(req.GetDataDirectory(), "core.sqlite"))
+	if err != nil {
+		return nil, fmt.Errorf("start: %w", err)
+	}
+	if !c.store.CompareAndSwap(nil, s) {
+		return nil, errors.Join(errors.New("start: the core has already started"), s.Close())
+	}
 	return &corev1.StartResponse{}, nil
 }
 
@@ -45,16 +62,16 @@ func (c *Core) NetworkChanged(context.Context, *corev1.NetworkChangedRequest) (*
 	return &corev1.NetworkChangedResponse{}, nil
 }
 
-// ObserveTimeline sends the chat's complete first snapshot, then waits for changes until ctx ends. The core holds no
-// rows, so the snapshot is empty and no change follows.
-func (c *Core) ObserveTimeline(ctx context.Context, _ *corev1.ObserveTimelineRequest,
+// ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as
+// writes commit, until ctx ends.
+func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineRequest,
 	send func(*corev1.ObserveTimelineResponse) error,
 ) error {
-	if err := send(&corev1.ObserveTimelineResponse{Snapshot: true}); err != nil {
-		return err
+	s := c.store.Load()
+	if s == nil {
+		return ErrNotStarted
 	}
-	<-ctx.Done()
-	return nil
+	return s.ObserveTimeline(ctx, req, send)
 }
 
 // Send fails: the core holds no chat to write a pending row in.
