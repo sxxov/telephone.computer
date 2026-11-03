@@ -56,8 +56,17 @@ SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = @user_id O
 DELETE FROM devices WHERE id = @id AND user_id = @user_id;
 
 -- name: ReleasePushToken :exec
--- Takes a gateway token from any other device, so it rings only the device that sets it now.
-DELETE FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id;
+-- Takes a gateway token from the user's other devices, so it rings only the device that sets it now. Another user's
+-- device keeps it.
+DELETE FROM push_registrations
+WHERE gateway = @gateway AND token = @token AND device_id != @device_id
+  AND device_id IN (SELECT id FROM devices WHERE user_id = @user_id);
+
+-- name: PushTokenHeldElsewhere :one
+-- Whether a device other than this one holds the gateway token.
+SELECT EXISTS (
+  SELECT 1 FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id
+) AS held;
 
 -- name: SetPushRegistration :execrows
 -- Sets a device's push registration. No row is written when the device has been signed out.

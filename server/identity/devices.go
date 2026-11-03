@@ -3,8 +3,10 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
@@ -57,13 +59,19 @@ func (s *Service) revoke(ctx context.Context, user, device string) error {
 	})
 }
 
+// errTokenElsewhere refuses a gateway token another user's device holds: whoever sends it may not hold the device, and
+// the token may ring only one. The holder's sign-out frees it.
+var errTokenElsewhere = connect.NewError(connect.CodeFailedPrecondition, errors.New("another account's device holds "+
+	"this push token: sign that account out on this device, then set the registration again"))
+
 // SetPushRegistration sets where the server rings the calling device, and returns its new web push endpoint, whose
-// secret control.db keeps only as a digest. The gateway token leaves any other device that held it, since it rings
-// one device: the last to set it. A device signed out while the call ran gets Unauthenticated, as Gate answers it.
+// secret control.db keeps only as a digest. The gateway token leaves the caller's other devices that held it, since it
+// rings one device: the last to set it. Another user's device that holds it keeps it, and the call is refused with
+// FailedPrecondition, changing nothing. A device signed out while the call ran gets Unauthenticated, as Gate answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
-	device := CallerOf(ctx).Device
+	caller := CallerOf(ctx)
 	secret, err := newToken()
 	if err != nil {
 		return nil, err
@@ -71,12 +79,21 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if err := q.ReleasePushToken(ctx, controldb.ReleasePushTokenParams{
-			Gateway: req.Gateway, Token: req.Token, DeviceID: device,
+			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device, UserID: caller.User,
 		}); err != nil {
 			return err
 		}
+		held, err := q.PushTokenHeldElsewhere(ctx, controldb.PushTokenHeldElsewhereParams{
+			Gateway: req.Gateway, Token: req.Token, DeviceID: caller.Device,
+		})
+		if err != nil {
+			return err
+		}
+		if held {
+			return errTokenElsewhere
+		}
 		set, err := q.SetPushRegistration(ctx, controldb.SetPushRegistrationParams{
-			Gateway: req.Gateway, Token: req.Token, Secret: digest.Sum(digest.PushSecret, secret), DeviceID: device,
+			Gateway: req.Gateway, Token: req.Token, Secret: digest.Sum(digest.PushSecret, secret), DeviceID: caller.Device,
 		})
 		if err != nil {
 			return err

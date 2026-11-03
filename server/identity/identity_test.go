@@ -127,6 +127,18 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 	return errors.Join(rows.Err(), rows.Close())
 }
 
+// register sets the FCM token of session's device, and returns the device's id and its new endpoint.
+func register(ctx context.Context, s *identity.Service, session, token string) (device, endpoint string, err error) {
+	ctx, err = as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, session)
+	if err != nil {
+		return "", "", err
+	}
+	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
+		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
+	})
+	return identity.CallerOf(ctx).Device, res.GetEndpoint(), err
+}
+
 // count is how many rows of table in f match where.
 func count(f *store.File, table, where string, args ...any) (n int, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
@@ -500,16 +512,6 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		f := control.Open(t)
 		s := serve(f, log)
 		ctx := t.Context()
-		register := func(session, token string) (string, string, error) {
-			ctx, err := as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, session)
-			if err != nil {
-				return "", "", err
-			}
-			res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
-				Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
-			})
-			return identity.CallerOf(ctx).Device, res.GetEndpoint(), err
-		}
 		old, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
@@ -518,15 +520,15 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		oldID, first, err := register(old, "fcm-1")
+		oldID, first, err := register(ctx, s, old, "fcm-1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, second, err := register(old, "fcm-1")
+		_, second, err := register(ctx, s, old, "fcm-1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		newID, third, err := register(restored, "fcm-1")
+		newID, third, err := register(ctx, s, restored, "fcm-1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -553,6 +555,54 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		}
 		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-1'", newID); err != nil || n != 1 {
 			t.Errorf("the new device has %d registrations of the token, %v; want 1", n, err)
+		}
+	})
+}
+
+// A gateway token another user's device holds stays there: whoever sends it may not hold the phone it rings, so the
+// call is refused with FailedPrecondition and changes nothing. Once its holder signs out, the token is free.
+func TestAPushTokenIsNotTakenFromAnotherUser(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		s := serve(f, log)
+		ctx := t.Context()
+		ana, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eve, err := signIn(ctx, s, "eve", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		anaID, _, err := register(ctx, s, ana, "fcm-ana")
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, err := dump(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = register(ctx, s, eve, "fcm-ana")
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "sign that account out") {
+			t.Fatalf("eve setting ana's token = %v, want FailedPrecondition saying how to free it", err)
+		}
+		if after, err := dump(f); err != nil || after != before {
+			t.Errorf("the refused call changed control.db, %v:\n%s\nwant\n%s", err, after, before)
+		}
+		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-ana'", anaID); err != nil || n != 1 {
+			t.Errorf("ana's device keeps %d registrations of her token, %v; want 1", n, err)
+		}
+		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, ana)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := register(ctx, s, eve, "fcm-ana"); err != nil {
+			t.Errorf("eve setting the token once ana signed out = %v, want it set", err)
 		}
 	})
 }

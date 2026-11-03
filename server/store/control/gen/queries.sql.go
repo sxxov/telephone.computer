@@ -188,19 +188,48 @@ func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error 
 	return err
 }
 
+const pushTokenHeldElsewhere = `-- name: PushTokenHeldElsewhere :one
+SELECT EXISTS (
+  SELECT 1 FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
+) AS held
+`
+
+type PushTokenHeldElsewhereParams struct {
+	Gateway  api.PushGateway
+	Token    string
+	DeviceID string
+}
+
+// Whether a device other than this one holds the gateway token.
+func (q *Queries) PushTokenHeldElsewhere(ctx context.Context, arg PushTokenHeldElsewhereParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, pushTokenHeldElsewhere, arg.Gateway, arg.Token, arg.DeviceID)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const releasePushToken = `-- name: ReleasePushToken :exec
-DELETE FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
+DELETE FROM push_registrations
+WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
+  AND device_id IN (SELECT id FROM devices WHERE user_id = ?4)
 `
 
 type ReleasePushTokenParams struct {
 	Gateway  api.PushGateway
 	Token    string
 	DeviceID string
+	UserID   string
 }
 
-// Takes a gateway token from any other device, so it rings only the device that sets it now.
+// Takes a gateway token from the user's other devices, so it rings only the device that sets it now. Another user's
+// device keeps it.
 func (q *Queries) ReleasePushToken(ctx context.Context, arg ReleasePushTokenParams) error {
-	_, err := q.db.ExecContext(ctx, releasePushToken, arg.Gateway, arg.Token, arg.DeviceID)
+	_, err := q.db.ExecContext(ctx, releasePushToken,
+		arg.Gateway,
+		arg.Token,
+		arg.DeviceID,
+		arg.UserID,
+	)
 	return err
 }
 
