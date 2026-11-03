@@ -19,7 +19,8 @@ import (
 // treatment writes. What no scrub can have written is an anomaly: a rune
 // outside the filler's alphabet, a JID user outside the JID grammar, a
 // verbatim value in a field not on the reviewed list, a real time, a
-// non-zero float, a line holding more than its type. Anomalies are listed in
+// non-zero float, a line holding more than its type, a gap in the line
+// numbers (a line the recorder attempted and lost). Anomalies are listed in
 // full, with no cap, and Approve refuses a recording that has any. What a
 // person must still judge (values kept verbatim, mapped JIDs, masked names)
 // is listed in full too.
@@ -53,12 +54,18 @@ func ReviewRecording(recording, previous []byte) (Review, error) {
 	}
 	checks := newAudit()
 	walk := walker{leaf: checks}
+	next := 0 // the recorder numbers each line it attempts, from 0
 	for i, raw := range lines {
 		entry, err := readLine(raw)
 		if err != nil {
 			return review, fmt.Errorf("replay: line %d: %w", i+1, err)
 		}
 		review.Lines++
+		if entry.Seq != next {
+			checks.anomalies = append(checks.anomalies, fmt.Sprintf(
+				"line %d: numbered %d, not %d: a line before it was lost, or the lines were moved", i+1, entry.Seq, next))
+		}
+		next = entry.Seq + 1
 		review.ByType[entry.Kind+" "+entry.Type]++
 		if entry.Kind == KindWithheld {
 			review.Withheld[entry.Type+" ("+entry.Reason+")"]++

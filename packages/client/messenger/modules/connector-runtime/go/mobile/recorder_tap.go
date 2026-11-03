@@ -123,8 +123,9 @@ func (source *nativeWhatsAppConnector) recordSend(to types.JID, message *waE2E.M
 }
 
 func (tap *recorderTap) recordSend(to types.JID, message *waE2E.Message, response whatsmeow.SendResponse, err error) {
-	defer tap.survive()
-	tap.record(replay.KindSendResult, &replay.SendResult{To: to, Message: message, Response: response, Error: replay.ErrorKind(err)})
+	tap.observe(replay.KindSendResult, (*replay.SendResult)(nil), func() {
+		tap.record(replay.KindSendResult, &replay.SendResult{To: to, Message: message, Response: response, Error: replay.ErrorKind(err)})
+	})
 }
 
 func tapOf(connector *wa.WhatsAppConnector) *recorderTap {
@@ -141,14 +142,26 @@ func (tap *recorderTap) record(kind string, value any) {
 	}
 }
 
-// survive ends a tap call that panicked (a scrubber bug on a value nobody
-// foresaw): the recording loses that observation, counted in the report,
-// and the connector's own handling of the event goes on. Every entry into
-// the tap defers it, since the tap runs inside whatsmeow's dispatch.
-func (tap *recorderTap) survive() {
-	if recover() != nil {
-		tap.failures.Add(1)
-	}
+// observe runs one entry into the tap. A call that panics (a scrubber bug on
+// a value nobody foresaw) is not recovered (proposal 0002): the panic goes on
+// into whatsmeow's dispatch, which logs it and drops the event, or into the
+// send that called the tap. On its way it leaves a withheld line where the
+// observation should be (value names its type only), and a count in the
+// report, so the review lists the hole and Approve refuses the recording: a
+// recording with a hole is never committed. Should the withheld line be lost
+// too, the next line's number shows the gap, which Approve refuses as well.
+func (tap *recorderTap) observe(kind string, value any, call func()) {
+	returned := false
+	defer func() {
+		if !returned {
+			tap.failures.Add(1)
+			if tap.recorder.Withhold(kind, value, "panicked") != nil {
+				tap.failures.Add(1)
+			}
+		}
+	}()
+	call()
+	returned = true
 }
 
 // newRecorderMC is connector.NewMC: a client of an armed runtime gets a tap,
@@ -183,21 +196,23 @@ type clientTap struct {
 // own copy of a send (send_echo.go) is not WhatsApp's, so it is skipped; the
 // send's result is recorded where it returns.
 func (c clientTap) OnWhatsAppEvent(raw any) {
-	defer c.tap.survive()
-	if _, own := c.tap.source.ownEchoes.Load(raw); own {
-		return
-	}
-	c.tap.record(replay.KindEvent, raw)
-	if message, ok := raw.(*events.Message); ok {
-		c.recordHistoryChunk(message.Message.GetProtocolMessage().GetHistorySyncNotification())
-	}
+	c.tap.observe(replay.KindEvent, raw, func() {
+		if _, own := c.tap.source.ownEchoes.Load(raw); own {
+			return
+		}
+		c.tap.record(replay.KindEvent, raw)
+		if message, ok := raw.(*events.Message); ok {
+			c.recordHistoryChunk(message.Message.GetProtocolMessage().GetHistorySyncNotification())
+		}
+	})
 }
 
 // OnMatrixEvent records the connector's result for a Matrix event: its type
 // and the error's kind. The event's content is ours, not WhatsApp's.
 func (c clientTap) OnMatrixEvent(evt any, _ time.Duration, err error) {
-	defer c.tap.survive()
-	c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(evt), Error: replay.ErrorKind(err)})
+	c.tap.observe(replay.KindMatrixResult, (*replay.MatrixResult)(nil), func() {
+		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(evt), Error: replay.ErrorKind(err)})
+	})
 }
 
 // recordHistoryChunk fetches the blob a history notification names and

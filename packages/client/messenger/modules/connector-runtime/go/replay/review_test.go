@@ -168,6 +168,27 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	}
 }
 
+// A line the recorder attempted and lost leaves a gap in the line numbers,
+// and lines moved out of order break them too: either is an anomaly at the
+// line where the numbers jump, not on every line after it.
+func TestAGapInTheLineNumbersIsAnAnomaly(t *testing.T) {
+	t.Parallel()
+	recording, _ := recordedCase(t, "app-sends")
+	lines := bytes.SplitAfter(recording, []byte("\n"))
+	lost := bytes.Join(append(append([][]byte{}, lines[:3]...), lines[4:]...), nil)
+	moved := bytes.Join(append([][]byte{lines[1], lines[0]}, lines[2:]...), nil)
+	for name, changed := range map[string][]byte{"lost": lost, "moved": moved} {
+		review, err := ReviewRecording(changed, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "lost" && (len(review.Anomalies) != 1 || !strings.HasPrefix(review.Anomalies[0], "line 4: numbered 4, not 3")) ||
+			name == "moved" && len(review.Anomalies) != 3 {
+			t.Errorf("%s: anomalies %q", name, review.Anomalies)
+		}
+	}
+}
+
 // A verbatim value in a field the reviewed list does not name is an anomaly,
 // and so is a number of a time's size in a field not on the size list.
 func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {

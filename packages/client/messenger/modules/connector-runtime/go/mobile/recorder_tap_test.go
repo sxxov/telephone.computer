@@ -3,6 +3,7 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -202,21 +203,79 @@ func TestARecorderBuildRecordsHistoryChunksAndTheOneItCouldNotFetch(t *testing.T
 	}
 }
 
-type panickingWriter struct{}
+// panickingWrites is a recording whose first writes panic, as a recorder bug
+// would; the writes after them work.
+type panickingWrites struct {
+	bytes.Buffer
+	panics int
+}
 
-func (panickingWriter) Write([]byte) (int, error) { panic("a recorder bug") }
+func (w *panickingWrites) Write(data []byte) (int, error) {
+	if w.panics > 0 {
+		w.panics--
+		panic("a recorder bug")
+	}
+	return w.Buffer.Write(data)
+}
 
-// A tap that panics loses that one observation, counted in the report; the
-// panic never reaches whatsmeow's dispatch, so the connector still handles
-// the event.
-func TestATapThatPanicsLosesOnlyItsObservation(t *testing.T) {
-	tap := &recorderTap{source: &nativeWhatsAppConnector{}, recorder: replay.NewRecorder(panickingWriter{}, []byte("key"), time.Now)}
+func panics(call func()) (panicked bool) {
+	defer func() { panicked = recover() != nil }()
+	call()
+	return false
+}
+
+// approved writes a recording to a file and approves it as the security
+// engineer would.
+func approved(t *testing.T, recording []byte) error {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "recording.jsonl")
+	if err := os.WriteFile(path, recording, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return replay.Approve(path, replay.Approver, time.Now())
+}
+
+// A tap call that panics is not recovered (proposal 0002): the panic goes on
+// into whatsmeow's dispatch, or the send that called the tap. It leaves a
+// withheld line after the number its lost line used, and a count in the
+// report, so Approve refuses the recording.
+func TestATapThatPanicsLeavesARecordingThatCannotBeApproved(t *testing.T) {
+	for want, call := range map[string]func(clientTap){
+		"*events.Connected":    func(hook clientTap) { hook.OnWhatsAppEvent(&events.Connected{}) },
+		"*replay.MatrixResult": func(hook clientTap) { hook.OnMatrixEvent(struct{}{}, 0, nil) },
+		"*replay.SendResult":   func(hook clientTap) { hook.tap.recordSend(types.JID{}, nil, whatsmeow.SendResponse{}, nil) },
+	} {
+		out := &panickingWrites{panics: 1}
+		tap := &recorderTap{source: &nativeWhatsAppConnector{}, recorder: replay.NewRecorder(out, []byte("key"), time.Now)}
+		if !panics(func() { call(clientTap{tap: tap}) }) {
+			t.Errorf("%s: the tap recovered its own panic", want)
+		}
+		entries, err := replay.ReadRecording(bytes.NewReader(out.Bytes()))
+		if err != nil || len(entries) != 1 || entries[0].Kind != replay.KindWithheld || entries[0].Type != want ||
+			!strings.HasSuffix(entries[0].Reason, ": panicked") || entries[0].Seq != 1 || tap.failures.Load() != 1 {
+			t.Errorf("%s: %d failures and recording %+v, %v; want one withheld line", want, tap.failures.Load(), entries, err)
+		}
+		if err := approved(t, out.Bytes()); err == nil || !strings.Contains(err.Error(), "1 withheld line types and 1 anomalies") {
+			t.Errorf("%s: a recording with a hole was not refused for it: %v", want, err)
+		}
+	}
+}
+
+// When the withheld line is lost too, the next line's number shows the hole.
+func TestATapThatPanicsTwiceLeavesAGapThatCannotBeApproved(t *testing.T) {
+	out := &panickingWrites{panics: 2}
+	tap := &recorderTap{source: &nativeWhatsAppConnector{}, recorder: replay.NewRecorder(out, []byte("key"), time.Now)}
 	hook := clientTap{tap: tap}
-	hook.OnWhatsAppEvent(&events.Connected{})
-	hook.OnMatrixEvent(struct{}{}, 0, nil)
-	tap.recordSend(types.JID{}, nil, whatsmeow.SendResponse{}, nil)
-	if failures := tap.failures.Load(); failures != 3 {
-		t.Fatalf("%d failures counted, want 3", failures)
+	if !panics(func() { hook.OnWhatsAppEvent(&events.Connected{}) }) {
+		t.Fatal("the tap recovered its own panic")
+	}
+	hook.OnWhatsAppEvent(&events.KeepAliveRestored{})
+	entries, err := replay.ReadRecording(bytes.NewReader(out.Bytes()))
+	if err != nil || len(entries) != 1 || entries[0].Kind != replay.KindEvent || entries[0].Seq != 2 {
+		t.Fatalf("recording %+v, %v; want the next event after a gap", entries, err)
+	}
+	if err := approved(t, out.Bytes()); err == nil || !strings.Contains(err.Error(), "0 withheld line types and 1 anomalies") {
+		t.Errorf("a recording with a gap was not refused for it: %v", err)
 	}
 }
 

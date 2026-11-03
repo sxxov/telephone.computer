@@ -56,8 +56,7 @@ func NewRecorder(out io.Writer, key []byte, clock func() time.Time) *Recorder {
 func (r *Recorder) Record(kind string, value any) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	line := Line{Version: FormatVersion, Seq: r.seq, AtMS: r.clock().Sub(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
-	r.seq++
+	line := r.line(kind, value)
 	if _, listed := recordedTypes[line.Type]; !listed {
 		line.Kind, line.Reason = KindWithheld, kind+": unlisted type"
 	} else if encoded, err := encode(reflect.ValueOf(r.scrub.Scrub(value))); err != nil {
@@ -65,11 +64,35 @@ func (r *Recorder) Record(kind string, value any) error {
 	} else {
 		line.Value = encoded
 	}
+	return r.write(line)
+}
+
+// Withhold appends a withheld line for an observation that was not recorded
+// (the tap's call panicked): its type and the reason, never its content. The
+// review lists it and Approve refuses the recording, so a recording with a
+// hole is never committed.
+func (r *Recorder) Withhold(kind string, value any, reason string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	line := r.line(kind, value)
+	line.Kind, line.Reason = KindWithheld, kind+": "+reason
+	return r.write(line)
+}
+
+func (r *Recorder) line(kind string, value any) Line {
+	return Line{Version: FormatVersion, Seq: r.seq, AtMS: r.clock().Sub(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
+}
+
+// write appends one line. A line that reaches it uses up its sequence number
+// even if it never lands (its write failed or panicked), so the review sees
+// the gap; a value whose scrub panicked never reaches it, and the withheld
+// line that marks it takes its number.
+func (r *Recorder) write(line Line) error {
+	r.seq++
 	data, err := marshalLine(line)
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = r.out.Write(data)
 	}
-	_, err = r.out.Write(data)
 	return err
 }
 
