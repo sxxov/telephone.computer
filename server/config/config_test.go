@@ -1,7 +1,6 @@
 package config
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -27,24 +26,6 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 	for _, name := range []string{"DATA_DIR is not set", "ADDR is not set"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not say %q", err, name)
-		}
-	}
-}
-
-// gen/.env.example is what mise run gen writes from Example, and check:gen fails when it drifts; this test fails as
-// soon as vars changes, and checks that every variable is listed.
-func TestEnvExampleIsCurrent(t *testing.T) {
-	t.Parallel()
-	have, err := os.ReadFile("gen/.env.example")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(have) != Example() {
-		t.Fatalf("server/config/gen/.env.example is stale: run mise run gen\nhave:\n%s\nwant:\n%s", have, Example())
-	}
-	for _, v := range vars {
-		if !strings.Contains(string(have), "\n"+v.name+"=") {
-			t.Errorf("server/config/gen/.env.example lacks %s", v.name)
 		}
 	}
 }
