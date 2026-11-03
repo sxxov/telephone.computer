@@ -13,23 +13,21 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"telephone.computer/shared/logtest"
+)
+
+// The content the tests wrap holds the sentinel, which logtest.Holds finds in any form a printer or an encoder
+// writes it.
+const (
+	textContent  = logtest.Sentinel + " 明天见"
+	mediaContent = "media " + logtest.Sentinel
 )
 
 var (
-	text  = NewText("secret text 明天见")
-	media = NewMedia([]byte("secret media"))
+	text  = NewText(textContent)
+	media = NewMedia([]byte(mediaContent))
 )
-
-// leaked reports whether output holds the content in any form a printer or an encoder writes it: as text, as %v's
-// decimal bytes, as %x's hex or as encoding/json's base64.
-func leaked(output string) bool {
-	for _, form := range []string{"secret", "115 101 99 114 101 116", "736563726574", "c2VjcmV0"} {
-		if strings.Contains(output, form) {
-			return true
-		}
-	}
-	return false
-}
 
 type exported struct {
 	ID   string
@@ -81,8 +79,9 @@ func TestFormattingPrintsRedacted(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, verb := range verbs {
 				output := fmt.Sprintf(verb, tc.value)
-				if wrapped := fmt.Errorf(verb, tc.value).Error(); leaked(output) || leaked(wrapped) {
-					t.Errorf("%s leaked: %s, %s", verb, output, wrapped)
+				wrapped := fmt.Errorf(verb, tc.value).Error()
+				if form, held := logtest.Holds(output + "\n" + wrapped); held {
+					t.Errorf("%s leaked, %s: %s, %s", verb, form, output, wrapped)
 				}
 				if tc.redacted && !slices.Contains(unredacted, verb) && !strings.Contains(output, Redacted) {
 					t.Errorf("%s printed %s, without %s", verb, output, Redacted)
@@ -93,8 +92,8 @@ func TestFormattingPrintsRedacted(t *testing.T) {
 				"Sprintln": fmt.Sprintln(tc.value),
 				"Errorf":   fmt.Errorf("upstream answered %v: %w", tc.value, io.EOF).Error(),
 			} {
-				if leaked(output) {
-					t.Errorf("%s leaked: %s", name, output)
+				if form, held := logtest.Holds(output); held {
+					t.Errorf("%s leaked, %s: %s", name, form, output)
 				}
 			}
 		})
@@ -131,8 +130,8 @@ func TestLoggingPrintsRedacted(t *testing.T) {
 				var buffer bytes.Buffer
 				logger.log(&buffer, tc.value)
 				output := buffer.String()
-				if leaked(output) {
-					t.Errorf("leaked: %s", output)
+				if form, held := logtest.Holds(output); held {
+					t.Errorf("leaked, %s: %s", form, output)
 				}
 				if tc.redacted && !strings.Contains(output, Redacted) {
 					t.Errorf("logged %s, without %s", output, Redacted)
@@ -208,8 +207,8 @@ func TestGobRefuses(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "no exported fields") {
 				t.Errorf("encoding error %v, want a refusal", err)
 			}
-			if leaked(buffer.String()) {
-				t.Errorf("leaked: %q", buffer.String())
+			if form, held := logtest.Holds(buffer.String()); held {
+				t.Errorf("leaked, %s: %q", form, buffer.String())
 			}
 		})
 	}
@@ -221,10 +220,10 @@ func TestRevealReturnsTheContent(t *testing.T) {
 		name      string
 		got, want any
 	}{
-		{"a Text", RevealText(text), "secret text 明天见"},
+		{"a Text", RevealText(text), textContent},
 		{"the zero Text", RevealText(Text{}), ""},
 		{"an empty Text", RevealText(NewText("")), ""},
-		{"a Media", string(RevealMedia(media)), "secret media"},
+		{"a Media", string(RevealMedia(media)), mediaContent},
 		{"the zero Media", RevealMedia(Media{}) == nil, true},
 		{"a nil Media", RevealMedia(NewMedia(nil)) == nil, true},
 		{"a Media's bytes are not copied", &RevealMedia(NewMedia(handed))[0] == &handed[0], true},
@@ -241,9 +240,9 @@ func TestLenCountsBytesWithoutRevealing(t *testing.T) {
 		name      string
 		got, want int
 	}{
-		{"a Text", text.Len(), len("secret text 明天见")},
+		{"a Text", text.Len(), len(textContent)},
 		{"the zero Text", Text{}.Len(), 0},
-		{"a Media", media.Len(), len("secret media")},
+		{"a Media", media.Len(), len(mediaContent)},
 		{"the zero Media", Media{}.Len(), 0},
 		{"a nil Media", NewMedia(nil).Len(), 0},
 	}
