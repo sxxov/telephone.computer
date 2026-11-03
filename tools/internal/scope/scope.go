@@ -17,6 +17,14 @@ const Root = "telephone.computer"
 // Connect is the import path of Connect's Go runtime, which serves and calls the server API.
 const Connect = "connectrpc.com/connect"
 
+// A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
+// protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
+// apiv1server for api.v1).
+const (
+	ConnectSuffix = "connect"
+	ServerSuffix  = "server"
+)
+
 // Under reports whether pkgPath is one of roots or a package inside one of them. An external test package
 // (path_test) belongs to the package it tests.
 func Under(pkgPath string, roots ...string) bool {
