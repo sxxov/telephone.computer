@@ -54,27 +54,26 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | --- | --- | --- | --- | --- | --- |
 | V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03, V0-04 | S0 | todo |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
-| V0-04 | Write `docs/product.md` | product-steward | V0-03's draft | S0 | in progress |
+| V0-04 | Write `docs/product.md` | product-steward | V0-03's draft | S0 | security review |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
-| V1-01 | Lay out the monorepo and `mise` | tooling-engineer | — | S1 | todo |
-| V1-02 | Start `schema/` with Buf | contracts-engineer | V1-01 | S1 | todo |
+| V1-02 | Start `schema/` with Buf | contracts-engineer | — | S1 | in progress |
 | V1-03 | Build the codegen plugin | contracts-engineer | V1-02 | S1 | todo |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | V1-02 | S1 | todo |
-| V1-21 | Build the shared Go module | core-engineer | V1-01 | S1 | todo |
-| V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | V1-01 | S1 | todo |
-| V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | V1-01 | S1 | todo |
-| V1-07 | Build the test harness pieces | test-architect | V1-01, V1-04 | S1 | todo |
-| V1-08 | Set up the recipe framework | agent-efficiency-consultant | V1-01 | S1 | todo |
+| V1-21 | Build the shared Go module | core-engineer | — | S1 | in progress |
+| V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
+| V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
+| V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
+| V1-08 | Set up the recipe framework | agent-efficiency-consultant | — | S1 | in progress |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06, V1-08 | S1 | todo |
-| V1-10 | Stand up staging-v3 on Fly | server-engineer | V1-01 (the bucket: O-5) | S1 | todo |
+| V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | in progress |
 | V1-11 | Build the server skeleton | server-engineer | V1-02, V1-04, V1-05, V1-21 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | todo |
+| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | in progress |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, V0-06, O-1, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-1, O-9 | S1 | todo |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03, V1-21 | S1 | todo |
-| V1-17 | Create the iOS project | ios-engineer | V1-01, V1-03, V1-22 | S1 | todo |
-| V1-18 | Create the Android project | android-engineer | V1-01, V1-03, V1-22 | S1 | todo |
+| V1-17 | Create the iOS project | ios-engineer | V1-03, V1-22 | S1 | todo |
+| V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
 | V1-20 | Baseline the agents' cost per ticket | agent-efficiency-consultant | five S1 tickets done | S1 | todo |
@@ -190,18 +189,10 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) (item 7) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D8)
 - **Goal.** A dedicated, persistent Android emulator that runs WhatsApp as the test number's primary device.
 - **Notes.** The AVD and its commands landed in 5300e4fc (`tools/devices/README.md`). Left: wrap start and stop as
-  `mise` tasks once V1-01 lands; after O-1, link a test companion by pairing code and unlink it.
+  `mise` tasks; after O-1, link a test companion by pairing code and unlink it.
 - **Done when.** The owner has finished O-1, and a test companion has linked and unlinked.
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
-
-### V1-01 · Lay out the monorepo and `mise`
-**Role** tooling-engineer · **With** chief-architect · **RFC** [§10.1](architecture/rfc-v3.md#101-toolchain) [§10.2](architecture/rfc-v3.md#102-one-task-runner) [§12](architecture/rfc-v3.md#12-repository-layout-target)
-- **Goal.** The v3 tree exists beside v1, with one task runner and pinned tools.
-- **Notes.** `go.work` (core, server, shared, tools). `mise.toml` pins Go 1.27, buf, sqlc, golangci-lint, the
-  Swift/Xcode tools, JDK and Gradle, SwiftLint, ktlint and detekt. Tasks are one-liners. Go 1.27.1 lives at
-  `~/sdk/go1.27.1`. `packages/` stays until V5-03.
-- **Done when.** `mise install && mise run check` passes on the empty skeleton in at most 30 s.
 
 ### V1-02 · Start `schema/` with Buf
 **Role** contracts-engineer · **RFC** [§8.1](architecture/rfc-v3.md#81-one-schema-generated-everywhere) [§7.9](architecture/rfc-v3.md#79-api) [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
