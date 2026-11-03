@@ -1,0 +1,94 @@
+// Package api binds the core into the apps (RFC §5.5). gomobile binds this package, and only this package, into
+// Core.xcframework and core.aar, so every exported name here is a gomobile type: the Swift and Kotlin CoreTransport
+// adapters call Core.Call and Core.Subscribe, and the app answers PlatformHost.
+//
+// A call is a procedure name, as the generated dispatcher spells it ("/core.v1.LifecycleService/Start"), and the
+// request's protobuf bytes. Every type comes from schema/core, so this package does not change when the API grows.
+//
+// Answers reach a Sink, never a return value (RFC §5.5): gomobile passes an empty answer as nil, which Swift reads as
+// a failure, and Call and Subscribe return at once, so no app thread waits on the core.
+//
+// gomobile lends bytes and never copies them: each side reads what the other passed only until that call returns. So
+// Call and Subscribe copy the request before they return, and a Swift sink or host copies what it keeps (JNI hands
+// Kotlin copies).
+package api
+
+import (
+	"bytes"
+	"context"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/core"
+)
+
+// Core is the process's one core (RFC §5.1). The app creates it at process start, in App.init or
+// Application.onCreate, and keeps it for the process's life; a screen never creates one.
+type Core struct {
+	core *core.Core
+}
+
+// PlatformHost answers the core's calls to the app (RFC §5.5): the keychain, the push token, posting a notification,
+// background scheduling and the rest. Like Core.Call, a method is a procedure name and protobuf bytes from
+// schema/core. The core calls it from any goroutine, and it may block.
+type PlatformHost interface {
+	Call(method string, request []byte) ([]byte, error)
+}
+
+// Sink receives a method's answers. An empty answer arrives as nil in Swift and null in Kotlin.
+type Sink interface {
+	// Next receives one encoded answer. The core calls it in order, from one goroutine at a time, and the next answer
+	// waits until it returns.
+	Next(answer []byte)
+	// Done ends the method, once, after its last answer: with the error that ended it, or nil when the method returned
+	// or the app canceled it.
+	Done(err error)
+}
+
+// Subscription is a running streaming method.
+type Subscription struct {
+	cancel context.CancelFunc
+}
+
+// NewCore creates the process's core. host will answer the core's platform host calls; the core makes none until
+// schema/core declares the platform host's methods.
+func NewCore(host PlatformHost) *Core {
+	return &Core{core: core.New()}
+}
+
+// Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches
+// sink.Done alone. Nothing cancels it: a command runs to its end, whether or not the screen that sent it remains.
+func (c *Core) Call(method string, request []byte, sink Sink) {
+	request = bytes.Clone(request)
+	go func() {
+		answer, err := corev1.Call(context.Background(), c.core, method, request)
+		if err == nil {
+			sink.Next(answer)
+		}
+		sink.Done(err)
+	}()
+}
+
+// Subscribe starts a streaming method and returns at once. Its answers reach sink.Next until it ends or Cancel stops
+// it, and then sink.Done; a procedure that is not a streaming method, or a request that does not decode, ends it with
+// an error.
+func (c *Core) Subscribe(method string, request []byte, sink Sink) *Subscription {
+	request = bytes.Clone(request)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		err := corev1.Subscribe(ctx, c.core, method, request, func(answer []byte) error {
+			sink.Next(answer)
+			return nil
+		})
+		if ctx.Err() != nil {
+			err = nil // the app canceled it, and stopped listening
+		}
+		cancel()
+		sink.Done(err)
+	}()
+	return &Subscription{cancel: cancel}
+}
+
+// Cancel stops the subscription. An answer already on its way may still reach Next, and Done follows.
+func (s *Subscription) Cancel() {
+	s.cancel()
+}

@@ -1,0 +1,27 @@
+import CoreBinding
+import CoreClient
+import Foundation
+import Testing
+
+// These run the real Go core, bound into Core.xcframework, on the Simulator: the seam gomobile adds.
+
+struct NoHostMethod: Error {}
+
+let core = CoreAPIClient(transport: GoCoreTransport(host: { _, _ in throw NoHostMethod() }))
+
+@Test func startsTheCoreAndReceivesTheFirstSnapshot() async throws {
+    try await core.start()
+    for try await update in core.observeTimeline(ObserveTimelineRequest(chatKey: "c", limit: 50)) {
+        guard case .snapshot(let rows) = update else {
+            Issue.record("the first update is not a snapshot")
+            return
+        }
+        #expect(rows.isEmpty)
+        return
+    }
+    Issue.record("the subscription ended before its first update")
+}
+
+@Test func aCoreErrorThrows() async {
+    await #expect(throws: (any Error).self) { try await core.send(SendRequest(chatKey: "c", text: "hi")) }
+}

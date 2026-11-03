@@ -19,6 +19,12 @@ flyctl = "0.4.118"
 [env]
 # Only the pinned Go: a go line never downloads another toolchain.
 GOTOOLCHAIN = "local"
+# The Android SDK, where Android Studio puts it unless the shell says otherwise: Gradle and gomobile read it.
+ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Library/Android/sdk') }}"
+# The NDK that binds the core (build:core:android), which Gradle also strips libgojni.so with.
+ANDROID_NDK_VERSION = "27.1.12297006"
+# The lowest Android API level: gomobile binds the core for it, and it is Gradle's minSdk.
+ANDROID_MIN_SDK = "24"
 # SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
 GOFLAGS = "-tags=sqlite_fts5"
 
@@ -109,6 +115,38 @@ run = "swift test --package-path ios/Packages/CoreClient"
 [tasks."test:core-client:android"]
 description = "Build the generated Kotlin client (android/core-client) with the pinned Gradle and JDK, and test it"
 run = "gradle --no-daemon -p android/core-client test"
+
+# The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
+# both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
+[tasks."build:core"]
+description = "Bind the core for both apps: .build/core/Core.xcframework (iOS) and .build/core/core.aar (Android)"
+depends = ["build:core:ios", "build:core:android"]
+
+[tasks."build:core:tools"]
+description = "Build gomobile and gobind at core/go.mod's pin into .build/core/bin"
+run = "go build -o .build/core/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind"
+
+[tasks."build:core:ios"]
+description = "Bind the core into .build/core/Core.xcframework: arm64 for devices and for the Simulator"
+depends = ["build:core:tools"]
+run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -trimpath -o .build/core/Core.xcframework ./core/api"
+
+[tasks."build:core:android"]
+description = "Bind the core into .build/core/core.aar: arm64 for phones and the emulators, with the NDK ANDROID_NDK_VERSION names"
+depends = ["build:core:tools"]
+env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
+run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -trimpath -o .build/core/core.aar ./core/api"
+
+[tasks."test:core-binding:ios"]
+description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
+depends = ["build:core:ios"]
+dir = "ios/Packages/CoreBinding"
+run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17'"
+
+[tasks."test:core-binding:android"]
+description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
+depends = ["build:core:android"]
+run = "gradle --no-daemon -p android/core-binding connectedDebugAndroidTest"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
