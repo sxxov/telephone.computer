@@ -3,6 +3,7 @@ package replay
 import (
 	"bytes"
 	"encoding/base64"
+	"strconv"
 	"testing"
 	"time"
 
@@ -139,11 +140,24 @@ func (k *keyed) bytes(value []byte, f field) []byte {
 	return value
 }
 
-func (k *keyed) integer(n int64, f field, limit uint64) int64    { return n }
-func (k *keyed) unsigned(n uint64, f field, limit uint64) uint64 { return n }
-func (k *keyed) float(n float64, f field) float64                { return n }
-func (k *keyed) time(at time.Time, f field) time.Time            { return at }
-func (k *keyed) err(err error, f field) error                    { return err }
-func (k *keyed) mapKey(key, path string) string                  { return key }
-func (k *keyed) drop(path string)                                {}
-func (k *keyed) history(path string)                             {}
+// integer adds an integer id, in decimal, as the scrubber maps it.
+func (k *keyed) integer(n int64, f field, limit uint64) int64 {
+	if integerRule(f, n, limit) == mapID {
+		k.add(mapID, strconv.FormatInt(n, 10))
+	}
+	return n
+}
+
+func (k *keyed) unsigned(n uint64, f field, limit uint64) uint64 {
+	if unsignedRule(f, n, limit) == mapID {
+		k.add(mapID, strconv.FormatUint(n, 10))
+	}
+	return n
+}
+
+func (k *keyed) float(n float64, f field) float64     { return n }
+func (k *keyed) time(at time.Time, f field) time.Time { return at }
+func (k *keyed) err(err error, f field) error         { return err }
+func (k *keyed) mapKey(key, path string) string       { return key }
+func (k *keyed) drop(path string)                     {}
+func (k *keyed) history(path string)                  {}

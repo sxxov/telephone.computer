@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"math"
 	"reflect"
 	"regexp"
 	"strings"
@@ -250,6 +251,21 @@ func integerRule(f field, n int64, limit uint64) treatment {
 		return keepSize
 	}
 	return rebaseTime
+}
+
+// unsignedRule is integerRule for an unsigned integer. One above every signed
+// value is zeroed or mapped as an id if its field says so, and otherwise
+// kept: it is above every time's magnitude, so a hash or a flag set.
+func unsignedRule(f field, n uint64, limit uint64) treatment {
+	switch {
+	case n <= math.MaxInt64:
+		return integerRule(f, int64(n), limit)
+	case isZeroed(f):
+		return zeroValue
+	case isIDName(f.name):
+		return mapID
+	}
+	return ""
 }
 
 // readsAsRealTime reports whether n, read as Unix seconds, milliseconds,
