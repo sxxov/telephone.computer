@@ -45,8 +45,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
   decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
-- Kotlin rules: `android/lint/detekt/src/test/kotlin/computer/telephone/lint/detekt/RulesTest.kt` and Konsist's
-  `android/lint/konsist/src/test/kotlin/computer/telephone/lint/konsist/RulesTest.kt`; marks: `android/lint/marks`.
+- Kotlin rules: `android/lint/detekt/src/test/kotlin/computer/telephone/lint/detekt/RulesTest.kt` (and Konsist's)
+  lists what they find; `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks` holds it to the fixtures' marks.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.

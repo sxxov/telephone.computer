@@ -2,7 +2,6 @@ package computer.telephone.lint.konsist
 
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.provider.KoLocationProvider
-import computer.telephone.lint.marks.Finding
 
 // The architecture rules. Each takes Kotlin files and returns what it finds, at the file's absolute path; every public
 // function here is one, and rules switches it on.

@@ -1,6 +1,7 @@
 // lint/detekt is our detekt rule set, telephone, and the detekt run over the Android tree (RFC 10.3). Each rule is a
-// file in rules/, switched on in detekt.yml, and proven on src/test/fixtures, whose expected findings are marked
-// inline. detekt runs from the catalog's CLI, so the rules, their tests and the run share one detekt version.
+// file in rules/, switched on in detekt.yml, and proven on src/test/fixtures: what it finds there is
+// src/test/findings.txt, which tools/kotlinrules_test.go holds to the marks inline. detekt runs from the catalog's CLI,
+// so the rules, their tests and the run share one detekt version.
 plugins {
     id("telephone.jvm")
 }
@@ -13,13 +14,14 @@ dependencies {
     testImplementation(libs.detekt.api)
     testImplementation(libs.detekt.tooling)
     testRuntimeOnly(libs.detekt.cli)
-    testImplementation(project(":lint:marks"))
 }
 
-// The tests run the rules with detekt.yml over the fixtures, so a change to either reruns them.
+// The tests run the rules with detekt.yml over the fixtures and compare what they find with findings.txt, so a change
+// to any of them reruns the tests.
 tasks.test {
     inputs.file("detekt.yml").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/test/fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("src/test/findings.txt").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Every hand-written Kotlin file in the build, against detekt.yml on top of detekt's defaults; a finding fails it.

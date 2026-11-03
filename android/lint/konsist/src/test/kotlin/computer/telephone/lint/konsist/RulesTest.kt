@@ -1,12 +1,12 @@
 package computer.telephone.lint.konsist
 
 import com.lemonappdev.konsist.api.Konsist
-import computer.telephone.lint.marks.Finding
-import computer.telephone.lint.marks.Marks
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.nio.file.Path
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import kotlin.reflect.KFunction
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -33,10 +33,14 @@ class RulesTest {
         assertEquals(emptyList(), findings(android.resolve("feature")))
     }
 
-    // Each rule reports the fixtures' marks, and nothing else.
+    // The rules find what src/test/findings.txt lists, one finding a line as file:line: message, sorted, and
+    // tools/kotlinrules_test.go holds that list to the fixtures' marks. A rule or fixture that changes what is found
+    // changes the list in the same commit: build/findings.txt holds what they found, to review and copy over it.
     @Test
-    fun rulesReportTheMarks() {
-        assertEquals(emptyList(), Marks.read(fixtures).compare(findings(fixtures)))
+    fun rulesFindTheListedFindings() {
+        val found = findings(fixtures).map { "${it.at}: ${it.message}" }.sorted().joinToString("\n", postfix = "\n")
+        Path.of("build/findings.txt").writeText(found)
+        assertEquals(Path.of("src/test/findings.txt").readText(), found, "see build/findings.txt")
     }
 
     // The meta-test: every rule in Rules.kt is switched on in rules, and reports at least one mark.
