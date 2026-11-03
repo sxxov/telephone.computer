@@ -54,7 +54,7 @@ custom_rules:
   platform_check:
     name: Platform check
     included: /Packages/Features/
-    regex: (#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(|\bUIDevice\b)
+    regex: (#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(|\b(UIDevice|isiOSAppOnMac|isMacCatalystApp)\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module checks no platform; DesignSystem absorbs the difference (RFC 6.5)
     severity: error

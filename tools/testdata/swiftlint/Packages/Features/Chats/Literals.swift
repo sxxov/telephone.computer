@@ -50,6 +50,11 @@ struct Literals: View {
         UIDevice.current.userInterfaceIdiom == .phone // want "checks no platform"
     }
 
+    func onMac() -> Bool {
+        ProcessInfo.processInfo.isiOSAppOnMac // want "checks no platform"
+            || ProcessInfo.processInfo.isMacCatalystApp // want "checks no platform"
+    }
+
     func newer() -> Bool {
         if #available(iOS 27, *) { // want "checks no platform|numbers from DesignSystem"
             return true
