@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
 )
 
 // treatment is what the scrubber does to one value. The default for a string
@@ -207,12 +208,19 @@ func isTimestampName(name string) bool {
 		hasAnySuffix(lower, []string{"ts", "at", "atms"})
 }
 
-// zeroedPaths are amounts whose field's name does not say so.
+// zeroedPaths are integers to zero whose field's name does not say so.
 var zeroedPaths = map[string]bool{
+	// An amount.
 	fieldPath(&waE2E.Money{}, "value"): true,
+	// The primary phone's message counter: one count, in time order, across
+	// all of its chats, not a position in the message's chat. Kept, it would
+	// tell the phone's total message count, and its gaps the messages in
+	// chats the recording does not hold. Nothing reads it.
+	fieldPath(&waHistorySync.HistorySyncMsg{}, "msgOrderID"): true,
 }
 
-// isZeroed marks integers that are content: money and calendar parts.
+// isZeroed marks integers that are content: money, calendar parts and the
+// phone's message counter.
 func isZeroed(f field) bool {
 	lower := strings.ToLower(f.name)
 	return zeroedPaths[f.path] || containsAny(lower, []string{"amount", "birthday"}) ||

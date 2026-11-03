@@ -118,9 +118,10 @@ func (a *audit) mapKey(key, path string) string {
 
 func (a *audit) integer(n int64, f field, limit uint64) int64 {
 	switch {
-	case n == 0 || isIDName(f.name):
+	case n == 0:
 	case isZeroed(f):
-		a.flag(f.path, "an amount or a date part that is not zero", strconv.FormatInt(n, 10))
+		a.notZero(f, strconv.FormatInt(n, 10))
+	case isIDName(f.name):
 	case limit >= math.MaxInt32 && readsAsRealTime(n) && !(a.sizes[f.path] && n < maxSize):
 		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
 	}
@@ -130,8 +131,15 @@ func (a *audit) integer(n int64, f field, limit uint64) int64 {
 func (a *audit) unsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
 		a.integer(int64(n), f, limit)
+	} else if isZeroed(f) {
+		a.notZero(f, strconv.FormatUint(n, 10))
 	}
 	return n
+}
+
+// notZero flags a value in a field the scrubber zeroes.
+func (a *audit) notZero(f field, value string) {
+	a.flag(f.path, "an amount, a date part or a counter that is not zero", value)
 }
 
 func (a *audit) float(n float64, f field) float64 {

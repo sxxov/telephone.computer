@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +290,29 @@ func TestAPaymentAmountIsZeroed(t *testing.T) {
 	walker{leaf: checks}.value(request)
 	if len(checks.anomalies) != 1 || !strings.Contains(checks.anomalies[0], "WAWebProtobufsE2E.Money.value: an amount") {
 		t.Errorf("the review of an unscrubbed amount found %v", checks.anomalies)
+	}
+}
+
+// A history message's msgOrderID is the primary phone's message counter
+// across all its chats, though its name says id: it is zeroed, however
+// large, and the review flags each one that is not zero, as it does any
+// zeroed field.
+func TestThePhonesMessageCounterIsZeroed(t *testing.T) {
+	t.Parallel()
+	history := &waHistorySync.HistorySync{Conversations: []*waHistorySync.Conversation{{
+		Messages: []*waHistorySync.HistorySyncMsg{{MsgOrderID: proto.Uint64(4821)}, {MsgOrderID: proto.Uint64(math.MaxUint64)}},
+	}}}
+	scrubbed := NewScrubber(testKey, testBase).Scrub(history).(*waHistorySync.HistorySync)
+	for _, message := range scrubbed.GetConversations()[0].GetMessages() {
+		if message.GetMsgOrderID() != 0 {
+			t.Errorf("a message counter became %d, not 0", message.GetMsgOrderID())
+		}
+	}
+	checks := newAudit()
+	walker{leaf: checks}.value(history)
+	counter := fieldPath(&waHistorySync.HistorySyncMsg{}, "msgOrderID") + ": an amount, a date part or a counter that is not zero"
+	if len(checks.anomalies) != 2 || !strings.HasPrefix(checks.anomalies[0], counter) || !strings.HasPrefix(checks.anomalies[1], counter) {
+		t.Errorf("the review of two unscrubbed counters found %v", checks.anomalies)
 	}
 }
 

@@ -22,7 +22,8 @@
 //     phone numbers and usernames too) and names map through a keyed hash,
 //     consistently everywhere (a mention, a quote, an edit target, the LID
 //     map); text becomes filler of the same length in the same script,
-//     keeping only spaces, punctuation and ASCII symbols; floats and amounts
+//     keeping only spaces, punctuation and ASCII symbols; floats, amounts and
+//     the primary phone's message counter (a history message's msgOrderID)
 //     are zeroed.
 //   - A JID's user maps however short it is; only WhatsApp's own account
 //     ("0") and status broadcast stay. A bare server ("bot", "lid") is a JID

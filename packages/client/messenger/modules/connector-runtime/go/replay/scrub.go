@@ -158,6 +158,10 @@ func (s *Scrubber) unsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
 		return uint64(s.integer(int64(n), f, limit))
 	}
+	if isZeroed(f) {
+		s.note(zeroValue, f.path)
+		return 0
+	}
 	if isIDName(f.name) {
 		s.note(mapID, f.path)
 		return s.idNumber(n, limit)
