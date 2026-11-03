@@ -42,9 +42,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
-| V1-22 | Bind the core into the apps | core-engineer | — | S1 | in review |
-| V1-17 | Create the iOS project | ios-engineer | V1-22 | S1 | todo |
-| V1-18 | Create the Android project | android-engineer | V1-22 | S1 | todo |
+| V1-17 | Create the iOS project | ios-engineer | — | S1 | in progress |
+| V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
 | V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in progress |
@@ -77,8 +76,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | todo |
 | V2-24 | Generate snapshots from previews | app-test-engineer | V1-17, V1-18, V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
-| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V1-17, V1-18, V1-22 | G2b prep | todo |
-| V3-01 | Build the iOS app shell | ios-engineer | V2-25, V1-22 | G4 | todo |
+| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V1-17, V1-18 | G2b prep | todo |
+| V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
 | V3-04 | Build the chats list on iOS | chat-ux-engineer | V3-01 | G4 | todo |
@@ -214,14 +213,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   takes companion slot 2 for the week.
 - **Done when.** The rate by reason is reported to the owner, with what it would mean for iOS without the entitlement.
 
-### V1-22 · Bind the core into the apps
-**Role** core-engineer · **With** ios-engineer, android-engineer · **RFC** [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use) [§6.2](architecture/rfc-v3.md#62-layout)
-- **Goal.** Both apps link one Go core through three functions.
-- **Notes.** `gomobile bind` builds an xcframework and an AAR, through `mise run build:core`. The transport is
-  `Call(method, bytes)`, `Subscribe(method, bytes, sink)` and the `PlatformHost` callbacks. Measure the size against
-  today's 101.5 MB archive and 58.8 MB AAR. `c-archive` stays an option, taken only for a measured reason.
-- **Done when.** An empty Swift app and an empty Android app call `Start` and receive one subscribed value.
-
 ### V1-17 · Create the iOS project
 **Role** ios-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
 - **Goal.** An iOS app that builds from `project.yml` and already enforces the feature-module rules.
@@ -237,8 +228,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** An Android app that builds and already enforces the feature-module rules.
 - **Notes.** Gradle modules `app`, `core-client` (generated), `designsystem` and `feature/*`, on a side-by-side
   application id. It links the bound core through the `android/core-binding` module, and `build:android` depends on
-  `build:core:android`; the nightly runs `test:core-binding:android`. `MaterialExpressiveTheme`. ktlint, detekt and Konsist rules with
-  a meta-test, and Roborazzi wired. `mise run dev:android` builds against the local server.
+  `build:core:android`; the nightly runs `test:core-binding:android`. `MaterialExpressiveTheme`. ktlint, detekt and
+  Konsist rules with a meta-test, and Roborazzi wired. `mise run dev:android` builds against the local server.
 - **Done when.** `mise run build:android` builds, and a literal dp in a feature module fails lint.
 
 ### V1-23 · Prove a free-provisioned install on the owner's iPhone
