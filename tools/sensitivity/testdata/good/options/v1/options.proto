@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+// The shape the contracts engineer's option takes: an enum on FieldOptions, named sensitivity.
+package options.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// Sensitivity says what a field can hold.
+enum Sensitivity {
+  SENSITIVITY_UNSPECIFIED = 0;
+  SENSITIVITY_CONTENT = 1;
+  SENSITIVITY_IDENTIFIER = 2;
+  SENSITIVITY_NONE = 3;
+}
+
+extend google.protobuf.FieldOptions {
+  Sensitivity sensitivity = 50001;
+}

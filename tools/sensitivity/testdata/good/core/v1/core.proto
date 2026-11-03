@@ -1,0 +1,8 @@
+syntax = "proto3";
+
+// The core API stays in the app binary: the check covers the server API only.
+package core.v1;
+
+message Row {
+  string text = 1;
+}

@@ -29,8 +29,8 @@ func run(dir string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if config == "" {
-		fmt.Fprintf(stdout, "breaking: %.12s has no schema, so nothing can break\n", base)
-		return nil
+		_, err = fmt.Fprintf(stdout, "breaking: %.12s has no schema, so nothing can break\n", base)
+		return err
 	}
 	archive := exec.Command("git", "archive", "--format=tar", base, "buf.yaml", "schema")
 	archive.Dir = dir

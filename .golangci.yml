@@ -1,0 +1,54 @@
+# golangci-lint for the v3 Go workspace, run by `mise run check`. Our own rules are analyzers in tools/analyzers.
+# This file changes only through a proposal (docs/proposals/), never to get past a finding.
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - depguard
+    - exhaustive
+    - forbidigo
+  settings:
+    depguard:
+      rules:
+        replaced:
+          deny:
+            - pkg: io/ioutil
+              desc: deprecated; use io and os
+            - pkg: math/rand$
+              desc: use math/rand/v2
+            - pkg: github.com/pkg/errors
+              desc: use errors and fmt.Errorf with %w
+            - pkg: golang.org/x/exp/slices
+              desc: use slices
+            - pkg: golang.org/x/exp/maps
+              desc: use maps
+        # Code logs through log/slog. A test may import log, to prove what a value prints through it.
+        logging:
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: log$
+              desc: log with log/slog
+    exhaustive:
+      default-signifies-exhaustive: false
+    forbidigo:
+      forbid:
+        - pattern: ^print(ln)?$
+          msg: the builtins write to stderr unformatted; log with log/slog, or return the value
+  exclusions:
+    generated: lax
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - telephone.computer
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -36,7 +36,8 @@ file leaves the tree.
 
 - The server's build imports no GPL-family module. If it did, AGPL-3.0 §13 would oblige us to offer the server's source
   to everyone who uses it over the network. This is how the architecture already stands, so keeping it changes nothing
-  (L07). An analyzer over the server's module graph will enforce it once the v3 modules exist.
+  (L07). `mise run check:licence` enforces it on the server's exact import graph; the forbidden modules are listed in
+  `licence.Server`, in [`tools/licence`](../tools/licence/licence.go).
 
 ## Release check, before any external distribution
 

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+// Every field that can carry text or bytes declares its sensitivity.
+package api.v1;
+
+import "google/protobuf/wrappers.proto";
+import "options/v1/options.proto";
+
+message Message {
+  string body = 1 [(options.v1.sensitivity) = SENSITIVITY_CONTENT];
+  bytes media = 2 [(options.v1.sensitivity) = SENSITIVITY_CONTENT];
+  repeated string participant_ids = 3 [(options.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  map<string, int64> counts = 4 [(options.v1.sensitivity) = SENSITIVITY_NONE];
+  google.protobuf.StringValue caption = 5 [(options.v1.sensitivity) = SENSITIVITY_CONTENT, deprecated = true];
+  int64 sent_at = 6; // a number carries no text
+  map<int64, int64> sizes = 7; // nor does a map of numbers
+  Inner inner = 8; // a message's own fields are checked where it is declared
+
+  message Inner {
+    string label = 1 [(options.v1.sensitivity) = SENSITIVITY_NONE];
+  }
+
+  oneof reply {
+    string reply_text = 9 [(options.v1.sensitivity) = SENSITIVITY_CONTENT];
+  }
+}

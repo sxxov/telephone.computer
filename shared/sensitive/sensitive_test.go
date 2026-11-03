@@ -156,7 +156,7 @@ func TestEncodingPrintsRedacted(t *testing.T) {
 		{"exported fields", "json", exported{"m1", text, media}, `{"ID":"m1","Body":"[redacted]","Blob":"[redacted]"}`},
 		{"unexported fields are left out", "json", unexported{"m1", text, media}, `{}`},
 		{"an embedding type redacts entirely", "json", embedding{text, "m1"}, `"[redacted]"`},
-		{"a slice", "json", []Text{text, Text{}}, `["[redacted]","[redacted]"]`},
+		{"a slice", "json", []Text{text, {}}, `["[redacted]","[redacted]"]`},
 		{"a map", "json", map[string]Media{"a": media}, `{"a":"[redacted]"}`},
 		{
 			"a text marshaler in XML", "xml", struct {

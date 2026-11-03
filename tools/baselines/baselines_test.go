@@ -1,0 +1,130 @@
+package baselines_test
+
+import (
+	"go/parser"
+	"go/token"
+	"slices"
+	"strings"
+	"testing"
+
+	"telephone.computer/tools/baselines"
+)
+
+func key(rule, file, scope string) baselines.Key {
+	return baselines.Key{Rule: rule, File: file, Scope: scope}
+}
+
+func finding(k baselines.Key) baselines.Finding {
+	return baselines.Finding{Key: k, Pos: k.File + ":1:1"}
+}
+
+func TestParseAndFormat(t *testing.T) {
+	text := "# header\n\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n1 sizes core/a.go#\n"
+	entries, err := baselines.Parse(strings.NewReader(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []baselines.Entry{
+		{Key: key("networkname", "shared/chatkey/chatkey.go", "CanonicalID"), Count: 2},
+		{Key: key("sizes", "core/a.go", ""), Count: 1},
+	}
+	if !slices.Equal(entries, want) {
+		t.Fatalf("Parse = %v, want %v", entries, want)
+	}
+	var out strings.Builder
+	if err := baselines.Format(&out, "header", entries); err != nil {
+		t.Fatal(err)
+	}
+	if got := "# header\n1 sizes core/a.go#\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n"; out.String() != got {
+		t.Fatalf("Format = %q, want %q", out.String(), got)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	for _, text := range []string{
+		"0 rule a.go#F",                // a zero count is no entry
+		"x rule a.go#F",                // not a count
+		"1 rule a.go",                  // no declaration part
+		"1 rule",                       // no file
+		"1 rule a.go#F\n1 rule a.go#F", // listed twice
+	} {
+		if _, err := baselines.Parse(strings.NewReader(text)); err == nil {
+			t.Errorf("Parse(%q) succeeded, want an error", text)
+		}
+	}
+}
+
+func TestCompare(t *testing.T) {
+	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
+	entries := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 2}}
+	t.Run("as listed", func(t *testing.T) {
+		over, stale := baselines.Compare(entries, []baselines.Finding{finding(a), finding(b), finding(b)})
+		if len(over) != 0 || len(stale) != 0 {
+			t.Fatalf("over %v, stale %v; want neither", over, stale)
+		}
+	})
+	t.Run("a new finding fails, with every finding of its key", func(t *testing.T) {
+		over, _ := baselines.Compare(entries, []baselines.Finding{finding(a), finding(a), finding(b), finding(b), finding(c)})
+		if len(over) != 3 || over[0].Key != a || over[2].Key != c {
+			t.Fatalf("over = %v, want a's two findings and c's", over)
+		}
+	})
+	t.Run("a fixed finding leaves a stale entry", func(t *testing.T) {
+		_, stale := baselines.Compare(entries, []baselines.Finding{finding(b)})
+		if want := []baselines.Entry{{Key: a, Count: 0}, {Key: b, Count: 1}}; !slices.Equal(stale, want) {
+			t.Fatalf("stale = %v, want %v", stale, want)
+		}
+	})
+}
+
+func TestShrinkNeverGrows(t *testing.T) {
+	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
+	entries := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 3}}
+	got := baselines.Shrink(entries, []baselines.Finding{finding(a), finding(a), finding(b), finding(c)})
+	if want := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 1}}; !slices.Equal(got, want) {
+		t.Fatalf("Shrink = %v, want %v", got, want)
+	}
+}
+
+func TestGrown(t *testing.T) {
+	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
+	prev := []baselines.Entry{{Key: a, Count: 2}, {Key: b, Count: 1}}
+	next := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 2}, {Key: c, Count: 1}}
+	if got, want := baselines.Grown(prev, next), next[1:]; !slices.Equal(got, want) {
+		t.Fatalf("Grown = %v, want %v", got, want)
+	}
+	if got := baselines.Grown(prev, prev[:1]); len(got) != 0 {
+		t.Fatalf("Grown on a shrink = %v, want none", got)
+	}
+}
+
+func TestScope(t *testing.T) {
+	src := `package p
+
+import "fmt"
+
+var limit, other = 1, 2
+
+type T[X any] struct{}
+
+func (t *T[X]) Method() { fmt.Println("in method") }
+
+func Plain() { fmt.Println("in plain") }
+`
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(text string) token.Pos { return file.Pos() + token.Pos(strings.Index(src, text)) }
+	for text, want := range map[string]string{
+		`"fmt"`: "import", "1, 2": "limit", "struct{}": "T", "in method": "T.Method", "in plain": "Plain",
+	} {
+		if got := baselines.Scope(file, at(text)); got != want {
+			t.Errorf("Scope at %s = %q, want %q", text, got, want)
+		}
+	}
+	if got := baselines.Scope(file, file.Package); got != "" {
+		t.Errorf("Scope at the package clause = %q, want none", got)
+	}
+}

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -20,7 +21,7 @@ func main() {
 	}
 }
 
-func run(check bool) error {
+func run(check bool) (err error) {
 	if !check {
 		return generate("")
 	}
@@ -28,7 +29,7 @@ func run(check bool) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(fresh)
+	defer func() { err = errors.Join(err, os.RemoveAll(fresh)) }()
 	if err := generate(fresh); err != nil {
 		return err
 	}
@@ -63,10 +64,11 @@ func generate(dir string) error {
 	return nil
 }
 
-// genFiles lists the tree's files under any gen/ directory, tracked or not, outside the frozen v1 tree.
+// genFiles lists the tree's files under any gen/ directory, tracked or not, outside the frozen v1 tree and outside
+// testdata, where analyzers keep stubs of generated packages.
 func genFiles() ([]string, error) {
 	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-		":(glob)**/gen/**", ":(exclude)packages")
+		":(glob)**/gen/**", ":(exclude)packages", ":(exclude,glob)**/testdata/**")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

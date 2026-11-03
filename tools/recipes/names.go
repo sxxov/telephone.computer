@@ -38,9 +38,9 @@ func (n name) String() string {
 		return "mise run " + n.target
 	case recipeName:
 		return "the " + n.target + " recipe"
-	default:
-		return n.target
+	case pathName:
 	}
+	return n.target
 }
 
 var (
