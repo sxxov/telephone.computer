@@ -213,7 +213,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   another person run in the owner's session (O-9). The recorder takes companion slot 1. Record
   no poll votes or encrypted reactions until the scrubber has synthetic keys for them (V1-13's `doc.go`), and no
   locations, payments, events or business messages until the security engineer has looked: some of their integer
-  fields hold content.
+  fields hold content. Once the first recording is approved, the replay and tap tests read it instead of hand-built
+  payloads, and `fakeSession` goes.
 - **Done when.** Scrubbed fixtures for every seed case are committed after review.
 
 ### V1-16 · Measure the wrong-doorbell rate on Android
@@ -289,7 +290,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
-  joins `analyzers.All`, allowing that package's `recorder_tap.go`.
+  joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` (it keeps the connector
+  handling an event the tap panicked on) needs a catch-all baseline entry or a proposal when it moves.
 
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
