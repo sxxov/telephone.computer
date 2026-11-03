@@ -225,7 +225,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
   `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values. V1-17's
   lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
-  ban them, so features draw only from tokens.
+  ban them, so features draw only from tokens. detekt's MagicNumber then skips the design-system module, where token
+  values such as `val Gap = 16.dp` live, and nowhere else.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
 
 ### V1-26 · Close the lint gaps the first reviews found
@@ -507,7 +508,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
   - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
     `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
-    package-level sentinel error;
+    package-level sentinel error. It also types log arguments in `core/`: a `[]byte` that encoding/json made from a
+    message, then logged, passes the content analyzer today (V1-25's security review);
   - output that no analyzer reaches (a dependency's own `log.Logger` or direct writes to stdout and stderr, and the
     runtime's crash output): the logger writes to its own duplicate of stderr, stdout and stderr go to a filter that
     logs one constant line, and `debug.SetCrashOutput` keeps only frames.
