@@ -138,14 +138,23 @@ depends = ["build:core:ios", "build:core:android"]
 description = "Build gomobile and gobind at core/go.mod's pin into .build/core/bin"
 run = "go build -o .build/core/bin/ golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind"
 
+# What a bind reads: core/ and shared/ (whose generated Go is inside them), the workspace, and this file's pins and
+# flags. mise skips a bind whose output is newer than all of them.
+[task_templates.bind]
+depends = ["build:core:tools"]
+sources = ["core/**/*", "shared/**/*", "go.work", "go.work.sum", "mise.toml"]
+
 [tasks."build:core:ios"]
 description = "Bind the core into .build/core/Core.xcframework: arm64 for devices and for the Simulator"
-depends = ["build:core:tools"]
+extends = "bind"
+# gomobile writes the xcframework's Info.plist last.
+outputs = [".build/core/Core.xcframework/Info.plist"]
 run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -trimpath -o .build/core/Core.xcframework ./core/api"
 
 [tasks."build:core:android"]
 description = "Bind the core into .build/core/core.aar: arm64 for phones and the emulators, with the NDK ANDROID_NDK_VERSION names"
-depends = ["build:core:tools"]
+extends = "bind"
+outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
 run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -trimpath -o .build/core/core.aar ./core/api"
 
