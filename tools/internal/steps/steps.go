@@ -6,11 +6,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
 
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -91,10 +91,12 @@ func Describe(steps []Step) string {
 	return b.String()
 }
 
+// command runs args in tree. The tree is a repository of its own, so the git variables of whoever started the run do
+// not reach it.
 func command(tree string, env, args []string, output io.Writer) error {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = tree
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(git.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = output, output
 	return cmd.Run()
 }

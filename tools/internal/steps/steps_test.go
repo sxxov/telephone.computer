@@ -27,6 +27,18 @@ func TestRunReportsEveryStep(t *testing.T) {
 	}
 }
 
+// A step runs in a tree that is its own repository, so the caller's GIT_DIR, as a git hook exports it, stays out.
+func TestStepsLeaveTheCallersRepository(t *testing.T) {
+	t.Setenv("GIT_DIR", "/elsewhere/.git")
+	var log strings.Builder
+	results := steps.Run(t.TempDir(), nil, []steps.Step{
+		{Name: "no GIT_DIR", Args: []string{"sh", "-c", `test -z "${GIT_DIR+set}" || { echo "GIT_DIR=$GIT_DIR"; exit 1; }`}},
+	}, &log, false)
+	if !steps.Passed(results) {
+		t.Fatalf("the step saw the caller's repository:\n%s", log.String())
+	}
+}
+
 func TestPassed(t *testing.T) {
 	results := steps.Run(t.TempDir(), nil, []steps.Step{{Name: "passes", Args: []string{"true"}}}, &strings.Builder{}, true)
 	if !steps.Passed(results) {

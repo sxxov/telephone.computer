@@ -10,10 +10,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
@@ -64,14 +63,14 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every step's output, not only a failed step's")
 	flag.Bool("yes", false, "accepted for the tools' common contract; the nightly never prompts")
 	flag.Parse()
-	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	gitDir, err := git.Output("", "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nightly: finding the git folder:", err)
 		os.Exit(2)
 	}
 	nightly := Nightly{
 		Dir:   ".",
-		Lock:  filepath.Join(strings.TrimSpace(string(out)), lock.File),
+		Lock:  filepath.Join(gitDir, lock.File),
 		Steps: Steps,
 		Out:   os.Stdout,
 	}

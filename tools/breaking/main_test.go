@@ -2,25 +2,15 @@ package main
 
 import (
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
 
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 )
 
 const config = "version: v2\nmodules:\n  - path: schema\nbreaking:\n  use: [WIRE_JSON]\n"
-
-// TestMain drops the variables a git hook exports, which would point these throwaway repositories at the real one.
-func TestMain(m *testing.M) {
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"} {
-		if err := os.Unsetenv(name); err != nil {
-			panic(err)
-		}
-	}
-	os.Exit(m.Run())
-}
 
 func proto(fields string) string {
 	return "syntax = \"proto3\";\npackage x.v1;\nmessage M {\n" + fields + "}\n"
@@ -93,9 +83,7 @@ func commit(t *testing.T, repo string, files map[string]string) {
 
 func inRepo(t *testing.T, repo string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = repo
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	cmd := git.Command(repo, []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}

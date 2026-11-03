@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/mise"
 	"telephone.computer/tools/internal/steps"
@@ -29,7 +30,7 @@ type Gate struct {
 // a step failed, a branch did not apply or Base moved meanwhile, 2 when the gate could not run.
 func (g Gate) Run(branches []string, opts Options) int {
 	if len(branches) == 0 {
-		current, err := gitOut(g.Repo, "rev-parse", "--abbrev-ref", "HEAD")
+		current, err := git.Output(g.Repo, "rev-parse", "--abbrev-ref", "HEAD")
 		if err != nil {
 			return g.fail(err)
 		}
@@ -57,7 +58,7 @@ func (g Gate) Run(branches []string, opts Options) int {
 }
 
 func (g Gate) run(branches []string, opts Options) int {
-	base, err := gitOut(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
+	base, err := git.Output(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
 	if err != nil {
 		return g.fail(err)
 	}
@@ -69,7 +70,7 @@ func (g Gate) run(branches []string, opts Options) int {
 		g.say("gate: no branch applies onto %s; nothing gated\n", g.Base)
 		return 1
 	}
-	tip, err := gitOut(g.Tree, "rev-parse", "HEAD")
+	tip, err := git.Output(g.Tree, "rev-parse", "HEAD")
 	if err != nil {
 		return g.fail(err)
 	}
@@ -91,17 +92,17 @@ func (g Gate) run(branches []string, opts Options) int {
 // prepare puts the gate's tree at base, creating it on first use, and clears what an earlier run left.
 func (g Gate) prepare(base string) error {
 	if _, err := os.Stat(g.Tree); errors.Is(err, os.ErrNotExist) {
-		if err := git(g.Repo, "worktree", "prune"); err != nil {
+		if err := git.Run(g.Repo, "worktree", "prune"); err != nil {
 			return err
 		}
-		return git(g.Repo, "worktree", "add", "--detach", g.Tree, base)
+		return git.Run(g.Repo, "worktree", "add", "--detach", g.Tree, base)
 	}
 	for _, args := range [][]string{
 		{"cherry-pick", "--quit"}, // a run that died mid-pick leaves the sequencer; --quit forgets it, or does nothing
 		{"checkout", "--detach", "--force", base},
 		{"clean", "-ffd", "--quiet"}, // ignored files stay: they are build caches
 	} {
-		if err := git(g.Tree, args...); err != nil {
+		if err := git.Run(g.Tree, args...); err != nil {
 			return err
 		}
 	}
@@ -125,22 +126,22 @@ func (g Gate) apply(base string, branches []string) (applied, rejected []string)
 // already sits on the tree fast-forwards, so its commits merge with the hashes its author reported; any other is
 // cherry-picked.
 func (g Gate) pick(base, branch string) error {
-	fork, err := gitOut(g.Repo, "merge-base", base, branch)
+	fork, err := git.Output(g.Repo, "merge-base", base, branch)
 	if err != nil {
 		return err
 	}
-	if count, err := gitOut(g.Repo, "rev-list", "--count", fork+".."+branch); err != nil || count == "0" {
+	if count, err := git.Output(g.Repo, "rev-list", "--count", fork+".."+branch); err != nil || count == "0" {
 		return errors.Join(err, fmt.Errorf("no commit beyond %s", g.Base))
 	}
-	head, err := gitOut(g.Tree, "rev-parse", "HEAD")
+	head, err := git.Output(g.Tree, "rev-parse", "HEAD")
 	if err != nil {
 		return err
 	}
 	if head == fork {
-		return git(g.Tree, "merge", "--ff-only", "--quiet", branch)
+		return git.Run(g.Tree, "merge", "--ff-only", "--quiet", branch)
 	}
-	if err := git(g.Tree, "cherry-pick", "--empty=drop", "--allow-empty", fork+".."+branch); err != nil {
-		return errors.Join(err, git(g.Tree, "cherry-pick", "--abort")) // back to the tree before this branch
+	if err := git.Run(g.Tree, "cherry-pick", "--empty=drop", "--allow-empty", fork+".."+branch); err != nil {
+		return errors.Join(err, git.Run(g.Tree, "cherry-pick", "--abort")) // back to the tree before this branch
 	}
 	return nil
 }
@@ -163,7 +164,7 @@ func (g Gate) merge(base, tip string, applied []string, opts Options) int {
 }
 
 func (g Gate) fastForward(base, tip string) error {
-	now, err := gitOut(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
+	now, err := git.Output(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
 	if err != nil {
 		return err
 	}
@@ -175,15 +176,15 @@ func (g Gate) fastForward(base, tip string) error {
 		return err
 	}
 	if checkout == "" { // no worktree has Base checked out: compare and swap the ref
-		return git(g.Repo, "update-ref", "refs/heads/"+g.Base, tip, base)
+		return git.Run(g.Repo, "update-ref", "refs/heads/"+g.Base, tip, base)
 	}
 	// git refuses, and changes nothing, if the checkout's own changes would be overwritten.
-	return git(checkout, "merge", "--ff-only", "--quiet", tip)
+	return git.Run(checkout, "merge", "--ff-only", "--quiet", tip)
 }
 
 // checkedOut returns the worktree that has Base checked out, or "".
 func (g Gate) checkedOut() (string, error) {
-	list, err := gitOut(g.Repo, "worktree", "list", "--porcelain")
+	list, err := git.Output(g.Repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return "", err
 	}

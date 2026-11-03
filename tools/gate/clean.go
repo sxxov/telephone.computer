@@ -1,12 +1,16 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"telephone.computer/tools/internal/git"
+)
 
 // Unchanged is the gate's check that the steps before it left the tree as committed: a file a check writes or changes
 // (a go.work.sum the go command completed, generated code, a format fix) belongs in the commit. Ignored files, such as
 // build caches, do not count.
 func Unchanged(tree string) error {
-	status, err := gitOut(tree, "status", "--porcelain", "--untracked-files=all")
+	status, err := git.Output(tree, "status", "--porcelain", "--untracked-files=all")
 	if err != nil {
 		return err
 	}

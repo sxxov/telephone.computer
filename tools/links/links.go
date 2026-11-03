@@ -6,17 +6,17 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"telephone.computer/tools/internal/git"
 )
 
 var (
@@ -69,13 +69,9 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 
 // tracked lists the tracked .md files.
 func tracked(root string) ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z", "--", "*.md")
-	cmd.Dir = root
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := git.Raw(root, "ls-files", "-z", "--", "*.md")
 	if err != nil {
-		return nil, fmt.Errorf("git ls-files: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, err
 	}
 	var files []string
 	for file := range strings.SplitSeq(strings.TrimRight(string(out), "\x00"), "\x00") {

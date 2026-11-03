@@ -3,13 +3,14 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+
+	"telephone.computer/tools/internal/git"
 )
 
 func main() {
@@ -67,13 +68,10 @@ func generate(dir string) error {
 // genFiles lists the tree's files under any gen/ directory, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
 func genFiles() ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+	out, err := git.Raw("", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
 		":(glob)**/gen/**", ":(exclude)packages", ":(exclude,glob)**/testdata/**")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git ls-files: %w: %s", err, stderr.String())
+		return nil, err
 	}
 	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
 }

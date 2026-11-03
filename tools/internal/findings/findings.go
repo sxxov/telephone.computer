@@ -8,7 +8,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/workspace"
 )
 
@@ -125,15 +125,11 @@ func (c Check) findings(root string, patterns []string) ([]string, []baselines.F
 // diff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed) and
 // the count now, then each key that grew or shrank.
 func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr io.Writer) int {
-	verify := exec.Command("git", "rev-parse", "--verify", "--quiet", base+"^{commit}")
-	verify.Dir = root
-	if err := verify.Run(); err != nil {
+	if err := git.Run(root, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
 		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
 	}
-	show := exec.Command("git", "show", base+":"+c.Baseline)
-	show.Dir = root
 	var before baselines.File
-	if out, err := show.Output(); err == nil { // a base without the baseline is the check landing: nothing before
+	if out, err := git.Raw(root, "show", base+":"+c.Baseline); err == nil { // a base without the baseline is the check landing: nothing before
 		if before, err = baselines.Parse(bytes.NewReader(out)); err != nil {
 			return c.fail(stderr, fmt.Errorf("%s at %s: %w", c.Baseline, base, err))
 		}

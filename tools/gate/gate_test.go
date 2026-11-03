@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -32,7 +33,7 @@ func repo(t *testing.T) string {
 
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := gitOut(dir, args...)
+	out, err := git.Output(dir, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +68,25 @@ func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 }
 
 func passes(name string) steps.Step { return steps.Step{Name: name, Args: []string{"true"}} }
+
+// The gate's git acts on the folder it runs in, whatever repository the caller's environment names. git rebase --exec
+// and git hooks export GIT_DIR; once, a check run that way let a test's git init reach a linked worktree's repository
+// and mark it bare.
+func TestGitActsOnItsOwnFolder(t *testing.T) {
+	outer := repo(t)
+	linked := filepath.Join(t.TempDir(), "linked")
+	run(t, outer, "worktree", "add", "--quiet", "--detach", linked)
+	t.Setenv("GIT_DIR", run(t, linked, "rev-parse", "--absolute-git-dir"))
+	inner := t.TempDir()
+	run(t, inner, "init", "--quiet")
+	got, err := filepath.EvalSymlinks(run(t, inner, "rev-parse", "--absolute-git-dir"))
+	if want, _ := filepath.EvalSymlinks(filepath.Join(inner, ".git")); err != nil || got != want {
+		t.Errorf("git in %s used %s, %v; want its own %s", inner, got, err, want)
+	}
+	if bare := run(t, outer, "config", "--get", "core.bare"); bare != "false" {
+		t.Errorf("the outer repository's core.bare is %q; want false", bare)
+	}
+}
 
 func TestGreenMergesInTheSameCommand(t *testing.T) {
 	dir := repo(t)
@@ -165,7 +185,7 @@ func TestMainMovingDuringTheGateBlocksTheMerge(t *testing.T) {
 	branch(t, dir, "one", "b.txt", "b\n")
 	var out strings.Builder
 	race := steps.Step{Name: "someone merges meanwhile", Check: func(string) error {
-		_, err := gitOut(dir, "commit", "--quiet", "--allow-empty", "--message", "Meanwhile")
+		_, err := git.Output(dir, "commit", "--quiet", "--allow-empty", "--message", "Meanwhile")
 		return err
 	}}
 	if code := gate(dir, &out, race).Run([]string{"one"}, Options{Merge: true, Yes: true}); code != 1 {

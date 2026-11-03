@@ -10,15 +10,13 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
-	"strings"
 
 	"telephone.computer/tools/audit"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/internal/git"
 )
 
 var check = findings.Check{
@@ -40,7 +38,7 @@ func main() {
 	flag.BoolVar(&opts.Yes, "yes", false, "write the shrunk baseline")
 	flag.Parse()
 	if *diff {
-		mergeBase, err := gitOut("merge-base", "HEAD", *base)
+		mergeBase, err := git.Output("", "merge-base", "HEAD", *base)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "audit:", err)
 			os.Exit(2)
@@ -55,15 +53,4 @@ func main() {
 		fmt.Printf("audit: %d carried patches in %s\n", len(patches), audit.Patches)
 	}
 	os.Exit(code)
-}
-
-func gitOut(args ...string) (string, error) {
-	var stderr bytes.Buffer
-	cmd := exec.Command("git", args...)
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(string(out)), nil
 }
