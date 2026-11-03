@@ -53,7 +53,7 @@ type Data struct {
 	marker string
 }
 
-// Erase removes a deleted user's copy outside the volume: their tenant file's replica.
+// Erase erases a deleted user's tenant file: the bucket's copy of it, then the file (replica.Erase).
 type Erase func(ctx context.Context, user string) error
 
 // Open opens the data directory dir, which must exist: it writes the volume marker on the first boot, then opens and
@@ -61,8 +61,8 @@ type Erase func(ctx context.Context, user string) error
 // boot time, for the marker.
 //
 // The deletion log is re-applied at every boot, so after any restore a deleted user's tenant file is erased before the
-// server serves (RFC §7.7): erase first removes its replica, then the file goes, so a boot that dies between the two
-// finds the file again and finishes. Erasing a file nobody restored costs a stat.
+// server serves (RFC §7.7): erase removes its copy, then the file, so a boot that dies between the two finds the file
+// again and finishes. A deleted user with no file costs a stat.
 func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, error) {
 	d := &Data{marker: filepath.Join(dir, markerName)}
 	if err := ensureMarker(d.marker, now); err != nil {
@@ -100,28 +100,20 @@ func (d *Data) Close() error { return d.Control.Close() }
 // Marker returns the volume marker, read from the volume.
 func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
 
-// eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir, with its side
-// files.
+// eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir.
 func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error {
 	users, err := controldb.New(d.Control).DeletedUsers(ctx)
 	if err != nil {
 		return err
 	}
 	for _, user := range users {
-		path := TenantPath(dir, user)
-		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(TenantPath(dir, user)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
 		}
 		if err := erase(ctx, user); err != nil {
-			return fmt.Errorf("erase a deleted user's replica: %w", err)
-		}
-		wal, shm := SideFiles(path)
-		for _, p := range []string{wal, shm, path} {
-			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
+			return fmt.Errorf("erase a deleted user's tenant file: %w", err)
 		}
 		d.Erased++
 	}

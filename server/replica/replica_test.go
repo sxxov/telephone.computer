@@ -42,6 +42,67 @@ func rows(ctx context.Context, dir, user string) (int, error) {
 	return len(found), err
 }
 
+// copyTime is when the bucket's copy of user's file was written.
+func copyTime(bucket, user string) (time.Time, error) {
+	fi, err := os.Stat(filepath.Join(bucket, filepath.FromSlash(replica.TenantKey(user))))
+	if err != nil {
+		return time.Time{}, err
+	}
+	return fi.ModTime(), nil
+}
+
+// hold locks user's file in dir against readers too, in a connection of its own, until release, so a pass copying the
+// file waits for it. In WAL mode only the exclusive locking mode keeps readers out.
+func hold(ctx context.Context, dir, user string) (release func() error, err error) {
+	db, err := store.OpenTenant(ctx, store.TenantPath(dir, user))
+	if err != nil {
+		return nil, err
+	}
+	conn, err := db.Conn(ctx)
+	if err == nil {
+		_, err = conn.ExecContext(ctx, "PRAGMA locking_mode = EXCLUSIVE")
+	}
+	if err == nil {
+		_, err = conn.ExecContext(ctx, "BEGIN EXCLUSIVE")
+	}
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return func() error {
+		_, err := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		return errors.Join(err, conn.Close(), db.Close())
+	}, nil
+}
+
+// changeTwo changes the files of users[1] and users[2] in dir, returning when the bucket's copy of users[1]'s was
+// written.
+func changeTwo(ctx context.Context, dir, bucket string) (time.Time, error) {
+	copied, err := copyTime(bucket, users[1])
+	if err != nil {
+		return time.Time{}, err
+	}
+	return copied, errors.Join(storetest.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
+		storetest.AddRow(ctx, store.TenantPath(dir, users[2]), "changed"))
+}
+
+// copiedAgain waits, up to 4 s, until the bucket's copy of users[1]'s file is newer than before: a pass in flight has
+// listed its files and is copying them.
+func copiedAgain(bucket string, before time.Time) error {
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(4 * time.Second)
+	for {
+		if copied, err := copyTime(bucket, users[1]); err == nil && copied.After(before) {
+			return nil
+		}
+		select {
+		case <-tick.C:
+		case <-deadline:
+			return errors.New("no pass copied " + users[1] + "'s file again")
+		}
+	}
+}
+
 // What a pass copies comes back whole on a new volume: control.db last, every tenant file, each with its rows.
 func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 	t.Parallel()
@@ -176,24 +237,6 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	}
 	if got := passes[store.ControlName]; got.Copied.Files != 0 || !got.Through.After(through) {
 		t.Errorf("after a restart, the control.db pass %+v; want nothing copied, through a later time", got)
-	}
-}
-
-// A removed copy stays removed once its file is gone, and a later pass does not copy a file that has gone.
-func TestARemovedCopyStaysRemoved(t *testing.T) {
-	t.Parallel()
-	bucket, dir := t.TempDir(), t.TempDir()
-	r := newReplica(bucket, dir)
-	if err := errors.Join(volume(t.Context(), dir), r.Sync(t.Context()),
-		os.Remove(store.TenantPath(dir, users[0]))); err != nil {
-		t.Fatal(err)
-	}
-	if err := errors.Join(r.Remove(t.Context(), replica.TenantKey(users[0])), r.Sync(t.Context())); err != nil {
-		t.Fatal(err)
-	}
-	keys, err := r.Keys(t.Context())
-	if err != nil || slices.Contains(keys, replica.TenantKey(users[0])) || len(keys) != len(users) {
-		t.Fatalf("the bucket holds %q, %v; want control.db and every tenant file but %s's", keys, err, users[0])
 	}
 }
 

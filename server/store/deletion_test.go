@@ -3,7 +3,6 @@ package store_test
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"slices"
 	"testing"
@@ -27,40 +26,33 @@ func deletedVolume(ctx context.Context, dir string) error {
 	return storetest.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
 }
 
-// The boot erases a deleted user's restored file, its replica first, and leaves everyone else's.
+// The boot erases the file a restore brought back of a deleted user, and only theirs, before it migrates the rest.
 func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if err := deletedVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	file := store.TenantPath(dir, deleted)
 	var erased []string
 	data, err := store.Open(t.Context(), dir, boot, func(_ context.Context, user string) error {
-		if _, err := os.Stat(file); err != nil {
-			t.Errorf("the replica of %s is erased after its file: %v", user, err)
-		}
 		erased = append(erased, user)
-		return nil
+		return os.Remove(store.TenantPath(dir, user))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = data.Close() })
 	if !slices.Equal(erased, []string{deleted}) || data.Erased != 1 || data.Tenants != 1 {
-		t.Fatalf("the boot erased the replicas of %q (%d files), migrating %d; want %s's alone, then 1 file", erased,
-			data.Erased, data.Tenants, deleted)
-	}
-	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("%s survived the boot: %v", file, err)
+		t.Fatalf("the boot erased %q (%d files), migrating %d; want %s's file alone, then 1 file", erased, data.Erased,
+			data.Tenants, deleted)
 	}
 	if _, err := os.Stat(store.TenantPath(dir, kept)); err != nil {
 		t.Errorf("the file of a user who was not deleted: %v", err)
 	}
 }
 
-// A replica the boot cannot erase fails it before it serves, keeping the file, so the next boot erases both.
-func TestABootThatCannotEraseAReplicaFailsAndKeepsTheFile(t *testing.T) {
+// A deleted user's file the boot cannot erase fails it before it serves, so the next boot erases it.
+func TestABootThatCannotEraseADeletedUsersFileFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if err := deletedVolume(t.Context(), dir); err != nil {
@@ -68,9 +60,6 @@ func TestABootThatCannotEraseAReplicaFailsAndKeepsTheFile(t *testing.T) {
 	}
 	_, err := store.Open(t.Context(), dir, boot, func(context.Context, string) error { return errors.New("bucket down") })
 	if err == nil {
-		t.Fatal("the boot served with a deleted user's replica in place")
-	}
-	if _, err := os.Stat(store.TenantPath(dir, deleted)); err != nil {
-		t.Fatalf("the file went before its replica: %v", err)
+		t.Fatal("the boot served with a deleted user's file in place")
 	}
 }

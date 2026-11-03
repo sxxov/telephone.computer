@@ -12,8 +12,8 @@
 // continuously, against a 256 MB machine. Whole copies cost a file's size per change, which tenant files, small and
 // mostly idle, can afford; control.db can while VACUUM INTO and a PUT take well under ControlEvery.
 //
-// Nothing here deletes a copy because its file is gone: an empty volume would otherwise erase the bucket. A copy goes
-// only through Remove, which the deletion log's erasure calls.
+// Nothing here deletes a copy because its file is gone: an empty volume would otherwise erase the bucket. A user's copy
+// goes only through Erase (RFC §7.7), with their file.
 package replica
 
 import (
@@ -181,8 +181,31 @@ func (r *Replica) Sync(ctx context.Context) error {
 	return err
 }
 
-// Remove deletes key's copy. A pass copying key finishes first; a later pass copies it again only if its file is
-// still there, so erasure removes the file before its copy, or removes both before Run starts, as the boot does.
+// Erase erases user's tenant file (RFC §7.7), the one way a user's data leaves the volume and the bucket. Holding the
+// lock on its key, so a pass copying the file finishes first and the next finds no file, it removes the bucket's copy,
+// then the file's side files and the file last. A file still present means its erasure is unfinished, and Erase again
+// finishes it. Nothing may hold the file open: the boot erases before it serves, and account deletion's deferred steps
+// close the file's handles first.
+func (r *Replica) Erase(ctx context.Context, user string) error {
+	key := TenantKey(user)
+	lock := r.lock(key)
+	lock.Lock()
+	defer lock.Unlock()
+	if err := r.bucket.remove(ctx, key); err != nil {
+		return fmt.Errorf("remove the copy: %w", err)
+	}
+	file := store.TenantPath(r.dir, user)
+	wal, shm := store.SideFiles(file)
+	for _, p := range []string{wal, shm, file} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// Remove deletes key's copy, after any pass copying it. It erases no user, which is Erase's: only the drill's purge
+// uses it, to empty a drill's prefix.
 func (r *Replica) Remove(ctx context.Context, key string) error {
 	lock := r.lock(key)
 	lock.Lock()

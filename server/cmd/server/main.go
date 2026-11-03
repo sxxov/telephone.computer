@@ -58,9 +58,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 		logger.Info("restored", logging.Attr.Files(restored.Files), logging.Attr.Bytes(restored.Bytes),
 			logging.Attr.Elapsed(restored.Took))
 	}
-	data, err := store.Open(ctx, cfg.DataDir, boot, func(ctx context.Context, user string) error {
-		return copies.Remove(ctx, replica.TenantKey(user))
-	})
+	data, err := store.Open(ctx, cfg.DataDir, boot, copies.Erase)
 	if err != nil {
 		return err
 	}

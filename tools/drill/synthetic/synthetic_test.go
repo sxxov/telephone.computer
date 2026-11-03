@@ -30,9 +30,7 @@ func restored(ctx context.Context, lost, bucket, dir string) ([]string, error) {
 	if _, err := copies.Restore(ctx); err != nil {
 		return nil, err
 	}
-	data, err := store.Open(ctx, dir, time.Now(), func(ctx context.Context, user string) error {
-		return copies.Remove(ctx, replica.TenantKey(user))
-	})
+	data, err := store.Open(ctx, dir, time.Now(), copies.Erase)
 	if err != nil {
 		return nil, err
 	}
