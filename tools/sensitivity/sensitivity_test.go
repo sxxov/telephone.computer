@@ -155,18 +155,51 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 	}
 }
 
-// The command's verdict: the bad sample fails naming each field, the good one passes, and the two checked together
-// fail on the bad one's fields, as the command checks the server's and the core's trees together.
+// Some shapes are refused whatever a field declares: content that holds no text, and the well-known types that hold a
+// value of any shape or wrap a scalar, as a field, repeated, or as a map's values. Good's optional scalar, its numbers
+// and its messages pass.
+func TestShapesTheAPIRefuses(t *testing.T) {
+	t.Parallel()
+	for fixture, want := range map[string][]string{
+		"bad": {
+			"sensitivity.bad.v1.Message.thumbnail holds google.protobuf.BytesValue",
+			"sensitivity.bad.v1.Message.extra holds google.protobuf.Struct",
+			"sensitivity.bad.v1.Message.count declares SENSITIVITY_CONTENT but holds no text (int64)",
+			"sensitivity.bad.v1.Message.line declares SENSITIVITY_CONTENT but holds no text (sensitivity.bad.v1.Line)",
+			"sensitivity.bad.v1.Message.attachment holds google.protobuf.Any",
+			"sensitivity.bad.v1.Message.values holds google.protobuf.Value",
+			"sensitivity.bad.v1.Message.lists holds google.protobuf.ListValue",
+			"sensitivity.bad.v1.Message.limit holds google.protobuf.Int64Value",
+		},
+		"good": nil,
+	} {
+		shapes, err := Shapes(schema(t), prefix(fixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, s := range shapes {
+			found = append(found, s.Name+" "+strings.SplitN(s.Why, ":", 2)[0])
+		}
+		if !slices.Equal(found, want) {
+			t.Errorf("%s: refused shapes\n%s\nwant\n%s", fixture, strings.Join(found, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
+// The command's verdict: the bad sample fails naming each field and each shape, the good one passes, and the two
+// checked together fail on the bad one's fields, as the command checks the server's and the core's trees together.
+// The first fixture plays the server API, whose shapes alone are checked.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	const bad = "19 fields without a sensitivity, or rules or shapes that can echo content"
-	for fixtures, want := range map[string]string{"bad": bad, "good": "", "good bad": bad} {
+	const fail = " fields without a sensitivity, or rules or shapes that can echo content"
+	for fixtures, want := range map[string]string{"bad": "27" + fail, "good": "", "good bad": "19" + fail} {
 		var prefixes []string
 		for _, fixture := range strings.Fields(fixtures) {
 			prefixes = append(prefixes, prefix(fixture))
 		}
 		var out strings.Builder
-		err := report(schema(t), prefixes, true, &out)
+		err := report(schema(t), prefixes, prefixes[0], true, &out)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%s: report error = %v, want %q", fixtures, err, want)
 		}

@@ -13,7 +13,14 @@
 // fields this build cannot read fails closed, and so does a content map keyed by text whose values are messages, since
 // a violation inside a value is named by its key.
 //
-//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/]
+// It also fails two shapes in the server API, whatever a field declares (Shapes, over the -shapes files). A field that
+// declares SENSITIVITY_CONTENT but holds no text, such as a number, a timestamp or a message of ours, whose own fields
+// declare for themselves: the generator and the analyzers act on what a field declares, so a declaration that cannot
+// be true is refused rather than trusted. And a field of a well-known type that holds a value of any shape or wraps a
+// scalar: Any, Struct, Value and ListValue hold values no declaration on the field can describe, and the server API
+// spells an optional scalar as proto3's optional field, never as a wrapper message.
+//
+//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/,routes/] [-shapes api/]
 package main
 
 import (
@@ -45,6 +52,8 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every checked field and its sensitivity")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	prefix := flag.String("prefix", "api/,core/,routes/", "check the schema files whose path starts with any of these")
+	shapes := flag.String("shapes", "api/", "check the shapes of the schema files whose path starts with this: the "+
+		"server API's, whose generated server package has no type for a shape Shapes refuses")
 	flag.Parse()
 	prefixes := strings.Split(*prefix, ",")
 	if *dryRun {
@@ -54,7 +63,7 @@ func main() {
 	}
 	set, err := build(".")
 	if err == nil {
-		err = report(set, prefixes, *verbose, os.Stdout)
+		err = report(set, prefixes, *shapes, *verbose, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sensitivity:", err)
@@ -72,12 +81,19 @@ func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
 	return set, proto.Unmarshal(out, set)
 }
 
-func report(set *descriptorpb.FileDescriptorSet, prefixes []string, verbose bool, stdout io.Writer) error {
+// report checks the files under prefixes, and the shapes of those under shapesPrefix, and says what it found.
+func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix string, verbose bool,
+	stdout io.Writer,
+) error {
 	fields, err := Check(set, prefixes...)
 	if err != nil {
 		return err
 	}
 	reaches, err := Reaching(set, prefixes...)
+	if err != nil {
+		return err
+	}
+	shapes, err := Shapes(set, shapesPrefix)
 	if err != nil {
 		return err
 	}
@@ -101,6 +117,9 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, verbose bool
 	for _, r := range reaches {
 		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read the content %s", r.File, r.Name,
 			r.Rule, r.Content))
+	}
+	for _, shape := range shapes {
+		missing = append(missing, fmt.Sprintf("%s: %s %s", shape.File, shape.Name, shape.Why))
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("%d fields without a sensitivity, or rules or shapes that can echo content:\n%s", len(missing),

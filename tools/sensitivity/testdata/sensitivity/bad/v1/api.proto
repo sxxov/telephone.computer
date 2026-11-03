@@ -5,6 +5,7 @@ syntax = "proto3";
 package sensitivity.bad.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/any.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/wrappers.proto";
 import "privacy/v1/privacy.proto";
@@ -53,6 +54,15 @@ message Message {
   // Content keys with message values: a violation inside a value is named by its key, field["<key>"], whatever the
   // map's own rules, so the shape is refused.
   map<string, Line> by_speaker = 14 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+
+  // Content that holds no text: a declaration that cannot be true is refused, on a number and on a message alike.
+  int64 count = 15 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  Line line = 16 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Values of any shape, and a wrapper, are refused whatever they declare: as a field, repeated, and as a map's values.
+  google.protobuf.Any attachment = 17 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  repeated google.protobuf.Value values = 18 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  map<int64, google.protobuf.ListValue> lists = 19 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  google.protobuf.Int64Value limit = 20;
 }
 
 // Ruled reads its content in a message rule, which can echo it.
