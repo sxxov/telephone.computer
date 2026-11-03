@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test of any kind: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI, a codec golden, an analyzer or arch test, a Kotlin or Swift test. Use for every change that needs a test, and first for every bug fix.
+description: Write a test of any kind: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer or arch test, a Kotlin or Swift test. Use for every change that needs a test, and first for every bug fix.
 ---
 
 # Add a test
@@ -17,7 +17,9 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
      read the cassette's diff, and commit it;
-   - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome.
+   - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
+   - a server boundary (C21): send `logtest.Sentinel` as the content, capture the `ErrorLog` or `slog` output in a
+     `logtest.Writer`, and assert the sentinel reaches neither the response nor the log.
 3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`. The Go test checks the encoding; the Swift
    and Kotlin tests decode the same lines.
 4. Kotlin: JUnit 5 with `runTest`; a flow under Turbine's `test {}`, awaiting each item and the completion.
@@ -32,17 +34,17 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
 ## Reference
 - `shared/harness/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/harness/sample_test.go#TestSampleL4RacingUploadsOfOneWindowStoreOneMemory`: L4, a handler in process
-  on a template file, its uploads racing.
+  on a template file, its uploads racing, the sentinel in neither answer nor log.
 - `shared/migrate/migrate_test.go#TestUp`: a product table test on SQLite.
-- `shared/sqlitetest/sqlitetest.go#Open`, `shared/httpstub/httpstub.go#New`, `shared/httpstub/httpstub.go#Cassette`.
+- The harness: `shared/sqlitetest/sqlitetest.go#Open`, `shared/httpstub/httpstub.go#New`,
+  `shared/httpstub/httpstub.go#Cassette`, `shared/logtest/logtest.go#Writer` (with `Seen` to wait for a phrase).
 - `tools/codegen/dispatch_test.go#wireHex` over `tools/codegen/testdata/wire.txt`, which
   `android/core-client/src/test/kotlin/WireTest.kt` and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift`
   decode: the one way to test the codec.
 - `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder`: JUnit 5, `runTest`, Turbine.
 - `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer`: Swift Testing.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
-  `tools/analyzers/newmc/newmc_test.go#TestFixtures`.
-- `tools/storecheck`: the arch test.
+  `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 
 ## Done when
 - The test fails without the change and passes with it.

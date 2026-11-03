@@ -39,10 +39,10 @@ func Product(pass *analysis.Pass) bool {
 // Matrix side, and generated code (RFC 8.3).
 var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root + "/core/bridge", Root + "/shared/gen"}
 
-// Harness are the test harness's packages: the template database files, and the strict HTTP stub with its cassettes
-// (the fake clock is the standard library's testing/synctest). They alone hold the tests' shared helpers, and they
-// decode their own fixture files, which is where those enter.
-var Harness = []string{Root + "/shared/sqlitetest", Root + "/shared/httpstub"}
+// Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, and
+// the captured log with the content sentinel (the fake clock is the standard library's testing/synctest). They alone
+// hold the tests' shared helpers, and they decode their own fixture files, which is where those enter.
+var Harness = []string{Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest"}
 
 // Generated reports whether pkgPath holds generated code: a package under Root with a gen element in its path, since
 // generated code lives under gen/ and is never edited (RFC 8.1). Its types are the schema's or the database's.
