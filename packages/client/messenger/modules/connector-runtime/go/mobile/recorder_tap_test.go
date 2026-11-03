@@ -39,47 +39,52 @@ func openRecordingRuntime(t *testing.T, dir string, armed bool) *Runtime {
 	return runtime
 }
 
-// recordedReceipts are the receipts of a seed case recorded from the test
-// number (the replay package's testdata), as whatsmeow dispatched them.
-func recordedReceipts(t *testing.T, name string) []*events.Receipt {
+// recordedEvents are the events of one type in a seed case recorded from the
+// test number (the replay package's testdata), as whatsmeow dispatched them.
+func recordedEvents[Event any](t *testing.T, name string) []Event {
 	t.Helper()
 	_, entries, err := replay.ReadCase(replay.CasePath(filepath.Join("..", "replay", "testdata"), name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var receipts []*events.Receipt
+	var found []Event
 	for _, entry := range entries {
-		if receipt, ok := entry.Decoded.(*events.Receipt); ok {
-			receipts = append(receipts, receipt)
+		if event, ok := entry.Decoded.(Event); ok {
+			found = append(found, event)
 		}
 	}
-	if len(receipts) == 0 {
-		t.Fatalf("%s holds no receipt", name)
+	if len(found) == 0 {
+		t.Fatalf("%s holds no %T", name, *new(Event))
 	}
-	return receipts
+	return found
 }
 
 // A recorder build taps the real runtime's WhatsApp source, linked to the
 // Noise-level fake WhatsApp (whatsapp_server_test.go): what whatsmeow
 // dispatches is recorded from the connection on, and a send's result where
 // whatsmeow returns it, all scrubbed with the recording's own key, so none
-// of the app-sends case's ids survive. The runtime's own echo of the send is
-// not WhatsApp's and is not recorded.
+// of the phone-sends case's ids survive. The runtime's own echo of the send
+// is not WhatsApp's and is not recorded.
 func TestARecorderBuildRecordsTheSourceBelowTheConnector(t *testing.T) {
 	server := startFakeWhatsApp(t)
 	dir := t.TempDir()
 	runtime := openRecordingRuntime(t, dir, true)
 	accountID := "60123456952"
 	client := connectFakeWhatsApp(t, server, runtime, accountID)
-	receipts := recordedReceipts(t, "app-sends")
-	peer := receipts[0].Chat
+	messages := recordedEvents[*events.Message](t, "phone-sends")
+	receipts := recordedEvents[*events.Receipt](t, "phone-sends")
+	peer := messages[0].Info.Chat
 	createPortalRoom(t, runtime, accountID, peer.String())
 	if _, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(), localmatrix.WhatsAppBridgeID, accountID, "recorder-"+accountID); err != nil {
 		t.Fatal(err)
 	}
-	// The fake sends no receipt of its own, so the case's are dispatched as
-	// whatsmeow dispatches them.
+	// The fake sends no message or receipt of its own, so the case's, typed
+	// on the phone, are dispatched as whatsmeow dispatches them.
 	originals := []string{accountID, "eight", "works"}
+	for _, message := range messages {
+		originals = append(originals, message.Info.Chat.User, message.Info.Sender.User, message.Info.ID)
+		client.Client.DangerousInternals().DispatchEvent(message)
+	}
 	for _, receipt := range receipts {
 		originals = append(originals, receipt.Chat.User, receipt.Sender.User, receipt.MessageSender.User)
 		originals = append(originals, receipt.MessageIDs...)
@@ -95,14 +100,14 @@ func TestARecorderBuildRecordsTheSourceBelowTheConnector(t *testing.T) {
 	}
 	recording, report := readOnlyRecording(t, filepath.Join(dir, recorderDirectory))
 	for _, original := range originals {
-		if strings.Contains(string(recording), original) {
+		if original != "" && strings.Contains(string(recording), original) {
 			t.Errorf("%q survived the recorder's scrub", original)
 		}
 	}
 	if !strings.Contains(string(report), `"recorder failures": 0`) {
 		t.Errorf("report = %s", report)
 	}
-	assertRecordedSession(t, recording, len(receipts))
+	assertRecordedSession(t, recording, len(messages), len(receipts))
 }
 
 func readOnlyRecording(t *testing.T, directory string) ([]byte, []byte) {
@@ -123,23 +128,24 @@ func readOnlyRecording(t *testing.T, directory string) ([]byte, []byte) {
 }
 
 // assertRecordedSession checks the lines: the connection, each dispatched
-// receipt, the send's result, and no event for the send's own echo.
-func assertRecordedSession(t *testing.T, recording []byte, dispatched int) {
+// message and receipt, the send's result, and no message for the send's own
+// echo.
+func assertRecordedSession(t *testing.T, recording []byte, messages, receipts int) {
 	t.Helper()
 	entries, err := replay.ReadRecording(strings.NewReader(string(recording)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var connected, heard int
+	var connected, heardMessages, heardReceipts int
 	var result *replay.SendResult
 	for _, entry := range entries {
 		switch value := entry.Decoded.(type) {
 		case *events.Connected:
 			connected++
-		case *events.Receipt:
-			heard++
 		case *events.Message:
-			t.Errorf("the runtime's own echo of its send was recorded: %+v", value.Info)
+			heardMessages++
+		case *events.Receipt:
+			heardReceipts++
 		case *replay.SendResult:
 			result = value
 		}
@@ -147,9 +153,12 @@ func assertRecordedSession(t *testing.T, recording []byte, dispatched int) {
 			t.Errorf("withheld %s: %s", entry.Type, entry.Reason)
 		}
 	}
-	if connected != 1 || heard != dispatched || result == nil || result.Error != "" || result.Response.ID == "" ||
+	if heardMessages > messages {
+		t.Errorf("%d messages recorded for %d dispatched: the runtime's own echo of its send was recorded", heardMessages, messages)
+	}
+	if connected != 1 || heardMessages != messages || heardReceipts != receipts || result == nil || result.Error != "" || result.Response.ID == "" ||
 		result.Message.GetExtendedTextMessage().GetText() == "" || result.To.Server != types.HiddenUserServer {
-		t.Fatalf("recorded %d connections, %d receipts and send %+v from:\n%s", connected, heard, result, recording)
+		t.Fatalf("recorded %d connections, %d messages, %d receipts and send %+v from:\n%s", connected, heardMessages, heardReceipts, result, recording)
 	}
 }
 
