@@ -126,16 +126,13 @@ public struct SetMarkedUnreadResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// ObserveInboxRequest picks the list and how much of it to observe.
+/// ObserveInboxRequest picks the list. The core owns how many rows it holds.
 public struct ObserveInboxRequest: Hashable, Sendable {
     /// Which chats the list holds.
     public var filter: InboxFilter
-    /// How many rows the list holds, from the top.
-    public var limit: UInt32
 
-    public init(filter: InboxFilter, limit: UInt32 = 0) {
+    public init(filter: InboxFilter) {
         self.filter = filter
-        self.limit = limit
     }
 }
 
@@ -376,20 +373,17 @@ extension SetMarkedUnreadResponse: ProtoMessage {
 extension ObserveInboxRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var filter: InboxFilter? = nil
-        var limit: UInt32 = 0
         while let tag = try r.next() {
             switch tag.field {
             case 1: filter = try r.enumValue(InboxFilter.self)
-            case 2: limit = try r.uint32()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(filter: try required(filter, "core.v1.ObserveInboxRequest.filter"), limit: limit)
+        self.init(filter: try required(filter, "core.v1.ObserveInboxRequest.filter"))
     }
 
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, filter)
-        w.uint32(2, limit)
     }
 }
 

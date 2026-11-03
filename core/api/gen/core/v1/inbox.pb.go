@@ -661,13 +661,11 @@ func (*SetMarkedUnreadResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_inbox_proto_rawDescGZIP(), []int{7}
 }
 
-// ObserveInboxRequest picks the list and how much of it to observe.
+// ObserveInboxRequest picks the list. The core owns how many rows it holds.
 type ObserveInboxRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Which chats the list holds.
-	Filter InboxFilter `protobuf:"varint,1,opt,name=filter,proto3,enum=core.v1.InboxFilter" json:"filter,omitempty"`
-	// How many rows the list holds, from the top.
-	Limit         uint32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Filter        InboxFilter `protobuf:"varint,1,opt,name=filter,proto3,enum=core.v1.InboxFilter" json:"filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -707,13 +705,6 @@ func (x *ObserveInboxRequest) GetFilter() InboxFilter {
 		return x.Filter
 	}
 	return InboxFilter_INBOX_FILTER_UNSPECIFIED
-}
-
-func (x *ObserveInboxRequest) GetLimit() uint32 {
-	if x != nil {
-		return x.Limit
-	}
-	return 0
 }
 
 // ObserveInboxResponse is one update to the observed list, in the shape RowChange describes.
@@ -1238,10 +1229,9 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x16SetMarkedUnreadRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12#\n" +
 	"\rmarked_unread\x18\x02 \x01(\bR\fmarkedUnread\"\x19\n" +
-	"\x17SetMarkedUnreadResponse\"Y\n" +
+	"\x17SetMarkedUnreadResponse\"C\n" +
 	"\x13ObserveInboxRequest\x12,\n" +
-	"\x06filter\x18\x01 \x01(\x0e2\x14.core.v1.InboxFilterR\x06filter\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\rR\x05limit\"\x87\x01\n" +
+	"\x06filter\x18\x01 \x01(\x0e2\x14.core.v1.InboxFilterR\x06filter\"\x87\x01\n" +
 	"\x14ObserveInboxResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12%\n" +
 	"\x04rows\x18\x02 \x03(\v2\x11.core.v1.InboxRowR\x04rows\x12,\n" +

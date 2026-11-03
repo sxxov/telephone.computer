@@ -16,7 +16,7 @@ final class InboxModel {
     /// gave; showing the failure is the chat list's own work.
     func observe() async {
         do {
-            for try await update in core.observeInbox(ObserveInboxRequest(filter: .all, limit: .max)) {
+            for try await update in core.observeInbox(ObserveInboxRequest(filter: .all)) {
                 update.apply(to: &rows)
             }
         } catch {
