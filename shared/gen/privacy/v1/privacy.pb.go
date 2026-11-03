@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: privacy/v1/privacy.proto
 
-// How the server treats each field it receives. Every string and bytes field in api/ declares its sensitivity.
+// How the server and the core treat each field. Every string and bytes field in api/ and core/ declares its sensitivity.
 
 package privacyv1
 

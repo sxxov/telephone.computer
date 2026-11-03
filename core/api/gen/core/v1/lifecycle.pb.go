@@ -5,7 +5,8 @@
 // source: core/v1/lifecycle.proto
 
 // The core API: what the iOS and Android apps call in process. Our codegen plugin turns it into the Go dispatcher and
-// idiomatic Swift and Kotlin; neither app sees a protobuf runtime type.
+// idiomatic Swift and Kotlin; neither app sees a protobuf runtime type. Every string field declares its
+// (privacy.v1.sensitivity), as the server API's do, so the content analyzer keeps content out of the core's logs.
 
 package corev1
 
@@ -15,6 +16,7 @@ import (
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -480,9 +482,9 @@ var File_core_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
-	"\fStartRequest\x12%\n" +
-	"\x0edata_directory\x18\x01 \x01(\tR\rdataDirectory\"\x0f\n" +
+	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\";\n" +
+	"\fStartRequest\x12+\n" +
+	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
 	"\x12ForegroundResponse\"\x13\n" +

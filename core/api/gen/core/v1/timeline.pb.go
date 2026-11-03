@@ -12,6 +12,7 @@ import (
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -194,13 +195,13 @@ var File_core_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_core_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd2\x01\n" +
-	"\vTimelineRow\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1f\n" +
-	"\vsender_name\x18\x02 \x01(\tR\n" +
+	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xe4\x01\n" +
+	"\vTimelineRow\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
+	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
 	"senderName\x12\x17\n" +
-	"\afrom_me\x18\x03 \x01(\bR\x06fromMe\x12\x12\n" +
-	"\x04text\x18\x04 \x01(\tR\x04text\x123\n" +
+	"\afrom_me\x18\x03 \x01(\bR\x06fromMe\x12\x18\n" +
+	"\x04text\x18\x04 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x123\n" +
 	"\asent_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x12.\n" +
 	"\x06status\x18\x06 \x01(\x0e2\x16.core.v1.MessageStatusR\x06status*\xa5\x02\n" +
 	"\rMessageStatus\x12\x1e\n" +

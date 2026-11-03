@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-// How the server treats each field it receives. Every string and bytes field in api/ declares its sensitivity.
+// How the server and the core treat each field. Every string and bytes field in api/ and core/ declares its sensitivity.
 package privacy.v1;
 
 import "google/protobuf/descriptor.proto";

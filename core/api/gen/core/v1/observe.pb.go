@@ -11,6 +11,7 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -348,22 +349,22 @@ var File_core_v1_observe_proto protoreflect.FileDescriptor
 
 const file_core_v1_observe_proto_rawDesc = "" +
 	"\n" +
-	"\x15core/v1/observe.proto\x12\acore.v1\"\x8b\x03\n" +
+	"\x15core/v1/observe.proto\x12\acore.v1\x1a\x18privacy/v1/privacy.proto\"\xa3\x03\n" +
 	"\tRowChange\x123\n" +
 	"\x06insert\x18\x01 \x01(\v2\x19.core.v1.RowChange.InsertH\x00R\x06insert\x123\n" +
 	"\x06update\x18\x02 \x01(\v2\x19.core.v1.RowChange.UpdateH\x00R\x06update\x123\n" +
 	"\x06remove\x18\x03 \x01(\v2\x19.core.v1.RowChange.RemoveH\x00R\x06remove\x12-\n" +
-	"\x04move\x18\x04 \x01(\v2\x17.core.v1.RowChange.MoveH\x00R\x04move\x1a7\n" +
+	"\x04move\x18\x04 \x01(\v2\x17.core.v1.RowChange.MoveH\x00R\x04move\x1a=\n" +
 	"\x06Insert\x12\x10\n" +
-	"\x03row\x18\x01 \x01(\rR\x03row\x12\x1b\n" +
-	"\tafter_key\x18\x02 \x01(\tR\bafterKey\x1a\x1a\n" +
+	"\x03row\x18\x01 \x01(\rR\x03row\x12!\n" +
+	"\tafter_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\bafterKey\x1a\x1a\n" +
 	"\x06Update\x12\x10\n" +
-	"\x03row\x18\x01 \x01(\rR\x03row\x1a\x1a\n" +
-	"\x06Remove\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x1a5\n" +
-	"\x04Move\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1b\n" +
-	"\tafter_key\x18\x02 \x01(\tR\bafterKeyB\b\n" +
+	"\x03row\x18\x01 \x01(\rR\x03row\x1a \n" +
+	"\x06Remove\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x1aA\n" +
+	"\x04Move\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12!\n" +
+	"\tafter_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\bafterKeyB\b\n" +
 	"\x06changeB\x88\x01\n" +
 	"\vcom.core.v1B\fObserveProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 

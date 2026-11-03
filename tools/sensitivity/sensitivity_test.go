@@ -155,20 +155,26 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 	}
 }
 
-// The command's verdict: the bad sample fails naming each field, the good one passes.
+// The command's verdict: the bad sample fails naming each field, the good one passes, and the two checked together
+// fail on the bad one's fields, as the command checks the server's and the core's trees together.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	for fixture, want := range map[string]string{
-		"bad": "19 fields without a sensitivity, or rules or shapes that can echo content", "good": "",
-	} {
-		var out strings.Builder
-		err := report(schema(t), prefix(fixture), true, &out)
-		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
-			t.Errorf("%s: report error = %v, want %q", fixture, err, want)
+	const bad = "19 fields without a sensitivity, or rules or shapes that can echo content"
+	for fixtures, want := range map[string]string{"bad": bad, "good": "", "good bad": bad} {
+		var prefixes []string
+		for _, fixture := range strings.Fields(fixtures) {
+			prefixes = append(prefixes, prefix(fixture))
 		}
-		body := prefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"
-		if !strings.Contains(out.String(), body) {
-			t.Errorf("%s: -verbose printed %q, want every checked field", fixture, out.String())
+		var out strings.Builder
+		err := report(schema(t), prefixes, true, &out)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: report error = %v, want %q", fixtures, err, want)
+		}
+		for _, fixture := range strings.Fields(fixtures) {
+			body := prefix(fixture) + "v1/api.proto sensitivity." + fixture + ".v1.Message.body"
+			if !strings.Contains(out.String(), body) {
+				t.Errorf("%s: -verbose printed %q, want every checked field", fixtures, out.String())
+			}
 		}
 	}
 }

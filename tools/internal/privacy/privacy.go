@@ -1,6 +1,6 @@
-// Package privacy classifies the server API's fields by the (privacy.v1.sensitivity) each declares, for every tool that
-// keeps content apart: the code generator, which gives content sensitive types, and the analyzers, which keep it out of
-// hand-written code. One classification, so the two never disagree.
+// Package privacy classifies the server API's and the core API's fields by the (privacy.v1.sensitivity) each declares,
+// for every tool that keeps content apart: the code generator, which gives content sensitive types, and the analyzers,
+// which keep it out of hand-written code. One classification, so the two never disagree.
 package privacy
 
 import (

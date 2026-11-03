@@ -1,7 +1,7 @@
-# Every gen/ directory generated from schema/. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in
-# shared/go.mod, so they build from the same module versions the generated code imports, and never fetch at run time.
-# protoc-gen-telephone is ours, tools/codegen: the core's dispatcher and the apps' Swift and Kotlin. Run it through
-# `mise run gen`, which builds it first.
+# The gen/ directories of the server API, the route table and the options, generated from schema/; buf.gen.core.yaml
+# generates the core API's. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in shared/go.mod, so they build
+# from the same module versions the generated code imports, and never fetch at run time. protoc-gen-telephone is ours,
+# tools/codegen. Run it through `mise run gen`, which builds it first.
 version: v2
 clean: true
 managed:
@@ -9,9 +9,6 @@ managed:
   override:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen
-    - file_option: go_package_prefix
-      path: core
-      value: telephone.computer/core/api/gen
 plugins:
   # Server API, routes and options: Go types in shared/, which the core and the server both import.
   - local: [go, tool, protoc-gen-go]
@@ -54,36 +51,5 @@ plugins:
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]
-  # The core API, called in process: Go types and the dispatcher in the core.
-  - local: [go, tool, protoc-gen-go]
-    out: core/api/gen
-    opt: paths=source_relative
-    types: [core.v1]
-  - local: protoc-gen-telephone
-    out: core/api/gen
-    opt: lang=go
-    strategy: all
-    types: [core.v1]
-  # Each enum's stored names and CHECK, as for api.v1.
-  - local: protoc-gen-telephone
-    out: core/api/gen
-    opt: lang=go-stored
-    strategy: all
-    types: [core.v1]
-  - local: protoc-gen-telephone
-    out: core/api/gen
-    opt: lang=sql
-    strategy: all
-    types: [core.v1]
-  # The apps' client of the core API, with the route table. One run sees every file, so it writes one client.
-  - local: protoc-gen-telephone
-    out: ios/Packages/CoreClient/Sources/CoreClient/gen
-    opt: lang=swift
-    strategy: all
-    types: [core.v1, routes.v1]
-  - local: protoc-gen-telephone
-    out: android/core-client/gen
-    opt: [lang=kotlin, package=computer.telephone.coreclient]
-    strategy: all
-    types: [core.v1, routes.v1]
-  # The plugin's fixture has its own template, tools/codegen/fixture/buf.gen.yaml.
+  # The core API and the apps' clients have their own template, buf.gen.core.yaml, and so does the plugin's fixture,
+  # tools/codegen/fixture/buf.gen.yaml.

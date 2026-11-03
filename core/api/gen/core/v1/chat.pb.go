@@ -11,6 +11,7 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -449,26 +450,26 @@ var File_core_v1_chat_proto protoreflect.FileDescriptor
 
 const file_core_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x12core/v1/chat.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\"h\n" +
-	"\x16ObserveTimelineRequest\x12\x19\n" +
-	"\bchat_key\x18\x01 \x01(\tR\achatKey\x12\x1d\n" +
+	"\x12core/v1/chat.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\x1a\x18privacy/v1/privacy.proto\"t\n" +
+	"\x16ObserveTimelineRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12#\n" +
 	"\n" +
-	"anchor_key\x18\x02 \x01(\tR\tanchorKey\x12\x14\n" +
+	"anchor_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\tanchorKey\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"\x8d\x01\n" +
 	"\x17ObserveTimelineResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12(\n" +
 	"\x04rows\x18\x02 \x03(\v2\x14.core.v1.TimelineRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"^\n" +
-	"\vSendRequest\x12\x19\n" +
-	"\bchat_key\x18\x01 \x01(\tR\achatKey\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\x12 \n" +
-	"\freply_to_key\x18\x03 \x01(\tR\n" +
-	"replyToKey\"\xe1\x01\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"p\n" +
+	"\vSendRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x18\n" +
+	"\x04text\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12&\n" +
+	"\freply_to_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"replyToKey\"\xe7\x01\n" +
 	"\fSendResponse\x126\n" +
 	"\x06queued\x18\x01 \x01(\v2\x1c.core.v1.SendResponse.QueuedH\x00R\x06queued\x129\n" +
-	"\arefused\x18\x02 \x01(\v2\x1d.core.v1.SendResponse.RefusedH\x00R\arefused\x1a\x1a\n" +
-	"\x06Queued\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x1a7\n" +
+	"\arefused\x18\x02 \x01(\v2\x1d.core.v1.SendResponse.RefusedH\x00R\arefused\x1a \n" +
+	"\x06Queued\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x1a7\n" +
 	"\aRefused\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.core.v1.SendRefusalR\x06reasonB\t\n" +
 	"\aoutcome*g\n" +

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package core.v1;
 
+import "privacy/v1/privacy.proto";
+
 // RowChange is one keyed change to an observed query's rows. Every observed query streams the same shape: its response
 // is `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`, and its row's first field is
 // `string key = 1`. A snapshot replaces the rows with `rows`, in order; otherwise `changes` apply in order, and an
@@ -21,7 +23,7 @@ message RowChange {
     // The index of the new row in the update's rows.
     uint32 row = 1;
     // The key of the row it follows, or empty for the first position.
-    string after_key = 2;
+    string after_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 
   // Update replaces the row with the same key, in place.
@@ -33,14 +35,14 @@ message RowChange {
   // Remove deletes a row.
   message Remove {
     // The key of the row removed.
-    string key = 1;
+    string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 
   // Move puts an existing row after the row keyed after_key.
   message Move {
     // The key of the row moved.
-    string key = 1;
+    string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
     // The key of the row it now follows, or empty for the first position.
-    string after_key = 2;
+    string after_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 }

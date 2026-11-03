@@ -1,6 +1,6 @@
-// Package content reports hand-written code that handles the content fields of a server API message, which hold raw
-// content such as message text, media or a prompt. Which fields are content is tools/internal/privacy's decision, the
-// one codegen makes too: a field that declares SENSITIVITY_CONTENT, or text that declares nothing.
+// Package content reports hand-written code that handles the content fields of a server API or core API message, which
+// hold raw content such as message text, media or a prompt. Which fields are content is tools/internal/privacy's
+// decision, the one codegen makes too: a field that declares SENSITIVITY_CONTENT, or text that declares nothing.
 //
 // In the server and the shared module, code may not use a content field or its getter at all: a request's content
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none.
@@ -9,9 +9,10 @@
 // protojson's or prototext's Format or Marshal or with encoding/json, which do too. The core may read and write its own
 // requests' content. Generated code and tests are not judged; nor is a hand-written value that wraps a message.
 //
-// The fields come from the generated descriptors this analyzer links through shared/gen/api/all, which codegen writes
-// to import every package of the server API, matched to their Go types by the protobuf runtime: nothing here repeats
-// the schema, and a new package is linked when it is generated.
+// The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
+// core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to
+// their Go types by the protobuf runtime: nothing here repeats the schema, and a new package is linked when it is
+// generated.
 package content
 
 import (
@@ -28,7 +29,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	_ "telephone.computer/shared/gen/api/all" // the server API's messages, so the registry holds their descriptors
+	_ "telephone.computer/core/api/gen/core/all" // the core API's messages, so the registry holds their descriptors
+	_ "telephone.computer/shared/gen/api/all"    // the server API's messages, likewise
 	"telephone.computer/tools/internal/privacy"
 	"telephone.computer/tools/internal/scope"
 )

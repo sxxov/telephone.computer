@@ -3,18 +3,19 @@ syntax = "proto3";
 package core.v1;
 
 import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
 
 // TimelineRow is one message as the conversation draws it. It carries everything its cell needs, so the first frame
 // is complete and no screen waits on a flag.
 message TimelineRow {
   // The row's identity for its whole life, so the list animates it instead of redrawing it.
-  string key = 1;
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The sender's display name, resolved by the core. Empty when from_me is set.
-  string sender_name = 2;
+  string sender_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // Set when this account sent the message.
   bool from_me = 3;
   // The text, or a media message's caption.
-  string text = 4;
+  string text = 4 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // When the message was sent.
   google.protobuf.Timestamp sent_at = 5;
   // Where the message stands; for this account's messages, its ticks.

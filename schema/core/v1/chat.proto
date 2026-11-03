@@ -4,6 +4,7 @@ package core.v1;
 
 import "core/v1/observe.proto";
 import "core/v1/timeline.proto";
+import "privacy/v1/privacy.proto";
 
 // ChatService reads and writes one chat.
 service ChatService {
@@ -16,9 +17,9 @@ service ChatService {
 // ObserveTimelineRequest names the chat and the window of rows to observe.
 message ObserveTimelineRequest {
   // The chat to observe.
-  string chat_key = 1;
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The key of the row the window centres on, or empty for the newest rows.
-  string anchor_key = 2;
+  string anchor_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // How many rows the window holds.
   uint32 limit = 3;
 }
@@ -37,11 +38,11 @@ message ObserveTimelineResponse {
 // SendRequest is a text message the user tapped send on.
 message SendRequest {
   // The chat to send to.
-  string chat_key = 1;
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   // The message text.
-  string text = 2;
+  string text = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // The key of the row this message replies to, or empty.
-  string reply_to_key = 3;
+  string reply_to_key = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // SendResponse is a send's closed outcome. Each screen handles every case in one exhaustive switch.
@@ -57,7 +58,7 @@ message SendResponse {
   // Queued names the new row.
   message Queued {
     // The key of the new row.
-    string key = 1;
+    string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 
   // Refused says why the core wrote nothing.

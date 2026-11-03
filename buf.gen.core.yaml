@@ -1,0 +1,58 @@
+# The core API's gen/ directories: its Go types and dispatcher in the core, and the apps' clients with the route table.
+# Its own template, whose input is schema/core and schema/routes alone, so privacy/v1/privacy.proto is an import, as in
+# tools/codegen/fixture/buf.gen.yaml: nothing writes a second privacy.pb.go, and the core's .pb.go keep the
+# (privacy.v1.sensitivity) options the content analyzer reads. Paths are from the repository root; `mise run gen` runs it
+# after buf.gen.yaml.
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: telephone.computer/shared/gen
+    - file_option: go_package_prefix
+      path: core
+      value: telephone.computer/core/api/gen
+inputs:
+  - directory: schema
+    paths: [schema/core, schema/routes]
+plugins:
+  # The core API, called in process: Go types and the dispatcher in the core.
+  - local: [go, tool, protoc-gen-go]
+    out: core/api/gen
+    opt: paths=source_relative
+    types: [core.v1]
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=go
+    strategy: all
+    types: [core.v1]
+  # Each enum's stored names and CHECK, as for api.v1.
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=go-stored
+    strategy: all
+    types: [core.v1]
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=sql
+    strategy: all
+    types: [core.v1]
+  # One package, core/api/gen/core/all, that imports every Go package of the core API, for the content analyzer, as
+  # shared/gen/api/all does for the server API.
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: [lang=go-linked, go_package_prefix=telephone.computer/core/api/gen]
+    strategy: all
+    types: [core.v1]
+  # The apps' client of the core API, with the route table. One run sees every file, so it writes one client.
+  - local: protoc-gen-telephone
+    out: ios/Packages/CoreClient/Sources/CoreClient/gen
+    opt: lang=swift
+    strategy: all
+    types: [core.v1, routes.v1]
+  - local: protoc-gen-telephone
+    out: android/core-client/gen
+    opt: [lang=kotlin, package=computer.telephone.coreclient]
+    strategy: all
+    types: [core.v1, routes.v1]

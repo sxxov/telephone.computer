@@ -1,8 +1,8 @@
-// Command sensitivity fails when a field of the server API that holds text does not declare how sensitive it is. It
-// builds the repository's buf workspace into descriptors, and checks every field in the api/ files that holds text, as
-// tools/internal/privacy decides it (privacy.Text): a string or bytes field, repeated or not; a map with a string or
-// bytes key or value; and the well-known types that wrap or hold strings. An unset option, or its zero
-// (SENSITIVITY_UNSPECIFIED), fails.
+// Command sensitivity fails when a field of the server API or the core API that holds text does not declare how
+// sensitive it is. It builds the repository's buf workspace into descriptors, and checks every field in the api/ and
+// core/ files that holds text, as tools/internal/privacy decides it (privacy.Text): a string or bytes field, repeated or
+// not; a map with a string or bytes key or value; and the well-known types that wrap or hold strings. An unset option,
+// or its zero (SENSITIVITY_UNSPECIFIED), fails.
 //
 // It also fails a content field (privacy.Content) whose protovalidate rules do more than bound its size. The server's
 // interceptor runs every rule on every request, and a violation travels back to the client and into the error it
@@ -13,7 +13,7 @@
 // fields this build cannot read fails closed, and so does a content map keyed by text whose values are messages, since
 // a violation inside a value is named by its key.
 //
-//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/]
+//	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/,core/]
 package main
 
 import (
@@ -44,15 +44,17 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "print the buf command and the files checked, and run nothing")
 	verbose := flag.Bool("verbose", false, "print every checked field and its sensitivity")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
-	prefix := flag.String("prefix", "api/", "check the schema files whose path starts with this")
+	prefix := flag.String("prefix", "api/,core/", "check the schema files whose path starts with any of these")
 	flag.Parse()
+	prefixes := strings.Split(*prefix, ",")
 	if *dryRun {
-		fmt.Printf("buf build -o - (from the repository root); check %s*.proto for the %s option\n", *prefix, option)
+		fmt.Printf("buf build -o - (from the repository root); check %s*.proto for the %s option\n",
+			strings.Join(prefixes, "*.proto and "), option)
 		return
 	}
 	set, err := build(".")
 	if err == nil {
-		err = report(set, *prefix, *verbose, os.Stdout)
+		err = report(set, prefixes, *verbose, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sensitivity:", err)
@@ -70,12 +72,12 @@ func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
 	return set, proto.Unmarshal(out, set)
 }
 
-func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, stdout io.Writer) error {
-	fields, err := Check(set, prefix)
+func report(set *descriptorpb.FileDescriptorSet, prefixes []string, verbose bool, stdout io.Writer) error {
+	fields, err := Check(set, prefixes...)
 	if err != nil {
 		return err
 	}
-	reaches, err := Reaching(set, prefix)
+	reaches, err := Reaching(set, prefixes...)
 	if err != nil {
 		return err
 	}
@@ -104,7 +106,8 @@ func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, st
 		return fmt.Errorf("%d fields without a sensitivity, or rules or shapes that can echo content:\n%s", len(missing),
 			strings.Join(missing, "\n"))
 	}
-	_, _ = fmt.Fprintf(stdout, "sensitivity: %d fields in %s, each declares one\n", len(fields), prefix)
+	_, _ = fmt.Fprintf(stdout, "sensitivity: %d fields in %s, each declares one\n", len(fields),
+		strings.Join(prefixes, " and "))
 	return nil
 }
 
@@ -176,9 +179,10 @@ func keyed(fd protoreflect.FieldDescriptor) bool {
 	return fd.IsMap() && fd.MapKey().Kind() == protoreflect.StringKind && fd.MapValue().Message() != nil
 }
 
-// Check returns every field of the files under prefix that holds text, in the set's order, with what each declares.
-func Check(set *descriptorpb.FileDescriptorSet, prefix string) ([]Field, error) {
-	files, err := described(set, prefix)
+// Check returns every field of the files under any of prefixes that holds text, in the set's order, with what each
+// declares.
+func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, error) {
+	files, err := described(set, prefixes)
 	if err != nil {
 		return nil, err
 	}
@@ -189,15 +193,15 @@ func Check(set *descriptorpb.FileDescriptorSet, prefix string) ([]Field, error) 
 	return fields, nil
 }
 
-// described returns the set's files under prefix, in the set's order, as descriptors.
-func described(set *descriptorpb.FileDescriptorSet, prefix string) ([]protoreflect.FileDescriptor, error) {
+// described returns the set's files under any of prefixes, in the set's order, as descriptors.
+func described(set *descriptorpb.FileDescriptorSet, prefixes []string) ([]protoreflect.FileDescriptor, error) {
 	files, err := protodesc.NewFiles(set)
 	if err != nil {
 		return nil, err
 	}
 	var found []protoreflect.FileDescriptor
 	for _, path := range set.GetFile() {
-		if !strings.HasPrefix(path.GetName(), prefix) {
+		if !slices.ContainsFunc(prefixes, func(prefix string) bool { return strings.HasPrefix(path.GetName(), prefix) }) {
 			continue
 		}
 		file, err := files.FindFileByPath(path.GetName())
@@ -263,9 +267,9 @@ type Reach struct {
 	Content string
 }
 
-// Reaching returns each rule in the files under prefix that can read content held in another message.
-func Reaching(set *descriptorpb.FileDescriptorSet, prefix string) ([]Reach, error) {
-	files, err := described(set, prefix)
+// Reaching returns each rule in the files under any of prefixes that can read content held in another message.
+func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
+	files, err := described(set, prefixes)
 	if err != nil {
 		return nil, err
 	}

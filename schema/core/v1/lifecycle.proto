@@ -1,10 +1,12 @@
 syntax = "proto3";
 
 // The core API: what the iOS and Android apps call in process. Our codegen plugin turns it into the Go dispatcher and
-// idiomatic Swift and Kotlin; neither app sees a protobuf runtime type.
+// idiomatic Swift and Kotlin; neither app sees a protobuf runtime type. Every string field declares its
+// (privacy.v1.sensitivity), as the server API's do, so the content analyzer keeps content out of the core's logs.
 package core.v1;
 
 import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
 // calls, and no screen starts or stops machinery.
@@ -26,7 +28,7 @@ message StartRequest {
   // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
   // directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
   // protects what is in it (C102).
-  string data_directory = 1;
+  string data_directory = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // StartResponse is empty: the core is ready when Start returns.
