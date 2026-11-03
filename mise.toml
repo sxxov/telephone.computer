@@ -55,3 +55,12 @@ run = "go run ./tools/generate --check"
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
 run = ["buf lint", "go run ./tools/breaking"]
+
+# The WhatsApp primary emulator: the device lab engineer's commands from tools/devices/README.md.
+[tasks."wa-primary:start"]
+description = "Start the test number's WhatsApp primary headless on emulator-5584; it blocks, so run it in the background"
+run = "emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never -no-window"
+
+[tasks."wa-primary:stop"]
+description = "Shut the WhatsApp primary down cleanly and wait until the emulator exits"
+run = "adb -s emulator-5584 shell svc power shutdown && adb -s emulator-5584 wait-for-disconnect"
