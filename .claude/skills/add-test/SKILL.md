@@ -25,7 +25,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 8. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
-   fixture by `tools/driver/fixture.go#LintFixture`, generated code from a go.work testdata (`tools/analyzers/content`).
+   fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
 9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), never beside them;
    a store's in `<store>/<store>test`, storetest (V2-01) first. Only tests import one; its own test uses `logtest.T`.
 
@@ -34,7 +34,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 - L3 snapshots and accessibility audits, generated from previews (V2-24); L5 system tests (V4-09).
 - A product's opener in `sqlitetest.New`: the first come with V1-11 (control.db) and V2-01 (core.sqlite).
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
-  `android/core-binding/src/androidTest`) and run on demand; V1-17 and V1-18 wire them into the nightly.
+  `android/core-binding/src/androidTest`); the nightly runs iOS's (`test:ios-l6`), and V1-18 wires in Android's.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.

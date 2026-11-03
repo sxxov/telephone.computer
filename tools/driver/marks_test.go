@@ -10,10 +10,8 @@ import (
 	"telephone.computer/tools/driver"
 )
 
-var hashWant = regexp.MustCompile(`# want "([^"]*)"`)
-
 func TestReadMarks(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata/marks", ".txt", hashWant)
+	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashWant)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +38,7 @@ func TestReadMarksRejectsABadPattern(t *testing.T) {
 }
 
 func TestCompare(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata/marks", ".txt", hashWant)
+	marks, err := driver.ReadMarks("testdata/marks", ".txt", driver.HashWant)
 	if err != nil {
 		t.Fatal(err)
 	}

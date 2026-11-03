@@ -12,13 +12,11 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
 
-var (
-	separator = regexp.MustCompile(`&&|\|\||;|\|`)
-	want      = regexp.MustCompile(`# want "([^"]*)"`)
-)
+var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 
 // tasks reads the repository's tasks through mise.
 func tasks(t *testing.T) map[string]mise.Task {
@@ -184,31 +182,21 @@ func TestTasksKeepTheRules(t *testing.T) {
 
 // The rules report each bad task in testdata/tasks, as mise reads it, at its header's # want mark, and nothing else.
 func TestTaskRulesOnTheFixture(t *testing.T) {
-	dir, err := filepath.Abs(filepath.Join("testdata", "tasks"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	marks, err := driver.ReadMarks(dir, ".toml", want)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(marks) == 0 {
-		t.Fatal("testdata/tasks/mise.toml marks no problem")
-	}
-	all, err := mise.Tasks(t.Context(), dir, mise.Isolated(dir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := headers(t, filepath.Join(dir, "mise.toml"))
-	var found []baselines.Finding
-	for _, rule := range taskRules {
-		for _, p := range rule(all) {
-			found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
+	lint := func(dir string) ([]baselines.Finding, error) {
+		all, err := mise.Tasks(t.Context(), dir, mise.Isolated(dir))
+		if err != nil {
+			return nil, err
 		}
+		lines := headers(t, filepath.Join(dir, "mise.toml"))
+		var found []baselines.Finding
+		for _, rule := range taskRules {
+			for _, p := range rule(all) {
+				found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
+			}
+		}
+		return found, nil
 	}
-	for _, problem := range marks.Compare(found) {
-		t.Error(problem)
-	}
+	fixture.Lint(t, filepath.Join("testdata", "tasks"), driver.HashWant, nil, lint)
 }
 
 // headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit: mise reads the

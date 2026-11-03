@@ -12,6 +12,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // The lint rules .golangci.yml adds, depguard's lists and forbidigo's patterns, report each mark in testdata/lint and
@@ -48,5 +49,6 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 		}
 		return found, nil
 	}
-	driver.LintFixture(t, filepath.Join("testdata", "lint"), []string{filepath.Join("..", ".golangci.yml")}, lint)
+	config := filepath.Join("..", ".golangci.yml")
+	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
 }

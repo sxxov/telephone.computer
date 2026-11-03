@@ -1,4 +1,4 @@
-package driver_test
+package fixture_test
 
 import (
 	"os"
@@ -9,9 +9,10 @@ import (
 	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 )
 
-func TestLintFixture(t *testing.T) {
+func TestLint(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name  string
@@ -38,13 +39,14 @@ func TestLintFixture(t *testing.T) {
 			t.Parallel()
 			fake := &logtest.T{TB: t}
 			var linted string
-			driver.LintFixture(fake, filepath.Join("testdata", "lint"), []string{filepath.Join("testdata", "lint.yml")},
+			configs := []string{filepath.Join("testdata", "lint.yml")}
+			fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, configs,
 				func(dir string) ([]baselines.Finding, error) {
 					linted = dir
 					return tc.found, nil
 				})
 			if got := fake.End(); !slices.Equal(got, tc.want) {
-				t.Errorf("LintFixture reported %q; want %q", got, tc.want)
+				t.Errorf("Lint reported %q; want %q", got, tc.want)
 			}
 			for _, file := range []string{"lint.yml", "a.txt", filepath.Join("sub", "b.txt")} {
 				if _, err := os.Stat(filepath.Join(linted, file)); err != nil {

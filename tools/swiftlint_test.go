@@ -11,6 +11,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal in testdata/swiftlint's feature module at its
@@ -50,5 +51,5 @@ func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 		return found, nil
 	}
 	config := filepath.Join("..", "ios", ".swiftlint.yml")
-	driver.LintFixture(t, filepath.Join("testdata", "swiftlint"), []string{config}, lint)
+	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashWant, []string{config}, lint)
 }

@@ -12,6 +12,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // swiftFormatFinding is a line swift format lint writes to stderr for a finding: file:line:column: severity: message.
@@ -53,5 +54,5 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 		return found, nil
 	}
 	configs := []string{filepath.Join("..", "ios", ".swift-format"), filepath.Join("..", "ios", ".swift-format-ignore")}
-	driver.LintFixture(t, filepath.Join("testdata", "swift-format"), configs, lint)
+	fixture.Lint(t, filepath.Join("testdata", "swift-format"), driver.SlashWant, configs, lint)
 }
