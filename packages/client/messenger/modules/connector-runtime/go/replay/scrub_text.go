@@ -63,12 +63,18 @@ func (s *Scrubber) digits(run string) string {
 	return string(out)
 }
 
+// whatsAppOwnUser is whether a JID's user is one of WhatsApp's own, which a
+// scrub leaves as it is: its account ("0") and the status broadcast.
+func whatsAppOwnUser(user string) bool {
+	return user == types.StatusBroadcastJID.User || user == types.PSAJID.User
+}
+
 // user maps a JID's user part, which is in userForm: every run of digits
 // through digits, however short, so a number reads the same in a JID, a
 // mention and a vCard; every run of letters through mask; '-' and '_' stay.
-// Only WhatsApp's own users stay: its account ("0") and status broadcast.
+// WhatsApp's own users stay.
 func (s *Scrubber) user(part string) string {
-	if part == types.StatusBroadcastJID.User || part == types.PSAJID.User {
+	if whatsAppOwnUser(part) {
 		return part
 	}
 	var out strings.Builder
@@ -107,18 +113,25 @@ func (s *Scrubber) mapJIDValue(jid types.JID) types.JID {
 	return jid
 }
 
-// jidString maps a JID written as a string (looksLikeJID holds): the user
-// before its agent and device maps, the rest stays.
-func (s *Scrubber) jidString(value string) string {
+// splitJIDString splits a JID written as a string into its user, before its
+// agent and device, and the rest; a string without a server is all rest.
+func splitJIDString(value string) (user, rest string) {
 	at := strings.LastIndexByte(value, '@')
 	if at < 0 {
-		return value
+		return "", value
 	}
 	proper := strings.IndexAny(value[:at], ".:")
 	if proper < 0 {
 		proper = at
 	}
-	return s.user(value[:proper]) + value[proper:]
+	return value[:proper], value[proper:]
+}
+
+// jidString maps a JID written as a string (looksLikeJID holds): the user
+// maps, the rest stays.
+func (s *Scrubber) jidString(value string) string {
+	user, rest := splitJIDString(value)
+	return s.user(user) + rest
 }
 
 // mask maps an identifier (a message id, a name, a path) to a keyed value of
