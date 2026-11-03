@@ -132,7 +132,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.4](architecture/rfc-v3.md#94-rules)
 - **Goal.** Every tier has one way to fake time, HTTP, databases and the LLM.
 - **Notes.** It provides:
-  - an injected clock;
+  - fake time through `testing/synctest` (RFC §9.4), with no clock type;
   - a strict HTTP stub that fails on unexpected calls;
   - SQLite template files copied per test, behind `shared/sqlitetest.Open`, which becomes the harness's SQLite piece:
     list it in `tools/audit/helpers/helpers.go#Harness`, have that audit also count non-test files outside the harness
@@ -596,7 +596,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   routes. One `@Observable` view model per screen. The platform host covers keychain, database directory and time zone.
   Data at rest follows C102: keychain items after first unlock on this device only, backups off, file protection, and
   no `isProtectedDataAvailable` gate. The security engineer reviews.
-- **Done when.** Background, then foreground, then process death reconcile correctly in an L6 journey.
+- **Done when.** Background, then foreground, then process death reconcile correctly in an L6 journey, and an L1 test
+  with a transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
 ### V3-02 · Sign in on iOS
 **Role** ftue-growth-specialist · **With** ios-engineer · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
@@ -680,7 +681,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The same slice on Android, one milestone behind, on the same core API.
 - **Notes.** Follow the recipes from V3-07. Material 3 Expressive with predictive back. Data at rest follows C102:
   `allowBackup=false` and data extraction rules. The same parity checklist, and Android journeys.
-- **Done when.** The chat parity rows are evidenced on Android, and the art director passed it.
+- **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
+  transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
 ## Sprint 4: the remaining flows (exit: G5)
 

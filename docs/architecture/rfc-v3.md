@@ -354,7 +354,7 @@ There is one `Core` per app process, created by the app (`App.init`, `Applicatio
 
 ```text
 core/                         Go module telephone.computer/core
-  api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes) → bytes; Subscribe(...)
+  api/        generated dispatcher + types from schema/core/*.proto; Call(method, bytes, sink); Subscribe(...)
   core/       Core: Start, Foreground, Background, Wake(reason, deadline), Stop; one per process
   store/      core.sqlite: one baseline schema, sqlc queries, one writer + WAL readers, observe → diffs, FTS
   bridge/     our Matrix side: bridgev2's MatrixConnector and MatrixAPI, writing product rows directly; outgoing
@@ -489,8 +489,16 @@ message_fts                                          -- FTS5 with the C105 token
 ### 5.5 The API the apps use
 
 It is defined in `schema/core/*.proto` (§8.1) and generated into a Go dispatcher plus idiomatic Swift and Kotlin
-clients. The transport is three gomobile functions: `Call(method, bytes) → bytes`,
-`Subscribe(method, bytes, sink) → handle`, and a `PlatformHost` callback interface.
+clients. The transport is three gomobile functions: `Call(method, bytes, sink)`, `Subscribe(method, bytes, sink) →
+handle`, and a `PlatformHost` callback interface.
+- **Answers reach a sink** (`Next(bytes)`, then `Done(error)`), never a return value: gomobile passes an empty answer
+  as nil, which Swift reads as a failure. `Call` gives one answer and `Subscribe` many. Both return at once, so no app
+  thread waits on the core and a host method may hop to the main thread without deadlock. A command is never
+  cancelled: it runs to its end whether or not its screen remains. Calls run concurrently, so only awaiting an answer
+  orders them.
+- **gomobile lends bytes and never copies them.** Each side reads the bytes the other passed only until that call
+  returns, so the core copies each request before `Call` or `Subscribe` returns, and a Swift sink or host copies what
+  it keeps (JNI hands Kotlin copies).
 
 | Family | Examples (~60 in all) |
 | --- | --- |
@@ -522,7 +530,8 @@ clients. The transport is three gomobile functions: `Call(method, bytes) → byt
 | Catch-up | `Wake("refresh", deadline)` | `BGAppRefreshTask` | WorkManager |
 | Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
 
-- **One platform adapter** maps OS events to these calls. Screens never start or stop machinery.
+- **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
+  next. Screens never start or stop machinery.
 - **What iOS can do in the background**, stated plainly:
   - a suspended iOS app cannot *plan* new windows; that needs the core running;
   - the memory import advances in the foreground and in BG tasks;
@@ -1127,6 +1136,9 @@ buf.yaml, buf.gen.yaml
   one that does not. Our plugin (below) writes, per service, the interface its handlers implement. Its requests are
   plain structs whose content fields are `shared/sensitive` types, converted by the generated Connect handler before a
   handler runs, so no handler ever holds raw content as a string (§7.4).
+- Our plugin refuses a method marked `NO_SIDE_EFFECTS` whose request holds content or an identifier, at any depth:
+  Connect also serves such a method over GET, with the request in the URL, which proxy and access logs record. A read
+  that carries either is marked `IDEMPOTENT`, which Connect serves over POST only.
 
 **Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own (`tools/codegen`, about 1,500 lines of Go) emits:
 - the Go dispatcher;
@@ -1201,7 +1213,7 @@ outside the boundary packages. A meta-test proves the analyzer is on, and the au
 | Tier | Proves | Lives in | Runs | Budget |
 | --- | --- | --- | --- | --- |
 | L0 static | Format, lint, compile, `buf lint`/`breaking`, gen drift, the audit | each toolchain | every commit | ≤ 10 s |
-| L1 unit | Pure logic: view models, reducers, policy, lifecycle and animation state machines (injected clock), the cache's epoch rules | next to the code | every commit, cached | ≤ 60 s total |
+| L1 unit | Pure logic: view models, reducers, policy, lifecycle and animation state machines (fake time, §9.4), the cache's epoch rules | next to the code | every commit, cached | ≤ 60 s total |
 | L2 protocol replay | Recorded, scrubbed network streams (WhatsApp, then each network) through the **real** connector, bridgev2, Matrix side and store, against golden read-model output | `core/networks/<network>/testdata/<case>/` | every commit touching core | ≤ 30 s |
 | L3 snapshot + accessibility | Every preview × light/dark × default/largest text; platform accessibility audits | `ios/SnapshotTests`, `android/*/src/test` | Android per merge (JVM); iOS nightly and on demand (simulator) | ≤ 2 min / ≤ 5 min |
 | L4 server integration | Handlers in process on real SQLite files (a template file copied per test), OpenAI from recorded cassettes, **race tests for every S06 trigger** and for multi-device uploads | next to the handler | every commit | ≤ 60 s |
@@ -1279,7 +1291,7 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
   swift-snapshot-testing on iOS. **No test asserts a padding, colour or dp value.**
 - **Accessibility audits** (`performAccessibilityAudit()`, ATF) run at default and largest text and catch clipping,
   contrast and small targets.
-- **Motion and resume** are state machines tested at L1 with an injected clock. Real transitions are covered at L6,
+- **Motion and resume** are state machines tested at L1 with fake time (§9.4). Real transitions are covered at L6,
   including `ActivityScenario.recreate()` and process death.
 - **Jank.** A timeline jank harness (XCTest scroll metrics, Macrobenchmark `FrameTimingMetric`) replaces frame-by-frame
   review.
@@ -1292,6 +1304,14 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
   - Swift Testing `@Test`;
   - JUnit 5 with `runTest` and Turbine;
   - a journey that finds controls by accessibility label and role.
+- **Fake time: one per language, and no clock type in Go.** Behaviour that waits belongs in the core.
+  - Go product code calls `time` directly. A test that needs time runs in `testing/synctest`, whose clock moves only
+    when every goroutine in the bubble waits. That reaches upstream's timers too (whatsmeow, bridgev2), which a clock
+    type of ours could not, so a second Go clock is never added.
+  - Kotlin code waits with `delay` on coroutine dispatchers that its test replaces with `runTest`'s, so time is
+    virtual.
+  - Swift has no bubble, so the rare Swift code that waits takes the standard library's `Clock`, and its test passes
+    a test clock.
 - **New features and bugs.** A new feature arrives with L1 tests and previews. A bug arrives with a failing replay or
   L1 test first.
 - **Tooling tests: what is allowed.** Allowed: tests of our analyzers (inline-marked expectations), the codegen plugin,
@@ -1736,7 +1756,12 @@ engineering decisions on the conformance reviews' proposals.
 
 **2026-11-04:** §5.2 and §9.2 name one recording path, the chief architect's decision on V1-14's review: a Mac
 companion built with the recorder tag, which in v3 is `core/cmd/devclient`. §8.1 and §8.3 add the generated codecs
-that refuse an undecodable request with a fixed error, the server boundary's first gate (V1-11's review).
+that refuse an undecodable request with a fixed error, the server boundary's first gate (V1-11's review). The same
+day, on the chief architect's decisions: §5.2, §5.5 and §5.6 take V1-22's transport. Answers reach a sink, since
+gomobile passes an empty answer as nil and Swift throws on it, and no app thread waits on the core; whoever keeps
+gomobile's bytes copies them, and the platform adapter awaits each lifecycle call before the next. §8.1 adds the
+plugin's refusal of a `NO_SIDE_EFFECTS` method whose request holds content or an identifier (its security review).
+§9.1, §9.3 and §9.4 name each language's fake time (V1-07's harness): `testing/synctest` in Go, with no clock type.
 
 **Owner decisions:**
 
