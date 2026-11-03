@@ -83,6 +83,8 @@ type Runtime struct {
 	// source; a first push pass shows only what arrived after it.
 	openedSequence int64
 	pushWatch      pushWatch
+	// livePasses keeps what live passes read for the next push pass's outcome (push.go).
+	livePasses livePasses
 	// pushQuiet is how long a push pass waits for the store to stay quiet
 	// after the source caught up (pushQuietFor).
 	pushQuiet time.Duration

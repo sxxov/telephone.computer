@@ -14,12 +14,13 @@ class PushFetchWorker(context: Context, parameters: WorkerParameters) : Worker(c
     companion object {
         const val INPUT_NETWORK = "network"
         const val INPUT_RECEIVED_AT = "receivedAt"
+        const val INPUT_SENT_NORMAL = "sentNormal"
     }
 
     override fun doWork(): Result {
         val network = inputData.getString(INPUT_NETWORK) ?: return Result.failure()
         return try {
-            PushWork.run(applicationContext, network, inputData.getLong(INPUT_RECEIVED_AT, 0L))
+            PushWork.run(applicationContext, network, inputData.getLong(INPUT_RECEIVED_AT, 0L), inputData.getBoolean(INPUT_SENT_NORMAL, false))
             Result.success()
         } catch (failure: Exception) {
             // The next push runs a new pass from the same cursor; nothing is retried here.

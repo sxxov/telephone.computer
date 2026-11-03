@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"telephone.computer/connector-runtime/localmatrix"
 	"telephone.computer/connector-runtime/readmodel"
 )
 
@@ -126,6 +127,57 @@ func TestBuildBoundsChatsAndLines(t *testing.T) {
 	}
 	if empty := Build("whatsapp", readmodel.Notifications{}, true); empty.Chats == nil || len(empty.Chats) != 0 || empty.Cursor != "0" {
 		t.Fatalf("empty pass: %+v", empty)
+	}
+}
+
+func TestOutcomeNamesThePassByTheFirstReasonThatHolds(t *testing.T) {
+	one := []readmodel.Notification{message("aisha", 1, "Are you coming?")}
+	// Every lower reason holds in each case too, so each case shows that its reason comes first.
+	all := readmodel.Left{Own: 1, History: 1, Muted: 1, Read: 1}
+	everything := localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1, Undecryptable: 1, Reactions: 1}
+	noUndecryptable := localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1, Reactions: 1}
+	for _, tc := range []struct {
+		page      readmodel.Notifications
+		live      Live
+		delivered localmatrix.Delivered
+		caughtUp  bool
+		want      string
+	}{
+		{readmodel.Notifications{Messages: append(one, one...), Left: all}, Live{Shown: 1}, everything, false, OutcomeShown},
+		// The one message the pass read is the undecryptable one's notice; a live pass showed another.
+		{readmodel.Notifications{Messages: one, Left: all}, Live{Shown: 1}, everything, false, OutcomeShownLive},
+		{readmodel.Notifications{Left: all}, Live{Shown: 1}, noUndecryptable, false, OutcomeShownLive},
+		{readmodel.Notifications{Messages: one, Left: all}, Live{}, everything, false, OutcomeUndecryptable},
+		{readmodel.Notifications{Left: all}, Live{}, noUndecryptable, false, OutcomeTimedOut},
+		{readmodel.Notifications{Left: all}, Live{}, noUndecryptable, true, OutcomeReaction},
+		{readmodel.Notifications{Left: all}, Live{}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeMuted},
+		// What the live passes left out counts as the push pass's own.
+		{readmodel.Notifications{}, Live{Left: all}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeMuted},
+		{readmodel.Notifications{Left: readmodel.Left{Own: 1, History: 1, Read: 1}}, Live{}, localmatrix.Delivered{Receipts: 1}, true, OutcomeReadElsewhere},
+		{readmodel.Notifications{Left: readmodel.Left{Own: 1, History: 1}}, Live{}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeReadElsewhere},
+		{readmodel.Notifications{Left: readmodel.Left{Own: 1, History: 1}}, Live{}, localmatrix.Delivered{Receipts: 1}, true, OutcomeOwnMessage},
+		{readmodel.Notifications{Left: readmodel.Left{History: 1}}, Live{}, localmatrix.Delivered{Receipts: 1}, true, OutcomeReceipt},
+		{readmodel.Notifications{Left: readmodel.Left{History: 1}}, Live{}, localmatrix.Delivered{}, true, OutcomeHistory},
+		{readmodel.Notifications{}, Live{}, localmatrix.Delivered{}, true, OutcomeNothing},
+	} {
+		got := Outcome(tc.page, tc.live, tc.delivered, tc.caughtUp)
+		if got != tc.want {
+			t.Errorf("Outcome(%d messages, %+v, %+v, %+v, caught up %v) = %q, want %q",
+				len(tc.page.Messages), tc.page.Left, tc.live, tc.delivered, tc.caughtUp, got, tc.want)
+		}
+		if !KnownOutcome(got) {
+			t.Errorf("Outcome named %q, which the app would not count", got)
+		}
+	}
+	for _, name := range []string{OutcomeForeground, OutcomeFailed} {
+		if !KnownOutcome(name) {
+			t.Errorf("the app's own outcome %q is unknown", name)
+		}
+	}
+	for _, name := range []string{"", "unknown", "Shown", "shown.sent_normal"} {
+		if KnownOutcome(name) {
+			t.Errorf("%q is a known outcome", name)
+		}
 	}
 }
 

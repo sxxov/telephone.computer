@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
@@ -30,6 +31,12 @@ func (intent *Intent) GetMXID() id.UserID {
 
 func (intent *Intent) IsDoublePuppet() bool {
 	return intent.mxid == intent.connector.ownerID
+}
+
+// fromAccount is whether the bridge sends a remote event as the account's own:
+// as the account (the double puppet), or as the account's ghost when it cannot.
+func (intent *Intent) fromAccount(remote bridgev2.RemoteEvent) bool {
+	return intent.IsDoublePuppet() || (remote != nil && remote.GetSender().IsFromMe)
 }
 
 func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventType event.Type, content *event.Content, extra *bridgev2.MatrixSendExtra) (*mautrix.RespSendEvent, error) {
@@ -96,7 +103,7 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 	// The bridge sends the account's own message, from this phone or another device, as the account (the double
 	// puppet), or as the account's ghost when it cannot. The source names the account in more than one way (a phone
 	// number, a hidden id), so the message is saved with the account as its sender: "mine" is one id everywhere (C150).
-	if intent.IsDoublePuppet() || (remote != nil && remote.GetSender().IsFromMe) {
+	if intent.fromAccount(remote) {
 		local.SenderID = local.AccountID
 	}
 	local.OriginalMessageAt = sourceOriginalMessageAt(remote, intent.connector.network, meta)
@@ -136,6 +143,10 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 	eventID, err := intent.connector.store.SaveInbound(ctx, local)
 	if err != nil {
 		return nil, err
+	}
+	// The bridge stores a notice for a message WhatsApp could not decrypt only when it would show one.
+	if _, notice := remote.(*wa.WAUndecryptableMessage); notice && !intent.fromAccount(remote) {
+		intent.connector.delivered.undecryptable.Add(1)
 	}
 	return &mautrix.RespSendEvent{EventID: id.EventID(eventID)}, nil
 }
@@ -193,7 +204,11 @@ func (intent *Intent) SendState(ctx context.Context, roomID id.RoomID, eventType
 func (intent *Intent) MarkRead(ctx context.Context, roomID id.RoomID, eventID id.EventID, ts time.Time) error {
 	// Another person's read receipt is theirs: it does not move the account's own read position.
 	if !intent.IsDoublePuppet() {
-		return intent.connector.recordRead(ctx, roomID, intent.mxid, eventID, ts)
+		if err := intent.connector.recordRead(ctx, roomID, intent.mxid, eventID, ts); err != nil {
+			return err
+		}
+		intent.connector.delivered.receipts.Add(1)
+		return nil
 	}
 	result, err := intent.connector.store.db.ExecContext(ctx, `UPDATE local_room SET read_event_id=?, unread=0 WHERE room_id=?`, eventID, roomID)
 	if err != nil {
@@ -205,7 +220,11 @@ func (intent *Intent) MarkRead(ctx context.Context, roomID id.RoomID, eventID id
 	}
 	// The unread count in the chats list reads this position: a read made on the phone (a read-self receipt) must
 	// reach it as it happens (C150).
-	return intent.connector.notifyRoom(ctx, roomID)
+	if err := intent.connector.notifyRoom(ctx, roomID); err != nil {
+		return err
+	}
+	intent.connector.delivered.readsElsewhere.Add(1)
+	return nil
 }
 
 func (intent *Intent) MarkUnread(ctx context.Context, roomID id.RoomID, unread bool) error {

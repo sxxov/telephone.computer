@@ -32,8 +32,12 @@ class PushMessagingService : FirebaseMessagingService() {
                 "priority=${message.priority} originalPriority=${message.originalPriority} " +
                 "sentAgoMs=${System.currentTimeMillis() - message.sentTime}",
         )
+        val sentHigh = message.originalPriority == RemoteMessage.PRIORITY_HIGH
+        val deliveredHigh = message.priority == RemoteMessage.PRIORITY_HIGH
+        Doorbells.received(applicationContext, sentHigh, deliveredHigh, registered = network != null)
         if (network == null) return
-        PushWork.start(applicationContext, network, message.priority == RemoteMessage.PRIORITY_HIGH, receivedAt)
+        val sentNormal = message.originalPriority == RemoteMessage.PRIORITY_NORMAL
+        PushWork.start(applicationContext, network, deliveredHigh, sentNormal, receivedAt)
     }
 
     // FCM rotated the token: the relay registrations follow it now (M4b), and the app checks again at its next start.

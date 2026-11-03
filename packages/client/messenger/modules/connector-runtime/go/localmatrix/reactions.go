@@ -43,6 +43,9 @@ func (intent *Intent) sendReaction(ctx context.Context, roomID id.RoomID, eventT
 	if err := intent.connector.notifyRoom(ctx, roomID); err != nil {
 		return nil, err
 	}
+	if eventType == event.EventReaction && !intent.fromAccount(bridgev2.GetRemoteEventFromContext(ctx)) {
+		intent.connector.delivered.reactions.Add(1)
+	}
 	return &mautrix.RespSendEvent{EventID: eventID}, nil
 }
 

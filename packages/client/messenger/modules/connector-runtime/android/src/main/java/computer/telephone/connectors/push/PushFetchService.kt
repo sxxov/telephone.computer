@@ -23,6 +23,7 @@ class PushFetchService : Service() {
     companion object {
         const val EXTRA_NETWORK = "computer.telephone.push.network"
         const val EXTRA_RECEIVED_AT = "computer.telephone.push.receivedAt"
+        const val EXTRA_SENT_NORMAL = "computer.telephone.push.sentNormal"
     }
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -43,9 +44,10 @@ class PushFetchService : Service() {
             return START_NOT_STICKY
         }
         val receivedAt = intent.getLongExtra(EXTRA_RECEIVED_AT, 0L)
+        val sentNormal = intent.getBooleanExtra(EXTRA_SENT_NORMAL, false)
         executor.execute {
             try {
-                PushWork.run(applicationContext, network, receivedAt)
+                PushWork.run(applicationContext, network, receivedAt, sentNormal)
             } catch (failure: Exception) {
                 Log.e(PushWork.TAG, "push.pass_failed host=service error=${failure.javaClass.simpleName}")
             } finally {

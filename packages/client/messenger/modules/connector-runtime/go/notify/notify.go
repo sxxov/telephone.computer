@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"telephone.computer/connector-runtime/localmatrix"
 	"telephone.computer/connector-runtime/readmodel"
 )
 
@@ -91,7 +92,9 @@ type Chat struct {
 }
 
 // Batch is one pass for the native notifier. Cursor is the next pass's
-// `after`; More reports messages the bounds left out.
+// `after`; More reports messages the bounds left out. Outcome names how a
+// push pass ended (Outcome), for the native host's count of push outcomes; a
+// live pass, which no push started, names none.
 type Batch struct {
 	Version  int    `json:"version"`
 	Network  string `json:"network"`
@@ -99,6 +102,85 @@ type Batch struct {
 	CaughtUp bool   `json:"caughtUp"`
 	More     bool   `json:"more"`
 	Chats    []Chat `json:"chats"`
+	Outcome  string `json:"outcome"`
+}
+
+// Live is what the live passes read since the previous push pass. A message
+// that comes on a connection already open can be notified by a live pass
+// before its push arrives, so a push pass names its push from that too.
+type Live struct {
+	// Shown: the messages the live passes read to show.
+	Shown int64
+	// Left: what they left out.
+	Left readmodel.Left
+}
+
+// The outcomes of a push pass. Without Apple's notification-filtering
+// entitlement an iOS push must show something, so every outcome but shown,
+// shown live, undecryptable, timed out, reaction and foreground is a push
+// that would show a wrong notification there (RFC §5.8).
+const (
+	OutcomeShown = "shown"
+	// OutcomeShownLive: a live pass since the previous push pass showed it.
+	OutcomeShownLive     = "shown_live"
+	OutcomeUndecryptable = "undecryptable"
+	OutcomeTimedOut      = "timed_out"
+	OutcomeReaction      = "reaction"
+	OutcomeMuted         = "muted"
+	OutcomeReadElsewhere = "read_elsewhere"
+	OutcomeOwnMessage    = "own_message"
+	OutcomeReceipt       = "receipt"
+	OutcomeHistory       = "history"
+	OutcomeNothing       = "nothing"
+	// The app names these two: the app was on screen when the pass ended, and
+	// the pass failed before it named an outcome.
+	OutcomeForeground = "foreground"
+	OutcomeFailed     = "failed"
+)
+
+// KnownOutcome is whether name is one of the outcomes above, so the app
+// counts no other name.
+func KnownOutcome(name string) bool {
+	switch name {
+	case OutcomeShown, OutcomeShownLive, OutcomeUndecryptable, OutcomeTimedOut, OutcomeReaction, OutcomeMuted,
+		OutcomeReadElsewhere, OutcomeOwnMessage, OutcomeReceipt, OutcomeHistory, OutcomeNothing,
+		OutcomeForeground, OutcomeFailed:
+		return true
+	}
+	return false
+}
+
+// Outcome names how a push pass ended, by the first that holds: it read a
+// decrypted message to show; a live pass since the previous push pass did; an
+// undecryptable one (its stored notice is notifiable, so it counts against
+// what was shown); the source did not catch up in time; then, with nothing to
+// show, what the Matrix side took from the source or what the passes left
+// out. Nothing is a pass that found nothing new.
+func Outcome(page readmodel.Notifications, live Live, delivered localmatrix.Delivered, caughtUp bool) string {
+	shown := int64(len(page.Messages))
+	switch left := page.Left.Plus(live.Left); {
+	case shown > delivered.Undecryptable:
+		return OutcomeShown
+	case shown+live.Shown > delivered.Undecryptable:
+		return OutcomeShownLive
+	case delivered.Undecryptable > 0:
+		return OutcomeUndecryptable
+	case !caughtUp:
+		return OutcomeTimedOut
+	case delivered.Reactions > 0:
+		return OutcomeReaction
+	case left.Muted > 0:
+		return OutcomeMuted
+	case left.Read+delivered.ReadsElsewhere > 0:
+		return OutcomeReadElsewhere
+	case left.Own > 0:
+		return OutcomeOwnMessage
+	case delivered.Receipts > 0:
+		return OutcomeReceipt
+	case left.History > 0:
+		return OutcomeHistory
+	}
+	return OutcomeNothing
 }
 
 // Build groups a pass's messages (newest first) into chats ordered by their

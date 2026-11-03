@@ -57,7 +57,13 @@ func (connector *Connector) recordDelivery(ctx context.Context, roomID id.RoomID
 			return fmt.Errorf("persist a delivery receipt: %w", err)
 		}
 	}
-	return connector.notifyRoom(ctx, roomID)
+	if err := connector.notifyRoom(ctx, roomID); err != nil {
+		return err
+	}
+	if len(people) > 0 {
+		connector.delivered.receipts.Add(1)
+	}
+	return nil
 }
 
 // deliveredTo is the people of a message status that is a delivery receipt.

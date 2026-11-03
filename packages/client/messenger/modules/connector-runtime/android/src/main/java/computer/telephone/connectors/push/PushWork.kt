@@ -15,6 +15,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import computer.telephone.connectors.BackgroundSync
 import computer.telephone.connectors.ConnectorRuntimes
+import mobile.Mobile
 import org.json.JSONObject
 
 /**
@@ -31,30 +32,39 @@ internal object PushWork {
     private const val PASS_TIMEOUT_MS = 45_000L
     private val locks = mapOf("whatsapp" to Any(), "facebook_messenger" to Any(), "instagram" to Any())
 
-    /** Runs a push pass; passes of one network run one at a time so each reads the previous cursor. */
-    fun run(context: Context, network: String, receivedAt: Long) {
+    /**
+     * Runs a push pass; passes of one network run one at a time so each reads
+     * the previous cursor. However the pass ends, its outcome is counted.
+     */
+    fun run(context: Context, network: String, receivedAt: Long, sentNormal: Boolean) {
         val lock = locks[network] ?: return
-        synchronized(lock) {
-            val handle = ConnectorRuntimes.acquire(context.applicationContext, network, ConnectorRuntimes.Holder.PUSH)
-            try {
-                // An unarmed connection starts where the runtime opened (Go), not now:
-                // what the source queued while the phone was away was sent before now.
-                val connectionId = handle.identity.getString("connectionId")
-                val opened = SystemClock.elapsedRealtime()
-                val batch = JSONObject(
-                    handle.runtime.takePushNotifications(PushState.cursor(context, network, connectionId), PASS_TIMEOUT_MS),
-                )
-                val posted = PushNotifier.post(context, batch)
-                PushState.setCursor(context, network, connectionId, batch.getString("cursor"))
-                Log.i(
-                    TAG,
-                    "push.notified network=$network posted=$posted caughtUp=${batch.getBoolean("caughtUp")} " +
-                        "more=${batch.getBoolean("more")} openMs=${opened - receivedAt} " +
-                        "totalMs=${SystemClock.elapsedRealtime() - receivedAt}",
-                )
-            } finally {
-                ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
+        var outcome = Mobile.OutcomeFailed
+        try {
+            synchronized(lock) {
+                val handle = ConnectorRuntimes.acquire(context.applicationContext, network, ConnectorRuntimes.Holder.PUSH)
+                try {
+                    // An unarmed connection starts where the runtime opened (Go), not now:
+                    // what the source queued while the phone was away was sent before now.
+                    val connectionId = handle.identity.getString("connectionId")
+                    val opened = SystemClock.elapsedRealtime()
+                    val batch = JSONObject(
+                        handle.runtime.takePushNotifications(PushState.cursor(context, network, connectionId), PASS_TIMEOUT_MS),
+                    )
+                    val posted = PushNotifier.post(context, batch)
+                    PushState.setCursor(context, network, connectionId, batch.getString("cursor"))
+                    outcome = if (PushNotifier.inForeground()) Mobile.OutcomeForeground else batch.getString("outcome")
+                    Log.i(
+                        TAG,
+                        "push.notified network=$network posted=$posted caughtUp=${batch.getBoolean("caughtUp")} " +
+                            "more=${batch.getBoolean("more")} openMs=${opened - receivedAt} " +
+                            "totalMs=${SystemClock.elapsedRealtime() - receivedAt}",
+                    )
+                } finally {
+                    ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
+                }
             }
+        } finally {
+            Doorbells.ended(context, outcome, sentNormal)
         }
         // What the source delivered goes on to its groups in the background (M4b).
         BackgroundSync.schedule(context, network)
@@ -102,14 +112,17 @@ internal object PushWork {
     /**
      * Starts a pass for a push. A foreground service may start from the
      * background only for a message FCM delivered at high priority; otherwise,
-     * or when the system refuses, an expedited job runs it.
+     * or when the system refuses, an expedited job runs it. `sentNormal` is
+     * whether FCM says the push was sent at normal priority, kept for the
+     * pass's count (Doorbells).
      */
-    fun start(context: Context, network: String, highPriority: Boolean, receivedAt: Long) {
+    fun start(context: Context, network: String, highPriority: Boolean, sentNormal: Boolean, receivedAt: Long) {
         val mechanism = mechanism(context)
         if (mechanism != "expedited-work" && highPriority) {
             val intent = Intent(context, PushFetchService::class.java)
                 .putExtra(PushFetchService.EXTRA_NETWORK, network)
                 .putExtra(PushFetchService.EXTRA_RECEIVED_AT, receivedAt)
+                .putExtra(PushFetchService.EXTRA_SENT_NORMAL, sentNormal)
             try {
                 ContextCompat.startForegroundService(context, intent)
                 Log.i(TAG, "push.started host=$mechanism")
@@ -119,11 +132,11 @@ internal object PushWork {
                 Log.w(TAG, "push.service_refused host=$mechanism")
             }
         }
-        enqueue(context, network, receivedAt)
+        enqueue(context, network, sentNormal, receivedAt)
         Log.i(TAG, "push.started host=expedited-work")
     }
 
-    private fun enqueue(context: Context, network: String, receivedAt: Long) {
+    private fun enqueue(context: Context, network: String, sentNormal: Boolean, receivedAt: Long) {
         val request = OneTimeWorkRequest.Builder(PushFetchWorker::class.java)
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -131,6 +144,7 @@ internal object PushWork {
                 Data.Builder()
                     .putString(PushFetchWorker.INPUT_NETWORK, network)
                     .putLong(PushFetchWorker.INPUT_RECEIVED_AT, receivedAt)
+                    .putBoolean(PushFetchWorker.INPUT_SENT_NORMAL, sentNormal)
                     .build(),
             )
             .build()

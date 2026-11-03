@@ -12,6 +12,7 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 
+	"telephone.computer/connector-runtime/localmatrix"
 	"telephone.computer/connector-runtime/notify"
 	"telephone.computer/connector-runtime/readmodel"
 )
@@ -81,7 +82,20 @@ func (runtime *Runtime) TakePushNotifications(after string, timeoutMs int) (stri
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 	caughtUp := notify.Settle(ctx, notify.SystemClock, runtime.passQuiet(), runtime.wakeSource(ctx), changed)
-	return runtime.notificationBatch(cursor, caughtUp)
+	return runtime.notificationBatch(cursor, caughtUp, true)
+}
+
+// The outcomes the app names itself (notify.OutcomeForeground and
+// notify.OutcomeFailed), for the native host's count of push outcomes.
+const (
+	OutcomeForeground = notify.OutcomeForeground
+	OutcomeFailed     = notify.OutcomeFailed
+)
+
+// KnownOutcome is whether the native host may count an outcome by this name
+// (notify.KnownOutcome).
+func KnownOutcome(name string) bool {
+	return notify.KnownOutcome(name)
 }
 
 // ReadNewNotifications is the pass for messages that arrive while the source
@@ -97,10 +111,18 @@ func (runtime *Runtime) ReadNewNotifications(after string) (string, error) {
 	if runtime.readsClosed.Load() || runtime.readers == nil {
 		return "", errors.New("stale or foreign local connector handle")
 	}
-	return runtime.notificationBatch(cursor, true)
+	return runtime.notificationBatch(cursor, true, false)
 }
 
-func (runtime *Runtime) notificationBatch(cursor notificationCursor, caughtUp bool) (string, error) {
+// notificationBatch reads one pass. Only a push pass has a push to name
+// (notify.Outcome): it names it from what it read, what the live passes read
+// since the previous push pass, and what the Matrix side took from the source
+// meanwhile. A live pass leaves all of that to the next push pass.
+func (runtime *Runtime) notificationBatch(cursor notificationCursor, caughtUp, push bool) (string, error) {
+	var delivered localmatrix.Delivered
+	if matrix, ok := runtime.bridge.Matrix.(*localmatrix.Connector); ok && push {
+		delivered = matrix.TakeDelivered()
+	}
 	readCtx, readCancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer readCancel()
 	page, err := readmodel.ReadNotifications(readCtx, runtime.readers, readmodel.NotificationQuery{
@@ -112,6 +134,11 @@ func (runtime *Runtime) notificationBatch(cursor notificationCursor, caughtUp bo
 	}
 	batch := notify.Build(runtime.network, page, caughtUp)
 	batch.Cursor = notificationCursor{sequence: page.Last, armedMs: cursor.armedMs}.String()
+	if push {
+		batch.Outcome = notify.Outcome(page, runtime.livePasses.take(), delivered, caughtUp)
+	} else {
+		runtime.livePasses.add(page)
+	}
 	encoded, err := json.Marshal(batch)
 	if err != nil {
 		return "", err
@@ -262,6 +289,28 @@ func (offline *sourceOffline) wait(ctx context.Context, accountIDs []string) <-c
 		}
 	}()
 	return done
+}
+
+// livePasses keeps what the live passes read until the next push pass takes
+// it to name its push (notify.Live). Counts only.
+type livePasses struct {
+	mu   sync.Mutex
+	read notify.Live
+}
+
+func (live *livePasses) add(page readmodel.Notifications) {
+	live.mu.Lock()
+	defer live.mu.Unlock()
+	live.read.Shown += int64(len(page.Messages))
+	live.read.Left = live.read.Left.Plus(page.Left)
+}
+
+func (live *livePasses) take() notify.Live {
+	live.mu.Lock()
+	defer live.mu.Unlock()
+	read := live.read
+	live.read = notify.Live{}
+	return read
 }
 
 func (source *nativeWhatsAppConnector) caughtUp(ctx context.Context) <-chan struct{} {

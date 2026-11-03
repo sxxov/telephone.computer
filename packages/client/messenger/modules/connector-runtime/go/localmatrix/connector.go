@@ -35,6 +35,8 @@ type Connector struct {
 	outgoing outgoingFiles
 	// statusObserver is set once, before the bridge starts (ObserveBridgeStatus).
 	statusObserver func(BridgeStatus)
+	// delivered counts what this side took that a push pass names its push by (TakeDelivered).
+	delivered deliveredCounts
 }
 
 // BridgeStatus is one connection state a source reported for a linked

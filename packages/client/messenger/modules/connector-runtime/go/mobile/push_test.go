@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
+
 	"telephone.computer/connector-runtime/localmatrix"
 	"telephone.computer/connector-runtime/notify"
 )
@@ -129,6 +135,85 @@ func TestPushPassOnWhatsAppWithoutALinkedAccountDoesNotWait(t *testing.T) {
 	if !batch.CaughtUp || len(batch.Chats) != 0 || time.Since(started) > 3*time.Second {
 		t.Fatalf("pass with no linked account: %+v after %v", batch, time.Since(started))
 	}
+}
+
+func TestAPushPassNamesWhatTheBridgeTookWhenItShowsNothing(t *testing.T) {
+	fixture := newChatFixture(t, "60123456907")
+	peer := fixture.hearFromPeer(t, "2055550107")
+	fixture.runtime.pushQuiet = 50 * time.Millisecond
+	cursor, err := fixture.runtime.NotificationCursor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each event goes through the bridge's own handler first, as on the phone.
+	dispatch := fixture.client.Client.DangerousInternals().DispatchEvent
+	// WhatsApp handed over what it queued, so a push pass waits only for quiet.
+	dispatch(&events.OfflineSyncCompleted{})
+	pass := func(push bool) notify.Batch {
+		t.Helper()
+		var encoded string
+		var err error
+		if push {
+			encoded, err = fixture.runtime.TakePushNotifications(cursor, 5000)
+		} else {
+			encoded, err = fixture.runtime.ReadNewNotifications(cursor)
+		}
+		batch := decodeBatch(t, encoded, err)
+		cursor = batch.Cursor
+		return batch
+	}
+	expect := func(after, want string) {
+		t.Helper()
+		if got := pass(true).Outcome; got != want {
+			t.Fatalf("the push pass after %s: %q, want %q", after, got, want)
+		}
+	}
+	hear := func(id string, message *waE2E.Message) {
+		t.Helper()
+		dispatch(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer},
+			ID: types.MessageID(id), Timestamp: time.Now().Truncate(time.Second)}, Message: message})
+	}
+	now := time.Now().Truncate(time.Second)
+
+	fixture.readSelf(peer, peer, now, "3EB0HELLO2055550107")
+	fixture.waitFor(t, "the read on the phone", `SELECT count(*) FROM local_room WHERE read_event_id != ''`)
+	// A live pass names nothing, and leaves what the bridge took to the next push pass.
+	if live := pass(false); live.Outcome != "" {
+		t.Fatalf("a live pass named %q", live.Outcome)
+	}
+	expect("a read on the phone", notify.OutcomeReadElsewhere)
+	expect("nothing new", notify.OutcomeNothing)
+
+	fixture.ownEcho(t, peer, "3EB0MINE", now)
+	expect("the account's own message", notify.OutcomeOwnMessage)
+	fixture.receipt(peer, peer, types.ReceiptTypeDelivered, now, "3EB0MINE")
+	fixture.waitFor(t, "the delivery", `SELECT count(*) FROM local_delivery`)
+	expect("a delivery receipt", notify.OutcomeReceipt)
+
+	// Status updates are off, so the bridge keeps no notice of one it cannot decrypt.
+	dispatch(&events.UndecryptableMessage{Info: types.MessageInfo{
+		MessageSource: types.MessageSource{Chat: types.StatusBroadcastJID, Sender: peer}, ID: "3EB0STATUS", Timestamp: now}})
+	expect("an undecryptable status update", notify.OutcomeNothing)
+	dispatch(&events.UndecryptableMessage{Info: types.MessageInfo{
+		MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "3EB0BROKEN", Timestamp: now}})
+	fixture.waitFor(t, "the notice", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0BROKEN%'`)
+	expect("an undecryptable message", notify.OutcomeUndecryptable)
+
+	hear("3EB0LIKE", &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{
+		Key:  &waCommon.MessageKey{RemoteJID: proto.String(peer.String()), FromMe: proto.Bool(true), ID: proto.String("3EB0HELLO2055550107")},
+		Text: proto.String("👍"), SenderTimestampMS: proto.Int64(now.UnixMilli())}})
+	fixture.waitFor(t, "the reaction", `SELECT count(*) FROM reaction`)
+	expect("a reaction", notify.OutcomeReaction)
+
+	hear("3EB0LATER", &waE2E.Message{Conversation: proto.String("Are you coming?")})
+	fixture.waitFor(t, "the new message", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0LATER%'`)
+	if live := pass(false); len(live.Chats) != 1 {
+		t.Fatalf("the live pass showed %d chats", len(live.Chats))
+	}
+	expect("a message a live pass showed", notify.OutcomeShownLive)
+	hear("3EB0LATEST", &waE2E.Message{Conversation: proto.String("I'm outside")})
+	fixture.waitFor(t, "the newest message", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0LATEST%'`)
+	expect("a new message", notify.OutcomeShown)
 }
 
 func TestSourceOfflineWaitsForEveryAccountSinceItsLastConnection(t *testing.T) {
