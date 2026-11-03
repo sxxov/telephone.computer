@@ -18,14 +18,21 @@
 //     it a structural token and its value validates as one (kept-fields.golden
 //     lists those fields); an emoji field keeps exactly one emoji.
 //   - Key material, hashes, media URLs and direct paths become keyed bytes or
-//     strings of the same length; JIDs, LIDs, numbers, ids (integer ids too)
-//     and names map through a keyed hash, consistently everywhere (a
-//     mention, a quote, an edit target, the LID map); text becomes filler of
-//     the same length in the same script, keeping only spaces, punctuation
-//     and ASCII symbols; floats are zeroed.
+//     strings of the same length; JIDs, LIDs, numbers, ids (integer ids,
+//     phone numbers and usernames too) and names map through a keyed hash,
+//     consistently everywhere (a mention, a quote, an edit target, the LID
+//     map); text becomes filler of the same length in the same script,
+//     keeping only spaces, punctuation and ASCII symbols; floats and amounts
+//     are zeroed.
+//   - A JID's user maps however short it is; only WhatsApp's own account
+//     ("0") and status broadcast stay. A bare server ("bot", "lid") is a JID
+//     only in a field named for one; anywhere else it is text.
 //   - Every integer that reads as a real time (2009 to 2060, in seconds down
 //     to nanoseconds) moves onto Epoch whatever its field's name, except a
-//     size of a file in a field size-fields.golden lists.
+//     size of a file in a field size-fields.golden lists. Any other integer
+//     whose name says neither id nor amount stays, so a phone number in a
+//     field named as a count would survive. Closing that needs a reviewed
+//     list of structure fields; it is on the backlog.
 //   - The key is random per recording and never written.
 //   - The same key and input give the same bytes.
 //

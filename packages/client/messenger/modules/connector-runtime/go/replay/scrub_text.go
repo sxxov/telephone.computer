@@ -16,9 +16,9 @@ import (
 // except those keptRune allows (spaces, punctuation, ASCII symbols) and the
 // few structural prefixes named here.
 
-// minDigitRun is the shortest run of digits treated as a number that could
-// name someone (a phone number, a LID, a group's creator). Shorter runs in a
-// JID are devices, agents or WhatsApp's own users ("0").
+// minDigitRun is the shortest run of digits in text treated as a number that
+// could name someone (a phone number, a LID, a group's creator); shorter runs
+// in text become zeros. A JID's user maps whatever its length.
 const minDigitRun = 5
 
 // fillerEmoji stands in for every emoji in text, so a message of emoji stays
@@ -64,11 +64,11 @@ func (s *Scrubber) digits(run string) string {
 }
 
 // user maps a JID's user part, which is in userForm: every run of digits
-// through digits, so a number reads the same in a JID, a mention and a
-// vCard; every run of letters through mask; '-' and '_' stay. WhatsApp's own
-// users (status, and the short numbers such as "0") stay.
+// through digits, however short, so a number reads the same in a JID, a
+// mention and a vCard; every run of letters through mask; '-' and '_' stay.
+// Only WhatsApp's own users stay: its account ("0") and status broadcast.
 func (s *Scrubber) user(part string) string {
-	if part == types.StatusBroadcastJID.User || (isDigits(part) && len(part) < minDigitRun) {
+	if part == types.StatusBroadcastJID.User || part == types.PSAJID.User {
 		return part
 	}
 	var out strings.Builder

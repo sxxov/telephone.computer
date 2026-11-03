@@ -119,7 +119,7 @@ func (a *audit) mapKey(key, path string) string {
 func (a *audit) integer(n int64, f field, limit uint64) int64 {
 	switch {
 	case n == 0 || isIDName(f.name):
-	case isZeroedName(f.name):
+	case isZeroed(f):
 		a.flag(f.path, "an amount or a date part that is not zero", strconv.FormatInt(n, 10))
 	case limit >= math.MaxInt32 && readsAsRealTime(n) && !(a.sizes[f.path] && n < maxSize):
 		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))

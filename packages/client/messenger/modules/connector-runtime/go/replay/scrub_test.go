@@ -224,6 +224,89 @@ func TestIntegersThatReadAsTimesAreRebasedAndIDsMap(t *testing.T) {
 	}
 }
 
+// A short user is a number like any other, held as a JID or written as one,
+// even as a whole message; only WhatsApp's own account ("0") and status
+// broadcast stay.
+func TestAShortUserMapsUnlessItIsWhatsAppsOwn(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	for _, in := range []string{"4821@s.whatsapp.net", "4821:3@s.whatsapp.net", "4821@lid", "48@g.us"} {
+		jid, err := types.ParseJID(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		typed := scrubber.Scrub(jid).(types.JID)
+		text := scrubber.Scrub(&waE2E.Message{Conversation: proto.String(in)}).(*waE2E.Message).GetConversation()
+		if typed.User == jid.User || text == in {
+			t.Errorf("%s became %s as a JID and %q as a message", in, typed, text)
+		}
+	}
+	for _, own := range []types.JID{types.PSAJID, types.StatusBroadcastJID} {
+		text := scrubber.Scrub(&waE2E.Message{Conversation: proto.String(own.String())}).(*waE2E.Message).GetConversation()
+		if typed := scrubber.Scrub(own).(types.JID); typed != own || text != own.String() {
+			t.Errorf("WhatsApp's own %s became %s as a JID and %q as a message", own, typed, text)
+		}
+	}
+}
+
+// A bare server ("bot", "lid", "broadcast") is a JID only in a field named
+// for one; anywhere else it is a word like any other, so a message of exactly
+// that word is text. A named whatsmeow type (an addressing mode) is a token.
+func TestABareServerIsAJIDOnlyInAJIDField(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	text := field{path: "WAWebProtobufsE2E.Message.conversation", name: "conversation", index: -1}
+	jidField := field{path: "WAWebProtobufsE2E.ContextInfo.remoteJID", name: "remoteJID", index: -1}
+	for _, server := range []string{"bot", "lid", "newsletter", "broadcast", types.DefaultUserServer} {
+		got := scrubber.Scrub(&waE2E.Message{Conversation: proto.String(server)}).(*waE2E.Message).GetConversation()
+		if rule := classify(text, server); rule != fillText || got == server {
+			t.Errorf("a message of exactly %q is %s and became %q", server, rule, got)
+		}
+		if rule := classify(jidField, server); rule != mapJID {
+			t.Errorf("%q in a JID field is %s, not a JID", server, rule)
+		}
+	}
+	checks := newAudit()
+	walker{leaf: checks}.value(&types.MessageSource{AddressingMode: types.AddressingModeLID})
+	if checks.tokens["types.MessageSource.AddressingMode lid"] != 1 || len(checks.jids) != 0 || len(checks.anomalies) != 0 {
+		t.Errorf("the addressing mode lid is not a reviewed token: tokens %v, JIDs %v, anomalies %v", checks.tokens, checks.jids, checks.anomalies)
+	}
+}
+
+// A payment's amount is content whatever its field is called: Money.value is
+// zeroed, its decimal offset stays, and the review flags one that is not
+// zero.
+func TestAPaymentAmountIsZeroed(t *testing.T) {
+	t.Parallel()
+	request := &waE2E.Message{RequestPaymentMessage: &waE2E.RequestPaymentMessage{
+		Amount: &waE2E.Money{Value: proto.Int64(1234567), Offset: proto.Uint32(1000)},
+	}}
+	amount := NewScrubber(testKey, testBase).Scrub(request).(*waE2E.Message).GetRequestPaymentMessage().GetAmount()
+	if amount.GetValue() != 0 || amount.GetOffset() != 1000 {
+		t.Errorf("an amount of 1234.567 became %d with offset %d", amount.GetValue(), amount.GetOffset())
+	}
+	checks := newAudit()
+	walker{leaf: checks}.value(request)
+	if len(checks.anomalies) != 1 || !strings.Contains(checks.anomalies[0], "WAWebProtobufsE2E.Money.value: an amount") {
+		t.Errorf("the review of an unscrubbed amount found %v", checks.anomalies)
+	}
+}
+
+// A phone number ("pn", "senderPn") and a username are ids however their
+// field holds them: a string is masked as an id, and an integer maps rather
+// than staying as structure.
+func TestPhoneNumbersAndUsernamesAreIDs(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"pn", "senderPn", "username", "targetUsername"} {
+		if rule := classifyName(name); rule != mapID {
+			t.Errorf("a string in %s is %s, not an id", name, rule)
+		}
+		if rule := integerRule(field{name: name}, 60123456789, 1<<63-1); rule != mapID {
+			t.Errorf("60123456789 in %s is %q, not an id", name, rule)
+		}
+	}
+}
+
 // Bytes in a fixed-size array are key material like bytes in a slice.
 func TestByteArraysAreSecrets(t *testing.T) {
 	t.Parallel()

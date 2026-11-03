@@ -78,9 +78,9 @@ var tokenSuffixes = []string{
 	"type", "mode", "reason", "action", "state", "role", "platform", "category", "level", "version",
 }
 
-// idSuffixes mark Meta's identifiers, which are not spelled "ID", and serial
-// numbers.
-var idSuffixes = []string{"fbid", "igid", "otid", "uuid", "lid", "serial"}
+// idSuffixes mark Meta's identifiers, which are not spelled "ID", serial
+// numbers, phone numbers ("senderPn") and usernames.
+var idSuffixes = []string{"fbid", "igid", "otid", "uuid", "lid", "serial", "pn", "username"}
 
 // sizeSuffixes mark an integer that is a size in bytes, which can reach a
 // time's magnitude in seconds (a 1.3 GB video reads as a 2011 time). Only
@@ -119,11 +119,11 @@ func fieldRule(f field, value string) treatment {
 	if f.path == appStateIndexPath {
 		return appStateIndex(f.index, value)
 	}
-	if looksLikeJID(value) {
-		return mapJID
-	}
 	if f.named {
 		return keepToken
+	}
+	if looksLikeJID(value) || (whatsAppServers[value] && isIDName(f.name)) {
+		return mapJID
 	}
 	return classifyName(f.name)
 }
@@ -188,13 +188,11 @@ func validated(rule treatment, value string) treatment {
 }
 
 // looksLikeJID reports whether a string is a JID on one of WhatsApp's
-// servers whose user part is in the JID grammar, or a bare server
-// ("s.whatsapp.net").
+// servers whose user part is in the JID grammar. A bare server is not: "bot",
+// "lid" and "broadcast" are words, so fieldRule takes one for a JID only in a
+// field named for one.
 func looksLikeJID(value string) bool {
 	at := strings.LastIndexByte(value, '@')
-	if at < 0 {
-		return whatsAppServers[value]
-	}
 	return at > 0 && whatsAppServers[value[at+1:]] && jidForm.MatchString(value[:at])
 }
 
@@ -207,10 +205,15 @@ func isTimestampName(name string) bool {
 		hasAnySuffix(lower, []string{"ts", "at", "atms"})
 }
 
-// isZeroedName marks integers that are content: money and calendar parts.
-func isZeroedName(name string) bool {
-	lower := strings.ToLower(name)
-	return containsAny(lower, []string{"amount", "birthday"}) ||
+// zeroedPaths are amounts whose field's name does not say so.
+var zeroedPaths = map[string]bool{
+	"WAWebProtobufsE2E.Money.value": true,
+}
+
+// isZeroed marks integers that are content: money and calendar parts.
+func isZeroed(f field) bool {
+	lower := strings.ToLower(f.name)
+	return zeroedPaths[f.path] || containsAny(lower, []string{"amount", "birthday"}) ||
 		lower == "year" || lower == "month" || lower == "dayofmonth" || lower == "hour" || lower == "minute"
 }
 
@@ -225,7 +228,7 @@ func integerRule(f field, n int64, limit uint64) treatment {
 	switch {
 	case n == 0:
 		return ""
-	case isZeroedName(f.name):
+	case isZeroed(f):
 		return zeroValue
 	case isIDName(f.name):
 		return mapID
