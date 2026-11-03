@@ -13,8 +13,10 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"sync"
+	"sync/atomic"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -85,17 +87,19 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	if err := os.Mkdir(tenants, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return Seeded{}, err
 	}
-	var bytes int64
-	var mu sync.Mutex
-	err := Each(r.Tenants, workers, func(i int) error {
-		rows := r.rows(i)
-		n, err := writeTenant(ctx, store.TenantPath(dir, r.User(i)), rows)
-		mu.Lock()
-		bytes += n
-		mu.Unlock()
-		return err
-	})
-	if err != nil {
+	var (
+		bytes atomic.Int64
+		g     errgroup.Group
+	)
+	g.SetLimit(workers)
+	for i := range r.Tenants {
+		g.Go(func() error {
+			n, err := writeTenant(ctx, store.TenantPath(dir, r.User(i)), r.rows(i))
+			bytes.Add(n)
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return Seeded{}, err
 	}
 	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
@@ -110,7 +114,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	if err := errors.Join(err, control.Close()); err != nil {
 		return Seeded{}, err
 	}
-	return Seeded{Tenants: r.Tenants, Deleted: r.Deleted, Bytes: bytes, Took: time.Since(start)}, nil
+	return Seeded{Tenants: r.Tenants, Deleted: r.Deleted, Bytes: bytes.Load(), Took: time.Since(start)}, nil
 }
 
 // writeTenant creates the tenant file at path, as the server opens it, with rows, returning their bytes.
@@ -141,31 +145,4 @@ func insert(ctx context.Context, db *sql.DB, rows [][]byte) (int64, error) {
 		return 0, errors.Join(err, tx.Rollback())
 	}
 	return n, tx.Commit()
-}
-
-// Each runs fn for 0 to n-1, workers at a time, and joins their errors.
-func Each(n, workers int, fn func(i int) error) error {
-	var (
-		wg   sync.WaitGroup
-		mu   sync.Mutex
-		errs []error
-	)
-	next := make(chan int)
-	for range min(workers, n) {
-		wg.Go(func() {
-			for i := range next {
-				if err := fn(i); err != nil {
-					mu.Lock()
-					errs = append(errs, err)
-					mu.Unlock()
-				}
-			}
-		})
-	}
-	for i := range n {
-		next <- i
-	}
-	close(next)
-	wg.Wait()
-	return errors.Join(errs...)
 }

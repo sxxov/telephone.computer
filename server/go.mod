@@ -8,6 +8,7 @@ require (
 	connectrpc.com/validate v0.7.0
 	github.com/aws/aws-sdk-go-v2 v1.47.5
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.6
+	golang.org/x/sync v0.24.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.61.1
 	telephone.computer/shared v0.0.0-00010101000000-000000000000

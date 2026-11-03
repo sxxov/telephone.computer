@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
@@ -295,42 +297,36 @@ func touch(path string, t time.Time) error {
 	return os.Chtimes(path, t, t)
 }
 
-// each runs fn on every key, workers at a time, and adds up what they copied. Every key is tried; the error joins
-// how many failed with the first failure.
+// each runs fn on every key, workers at a time, and adds up what they copied. Every key is tried unless ctx ends; the
+// error counts the failures and wraps the first.
 func each(ctx context.Context, keys []string, workers int, fn func(key string) (int64, error)) (Copied, error) {
 	var (
 		mu     sync.Mutex
 		copied Copied
 		failed int
-		first  error
-		wg     sync.WaitGroup
+		g      errgroup.Group
 	)
-	next := make(chan string)
-	for range min(workers, len(keys)) {
-		wg.Go(func() {
-			for key := range next {
-				n, err := fn(key)
-				mu.Lock()
-				if err != nil {
-					failed++
-					first = cmp.Or(first, err)
-				} else if n > 0 {
-					copied.Files++
-					copied.Bytes += n
-				}
-				mu.Unlock()
-			}
-		})
-	}
+	g.SetLimit(workers)
 	for _, key := range keys {
 		if ctx.Err() != nil {
 			break
 		}
-		next <- key
+		g.Go(func() error {
+			n, err := fn(key)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failed++
+				return err
+			}
+			if n > 0 {
+				copied.Files++
+				copied.Bytes += n
+			}
+			return nil
+		})
 	}
-	close(next)
-	wg.Wait()
-	if err := cmp.Or(first, ctx.Err()); err != nil {
+	if err := cmp.Or(g.Wait(), ctx.Err()); err != nil {
 		return copied, fmt.Errorf("%d of %d failed, the first: %w", failed, len(keys), err)
 	}
 	return copied, nil

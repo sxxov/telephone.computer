@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sync"
 
+	"golang.org/x/sync/errgroup"
+
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -41,23 +43,29 @@ func (v *Verified) problem(format string, args ...any) {
 // tenant file holds exactly its rows; no deleted user has a tenant file or a copy; control.db still logs every
 // deletion. workers files are read at once.
 func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int) (Verified, error) {
-	var v Verified
-	var mu sync.Mutex
-	err := Each(r.Tenants, workers, func(i int) error {
-		problem := r.check(ctx, dir, keys, i)
-		mu.Lock()
-		defer mu.Unlock()
-		switch {
-		case problem != "":
-			v.problem("%s", problem)
-		case i < r.Deleted:
-			v.Erased++
-		default:
-			v.Kept++
-		}
-		return nil
-	})
-	if err != nil {
+	var (
+		v  Verified
+		mu sync.Mutex
+		g  errgroup.Group
+	)
+	g.SetLimit(workers)
+	for i := range r.Tenants {
+		g.Go(func() error {
+			problem := r.check(ctx, dir, keys, i)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case problem != "":
+				v.problem("%s", problem)
+			case i < r.Deleted:
+				v.Erased++
+			default:
+				v.Kept++
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return v, err
 	}
 	control, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.ControlName)+"?mode=ro")

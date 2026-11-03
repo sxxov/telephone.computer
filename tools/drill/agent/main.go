@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
@@ -123,7 +125,12 @@ func purge(ctx context.Context, s server) (Purged, error) {
 	if err != nil {
 		return Purged{}, err
 	}
-	err = synthetic.Each(len(keys), removers, func(i int) error { return copies.Remove(ctx, keys[i]) })
+	var g errgroup.Group
+	g.SetLimit(removers)
+	for _, key := range keys {
+		g.Go(func() error { return copies.Remove(ctx, key) })
+	}
+	err = g.Wait()
 	left, listErr := copies.Keys(ctx)
 	return Purged{Prefix: prefix, Copies: len(keys), Left: len(left)}, errors.Join(err, listErr)
 }
