@@ -254,7 +254,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` goes (proposal 0002): a
   tap that panics leaves a recording that cannot be committed. A lint then holds every `panic(` in the recorder to a
   schema constant, so a panic message can't carry a recorded value (V1-14's security review). devclient's crash
-  output keeps only frames, because a tap's traceback shows integer arguments in hex.
+  output keeps only frames, because a tap's traceback shows integer arguments in hex. It promotes
+  `server/logging`'s `frames` to `shared/` for that, rather than copying it (V1-11's conformance review).
 
   From V1-14's conformance review: the seed-case readers (`CasePath`, `Cases`, `ReadCase`) move into a package that
   only tests import, listed in `scope.Harness`. devclient takes the login statuses and the linked-account page from
@@ -410,9 +411,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** ID-token checks: JWKS cache, issuer, audience, expiry, issue time, and a nonce accepted once. Sessions are
   opaque, stored hashed and bound to the device. `DeviceService` is complete. Sign in with Apple is live only after
   O-6, so Google and dev come first. Its first api.v1 rule also proves, through a generated handler, that a bad
-  request is refused at the interceptor (V1-11 tested the interceptor directly). Before its first messages, the
-  contracts engineer makes check:sensitivity refuse a CONTENT field that isn't text, and `Any`, `Struct`, `Value` and
-  `ListValue`; api.v1 uses optional scalars, not wrapper types (V1-25's security review).
+  request is refused at the interceptor (V1-11 tested the interceptor directly), then deletes `server/api`'s test-only
+  `Admit` and server/go.mod's protovalidate-testing require. Connect reads up to about 22 MiB of body before any
+  interceptor runs, so the session is checked before the body is read (V1-11's security review). Before its first
+  messages, the contracts engineer makes check:sensitivity refuse a CONTENT field that isn't text, and `Any`, `Struct`,
+  `Value` and `ListValue`; api.v1 uses optional scalars, not wrapper types (V1-25's security review).
 - **Done when.** L4 tests cover every token failure, and the dev provider is absent from production config.
 
 ### V2-13 · Build state, minimal Spaces and `authz`
