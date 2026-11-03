@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -35,7 +36,8 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		return nil, err
 	}
 	now := time.Now()
-	err = s.write(ctx, func(q *controldb.Queries) error {
+	err = s.control.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
 		if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {
 			return err
 		}

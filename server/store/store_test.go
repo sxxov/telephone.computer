@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,37 +26,43 @@ func TestAReadIsAnsweredWhileAWriteTransactionIsOpen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := control.Open(t)
-		schedule := func(q *controldb.Queries, key string) {
-			if err := q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
-				Kind: "recheck", Key: key, DueAt: 1, Payload: []byte{},
-			}); err != nil {
-				t.Fatal(err)
+		schedule := func(key string) func(*sql.Tx) error {
+			return func(tx *sql.Tx) error {
+				return controldb.New(tx).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+					Kind: "recheck", Key: key, DueAt: 1, Payload: []byte{},
+				})
 			}
 		}
-		read := func() int {
-			rows, err := controldb.New(f.Read).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 2, Limit: 10})
-			if err != nil {
-				t.Fatal(err)
+		read := func() (n int, err error) {
+			err = f.Read(t.Context(), func(tx *sql.Tx) error {
+				rows, err := controldb.New(tx).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 2, Limit: 10})
+				n = len(rows)
+				return err
+			})
+			return n, err
+		}
+		if err := f.Write(t.Context(), schedule("committed")); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Write(t.Context(), func(tx *sql.Tx) error {
+			if err := schedule("open")(tx); err != nil {
+				return err
 			}
-			return len(rows)
-		}
-		schedule(controldb.New(f.Write), "committed")
-		tx, err := f.Write.BeginTx(t.Context(), nil)
-		if err != nil {
+			if n, err := read(); err != nil || n != 1 {
+				t.Errorf("a read during the write saw %d rows, %v; want the 1 committed", n, err)
+			}
+			if err := f.Read(t.Context(), func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(t.Context(), "DELETE FROM deferred")
+				return err
+			}); err == nil {
+				t.Error("the read pool deleted a row, want it read-only")
+			}
+			return nil
+		}); err != nil {
 			t.Fatal(err)
 		}
-		schedule(controldb.New(tx), "open")
-		if n := read(); n != 1 {
-			t.Errorf("a read during the write saw %d rows, want the 1 committed", n)
-		}
-		if _, err := f.Read.ExecContext(t.Context(), "DELETE FROM deferred"); err == nil {
-			t.Error("the read pool deleted a row, want it read-only")
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
-		}
-		if n := read(); n != 2 {
-			t.Errorf("a read after the commit saw %d rows, want 2", n)
+		if n, err := read(); err != nil || n != 2 {
+			t.Errorf("a read after the commit saw %d rows, %v; want 2", n, err)
 		}
 	})
 }

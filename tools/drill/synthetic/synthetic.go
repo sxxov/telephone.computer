@@ -106,11 +106,14 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 	if err != nil {
 		return Seeded{}, err
 	}
-	for i := range r.Deleted {
-		err = errors.Join(err, controldb.New(control.Write).LogDeletion(ctx, controldb.LogDeletionParams{
-			UserID: r.User(i), DeletedAt: time.Now().UnixMilli(),
-		}))
-	}
+	err = control.Write(ctx, func(tx *sql.Tx) (err error) {
+		for i := range r.Deleted {
+			err = errors.Join(err, controldb.New(tx).LogDeletion(ctx, controldb.LogDeletionParams{
+				UserID: r.User(i), DeletedAt: time.Now().UnixMilli(),
+			}))
+		}
+		return err
+	})
 	if err := errors.Join(err, control.Close()); err != nil {
 		return Seeded{}, err
 	}
@@ -123,26 +126,20 @@ func writeTenant(ctx context.Context, path string, rows [][]byte) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	n, err := insert(ctx, db.Write, rows)
-	return n, errors.Join(err, db.Close())
-}
-
-func insert(ctx context.Context, db *sql.DB, rows [][]byte) (int64, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	_, err = tx.ExecContext(ctx, "CREATE TABLE drill_rows (id INTEGER PRIMARY KEY, body BLOB NOT NULL) STRICT")
 	var n int64
-	for _, row := range rows {
-		if err != nil {
-			break
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE drill_rows (id INTEGER PRIMARY KEY, body BLOB NOT NULL) STRICT")
+		for _, row := range rows {
+			if err != nil {
+				break
+			}
+			_, err = tx.ExecContext(ctx, "INSERT INTO drill_rows (body) VALUES (?)", row)
+			n += int64(len(row))
 		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO drill_rows (body) VALUES (?)", row)
-		n += int64(len(row))
-	}
+		return err
+	})
 	if err != nil {
-		return 0, errors.Join(err, tx.Rollback())
+		return 0, errors.Join(err, db.Close())
 	}
-	return n, tx.Commit()
+	return n, db.Close()
 }

@@ -7,12 +7,12 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
-	"errors"
 	"fmt"
 	"io/fs"
 
 	"telephone.computer/shared/digest"
 	migratedb "telephone.computer/shared/migrate/gen"
+	"telephone.computer/shared/sqltx"
 )
 
 //go:embed schema.sql
@@ -91,21 +91,11 @@ func read(migrations fs.FS) ([]file, error) {
 	return files, nil
 }
 
-func apply(ctx context.Context, db *sql.DB, f file) (err error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if rollback := tx.Rollback(); err != nil && !errors.Is(rollback, sql.ErrTxDone) {
-			err = errors.Join(err, rollback)
+func apply(ctx context.Context, db *sql.DB, f file) error {
+	return sqltx.Write(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, f.body); err != nil {
+			return err
 		}
-	}()
-	if _, err := tx.ExecContext(ctx, f.body); err != nil {
-		return err
-	}
-	if err := migratedb.New(tx).RecordMigration(ctx, f.RecordMigrationParams); err != nil {
-		return err
-	}
-	return tx.Commit()
+		return migratedb.New(tx).RecordMigration(ctx, f.RecordMigrationParams)
+	})
 }

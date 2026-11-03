@@ -86,43 +86,52 @@ func devices(ctx context.Context, s *identity.Service, session string) ([]*apiv1
 	return res.GetDevices(), err
 }
 
-// dump is every row of the identity tables as text.
-func dump(db *sql.DB) (string, error) {
+// dump is every row of the identity tables in f as text.
+func dump(f *store.File) (string, error) {
 	var b strings.Builder
-	for _, table := range []string{"users", "devices", "push_registrations", "sign_in_nonces"} {
-		rows, err := db.Query("SELECT * FROM " + table)
-		if err != nil {
-			return "", err
-		}
-		cols, err := rows.Columns()
-		if err != nil {
-			return "", err
-		}
-		for rows.Next() {
-			values := make([]any, len(cols))
-			for i := range values {
-				values[i] = new(any)
+	err := f.Read(context.Background(), func(tx *sql.Tx) error {
+		for _, table := range []string{"users", "devices", "push_registrations", "sign_in_nonces"} {
+			if err := dumpTable(&b, tx, table); err != nil {
+				return err
 			}
-			if err := rows.Scan(values...); err != nil {
-				return "", err
-			}
-			fmt.Fprintf(&b, "%s:", table)
-			for _, v := range values {
-				fmt.Fprintf(&b, " %v", *v.(*any))
-			}
-			b.WriteString("\n")
 		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return "", err
-		}
-	}
-	return b.String(), nil
+		return nil
+	})
+	return b.String(), err
 }
 
-// count is how many rows of table match where.
-func count(db *sql.DB, table, where string, args ...any) (int, error) {
-	var n int
-	err := db.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)
+// dumpTable writes table's rows to b, a line each.
+func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
+	rows, err := tx.Query("SELECT * FROM " + table)
+	if err != nil {
+		return err
+	}
+	cols, err := rows.Columns()
+	if err != nil {
+		return errors.Join(err, rows.Close())
+	}
+	for rows.Next() {
+		values := make([]any, len(cols))
+		for i := range values {
+			values[i] = new(any)
+		}
+		if err := rows.Scan(values...); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		fmt.Fprintf(b, "%s:", table)
+		for _, v := range values {
+			fmt.Fprintf(b, " %v", *v.(*any))
+		}
+		b.WriteString("\n")
+	}
+	return errors.Join(rows.Err(), rows.Close())
+}
+
+// count is how many rows of table in f match where.
+func count(f *store.File, table, where string, args ...any) (n int, err error) {
+	err = f.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)
+	})
 	return n, err
 }
 
@@ -173,7 +182,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if listed, err := devices(ctx, s, other); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
 			t.Errorf("ben's devices = %v, %v; want his one", listed, err)
 		}
-		rows, err := dump(f.Read)
+		rows, err := dump(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +240,7 @@ func TestATokenSignsInOnce(t *testing.T) {
 				t.Errorf("%s = %v, want Unauthenticated", name, err)
 			}
 		}
-		if n, err := count(f.Read, "devices", "1"); err != nil || n != 1 {
+		if n, err := count(f, "devices", "1"); err != nil || n != 1 {
 			t.Errorf("control.db holds %d devices, %v; want 1", n, err)
 		}
 	})
@@ -250,14 +259,14 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 		if _, err := signIn(t.Context(), s, "ana", 2); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := count(f.Read, "sign_in_nonces", "1"); err != nil || n != 2 {
+		if n, err := count(f, "sign_in_nonces", "1"); err != nil || n != 2 {
 			t.Fatalf("control.db holds %d nonces, %v; want both, the first until its last instant", n, err)
 		}
 		time.Sleep(time.Millisecond)
 		if _, err := signIn(t.Context(), s, "ana", 3); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := count(f.Read, "sign_in_nonces", "1"); err != nil || n != 2 {
+		if n, err := count(f, "sign_in_nonces", "1"); err != nil || n != 2 {
 			t.Fatalf("control.db holds %d nonces, %v; want the last two", n, err)
 		}
 	})
@@ -313,7 +322,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				if form, holds := logtest.Holds(err.Error()); holds {
 					t.Errorf("the answer quotes the token, %s: %v", form, err)
 				}
-				if n, err := count(f.Read, "devices", "1"); err != nil || n != 0 {
+				if n, err := count(f, "devices", "1"); err != nil || n != 0 {
 					t.Errorf("control.db holds %d devices, %v; want none", n, err)
 				}
 			})
@@ -429,7 +438,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if listed, err := devices(ctx, s, phone); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
 			t.Errorf("ana's devices = %v, %v; want the phone alone", listed, err)
 		}
-		if n, err := count(f.Read, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
+		if n, err := count(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d push registrations, %v; want none", n, err)
 		}
 	})
@@ -476,7 +485,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 			}
 		})
 		racers.Wait()
-		if n, err := count(f.Read, "push_registrations", "1"); err != nil || n != 0 {
+		if n, err := count(f, "push_registrations", "1"); err != nil || n != 0 {
 			t.Errorf("control.db keeps %d push registrations, %v; want none", n, err)
 		}
 	})
@@ -530,7 +539,7 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		if first == second || second == third {
 			t.Errorf("endpoints %q, %q, %q; want a new one each call", first, second, third)
 		}
-		rows, err := dump(f.Read)
+		rows, err := dump(f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -539,10 +548,10 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
 			}
 		}
-		if n, err := count(f.Read, "push_registrations", "device_id = ?", oldID); err != nil || n != 0 {
+		if n, err := count(f, "push_registrations", "device_id = ?", oldID); err != nil || n != 0 {
 			t.Errorf("the old device keeps %d registrations, %v; want its token gone to the new one", n, err)
 		}
-		if n, err := count(f.Read, "push_registrations", "device_id = ? AND token = 'fcm-1'", newID); err != nil || n != 1 {
+		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-1'", newID); err != nil || n != 1 {
 			t.Errorf("the new device has %d registrations of the token, %v; want 1", n, err)
 		}
 	})

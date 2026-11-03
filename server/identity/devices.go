@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -18,8 +19,11 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 	*apiv1.DeviceServiceListResponse, error,
 ) {
 	caller := CallerOf(ctx)
-	rows, err := controldb.New(s.control.Read).UserDevices(ctx, caller.User)
-	if err != nil {
+	var rows []controldb.UserDevicesRow
+	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		rows, err = controldb.New(tx).UserDevices(ctx, caller.User)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	devices := make([]*apiv1.Device, 0, len(rows))
@@ -48,8 +52,8 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 // revoke deletes user's device: its session ends with the row, and its push registration goes with it in the same
 // transaction (RFC §7.7).
 func (s *Service) revoke(ctx context.Context, user, device string) error {
-	return s.write(ctx, func(q *controldb.Queries) error {
-		return q.RevokeDevice(ctx, controldb.RevokeDeviceParams{ID: device, UserID: user})
+	return s.control.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).RevokeDevice(ctx, controldb.RevokeDeviceParams{ID: device, UserID: user})
 	})
 }
 
@@ -64,7 +68,8 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 	if err != nil {
 		return nil, err
 	}
-	err = s.write(ctx, func(q *controldb.Queries) error {
+	err = s.control.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
 		if err := q.ReleasePushToken(ctx, controldb.ReleasePushTokenParams{
 			Gateway: req.Gateway, Token: req.Token, DeviceID: device,
 		}); err != nil {

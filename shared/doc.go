@@ -1,8 +1,8 @@
 // Package shared holds what the core and the server both compute, once, in Go: the types generated from schema/ for
 // the server API, the route table and the privacy options (under gen/, with Connect for the server API; the core API's
 // types are the core's own, in core/api/gen), digest (the one identity hash), chatkey (chat keys and canonical chat
-// ids), window (window keys and window bounds), searchtext (the text-search tokenization) and sensitive (raw content
-// that never prints). A limit both sides apply lives, with its rationale, in the package that owns its subject. No
+// ids), window (window keys and window bounds), searchtext (the text-search tokenization), sqltx (a unit of work in one
+// SQLite transaction) and sensitive (raw content that never prints). A limit both sides apply lives, with its rationale, in the package that owns its subject. No
 // other implementation of these exists, in any language. The test harness lives here too, for every module's tests:
 // sqlitetest, httpstub and logtest, with samples of their use in testsamples.
 package shared

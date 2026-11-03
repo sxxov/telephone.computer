@@ -14,6 +14,7 @@ import (
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/searchtext"
+	"telephone.computer/shared/sqltx"
 )
 
 // readConns is how many reads run at once: the observed queries of the screens on show, and the core's own reads.
@@ -73,20 +74,8 @@ func (s *Store) Close() error {
 
 // Write runs fn in a transaction on the writer and commits it, then wakes every observed query. Writes run one at a
 // time. An error from fn rolls the transaction back, and Write returns it.
-func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) (err error) {
-	tx, err := s.writer.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if rollback := tx.Rollback(); err != nil && !errors.Is(rollback, sql.ErrTxDone) {
-			err = errors.Join(err, rollback)
-		}
-	}()
-	if err := fn(coredb.New(tx)); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error {
+	if err := sqltx.Write(ctx, s.writer, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -98,13 +87,8 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) (err 
 
 // Read runs fn in a read transaction on a WAL reader, so every query fn makes reads the same commit. It never waits
 // for the writer.
-func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) (err error) {
-	tx, err := s.readers.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, tx.Rollback()) }()
-	return fn(coredb.New(tx))
+func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error {
+	return sqltx.Read(ctx, s.readers, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
 // nextCommit is closed when the next write commits.

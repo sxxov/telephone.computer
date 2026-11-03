@@ -34,15 +34,18 @@ func (v Volume) Build(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	q := controldb.New(control.Write)
-	for i := range v.Deferred {
-		err = errors.Join(err, q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
-			Kind: "storetest", Key: strconv.Itoa(i), DueAt: 1, Payload: []byte{},
-		}))
-	}
-	for _, user := range v.Deleted {
-		err = errors.Join(err, q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: 1}))
-	}
+	err = control.Write(ctx, func(tx *sql.Tx) (err error) {
+		q := controldb.New(tx)
+		for i := range v.Deferred {
+			err = errors.Join(err, q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
+				Kind: "storetest", Key: strconv.Itoa(i), DueAt: 1, Payload: []byte{},
+			}))
+		}
+		for _, user := range v.Deleted {
+			err = errors.Join(err, q.LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: 1}))
+		}
+		return err
+	})
 	err = errors.Join(err, control.Close(), os.MkdirAll(filepath.Join(dir, store.TenantsName), 0o700))
 	for _, user := range v.Users {
 		err = errors.Join(err, AddRow(ctx, store.TenantPath(dir, user), user))
@@ -63,25 +66,20 @@ func AddRow(ctx context.Context, path, row string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(AddRows(ctx, db.Write, row), db.Close())
+	return errors.Join(AddRows(ctx, db, row), db.Close())
 }
 
-// AddRows adds rows to the open tenant file db in one transaction, creating its rows table if need be.
-func AddRows(ctx context.Context, db *sql.DB, rows ...string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS rows (row TEXT NOT NULL) STRICT")
-	for _, row := range rows {
-		if err == nil {
-			_, err = tx.ExecContext(ctx, "INSERT INTO rows (row) VALUES (?)", row)
+// AddRows adds rows to the open tenant file f in one transaction, creating its rows table if need be.
+func AddRows(ctx context.Context, f *store.File, rows ...string) error {
+	return f.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS rows (row TEXT NOT NULL) STRICT")
+		for _, row := range rows {
+			if err == nil {
+				_, err = tx.ExecContext(ctx, "INSERT INTO rows (row) VALUES (?)", row)
+			}
 		}
-	}
-	if err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+		return err
+	})
 }
 
 // Rows returns the rows of the tenant file at path, in the order they were added.
@@ -93,17 +91,20 @@ func Rows(ctx context.Context, path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := db.Read.QueryContext(ctx, "SELECT row FROM rows ORDER BY rowid")
-	if err != nil {
-		return nil, errors.Join(err, db.Close())
-	}
 	var rows []string
-	for found.Next() {
-		var row string
-		if err := found.Scan(&row); err != nil {
-			return nil, errors.Join(err, found.Close(), db.Close())
+	err = db.Read(ctx, func(tx *sql.Tx) error {
+		found, err := tx.QueryContext(ctx, "SELECT row FROM rows ORDER BY rowid")
+		if err != nil {
+			return err
 		}
-		rows = append(rows, row)
-	}
-	return rows, errors.Join(found.Err(), found.Close(), db.Close())
+		for found.Next() {
+			var row string
+			if err := found.Scan(&row); err != nil {
+				return errors.Join(err, found.Close())
+			}
+			rows = append(rows, row)
+		}
+		return errors.Join(found.Err(), found.Close())
+	})
+	return rows, errors.Join(err, db.Close())
 }

@@ -32,6 +32,7 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
 	"telephone.computer/shared/migrate"
+	"telephone.computer/shared/sqltx"
 )
 
 const (
@@ -48,17 +49,30 @@ const (
 // about 127 KiB each.
 const readersMax = 4
 
-// File is one SQLite file.
+// File is one SQLite file: one writer connection, which serializes every write to the file, and a pool of read-only
+// connections, each reading the last commit.
 type File struct {
-	// Write is the file's one writer connection: every write to the file is serialized here, and so is a read that
-	// must see the transaction's own writes.
-	Write *sql.DB
-	// Read is a pool of read-only connections, each reading the last commit.
-	Read *sql.DB
+	writer, readers *sql.DB
 }
 
+// Write runs fn in a transaction on the writer and commits it unless fn fails (sqltx.Write): one unit of work, which
+// waits for the writer's transaction before it.
+func (f *File) Write(ctx context.Context, fn func(*sql.Tx) error) error {
+	return sqltx.Write(ctx, f.writer, fn)
+}
+
+// Read runs fn in a read transaction on the read pool (sqltx.Read), so every query fn makes reads the same commit. It
+// never waits for the writer.
+func (f *File) Read(ctx context.Context, fn func(*sql.Tx) error) error {
+	return sqltx.Read(ctx, f.readers, fn)
+}
+
+// Writer is the writer connection itself, for work of one statement at a time, each its own transaction: the deferred
+// ticker's claims. A unit of work of more statements goes through Write.
+func (f *File) Writer() *sql.DB { return f.writer }
+
 // Close closes the file's connections.
-func (f *File) Close() error { return errors.Join(f.Read.Close(), f.Write.Close()) }
+func (f *File) Close() error { return errors.Join(f.readers.Close(), f.writer.Close()) }
 
 // Data is the opened data directory.
 type Data struct {
@@ -121,8 +135,11 @@ func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
 
 // eraseDeleted erases the tenant file of every deleted user that has one in the data directory dir.
 func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error {
-	users, err := controldb.New(d.Control.Read).DeletedUsers(ctx)
-	if err != nil {
+	var users []string
+	if err := d.Control.Read(ctx, func(tx *sql.Tx) (err error) {
+		users, err = controldb.New(tx).DeletedUsers(ctx)
+		return err
+	}); err != nil {
 		return err
 	}
 	for _, user := range users {
@@ -184,7 +201,7 @@ func openFile(ctx context.Context, path string, migrations fs.FS) (*File, int, e
 		return nil, 0, errors.Join(err, w.Close())
 	}
 	r.SetMaxOpenConns(readersMax)
-	return &File{Write: w, Read: r}, applied, nil
+	return &File{writer: w, readers: r}, applied, nil
 }
 
 // ensureMarker writes the marker if it does not exist and otherwise leaves it alone, so /healthz shows a new volume

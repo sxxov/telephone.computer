@@ -83,7 +83,11 @@ func (s *Service) Gate(ctx context.Context, spec connect.Spec, _ connect.Peer, h
 	if !ok || len(token) != tokenLen {
 		return nil, errSignIn
 	}
-	device, err := controldb.New(s.control.Read).SessionDevice(ctx, digest.Sum(digest.Session, token))
+	var device controldb.SessionDeviceRow
+	err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		device, err = controldb.New(tx).SessionDevice(ctx, digest.Sum(digest.Session, token))
+		return err
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errSignIn
 	}
@@ -91,23 +95,6 @@ func (s *Service) Gate(ctx context.Context, spec connect.Spec, _ connect.Peer, h
 		return nil, fmt.Errorf("identity: check a session: %w", err)
 	}
 	return context.WithValue(ctx, callerKey{}, Caller{User: device.UserID, Device: device.ID}), nil
-}
-
-// write runs fn in one transaction on control.db's writer, and commits it unless fn fails.
-func (s *Service) write(ctx context.Context, fn func(*controldb.Queries) error) (err error) {
-	tx, err := s.control.Write.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if rollback := tx.Rollback(); err != nil && !errors.Is(rollback, sql.ErrTxDone) {
-			err = errors.Join(err, rollback)
-		}
-	}()
-	if err := fn(controldb.New(tx)); err != nil {
-		return err
-	}
-	return tx.Commit()
 }
 
 // newToken returns tokenBytes random bytes as the device holds them.

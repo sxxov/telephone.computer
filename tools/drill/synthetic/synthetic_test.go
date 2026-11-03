@@ -2,6 +2,7 @@ package synthetic_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"testing"
@@ -64,7 +65,10 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	}
 	db, err := store.OpenTenant(t.Context(), store.TenantPath(dir, run.User(run.Tenants-1)))
 	if err == nil {
-		_, err = db.Write.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
+		err = db.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
+			return err
+		})
 		err = errors.Join(err, db.Close())
 	}
 	if err != nil {
