@@ -179,6 +179,10 @@ depends = ["test:core-binding:ios"]
 description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the literal bans in feature modules"
 run = "swiftlint lint --strict --quiet --config ios/.swiftlint.yml"
 
+[tasks."check:swift-format"]
+description = "Fail on iOS Swift that swift format (Xcode's toolchain) would change, by ios/.swift-format; generated code is in ios/.swift-format-ignore"
+run = "swift format lint --strict --recursive --parallel ios"
+
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
 depends = ["build:core:android"]

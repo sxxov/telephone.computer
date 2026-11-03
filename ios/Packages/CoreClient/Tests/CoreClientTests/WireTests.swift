@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import CoreClient
 
 /// The golden files in tools/codegen/testdata, which the Kotlin tests read too: lines of a name and a value. wire.txt
@@ -20,10 +21,11 @@ enum Golden {
     static func wire(_ name: String) throws -> Data { try bytes(wireHex.get()[name]!) }
 
     static func bytes(_ hex: String) -> Data {
-        Data(stride(from: 0, to: hex.count, by: 2).map {
-            let start = hex.index(hex.startIndex, offsetBy: $0)
-            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
-        })
+        Data(
+            stride(from: 0, to: hex.count, by: 2).map {
+                let start = hex.index(hex.startIndex, offsetBy: $0)
+                return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+            })
     }
 }
 
@@ -36,7 +38,10 @@ struct Transport: CoreTransport {
     }
 
     func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
-        AsyncThrowingStream { $0.yield(with: Result { try Golden.wire("changes") }); $0.finish() }
+        AsyncThrowingStream {
+            $0.yield(with: Result { try Golden.wire("changes") })
+            $0.finish()
+        }
     }
 }
 

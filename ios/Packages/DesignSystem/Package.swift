@@ -8,6 +8,6 @@ let package = Package(
     platforms: [.iOS(.v26)],
     products: [.library(name: "DesignSystem", targets: ["DesignSystem"])],
     targets: [
-        .target(name: "DesignSystem", swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .target(name: "DesignSystem", swiftSettings: [.defaultIsolation(MainActor.self)])
     ]
 )

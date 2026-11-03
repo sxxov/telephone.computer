@@ -49,6 +49,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:links":        "go run ./tools/links",
 		"check:tidy":         "go run ./tools/tidy -check",
 		"check:swiftlint":    "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
+		"check:swift-format": "swift format lint --strict --recursive --parallel ios",
 		"tidy":               "go run ./tools/tidy",
 		"audit":              "go run ./tools/cmd/audit",
 		"gate":               "go run ./tools/gate",

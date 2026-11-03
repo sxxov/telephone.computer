@@ -6,7 +6,9 @@ import Synchronization
 /// GoCoreTransport is the app's CoreTransport: it carries each call into the Go core that Core.xcframework binds
 /// (core/api). The app creates one at process start, in App.init, and gives it to CoreAPIClient.
 public final class GoCoreTransport: CoreTransport, Sendable {
-    private let core: ApiCore
+    // gomobile's proxies hold references to Go objects, which any thread may call: the core here, and each subscription
+    // that a stream's termination cancels.
+    private nonisolated(unsafe) let core: ApiCore
 
     /// host answers the core's platform host calls: a procedure name and protobuf bytes in, the answer's bytes out. The
     /// core calls it from its own threads, and it may block.
@@ -23,15 +25,11 @@ public final class GoCoreTransport: CoreTransport, Sendable {
 
     public func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
         AsyncThrowingStream { continuation in
-            let subscription = core.subscribe(method, request: request, sink: Updates(continuation))
+            nonisolated(unsafe) let subscription = core.subscribe(method, request: request, sink: Updates(continuation))
             continuation.onTermination = { _ in subscription?.cancel() }
         }
     }
 }
-
-// gomobile's proxies hold references to Go objects, which any thread may call.
-extension ApiCore: @retroactive @unchecked Sendable {}
-extension ApiSubscription: @retroactive @unchecked Sendable {}
 
 /// owned copies bytes the core passed, which gomobile lends without copying until that call returns (RFC §5.5). No
 /// bytes is an empty answer.
