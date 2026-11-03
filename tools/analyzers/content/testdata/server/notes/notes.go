@@ -1,11 +1,15 @@
 package notes
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 
 	"github.com/getsentry/sentry-go"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
@@ -64,4 +68,23 @@ func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said,
 		panic(c) // want `passes a message holding content field fixture.v1.EchoRequest.Part.caption to panic`
 	}
 	return errors.Join(fmt.Errorf("echo %v", r)) // want `passes a message holding content field fixture.v1.EchoRequest.text to fmt.Errorf`
+}
+
+// Encoding writes a message out whole, as String() does. One that holds no content may be.
+func Encoding(r *fixturev1.EchoRequest, c *fixturev1.Captions, at *timestamppb.Timestamp, w io.Writer) {
+	_ = protojson.Format(r)                                 // want `google.golang.org/protobuf/encoding/protojson.Format writes every field, content field fixture.v1.EchoRequest.text among them`
+	_, _ = protojson.Marshal(r)                             // want `protojson.Marshal writes every field, content field fixture.v1.EchoRequest.text`
+	_ = protojson.MarshalOptions{}.Format(c)                // want `\(google.golang.org/protobuf/encoding/protojson.MarshalOptions\).Format writes every field, content field fixture.v1.EchoRequest.Part.caption`
+	_, _ = protojson.MarshalOptions{}.Marshal(r)            // want `protojson.MarshalOptions\).Marshal writes every field`
+	_, _ = protojson.MarshalOptions{}.MarshalAppend(nil, r) // want `protojson.MarshalOptions\).MarshalAppend writes every field`
+	_ = prototext.Format(r)                                 // want `prototext.Format writes every field`
+	_, _ = prototext.Marshal(r)                             // want `prototext.Marshal writes every field`
+	_ = prototext.MarshalOptions{}.Format(r)                // want `prototext.MarshalOptions\).Format writes every field`
+	_, _ = prototext.MarshalOptions{}.Marshal(r)            // want `prototext.MarshalOptions\).Marshal writes every field`
+	_, _ = prototext.MarshalOptions{}.MarshalAppend(nil, r) // want `prototext.MarshalOptions\).MarshalAppend writes every field`
+	_, _ = json.Marshal([]*fixturev1.EchoRequest{r})        // want `encoding/json.Marshal writes every field, content field fixture.v1.EchoRequest.text`
+	_, _ = json.MarshalIndent(c, "", " ")                   // want `encoding/json.MarshalIndent writes every field, content field fixture.v1.EchoRequest.Part.caption`
+	_ = json.NewEncoder(w).Encode(r)                        // want `\(\*encoding/json.Encoder\).Encode writes every field`
+	_ = protojson.Format(at)
+	_, _ = json.Marshal(at)
 }

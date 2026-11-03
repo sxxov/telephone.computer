@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"log/slog"
@@ -25,5 +26,6 @@ func Logging(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes) er
 	log.Print((s.GetText()))           // want `passes content field fixture.v1.Said.text to log.Print`
 	log.Print(n.Notes)                 // want `passes content field fixture.v1.Notes.notes to log.Print`
 	log.Print(n.GetKeys())
+	_, _ = json.Marshal(r)    // want `encoding/json.Marshal writes every field, content field fixture.v1.EchoRequest.text`
 	return errors.New(r.Text) // want `passes content field fixture.v1.EchoRequest.text to errors.New`
 }

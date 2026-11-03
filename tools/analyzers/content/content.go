@@ -5,8 +5,9 @@
 // In the server and the shared module, code may not use a content field or its getter at all: a request's content
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none.
 // Anywhere in product code, code may not pass a content field, or a message that holds one, to fmt, log, log/slog,
-// errors, Sentry or panic, nor call such a message's String(), which prints every field. The core may read and write
-// its own requests' content. Generated code and tests are not judged; nor is a hand-written value that wraps a message.
+// errors, Sentry or panic, nor call such a message's String(), which prints every field, nor write it out whole with
+// protojson's or prototext's Format or Marshal or with encoding/json, which do too. The core may read and write its own
+// requests' content. Generated code and tests are not judged; nor is a hand-written value that wraps a message.
 //
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all, which codegen writes
 // to import every package of the server API, matched to their Go types by the protobuf runtime: nothing here repeats
@@ -36,7 +37,7 @@ import (
 // Analyzer reports hand-written code that handles a server API message's content fields.
 var Analyzer = &analysis.Analyzer{
 	Name: "content",
-	Doc:  "reports code that reads a server API message's content fields, or prints a message that holds one",
+	Doc:  "reports code that reads a server API message's content fields, or prints or writes out a message that holds one",
 	Run:  run,
 }
 
@@ -65,6 +66,23 @@ func linked() map[string]protoreflect.MessageDescriptor {
 var sinks = map[string]bool{"fmt": true, "log": true, "log/slog": true, "errors": true}
 
 const sentry = "github.com/getsentry/sentry-go"
+
+// writers write a message out whole, every field, as its String() does.
+var writers = map[string]bool{
+	"google.golang.org/protobuf/encoding/protojson.Format":                         true,
+	"google.golang.org/protobuf/encoding/protojson.Marshal":                        true,
+	"(google.golang.org/protobuf/encoding/protojson.MarshalOptions).Format":        true,
+	"(google.golang.org/protobuf/encoding/protojson.MarshalOptions).Marshal":       true,
+	"(google.golang.org/protobuf/encoding/protojson.MarshalOptions).MarshalAppend": true,
+	"google.golang.org/protobuf/encoding/prototext.Format":                         true,
+	"google.golang.org/protobuf/encoding/prototext.Marshal":                        true,
+	"(google.golang.org/protobuf/encoding/prototext.MarshalOptions).Format":        true,
+	"(google.golang.org/protobuf/encoding/prototext.MarshalOptions).Marshal":       true,
+	"(google.golang.org/protobuf/encoding/prototext.MarshalOptions).MarshalAppend": true,
+	"encoding/json.Marshal":           true,
+	"encoding/json.MarshalIndent":     true,
+	"(*encoding/json.Encoder).Encode": true,
+}
 
 type checker struct {
 	pass     *analysis.Pass
@@ -266,13 +284,20 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 	}
 }
 
-// checkCall reports a String() of a message that holds content, and a content field or such a message passed to a
-// sink.
+// checkCall reports a String() of a message that holds content, such a message passed to a writer, and a content field
+// or such a message passed to a sink.
 func (c *checker) checkCall(call *ast.CallExpr) {
 	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "String" && len(call.Args) == 0 {
 		if recv := c.pass.TypesInfo.TypeOf(sel.X); recv != nil {
 			if found := c.carriesType(recv); found != "" {
 				c.pass.Reportf(sel.Sel.Pos(), "String() prints every field, content field %s among them", found)
+			}
+		}
+	}
+	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok && writers[fn.FullName()] {
+		for _, arg := range call.Args {
+			if found := c.carriesType(c.pass.TypesInfo.TypeOf(arg)); found != "" {
+				c.pass.Reportf(arg.Pos(), "%s writes every field, content field %s among them", fn.FullName(), found)
 			}
 		}
 	}
