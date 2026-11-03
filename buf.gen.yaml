@@ -27,7 +27,9 @@ plugins:
     out: shared/gen
     opt: [paths=source_relative, simple]
     types: [api.v1]
-  # The server's handler interfaces: each request is a plain struct, with content in shared/sensitive types.
+  # The server's handler interfaces: each request is a plain struct, with content in shared/sensitive types. Not
+  # exclude_types: [privacy.v1], which strips the (privacy.v1.sensitivity) options it reads, so every string would be
+  # content. It writes nothing for privacy.proto, which has no service; nor does protoc-gen-connect-go above.
   - local: protoc-gen-telephone
     out: server/api/gen
     opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
