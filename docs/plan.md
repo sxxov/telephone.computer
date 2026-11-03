@@ -51,7 +51,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | todo |
+| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in progress |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
@@ -517,7 +517,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
     `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
     package-level sentinel error. It also types log arguments in `core/`: a `[]byte` that encoding/json made from a
-    message, then logged, passes the content analyzer today (V1-25's security review);
+    message, then logged, passes the content analyzer today (V1-25's security review). A detekt rule bans
+    `android.util.Log`, `println` and `printStackTrace` in Android product code (V1-18's security review);
   - output that no analyzer reaches (a dependency's own `log.Logger` or direct writes to stdout and stderr, and the
     runtime's crash output): the logger writes to its own duplicate of stderr, stdout and stderr go to a filter that
     logs one constant line, and `debug.SetCrashOutput` keeps only frames.
@@ -699,6 +700,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The same slice on Android, one milestone behind, on the same core API.
 - **Notes.** Follow the recipes from V3-07. Material 3 Expressive with predictive back. Data at rest follows C102:
   `allowBackup=false` and data extraction rules. The same parity checklist, and Android journeys.
+
+  From V1-18's security review:
+  - The app adds `INTERNET`. The release build or the core's config refuses a server URL that is not https, because
+    Android's cleartext block does not reach Go's networking.
+  - With the security and tooling engineers: a test that fails if the manifest or either backup rule file loosens,
+    and the T1 and NF-3 rows updated.
+  - Before the next Robolectric or Roborazzi bump: resolve `android-all-instrumented` through a Gradle configuration
+    so verification-metadata pins it, and set `robolectric.offline` and `robolectric.dependency.dir`.
 - **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
   transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
