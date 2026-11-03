@@ -1,0 +1,283 @@
+package sensitive
+
+import (
+	"bytes"
+	"encoding/gob"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"log"
+	"log/slog"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var (
+	text  = NewText("secret text 明天见")
+	media = NewMedia([]byte("secret media"))
+)
+
+// leaked reports whether output holds the content in any form a printer or an encoder writes it: as text, as %v's
+// decimal bytes, as %x's hex or as encoding/json's base64.
+func leaked(output string) bool {
+	for _, form := range []string{"secret", "115 101 99 114 101 116", "736563726574", "c2VjcmV0"} {
+		if strings.Contains(output, form) {
+			return true
+		}
+	}
+	return false
+}
+
+type exported struct {
+	ID   string
+	Body Text
+	Blob Media
+}
+
+type unexported struct {
+	id   string
+	body Text
+	blob Media
+}
+
+type embedding struct {
+	Text
+	ID string
+}
+
+// values lists the shapes content reaches a printer or an encoder in. redacted says whether the shape lets the
+// printer call the value's own methods, so that it shows Redacted; an unexported field does not, and then the content
+// must still not show.
+var values = []struct {
+	name     string
+	value    any
+	redacted bool
+}{
+	{"a Text", text, true},
+	{"a pointer to a Text", &text, true},
+	{"the zero Text", Text{}, true},
+	{"a Media", media, true},
+	{"a pointer to a Media", &media, true},
+	{"exported fields", exported{"m1", text, media}, true},
+	{"a pointer to exported fields", &exported{"m1", text, media}, true},
+	{"unexported fields", unexported{"m1", text, media}, false},
+	{"a pointer to unexported fields", &unexported{"m1", text, media}, false},
+	{"an embedding type redacts entirely", embedding{text, "m1"}, true},
+	{"a slice", []Text{text, text}, true},
+	{"a map", map[string]Media{"a": media}, true},
+	{"an interface slice", []any{"m1", text, media}, true},
+	{"unexported fields in a slice", []unexported{{"m1", text, media}}, false},
+}
+
+func TestFormattingPrintsRedacted(t *testing.T) {
+	verbs := []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%10s", "%-12v", "%T", "%p", "%w"}
+	// fmt never hands these verbs to a value's methods: %T prints the type, and %p and %w on a value they do not fit
+	// print it by reflection. The content must still not show.
+	unredacted := []string{"%T", "%p", "%w"}
+	for _, tc := range values {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, verb := range verbs {
+				output := fmt.Sprintf(verb, tc.value)
+				if wrapped := fmt.Errorf(verb, tc.value).Error(); leaked(output) || leaked(wrapped) {
+					t.Errorf("%s leaked: %s, %s", verb, output, wrapped)
+				}
+				if tc.redacted && !slices.Contains(unredacted, verb) && !strings.Contains(output, Redacted) {
+					t.Errorf("%s printed %s, without %s", verb, output, Redacted)
+				}
+			}
+			for name, output := range map[string]string{
+				"Sprint":   fmt.Sprint(tc.value),
+				"Sprintln": fmt.Sprintln(tc.value),
+				"Errorf":   fmt.Errorf("upstream answered %v: %w", tc.value, io.EOF).Error(),
+			} {
+				if leaked(output) {
+					t.Errorf("%s leaked: %s", name, output)
+				}
+			}
+		})
+	}
+	for name, output := range map[string]string{
+		"String":   text.String(),
+		"GoString": media.GoString(),
+	} {
+		if output != Redacted {
+			t.Errorf("%s = %q, want %q", name, output, Redacted)
+		}
+	}
+}
+
+func TestLoggingPrintsRedacted(t *testing.T) {
+	loggers := []struct {
+		name string
+		log  func(buffer *bytes.Buffer, value any)
+	}{
+		{"log.Printf", func(buffer *bytes.Buffer, value any) { log.New(buffer, "", 0).Printf("window %v", value) }},
+		{"slog JSON", func(buffer *bytes.Buffer, value any) {
+			slog.New(slog.NewJSONHandler(buffer, nil)).Info("window", "value", value)
+		}},
+		{"slog text", func(buffer *bytes.Buffer, value any) {
+			slog.New(slog.NewTextHandler(buffer, nil)).Info("window", "value", value)
+		}},
+		{"slog group and With", func(buffer *bytes.Buffer, value any) {
+			slog.New(slog.NewJSONHandler(buffer, nil)).With("first", value).WithGroup("g").Info("window", slog.Any("value", value))
+		}},
+	}
+	for _, tc := range values {
+		for _, logger := range loggers {
+			t.Run(tc.name+"/"+logger.name, func(t *testing.T) {
+				var buffer bytes.Buffer
+				logger.log(&buffer, tc.value)
+				output := buffer.String()
+				if leaked(output) {
+					t.Errorf("leaked: %s", output)
+				}
+				if tc.redacted && !strings.Contains(output, Redacted) {
+					t.Errorf("logged %s, without %s", output, Redacted)
+				}
+			})
+		}
+	}
+}
+
+func TestEncodingPrintsRedacted(t *testing.T) {
+	var nothing *Text
+	cases := []struct {
+		name, encoding string
+		value          any
+		want           string
+	}{
+		{"a Text", "json", text, `"[redacted]"`},
+		{"a pointer to a Text", "json", &text, `"[redacted]"`},
+		{"a nil pointer to a Text", "json", nothing, `null`},
+		{"a Media", "json", media, `"[redacted]"`},
+		{"exported fields", "json", exported{"m1", text, media}, `{"ID":"m1","Body":"[redacted]","Blob":"[redacted]"}`},
+		{"unexported fields are left out", "json", unexported{"m1", text, media}, `{}`},
+		{"an embedding type redacts entirely", "json", embedding{text, "m1"}, `"[redacted]"`},
+		{"a slice", "json", []Text{text, Text{}}, `["[redacted]","[redacted]"]`},
+		{"a map", "json", map[string]Media{"a": media}, `{"a":"[redacted]"}`},
+		{
+			"a text marshaler in XML", "xml", struct {
+				XMLName xml.Name `xml:"window"`
+				Body    Text     `xml:"body"`
+				Kind    Text     `xml:"kind,attr"`
+			}{Body: text, Kind: text},
+			`<window kind="[redacted]"><body>[redacted]</body></window>`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var encoded []byte
+			var err error
+			if tc.encoding == "xml" {
+				encoded, err = xml.Marshal(tc.value)
+			} else {
+				encoded, err = json.Marshal(tc.value)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(encoded) != tc.want {
+				t.Errorf("encoded %s, want %s", encoded, tc.want)
+			}
+		})
+	}
+}
+
+// encoding/gob ignores MarshalText and sees no exported fields, so it refuses a sensitive value wherever it sits,
+// loudly, and writes nothing of it.
+func TestGobRefuses(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+	}{
+		{"a Text", text},
+		{"a pointer to a Text", &text},
+		{"a Media", media},
+		{"exported fields", exported{"m1", text, media}},
+		{"an embedding type", embedding{text, "m1"}},
+		{"a slice", []Text{text, text}},
+		{"a map", map[string]Media{"a": media}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buffer bytes.Buffer
+			err := gob.NewEncoder(&buffer).Encode(tc.value)
+			if err == nil || !strings.Contains(err.Error(), "no exported fields") {
+				t.Errorf("encoding error %v, want a refusal", err)
+			}
+			if leaked(buffer.String()) {
+				t.Errorf("leaked: %q", buffer.String())
+			}
+		})
+	}
+}
+
+func TestRevealReturnsTheContent(t *testing.T) {
+	handed := []byte("bytes")
+	cases := []struct {
+		name      string
+		got, want any
+	}{
+		{"a Text", RevealText(text), "secret text 明天见"},
+		{"the zero Text", RevealText(Text{}), ""},
+		{"an empty Text", RevealText(NewText("")), ""},
+		{"a Media", string(RevealMedia(media)), "secret media"},
+		{"the zero Media", RevealMedia(Media{}) == nil, true},
+		{"a nil Media", RevealMedia(NewMedia(nil)) == nil, true},
+		{"a Media's bytes are not copied", &RevealMedia(NewMedia(handed))[0] == &handed[0], true},
+	}
+	for _, tc := range cases {
+		if tc.got != tc.want {
+			t.Errorf("%s: revealed %v, want %v", tc.name, tc.got, tc.want)
+		}
+	}
+}
+
+func TestLenCountsBytesWithoutRevealing(t *testing.T) {
+	cases := []struct {
+		name      string
+		got, want int
+	}{
+		{"a Text", text.Len(), len("secret text 明天见")},
+		{"the zero Text", Text{}.Len(), 0},
+		{"a Media", media.Len(), len("secret media")},
+		{"the zero Media", Media{}.Len(), 0},
+		{"a nil Media", NewMedia(nil).Len(), 0},
+	}
+	for _, tc := range cases {
+		if tc.got != tc.want {
+			t.Errorf("%s: Len = %d, want %d", tc.name, tc.got, tc.want)
+		}
+	}
+}
+
+// Comparing two values with == would test their content without revealing it.
+func TestValuesAreIncomparable(t *testing.T) {
+	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media]()} {
+		if kind.Comparable() {
+			t.Errorf("%s is comparable", kind)
+		}
+	}
+}
+
+// No method returns content, so no interface can: every method redacts or, for Len, returns a length. A new method
+// that returned content would be a way out the analyzer misses.
+func TestEveryMethodRedacts(t *testing.T) {
+	methods := []string{}
+	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media]()} {
+		for method := range kind.Methods() {
+			methods = append(methods, kind.Name()+"."+method.Name)
+		}
+	}
+	want := []string{
+		"Text.Format", "Text.GoString", "Text.Len", "Text.LogValue", "Text.MarshalJSON", "Text.MarshalText", "Text.String",
+		"Media.Format", "Media.GoString", "Media.Len", "Media.LogValue", "Media.MarshalJSON", "Media.MarshalText",
+		"Media.String",
+	}
+	if !slices.Equal(methods, want) {
+		t.Errorf("methods %q, want %q", methods, want)
+	}
+}

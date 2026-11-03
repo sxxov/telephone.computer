@@ -17,6 +17,8 @@ ktlint = "1.8.0"
 [env]
 # Only the pinned Go: a go line never downloads another toolchain.
 GOTOOLCHAIN = "local"
+# SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
+GOFLAGS = "-tags=sqlite_fts5"
 
 [tasks.check]
 description = "The per-commit check: every check:* task"

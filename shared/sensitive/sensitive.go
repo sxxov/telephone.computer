@@ -1,0 +1,94 @@
+// Package sensitive holds raw content on the server: message text, media, and anything that may echo them, such as
+// an upstream error body. A value prints, logs and encodes as [redacted] however it is reached: through fmt, log,
+// log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob refuses it.
+//
+// Wrapping is allowed anywhere. The only ways back to the content are RevealText and RevealMedia. They are functions,
+// not methods, so that no interface or type constraint can reach them: every unwrap names one of the two. No method
+// of this package returns content; Len returns only a length.
+//
+// The types alone cannot stop a determined caller, so an analyzer enforces the rest:
+//   - RevealText and RevealMedia are used only in server/ingest and server/llm (and here, by Len);
+//   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
+//     reflect.Value.UnsafeAddr. With them, a caller can read the reveal field and call it, unsafe import or not.
+package sensitive
+
+import (
+	"fmt"
+	"io"
+	"log/slog"
+)
+
+// Redacted is what every sensitive value prints, logs and encodes as.
+const Redacted = "[redacted]"
+
+// redacted gives Text and Media their printing and encoding methods.
+type redacted struct{}
+
+// String implements fmt.Stringer.
+func (redacted) String() string { return Redacted }
+
+// GoString implements fmt.GoStringer, for %#v.
+func (redacted) GoString() string { return Redacted }
+
+// Format implements fmt.Formatter, so every verb and flag that fmt hands a value's methods prints Redacted.
+func (redacted) Format(state fmt.State, _ rune) {
+	_, _ = io.WriteString(state, Redacted) // fmt keeps its own write errors; there is nothing to return to.
+}
+
+// MarshalJSON implements json.Marshaler.
+func (redacted) MarshalJSON() ([]byte, error) { return []byte(`"` + Redacted + `"`), nil }
+
+// MarshalText implements encoding.TextMarshaler, for encoders and loggers that prefer it.
+func (redacted) MarshalText() ([]byte, error) { return []byte(Redacted), nil }
+
+// LogValue implements slog.LogValuer.
+func (redacted) LogValue() slog.Value { return slog.StringValue(Redacted) }
+
+// Text is raw text: a message's body or caption, a prompt, a model's output, an upstream error body. The zero Text is
+// empty.
+type Text struct {
+	redacted
+	// reveal is a closure so that the printers that walk a value by reflection, where they cannot call its methods
+	// (fmt inside an unexported field or for a verb it rejects, %p, %w on a non-error), print the func's address and
+	// not the text. Reflection can still reach the text through reflect.NewAt on this field's address, which the
+	// analyzer bans (see the package doc). A func field also makes Text incomparable, so neither == nor a map key can
+	// test content outside RevealText.
+	reveal func() string
+}
+
+// NewText wraps text.
+func NewText(text string) Text { return Text{reveal: func() string { return text }} }
+
+// RevealText returns the text. Only server/ingest and server/llm may call it.
+func RevealText(text Text) string {
+	if text.reveal == nil {
+		return ""
+	}
+	return text.reveal()
+}
+
+// Len is the text's length in bytes, for bounds checked outside server/ingest and server/llm.
+func (text Text) Len() int { return len(RevealText(text)) }
+
+// Media is raw media bytes: an attachment on its way to the model, unparsed. The zero Media is empty.
+type Media struct {
+	redacted
+	// reveal is a closure for the reasons Text's is.
+	reveal func() []byte
+}
+
+// NewMedia wraps bytes without copying them, so the caller hands over bytes it owns and never touches again: never a
+// pooled or reused buffer, or another request's bytes could appear in this Media.
+func NewMedia(bytes []byte) Media { return Media{reveal: func() []byte { return bytes }} }
+
+// RevealMedia returns the bytes, not a copy: the caller must not change them. Only server/ingest and server/llm may
+// call it.
+func RevealMedia(media Media) []byte {
+	if media.reveal == nil {
+		return nil
+	}
+	return media.reveal()
+}
+
+// Len is the media's size in bytes, so admission can check window.MediaBytesMax without revealing it.
+func (media Media) Len() int { return len(RevealMedia(media)) }
