@@ -39,7 +39,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | gate green; security review |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | gate green; merges with V1-03 |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
-| V1-09 | Put the conformance reviewer in the merge loop | chief-architect | — | S1 | in progress |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | signed off; fixing two minor findings |
@@ -50,7 +49,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
-| V1-20 | Baseline the agents' cost per ticket | agent-efficiency-consultant | five S1 tickets done | S1 | todo |
+| V1-20 | Baseline the agents' cost per ticket | agent-efficiency-consultant | — | S1 | in progress |
+| V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-13, V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -156,14 +156,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the `add-test` recipe draft, with one template per kind.
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
-### V1-09 · Put the conformance reviewer in the merge loop
-**Role** chief-architect · **With** delivery-lead · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence)
-- **Goal.** Every merge is checked for second implementations by a reviewer that never sees the author's summary.
-- **Notes.** Write the `review-conformance` recipe here: it needs no slice. The delivery lead sends the diff, the
-  recipe and `mise run audit --diff` to the `conformance-reviewer` role. Items 2–4 block, and the rest become
-  proposals.
-- **Done when.** A seeded duplicate in a test branch is blocked with a correct `path:line`.
-
 ### V1-11 · Build the server skeleton
 **Role** server-engineer · **With** security-engineer (blocking review) · **RFC** [§7.1](architecture/rfc-v3.md#71-shape) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.9](architecture/rfc-v3.md#79-api) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
 - **Goal.** The server's frame, where validation, logging and secrets have one safe path.
@@ -258,6 +250,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
   `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
+
+### V1-24 · Declare every digest domain in `shared/`
+**Role** tooling-engineer · **With** core-engineer, security-engineer (review) · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence)
+- **Goal.** A second hash of the same identity cannot be written: every `digest.Sum` domain is one constant in `shared/`.
+- **Notes.** From V1-09's seeded run, where both reviews proposed it. `reimpl` reports any other domain reaching
+  `digest.Sum` from `core/` or `server/`. Cheapest now: neither calls `digest.Sum` yet. Move `search_page.v1` out of
+  the `reimpl` testdata into the constants.
+- **Done when.** A literal domain passed to `digest.Sum` outside `shared/` fails `mise run check`, and domains are unique.
 
 ### V1-20 · Baseline the agents' cost per ticket
 **Role** agent-efficiency-consultant · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence) (the steward pass); `docs/team.md`
@@ -625,7 +625,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `add-screen` (references: Chats, Conversation, and the link flow from V3-03 as the multi-step one),
     `add-design-component`;
   - `add-test`, `change-prompt-or-model`, `add-lint-rule`;
-  - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` lands in V1-09.)
+  - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` exists.)
 - **Done when.** The names-exist test passes, and a fresh agent adds a trivial core query by following its recipe
   alone.
 
