@@ -17,9 +17,11 @@ import (
 // A file is read when a pattern of some configuration's build matches its package, tests included: the server's Linux
 // file and Linux-tagged test are, the core's iOS and !cgo files are not, nor a file in a folder the go command's
 // patterns skip, tracked or not. A package of ours that a build or only its test links, and no pattern matches, is read
-// by no check: one under testdata/, gen/ there too, one through a symlink named gen, and a module a go.mod replaces
-// with a folder, under testdata/ or outside the modules. The linked package's own tests are not linked. Generated code
-// in gen/, test data nothing links, and folders not judged are not reported. Each mark sits on a package clause.
+// by no check: one under testdata/, gen/ there too, one through a symlink named gen to a folder under testdata/, one
+// through a symlink to a folder outside the repository, which the go command names by the symlink's path, and a module
+// a go.mod replaces with a folder, under testdata/ or outside the modules. The linked package's own tests are not
+// linked. Generated code in gen/, test data nothing links, and folders not judged are not reported. Each mark sits on a
+// package clause.
 func TestUnanalysed(t *testing.T) {
 	t.Parallel()
 	configurations := []workspace.Configuration{
@@ -36,18 +38,66 @@ func TestUnanalysed(t *testing.T) {
 			if err := os.Symlink(filepath.Join("testdata", "sneak"), linked); err != nil {
 				return nil, err
 			}
+			// server/out's stay where the server links them, through a symlink to a folder outside the repository
+			linked, moved = filepath.Join(dir, "server", "out"), filepath.Join(t.TempDir(), "out")
+			if err := os.Rename(linked, moved); err != nil {
+				return nil, err
+			}
+			if err := os.Symlink(moved, linked); err != nil {
+				return nil, err
+			}
 			fixture.RepoIn(t, dir).Git("add", "--all", "--", ".", ":(exclude)server/new_ios.go")
 			unread, err := workspace.Unanalysed(t.Context(), dir, configurations, "core", "server")
-			var found []baselines.Finding
-			for _, file := range unread {
-				message := "unbuilt"
-				if file.Linked {
-					message = "linked"
-				}
-				found = append(found, baselines.Finding{Pos: file.File + ":" + strconv.Itoa(file.Line), Message: message})
-			}
-			return found, err
+			return findings(unread), err
 		})
+}
+
+// A module go work vendor copies under vendor/ is linked from the repository, where a patch to it is code of ours that
+// no check reads: its packages are neither one of go.work's modules nor replaced.
+func TestUnanalysedVendor(t *testing.T) {
+	t.Parallel()
+	fixture.Lint(t, filepath.Join("testdata", "vendored"), driver.SlashWant, nil,
+		func(dir string) ([]baselines.Finding, error) {
+			fixture.RepoIn(t, dir).Git("add", "--all")
+			unread, err := workspace.Unanalysed(t.Context(), dir, nil, "core")
+			return findings(unread), err
+		})
+}
+
+// A module a go.mod replaces with a folder outside the repository is linked from code no check reads, though its
+// folder is outside the root; it is reported by its path from the root.
+func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
+	t.Parallel()
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.Write(t, parent, map[string]string{
+		"repo/go.work":      "go 1.27.0\n\nuse ./core\n",
+		"repo/core/go.mod":  "module telephone.computer/core\n\ngo 1.27.0\n\nrequire example.com/out v0.0.0\n\nreplace example.com/out => ../../out\n",
+		"repo/core/core.go": "package core\n\nimport _ \"example.com/out\"\n",
+		"out/go.mod":        "module example.com/out\n\ngo 1.27.0\n",
+		"out/out.go":        "// Package out is outside the repository.\npackage out\n",
+	})
+	root := filepath.Join(parent, "repo")
+	fixture.RepoIn(t, root).Git("add", "--all")
+	unread, err := workspace.Unanalysed(t.Context(), root, nil, "core")
+	if want := []workspace.Unread{{File: "../out/out.go", Line: 2, Linked: true}}; err != nil || !slices.Equal(unread, want) {
+		t.Fatalf("Unanalysed = %v, %v; want %v", unread, err, want)
+	}
+}
+
+// findings are the files Unanalysed reports, each at its package clause: "linked", or "unbuilt".
+func findings(unread []workspace.Unread) []baselines.Finding {
+	var found []baselines.Finding
+	for _, file := range unread {
+		message := "unbuilt"
+		if file.Linked {
+			message = "linked"
+		}
+		found = append(found, baselines.Finding{Pos: file.File + ":" + strconv.Itoa(file.Line), Message: message})
+	}
+	return found
 }
 
 // List fails on a package go list cannot load, naming it, as check:licence and tidy rely on.

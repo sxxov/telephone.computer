@@ -54,8 +54,9 @@ type Unread struct {
 	// File is slash-separated and relative to the root; Line is its package clause's.
 	File string
 	Line int
-	// Linked is set when a build links the file from a package of ours that no pattern matches: one under testdata/,
-	// reached through a symlink, or in a module a go.mod replaces with a folder; otherwise no build compiles it.
+	// Linked is set when a build links the file from a package of ours that no pattern matches: one under testdata/ or
+	// vendor/, reached through a symlink, or in a module a go.mod replaces with a folder; otherwise no build compiles
+	// it. A file outside the root, in a folder a module is replaced with, is named from the root, by a path up.
 	Linked bool
 }
 
@@ -85,7 +86,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
 					compiled[filepath.Join(pkg.Dir, name)] = true
 				}
-			case pkg.ours(): // linked without its tests, and read by no check
+			case pkg.ours(dir): // linked without its tests, and read by no check
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 					linked[filepath.Join(pkg.Dir, name)] = true
 				}
@@ -121,22 +122,26 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 }
 
 // listed is what Unanalysed reads of a package `go list -deps -test` reports. DepOnly is set on a package the build
-// links that no pattern matches; Module.Main on one of go.work's modules; Module.Replace on a module a go.mod or
-// go.work replaces, with no Version when it replaces it with a folder.
+// links that no pattern matches; Module.Replace on one of a module a go.mod or go.work replaces, with no Version when
+// it replaces it with a folder.
 type listed struct {
 	Dir     string
 	DepOnly bool
 	Module  *struct {
-		Main    bool
 		Replace *struct{ Version string }
 	}
 	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
 }
 
-// ours reports whether the package is in one of go.work's modules, or in a module replaced with a folder, whose code
-// we hold as our own. A patched copy under third_party/ will be one; the proposal that lands it names it in scope.
-func (p listed) ours() bool {
-	return p.Module != nil && (p.Module.Main || p.Module.Replace != nil && p.Module.Replace.Version == "")
+// ours reports whether the package is code we hold as our own, which a check must read. Its folder is inside the
+// repository's root: go.work's modules, testdata/, vendor/ and a folder a module is replaced with there all are, and
+// so is a symlink to a folder outside it, since go list names a package by the path it reached it through. Or it is in
+// a module replaced with a folder outside the root, which the repository builds as it would its own. The standard
+// library and the module cache are outside. A patched copy under third_party/ will be ours; the proposal that lands it
+// names it in scope.
+func (p listed) ours(root string) bool {
+	return scope.Within(filepath.ToSlash(p.Dir), filepath.ToSlash(root)) ||
+		p.Module != nil && p.Module.Replace != nil && p.Module.Replace.Version == ""
 }
 
 // listedFields are listed's fields, as ListArgs takes them.

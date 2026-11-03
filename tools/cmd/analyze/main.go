@@ -52,8 +52,8 @@ func analysed(root string) ([]string, []baselines.Finding, error) {
 			"add a configuration that does"
 		if file.Linked {
 			message = "a build links this file from a package of ours the checks' patterns do not match (under " +
-				"testdata/, through a symlink, or in a module replaced with a folder), so no rule reads it; move the " +
-				"package where they reach"
+				"testdata/ or vendor/, through a symlink, or in a module replaced with a folder), so no rule reads " +
+				"it; move the package where they reach"
 		}
 		found[i] = baselines.Finding{
 			Key: baselines.Key{Rule: "analysed", File: file.File}, Pos: fmt.Sprintf("%s:%d", file.File, file.Line),
