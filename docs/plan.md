@@ -52,11 +52,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
 | V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in review |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06 | G1 | todo |
+| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
 | V2-12 | Build sign-in and devices | server-engineer | — | G1 | in review |
+| V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | todo |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in progress |
@@ -392,7 +393,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** A Mac CLI runs the real core, for G1 and for debugging.
 - **Notes.** `core/cmd/devclient`, which V2-27 starts as the recorder, gains receiving, printing chats and messages,
   and uploading windows to staging-v3 through the dev sign-in provider. It keeps the recorder's companion slot, so the
-  Mac holds one of WhatsApp's four.
+  Mac holds one of WhatsApp's four. It can't import `server/`, so `idtoken`'s `DevIssuer`, `DevAudience` and `SignDev`
+  move to `shared/` when it first signs in (V2-12's contracts review).
 - **Done when.** It links, receives a live message and uploads a window to staging-v3.
 
 ### V2-11 · Build the server client, planner and upload queue
@@ -408,6 +410,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   write transaction or under the lifecycle's lock. From V2-06's security review: a locked keychain is an error, never
   "missing", so the core never takes a locked store for signed out (a sentence in host.proto); sign-out revokes on
   the server before it deletes the secret; host implementations build their errors without the value.
+
+  The client is the second reader of the methods that need no session (`identity.Gate` is the first), so it promotes
+  that list to a method option in `schema/`, read by both through generated code.
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
@@ -516,6 +521,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - no swap, core dumps off, and `GOTRACEBACK` never `crash`;
   - dropping root at boot, before G1, as the security engineer decided: when euid is 0, `umask 077`, chown what
     `DATA_DIR` holds, setgroups/setgid/setuid, `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE` 0, and fail the boot if still root;
+  - `umask 077` whoever runs the server, since SQLite creates its files 0644 and RFC §7.4's separate-uid option needs
+    them unreadable to other uids; and a body read deadline, so a slow body can't hold a goroutine (V2-12's security
+    review);
   - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
   - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
     `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
@@ -529,6 +537,27 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
   "our servers never store or log" copy ships only after this ticket.
 - **Done when.** A forced panic reaches Sentry with no content, and each alert has fired once in a drill.
+
+### V2-31 · Add a secret sensitivity level
+**Role** contracts-engineer · **With** security-engineer (blocking; owns `sensitive.Secret` and the analyzer) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** A credential is never logged or printed, and the server still handles it.
+- **Notes.** IDENTIFIER may be logged through the allowlist, and the server can't touch CONTENT, so neither fits a
+  credential. After V2-06 and V2-12 the session token is CONTENT in core/ and IDENTIFIER in api/. One schema-first
+  commit:
+  - adds `SENSITIVITY_SECRET`: never logged or printed, kept on the server only as a `shared/digest` digest, its rules
+    bound size only;
+  - redeclares `id_token`, `nonce`, `session_token`, `endpoint` and the core's secret `value`s. The core engineer
+    decides `LoginInput.value` and `DisplayAndWait.data`. Device ids and the push gateway token stay IDENTIFIER;
+  - adds `privacy.Secret`, with Content's unknown-level default changed in the same commit;
+  - gives secrets content's rules, reach and shape checks in check:sensitivity and the content analyzer;
+  - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
+  - makes `goserver.go`'s `unfitForURL` "any level but NONE";
+  - has V2-06's redacting Kotlin and Swift printers cover secrets.
+
+  Codegen also derives each call's read limit from its schema bounds, replacing V2-12's 64 KiB for `AuthService`,
+  with a meta-test that every call admitted without a session has one.
+- **Done when.** A sentinel session token in a core error, a server log and both apps' printed messages fails a test,
+  and a call admitted without a session reads no more than its schema allows.
 
 ### V2-18 · Pass G1: a real message becomes a memory
 **Role** delivery-lead · **With** mautrix-engineer, core-engineer, server-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) (G1)
@@ -556,8 +585,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Devices learn of server changes without polling, and no doorbell is lost to a restart.
 - **Notes.** `GetChatState` with versions. Durable, coalesced doorbells through `deferred`: at most one per device per
   10 s, with a collapse id. The `/push/<secret>` relay, its secret stored hashed and looked up by hash. The FCM sender
-  now; the APNs sender in V4-10. As the first `deferred` kind lands, `kind` becomes a stored enum (§8.2) with a
+  now; the APNs sender in V4-14. As the first `deferred` kind lands, `kind` becomes a stored enum (§8.2) with a
   generated CHECK, and each kind's payload a generated message that `tools/sensitivity` holds to no CONTENT field.
+
+  Before the FCM sender rings a gateway token, the device proves it holds it: the server sends a challenge doorbell
+  and the device echoes it. Only a proven registration may take a token from another user's device, which also lifts
+  V2-12's refusal of a phone whose previous account never signed out (V2-12's security review; the security engineer
+  reviews).
 - **Done when.** L4 tests show a doorbell surviving a restart and coalescing a burst.
 
 ### V2-21 · Spike the iOS timeline
@@ -840,14 +874,16 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Production exists, hardened and replicated, before the owner cuts over.
 - **Notes.** The same shape as staging-v3: one app, one machine, a volume and a bucket. Production config has no dev
   provider and no payment bypass. Run the restore drill on it. Fly provisioning is authorized (C133, C141); any new
-  spend beyond that waits for the owner.
+  spend beyond that waits for the owner. Production's fly config sets `ENVIRONMENT=production`, and a test loads each
+  fly config's environment through `config.Load`, so a production config labelled staging, or one carrying
+  `DEV_SIGN_IN_KEY`, fails (V2-12's security review).
 - **Done when.** The restore drill and the hardening checks pass on production.
 
 ### V4-14 · Send APNs doorbells
 **Role** server-engineer · **RFC** [§5.8](architecture/rfc-v3.md#58-notifications) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** iOS devices get content-free doorbells, as Android does.
-- **Notes.** An APNs sender beside FCM, using the token-based key from the Apple account (O-6). The same coalescing and
-  collapse ids.
+- **Notes.** An APNs sender beside FCM, using the token-based key from the Apple account (O-6). The same coalescing,
+  collapse ids and proof of token possession as V2-20.
 - **Done when.** A doorbell reaches the owner's iPhone build, and L4 tests cover the sender against a stub.
 
 ### V4-10 · Pass G2b with the Apple account
