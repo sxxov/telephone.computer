@@ -1,5 +1,5 @@
 # The analyzers' baseline (tools/baselines): findings each analyzer tolerates today. It only shrinks.
 # mise run check fails on a finding not listed here and on an entry found less often than it says;
 # go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.
-rules: interceptors layers networkname nodocs nosleep nosuppress nounsafe sensitive upstream validateonce
+rules: content interceptors layers networkname nodocs nosleep nosuppress nounsafe sensitive upstream validateonce
 2 networkname shared/chatkey/chatkey.go#CanonicalID

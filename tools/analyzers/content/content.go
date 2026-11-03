@@ -1,0 +1,344 @@
+// Package content reports hand-written code that handles the CONTENT fields of a server API message: the fields whose
+// (privacy.v1.sensitivity) is SENSITIVITY_CONTENT, which hold raw content such as message text, media or a prompt.
+//
+// In the server and the shared module, code may not use a CONTENT field or its getter at all: a request's content
+// reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none.
+// Anywhere in product code, code may not pass a CONTENT field, or a message that holds one, to fmt, log, log/slog,
+// errors, Sentry or panic, nor call such a message's String(), which prints every field. The core may read and write
+// its own requests' content. Generated code and tests are not judged; nor is a hand-written value that wraps a message.
+//
+// Which fields are CONTENT comes from the generated descriptors this analyzer links, matched to their Go types by the
+// protobuf runtime, so nothing here repeats the schema. A test fails a schema file under schema/api that is not linked.
+package content
+
+import (
+	"go/ast"
+	"go/types"
+	"reflect"
+	"strings"
+	"sync"
+
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+
+	_ "telephone.computer/shared/gen/api/v1" // the server API's messages, so the registry holds their descriptors
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	"telephone.computer/tools/internal/scope"
+)
+
+// Analyzer reports hand-written code that handles a server API message's CONTENT fields.
+var Analyzer = &analysis.Analyzer{
+	Name: "content",
+	Doc:  "reports code that reads a server API message's CONTENT fields, or prints a message that holds one",
+	Run:  run,
+}
+
+// messages indexes every linked message by its Go type, "import/path.Name". The test replaces it with its fixture's.
+var messages = sync.OnceValue(linked)
+
+// linked indexes the messages in the protobuf registry by the Go types the runtime gives them.
+func linked() map[string]protoreflect.MessageDescriptor {
+	index := map[string]protoreflect.MessageDescriptor{}
+	protoregistry.GlobalTypes.RangeMessages(func(mt protoreflect.MessageType) bool {
+		t := reflect.TypeOf(mt.Zero().Interface())
+		if t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		index[t.PkgPath()+"."+t.Name()] = mt.Descriptor()
+		return true
+	})
+	return index
+}
+
+// sinks are the packages that print or keep what they are given; Sentry's by prefix.
+var sinks = map[string]bool{"fmt": true, "log": true, "log/slog": true, "errors": true}
+
+const sentry = "github.com/getsentry/sentry-go"
+
+type checker struct {
+	pass     *analysis.Pass
+	messages map[string]protoreflect.MessageDescriptor
+	carry    map[protoreflect.FullName]protoreflect.FullName
+	strict   bool // in the server or the shared module: any use of a CONTENT field is reported
+}
+
+func run(pass *analysis.Pass) (any, error) {
+	if !scope.Product(pass) {
+		return nil, nil
+	}
+	c := &checker{
+		pass:     pass,
+		messages: messages(),
+		carry:    map[protoreflect.FullName]protoreflect.FullName{},
+		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
+	}
+	for _, file := range pass.Files {
+		if ast.IsGenerated(file) || scope.TestFile(pass, file) {
+			continue
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.SelectorExpr:
+				if fd := c.selected(node); fd != nil && c.strict {
+					c.pass.Reportf(node.Sel.Pos(), "uses CONTENT field %s: here content is a shared/sensitive value, "+
+						"which the generated handlers make", fd.FullName())
+				}
+			case *ast.CompositeLit:
+				c.checkLiteral(node)
+			case *ast.CallExpr:
+				c.checkCall(node)
+			}
+			return true
+		})
+	}
+	return nil, nil
+}
+
+// message is the descriptor of the generated message named, or nil.
+func (c *checker) message(named *types.Named) protoreflect.MessageDescriptor {
+	if named == nil || named.Obj().Pkg() == nil {
+		return nil
+	}
+	return c.messages[named.Obj().Pkg().Path()+"."+named.Obj().Name()]
+}
+
+// isContent reports whether a field declares SENSITIVITY_CONTENT.
+func isContent(fd protoreflect.FieldDescriptor) bool {
+	level, _ := proto.GetExtension(fd.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
+	return level == privacyv1.Sensitivity_SENSITIVITY_CONTENT
+}
+
+// carries names a CONTENT field a message holds, itself or in a message it holds, or "".
+func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FullName {
+	if found, ok := c.carry[md.FullName()]; ok {
+		return found
+	}
+	c.carry[md.FullName()] = "" // a message that holds itself carries only through another of its fields
+	fields := md.Fields()
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if fd.IsMap() {
+			fd = fd.MapValue()
+		}
+		var found protoreflect.FullName
+		switch {
+		case isContent(fd):
+			found = fields.Get(i).FullName()
+		case fd.Message() != nil:
+			found = c.carries(fd.Message())
+		}
+		if found != "" {
+			c.carry[md.FullName()] = found
+			return found
+		}
+	}
+	return ""
+}
+
+// carriesType names a CONTENT field a value of type t holds: a message, or a pointer, slice, array, map or channel of
+// one. A hand-written type that holds a message is not looked into.
+func (c *checker) carriesType(t types.Type) protoreflect.FullName {
+	for {
+		switch u := types.Unalias(t).(type) {
+		case *types.Pointer:
+			t = u.Elem()
+		case *types.Slice:
+			t = u.Elem()
+		case *types.Array:
+			t = u.Elem()
+		case *types.Chan:
+			t = u.Elem()
+		case *types.Map:
+			if found := c.carriesType(u.Key()); found != "" {
+				return found
+			}
+			t = u.Elem()
+		case *types.Named:
+			if md := c.message(u); md != nil {
+				return c.carries(md)
+			}
+			return ""
+		default:
+			return ""
+		}
+	}
+}
+
+// field is the CONTENT field that the struct field f of owner holds, given f's tag, or nil. A oneof member lives in a
+// wrapper type, owner's name and "_" and the member's: its field is looked up in the message that owns the wrapper.
+func (c *checker) field(owner *types.Named, f *types.Var, tag string) protoreflect.FieldDescriptor {
+	name, oneof := protoName(tag)
+	if name == "" {
+		return nil
+	}
+	md := c.message(owner)
+	if md == nil && oneof {
+		parent := strings.TrimSuffix(strings.TrimRight(owner.Obj().Name(), "_"), "_"+f.Name())
+		md = c.messages[owner.Obj().Pkg().Path()+"."+parent]
+	}
+	if md == nil {
+		return nil
+	}
+	if fd := md.Fields().ByName(protoreflect.Name(name)); fd != nil && isContent(fd) {
+		return fd
+	}
+	return nil
+}
+
+// protoName is the proto field name a protobuf struct tag gives, and whether the field is a oneof member.
+func protoName(tag string) (name string, oneof bool) {
+	for part := range strings.SplitSeq(reflect.StructTag(tag).Get("protobuf"), ",") {
+		if value, ok := strings.CutPrefix(part, "name="); ok {
+			name = value
+		}
+		oneof = oneof || part == "oneof"
+	}
+	return name, oneof
+}
+
+// structField finds the field named in the struct type named, with its tag.
+func structField(named *types.Named, name string) (*types.Var, string) {
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return nil, ""
+	}
+	for i := range st.NumFields() {
+		if st.Field(i).Name() == name {
+			return st.Field(i), st.Tag(i)
+		}
+	}
+	return nil, ""
+}
+
+func namedOf(t types.Type) *types.Named {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, _ := types.Unalias(t).(*types.Named)
+	return named
+}
+
+// selected is the CONTENT field a selector reads, as a field or through its getter, or nil.
+func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
+	selection := c.pass.TypesInfo.Selections[sel]
+	if selection == nil {
+		return nil
+	}
+	switch selection.Kind() {
+	case types.FieldVal:
+		owner := selection.Recv()
+		index := selection.Index()
+		for _, i := range index[:len(index)-1] { // through embedded fields to the struct that declares it
+			st, ok := namedOf(owner).Underlying().(*types.Struct)
+			if !ok {
+				return nil
+			}
+			owner = st.Field(i).Type()
+		}
+		named := namedOf(owner)
+		if named == nil {
+			return nil
+		}
+		f, tag := structField(named, sel.Sel.Name)
+		if f == nil {
+			return nil
+		}
+		return c.field(named, f, tag)
+	case types.MethodVal, types.MethodExpr:
+		name, ok := strings.CutPrefix(selection.Obj().Name(), "Get")
+		named := namedOf(selection.Recv())
+		if !ok || named == nil || c.message(named) == nil {
+			return nil
+		}
+		if f, tag := structField(named, name); f != nil {
+			return c.field(named, f, tag)
+		}
+		wrapper, _ := named.Obj().Pkg().Scope().Lookup(named.Obj().Name() + "_" + name).(*types.TypeName)
+		if wrapper == nil {
+			return nil
+		}
+		if w := namedOf(wrapper.Type()); w != nil {
+			if f, tag := structField(w, name); f != nil {
+				return c.field(w, f, tag)
+			}
+		}
+	}
+	return nil
+}
+
+// checkLiteral reports, in the server and the shared module, a CONTENT field set in a message literal.
+func (c *checker) checkLiteral(lit *ast.CompositeLit) {
+	named := namedOf(c.pass.TypesInfo.TypeOf(lit))
+	if !c.strict || named == nil {
+		return
+	}
+	for _, elt := range lit.Elts {
+		kv, ok := elt.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		if f, tag := structField(named, key.Name); f != nil {
+			if fd := c.field(named, f, tag); fd != nil {
+				c.pass.Reportf(key.Pos(), "uses CONTENT field %s: here content is a shared/sensitive value, "+
+					"which the generated handlers make", fd.FullName())
+			}
+		}
+	}
+}
+
+// checkCall reports a String() of a message that holds content, and a CONTENT field or such a message passed to a
+// sink.
+func (c *checker) checkCall(call *ast.CallExpr) {
+	if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "String" && len(call.Args) == 0 {
+		if recv := c.pass.TypesInfo.TypeOf(sel.X); recv != nil {
+			if found := c.carriesType(recv); found != "" {
+				c.pass.Reportf(sel.Sel.Pos(), "String() prints every field, CONTENT field %s among them", found)
+			}
+		}
+	}
+	sink := c.sink(call)
+	if sink == "" {
+		return
+	}
+	for _, arg := range call.Args {
+		arg = ast.Unparen(arg)
+		if found := c.carriesType(c.pass.TypesInfo.TypeOf(arg)); found != "" {
+			c.pass.Reportf(arg.Pos(), "passes a message holding CONTENT field %s to %s, which prints every field",
+				found, sink)
+			continue
+		}
+		if c.strict { // the read itself is reported
+			continue
+		}
+		if inner, ok := arg.(*ast.CallExpr); ok && len(inner.Args) == 0 {
+			arg = ast.Unparen(inner.Fun)
+		}
+		if sel, ok := arg.(*ast.SelectorExpr); ok {
+			if fd := c.selected(sel); fd != nil {
+				c.pass.Reportf(sel.Sel.Pos(), "passes CONTENT field %s to %s", fd.FullName(), sink)
+			}
+		}
+	}
+}
+
+// sink names the function a call prints or keeps its arguments through, or "".
+func (c *checker) sink(call *ast.CallExpr) string {
+	switch fn := typeutil.Callee(c.pass.TypesInfo, call).(type) {
+	case *types.Builtin:
+		if fn.Name() == "panic" || fn.Name() == "print" || fn.Name() == "println" {
+			return fn.Name()
+		}
+	case *types.Func:
+		if pkg := fn.Pkg(); pkg != nil && (sinks[pkg.Path()] || scope.Under(pkg.Path(), sentry)) {
+			return fn.FullName()
+		}
+	}
+	return ""
+}
