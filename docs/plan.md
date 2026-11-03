@@ -37,27 +37,25 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | rebasing on V1-24 |
-| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | merges with V1-03 |
-| V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
-| V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
+| V1-07 | Build the test harness pieces | test-architect | — | S1 | in progress |
+| V1-11 | Build the server skeleton | server-engineer | — | S1 | in progress |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
-| V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
-| V1-17 | Create the iOS project | ios-engineer | V1-03, V1-22 | S1 | todo |
-| V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
+| V1-22 | Bind the core into the apps | core-engineer | — | S1 | in progress |
+| V1-17 | Create the iOS project | ios-engineer | V1-22 | S1 | todo |
+| V1-18 | Create the Android project | android-engineer | V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
-| V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
-| V1-25 | Run every tool's commands through one runner | tooling-engineer | V1-03 | S1 | todo |
+| V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
+| V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
-| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
+| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in progress |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-06 | Define core API v1 and the lifecycle | core-engineer | V2-01, V1-03 | G2a | todo |
+| V2-06 | Define core API v1 and the lifecycle | core-engineer | V2-01 | G2a | todo |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
@@ -130,22 +128,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
 
-### V1-03 · Build the codegen plugin
-**Role** contracts-engineer · **RFC** [§8.1](architecture/rfc-v3.md#81-one-schema-generated-everywhere)
-- **Goal.** Swift and Kotlin code use idiomatic generated types, never protobuf runtime classes.
-- **Notes.** One Go plugin, about 1,500 lines, with its own ~330-line wire codec and no protobuf runtime (RFC §8.1). It emits the Go dispatcher, Swift structs and enums, and Kotlin data and
-  sealed classes with closed enums and Compose-stable types, plus a generated fake client for previews and tests.
-- **Done when.** Golden tests pass, and the output compiles in an empty Swift package and an empty Gradle module.
-
-### V1-04 · Wire sqlc and migrations
-**Role** contracts-engineer · **With** server-engineer, core-engineer · **RFC** [§8.2](architecture/rfc-v3.md#82-database) [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant)
-- **Goal.** Each database's schema is plain SQL, and every row type is generated.
-- **Notes.** Numbered SQL per database (control, tenant, core), embedded, with a fresh baseline (D14). The plugin emits
-  each enum's stored names with `Scan` and `Value`, used through sqlc `overrides`, so no store maps an enum by hand
-  (RFC §8.2). The runner
-  migrates every file at boot. Enum CHECK lists are generated from proto enums, with an arch test.
-- **Done when.** An empty baseline for each database migrates in a test, and sqlc output is in `gen/`.
-
 ### V1-07 · Build the test harness pieces
 **Role** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.4](architecture/rfc-v3.md#94-rules)
 - **Goal.** Every tier has one way to fake time, HTTP, databases and the LLM.
@@ -176,7 +158,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** It includes:
   - `cmd/server`;
   - a typed `Config` that fails fast and generates `.env.example`;
-  - the Connect mux with the protovalidate interceptor. From V1-03's security review: Connect's decode errors quote
+  - the Connect mux with the protovalidate interceptor. From the codegen plugin's security review: Connect's decode errors quote
     request values, so the generated handlers install codecs that return a fixed error (with a fixture test that
     sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
     `String()` prints every field (`tools/analyzers/interceptors` enforces it; build no second guard); CONTENT stays out of responses unless response converters are generated; and
@@ -188,7 +170,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the allowlisted `slog`;
   - panic recovery that logs no arguments;
   - `/healthz`;
-  - migration of every file at boot with V1-04's `shared/migrate.Up`. The image builds with `CGO_ENABLED=0`, so pick
+  - migration of every file at boot with `shared/migrate.Up`. The image builds with `CGO_ENABLED=0`, so pick
     a non-cgo SQLite driver (tests use mattn);
   - the `deferred` table and its one-minute ticker;
   - `mise run dev:server`, with seeded SQLite.
@@ -305,7 +287,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** One store for everything a screen shows, which answers with a complete snapshot and then keyed diffs.
 - **Notes.** It follows §5.4's schema, including `chat.capabilities`. One writer plus WAL readers. Observed queries
   return a first snapshot, then insert, update, remove and move diffs. FTS5 uses `shared/searchtext`. The UI never
-  opens the file. Core Start runs V1-04's `shared/migrate.Up` on `core/store`'s files.
+  opens the file. Core Start runs `shared/migrate.Up` on `core/store`'s files.
 - **Done when.** L1 tests pass, and the first snapshot of a 50k-message chat is measured.
 
 ### V2-02 · Build the Matrix side
