@@ -31,6 +31,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-17 | Confirm the OpenAI organisation's data-sharing setting is off, and keep it off: the privacy copy says OpenAI doesn't train on our data (NF-2) | before any external build | Any time |
 | O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider | V3-02, V4-01 | Sprint 3 |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
+| O-19 | Go-ahead to download golang.org/x/net v0.61.0 (1.87 MB) and golang.org/x/crypto v0.58.0 (2.34 MB), plus the go.mod files of x/tools v0.49.0 and x/sys v0.28.0, from proxy.golang.org, checked against sum.golang.org | V2-33 | Sprint 2 |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
@@ -75,7 +76,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | todo |
 | V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
-| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20 | G2b prep | todo |
+| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
+| V2-33 | Drive bridgev2's own calls from the lifecycle | core-engineer | V2-06, O-19 | G2a | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -370,6 +372,19 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     - the lifecycle lets a test close the core's store, so `core/api`'s tests run in a synctest bubble.
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
   of `Foreground`.
+
+### V2-33 · Drive bridgev2's own calls from the lifecycle
+**Role** core-engineer · **With** mautrix-engineer · **RFC** [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background) [§5.2](architecture/rfc-v3.md#52-layout)
+- **Goal.** The lifecycle calls bridgev2 itself, and the network package adds only the probe.
+- **Notes.** Needs V2-06 and the owner's go-ahead to download golang.org/x/net and x/crypto (O-19): mautrix v0.31.0
+  is cached, but ncruces/go-sqlite3 v0.36.0 lifts both past the cached versions, and pinning older ones would be a
+  workaround. It deletes the core's `Link` and its fakes. A failed probe or a new network calls the bridge's
+  `ResetNetworkConnections`. `Wake` runs `ConnectBackground` for the doorbell's login, or connects every login for a
+  refresh. lifecycle.proto says "resets every connection" again in the same commit. V2-06's parked stash is reworked
+  onto the doorbell `Wake` and the send-order fix. Any ticket that adds a caller of `Link` or drives a login's
+  connection waits for this one.
+- **Done when.** No `Link` remains in core/, and the lifecycle tests drive a test connector that implements bridgev2's
+  `NetworkAPI` and `BackgroundSyncingNetworkAPI`.
 
 ### V2-07 · Feed the history ring
 **Role** core-engineer · **With** mautrix-engineer · **RFC** [§6.4](architecture/rfc-v3.md#64-the-chat-timeline) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02)
