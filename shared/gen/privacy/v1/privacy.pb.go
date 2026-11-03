@@ -4,7 +4,8 @@
 // 	protoc        (unknown)
 // source: privacy/v1/privacy.proto
 
-// How the server and the core treat each field. Every string and bytes field in api/ and core/ declares its sensitivity.
+// How the server, the core and the apps treat each field. Every string and bytes field in api/, core/ and routes/
+// declares its sensitivity.
 
 package privacyv1
 
@@ -24,15 +25,15 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Sensitivity is what a field may hold, and so how the server may handle it.
+// Sensitivity is what a field may hold, and so how the server may handle it. The apps' generated types print a field
+// only when it declares NONE, or holds no text and declares nothing; any other prints as [redacted].
 type Sensitivity int32
 
 const (
 	Sensitivity_SENSITIVITY_UNSPECIFIED Sensitivity = 0
 	// Raw content or a credential: message text, media, a prompt, a model's output, a session token, a typed login code.
 	// In a request, handlers receive it as sensitive.Text or sensitive.Media, so it never prints; in a response nothing
-	// wraps it. The apps' generated types print it as [redacted]. Validation rules on it bound size only; a pattern rule
-	// would echo it.
+	// wraps it. Validation rules on it bound size only; a pattern rule would echo it.
 	Sensitivity_SENSITIVITY_CONTENT Sensitivity = 1
 	// An identifier that names a person, chat or device: it may appear in logs only through the allowlisted logger.
 	Sensitivity_SENSITIVITY_IDENTIFIER Sensitivity = 2

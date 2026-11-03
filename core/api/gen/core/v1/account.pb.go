@@ -359,7 +359,7 @@ type LoginFlow struct {
 	// The flow's name, as the connector gives it: "Pairing code", say.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// What the flow asks of the user, as the connector gives it.
-	Description   string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Detail        string `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -415,9 +415,9 @@ func (x *LoginFlow) GetName() string {
 	return ""
 }
 
-func (x *LoginFlow) GetDescription() string {
+func (x *LoginFlow) GetDetail() string {
 	if x != nil {
-		return x.Description
+		return x.Detail
 	}
 	return ""
 }
@@ -1196,7 +1196,7 @@ type LoginField struct {
 	// The field's label.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// More about the field, or empty.
-	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Detail string `protobuf:"bytes,4,opt,name=detail,proto3" json:"detail,omitempty"`
 	// A regular expression the value must match, or empty.
 	Pattern       string `protobuf:"bytes,5,opt,name=pattern,proto3" json:"pattern,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1254,9 +1254,9 @@ func (x *LoginField) GetName() string {
 	return ""
 }
 
-func (x *LoginField) GetDescription() string {
+func (x *LoginField) GetDetail() string {
 	if x != nil {
-		return x.Description
+		return x.Detail
 	}
 	return ""
 }
@@ -1736,12 +1736,12 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"\x13\n" +
 	"\x11LoginFlowsRequest\">\n" +
 	"\x12LoginFlowsResponse\x12(\n" +
-	"\x05flows\x18\x01 \x03(\v2\x12.core.v1.LoginFlowR\x05flows\"\x8e\x01\n" +
+	"\x05flows\x18\x01 \x03(\v2\x12.core.v1.LoginFlowR\x05flows\"\x84\x01\n" +
 	"\tLoginFlow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12'\n" +
 	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12\x18\n" +
-	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12&\n" +
-	"\vdescription\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\vdescription\"4\n" +
+	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1c\n" +
+	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\"4\n" +
 	"\x11StartLoginRequest\x12\x1f\n" +
 	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\"7\n" +
 	"\x12StartLoginResponse\x12!\n" +
@@ -1796,13 +1796,13 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"accountKey\x1a(\n" +
 	"\x06Failed\x12\x1e\n" +
 	"\amessage\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\amessageB\x06\n" +
-	"\x04kind\"\xb1\x01\n" +
+	"\x04kind\"\xa7\x01\n" +
 	"\n" +
 	"LoginField\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12+\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x17.core.v1.LoginFieldTypeR\x04type\x12\x18\n" +
-	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12&\n" +
-	"\vdescription\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\vdescription\x12\x1e\n" +
+	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12\x1c\n" +
+	"\x06detail\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\x06detail\x12\x1e\n" +
 	"\apattern\x18\x05 \x01(\tB\x04\x88\xb5\x18\x03R\apattern\"\x1a\n" +
 	"\x18ObserveSyncStatusRequest\"\x91\x01\n" +
 	"\x19ObserveSyncStatusResponse\x12\x1a\n" +

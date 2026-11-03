@@ -45,7 +45,7 @@ message LoginFlow {
   // The flow's name, as the connector gives it: "Pairing code", say.
   string name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // What the flow asks of the user, as the connector gives it.
-  string description = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  string detail = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
 // StartLoginRequest names the flow to start.
@@ -210,7 +210,7 @@ message LoginField {
   // The field's label.
   string name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // More about the field, or empty.
-  string description = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  string detail = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // A regular expression the value must match, or empty.
   string pattern = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }

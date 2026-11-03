@@ -77,13 +77,13 @@ public struct LoginFlow: Hashable, Sendable {
     /// The flow's name, as the connector gives it: "Pairing code", say.
     public var name: String
     /// What the flow asks of the user, as the connector gives it.
-    public var description: String
+    public var detail: String
 
-    public init(key: String = "", networkName: String = "", name: String = "", description: String = "") {
+    public init(key: String = "", networkName: String = "", name: String = "", detail: String = "") {
         self.key = key
         self.networkName = networkName
         self.name = name
-        self.description = description
+        self.detail = detail
     }
 }
 
@@ -297,15 +297,15 @@ public struct LoginField: Hashable, Sendable {
     /// The field's label.
     public var name: String
     /// More about the field, or empty.
-    public var description: String
+    public var detail: String
     /// A regular expression the value must match, or empty.
     public var pattern: String
 
-    public init(id: String = "", type: LoginFieldType, name: String = "", description: String = "", pattern: String = "") {
+    public init(id: String = "", type: LoginFieldType, name: String = "", detail: String = "", pattern: String = "") {
         self.id = id
         self.type = type
         self.name = name
-        self.description = description
+        self.detail = detail
         self.pattern = pattern
     }
 }
@@ -384,24 +384,24 @@ extension LoginFlow: ProtoMessage {
         var key: String = ""
         var networkName: String = ""
         var name: String = ""
-        var description: String = ""
+        var detail: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
             case 2: networkName = try r.string()
             case 3: name = try r.string()
-            case 4: description = try r.string()
+            case 4: detail = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, networkName: networkName, name: name, description: description)
+        self.init(key: key, networkName: networkName, name: name, detail: detail)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, key)
         w.string(2, networkName)
         w.string(3, name)
-        w.string(4, description)
+        w.string(4, detail)
     }
 }
 
@@ -763,26 +763,26 @@ extension LoginField: ProtoMessage {
         var id: String = ""
         var type: LoginFieldType? = nil
         var name: String = ""
-        var description: String = ""
+        var detail: String = ""
         var pattern: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: id = try r.string()
             case 2: type = try r.enumValue(LoginFieldType.self)
             case 3: name = try r.string()
-            case 4: description = try r.string()
+            case 4: detail = try r.string()
             case 5: pattern = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(id: id, type: try required(type, "core.v1.LoginField.type"), name: name, description: description, pattern: pattern)
+        self.init(id: id, type: try required(type, "core.v1.LoginField.type"), name: name, detail: detail, pattern: pattern)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, id)
         w.enumValue(2, type)
         w.string(3, name)
-        w.string(4, description)
+        w.string(4, detail)
         w.string(5, pattern)
     }
 }

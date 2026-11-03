@@ -15,6 +15,7 @@ import (
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -216,14 +217,14 @@ var File_routes_v1_routes_proto protoreflect.FileDescriptor
 
 const file_routes_v1_routes_proto_rawDesc = "" +
 	"\n" +
-	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\"\xdc\x01\n" +
+	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\x1a\x18privacy/v1/privacy.proto\"\xe2\x01\n" +
 	"\x05Route\x12.\n" +
 	"\x05chats\x18\x01 \x01(\v2\x16.routes.v1.Route.ChatsH\x00R\x05chats\x12C\n" +
 	"\fconversation\x18\x02 \x01(\v2\x1d.routes.v1.Route.ConversationH\x00R\fconversation\x1a\x13\n" +
 	"\x05Chats:\n" +
-	"\x82\xb5\x18\x06/chats\x1a@\n" +
-	"\fConversation\x12\x19\n" +
-	"\bchat_key\x18\x01 \x01(\tR\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}B\a\n" +
+	"\x82\xb5\x18\x06/chats\x1aF\n" +
+	"\fConversation\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}B\a\n" +
 	"\x05route:>\n" +
 	"\tdeep_link\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\bdeepLinkB\x93\x01\n" +
 	"\rcom.routes.v1B\vRoutesProtoP\x01Z0telephone.computer/shared/gen/routes/v1;routesv1\xa2\x02\x03RXX\xaa\x02\tRoutes.V1\xca\x02\tRoutes\\V1\xe2\x02\x15Routes\\V1\\GPBMetadata\xea\x02\n" +

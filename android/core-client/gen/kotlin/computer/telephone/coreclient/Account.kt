@@ -96,32 +96,32 @@ data class LoginFlow(
     // The flow's name, as the connector gives it: "Pairing code", say.
     val name: String = "",
     // What the flow asks of the user, as the connector gives it.
-    val description: String = "",
+    val detail: String = "",
 ) {
     companion object : ProtoCodec<LoginFlow> {
         override fun read(r: ProtoReader): LoginFlow {
             var key = ""
             var networkName = ""
             var name = ""
-            var description = ""
+            var detail = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> key = r.string()
                     2 -> networkName = r.string()
                     3 -> name = r.string()
-                    4 -> description = r.string()
+                    4 -> detail = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return LoginFlow(key = key, networkName = networkName, name = name, description = description)
+            return LoginFlow(key = key, networkName = networkName, name = name, detail = detail)
         }
 
         override fun write(w: ProtoWriter, value: LoginFlow) {
             w.string(1, value.key)
             w.string(2, value.networkName)
             w.string(3, value.name)
-            w.string(4, value.description)
+            w.string(4, value.detail)
         }
     }
 }
@@ -603,7 +603,7 @@ data class LoginField(
     // The field's label.
     val name: String = "",
     // More about the field, or empty.
-    val description: String = "",
+    val detail: String = "",
     // A regular expression the value must match, or empty.
     val pattern: String = "",
 ) {
@@ -612,7 +612,7 @@ data class LoginField(
             var id = ""
             var type: LoginFieldType? = null
             var name = ""
-            var description = ""
+            var detail = ""
             var pattern = ""
             while (true) {
                 val tag = r.next() ?: break
@@ -620,19 +620,19 @@ data class LoginField(
                     1 -> id = r.string()
                     2 -> type = r.enumValue(LoginFieldType.entries)
                     3 -> name = r.string()
-                    4 -> description = r.string()
+                    4 -> detail = r.string()
                     5 -> pattern = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return LoginField(id = id, type = required(type, "core.v1.LoginField.type"), name = name, description = description, pattern = pattern)
+            return LoginField(id = id, type = required(type, "core.v1.LoginField.type"), name = name, detail = detail, pattern = pattern)
         }
 
         override fun write(w: ProtoWriter, value: LoginField) {
             w.string(1, value.id)
             w.enumValue(2, value.type)
             w.string(3, value.name)
-            w.string(4, value.description)
+            w.string(4, value.detail)
             w.string(5, value.pattern)
         }
     }

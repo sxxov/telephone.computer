@@ -5,6 +5,7 @@ syntax = "proto3";
 package routes.v1;
 
 import "google/protobuf/descriptor.proto";
+import "privacy/v1/privacy.proto";
 
 extend google.protobuf.MessageOptions {
   // The route's deep-link path. Each {field} segment is that string field's value.
@@ -29,6 +30,6 @@ message Route {
     option (deep_link) = "/chats/{chat_key}";
 
     // The chat shown.
-    string chat_key = 1;
+    string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
   }
 }

@@ -1,6 +1,7 @@
 syntax = "proto3";
 
-// How the server and the core treat each field. Every string and bytes field in api/ and core/ declares its sensitivity.
+// How the server, the core and the apps treat each field. Every string and bytes field in api/, core/ and routes/
+// declares its sensitivity.
 package privacy.v1;
 
 import "google/protobuf/descriptor.proto";
@@ -11,13 +12,13 @@ extend google.protobuf.FieldOptions {
   Sensitivity sensitivity = 50001;
 }
 
-// Sensitivity is what a field may hold, and so how the server may handle it.
+// Sensitivity is what a field may hold, and so how the server may handle it. The apps' generated types print a field
+// only when it declares NONE, or holds no text and declares nothing; any other prints as [redacted].
 enum Sensitivity {
   SENSITIVITY_UNSPECIFIED = 0;
   // Raw content or a credential: message text, media, a prompt, a model's output, a session token, a typed login code.
   // In a request, handlers receive it as sensitive.Text or sensitive.Media, so it never prints; in a response nothing
-  // wraps it. The apps' generated types print it as [redacted]. Validation rules on it bound size only; a pattern rule
-  // would echo it.
+  // wraps it. Validation rules on it bound size only; a pattern rule would echo it.
   SENSITIVITY_CONTENT = 1;
   // An identifier that names a person, chat or device: it may appear in logs only through the allowlisted logger.
   SENSITIVITY_IDENTIFIER = 2;
