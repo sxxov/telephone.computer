@@ -13,21 +13,22 @@ struct Literals: View {
     var body: some View {
         VStack(spacing: 8) { // want "numbers from DesignSystem"
             Text("a")
-                .foregroundStyle(Color(red: level, green: level, blue: level)) // want "colours from DesignSystem"
-                .background(Color(.sRGB, white: level, opacity: level)) // want "colours from DesignSystem"
-                .tint(Color(hue: level, saturation: level, brightness: level)) // want "colours from DesignSystem"
+                .foregroundStyle(Color(red: level, green: level, blue: level)) // want "names no Color or Font type"
+                .background(Color(.sRGB, white: level, opacity: level)) // want "names no Color or Font type"
+                .tint(Color(hue: level, saturation: level, brightness: level)) // want "names no Color or Font type"
             Text("b")
-                .foregroundStyle(Color("Brand")) // want "colours from DesignSystem"
-                .background(Color.gray.opacity(level)) // want "colours from DesignSystem"
+                .foregroundStyle(Color("Brand")) // want "names no Color or Font type"
+                .background(Color.gray.opacity(level)) // want "names no Color or Font type"
                 .tint(.blue) // want "colours from DesignSystem"
                 .overlay(.black) // want "colours from DesignSystem"
                 .shadow(color: .black, radius: 0) // want "colours from DesignSystem"
             Text("c")
-                .foregroundStyle(Color(uiColor: .systemRed)) // want "colours from DesignSystem"
-                .background(Color(#colorLiteral(red: 0, green: 0, blue: 0, alpha: 0))) // want "colours from DesignSystem"
+                .foregroundStyle(Color(uiColor: .systemRed)) // want "names no Color or Font type|takes its colours"
+                .background(Color(#colorLiteral(red: 0, green: 0, blue: 0, alpha: 0))) // want "names no Color or Font type|takes its colours"
             Text("d")
                 .font(.system(size: size, weight: .semibold)) // want "fonts from DesignSystem"
                 .font(.custom("Inter", size: size)) // want "fonts from DesignSystem"
+                .font(Font.body) // want "names no Color or Font type"
             Text("e")
                 .padding(16) // want "numbers from DesignSystem"
                 .padding(.horizontal, 12) // want "numbers from DesignSystem"
@@ -54,6 +55,21 @@ struct Literals: View {
             return true
         }
         return false
+    }
+}
+
+// Colours and fonts by type name, and hues as implicit members.
+struct Implicit {
+    let tone: Color = .red // want "names no Color or Font type|takes its colours"
+    var accent: Color { .orange } // want "names no Color or Font type|takes its colours"
+    let body = UIFont.preferredFont(forTextStyle: .body) // want "names no Color or Font type"
+
+    func pick(_ flag: Bool) -> Color { // want "names no Color or Font type"
+        flag ? .red : .blue // want "takes its colours"
+    }
+
+    func last() -> Color { // want "names no Color or Font type"
+        return .purple // want "takes its colours"
     }
 }
 

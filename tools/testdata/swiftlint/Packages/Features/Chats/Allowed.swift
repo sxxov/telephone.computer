@@ -16,7 +16,7 @@ struct Allowed: View {
                     .padding(.horizontal)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.background)
-                    .background(Color.clear)
+                    .background(.clear)
             }
             Spacer(minLength: 0)
             // A comment may say Color.red, .padding(16) or #if os(iOS).

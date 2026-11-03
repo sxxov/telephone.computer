@@ -18,11 +18,21 @@ trailing_comma:
 # where a token belongs; 0 is no value, so it stays allowed. Semantic system styles (.primary, .secondary, .tint) are
 # not literals.
 custom_rules:
+  # A colour or font a feature makes or names by its type, so .clear rather than Color.clear.
+  colour_or_font_type:
+    name: Colour or font type
+    included: /Packages/Features/
+    regex: \b(Color|UIColor|CGColor|Font|UIFont)\b
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A feature module names no Color or Font type; DesignSystem gives its colours and fonts (RFC 6.5)
+    severity: error
+  # A colour with no type named: a hue as an implicit member, a colour literal, a system hue, or black or white where a
+  # colour goes (.black alone is also a font weight).
   literal_colour:
     name: Literal colour
     included: /Packages/Features/
     regex: >-
-      (\b(Color|UIColor|CGColor)\s*\(\s*(red|green|blue|hue|white|hex|cgColor|displayP3Red|\.sRGB|\.sRGBLinear|\.displayP3)|\bColor\s*\((?=\s*")|#colorLiteral\b|\b(Color|UIColor)\s*\.\s*(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey|black|white)\b|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b|[(,:]\s*\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey)\b|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)
+      ((?<![\w\])}])\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|grey)\b|#colorLiteral\b|\.system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray[2-6]?)\b|\b(foregroundStyle|foregroundColor|background|backgroundStyle|tint|fill|stroke|strokeBorder|border|overlay|shadow\(\s*color:)\s*\(?\s*\.(black|white)\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module takes its colours from DesignSystem (RFC 6.5)
     severity: error
