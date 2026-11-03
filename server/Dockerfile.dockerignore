@@ -1,0 +1,17 @@
+# The server image's build context, as an allowlist: the Go workspace's module files and the sources the server
+# builds from. Docker reads this file for server/Dockerfile; server/fly.toml names it for Fly.
+*
+!go.work
+!go.work.sum
+!core/go.mod
+!core/go.sum
+!server/
+!shared/
+!tools/go.mod
+!tools/go.sum
+
+# Never send these, even inside allowed directories.
+**/*_test.go
+**/testdata
+**/.env*
+**/.DS_Store

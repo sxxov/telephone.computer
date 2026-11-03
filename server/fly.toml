@@ -1,0 +1,40 @@
+# staging-v3 (RFC §7.10): one app, one machine, one volume. Deploy with `mise run deploy:staging`, which builds on
+# Fly's remote builder from the repository root (the Go workspace; Dockerfile.dockerignore keeps the context small).
+#
+# First-time setup, from the repository root: `fly apps create telephone-computer-staging-v3 --org personal`, then
+# `mise run deploy:staging`, whose first run creates the machine and its volume in primary_region.
+# A region move: change primary_region, destroy the machine and its volume (only while staging holds nothing worth
+# keeping; otherwise restore into the new volume), then deploy.
+app = "telephone-computer-staging-v3"
+# The one region line (D18). The first deploy creates the volume here, and the machine follows its volume.
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+  ignorefile = "Dockerfile.dockerignore"
+
+[mounts]
+  # Every file the server keeps lives here (RFC §7.2). Fly snapshots it daily and keeps five days.
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One machine that never stops: the server runs a one-minute ticker over its deferred work.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    grace_period = "5s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  # The smallest machine until a measurement asks for more.
+  size = "shared-cpu-1x"
+  memory = "256mb"
