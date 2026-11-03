@@ -5,7 +5,6 @@ package layers
 
 import (
 	"strconv"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -41,7 +40,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, file := range pass.Files {
-		test := strings.HasSuffix(pass.Fset.Position(file.Package).Filename, "_test.go")
+		test := scope.TestFile(pass, file)
 		for _, spec := range file.Imports {
 			path, err := strconv.Unquote(spec.Path.Value)
 			if err != nil {
