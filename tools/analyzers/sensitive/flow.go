@@ -11,15 +11,16 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Where a revealed value may go (RFC §7.4, T7). In server/ingest and server/llm, a value RevealText or RevealMedia
-// returns, and every value made from it (a substring, a conversion, a concatenation, a slice or struct holding it, a
-// variable assigned it, a parameter a call passes it to), may only be wrapped again (sensitive.NewText, NewMedia),
-// given to the request encoder (scope.Encoders), or reduced to a fact that holds none of it: a length, a comparison,
-// a count. On its way it may pass through the content path's own functions, which are checked the same way, through
-// the standard library's pure text functions (strings, bytes, unicode, utf8, base64) and through an in-memory buffer
-// or JSON encoder over one. Anything else is reported: a log, a print, an error's text, a field of another package's
-// type, a package variable, a channel, another package's function, or a return from an exported function, whose
-// callers are outside. Tests are not checked.
+// Where a revealed value may go (RFC §7.4, T7), in server/ingest and server/llm outside tests. The rule follows a
+// value RevealText or RevealMedia returns through local variables, direct calls to the content path's functions (their
+// parameters and returns), conversions, operators, slicing and composite literals, and reports it reaching another
+// package's function, a field of another package's struct, a package variable, a channel or an exported function's
+// return. It allows sensitive.NewText and NewMedia, the request encoder (scope.Encoders), facts (a length, a
+// comparison), the strings, bytes, unicode, utf8 and base64 packages, and a JSON encoder over a local buffer.
+//
+// It is a first cut. Content still gets past it through closures, bare returns and out-parameters, aliases, copy and
+// append, bytes' and strings' writers, the encoder's output, response bodies, interface method calls and struct
+// fields. V2-32 closes these.
 
 // pure are the packages whose functions only compute: what they return from a revealed value is revealed too.
 var pure = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "encoding/base64"}
