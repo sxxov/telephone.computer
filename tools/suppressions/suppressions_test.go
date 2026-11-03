@@ -3,7 +3,6 @@ package main
 import (
 	"io/fs"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,37 +16,22 @@ import (
 // not SwiftLint's marker in another case, nor outside ios/.
 func TestFindOnTheFixture(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", "testdata", "suppressions")
-	marks, err := driver.ReadMarks(root, "", regexp.MustCompile(`// want "([^"]*)"`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(marks) == 0 {
-		t.Fatal("testdata/suppressions marks no finding")
-	}
-	var files []string
-	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+	find := func(root string) ([]baselines.Finding, error) {
+		var files []string
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+			rel, err := filepath.Rel(root, path)
+			files = append(files, filepath.ToSlash(rel))
 			return err
+		})
+		if err != nil {
+			return nil, err
 		}
-		rel, err := filepath.Rel(root, path)
-		files = append(files, filepath.ToSlash(rel))
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+		return Find(root, files)
 	}
-	found, err := Find(root, files)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var findings []baselines.Finding
-	for _, f := range found {
-		findings = append(findings, baselines.Finding{Pos: f.Pos, Message: f.Message})
-	}
-	for _, problem := range marks.Compare(findings) {
-		t.Error(problem)
-	}
+	fixture.Lint(t, filepath.Join("..", "testdata", "suppressions"), driver.SlashWant, nil, find)
 }
 
 // The check reads what git lists under ios/, tracked or new, never an ignored build folder, and a tree without ios/

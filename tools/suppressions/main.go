@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 
+	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/scope"
 )
@@ -104,17 +105,11 @@ func Files(root string) ([]string, error) {
 	return files, nil
 }
 
-// Finding is a linter's command at a file's line.
-type Finding struct {
-	// Pos is file:line, the file slash-separated from the root.
-	Pos, Message string
-}
-
-// Find returns a finding for each line holding the marker of a ban whose folder holds the file, in files
+// Find returns a finding, at file:line, for each line holding the marker of a ban whose folder holds the file, in files
 // (slash-separated from root). A file that is gone is skipped: git lists a deleted file until its deletion is
 // committed.
-func Find(root string, files []string) ([]Finding, error) {
-	var found []Finding
+func Find(root string, files []string) ([]baselines.Finding, error) {
+	var found []baselines.Finding
 	for _, file := range files {
 		for _, ban := range Bans {
 			if !scope.Within(file, ban.Root) {
@@ -129,7 +124,7 @@ func Find(root string, files []string) ([]Finding, error) {
 			}
 			for i, line := range strings.Split(string(data), "\n") {
 				if strings.Contains(line, ban.Marker) {
-					found = append(found, Finding{
+					found = append(found, baselines.Finding{
 						Pos: fmt.Sprintf("%s:%d", file, i+1),
 						Message: fmt.Sprintf("a %s command (%s) switches its rules off in one place: fix the code, "+
 							"or propose a change to the rule", ban.Linter, ban.Marker),
