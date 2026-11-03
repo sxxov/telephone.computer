@@ -29,6 +29,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-14 | Keep your Apple ID signed in to Xcode (the free Personal Team) so side-by-side builds reach your iPhone. Free profiles expire every 7 days, so a reinstall needs the phone reachable | V1-23, V3-08, V3-10 | Sprint 1 |
 | O-16 | Apply to OpenAI for zero data retention on the project, so the retention callout (NF-2) can say so | — | Any time |
 | O-17 | Confirm the OpenAI organisation's data-sharing setting is off, and keep it off: the privacy copy says OpenAI doesn't train on our data (NF-2) | before any external build | Any time |
+| O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider | V3-02, V4-01 | Sprint 3 |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
@@ -56,7 +57,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-12 | Build sign-in and devices | server-engineer | — | G1 | in progress |
+| V2-12 | Build sign-in and devices | server-engineer | — | G1 | in review |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in progress |
