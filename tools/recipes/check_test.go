@@ -1,0 +1,104 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+const agentsOK = `# Repo
+
+## Not built yet
+- 'gen/' and 'mise run gen' (V9-01); the 'add-test' recipe (V9-02): meanwhile 'lib/thing.go'.
+
+## Every change
+Run 'mise run check', see 'lib/thing.go#Thing', and generate into 'gen/'.
+`
+
+const recipeOK = `---
+name: add-thing
+description: Use when adding a thing.
+---
+
+## Steps
+1. Copy 'lib/thing.go#Thing', then follow the 'add-test' recipe.
+
+## Reference
+- 'lib/thing.go'
+
+## Done when
+- 'mise run check' passes.
+`
+
+// repo returns a passing repository, with files replaced or added by edits (path, then contents; "" deletes).
+func repo(edits ...string) fstest.MapFS {
+	fsys := fstest.MapFS{
+		"mise.toml":                         {Data: []byte("[tasks.check]\nrun = \"x\"\n")},
+		"lib/thing.go":                      {Data: []byte("package lib\n\ntype Thing struct{}\n")},
+		agentsFile:                          {Data: []byte(tick(agentsOK))},
+		".claude/skills/add-thing/SKILL.md": {Data: []byte(tick(recipeOK))},
+	}
+	for i := 0; i+1 < len(edits); i += 2 {
+		if edits[i+1] == "" {
+			delete(fsys, edits[i])
+			continue
+		}
+		fsys[edits[i]] = &fstest.MapFile{Data: []byte(tick(edits[i+1]))}
+	}
+	return fsys
+}
+
+func problems(t *testing.T, fsys fstest.MapFS) []string {
+	t.Helper()
+	c, err := check(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, p := range c.problems {
+		out = append(out, p.String())
+	}
+	return out
+}
+
+func TestCheckPassesWithPendingNamesAndRecipes(t *testing.T) {
+	if got := problems(t, repo()); len(got) != 0 {
+		t.Errorf("problems on a clean repository: %v", got)
+	}
+}
+
+func TestCheckFails(t *testing.T) {
+	recipe := ".claude/skills/add-thing/SKILL.md"
+	cases := []struct {
+		why   string
+		fsys  fstest.MapFS
+		wants string
+	}{
+		{"a pending item has landed", repo("gen/a.go", "package gen\n"), `agents.md:4: gen exists now`},
+		{"a pending recipe has landed", repo(".claude/skills/add-test/SKILL.md", "x"), "the add-test recipe exists now"},
+		{"a pending item has no ticket", repo(agentsFile, "## Not built yet\n- 'gen/' soon.\n"), "without the ticket"},
+		{"a fallback after meanwhile is missing", repo("lib/thing.go", ""), "agents.md:4: lib/thing.go does not exist"},
+		{"a recipe names a missing symbol", repo("lib/thing.go", "package lib\n\ntype Other struct{}\n"),
+			recipe + ":7: lib/thing.go#Thing does not declare Thing"},
+		{"a recipe names a missing task", repo(recipe, strings.Replace(recipeOK, "mise run check", "mise run lint", 1)),
+			"mise run lint is not a task"},
+		{"no frontmatter", repo(recipe, recipeOK[strings.Index(recipeOK, "## Steps"):]), "frontmatter"},
+		{"the frontmatter name is not the folder", repo(recipe, strings.Replace(recipeOK, "add-thing", "x", 1)),
+			`name "x" is not its folder "add-thing"`},
+		{"no description", repo(recipe, strings.Replace(recipeOK, "Use when adding a thing.", "", 1)), "no frontmatter description"},
+		{"a section is missing", repo(recipe, strings.Replace(recipeOK, "## Done when", "## Done", 1)), `no "## Done when"`},
+		{"the reference names no path", repo(recipe, strings.Replace(recipeOK, "- 'lib/thing.go'", "- the thing", 1)),
+			"names no reference module"},
+		{"a recipe is over 60 lines", repo(recipe, recipeOK+strings.Repeat("\n", 60)), "a recipe has at most 60"},
+		{"agents.md is over 60 lines", repo(agentsFile, agentsOK+strings.Repeat("\n", 60)), "the cap is 60"},
+		{"a recipe folder has no SKILL.md", repo(".claude/skills/empty/notes.txt", "x"), ".claude/skills/empty: has no SKILL.md"},
+		{"a stray file in the skills folder", repo(".claude/skills/README.md", "x"), "is not a recipe folder"},
+	}
+	for _, c := range cases {
+		got := problems(t, c.fsys)
+		if !strings.Contains(fmt.Sprint(got), c.wants) {
+			t.Errorf("%s: got %v, want a problem containing %q", c.why, got, c.wants)
+		}
+	}
+}
