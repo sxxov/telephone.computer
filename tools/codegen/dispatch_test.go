@@ -81,8 +81,8 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	}
 }
 
-// core answers Send with a refusal and streams two updates for any timeline; it has no other method.
-type core struct{ corev1.API }
+// core answers Send with a refusal and streams two updates for any timeline; its other methods are unbuilt.
+type core struct{ corev1.UnimplementedAPI }
 
 func (core) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
 	if req.GetText() == "" {
@@ -117,6 +117,21 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	}
 	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
 		t.Errorf("Call on a streaming method = %v, want ErrUnknownProcedure", err)
+	}
+}
+
+// A method the core has not built fails, through Call and Subscribe alike, naming its procedure and wrapping
+// errors.ErrUnsupported.
+func TestAnUnbuiltMethodFailsNamingItsProcedure(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, err := corev1.Call(ctx, core{}, corev1.ChatServiceMarkReadProcedure, nil)
+	if !errors.Is(err, errors.ErrUnsupported) || !strings.HasPrefix(err.Error(), corev1.ChatServiceMarkReadProcedure+": ") {
+		t.Errorf("Call on an unbuilt method = %v, want its procedure and ErrUnsupported", err)
+	}
+	err = corev1.Subscribe(ctx, core{}, corev1.InboxServiceObserveInboxProcedure, nil, func([]byte) error { return nil })
+	if !errors.Is(err, errors.ErrUnsupported) || !strings.HasPrefix(err.Error(), corev1.InboxServiceObserveInboxProcedure+": ") {
+		t.Errorf("Subscribe on an unbuilt method = %v, want its procedure and ErrUnsupported", err)
 	}
 }
 

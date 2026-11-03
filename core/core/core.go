@@ -18,6 +18,9 @@ var ErrNotStarted = errors.New("the core has not started")
 
 // Core implements the core API. Its methods are safe to call concurrently.
 type Core struct {
+	// UnimplementedAPI fails each method whose machinery is not built yet with errors.ErrUnsupported, so an app sees
+	// the gap at once; each method gains its own definition here when its machinery lands.
+	corev1.UnimplementedAPI
 	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
 	host corev1.PlatformHostService
 	// store is core.sqlite, which Start opens.

@@ -157,6 +157,134 @@ const (
 	MessageServiceForwardProcedure           = "/core.v1.MessageService/Forward"
 )
 
+// UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.
+// The core embeds it, so each method it has not built yet fails until it is.
+type UnimplementedAPI struct{}
+
+func (UnimplementedAPI) LoginFlows(context.Context, *LoginFlowsRequest) (*LoginFlowsResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceLoginFlowsProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) StartLogin(context.Context, *StartLoginRequest) (*StartLoginResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceStartLoginProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SubmitLoginStep(context.Context, *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceSubmitLoginStepProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) CancelLogin(context.Context, *CancelLoginRequest) (*CancelLoginResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceCancelLoginProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Logout(context.Context, *LogoutRequest) (*LogoutResponse, error) {
+	return nil, fmt.Errorf("%s: %w", AccountServiceLogoutProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveLogin(context.Context, *ObserveLoginRequest, func(*ObserveLoginResponse) error) error {
+	return fmt.Errorf("%s: %w", AccountServiceObserveLoginProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveSyncStatus(context.Context, *ObserveSyncStatusRequest, func(*ObserveSyncStatusResponse) error) error {
+	return fmt.Errorf("%s: %w", AccountServiceObserveSyncStatusProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveInbox(context.Context, *ObserveInboxRequest, func(*ObserveInboxResponse) error) error {
+	return fmt.Errorf("%s: %w", InboxServiceObserveInboxProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
+	return nil, fmt.Errorf("%s: %w", InboxServiceSetPinnedProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SetArchived(context.Context, *SetArchivedRequest) (*SetArchivedResponse, error) {
+	return nil, fmt.Errorf("%s: %w", InboxServiceSetArchivedProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SetMuted(context.Context, *SetMutedRequest) (*SetMutedResponse, error) {
+	return nil, fmt.Errorf("%s: %w", InboxServiceSetMutedProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SetMarkedUnread(context.Context, *SetMarkedUnreadRequest) (*SetMarkedUnreadResponse, error) {
+	return nil, fmt.Errorf("%s: %w", InboxServiceSetMarkedUnreadProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveChat(context.Context, *ObserveChatRequest, func(*ObserveChatResponse) error) error {
+	return fmt.Errorf("%s: %w", ChatServiceObserveChatProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveTimeline(context.Context, *ObserveTimelineRequest, func(*ObserveTimelineResponse) error) error {
+	return fmt.Errorf("%s: %w", ChatServiceObserveTimelineProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Send(context.Context, *SendRequest) (*SendResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceSendProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SendAttachment(context.Context, *SendAttachmentRequest) (*SendAttachmentResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceSendAttachmentProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) MarkRead(context.Context, *MarkReadRequest) (*MarkReadResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceMarkReadProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) SetTyping(context.Context, *SetTypingRequest) (*SetTypingResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ChatServiceSetTypingProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) ObserveContacts(context.Context, *ObserveContactsRequest, func(*ObserveContactsResponse) error) error {
+	return fmt.Errorf("%s: %w", ContactServiceObserveContactsProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) StartChat(context.Context, *StartChatRequest) (*StartChatResponse, error) {
+	return nil, fmt.Errorf("%s: %w", ContactServiceStartChatProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Start(context.Context, *StartRequest) (*StartResponse, error) {
+	return nil, fmt.Errorf("%s: %w", LifecycleServiceStartProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Foreground(context.Context, *ForegroundRequest) (*ForegroundResponse, error) {
+	return nil, fmt.Errorf("%s: %w", LifecycleServiceForegroundProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Background(context.Context, *BackgroundRequest) (*BackgroundResponse, error) {
+	return nil, fmt.Errorf("%s: %w", LifecycleServiceBackgroundProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Wake(context.Context, *WakeRequest) (*WakeResponse, error) {
+	return nil, fmt.Errorf("%s: %w", LifecycleServiceWakeProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) NetworkChanged(context.Context, *NetworkChangedRequest) (*NetworkChangedResponse, error) {
+	return nil, fmt.Errorf("%s: %w", LifecycleServiceNetworkChangedProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Retry(context.Context, *RetryRequest) (*RetryResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceRetryProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) React(context.Context, *ReactRequest) (*ReactResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceReactProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Unreact(context.Context, *UnreactRequest) (*UnreactResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceUnreactProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Edit(context.Context, *EditRequest) (*EditResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceEditProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Delete(context.Context, *DeleteRequest) (*DeleteResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceDeleteProcedure, errors.ErrUnsupported)
+}
+
+func (UnimplementedAPI) Forward(context.Context, *ForwardRequest) (*ForwardResponse, error) {
+	return nil, fmt.Errorf("%s: %w", MessageServiceForwardProcedure, errors.ErrUnsupported)
+}
+
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
 var ErrUnknownProcedure = errors.New("unknown procedure")
 

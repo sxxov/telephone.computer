@@ -96,7 +96,8 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 }
 
 // The platform host's service runs the other way round: the app answers it and the core calls it. So it stays out of
-// the core's API, Call and CoreAPI, and becomes the core's client and the apps' protocol, dispatcher and fake.
+// the core's API, UnimplementedAPI, Call and CoreAPI, and becomes the core's client and the apps' protocol, dispatcher
+// and fake.
 func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	t.Parallel()
 	gen := pluginOf(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` } message_type { name: "E" }`+
@@ -122,6 +123,8 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 			"type PlatformHostService interface {\n\tRead(req *M) (*M, error)\n\tClear(req *E) (*E, error)\n}",
 			"func NewPlatformHostServiceClient(call func(procedure string, request []byte) ([]byte, error)) PlatformHostService {",
 			"return hostCall(c, PlatformHostServiceReadProcedure, req, &M{})",
+			"func (UnimplementedAPI) Get(context.Context, *M) (*M, error) {\n" +
+				"\treturn nil, fmt.Errorf(\"%s: %w\", SGetProcedure, errors.ErrUnsupported)\n}",
 		},
 		"CoreAPI.swift": {
 			"public protocol CoreAPI: Sendable {\n    func get(_ request: M) async throws -> M\n}",
@@ -144,6 +147,9 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	}
 	if strings.Contains(out["t/v1/dispatch.codegen.go"], "case PlatformHostService") {
 		t.Errorf("Call dispatches the platform host's methods:\n%s", out["t/v1/dispatch.codegen.go"])
+	}
+	if strings.Contains(out["t/v1/dispatch.codegen.go"], "func (UnimplementedAPI) Read") {
+		t.Errorf("UnimplementedAPI implements the platform host:\n%s", out["t/v1/dispatch.codegen.go"])
 	}
 }
 

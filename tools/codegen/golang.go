@@ -14,8 +14,9 @@ var (
 	goProto   = protogen.GoImportPath("google.golang.org/protobuf/proto")
 )
 
-// golang writes the core's dispatcher, one file per Go package: an interface per service, and Call and Subscribe,
-// which the app bindings use to reach any method by its procedure name with encoded messages; where a method is
+// golang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and Call
+// and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where a
+// method is
 // observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the platform host's
 // client, through which the core calls the app.
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
@@ -54,6 +55,7 @@ func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, s
 	g.P("package ", pkg)
 	g.P()
 	unary, streams := interfaces(g, services)
+	unimplemented(g, services)
 	entrypoints(g, unary, streams)
 	codecs(g, len(streams) > 0)
 	observedResponses(g, a, streams)
@@ -189,6 +191,34 @@ func interfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary,
 	}
 	g.P(")")
 	return unary, streams
+}
+
+// unimplemented writes UnimplementedAPI, which the core embeds so that a method it has not built yet fails with its
+// procedure's name and errors.ErrUnsupported.
+func unimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
+	ctx := g.QualifiedGoIdent(goContext.Ident("Context"))
+	unsupported := g.QualifiedGoIdent(goErrors.Ident("ErrUnsupported"))
+	errorf := g.QualifiedGoIdent(goFmt.Ident("Errorf"))
+	g.P()
+	g.P("// UnimplementedAPI implements API with methods that fail with their procedure's name and errors.ErrUnsupported.")
+	g.P("// The core embeds it, so each method it has not built yet fails until it is.")
+	g.P("type UnimplementedAPI struct{}")
+	for _, s := range services {
+		for _, m := range s.Methods {
+			err := errorf + "(\"%s: %w\", " + s.GoName + m.GoName + "Procedure, " + unsupported + ")"
+			g.P()
+			if m.Desc.IsStreamingServer() {
+				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ", func(*", m.Output.GoIdent,
+					") error) error {")
+				g.P("return ", err)
+			} else {
+				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ") (*", m.Output.GoIdent,
+					", error) {")
+				g.P("return nil, ", err)
+			}
+			g.P("}")
+		}
+	}
 }
 
 // entrypoints writes Call and Subscribe, which find a method by its procedure name.
