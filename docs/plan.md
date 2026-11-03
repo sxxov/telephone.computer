@@ -271,7 +271,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the recorder framework and the scrubber, moved from today's core (V1-13). Before the next whatsmeow bump, the
     scrubber plants a phone-shaped integer in every integer field and fails on any survivor outside a reviewed list
     of structure fields (V1-13 review items 4b/4c);
-  - today's Noise-level fake, ported for sockets.
+  - today's Noise-level fake, ported for sockets;
+  - synthetic message-secret keys in the scrubber, so encrypted reactions and phone edits, which now arrive as
+    `secretEncryptedMessage`, can be recorded. V1-14 saw one such edit never acknowledged and redelivered at every
+    connect: replay it once the keys exist, and fix it upstream if the cause is there.
 
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then

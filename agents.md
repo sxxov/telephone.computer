@@ -38,7 +38,7 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
 ## v1 is frozen
 v1 is `packages/` (the React Native app, the TS server, today's Go core in
 `packages/client/messenger/modules/connector-runtime/go`) and its Bun tooling (`scripts/`, `tests/`, `tooling/`,
-`patches/`). Until cutover (V5-01) it takes only crash and data-loss fixes to the owner's v0.x build, plus V1-13 and
+`patches/`). Until cutover (V5-01) it takes only crash and data-loss fixes to the owner's v0.x build, plus V1-14 and
 V1-16; new work goes in the v3 tree (RFC §12). A v1 edit passes `bun tc gate` on the committed tree; never edits lint
 configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to pass; and never puts raw
 content in a database, log, queue or snapshot. Old text: `git show archive/2026-11:<path>`.
