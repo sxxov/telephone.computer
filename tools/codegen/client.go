@@ -67,7 +67,62 @@ public struct FakeCoreAPI: CoreAPI {
     public init() {}
 
 %s}
-`, header("//"), api.String(), live.String(), strings.TrimSuffix(fake.String(), "\n"))
+%s`, header("//"), api.String(), live.String(), strings.TrimSuffix(fake.String(), "\n"), swiftHost(a))
+}
+
+// swiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that answers the
+// core's calls with it, and the fake that tests and previews set closures on. A method with an empty request takes no
+// argument, and one with an empty answer returns nothing, as in CoreAPI.
+func swiftHost(a *api) string {
+	if len(a.host) == 0 {
+		return ""
+	}
+	var protocol, cases, fake strings.Builder
+	for _, m := range a.host {
+		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
+		param, decode, arg, closure, ignore := "", "", "", "()", ""
+		if len(m.Input.Fields) > 0 {
+			param, decode, arg, closure, ignore = "_ request: "+in, in+"(proto: &reader)", "request", "("+in+")", "_ in "
+		}
+		sig, call := fmt.Sprintf("func %s(%s) throws", m.name, param), fmt.Sprintf("try %s(%s)", m.name, decode)
+		answer, ret := "return "+call+".encoded()", "Void"
+		if len(m.Output.Fields) > 0 {
+			sig += " -> " + out
+			ret = out
+		} else {
+			answer = call + "\n            return " + out + "().encoded()"
+		}
+		fmt.Fprintf(&protocol, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
+		fmt.Fprintf(&cases, "        case %q:\n", procedure(m.Method))
+		if decode != "" {
+			cases.WriteString("            var reader = ProtoReader(request)\n")
+		}
+		fmt.Fprintf(&cases, "            %s\n", answer)
+		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
+		fmt.Fprintf(&fake, "\n    public var %s: @Sendable %s throws -> %s = { %sthrow CoreAPIError.unimplemented(%q) }\n",
+			on, closure, ret, ignore, m.name)
+		fmt.Fprintf(&fake, "    public %s { try %s(%s) }\n", sig, on, arg)
+	}
+	return fmt.Sprintf(`
+%spublic protocol PlatformHost: Sendable {
+%s}
+
+extension PlatformHost {
+    /// Answers one call of the core: decodes the request, calls the method and encodes its answer. The app binding's
+    /// host calls it with what the core passed.
+    public func answer(_ method: String, _ request: Data) throws -> Data {
+        switch method {
+%s        default:
+            throw CoreAPIError.malformed("unknown method " + method)
+        }
+    }
+}
+
+/// FakePlatformHost answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+public struct FakePlatformHost: PlatformHost {
+    public init() {}
+%s}
+`, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "///"), protocol.String(), cases.String(), fake.String())
 }
 
 // procedure is a method's name on the transport, as Connect spells it.
@@ -124,5 +179,48 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {%s}
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {%s}
-`, header("//"), k.pkg, api.String(), live.String(), fake.String())
+%s`, header("//"), k.pkg, api.String(), live.String(), fake.String(), kotlinHost(a))
+}
+
+// kotlinHost writes the platform host's side in Kotlin, as swiftHost does in Swift.
+func kotlinHost(a *api) string {
+	if len(a.host) == 0 {
+		return ""
+	}
+	var iface, cases, fake strings.Builder
+	for _, m := range a.host {
+		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
+		param, decode, arg, params := "", "", "", "()"
+		if len(m.Input.Fields) > 0 {
+			param, decode, arg, params = "request: "+in, in+".read(ProtoReader(request))", "request", "("+in+")"
+		}
+		sig, call, ret := fmt.Sprintf("fun %s(%s)", m.name, param), fmt.Sprintf("%s(%s)", m.name, decode), "Unit"
+		answer := fmt.Sprintf("encode(%s, %s)", call, out)
+		if len(m.Output.Fields) > 0 {
+			sig += ": " + out
+			ret = out
+		} else {
+			answer = fmt.Sprintf("{\n            %s\n            encode(%s, %s)\n        }", call, out, out)
+		}
+		fmt.Fprintf(&iface, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
+		fmt.Fprintf(&cases, "        %q -> %s\n", procedure(m.Method), answer)
+		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
+		fmt.Fprintf(&fake, "\n    var %s: %s -> %s = { throw CoreAPIException.Unimplemented(%q) }\n\n    override %s = %s(%s)\n",
+			on, params, ret, m.name, sig, on, arg)
+	}
+	return fmt.Sprintf(`
+%sinterface PlatformHost {
+%s}
+
+// answer answers one call of the core: it decodes the request, calls the method and encodes its answer. The app
+// binding's host calls it with what the core passed.
+fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
+    when (method) {
+%s        else -> throw CoreAPIException.Malformed("unknown method $method")
+    }
+
+// FakePlatformHost answers each call with its function. A function left unset fails with
+// CoreAPIException.Unimplemented.
+class FakePlatformHost : PlatformHost {%s}
+`, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "//"), iface.String(), cases.String(), fake.String())
 }

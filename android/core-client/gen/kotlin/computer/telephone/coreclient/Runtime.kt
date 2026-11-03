@@ -18,7 +18,8 @@ interface CoreTransport {
 
 // CoreAPIException is a failure at the API boundary, never a domain outcome: those are cases of each response.
 sealed class CoreAPIException(message: String) : Exception(message) {
-    // An answer could not be decoded, so the core and the app were built from different schemas.
+    // An answer, or a call of the core to the app, could not be decoded: the core and the app were built from different
+    // schemas.
     class Malformed(what: String) : CoreAPIException(what)
 
     // A fake's function was not set.

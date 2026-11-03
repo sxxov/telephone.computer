@@ -15,32 +15,40 @@ var (
 )
 
 // golang writes the core's dispatcher, one file per Go package: an interface per service, and Call and Subscribe,
-// which the app bindings use to reach any method by its procedure name with encoded messages; and, where a method is
-// observed, Go's side of RowChange's shape, which the core's diff engine builds updates with.
+// which the app bindings use to reach any method by its procedure name with encoded messages; where a method is
+// observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the platform host's
+// client, through which the core calls the app.
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
 	a, err := newAPI(files)
 	if err != nil {
 		return err
 	}
 	byPackage := map[protogen.GoImportPath][]*protogen.Service{}
+	hosts := map[protogen.GoImportPath][]*protogen.Service{}
 	var order []*protogen.File
 	for _, f := range files {
 		if len(f.Services) == 0 {
 			continue
 		}
-		if byPackage[f.GoImportPath] == nil {
+		if byPackage[f.GoImportPath] == nil && hosts[f.GoImportPath] == nil {
 			order = append(order, f)
 		}
-		byPackage[f.GoImportPath] = append(byPackage[f.GoImportPath], f.Services...)
+		for _, s := range f.Services {
+			if isHost(s) {
+				hosts[f.GoImportPath] = append(hosts[f.GoImportPath], s)
+			} else {
+				byPackage[f.GoImportPath] = append(byPackage[f.GoImportPath], s)
+			}
+		}
 	}
 	for _, f := range order {
 		dispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath), a,
-			f.GoPackageName, byPackage[f.GoImportPath])
+			f.GoPackageName, byPackage[f.GoImportPath], hosts[f.GoImportPath])
 	}
 	return nil
 }
 
-func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services []*protogen.Service) {
+func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services, hosts []*protogen.Service) {
 	g.P(header("//"))
 	g.P()
 	g.P("package ", pkg)
@@ -49,6 +57,61 @@ func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, s
 	entrypoints(g, unary, streams)
 	codecs(g, len(streams) > 0)
 	observedResponses(g, a, streams)
+	for _, s := range hosts {
+		hostClient(g, s)
+	}
+}
+
+// hostClient writes the platform host's side in Go: its interface, which the core calls, its procedure names, and a
+// client that implements it over the app binding's PlatformHost, which takes a procedure name and the request's bytes
+// and returns the answer's.
+func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
+	msg := g.QualifiedGoIdent(goProto.Ident("Message"))
+	client := lowerCamel(s.GoName) + "Client"
+	g.P()
+	g.P(s.Comments.Leading, "type ", s.GoName, " interface {")
+	for _, m := range s.Methods {
+		g.P(m.Comments.Leading, m.GoName, "(req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error)")
+	}
+	g.P("}")
+	g.P()
+	g.P("// The procedure names of ", s.GoName, ", as the apps' dispatchers spell them.")
+	g.P("const (")
+	for _, m := range s.Methods {
+		g.P(s.GoName, m.GoName, "Procedure = ", strconv.Quote(procedure(m)))
+	}
+	g.P(")")
+	g.P()
+	g.P("// New", s.GoName, "Client is the ", s.GoName, " that call answers: the app binding's PlatformHost, which")
+	g.P("// takes a procedure name and the request's bytes, and returns the answer's bytes.")
+	g.P("func New", s.GoName, "Client(call func(procedure string, request []byte) ([]byte, error)) ", s.GoName, " {")
+	g.P("return ", client, "(call)")
+	g.P("}")
+	g.P()
+	g.P("type ", client, " func(procedure string, request []byte) ([]byte, error)")
+	for _, m := range s.Methods {
+		g.P()
+		g.P("func (c ", client, ") ", m.GoName, "(req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error) {")
+		g.P("return hostCall(c, ", s.GoName, m.GoName, "Procedure, req, &", m.Output.GoIdent, "{})")
+		g.P("}")
+	}
+	g.P()
+	g.P("// hostCall encodes req, has call answer it, and decodes the answer into res.")
+	g.P("func hostCall[Res ", msg, "](call func(string, []byte) ([]byte, error), procedure string, req ", msg,
+		", res Res) (Res, error) {")
+	g.P("b, err := ", goProto.Ident("Marshal"), "(req)")
+	g.P("if err != nil {")
+	g.P("return res, err")
+	g.P("}")
+	g.P("answer, err := call(procedure, b)")
+	g.P("if err != nil {")
+	g.P("return res, err")
+	g.P("}")
+	g.P("if err := ", goProto.Ident("Unmarshal"), "(answer, res); err != nil {")
+	g.P("return res, ", goFmt.Ident("Errorf"), "(\"decode %T: %w\", res, err)")
+	g.P("}")
+	g.P("return res, nil")
+	g.P("}")
 }
 
 // observedResponses writes Go's side of RowChange's shape, as the app languages have it: the constraints on an observed

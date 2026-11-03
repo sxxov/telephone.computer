@@ -95,6 +95,58 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 	}
 }
 
+// The platform host's service runs the other way round: the app answers it and the core calls it. So it stays out of
+// the core's API, Call and CoreAPI, and becomes the core's client and the apps' protocol, dispatcher and fake.
+func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
+	t.Parallel()
+	gen := pluginOf(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` } message_type { name: "E" }`+
+		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
+		` service { name: "PlatformHostService" method { name: "Read" input_type: ".core.v1.M" output_type: ".core.v1.M" }`+
+		` method { name: "Clear" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil)
+	if err := golang(gen, generated(gen)); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, want := range map[string][]string{
+		"t/v1/dispatch.codegen.go": {
+			"type API interface {\n\tS\n}",
+			"type PlatformHostService interface {\n\tRead(req *M) (*M, error)\n\tClear(req *E) (*E, error)\n}",
+			"func NewPlatformHostServiceClient(call func(procedure string, request []byte) ([]byte, error)) PlatformHostService {",
+			"return hostCall(c, PlatformHostServiceReadProcedure, req, &M{})",
+		},
+		"CoreAPI.swift": {
+			"public protocol CoreAPI: Sendable {\n    func get(_ request: M) async throws -> M\n}",
+			"public protocol PlatformHost: Sendable {\n    func read(_ request: M) throws -> M\n    func clear() throws\n}",
+			"        case \"/core.v1.PlatformHostService/Clear\":\n            try clear()\n            return E().encoded()\n",
+			"public var onRead: @Sendable (M) throws -> M = { _ in throw CoreAPIError.unimplemented(\"read\") }",
+		},
+		"kotlin/p/CoreAPI.kt": {
+			"interface CoreAPI {\n    suspend fun get(request: M): M\n}",
+			"interface PlatformHost {\n    fun read(request: M): M\n    fun clear()\n}",
+			"\"/core.v1.PlatformHostService/Read\" -> encode(read(M.read(ProtoReader(request))), M)",
+			"var onClear: () -> Unit = { throw CoreAPIException.Unimplemented(\"clear\") }",
+		},
+	} {
+		for _, w := range want {
+			if !strings.Contains(out[name], w) {
+				t.Errorf("%s lacks %q:\n%s", name, w, out[name])
+			}
+		}
+	}
+	if strings.Contains(out["t/v1/dispatch.codegen.go"], "case PlatformHostService") {
+		t.Errorf("Call dispatches the platform host's methods:\n%s", out["t/v1/dispatch.codegen.go"])
+	}
+}
+
 // The plugin supports only the shapes schema/ uses; anything else fails, naming the element and the rule.
 func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 	t.Parallel()
@@ -133,6 +185,11 @@ func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
 		"observed response of another shape": {
 			observed(field("snapshot", 1, "TYPE_BOOL")),
 			"t.v1.S.Watch: Res must be `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`",
+		},
+		"a platform host method that streams": {
+			`message_type { name: "M" } service { name: "PlatformHostService" method { name: "Watch"` +
+				` input_type: ".t.v1.M" output_type: ".t.v1.M" server_streaming: true } }`,
+			"t.v1.PlatformHostService.Watch: the platform host's methods answer once",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
