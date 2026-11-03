@@ -157,4 +157,15 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(out.String(), "healthz cannot read") {
 		t.Fatalf("healthz answered %d without its volume, want 503 and a log line:\n%s", rec.Code, out.String())
 	}
+
+	markerErr = nil
+	mux.ServeHTTP(gone{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if !strings.Contains(out.String(), `"level":"INFO","msg":"healthz client went away","err":"connection reset"`) {
+		t.Errorf("a client gone before the answer is not logged at the handler's level:\n%s", out.String())
+	}
 }
+
+// gone is a response writer whose client has gone away: every write fails.
+type gone struct{ http.ResponseWriter }
+
+func (gone) Write([]byte) (int, error) { return 0, errors.New("connection reset") }

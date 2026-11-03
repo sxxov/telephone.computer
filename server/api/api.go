@@ -118,7 +118,7 @@ func Healthz(marker func() ([]byte, error), boot time.Time, logger *slog.Logger)
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if _, err := w.Write(append(b, booted...)); err != nil {
-			logger.DebugContext(r.Context(), "healthz client went away", logging.Attr.Err(err))
+			logger.InfoContext(r.Context(), "healthz client went away", logging.Attr.Err(err))
 		}
 	})
 }
