@@ -19,5 +19,6 @@ tasks.test {
 }
 
 dependencies {
+    testImplementation(project(":lint:findings"))
     testImplementation(libs.konsist)
 }

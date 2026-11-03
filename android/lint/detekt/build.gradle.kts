@@ -11,6 +11,7 @@ val detekt = configurations.create("detekt")
 dependencies {
     compileOnly(libs.detekt.api)
     detekt(libs.detekt.cli)
+    testImplementation(project(":lint:findings"))
     testImplementation(libs.detekt.api)
     testImplementation(libs.detekt.tooling)
     testRuntimeOnly(libs.detekt.cli)

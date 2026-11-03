@@ -1,15 +1,14 @@
 package computer.telephone.lint.konsist
 
 import com.lemonappdev.konsist.api.Konsist
+import computer.telephone.lint.findings.assertEveryRuleIsOn
+import computer.telephone.lint.findings.assertListed
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.nio.file.Path
-import kotlin.io.path.readText
-import kotlin.io.path.writeText
 import kotlin.reflect.KFunction
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 // Gradle runs the tests in this module's folder, android/lint/konsist.
 private val android = Path.of("../..").toRealPath()
@@ -23,8 +22,10 @@ private fun files(dir: Path) =
 private fun findings(dir: Path): List<Finding> =
     rules.flatMap { it(files(dir)) }.map { it.copy(at = it.at.removePrefix("$dir/")) }
 
-// A rule is a public function of Rules.kt that takes the files.
+// A rule is a public function of Rules.kt that takes the files; its findings start with its name, capitalised.
 private fun Method.isRule() = Modifier.isPublic(modifiers) && parameterTypes.contentEquals(arrayOf(List::class.java))
+
+private fun rule(function: String) = function.replaceFirstChar { it.uppercase() }
 
 class RulesTest {
     // The build's feature modules keep every rule.
@@ -33,17 +34,10 @@ class RulesTest {
         assertEquals(emptyList(), findings(android.resolve("feature")))
     }
 
-    // The rules find what src/test/findings.txt lists, one finding a line as file:line: message, sorted, and
-    // tools/kotlinrules_test.go holds that list to the fixtures' marks. A rule or fixture that changes what is found
-    // changes the list in the same commit: build/findings.txt holds what they found, to review and copy over it.
     @Test
-    fun rulesFindTheListedFindings() {
-        val found = findings(fixtures).map { "${it.at}: ${it.message}" }.sorted().joinToString("\n", postfix = "\n")
-        Path.of("build/findings.txt").writeText(found)
-        assertEquals(Path.of("src/test/findings.txt").readText(), found, "see build/findings.txt")
-    }
+    fun rulesFindTheListedFindings() = assertListed(findings(fixtures).map { "${it.at}: ${it.message}" })
 
-    // The meta-test: every rule in Rules.kt is switched on in rules, and reports at least one mark.
+    // A rule is a public function in Rules.kt, switched on in rules.
     @Test
     fun everyRuleIsOn() {
         val declared =
@@ -51,11 +45,8 @@ class RulesTest {
                 .forName("computer.telephone.lint.konsist.RulesKt")
                 .declaredMethods
                 .filter { it.isRule() }
-                .map { it.name }
-        val on = rules.map { (it as KFunction<*>).name }
-        assertEquals(declared.sorted(), on.sorted(), "a rule in Rules.kt is missing from rules")
-        for (rule in rules) {
-            assertTrue(rule(files(fixtures)).isNotEmpty(), "${(rule as KFunction<*>).name} reports no mark")
-        }
+                .map { rule(it.name) }
+        val on = rules.map { rule((it as KFunction<*>).name) }
+        assertEveryRuleIsOn(declared, on, findings(fixtures).map { "${it.at}: ${it.message}" })
     }
 }
