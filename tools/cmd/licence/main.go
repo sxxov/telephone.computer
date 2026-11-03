@@ -29,7 +29,8 @@ func main() {
 	}
 	env := workspace.Server.With("GOOS="+*goos, "GOARCH="+*goarch).Env
 	if *dryRun {
-		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(workspace.ListArgs(false, patterns...), " "))
+		args := workspace.ListArgs(workspace.PackageFields, false, false, patterns...)
+		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(args, " "))
 		for _, rule := range licence.Server {
 			fmt.Printf("forbid %s (%s): %s\n", rule.Module, rule.Licence, rule.Why)
 		}

@@ -118,7 +118,8 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, error) {
 	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
 	if t.Verbose {
-		t.say("tidy: %s: %s go %s\n", m.dir, workspace.Env(gowork), strings.Join(workspace.ListArgs(true, "./..."), " "))
+		args := workspace.ListArgs(workspace.PackageFields, true, false, "./...")
+		t.say("tidy: %s: %s go %s\n", m.dir, workspace.Env(gowork), strings.Join(args, " "))
 	}
 	packages, err := workspace.List(context.Background(), dir, []string{workspace.Env(gowork)}, true, "./...")
 	if err != nil {

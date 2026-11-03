@@ -25,10 +25,18 @@ type Package struct {
 	Module     *struct{ Path string }
 }
 
+// PackageFields are Package's fields, as ListArgs takes them.
+const PackageFields = "ImportPath,Module"
+
 // ListArgs are the go command's arguments that list every package a build of patterns links, its exact import graph
-// for the target in the environment, with the packages their tests link when tests is set.
-func ListArgs(tests bool, patterns ...string) []string {
-	args := []string{"list", "-deps", "-json=ImportPath,Module"}
+// for the target in the environment, with the packages their tests link when tests is set. It prints the fields
+// named, comma-separated, of each package as a JSON object. go list fails on a package it cannot load, unless
+// keepBroken is set (-e): then it lists that package among the others, with what it could read of it.
+func ListArgs(fields string, tests, keepBroken bool, patterns ...string) []string {
+	args := []string{"list", "-deps", "-json=" + fields}
+	if keepBroken {
+		args = append(args, "-e")
+	}
 	if tests {
 		args = append(args, "-test")
 	}
@@ -36,9 +44,9 @@ func ListArgs(tests bool, patterns ...string) []string {
 }
 
 // List runs `go list` in dir with env added to the environment, and returns the packages a build of patterns links,
-// with those their tests link when tests is set.
+// with those their tests link when tests is set. It fails, as go list does, on a package that cannot be loaded.
 func List(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]Package, error) {
-	return list[Package](ctx, dir, env, ListArgs(tests, patterns...)...)
+	return list[Package](ctx, dir, env, ListArgs(PackageFields, tests, false, patterns...)...)
 }
 
 // Unread is a hand-written Go file of a go.work module that no lint or analyzer reads.
@@ -66,8 +74,8 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	}
 	compiled, linked := map[string]bool{}, map[string]bool{}
 	for _, build := range Builds(configurations, Patterns(modules), Env(gowork)) {
-		args := append([]string{"list", "-e", "-deps", "-test", "-json=" + listedFields}, build.Patterns...)
-		packages, err := list[listed](ctx, dir, build.Env, args...)
+		// A package that does not load is the lint's to report, at its position; its files are still the build's.
+		packages, err := list[listed](ctx, dir, build.Env, ListArgs(listedFields, true, true, build.Patterns...)...)
 		if err != nil {
 			return nil, build.Wrap(err)
 		}
@@ -121,7 +129,7 @@ type listed struct {
 	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
 }
 
-// listedFields are listed's fields, as `go list -json=` takes them.
+// listedFields are listed's fields, as ListArgs takes them.
 const listedFields = "Dir,DepOnly,Module,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"
 
 // packageLine is the line of the package clause of the Go file at path, or 1 when none can be read.

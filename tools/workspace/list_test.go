@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"telephone.computer/tools/baselines"
@@ -36,6 +37,20 @@ func TestUnanalysed(t *testing.T) {
 			}
 			return found, err
 		})
+}
+
+// List fails on a package go list cannot load, naming it, as check:licence and tidy rely on.
+func TestListFailsOnAnUnloadablePackage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	fixture.Write(t, dir, map[string]string{
+		"go.mod":  "module example.test/broken\n\ngo 1.27.0\n",
+		"main.go": "package broken\n\nimport _ \"example.test/broken/missing\"\n",
+	})
+	if packages, err := workspace.List(t.Context(), dir, driver.FixtureEnv(), false, "."); err == nil ||
+		!strings.Contains(err.Error(), "example.test/broken/missing") {
+		t.Fatalf("List = %v, %v; want an error naming the missing package", packages, err)
+	}
 }
 
 // List returns the build's import graph, and with tests also what the tests link.
