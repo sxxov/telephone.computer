@@ -1,8 +1,10 @@
 package findings_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,6 +127,28 @@ func TestConfigurations(t *testing.T) {
 	errs.Reset()
 	if code := c.Run(root, nil, findings.Options{}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "server/drop_linux.go") {
 		t.Fatalf("with the host's build alone: exit %d, %s; want server/drop_linux.go stale", code, errs.String())
+	}
+}
+
+// Across runs each build in turn, counts a finding two builds share once, and names the build that failed.
+func TestAcross(t *testing.T) {
+	t.Parallel()
+	builds := []workspace.Build{{Name: "host"}, {Name: "server"}}
+	shared, linux := finding("files", "server/server.go", ""), finding("files", "server/drop_linux.go", "")
+	got, err := findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+		if build.Name == "server" {
+			return []baselines.Finding{shared, linux}, nil
+		}
+		return []baselines.Finding{shared}, nil
+	})
+	if want := []baselines.Finding{shared, linux}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Across = %v, %v; want %v", got, err, want)
+	}
+	_, err = findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+		return nil, errors.New("no")
+	})
+	if err == nil || err.Error() != "the host build: no" {
+		t.Errorf("Across's error = %v, want the host build's", err)
 	}
 }
 

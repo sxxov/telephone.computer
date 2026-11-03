@@ -113,12 +113,12 @@ func (c Check) Findings(root string, patterns []string) ([]string, []baselines.F
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, build := range workspace.Builds(c.Configurations, patterns, workspace.Env(gowork)) {
-			built, err := driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
-			if err != nil {
-				return nil, nil, build.Wrap(err)
-			}
-			found = baselines.Unique(append(found, built...))
+		builds := workspace.Builds(c.Configurations, patterns, workspace.Env(gowork))
+		found, err = Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+			return driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
+		})
+		if err != nil {
+			return nil, nil, err
 		}
 		for _, analyzer := range c.Analyzers {
 			rules = append(rules, analyzer.Name)
@@ -133,6 +133,20 @@ func (c Check) Findings(root string, patterns []string) ([]string, []baselines.F
 		found = append(found, extra...)
 	}
 	return rules, found, nil
+}
+
+// Across runs run in each of builds and merges what they find, a finding two builds share counted once; an error
+// names the build it came from.
+func Across(builds []workspace.Build, run func(workspace.Build) ([]baselines.Finding, error)) ([]baselines.Finding, error) {
+	var found []baselines.Finding
+	for _, build := range builds {
+		built, err := run(build)
+		if err != nil {
+			return nil, build.Wrap(err)
+		}
+		found = baselines.Unique(append(found, built...))
+	}
+	return found, nil
 }
 
 // diff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed) and

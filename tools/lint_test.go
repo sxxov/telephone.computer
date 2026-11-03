@@ -12,6 +12,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/findings"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/workspace"
 )
@@ -26,16 +27,11 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 	}
 	patterns := workspace.Patterns([]string{"core", "server", "tools"}) // the fixture's folders, as go.work's modules
 	lint := func(dir string) ([]baselines.Finding, error) {
-		var found []baselines.Finding
 		// as check:lint runs it, through tools/cmd/work -configurations
-		for _, build := range workspace.Builds(workspace.Configurations, patterns, "GOWORK=off") {
-			built, err := lintIn(t, dir, build.Env, build.Patterns)
-			if err != nil {
-				return nil, build.Wrap(err)
-			}
-			found = baselines.Unique(append(found, built...))
-		}
-		return found, nil
+		builds := workspace.Builds(workspace.Configurations, patterns, "GOWORK=off")
+		return findings.Across(builds, func(build workspace.Build) ([]baselines.Finding, error) {
+			return lintIn(t, dir, build.Env, build.Patterns)
+		})
 	}
 	config := filepath.Join("..", ".golangci.yml")
 	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
