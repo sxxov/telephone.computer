@@ -26,6 +26,10 @@ const Connect = "connectrpc.com/connect"
 // Sensitive is the import path of shared/sensitive, whose types are the only ones raw content travels in.
 const Sensitive = Root + "/shared/sensitive"
 
+// ContentPath are the packages that read raw content (RFC §7.4): the pipeline and its OpenAI client. Only they may
+// reveal a sensitive value, and they hold the content path's own rules.
+var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
+
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
 // apiv1server for api.v1).

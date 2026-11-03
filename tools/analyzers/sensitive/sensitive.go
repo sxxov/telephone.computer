@@ -15,8 +15,8 @@ import (
 // Reveal is the name prefix of every function or method of shared/sensitive that hands out the raw value.
 const Reveal = "Reveal"
 
-// readers may reveal a sensitive value; the sensitive package itself defines how.
-var readers = []string{scope.Root + "/server/ingest", scope.Root + "/server/llm", scope.Sensitive}
+// readers may reveal a sensitive value: the content path, and the sensitive package itself, which defines how.
+var readers = append([]string{scope.Sensitive}, scope.ContentPath...)
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside server/ingest and server/llm.
 var Analyzer = &analysis.Analyzer{
