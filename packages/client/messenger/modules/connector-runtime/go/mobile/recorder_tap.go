@@ -90,7 +90,7 @@ func (source *nativeWhatsAppConnector) armRecorder(protectedPath string) error {
 	if err != nil {
 		return err
 	}
-	tap := &recorderTap{source: source, recorder: replay.NewRecorder(file, key, time.Now), file: file, report: name + ".report.json"}
+	tap := &recorderTap{source: source, recorder: replay.NewRecorder(file, key, time.Now), file: file, report: replay.ReportPath(name + ".jsonl")}
 	taps.Lock()
 	taps.byConnector[source.WhatsAppConnector] = tap
 	taps.Unlock()

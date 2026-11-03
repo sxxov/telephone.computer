@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"reflect"
 	"sort"
@@ -207,7 +209,10 @@ type Stamp struct {
 const Approver = "security-engineer"
 
 // Approve stamps the recording at path as reviewed by reviewer, who must be
-// the Approver. It refuses a recording with withheld lines or any anomaly.
+// the Approver. It refuses a recording with withheld lines or any anomaly,
+// and one whose report (ReportPath) is missing, does not count lost
+// observations, or counts any: an observation lost at the recording's end
+// leaves no gap in the line numbers, and the report is its one trace.
 func Approve(path, reviewer string, on time.Time) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
@@ -224,11 +229,36 @@ func Approve(path, reviewer string, on time.Time) error {
 		return fmt.Errorf("replay: the recording has %d withheld line types and %d anomalies; fix them before approving",
 			len(review.Withheld), len(review.Anomalies))
 	}
+	if err := checkReport(ReportPath(path)); err != nil {
+		return err
+	}
 	stamp, err := json.MarshalIndent(Stamp{SHA256: review.SHA256, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(path+".review", append(stamp, '\n'), 0o644)
+}
+
+// checkReport refuses a recorder report that is missing (the run never
+// closed), does not count lost observations, or counts any.
+func checkReport(path string) error {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return errors.New("replay: no recorder report beside the recording; approve only a run that closed")
+	} else if err != nil {
+		return err
+	}
+	var report map[string]int
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return fmt.Errorf("replay: the recorder report: %w", err)
+	}
+	switch lost, counted := report[FailuresKey]; {
+	case !counted:
+		return errors.New("replay: the recorder report does not count lost observations")
+	case lost != 0:
+		return fmt.Errorf("replay: the recorder lost %d observations; record the case again", lost)
+	}
+	return nil
 }
 
 // CheckReviewed reports whether the recording at path carries the

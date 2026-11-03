@@ -6,6 +6,12 @@ import "strings"
 // lost: a line it could not write, a tap call that panicked.
 const FailuresKey = "recorder failures"
 
+// ReportPath is where the recorder's report of the recording at path sits:
+// beside it, <start>.report.json for <start>.jsonl.
+func ReportPath(recording string) string {
+	return strings.TrimSuffix(recording, ".jsonl") + ".report.json"
+}
+
 // ReportFindings are the entries of a recorder's report that a reviewer reads
 // beside the review's summary, each a count by field path. Values mapped or
 // turned into filler are the scrubber working, and are left out.

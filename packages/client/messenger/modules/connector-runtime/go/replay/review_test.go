@@ -192,13 +192,51 @@ func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {
 	}
 }
 
-func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
-	t.Parallel()
+// cleanReport is the report of a recording whose recorder lost nothing.
+const cleanReport = `{"recorder failures": 0}`
+
+// toApprove is a copy of a recorded case where a reviewer approves it, with
+// report beside it, or none when report is empty.
+func toApprove(t *testing.T, report string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "recording.jsonl")
 	recording, _ := recordedCase(t, "app-send-audio")
 	if err := os.WriteFile(path, recording, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if report != "" {
+		if err := os.WriteFile(ReportPath(path), []byte(report), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path
+}
+
+// Approve stamps a recording only beside the report of a run that closed and
+// lost nothing. An observation lost at the end leaves no gap in the line
+// numbers; the report's count is its one trace.
+func TestApproveNeedsACleanRecorderReport(t *testing.T) {
+	t.Parallel()
+	for name, report := range map[string]string{
+		"no report":              "",
+		"a lost line":            `{"recorder failures": 1}`,
+		"a report with no count": `{"emoji WAWebProtobufsE2E.ReactionMessage.text": 2}`,
+		"a clean report":         cleanReport,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := toApprove(t, report)
+			err := Approve(path, Approver, time.Now())
+			clean := report == cleanReport
+			if clean != (err == nil) || clean != (CheckReviewed(path) == nil) {
+				t.Errorf("Approve = %v; want a stamp only beside a clean report", err)
+			}
+		})
+	}
+}
+
+func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
+	t.Parallel()
+	path := toApprove(t, cleanReport)
 	if CheckReviewed(path) == nil {
 		t.Fatal("an unstamped recording passed")
 	}
@@ -231,14 +269,11 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 // not pass, and Approve writes no such stamp.
 func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "recording.jsonl")
-	recording, _ := recordedCase(t, "app-send-audio")
-	if err := os.WriteFile(path, recording, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	path := toApprove(t, cleanReport)
 	if Approve(path, "mautrix-engineer", time.Now()) == nil {
 		t.Error("the author approved their own recording")
 	}
+	recording, _ := recordedCase(t, "app-send-audio")
 	sum := sha256.Sum256(recording)
 	for _, stamp := range []Stamp{
 		{Reviewer: "mautrix-engineer (author; security-engineer review pending)", Reviewed: "2026-11-03"},

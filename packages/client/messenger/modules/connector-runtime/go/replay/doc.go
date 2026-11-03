@@ -85,9 +85,10 @@
 //     recorded again.
 //  6. Approve: the security engineer (Approver) runs the review again with
 //     -approve -reviewer security-engineer, on the recording where it is,
-//     beside its report. It refuses a recording with an anomaly or a
-//     withheld line, and one whose report is missing or counts a lost
-//     observation (one lost at the end leaves no gap in the numbers). The
+//     beside its report (replay.Approve, which every path goes through). It
+//     refuses a recording with an anomaly or a withheld line, and one whose
+//     report is missing, does not count lost observations, or counts any
+//     (one lost at the end leaves no gap in the numbers). The
 //     stamp, <recording>.review, holds the sha256 of the exact bytes
 //     reviewed and the date. The recording and its stamp are copied byte
 //     for byte to testdata/whatsapp/<case>/recording.jsonl{,.review}; the

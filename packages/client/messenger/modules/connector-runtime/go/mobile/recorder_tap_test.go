@@ -120,7 +120,7 @@ func readOnlyRecording(t *testing.T, directory string) ([]byte, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := os.ReadFile(strings.TrimSuffix(recordings[0], ".jsonl") + ".report.json")
+	report, err := os.ReadFile(replay.ReportPath(recordings[0]))
 	if err != nil {
 		t.Fatal(err)
 	}
