@@ -80,3 +80,9 @@ extension TimelineRow: ProtoMessage {
         w.enumValue(6, status)
     }
 }
+
+extension TimelineRow: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "sentAt": sentAt, "status": status], displayStyle: .struct)
+    }
+}

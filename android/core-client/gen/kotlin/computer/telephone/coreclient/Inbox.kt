@@ -333,6 +333,8 @@ data class InboxRow(
     // The chat is muted now.
     val muted: Boolean = false,
 ) : ObservedRow {
+    override fun toString(): String = "InboxRow(key=${key}, title=[redacted], avatar=${avatar}, accountKey=${accountKey}, networkName=${networkName}, kind=${kind}, preview=${preview}, lastActivityAt=${lastActivityAt}, unread=${unread}, markedUnread=${markedUnread}, pinned=${pinned}, archived=${archived}, muted=${muted})"
+
     companion object : ProtoCodec<InboxRow> {
         override fun read(r: ProtoReader): InboxRow {
             var key = ""
@@ -401,6 +403,8 @@ sealed interface InboxPreview {
         // Where it stands; for the user's own, its ticks.
         val status: MessageStatus,
     ) : InboxPreview {
+        override fun toString(): String = "Message(senderName=[redacted], fromMe=${fromMe}, text=[redacted], status=${status})"
+
         companion object : ProtoCodec<InboxPreview.Message> {
             override fun read(r: ProtoReader): InboxPreview.Message {
                 var senderName = ""

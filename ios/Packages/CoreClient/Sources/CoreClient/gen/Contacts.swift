@@ -201,6 +201,12 @@ extension ObserveContactsRequest: ProtoMessage {
     }
 }
 
+extension ObserveContactsRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["accountKey": accountKey, "query": Redacted(), "limit": limit], displayStyle: .struct)
+    }
+}
+
 extension ObserveContactsResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var snapshot: Bool = false
@@ -247,5 +253,11 @@ extension ContactRow: ProtoMessage {
         w.string(2, name)
         w.string(3, detail)
         w.string(4, avatar)
+    }
+}
+
+extension ContactRow: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "name": Redacted(), "detail": Redacted(), "avatar": avatar], displayStyle: .struct)
     }
 }

@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
+	"telephone.computer/tools/internal/privacy"
 )
 
 type kotlin struct{ pkg string }
@@ -56,7 +57,8 @@ func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string) {
 }
 
 // kotlinType writes a message as a data class, a data object when it has no fields, or a sealed interface, each
-// with its codec; parent is the sealed interface a case implements.
+// with its codec; a data class with content fields prints them as [redacted]. parent is the sealed interface a case
+// implements.
 func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent string) {
 	name, supers := string(m.Desc.Name()), []string{}
 	if parent != "" {
@@ -91,6 +93,9 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 				kotlinName(f.Desc.JSONName()), t)
 		}
 		fmt.Fprintf(b, "%s)%s {", in, extends(supers))
+		if redacts(m) {
+			kotlinRedacting(b, m, in+"    ")
+		}
 	}
 	for _, e := range m.Enums {
 		kotlinEnum(b, e, in+"    ")
@@ -113,6 +118,20 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 	fmt.Fprintf(b, "\n%s    companion object : ProtoCodec<%s> {\n", in, codec)
 	kotlinCodec(b, m, in+"        ")
 	fmt.Fprintf(b, "%s    }\n%s}\n", in, in)
+}
+
+// kotlinRedacting writes the toString of a data class with content fields: the data class's own format, with each
+// content field as [redacted].
+func kotlinRedacting(b *strings.Builder, m *protogen.Message, in string) {
+	fields := make([]string, 0, len(m.Fields))
+	for _, f := range m.Fields {
+		value := "[redacted]"
+		if !privacy.Content(f.Desc) {
+			value = "${" + kotlinName(f.Desc.JSONName()) + "}"
+		}
+		fields = append(fields, f.Desc.JSONName()+"="+value)
+	}
+	fmt.Fprintf(b, "\n%soverride fun toString(): String = \"%s(%s)\"\n", in, m.Desc.Name(), strings.Join(fields, ", "))
 }
 
 func extends(supers []string) string {

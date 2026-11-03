@@ -109,6 +109,8 @@ data class ChatRow(
     // What the source allows in this chat.
     val capabilities: ChatCapabilities,
 ) : ObservedRow {
+    override fun toString(): String = "ChatRow(key=${key}, title=[redacted], avatar=${avatar}, accountKey=${accountKey}, networkName=${networkName}, kind=${kind}, muted=${muted}, typing=${typing}, capabilities=${capabilities})"
+
     companion object : ProtoCodec<ChatRow> {
         override fun read(r: ProtoReader): ChatRow {
             var key = ""
@@ -157,6 +159,8 @@ data class Typist(
     // Their name, as the chat's timeline names them.
     val name: String = "",
 ) {
+    override fun toString(): String = "Typist(name=[redacted])"
+
     companion object : ProtoCodec<Typist> {
         override fun read(r: ProtoReader): Typist {
             var name = ""
@@ -313,6 +317,8 @@ data class SendRequest(
     // The key of the row this message replies to, or empty.
     val replyToKey: String = "",
 ) {
+    override fun toString(): String = "SendRequest(chatKey=${chatKey}, text=[redacted], replyToKey=${replyToKey})"
+
     companion object : ProtoCodec<SendRequest> {
         override fun read(r: ProtoReader): SendRequest {
             var chatKey = ""
@@ -429,6 +435,8 @@ data class SendAttachmentRequest(
     // The key of the row this message replies to, or empty.
     val replyToKey: String = "",
 ) {
+    override fun toString(): String = "SendAttachmentRequest(chatKey=${chatKey}, kind=${kind}, path=${path}, mimeType=${mimeType}, fileName=[redacted], caption=[redacted], replyToKey=${replyToKey})"
+
     companion object : ProtoCodec<SendAttachmentRequest> {
         override fun read(r: ProtoReader): SendAttachmentRequest {
             var chatKey = ""

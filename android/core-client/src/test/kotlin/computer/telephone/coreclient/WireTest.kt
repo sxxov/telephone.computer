@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -141,6 +142,29 @@ class WireTest {
         val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }
         assertEquals("unknown method ${method}Nope", unknown.message)
         assertFailsWith<CoreAPIException.Unimplemented> { host.answer(method + "DeleteSecret", wire("secret_request")) }
+    }
+
+    // A credential or raw content never prints: each content field reads [redacted] in toString and interpolation, in
+    // its own message and in one that holds it.
+    @Test
+    fun contentFieldsPrintRedacted() {
+        val sentinel = "sentinel-6f1c"
+        val login =
+            SubmitLoginStepRequest(
+                loginKey = "l",
+                stepKey = "s",
+                inputs = listOf(LoginInput(id = "code", value = sentinel)),
+            )
+        val printed =
+            listOf(
+                WriteSecretRequest(secret = Secret.SESSION_TOKEN, value = sentinel).toString(),
+                "$login",
+                "${ReadSecretResponse.Found(value = sentinel)}",
+            )
+        for (text in printed) {
+            assertFalse(sentinel in text, text)
+            assertTrue("[redacted]" in text, text)
+        }
     }
 
     @Test

@@ -219,6 +219,8 @@ data class LoginInput(
     // What the user typed, or the cookie the web view read.
     val value: String = "",
 ) {
+    override fun toString(): String = "LoginInput(id=${id}, value=[redacted])"
+
     companion object : ProtoCodec<LoginInput> {
         override fun read(r: ProtoReader): LoginInput {
             var id = ""
@@ -430,6 +432,8 @@ data class LoginStep(
     // What the step shows or asks for.
     val kind: LoginStepKind,
 ) : ObservedRow {
+    override fun toString(): String = "LoginStep(key=${key}, instructions=[redacted], error=[redacted], kind=${kind})"
+
     companion object : ProtoCodec<LoginStep> {
         override fun read(r: ProtoReader): LoginStep {
             var key = ""
@@ -469,6 +473,8 @@ sealed interface LoginStepKind {
         // When the code stops working; a new step then brings a new one (CN-1).
         val expiresAt: Instant,
     ) : LoginStepKind {
+        override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted], expiresAt=${expiresAt})"
+
         companion object : ProtoCodec<LoginStepKind.DisplayAndWait> {
             override fun read(r: ProtoReader): LoginStepKind.DisplayAndWait {
                 var display: LoginDisplay? = null
@@ -710,6 +716,8 @@ data class SyncStatusRow(
     // The network's own words on a failure, or empty.
     val message: String = "",
 ) : ObservedRow {
+    override fun toString(): String = "SyncStatusRow(key=${key}, networkName=${networkName}, accountName=[redacted], state=${state}, message=[redacted])"
+
     companion object : ProtoCodec<SyncStatusRow> {
         override fun read(r: ProtoReader): SyncStatusRow {
             var key = ""

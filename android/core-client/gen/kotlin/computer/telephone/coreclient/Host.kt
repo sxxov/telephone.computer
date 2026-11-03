@@ -40,6 +40,8 @@ sealed interface ReadSecretResponse {
         // The value.
         val value: String = "",
     ) : ReadSecretResponse {
+        override fun toString(): String = "Found(value=[redacted])"
+
         companion object : ProtoCodec<ReadSecretResponse.Found> {
             override fun read(r: ProtoReader): ReadSecretResponse.Found {
                 var value = ""
@@ -92,6 +94,8 @@ data class WriteSecretRequest(
     // Its new value.
     val value: String = "",
 ) {
+    override fun toString(): String = "WriteSecretRequest(secret=${secret}, value=[redacted])"
+
     companion object : ProtoCodec<WriteSecretRequest> {
         override fun read(r: ProtoReader): WriteSecretRequest {
             var secret: Secret? = null

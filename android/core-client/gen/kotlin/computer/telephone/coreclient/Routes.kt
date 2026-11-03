@@ -13,6 +13,8 @@ sealed interface Route {
         // The chat shown.
         val chatKey: String = "",
     ) : Route {
+        override fun toString(): String = "Conversation(chatKey=[redacted])"
+
         companion object : ProtoCodec<Route.Conversation> {
             override fun read(r: ProtoReader): Route.Conversation {
                 var chatKey = ""

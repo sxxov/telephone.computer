@@ -469,6 +469,12 @@ extension InboxRow: ProtoMessage {
     }
 }
 
+extension InboxRow: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "title": Redacted(), "avatar": avatar, "accountKey": accountKey, "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted], displayStyle: .struct)
+    }
+}
+
 extension InboxPreview: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -513,5 +519,11 @@ extension InboxPreview.Message: ProtoMessage {
         w.bool(2, fromMe)
         w.string(3, text)
         w.enumValue(4, status)
+    }
+}
+
+extension InboxPreview.Message: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["senderName": Redacted(), "fromMe": fromMe, "text": Redacted(), "status": status], displayStyle: .struct)
     }
 }

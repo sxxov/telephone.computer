@@ -137,6 +137,24 @@ struct Transport: CoreTransport {
     }
 }
 
+/// A credential or raw content never prints: each content field reads [redacted] in interpolation,
+/// String(reflecting:) and dump, in its own message and in one that holds it.
+@Test func contentFieldsPrintRedacted() {
+    let sentinel = "sentinel-6f1c"
+    let values: [Any] = [
+        WriteSecretRequest(secret: .sessionToken, value: sentinel),
+        SubmitLoginStepRequest(loginKey: "l", stepKey: "s", inputs: [LoginInput(id: "code", value: sentinel)]),
+        ReadSecretResponse.found(.init(value: sentinel)),
+    ]
+    for value in values {
+        var dumped = ""
+        dump(value, to: &dumped)
+        for printed in ["\(value)", String(reflecting: value), dumped] {
+            #expect(!printed.contains(sentinel) && printed.contains("[redacted]"), "\(printed)")
+        }
+    }
+}
+
 @Test func theFakeFailsUntilAClosureIsSet() async throws {
     var fake = FakeCoreAPI()
     await #expect(throws: CoreAPIError.unimplemented("start")) { try await fake.start(StartRequest()) }

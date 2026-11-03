@@ -116,6 +116,8 @@ data class ReactRequest(
     // The emoji.
     val emoji: String = "",
 ) {
+    override fun toString(): String = "ReactRequest(messageKey=${messageKey}, emoji=[redacted])"
+
     companion object : ProtoCodec<ReactRequest> {
         override fun read(r: ProtoReader): ReactRequest {
             var messageKey = ""
@@ -197,6 +199,8 @@ data class UnreactRequest(
     // The emoji.
     val emoji: String = "",
 ) {
+    override fun toString(): String = "UnreactRequest(messageKey=${messageKey}, emoji=[redacted])"
+
     companion object : ProtoCodec<UnreactRequest> {
         override fun read(r: ProtoReader): UnreactRequest {
             var messageKey = ""
@@ -236,6 +240,8 @@ data class EditRequest(
     // The new text.
     val text: String = "",
 ) {
+    override fun toString(): String = "EditRequest(messageKey=${messageKey}, text=[redacted])"
+
     companion object : ProtoCodec<EditRequest> {
         override fun read(r: ProtoReader): EditRequest {
             var messageKey = ""

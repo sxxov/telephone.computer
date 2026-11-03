@@ -288,6 +288,12 @@ extension ReactRequest: ProtoMessage {
     }
 }
 
+extension ReactRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": messageKey, "emoji": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension ReactResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -346,6 +352,12 @@ extension UnreactRequest: ProtoMessage {
     }
 }
 
+extension UnreactRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": messageKey, "emoji": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension UnreactResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         while let tag = try r.next() { try r.skip(tag.wire) }
@@ -372,6 +384,12 @@ extension EditRequest: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.string(1, messageKey)
         w.string(2, text)
+    }
+}
+
+extension EditRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["messageKey": messageKey, "text": Redacted()], displayStyle: .struct)
     }
 }
 

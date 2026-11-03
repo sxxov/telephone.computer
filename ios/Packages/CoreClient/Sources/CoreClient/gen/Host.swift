@@ -140,6 +140,12 @@ extension ReadSecretResponse.Found: ProtoMessage {
     }
 }
 
+extension ReadSecretResponse.Found: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["value": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension WriteSecretRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var secret: Secret? = nil
@@ -157,6 +163,12 @@ extension WriteSecretRequest: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, secret)
         w.string(2, value)
+    }
+}
+
+extension WriteSecretRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["secret": secret, "value": Redacted()], displayStyle: .struct)
     }
 }
 

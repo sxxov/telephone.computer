@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	routesv1 "telephone.computer/shared/gen/routes/v1"
 )
 
@@ -245,6 +246,46 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 	} {
 		if !strings.Contains(out[name], want) {
 			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
+		}
+	}
+}
+
+// A struct or data class that declares a content field, raw content or a credential, prints it as [redacted], as
+// shared/sensitive's types do on the server; one that declares none keeps the language's printers. WireTest.kt and
+// WireTests.swift print real values every way the languages print.
+func TestContentFieldsPrintRedacted(t *testing.T) {
+	t.Parallel()
+	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("kind", 2, "TYPE_STRING")+
+		` } message_type { name: "Plain" `+field("kind", 1, "TYPE_STRING")+` }`, func(f *descriptorpb.FileDescriptorProto) {
+		for fd, s := range map[*descriptorpb.FieldDescriptorProto]privacyv1.Sensitivity{
+			f.MessageType[0].Field[0]: content, f.MessageType[0].Field[1]: none, f.MessageType[1].Field[0]: none,
+		} {
+			fd.Options = &descriptorpb.FieldOptions{}
+			proto.SetExtension(fd.Options, privacyv1.E_Sensitivity, s)
+		}
+	})
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, want := range map[string]string{
+		"T.swift": "extension Login: Redacting {\n    public var customMirror: Mirror {\n" +
+			"        Mirror(self, children: [\"token\": Redacted(), \"kind\": kind], displayStyle: .struct)\n    }\n}",
+		"kotlin/p/T.kt": "override fun toString(): String = \"Login(token=[redacted], kind=${kind})\"",
+	} {
+		if !strings.Contains(out[name], want) {
+			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
+		}
+	}
+	for name, plain := range map[string]string{"T.swift": "extension Plain: Redacting", "kotlin/p/T.kt": "\"Plain("} {
+		if strings.Contains(out[name], plain) {
+			t.Errorf("%s redacts Plain, which declares no content:\n%s", name, out[name])
 		}
 	}
 }

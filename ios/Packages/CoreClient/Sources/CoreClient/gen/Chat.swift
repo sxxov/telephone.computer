@@ -382,6 +382,12 @@ extension ChatRow: ProtoMessage {
     }
 }
 
+extension ChatRow: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "title": Redacted(), "avatar": avatar, "accountKey": accountKey, "networkName": networkName, "kind": kind, "muted": muted, "typing": typing, "capabilities": capabilities], displayStyle: .struct)
+    }
+}
+
 extension Typist: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var name: String = ""
@@ -396,6 +402,12 @@ extension Typist: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, name)
+    }
+}
+
+extension Typist: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["name": Redacted()], displayStyle: .struct)
     }
 }
 
@@ -506,6 +518,12 @@ extension SendRequest: ProtoMessage {
     }
 }
 
+extension SendRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": chatKey, "text": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
+    }
+}
+
 extension SendResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -593,6 +611,12 @@ extension SendAttachmentRequest: ProtoMessage {
         w.string(5, fileName)
         w.string(6, caption)
         w.string(7, replyToKey)
+    }
+}
+
+extension SendAttachmentRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["chatKey": chatKey, "kind": kind, "path": path, "mimeType": mimeType, "fileName": Redacted(), "caption": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
     }
 }
 

@@ -41,6 +41,8 @@ data class TimelineRow(
     // Where the message stands; for this account's messages, its ticks.
     val status: MessageStatus,
 ) : ObservedRow {
+    override fun toString(): String = "TimelineRow(key=${key}, senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status})"
+
     companion object : ProtoCodec<TimelineRow> {
         override fun read(r: ProtoReader): TimelineRow {
             var key = ""

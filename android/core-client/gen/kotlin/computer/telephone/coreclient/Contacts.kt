@@ -122,6 +122,8 @@ data class ObserveContactsRequest(
     // How many rows the list holds.
     val limit: Int = 0,
 ) {
+    override fun toString(): String = "ObserveContactsRequest(accountKey=${accountKey}, query=[redacted], limit=${limit})"
+
     companion object : ProtoCodec<ObserveContactsRequest> {
         override fun read(r: ProtoReader): ObserveContactsRequest {
             var accountKey = ""
@@ -192,6 +194,8 @@ data class ContactRow(
     // Their avatar, as a media reference the core resolves, or empty for none.
     val avatar: String = "",
 ) : ObservedRow {
+    override fun toString(): String = "ContactRow(key=${key}, name=[redacted], detail=[redacted], avatar=${avatar})"
+
     companion object : ProtoCodec<ContactRow> {
         override fun read(r: ProtoReader): ContactRow {
             var key = ""

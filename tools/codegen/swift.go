@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
+	"telephone.computer/tools/internal/privacy"
 )
 
 type swift struct{}
@@ -28,6 +29,9 @@ func (swift) file(a *api, f *protogen.File) (string, string, error) {
 		if !a.dropped(m) {
 			swiftCodec(&b, m)
 		}
+		if redacts(m) {
+			swiftRedacting(&b, m)
+		}
 		return nil
 	})
 	for _, m := range f.Messages {
@@ -48,7 +52,8 @@ func swiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 	fmt.Fprintf(b, "%s}\n", in)
 }
 
-// swiftType writes a message as a struct, or a sealed message as an enum, with its nested types inside.
+// swiftType writes a message as a struct, or a sealed message as an enum, with its nested types inside. A struct's
+// codec, and its redaction when it has content fields, follow as extensions.
 func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 	name, conform := m.Desc.Name(), "Hashable, Sendable"
 	if a.rows[m.Desc.FullName()] {
@@ -179,6 +184,21 @@ func swiftCodec(b *strings.Builder, m *protogen.Message) {
 	}
 	fmt.Fprintf(b, "        self.init(%s)\n    }\n\n    func write(to w: inout ProtoWriter) {\n", strings.Join(args, ", "))
 	fmt.Fprintf(b, "        %s\n    }\n}\n", strings.Join(writes, "\n        "))
+}
+
+// swiftRedacting writes the Redacting conformance of a struct with content fields: a mirror that shows each as
+// Redacted, from which the runtime prints its descriptions.
+func swiftRedacting(b *strings.Builder, m *protogen.Message) {
+	children := make([]string, 0, len(m.Fields))
+	for _, f := range m.Fields {
+		value := swiftName(f.Desc.JSONName())
+		if privacy.Content(f.Desc) {
+			value = "Redacted()"
+		}
+		children = append(children, fmt.Sprintf("%q: %s", f.Desc.JSONName(), value))
+	}
+	fmt.Fprintf(b, "\nextension %s: Redacting {\n    public var customMirror: Mirror {\n"+
+		"        Mirror(self, children: [%s], displayStyle: .struct)\n    }\n}\n", typeName(m.Desc), strings.Join(children, ", "))
 }
 
 func swiftRead(f *protogen.Field) string {

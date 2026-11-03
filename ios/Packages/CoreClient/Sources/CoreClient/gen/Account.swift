@@ -494,6 +494,12 @@ extension LoginInput: ProtoMessage {
     }
 }
 
+extension LoginInput: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["id": id, "value": Redacted()], displayStyle: .struct)
+    }
+}
+
 extension SubmitLoginStepResponse: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -650,6 +656,12 @@ extension LoginStep: ProtoMessage {
     }
 }
 
+extension LoginStep: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "instructions": Redacted(), "error": Redacted(), "kind": kind], displayStyle: .struct)
+    }
+}
+
 extension LoginStepKind: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var value: Self? = nil
@@ -695,6 +707,12 @@ extension LoginStepKind.DisplayAndWait: ProtoMessage {
         w.enumValue(1, display)
         w.string(2, data)
         w.message(3, expiresAt)
+    }
+}
+
+extension LoginStepKind.DisplayAndWait: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["display": display, "data": Redacted(), "expiresAt": expiresAt], displayStyle: .struct)
     }
 }
 
@@ -845,5 +863,11 @@ extension SyncStatusRow: ProtoMessage {
         w.string(3, accountName)
         w.enumValue(4, state)
         w.string(5, message)
+    }
+}
+
+extension SyncStatusRow: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["key": key, "networkName": networkName, "accountName": Redacted(), "state": state, "message": Redacted()], displayStyle: .struct)
     }
 }

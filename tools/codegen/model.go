@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"telephone.computer/tools/codegen/lang"
+	"telephone.computer/tools/internal/privacy"
 )
 
 // api is what the app languages share: every method of the generated files, checked against the conventions.
@@ -158,6 +159,21 @@ var scalars = map[protoreflect.Kind]scalar{
 // sealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface.
 func sealed(m protoreflect.MessageDescriptor) bool {
 	return m.Oneofs().Len() == 1 && m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
+}
+
+// redacts reports a struct or data class that declares a content field (privacy.Content, the analyzers' rule): raw
+// content or a credential, which its printers show as [redacted], as shared/sensitive's types do on the server. A
+// sealed message declares none of its own: each case's message redacts its own content.
+func redacts(m *protogen.Message) bool {
+	if sealed(m.Desc) {
+		return false
+	}
+	for _, f := range m.Fields {
+		if privacy.Content(f.Desc) {
+			return true
+		}
+	}
+	return false
 }
 
 // payloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.
