@@ -245,7 +245,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** One token file feeds both platforms.
 - **Notes.** Move today's theme values (grey ladder, type roles, spacing, radii, springs) into
   `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
-  `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values.
+  `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values. V1-17's
+  lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
+  ban them, so features draw only from tokens.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
 
 ### V1-25 · Run every tool's commands through one runner
@@ -417,7 +419,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The phone is the durable queue: windows wait on the device until the server's receipt.
 - **Notes.** Generated Connect client with explicit deadlines. The planner cuts by day and token budget, live first,
   newest chats first. `upload` rows have a stable `window_key`, and are re-uploaded after `next_at`. `GetState` and
-  `GetChatState` are refreshed with versions.
+  `GetChatState` are refreshed with versions. The core gets the server URL in `Start`'s config, as it gets the data
+  directory (RFC §5.5); with the contracts engineer. V1-17's `dev:ios` already sets `TelephoneServer`.
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
