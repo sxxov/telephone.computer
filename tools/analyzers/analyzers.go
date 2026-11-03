@@ -10,6 +10,7 @@ import (
 	"telephone.computer/tools/analyzers/layers"
 	"telephone.computer/tools/analyzers/networkname"
 	"telephone.computer/tools/analyzers/newmc"
+	"telephone.computer/tools/analyzers/nodisk"
 	"telephone.computer/tools/analyzers/nodocs"
 	"telephone.computer/tools/analyzers/nosleep"
 	"telephone.computer/tools/analyzers/nosuppress"
@@ -25,6 +26,7 @@ var All = []*analysis.Analyzer{
 	interceptors.Analyzer,
 	layers.Analyzer,
 	networkname.Analyzer,
+	nodisk.Analyzer,
 	nodocs.Analyzer,
 	nosleep.Analyzer,
 	nosuppress.Analyzer,
