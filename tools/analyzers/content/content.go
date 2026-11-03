@@ -35,11 +35,12 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports hand-written code that handles a server API message's content fields.
+// Analyzer reports hand-written code that handles the content fields of a server API or core API message.
 var Analyzer = &analysis.Analyzer{
 	Name: "content",
-	Doc:  "reports code that reads a server API message's content fields, or prints or writes out a message that holds one",
-	Run:  run,
+	Doc: "reports code that reads the content fields of a server API or core API message, or prints or writes out a " +
+		"message that holds one",
+	Run: run,
 }
 
 // messages indexes every linked message by its Go type, "import/path.Name".
