@@ -8,7 +8,7 @@ const connectorRuntimeGo =
 // mattn/go-sqlite3 compiles only under sqlite_fts5; every build passes it. An
 // end-to-end build also passes fakeconnector, which opens WhatsApp as the
 // scripted fake source, and a recorder build passes recorder, which taps the
-// real source (V1-13). The whole module runs under each set, so a break that
+// real source. The whole module runs under each set, so a break that
 // only one build has (a file that stops compiling under a tag, a test that
 // fails only against the fake source) cannot hide again (FT-11).
 const GO_TAG_SETS = [

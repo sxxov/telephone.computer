@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"flag"
-	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -141,19 +140,20 @@ func tokens(out string) map[string]bool {
 
 // keptPaths are the fields the scrubber passed a string through verbatim.
 func keptPaths(report map[string]int) map[string]bool {
-	return pathsNoted(report, keepToken, keepMIME, keepEmoji)
+	return pathSet(ReviewReport(report).Kept)
 }
 
-// pathsNoted are the fields the report names under any of rules.
-func pathsNoted(report map[string]int, rules ...treatment) map[string]bool {
-	found := map[string]bool{}
-	for entry := range report {
-		rule, path, _ := strings.Cut(entry, " ")
-		if slices.Contains(rules, treatment(rule)) {
-			found[path] = true
-		}
+// sizePaths are the integer fields it kept a time-sized value in.
+func sizePaths(report map[string]int) map[string]bool {
+	return pathSet(ReviewReport(report).Sizes)
+}
+
+func pathSet(counts map[string]int) map[string]bool {
+	set := make(map[string]bool, len(counts))
+	for path := range counts {
+		set[path] = true
 	}
-	return found
+	return set
 }
 
 // isMarker is a planted word: one with a digit (users, words of the planted
@@ -180,7 +180,7 @@ func TestScrubLeavesNoPlantedIdentifierKeyOrContent(t *testing.T) {
 		out := scrubAll(t, scrubber, values)
 		found := tokens(out)
 		kept := keptPaths(scrubber.Report())
-		sizes := pathsNoted(scrubber.Report(), keepSize)
+		sizes := sizePaths(scrubber.Report())
 		for planted, path := range f.planted {
 			for _, word := range alphanumericRun.FindAllString(planted, -1) {
 				if isMarker(word) && found[word] && !kept[path] {
@@ -255,7 +255,7 @@ func TestScrubKeepsOnlyTheReviewedFields(t *testing.T) {
 	compareGolden(t, "kept-fields.golden", sortedLines(keptPaths(scrubber.Report())))
 	sizes := sizeFieldPaths()
 	compareGolden(t, "size-fields.golden", sortedLines(sizes))
-	for path := range pathsNoted(scrubber.Report(), keepSize) {
+	for path := range sizePaths(scrubber.Report()) {
 		if !sizes[path] {
 			t.Errorf("the scrubber kept a size in %s, which the size rule does not name", path)
 		}
@@ -269,7 +269,7 @@ func sizeFieldPaths() map[string]bool {
 	seconds := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC).Unix()
 	found := map[string]bool{}
 	note := func(at field, limit uint64) {
-		if integerRule(at, seconds, limit) == keepSize {
+		if limit != 0 && integerRule(at, seconds, limit) == keepSize {
 			found[at.path] = true
 		}
 	}
@@ -279,18 +279,12 @@ func sizeFieldPaths() map[string]bool {
 			fd := fields.Get(i)
 			at := field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
 			if !fd.IsMap() {
-				if limit, ok := protoLimit(fd); ok {
-					note(at, limit)
-				}
+				note(at, protoLimit(fd.Kind()))
 				continue
 			}
 			key, value := mapFields(at)
-			if limit, ok := protoLimit(fd.MapKey()); ok {
-				note(key, limit)
-			}
-			if limit, ok := protoLimit(fd.MapValue()); ok {
-				note(value, limit)
-			}
+			note(key, protoLimit(fd.MapKey().Kind()))
+			note(value, protoLimit(fd.MapValue().Kind()))
 		}
 	}
 	visited := map[reflect.Type]bool{}
@@ -298,10 +292,8 @@ func sizeFieldPaths() map[string]bool {
 	visit = func(t reflect.Type, at field) {
 		switch {
 		case t == timeType || t == durationType || t == jidType || isGeneratedMessage(t):
-		case t.Kind() >= reflect.Int && t.Kind() <= reflect.Int64:
-			note(at, uint64(1)<<(t.Bits()-1)-1)
-		case t.Kind() >= reflect.Uint && t.Kind() <= reflect.Uintptr:
-			note(at, uint64(math.MaxUint64)>>(64-t.Bits()))
+		case integerLimit(t) != 0:
+			note(at, integerLimit(t))
 		case t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			visit(t.Elem(), at)
 		case t.Kind() == reflect.Map:
@@ -319,20 +311,6 @@ func sizeFieldPaths() map[string]bool {
 		visit(reflect.TypeOf(recorded), field{index: -1})
 	}
 	return found
-}
-
-func protoLimit(fd protoreflect.FieldDescriptor) (uint64, bool) {
-	switch fd.Kind() {
-	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return math.MaxInt32, true
-	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return math.MaxInt64, true
-	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return math.MaxUint32, true
-	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return math.MaxUint64, true
-	}
-	return 0, false
 }
 
 func sortedLines(set map[string]bool) []byte {

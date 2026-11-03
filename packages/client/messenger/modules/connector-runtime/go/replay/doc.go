@@ -1,7 +1,7 @@
 // Package replay records WhatsApp's protocol events below the connector and
 // scrubs them into fixtures that are safe to commit (RFC §9.2). It depends on
-// whatsmeow, protobuf and waerror (whatsmeow only) alone, so V2-27 can move it
-// into core/replay as it is.
+// whatsmeow, protobuf and waerror (whatsmeow only) alone, so it can move into
+// core/replay as it is.
 //
 // # What a recording is
 //
@@ -45,14 +45,15 @@
 // Encrypted reactions and poll votes carry payloads encrypted with the
 // message's secret, and media files are encrypted with their media key; the
 // scrubber maps both keys, so these fail closed: a replay cannot decrypt
-// them. V1-14 must not record poll-vote or encrypted-reaction cases until
-// synthetic keys exist: derived from the recording's key, the payload
-// re-encrypted in memory before the scrub. Media files are not recorded.
+// them. Record no poll-vote or encrypted-reaction case until synthetic keys
+// exist: derived from the recording's key, the payload re-encrypted in
+// memory before the scrub. Media files are not recorded.
 //
-// # Recording workflow (V1-14)
+// # Recording workflow
 //
 //  1. Build the recorder runtime: scripts/build-mobile.sh --recorder. It is
-//     never shipped; release builds hold no recorder (TestAReleaseBuildHoldsNoRecorder).
+//     never shipped: the script checks every binary it binds, and one built
+//     without --recorder that holds this package fails.
 //  2. Arm it: create a directory named recorder next to the app's protected
 //     connector database. An unarmed recorder build records nothing.
 //  3. Record one case per app session, at human pace (C130). Open starts

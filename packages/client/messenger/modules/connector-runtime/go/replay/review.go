@@ -1,7 +1,6 @@
 package replay
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -95,14 +94,14 @@ func canonical(raw []byte, entry Entry) bool {
 	return err == nil && bytes.Equal(bytes.TrimSuffix(again, []byte("\n")), raw)
 }
 
+// splitLines copies out a recording's lines, as eachLine reads them.
 func splitLines(recording []byte) ([][]byte, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(recording))
-	scanner.Buffer(make([]byte, 64<<10), maxLine)
 	var lines [][]byte
-	for scanner.Scan() {
-		lines = append(lines, append([]byte(nil), scanner.Bytes()...))
-	}
-	return lines, scanner.Err()
+	err := eachLine(bytes.NewReader(recording), func(_ int, raw []byte) error {
+		lines = append(lines, append([]byte(nil), raw...))
+		return nil
+	})
+	return lines, err
 }
 
 func (r *Review) compare(lines [][]byte, previous []byte) {

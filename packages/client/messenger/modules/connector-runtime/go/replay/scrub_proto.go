@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"google.golang.org/protobuf/proto"
 )
@@ -14,7 +15,7 @@ import (
 // inlineHistoryPath is the first history sync's blob, carried inside its
 // notification: a compressed HistorySync, scrubbed as one rather than
 // replaced, so the replay still has the history.
-const inlineHistoryPath = "WAWebProtobufsE2E.HistorySyncNotification.initialHistBootstrapInlinePayload"
+var inlineHistoryPath = fieldPath(&waE2E.HistorySyncNotification{}, "initialHistBootstrapInlinePayload")
 
 // maxInlineHistory bounds the decompressed inline blob. WhatsApp sends a few
 // hundred kilobytes; a larger blob is treated as opaque bytes.

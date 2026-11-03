@@ -9,7 +9,7 @@ set -euo pipefail
 # --fake-connector builds an end-to-end binary: WhatsApp is replaced by the
 # scripted fake source (go/fakeconnector, M5). Never ship it; a release build
 # runs this script without the flag, which overwrites the same outputs.
-# --recorder builds the recorder binary (V1-13): the real WhatsApp source with
+# --recorder builds the recorder binary: the real WhatsApp source with
 # the tap that records its events, scrubbed, once armed (go/replay, the
 # workflow in its package documentation). Never ship it either: every bound
 # binary is checked after the bind, and a build without --recorder that holds

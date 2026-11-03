@@ -98,17 +98,32 @@ type Entry struct {
 // ReadRecording reads a recording back into typed values, ready for a player
 // to hand to the protocol library's interface.
 func ReadRecording(in io.Reader) ([]Entry, error) {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 64<<10), maxLine)
 	var entries []Entry
-	for scanner.Scan() {
-		entry, err := readLine(scanner.Bytes())
+	err := eachLine(in, func(n int, raw []byte) error {
+		entry, err := readLine(raw)
 		if err != nil {
-			return nil, fmt.Errorf("replay: line %d: %w", len(entries)+1, err)
+			return fmt.Errorf("replay: line %d: %w", n, err)
 		}
 		entries = append(entries, entry)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return entries, scanner.Err()
+	return entries, nil
+}
+
+// eachLine hands each line of a recording to fn, numbered from 1, until fn
+// fails. A line is bounded by maxLine; raw is valid only during the call.
+func eachLine(in io.Reader, fn func(n int, raw []byte) error) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 64<<10), maxLine)
+	for n := 1; scanner.Scan(); n++ {
+		if err := fn(n, scanner.Bytes()); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
 }
 
 func readLine(raw []byte) (Entry, error) {

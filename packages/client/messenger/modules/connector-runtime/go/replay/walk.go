@@ -212,11 +212,9 @@ func (w walker) scalar(v reflect.Value, f field) reflect.Value {
 		f.named = isNamedToken(t)
 		return reflect.ValueOf(w.leaf.str(v.String(), f)).Convert(t)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		limit := uint64(1)<<(t.Bits()-1) - 1
-		return reflect.ValueOf(w.leaf.integer(v.Int(), f, limit)).Convert(t)
+		return reflect.ValueOf(w.leaf.integer(v.Int(), f, integerLimit(t))).Convert(t)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		limit := uint64(math.MaxUint64) >> (64 - t.Bits())
-		return reflect.ValueOf(w.leaf.unsigned(v.Uint(), f, limit)).Convert(t)
+		return reflect.ValueOf(w.leaf.unsigned(v.Uint(), f, integerLimit(t))).Convert(t)
 	case reflect.Float32, reflect.Float64:
 		return reflect.ValueOf(w.leaf.float(v.Float(), f)).Convert(t)
 	case reflect.Bool:
@@ -226,6 +224,34 @@ func (w walker) scalar(v reflect.Value, f field) reflect.Value {
 		w.leaf.drop(f.path)
 	}
 	return reflect.Zero(t)
+}
+
+// integerLimit is the largest value a Go integer type holds, or 0 for a
+// type that is not an integer.
+func integerLimit(t reflect.Type) uint64 {
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return uint64(1)<<(t.Bits()-1) - 1
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return uint64(math.MaxUint64) >> (64 - t.Bits())
+	}
+	return 0
+}
+
+// protoLimit is the largest value a protobuf integer kind holds, or 0 for a
+// kind that is not an integer.
+func protoLimit(kind protoreflect.Kind) uint64 {
+	switch kind {
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
+		return math.MaxInt32
+	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		return math.MaxInt64
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
+		return math.MaxUint32
+	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return math.MaxUint64
+	}
+	return 0
 }
 
 // protoValue walks a generated message: a clone, field by field.
@@ -317,6 +343,19 @@ func (w walker) protoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor
 	}
 }
 
+// fieldPath is a protobuf field's path as the walker names it, read from the
+// message's own descriptor rather than typed out. A field upstream renames or
+// removes stops the package as it loads (every test run, the recorder build
+// at start), so no rule naming it can fall back silently.
+func fieldPath(m proto.Message, name protoreflect.Name) string {
+	message := m.ProtoReflect().Descriptor()
+	fd := message.Fields().ByName(name)
+	if fd == nil {
+		panic("replay: " + string(message.FullName()) + " has no field " + string(name))
+	}
+	return string(fd.FullName())
+}
+
 // mapFields are where a protobuf map's keys and values sit.
 func mapFields(f field) (key, value field) {
 	return field{path: f.path + ".key", name: f.name, index: -1}, field{path: f.path + ".value", name: f.name, index: -1}
@@ -333,13 +372,13 @@ func (w walker) protoScalar(fd protoreflect.FieldDescriptor, v protoreflect.Valu
 	case protoreflect.DoubleKind:
 		return protoreflect.ValueOfFloat64(w.leaf.float(v.Float(), f))
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return protoreflect.ValueOfInt32(int32(w.leaf.integer(v.Int(), f, math.MaxInt32)))
+		return protoreflect.ValueOfInt32(int32(w.leaf.integer(v.Int(), f, protoLimit(fd.Kind()))))
 	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return protoreflect.ValueOfInt64(w.leaf.integer(v.Int(), f, math.MaxInt64))
+		return protoreflect.ValueOfInt64(w.leaf.integer(v.Int(), f, protoLimit(fd.Kind())))
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return protoreflect.ValueOfUint32(uint32(w.leaf.unsigned(v.Uint(), f, math.MaxUint32)))
+		return protoreflect.ValueOfUint32(uint32(w.leaf.unsigned(v.Uint(), f, protoLimit(fd.Kind()))))
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return protoreflect.ValueOfUint64(w.leaf.unsigned(v.Uint(), f, math.MaxUint64))
+		return protoreflect.ValueOfUint64(w.leaf.unsigned(v.Uint(), f, protoLimit(fd.Kind())))
 	}
 	return v
 }

@@ -9,8 +9,9 @@ import (
 )
 
 // Builds without the recorder tag, every release build among them, have no
-// recorder (V1-13): these do nothing, and neither the tap nor the replay
-// package is compiled in (recorder_build_test.go proves it on the build).
+// recorder: these do nothing, and neither the tap nor the replay package is
+// compiled in. build-mobile.sh checks every bound binary for the replay
+// package after each bind.
 
 func (source *nativeWhatsAppConnector) armRecorder(string) error { return nil }
 

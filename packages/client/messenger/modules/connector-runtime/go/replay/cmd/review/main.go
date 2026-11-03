@@ -66,8 +66,7 @@ func run(path, against string, approve bool, reviewer string) error {
 }
 
 // printReport shows the recorder's report beside the recording, if there is
-// one: the fields this recording kept verbatim, what was dropped, and write
-// failures. Mapped fields are left out; they are the scrubber working.
+// one: what replay.ReviewReport selects for a reviewer.
 func printReport(path string) error {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -79,17 +78,23 @@ func printReport(path string) error {
 	if err := json.Unmarshal(raw, &report); err != nil {
 		return err
 	}
-	keys := make([]string, 0, len(report))
-	for key := range report {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	fmt.Println("recorder report: fields kept verbatim, values dropped, write failures:")
-	for _, key := range keys {
-		rule, _, _ := strings.Cut(key, " ")
-		if rule == "keep" || rule == "mime" || rule == "emoji" || rule == "size" || rule == "drop" || rule == "recorder" {
-			fmt.Printf("  %6d  %s\n", report[key], key)
-		}
-	}
+	findings := replay.ReviewReport(report)
+	fmt.Println("recorder report:")
+	printCounts("kept verbatim", findings.Kept)
+	printCounts("kept as a size", findings.Sizes)
+	printCounts("dropped", findings.Dropped)
+	fmt.Printf("  observations lost: %d\n", findings.Failures)
 	return nil
+}
+
+func printCounts(what string, counts map[string]int) {
+	paths := make([]string, 0, len(counts))
+	for path := range counts {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	fmt.Printf("  %s: %d fields\n", what, len(paths))
+	for _, path := range paths {
+		fmt.Printf("    %6d  %s\n", counts[path], path)
+	}
 }

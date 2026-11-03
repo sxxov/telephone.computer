@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
 )
 
 // treatment is what the scrubber does to one value. The default for a string
@@ -58,7 +60,7 @@ var pathRules = map[string]treatment{
 	"replay.MatrixResult.Error":                 keepToken,
 	"replay.Failure.Of":                         keepToken,
 	"replay.Failure.Error":                      keepToken,
-	"WAWebProtobufsE2E.ReactionMessage.text":    keepEmoji,
+	fieldPath(&waE2E.ReactionMessage{}, "text"): keepEmoji,
 	"events.QR.Codes":                           mapSecret,
 	"events.PairPasskeyConfirmation.Code":       mapSecret,
 	"types.GroupParticipantAddRequest.Code":     mapSecret,
@@ -207,7 +209,7 @@ func isTimestampName(name string) bool {
 
 // zeroedPaths are amounts whose field's name does not say so.
 var zeroedPaths = map[string]bool{
-	"WAWebProtobufsE2E.Money.value": true,
+	fieldPath(&waE2E.Money{}, "value"): true,
 }
 
 // isZeroed marks integers that are content: money and calendar parts.

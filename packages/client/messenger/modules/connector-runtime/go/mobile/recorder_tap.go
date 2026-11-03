@@ -24,11 +24,11 @@ import (
 	"telephone.computer/connector-runtime/replay"
 )
 
-// The recorder build (build tag recorder; V1-13, RFC §9.2) taps whatsmeow's
-// events below mautrix-whatsapp and writes them, scrubbed, as a recording a
-// replay can feed back to the real connector. Release builds compile
-// recorder_release.go instead; recorder_build_test.go proves they hold none
-// of this.
+// The recorder build (build tag recorder; RFC §9.2) taps whatsmeow's events
+// below mautrix-whatsapp and writes them, scrubbed, as a recording a replay
+// can feed back to the real connector. Release builds compile
+// recorder_release.go instead; build-mobile.sh checks every bound binary for
+// the replay package.
 //
 // Where it taps. mautrix-whatsapp adds its handler to each whatsmeow client
 // first, and its handler hands every event to the connector's MC hook
@@ -107,7 +107,7 @@ func (source *nativeWhatsAppConnector) closeRecorder() error {
 		return nil
 	}
 	report := tap.recorder.Report()
-	report["recorder failures"] = int(tap.failures.Load())
+	report[replay.FailuresKey] = int(tap.failures.Load())
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err == nil {
 		err = os.WriteFile(tap.report, append(encoded, '\n'), 0o600)
