@@ -12,7 +12,7 @@ The manual runbook behind the CLI is [README.md](README.md), with [staging/READM
 ### A1. Decide (you)
 
 - [x] **Production spending.** Approved (C141, [decisions.md](../docs/requirements/decisions.md)): production may be provisioned and money spent within the estimate below. The CLI asks no spending phrase; the plan it shows before anything is created still needs your go-ahead.
-- [ ] **Licensing review, before anyone else gets the app.** The connectors are mautrix code under AGPL and MPL. The review in [connector-licensing.md](../docs/requirements/connector-licensing.md) (L03 to L06) must be done before any tester, TestFlight group, Play track or store gets a build.
+- [ ] **Licensing review, before anyone else gets the app.** The connectors are mautrix code under AGPL and MPL. The review in [third_party/LICENSING.md](../third_party/LICENSING.md) (L03 to L06) must be done before any tester, TestFlight group, Play track or store gets a build.
   - Builds for your own devices are fine without it.
   - The CLI asks you to type `licensing review done` before it uploads anything.
 - [x] **Region.** Fly `nrt` (Tokyo) for staging and production, beside the Turso groups in `aws-ap-northeast-1` (C141). An app already running in another region is moved by the deploy. See [turso.md](turso.md), "Region and latency".

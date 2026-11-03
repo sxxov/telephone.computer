@@ -147,8 +147,9 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   the chat to a Space, because every server AI feature needs one (owner, Q2: "Space required (Recommended)"). [C127,
   C153]
 - **ME-6** The user can delete one of their own memories, and clear a chat's memories. [C127]
-- **ME-7** Deleting the account erases memories, suggestions, metadata and what the AI provider holds for the user,
-  backups included after a stated retention. A Space's expiry never erases its members' memories. [C126, C49]
+- **ME-7** Deleting the account erases the user's memories, the suggestions built from them and their account data,
+  from backups too within the retention the deletion screen states; only a record of the deletion stays. What OpenAI
+  retains expires under its own policy (NF-2). A Space's expiry never erases its members' memories. [C126, C49]
 - **ME-8** A mentioned date without a time stays a date, never midnight; a timed mention needs an explicit timezone in
   the source; a message's arrival time never resolves "tomorrow". [C86]
 
@@ -280,7 +281,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   which the owner sets. [C133, C141]
 - **NF-11** Scale: seats bound membership (at most 100; Enterprise by contract). Work across members and imports is
   bounded, reports its coverage and never refuses for good, tested at a million messages. [C134]
-- **NF-12** Error reports carry no message content, request bodies or identifiers. [C111, C21]
+- **NF-12** Error reports carry no message content, request bodies, headers, or identifiers of users or the people they
+  chat with. [C111, C21]
 - **NF-13** Legal: builds stay internal until D9 is settled, and no repository is published (L01–L07, C79). Terms and
   Privacy pages are placeholders until launch. [D9]
 - **NF-14** The server runs near Malaysian users, in Fly's `sin`. **Pending (O-4 list):** `sin` (D18) against the
@@ -293,11 +295,12 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 The owner's custody and privacy promises, and the threats they answer [C21, D2, C136].
 
 - **NF-1** Custody:
-  - Source sessions, keys and cookies never leave the phone, and neither does raw history.
+  - Source sessions, keys and cookies never leave the phone. Raw history is stored only on the phone.
   - Raw content reaches our server only for chats in a Space, only to make memories or suggestions, and goes on only
     to OpenAI.
-  - The server keeps no raw content: no text, media, transcripts or prompts in any database, log, queue, snapshot,
-    backup, error report or analytics.
+  - On our server, raw content (text, media, transcripts, prompts) lives only in memory while it is processed: never on
+    disk, or in any database, log, queue, snapshot, backup, error report or analytics.
+  - Nothing is saved at OpenAI on our behalf, such as stored responses or files; OpenAI's own retention is in NF-2.
   - No member ever receives another member's raw messages.
 - **NF-2** Privacy copy says only what the system does, in the owner's wording [C136]:
   - Link Apps: "Your logins stay on this phone. You can link more apps any time in Settings."
@@ -308,23 +311,28 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
     chats you choose" / "Those chats are processed to make memories, then discarded."
   - Both gift texts, the first-run notice included: "Your messages are processed only to make memories, then
     discarded."
-  - **Pending (O-4 list):** OpenAI's retention in production. Testing accepted OpenAI's standard retention [C81], which
-    keeps data for a while; "then discarded" holds in production only with zero retention, or the copy changes.
-- **NF-3** Data on the phone relies on the OS's protection only, kept out of device backups, with no app-level
-  encryption. [C102]
+  - **Pending (owner, before external distribution):** OpenAI's production retention and residency [C81]. Its
+    standard policy keeps API data up to 30 days for abuse monitoring, so "then discarded" overstates; the owner
+    accepted that for testing only. Either OpenAI grants the project zero data retention, or the copy says how long
+    OpenAI keeps messages. "Only the memories are kept" also omits the suggestions a Space keeps.
+  - **Pending (owner):** the account-deletion copy, which must say how long backups keep erased data (ME-7).
+- **NF-3** Data on the phone relies on the OS's protection only, kept out of device backups and transfers to a new
+  phone, with no app-level encryption. [C102, C54]
 - **NF-4** Each user's memories are kept apart from every other user's and stay theirs. Another member reads them only
   while the chat is assigned, the Space is active and the reader is a member, checked on every read. [C12]
 
 | Threat | Promise that answers it | Residual risk the owner accepts |
 | --- | --- | --- |
-| T1 A server breach takes over users' WhatsApp or Meta accounts | Sessions and keys never leave the phone | — |
+| T1 A server breach takes over users' WhatsApp or Meta accounts | Sessions, keys and cookies never leave the phone | — |
 | T2 Bans or terms exposure from bridging in a datacentre | Traffic comes from the user's phone (CN-5) | — |
-| T3 A breach or legal demand yields bulk message history | No raw content is kept on the server | — |
-| T4 One user's raw content seen by another's processing | Nothing in the content path is shared between requests or written to disk | A server bug could cross users; a process per request restores the full defence (D2) |
-| T5 Hostile content compromises processing and pivots | Our server never parses media, and the code that sees content is memory-safe | An exploit would land beside every user's memories and the push and store keys; the same option applies (D2) |
+| T3 A breach or legal demand yields bulk message history | No raw content is kept on the server or saved at OpenAI for us | Memories and suggestions are kept, and restate what chats said; whoever controls the running server can read content while it is processed; OpenAI holds what its retention keeps (NF-2) |
+| T4 One user's raw content seen by another's processing | Content lives only in its own request's memory: never on disk, never in state shared between requests | A logic or memory bug in the server could cross users; a process per content request restores the stronger defence (D2) |
+| T5 Hostile content compromises processing and pivots | Our server never parses media, and the code that handles raw content is memory-safe | An exploit would run beside every user's memories, other users' content then being processed, and the server's push, store and OpenAI keys; the same option applies (D2) |
 | T6 Push providers read content | Pushes carry no content (NO-4) | — |
-| T7 A hostile message becomes a shared memory and steers other members' suggestions | Content is treated as data; suggestions never send; the Sources sheet shows provenance | Some steering of suggestion text, which the user reviews before sending |
-| Accepted | OpenAI sees the raw text and media of chats in a Space [C81, C136] | |
+| T7 A hostile message becomes a shared memory and steers other members' suggestions | Content is treated as data; suggestions never send; the Sources sheet shows who said what | A hostile message can still become a memory other members see, and steer suggestion text, which the user reviews before sending |
+
+Accepted by the owner, outside the table: OpenAI sees the raw text and media of chats in a Space, and keeps them under
+its retention (NF-2) [C81, C136]; TLS ends at Fly's edge, so Fly's proxy carries content in transit to our server [D2].
 
 The security engineer owns this table and its tests.
 
@@ -353,10 +361,12 @@ instead: each is shown to the owner at G3 or G4 with evidence, and changes only 
 
 mautrix-whatsapp and mautrix-meta are AGPL-3.0, and whatsmeow needs a GPL-3.0 library, so every way of building the
 app ships a GPL-family app. The route (publish the source on distribution, or seek an exception) is the owner's, before
-any external distribution [D9]. Until then:
+any external distribution, with legal advice on the App Store's terms [D9]. The security engineer keeps the record
+these lines rely on, and the release check for each, in [`third_party/LICENSING.md`](../third_party/LICENSING.md).
+Until the route is settled:
 
-- **L01** Before distribution, inventory the exact connector and library revisions, their notices and exceptions, and
-  every file copied from them or changed. The security engineer keeps that record.
+- **L01** Record each connector and library's exact revision, licence, notices and exceptions when it is adopted or
+  bumped, and every file copied from upstream or changed, when that happens.
 - **L02** Rely on no embedding exception granted to Beeper or Element; document any grant of our own before use.
 - **L03** Find the source to disclose at the real boundary of the combined work, never by assuming a folder apart.
 - **L04** Published source uses placeholders: never user data, sessions or production secrets.

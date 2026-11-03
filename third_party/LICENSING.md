@@ -1,0 +1,56 @@
+# Licensing record
+
+The record behind [product.md's licence obligations](../docs/product.md#licence-obligations) (L01–L07), kept for the
+owner's licence route (D9, owner step O-11). The security engineer owns this file. Whoever copies, patches or bumps
+upstream code adds its row in the same commit. It states facts and decides nothing, and it is not legal advice.
+Evidence: [connector reuse and source disclosure](../docs/research/2026-09-27T22-28-44.connector-reuse-and-source-disclosure.md),
+[connector source refresh](../docs/research/2026-09-28T06-37-15.connector-source-refresh.md).
+
+## Why the app is GPL-family
+
+Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` pins. Re-check them on every bump.
+
+| Component | Licence | Consequence |
+| --- | --- | --- |
+| `go.mau.fi/mautrix-whatsapp`, `go.mau.fi/mautrix-meta` | AGPL-3.0. `LICENSE.exceptions` lets Beeper embed them and Element ship server bundles, and no one else | Any app that embeds them is AGPL-covered. No exception reaches us (L02) |
+| `go.mau.fi/libsignal`, which whatsmeow needs | GPL-3.0, a fork of RadicalApp's libsignal-protocol-go | Every WhatsApp build is GPL-covered. An exception route needs this code's copyright holders too, not only the mautrix developers |
+| `go.mau.fi/whatsmeow`, `maunium.net/go/mautrix` (bridgev2) | MPL-2.0 | File-level: the source of a copied or changed file goes to everyone who receives a build containing it (MPL-2.0 §3.2), whatever route D9 takes |
+
+## Revisions (L01)
+
+Each Go module's `go.mod` and `go.sum` (`replace` lines included) and each app's dependency lock files are the record of
+exact revisions. This file copies no version. The release check generates the inventory from them. Today that means
+v1's [`go.mod`](../packages/client/messenger/modules/connector-runtime/go/go.mod); v3's modules join when they exist.
+
+## Copied and changed files (L01, L03)
+
+One row for every file copied from upstream into this repository, or changed from upstream. A carried patch in
+`third_party/patches/` counts as a changed file: its row names the patch and the files it touches. A row goes when its
+file leaves the tree.
+
+| File | Upstream path | Version | Licence |
+| --- | --- | --- | --- |
+| `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |
+
+## Boundaries to keep (L03, L07)
+
+- The server's build imports no GPL-family module. If it did, AGPL-3.0 §13 would oblige us to offer the server's source
+  to everyone who uses it over the network. This is how the architecture already stands, so keeping it changes nothing
+  (L07). An analyzer over the server's module graph will enforce it once the v3 modules exist.
+
+## Release check, before any external distribution
+
+1. **L01** Generate the inventory from the lock files: revisions, the transitive graph, licences, notices and
+   exceptions. Every copied or changed file has its row above.
+2. **L02** No build relies on the Beeper or Element exceptions. Any grant of our own is recorded here, with its text,
+   before it is used.
+3. **L03** Review the combined-work boundary on the real build: what links into the app, its extensions and the
+   server, never what the folders suggest.
+4. **L04** The source to publish builds with placeholders. It holds no user data, sessions, unscrubbed recordings or
+   production secrets. Replay recordings qualify only through the scrubber's tested guarantees (RFC §9.2).
+5. **L05** No build has left the owner's own devices before this review. Review earlier if integration creates a
+   network-use or recipient obligation.
+6. **L06** The owner decides how recipients get the source and every dependency's notices, for example through a
+   Licences screen. Nothing is published on the owner's behalf.
+7. **L07** Nothing exists only to claim a licence boundary: no source-token hosting, extra backend runtime, helper
+   process or mobile IPC.
