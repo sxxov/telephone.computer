@@ -23,6 +23,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/migrate"
+	"telephone.computer/shared/window"
 )
 
 // environment is a staging server's over the data directory dir, replicated to the directory replica, listening on a
@@ -197,6 +198,31 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	}
 	logtest.Clean(t, log, `"msg":"call","procedure":"/api.v1.AuthService/SignOut"`,
 		`"msg":"call refused","procedure":"/api.v1.DeviceService/List"`)
+}
+
+// SignIn is the one call admitted without a session, so AuthService reads at most authBytesMax of a body: a SignIn as
+// large as a window's media, which the limit every service shares would read whole, is refused with ResourceExhausted.
+func TestASignInOverItsServicesLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := devSignIn("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.IdToken = strings.Repeat("a", window.MediaBytesMax)
+	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	if connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("a SignIn of %d bytes without a session = %v, want ResourceExhausted", window.MediaBytesMax, err)
+	}
 }
 
 // A production server offers no dev provider: it refuses to boot with a dev key, and without one it says at boot what

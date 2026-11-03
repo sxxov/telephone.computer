@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
+
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
@@ -31,6 +33,11 @@ import (
 // drainTimeout bounds how long in-flight calls may finish after the signal: under Fly's default kill_timeout of 5 s,
 // leaving time to close control.db.
 const drainTimeout = 4 * time.Second
+
+// authBytesMax bounds an AuthService request body. SignIn is the one call the gate admits without a session, and it
+// carries an ID token of at most 4 KiB, a nonce and a device's description, so a caller with no session gets 64 KiB of
+// memory, not the shared limit's tens of MiB.
+const authBytesMax = 64 << 10
 
 func main() {
 	logger := logging.New(os.Stderr)
@@ -75,7 +82,8 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	mux := api.NewMux(logger, ids.Gate)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	// Each Connect service mounts here, through its generated server package.
-	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
+	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids),
+		connect.WithReadMaxBytes(authBytesMax))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 
 	listener, err := net.Listen("tcp", cfg.Addr)

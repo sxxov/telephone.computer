@@ -1,7 +1,8 @@
 // Package api is the server's HTTP surface (RFC §7.9): the Connect services, each mounted through its generated server
-// package with the options every service shares, and the plain routes. Every call passes, outermost first:
+// package with the options every service shares and its own, and the plain routes. Every call passes, outermost first:
 //   - the gate, which admits the call from its headers alone, before Connect reads its body: Connect reads up to
-//     RequestBytesMax of body before any interceptor runs, so a call without a live session costs only its headers.
+//     its service's read limit of body before any interceptor runs, so a call without a live session costs only its
+//     headers.
 //     A refusal is logged and answered as the call log does, since the call never reaches it;
 //   - the call log, which reads only the call's metadata (its procedure, outcome and duration), never the message,
 //     the URL or the query, and answers an error the server caused with its code and a fixed message;
@@ -22,6 +23,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -34,8 +36,9 @@ import (
 // RequestBytesMax bounds one request body: a window's media (window.MediaBytesMax), which the server holds only in
 // memory, as JSON carries it, base64-encoded and so a third larger, and a mebibyte for its text, participants and
 // framing. Connect has one read limit for every codec, so a binary protobuf body, whose media is not encoded, gets
-// about 5 MiB more room than it needs; once decoded, the schema's size rules bound each field exactly. Connect reads
-// no further than the limit, so a larger body costs no memory. The restore drill probes that Fly's proxy passes it.
+// about 5 MiB more room than it needs; once decoded, the schema's size rules bound each field exactly. Connect drains
+// and discards the rest of an over-limit body: memory is bounded, bandwidth is not. The restore drill probes that Fly's
+// proxy passes it.
 var RequestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
 // errInternal is all a call answers that panicked or failed on the server's side.
@@ -59,11 +62,14 @@ func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	}}
 }
 
-// Mount serves a Connect service with the options every service shares. newHandler is the constructor in the
-// service's generated server package, such as apiv1server.NewStateServiceHandler, which installs the codecs whose
-// decode errors quote nothing; srv implements the service.
-func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S) {
-	m.mux.Handle(newHandler(srv, m.opts...))
+// Mount serves a Connect service with the options every service shares, then opts, which override them for this
+// service alone, such as a smaller read limit. newHandler is the constructor in the service's generated server
+// package, such as apiv1server.NewStateServiceHandler, which installs the codecs whose decode errors quote nothing; srv
+// implements the service.
+func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S,
+	opts ...connect.HandlerOption,
+) {
+	m.mux.Handle(newHandler(srv, append(slices.Clone(m.opts), opts...)...))
 }
 
 // Handle serves a plain route, such as GET /healthz or a store's webhook.
