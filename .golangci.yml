@@ -87,6 +87,15 @@ linters:
         - pattern: ^debug\.(WriteHeapDump|SetTraceback)$
           pkg: ^runtime/debug$
           msg: a heap dump or core dump writes memory, raw content included, to disk (C21); leave tracebacks to the environment
+        # validateonce refuses a constant path into /proc, and judges a relative one from /. Changing the working
+        # directory, or opening a path from a folder's descriptor, resolves a relative path from elsewhere: from /dev,
+        # "fd/../environ" is /proc/self/environ. No code needs either, so the ban holds everywhere.
+        - pattern: ^os\.(File\.)?Chdir$
+          pkg: ^os$
+          msg: it resolves a relative path from another folder than the one validateonce's /proc rule judges it from; name a path from where the process starts
+        - pattern: ^(syscall|unix)\.(Chdir|Fchdir|Openat2?)$
+          pkg: ^(syscall|golang\.org/x/sys/unix)$
+          msg: it resolves a relative path from another folder than the one validateonce's /proc rule judges it from; name a path from where the process starts
   # Generated code lives under gen/ (RFC 8.1). The lint skips every file there by its path alone. Our analyzers skip one
   # only when it also carries Go's "// Code generated ... DO NOT EDIT." header (tools/internal/scope.GeneratedFile); any
   # hand-written file can carry the header, so outside gen/ it is checked like the rest by both. check:gen closes the

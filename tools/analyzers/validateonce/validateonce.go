@@ -180,7 +180,8 @@ func joined(pass *analysis.Pass, expr ast.Expr) (string, bool) {
 // is one of procfs or under it. This covers "//proc", "/./proc" and "/tmp/../proc", and "/dev/fd/../environ", which
 // cleaning the whole path would make "/dev/environ" though the kernel resolves it through /dev/fd's symlink to
 // /proc/self/environ. A relative path reaches /proc too, by climbing or from a working directory of / (systemd's
-// default for a service), so it is judged from /; proc alone, relative, is a word.
+// default for a service), so it is judged from /, and .golangci.yml bans the calls that would resolve it from another
+// folder; proc alone, relative, is a word.
 func intoProc(p string) bool {
 	if path.Clean(p) == "proc" {
 		return false
