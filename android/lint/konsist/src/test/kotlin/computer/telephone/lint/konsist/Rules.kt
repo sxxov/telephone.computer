@@ -6,7 +6,7 @@ import computer.telephone.lint.marks.Finding
 
 // The architecture rules. Each takes Kotlin files and returns what it finds, at the file's absolute path; every public
 // function here is one, and rules switches it on.
-val rules: List<(List<KoFileDeclaration>) -> List<Finding>> = listOf(::featurePackage, ::featureImport)
+val rules: List<(List<KoFileDeclaration>) -> List<Finding>> = listOf(::featurePackage, ::featureImport, ::featureAlias)
 
 // FeaturePackage: a feature module's code is in its own package, computer.telephone.feature.<area> or below it, so its
 // name says which module it is in.
@@ -45,6 +45,26 @@ private fun forbidden(
     if (name.startsWith(feature) && !name.startsWith("$feature$area.")) return "is another feature's"
     return forbiddenImports.entries.firstOrNull { name.startsWith(it.key) }?.value
 }
+
+// FeatureAlias: detekt's rules know colours, dimensions and fonts by their names (Color, dp, FontFamily), so a feature
+// module imports nothing from their packages under another name.
+fun featureAlias(files: List<KoFileDeclaration>): List<Finding> =
+    files.filter { area(it.path) != null }.flatMap { file ->
+        file.imports.mapNotNull { import ->
+            val alias = import.alias?.name ?: return@mapNotNull null
+            if (unrenamed.none { import.name.startsWith(it) }) return@mapNotNull null
+            Finding(at(import), "FeatureAlias: ${import.name} as $alias hides it from detekt's rules: use its name")
+        }
+    }
+
+// The packages whose names detekt's RawColor, RawDimension and RawFont find.
+private val unrenamed =
+    listOf(
+        "androidx.compose.ui.graphics.",
+        "androidx.compose.ui.unit.",
+        "androidx.compose.ui.text.font.",
+        "android.graphics.",
+    )
 
 // The feature module a file is in, feature/<area>, or null outside one.
 private fun area(path: String) = Regex("/feature/([^/]+)/").find(path)?.groupValues?.get(1)

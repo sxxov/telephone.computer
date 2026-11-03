@@ -12,8 +12,9 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 
 // RawColor: a feature module takes every colour from the theme, which designsystem's tokens feed (RFC 6.5), so it
-// never makes one: no Color(...), and no Color constant but the two that mean no colour, by its name or written out in
-// full.
+// never makes one: no Color(...), no colour parsed from a string, and no Color constant but the two that mean no
+// colour, Compose's or Android's, by its name or written out in full. Konsist's FeatureAlias keeps Color from another
+// name.
 class RawColor(
     config: Config,
 ) : Rule(config) {
@@ -25,18 +26,24 @@ class RawColor(
             Debt.FIVE_MINS,
         )
 
+    // A maker called on Color itself, as in Color.parseColor(...), is the qualified expression's one finding.
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        if (expression.calleeExpression?.text == "Color") report(expression)
+        val on = (expression.parent as? KtDotQualifiedExpression)?.takeIf { it.selectorExpression == expression }
+        if (expression.calleeExpression?.text in makers && on?.receiverExpression?.let(::colour) != true) {
+            report(expression)
+        }
     }
 
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
         val selector = expression.selectorExpression ?: return
         val name = (selector as? KtCallExpression)?.calleeExpression?.text ?: selector.text
-        val receiver = expression.receiverExpression.text
-        if ((receiver == "Color" || receiver.endsWith(".Color")) && name !in noColour) report(expression)
+        if (colour(expression.receiverExpression) && name !in noColour) report(expression)
     }
+
+    // colour: the expression names Color, Compose's or Android's.
+    private fun colour(expression: KtExpression) = expression.text == "Color" || expression.text.endsWith(".Color")
 
     private fun report(expression: KtExpression) =
         report(
@@ -48,6 +55,8 @@ class RawColor(
         )
 
     private companion object {
+        // Compose's Color(...), and Android's parseColor and its KTX toColorInt, called without Color's name.
+        val makers = setOf("Color", "parseColor", "toColorInt")
         val noColour = setOf("Unspecified", "Transparent")
     }
 }
