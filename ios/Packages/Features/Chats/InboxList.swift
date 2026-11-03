@@ -6,21 +6,22 @@ import SwiftUI
 @Observable
 final class InboxModel {
     private(set) var rows: [InboxRow] = []
+    /// Set once the stream has failed. The rows it gave stay, and the list says it stopped.
+    private(set) var failed = false
     private let core: any CoreAPI
 
     init(core: any CoreAPI) {
         self.core = core
     }
 
-    /// Applies each update as it arrives, until the view goes or the stream ends. A failed stream keeps the rows it
-    /// gave; showing the failure is the chat list's own work.
+    /// Applies each update as it arrives, until the view goes or the stream ends, and marks a failed stream.
     func observe() async {
         do {
             for try await update in core.observeInbox(ObserveInboxRequest(filter: .all)) {
                 update.apply(to: &rows)
             }
         } catch {
-            return
+            failed = true
         }
     }
 }
@@ -38,6 +39,11 @@ public struct InboxList: View {
         List(model.rows) { row in
             Text(row.title)
         }
+        .overlay {
+            if model.failed {
+                ContentUnavailableView("Chats stopped updating", systemImage: "exclamationmark.triangle")
+            }
+        }
         .task { await model.observe() }
     }
 }
@@ -52,6 +58,14 @@ public struct InboxList: View {
                     InboxRow(key: "b", title: "Family", kind: .group, preview: .empty, lastActivityAt: .now),
                 ]))
         }
+    }
+    return InboxList(core: core)
+}
+
+#Preview("A stream that failed") {
+    var core = FakeCoreAPI()
+    core.onObserveInbox = { _ in
+        AsyncThrowingStream { $0.finish(throwing: CoreAPIError.malformed("core.v1.ObserveInboxResponse")) }
     }
     return InboxList(core: core)
 }
