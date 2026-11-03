@@ -16,6 +16,7 @@ import (
 	wrapperspb "google.golang.org/protobuf/types/known/wrapperspb"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -574,31 +575,31 @@ var File_fixture_v1_fixture_proto protoreflect.FileDescriptor
 const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\n" +
 	"\x18fixture/v1/fixture.proto\x12\n" +
-	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\xf0\x02\n" +
-	"\vEchoRequest\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12\x14\n" +
-	"\x05media\x18\x02 \x01(\fR\x05media\x12\x19\n" +
-	"\bchat_key\x18\x03 \x01(\tR\achatKey\x12\x16\n" +
-	"\x06digest\x18\x04 \x01(\fR\x06digest\x12\x14\n" +
+	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x18privacy/v1/privacy.proto\"\x94\x03\n" +
+	"\vEchoRequest\x12\x18\n" +
+	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12\x1a\n" +
+	"\x05media\x18\x02 \x01(\fB\x04\x88\xb5\x18\x01R\x05media\x12\x1f\n" +
+	"\bchat_key\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x1c\n" +
+	"\x06digest\x18\x04 \x01(\fB\x04\x88\xb5\x18\x03R\x06digest\x12\x14\n" +
 	"\x05limit\x18\x05 \x01(\rR\x05limit\x12$\n" +
 	"\x04kind\x18\x06 \x01(\x0e2\x10.fixture.v1.KindR\x04kind\x120\n" +
 	"\x04part\x18\a \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x04part\x122\n" +
-	"\x05parts\x18\b \x03(\v2\x1c.fixture.v1.EchoRequest.PartR\x05parts\x12\x14\n" +
-	"\x05lines\x18\t \x03(\tR\x05lines\x12*\n" +
+	"\x05parts\x18\b \x03(\v2\x1c.fixture.v1.EchoRequest.PartR\x05parts\x12\x1a\n" +
+	"\x05lines\x18\t \x03(\tB\x04\x88\xb5\x18\x01R\x05lines\x12*\n" +
 	"\x02at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x1a \n" +
-	"\x04Part\x12\x18\n" +
-	"\acaption\x18\x01 \x01(\tR\acaption\"B\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x1a&\n" +
+	"\x04Part\x12\x1e\n" +
+	"\acaption\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\"B\n" +
 	"\fEchoResponse\x12\x18\n" +
 	"\aprinted\x18\x01 \x01(\tR\aprinted\x12\x18\n" +
-	"\alengths\x18\x02 \x03(\rR\alengths\">\n" +
-	"\x04Said\x12\x14\n" +
-	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12\x18\n" +
+	"\alengths\x18\x02 \x03(\rR\alengths\"D\n" +
+	"\x04Said\x12\x1a\n" +
+	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01H\x00R\x04text\x12\x18\n" +
 	"\x06joined\x18\x02 \x01(\x03H\x00R\x06joinedB\x06\n" +
-	"\x04body\"\xc3\x03\n" +
-	"\x05Notes\x12/\n" +
-	"\x04keys\x18\x01 \x03(\v2\x1b.fixture.v1.Notes.KeysEntryR\x04keys\x122\n" +
-	"\x05notes\x18\x02 \x03(\v2\x1c.fixture.v1.Notes.NotesEntryR\x05notes\x125\n" +
+	"\x04body\"\xcf\x03\n" +
+	"\x05Notes\x125\n" +
+	"\x04keys\x18\x01 \x03(\v2\x1b.fixture.v1.Notes.KeysEntryB\x04\x88\xb5\x18\x02R\x04keys\x128\n" +
+	"\x05notes\x18\x02 \x03(\v2\x1c.fixture.v1.Notes.NotesEntryB\x04\x88\xb5\x18\x01R\x05notes\x125\n" +
 	"\x06drafts\x18\x03 \x03(\v2\x1d.fixture.v1.Notes.DraftsEntryR\x06drafts\x125\n" +
 	"\x06counts\x18\x04 \x03(\v2\x1d.fixture.v1.Notes.CountsEntryR\x06counts\x1a7\n" +
 	"\tKeysEntry\x12\x10\n" +
@@ -619,9 +620,9 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\bcaptions\x18\x02 \x03(\v2\".fixture.v1.Captions.CaptionsEntryR\bcaptions\x1aY\n" +
 	"\rCaptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"=\n" +
-	"\aWrapped\x122\n" +
-	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueR\x05label*<\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"C\n" +
+	"\aWrapped\x128\n" +
+	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueB\x04\x88\xb5\x18\x03R\x05label*<\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +

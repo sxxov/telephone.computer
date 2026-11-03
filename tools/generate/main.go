@@ -54,6 +54,9 @@ func run(check bool) (err error) {
 	return nil
 }
 
+// templates are buf's generation templates: the product's, then the codegen fixture's, whose input is its own files.
+var templates = []string{"buf.gen.yaml", "tools/codegen/fixture/buf.gen.yaml"}
+
 // generate runs every generator, buf then sqlc, rooting their output at dir, or in the tree when dir is empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
@@ -67,13 +70,15 @@ func generate(dir string) (err error) {
 	if err := command.Run(context.Background(), shown(""), "go", "build", "-o", plugin, "./tools/codegen"); err != nil {
 		return err
 	}
-	args := []string{"generate"}
-	if dir != "" {
-		args = append(args, "--output", dir)
-	}
 	path := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
-	if err := command.Run(context.Background(), shown("", path), "buf", args...); err != nil {
-		return err
+	for _, template := range templates {
+		args := []string{"generate", "--template", template}
+		if dir != "" {
+			args = append(args, "--output", dir)
+		}
+		if err := command.Run(context.Background(), shown("", path), "buf", args...); err != nil {
+			return err
+		}
 	}
 	if dir == "" {
 		return command.Run(context.Background(), shown(""), "sqlc", "generate")
