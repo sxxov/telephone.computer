@@ -41,3 +41,15 @@ run = "go run ./tools/recipes"
 [tasks."deploy:staging"]
 description = "Build the server on Fly's remote builder and deploy it to staging-v3 (server/fly.toml)"
 run = "fly deploy --config server/fly.toml --remote-only --ha=false"
+
+[tasks.gen]
+description = "Generate every gen/ directory from schema/ (--check: write nothing, fail on drift)"
+run = "go run ./tools/generate"
+
+[tasks."check:gen"]
+description = "Fail when any gen/ directory differs from what schema/ generates"
+run = "go run ./tools/generate --check"
+
+[tasks."check:buf"]
+description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
+run = ["buf lint", "go run ./tools/breaking"]

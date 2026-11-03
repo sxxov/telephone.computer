@@ -1,0 +1,18 @@
+# Go types for every schema package, and Connect code for the server API, into shared/gen. The plugins are the `tool` lines in
+# shared/go.mod, so they build from the same module versions the generated code imports, and never fetch at run time.
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: telephone.computer/shared/gen
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: shared/gen
+    opt: paths=source_relative
+  # Connect only for the server API: the core API is called in process, never over HTTP.
+  - local: [go, tool, protoc-gen-connect-go]
+    out: shared/gen
+    opt: paths=source_relative
+    types: [api.v1]
