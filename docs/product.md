@@ -1,0 +1,365 @@
+# Product
+
+What telephone.computer does, by flow, never how (that is [the RFC](architecture/rfc-v3.md)). Tickets, parity
+checklists and tests cite these ids; brackets name the [decision rows](decisions.md) a line rests on. A new line takes
+the next free number in its group, and a retired id is never reused. **Pending** marks a line waiting on the owner,
+which changes in that one line. Where this file is silent on a chat behaviour, WhatsApp on iOS is the reference
+[C150]; Beeper is the benchmark for what networks, stores and users tolerate [C130, D7].
+
+## The owner's words of 2026-11-02
+
+Quoted exactly from the RFC review session.
+
+| Ref | Question or RFC row | The owner's answer |
+| --- | --- | --- |
+| Q1 | "Which incoming messages should raise a notification?" | "Every message (Recommended)" |
+| Q2 | "Can someone with no Space use any AI (memories, suggestions, Remember this)?" | "Space required (Recommended)" |
+| Q3 | "How much WhatsApp history should we pull at link?" | "default to what the phone sends but also offer an option to perform full sync. idea: on the top-right in the chat ui, to the left of the search icon button, show a progress circle (ideally with three arms, the empty "idle" faded background arm describing the total loadable amount, a filled "loaded" arm, & a dashed "discovered" arm describing chats we are aware of & are actively attempting to load in), which when clicked the user can switch to a full sync for this current chat (which if it's a large chat, will also display a confirmation dialog notifying them of credit usage). "study mode" should also be a setting under memories in the chat settings, which allows users to access the same above mentioned drawer switcher" |
+| Q4 | "Which of these must be in v1? Anything you leave unticked ships after v1. Received polls, stickers, locations and contacts display in v1 either way." | "sending text/files/assets/images/videos/audio messages, & reactions" |
+| D4 | Every network through mautrix bridgev2 | "you sure this is a good idea? in my head, the ideal architecture is for everything we do to go through mautrix, so one "layer" we pass through & one "target" the chat ui is written for. however, if you can justify it delivers a better ux (i.e. more supported features, faster, less maintenance burden by me to maintain the whatsapp features if they break) then go ahead" |
+| D6 | WhatsApp releases first | "lgtm, but all three must be first-class platforms, & we expect to add new platforms (i.e. everyting mautrix supports)" |
+| D7 | The Apple Developer Program, and iOS notifications | "does beeper get this? i don't think so right? beeper is our blueprint for what we can/should get away with. i'll get the ADP account at the very end of the development cycle, after we've properly verified everything else works." |
+| D8 | The test number | "i have a test number, the one we made an exception for payments on the db. make a note for me to sign into it on the android emulator's whatsapp (via apk install) so you can test e2e (even on ios, by launching both emulators)" |
+| Rest | Every other RFC decision | "rest lgtm. ... lock it with the default decisions for the rest." |
+
+Lines citing "Rest" are defaults the owner locked without discussing each; any of them changes in one line.
+
+## Purpose and scope
+
+- **PU-1** telephone.computer is a phone messenger. It shows the user's chats from every linked network in one list,
+  behaves exactly like each source app, and adds AI on top: source-cited memories from chosen chats, and reply
+  suggestions that use the memories shared in a Space. [C150]
+  - WhatsApp releases first. Instagram and Messenger are first-class ("all three must be first-class platforms") and
+    release after WhatsApp v1. Any network mautrix bridges can follow, so nothing is shaped around one network. [D6]
+  - Every network reaches the user through one chat UI ("one "target" the chat ui is written for"). What a chat offers
+    follows what its source supports, never a per-network design. [D4]
+- **PU-2** The users are individuals, families and small teams, Malaysia first. A Space is the paid unit: from one
+  subscriber (Personal) up to 100 seats (Company), with Enterprise by contact. [C60, C134]
+- **PU-3** Out of scope: calls; desktop and web clients; autonomous, bulk or scheduled sending; a shared raw inbox; CRM;
+  workflow automation; tablet layouts. [C156, C28, C130]
+- **PU-4** v1 scope (Q4) [C156]:
+  - Sending: text, files, images, videos, audio messages recorded in the app (which ends the old "no mic" rule), and
+    reactions.
+  - Also in v1 (RFC §16): new chat; edit and delete for everyone; typing indicators; pins and archives in the list
+    order; showing everything the connector converts, polls, stickers, locations and contacts included.
+  - Read receipts follow the source account's own privacy setting, with no extra toggle.
+  - **Pending (O-4 list):** Q4 names only the sending items and said unticked items ship after v1, while RFC §16 adds
+    the "also in v1" items; and does "assets" mean more than files?
+  - **Pending (O-4 list):** sending a location, contact or sticker is named nowhere; until the owner answers, it ships
+    after v1.
+- **PU-5** After v1: creating polls, status, and communities. [C156]
+- **PU-6** Release (G5): this file, run as a checklist on real devices on both platforms, G2b (iOS notifications with
+  the Apple account) included. iOS and Android release together, with D9's status stated; D9 blocks external
+  distribution, not the owner's own cutover. ["Rest"; C28]
+
+## Linking a chat app
+
+- **CN-1** WhatsApp links by phone number, never a QR code. The number goes in one field with a country picker
+  (default +60). WhatsApp's 8-character pairing code shows with a countdown, copy, "get a new code" when it expires,
+  and a status. [C76, C137]
+- **CN-2** While the user is in WhatsApp, a step guide shows over it: on Android a picture-in-picture slideshow, one
+  step per slide with a picture. "Continue in WhatsApp" opens WhatsApp; "Return to app" shows once WhatsApp answers.
+  **Pending (O-8):** the iOS guide (a Live Activity or a video per step, DR-11) and the step pictures. [C76, C137]
+- **CN-3** Instagram and Messenger link on the provider's own login page, in a secure window inside the app. Personal
+  accounts only. The session stays on the phone. [C76, C130]
+- **CN-4** The linked device carries the same browser-style name Beeper's bridges use, for example "Chrome (Linux)",
+  and onboarding adds no "unofficial" notice beyond Beeper's. [C130]
+- **CN-5** Network safeguards, as Beeper does them [C130]:
+  - Sends are human-paced, one chat at a time, never bulk, scheduled or by an agent; Forward goes to one chat.
+  - Rate limits back off. A ban or checkpoint stops sync and sends, with no automatic re-pairing.
+  - Every 12–14 days the app reminds the user to open WhatsApp on their primary phone.
+  - Connector settings are upstream's shipped defaults, with reviewed overrides only.
+- **CN-6** The user can link more apps and unlink them in Settings. A second account on the same network is told apart
+  in rows and when sending.
+- **CN-7** A replacement phone relinks each source and gets whatever history the source provides. There is no custom
+  transfer, and missing history is shown honestly. [C54]
+
+## Chat
+
+Parity with each source app comes first [C150]. In the owner's words: "the chat should look exactly like whatsapp (or
+ig, or messager, basically like a normal chat!) but with our additional ai features" (2026-10-29).
+
+- **CH-1** One chat list across networks. Each row shows a network badge and the source's name, avatar, preview, time
+  and unread count. Order (pins and archives included) and unread counts match the source exactly, and update live.
+- **CH-2** People are named as the source names them. For WhatsApp: the saved name; otherwise the phone number with
+  "~" and the person's own name; "~" and that name alone when the number is hidden; a business's name when it has no
+  saved name. [C150]
+- **CH-3** A conversation is one timeline in time order. It pages back through the whole history on the phone, with no
+  cap on messages or text length that the owner has not approved. [C150]
+- **CH-4** A send sits in the timeline from the tap and changes in place as the source confirms it: sending, sent,
+  waiting for the network, failed with Retry, or failed for good. Messages sent from the user's other devices show as
+  theirs. Delivered and read ticks show where the source reports them. [C150]
+- **CH-5** A reply shows the message it quotes. A left-to-right drag on any message, incoming or the user's own and
+  anywhere on the screen, quotes it in the reply strip above the composer and raises the keyboard. Going back is only
+  the system's far-left edge swipe, app-wide, never a drag from mid screen. [C151]
+  - **Pending (O-4 list):** that the drag never opens the AI reply sheet is the orchestrator's call, not the owner's.
+- **CH-6** Reactions show the emoji the sender used. The picker offers WhatsApp's six (👍 ❤️ 😂 😮 😢 🙏) plus a full
+  emoji picker, on every network. The user can add or remove their own reaction. [C135, C150]
+- **CH-7** Long-press works on every message. On iOS it opens the system menu, previewing the message: reactions;
+  Reply, Forward, Copy, Message info, Remember this, Star; the message's memories. On Android it starts selection mode,
+  with the same actions in the top bar and overflow. [C137, C150]
+- **CH-8** Composer: attach, field and send. Send is disabled while the field is empty, and every send is an explicit
+  tap. There is one draft per chat, kept across Space views. The field grows smoothly, line by line. [C150]
+- **CH-9** Media: sends follow PU-4, and everything the connector converts is shown. Attachments download on demand
+  into a cache the user can clear; a file a pending send still needs is never cleared. [C150, C156]
+- **CH-10** Chat settings show what the source supports for that chat: description, the media, links and docs
+  gallery, starred messages, mute, disappearing timer, encryption, permissions, invite link, members, exit, report, and
+  opening the chat in its source app. Memories (with Study mode, HI-5), Space, and Privacy & Security are headed
+  sections. [C127, C137]
+- **CH-11** Global search covers messages on the phone and memories, with All, Messages and Memories scopes, a sort
+  order and recent searches; search within a chat covers that chat. Chinese queries of one or two characters work.
+  [C60, C127]
+- **CH-12** Motion matches WhatsApp: a sent bubble rises from the composer, and nothing visible jumps on entering a
+  chat, on sending, or when suggestions arrive. What the phone has shows at once; only what is still arriving shows a
+  placeholder, at its final size. [C146, C150]
+- **CH-13** Chats, suggestions and memory marks change on screen as events arrive, never because the user refreshed or
+  a screen polled. [C92]
+
+## History onto the phone
+
+These are two separate imports: onto the phone (HI-1, HI-5), and into memories (HI-2…HI-4).
+
+- **HI-1** The phone import at link (Importing Chats) shows one progress bar per app with its phase (waiting for the
+  phone, receiving, creating chats). Chats appear as they are created, and missing chunks are asked for again. After a
+  minute with no progress, the screen says why and gives the fix; it never waits on our server. [C131, C155]
+- **HI-5** History depth, per chat (Q3) [C155]:
+  - By default a chat keeps the history its source sends, with no cap.
+  - A progress circle sits top-right in the conversation bar, left of the search button: a faded arm for the total
+    loadable, a filled arm for what is loaded, a dashed arm for what is discovered and loading.
+  - Tapping it opens a drawer that switches this chat to full sync; a large chat first confirms the credits it will
+    use. The same drawer opens from Study mode, under Memories in the chat's settings.
+  - **Pending (O-13):** what the arms count. Q3's dashed arm describes "chats we are aware of"; the RFC reads all three
+    arms as this chat's messages, and "credits" as the Space's memory-import quota.
+
+## Memories
+
+- **ME-1** Memories are dated, immutable and cited. Each belongs to one owner and one chat. They are made only from
+  chats in an active Space, from content in English, Chinese or Malay, code-switching included. [C10, C153, C60]
+- **ME-2** A superseded memory stays visible, struck through, with "Replaced by" and the new text. Ordinary retrieval
+  leaves it out. [C10]
+- **ME-3** Deleting a source invalidates only the memories that cite it. Editing one invalidates the memories citing
+  the old text and regenerates them automatically. History is kept. [C10]
+- **ME-4** A message with memories carries a memory mark, and tapping it shows those memories. The Sources sheet shows
+  the owner ("Yours" or "Shared by X"), the date, the Space and the cited messages. A source shows its text only to its
+  owner; a missing source reads "Deleted from the phone". [C127]
+- **ME-5** Remember this makes a memory from one message, with Undo. In a chat that is in no Space, it offers to add
+  the chat to a Space, because every server AI feature needs one (owner, Q2: "Space required (Recommended)"). [C127,
+  C153]
+- **ME-6** The user can delete one of their own memories, and clear a chat's memories. [C127]
+- **ME-7** Deleting the account erases memories, suggestions, metadata and what the AI provider holds for the user,
+  backups included after a stated retention. A Space's expiry never erases its members' memories. [C126, C49]
+- **ME-8** A mentioned date without a time stays a date, never midnight; a timed mention needs an explicit timezone in
+  the source; a message's arrival time never resolves "tomorrow". [C86]
+
+## Memory import
+
+- **HI-2** The memory import covers the whole history on the phone for chats in a Space, most recently active chats
+  first and live messages always before history. It is bounded and resumable, survives the app being killed, can be
+  paused, resumed and cancelled, and shows coverage honestly: discovered, processed, failed, unavailable. [C25]
+- **HI-3** The memory import respects the Space's quota [C134]:
+  - It spends the import gift first, pauses itself at the gift plus 50% of the period's messages, and asks whether to
+    continue.
+  - The sync status reads: up to date, analysing latest messages, automatically paused to save usage, manually
+    paused, or stopped for insufficient monthly usage, with Resume and Upgrade.
+  - A Space whose month is used up says live messages are paused, even while the gift keeps history running.
+- **HI-4** Memory progress reads "n of m messages read", on the Space screen and in first run. [C131, C137]
+
+## Suggestions and Ask
+
+- **SU-1** A model flags the incoming messages worth replying to. The flag is permanent, whatever later replies or the
+  message's age. A real reply is only one the source links explicitly as a reply. [C24]
+- **SU-2** Under a flagged message, one unlabelled inline group holds the message and its suggestions as list items: a
+  real reply first, then two suggestions, the first in full with its own send button, the second fading out and
+  opening the reply sheet. Tapping a suggestion's text fills the composer; nothing sends by itself. [C24, C104, C137]
+- **SU-3** The reply sheet takes over from the inline group, with the composer still visible: the target message, any
+  real reply, three options each with its memory line ("From 2 memories · Family"), and an "Ask…" field at the bottom.
+  Typing in Ask regenerates the options after a short pause; Ask's options are private to the asker and never shared
+  ("Rest"). Dragging down about 300 px, or a tap, shrinks the sheet back. **Pending (O-4 list):** no refine button in
+  the composer is the orchestrator's reading of "no edit text icon". [C104, C137]
+- **SU-4** Options are per Space and common to all its members, with no per-sender variants. They may combine memories
+  from every member of that Space, never from another Space. [C104]
+- **SU-5** Options go stale after any reply, edit, delete, membership or assignment change. Options for another Space or
+  an older draft never overwrite the composer. [C104, C150]
+- **SU-6** A chat in a Space shows its suggestions from any view. From All, they are the funding Space's: the one the
+  chat was first assigned to ("Rest"). The app tells "not processed yet" apart from "no reply needed". [C48, C104]
+
+## Spaces and sharing
+
+- **SP-1** All is the only free view, and it cannot be deleted. Every Space is paid and created new; there are no free
+  filters. [C46]
+- **SP-2** Creating a Space: pick chats (or Select All, which includes chats linked later; deselecting one switches to
+  an explicit list), name and icon, invites, plan. A chat may be in several Spaces. [C12, C138]
+- **SP-3** Members read the memories their owners hold from assigned chats, including earlier ones. A memory is
+  shared only when every chat it cites is assigned. Members never see raw messages, never send as another member, and
+  sharing never passes on to a third Space. [C12]
+- **SP-4** Removing a chat from a Space revokes access and invalidates the suggestions that depended on it, at once.
+  [C12, C104]
+- **SP-5** Invites go by email when the Space is created or its plan activates, matched to the email the invitee signs
+  in with. There is also an invite link, shared through the system share sheet, which suggested contacts get. There
+  are no invitation codes. [C138]
+- **SP-6** Roles are owner, admin and member, one per person per Space. Owner and admin invite, remove and manage
+  billing; only the owner transfers ownership or deletes the Space; the last owner cannot be removed or leave. A native
+  Space detail screen manages members, roles, removal and transfer ("Rest"). [C08]
+- **SP-7** The UI says "Space" for a paid group, and "group" only for a source group chat. Screen titles are Title Case;
+  everything else is sentence case. [C46]
+
+## Identity and devices
+
+- **ID-1** Sign in with Apple or Google only; there is no email or password. On Android, an Apple ID signs in through
+  Apple's web flow, once the Apple account exists ("Rest"). [C126]
+- **ID-2** One user is one tenant, derived from who signed in. [C08]
+- **ID-3** Several phones per account, from launch ("Rest"). Each links its sources itself and gets its own
+  notifications; Settings lists them and can revoke one; each message becomes memories once, whichever phone uploads
+  it. [C54]
+- **ID-4** Profile: a name, filled from the provider, and an optional photo, shown to invitees.
+- **ID-5** Account deletion re-confirms with the same provider. A Space owner cannot delete their account until they
+  transfer ownership or delete the Space, and the app tells them to cancel the store subscription, which only they can
+  do ("Rest"). [C126]
+- **ID-6** Settings: profile; chat apps; devices with Revoke; the notification preview switch; muted chats; Spaces;
+  storage (clear media); delete account. [C126, C137]
+
+## Plans and billing
+
+- **BI-1** Spaces are sold through the App Store and Google Play only, one subscription per Space: Personal (1 seat,
+  50,000 memorised messages a month, US$20); Team (10 seats, 1,000,000, US$200, priority support); Company (100 seats,
+  5,000,000, about US$1,000, on-call support); Enterprise by contact, provisioned by an operator. [C134]
+- **BI-2** Purchases are verified with the stores. Plans, quotas and seats do not depend on who collects the money,
+  because Stripe will come later for companies. [C134]
+- **BI-3** Seats include the owner. A downgrade below the member count keeps everyone, blocks new joins, and shows a
+  banner until members are removed. [C134]
+- **BI-4** A memorised message is one whose processing the Space funded, counted per store period. Processing is paid
+  once, by the chat's funding Space; other Spaces reuse the memories free. When the month's messages run out,
+  memorising stops until renewal or an upgrade, and nothing is lost. [C134, C48]
+- **BI-5** Each new paid Space gets a one-time import gift of 10,000 messages per seat. [C134]
+- **BI-6** A Space that stops paying pauses its AI and sharing. Thirty days later its membership and suggestions are
+  deleted; its members' memories stay. [C49]
+- **BI-7** Restore purchases, and change plan, in the app. [C134]
+- **BI-8** On staging only, never production, a Space can be created without paying, for listed phone numbers: the
+  test number is "the one we made an exception for payments on the db" (owner, D8). [C150, D8]
+
+## Notifications
+
+- **NO-1** Every message notifies as the source app would, honouring the source's mute (owner, Q1: "Every message
+  (Recommended)"). This works in the background for every network on both platforms, with no foreground-only fallback.
+  "Needs a reply" is a marker in the app, not a notification filter. [C154]
+  - On iOS, muted chats stay silent only with Apple's notification-filtering entitlement, which is decided at the end
+    of development from measured numbers (D7). If iOS background notifications cannot be proved, the owner decides
+    NO-1's iOS scope.
+- **NO-2** A notification shows the sender and a preview by default. The switch is per device, and the phone's
+  lock-screen settings still apply. The app asks through the real system prompt. [C154, C137]
+- **NO-3** While the app is open, a message in another chat notifies with sound and vibration, and the open chat stays
+  quiet. Tapping a notification opens its chat. [C154]
+- **NO-4** Pushes carry no content: they wake the phone, which fetches and decrypts locally. [C154]
+
+## First run
+
+- **FR-1** Sign-in, How It Works, About You, Link apps, pairing, Importing Chats, Get a Nudge, First Space, All Set. It
+  resumes where it stopped after the app is killed. [C131]
+  - Get a Nudge must not promise that the app notifies only when a message needs a reply: every message notifies
+    (NO-1). Its copy changes with the owner.
+- **FR-2** Every wait has a time budget. Past it, the screen shows the reason and the fix: setup never fails silently.
+  A setup summary with no content reaches the server. [C131]
+- **FR-3** First-run copy says that memorising counts against monthly usage, and gives the import gift and the custody
+  line in the owner's words. [C134, C136]
+
+## Platforms, look and quality
+
+- **NF-5** iOS 26+ in the iOS 27 language with Liquid Glass, and Android phones in Material 3 Expressive, using
+  system components wherever they exist; mock-ups guide content and flow, not pixels. No brand colour: where the app
+  picks one, it is a high-contrast neutral (near-black on white, near-white on black) or pure grey, keeping colours
+  that carry meaning and Space icons' own. R-1…R-13 apply. [C28, C137, C135, C139]
+- **NF-6** The UI is in English. Understanding, replies and search cover English, Chinese and Malay, code-switching
+  included. [C60]
+- **NF-7** Accessibility: Dynamic Type and Android font scaling at every size, screen readers, contrast, touch targets.
+- **NF-8** Performance: the flagged-message list never waits on the AI, and nothing jumps (CH-12). **Pending:** p95
+  targets of 150 ms for a page of flagged messages and 200 ms for a cached suggestion are proposed, not approved.
+- **NF-9** Reliability: accepted work is never dropped. When OpenAI's spend limit refuses work, it resumes by itself
+  soon after the owner raises the limit, with no manual step. [C143]
+- **NF-10** Cost stays within the owner's authorizations; the only AI budget is the OpenAI project's own spend limit,
+  which the owner sets. [C133, C141]
+- **NF-11** Scale: seats bound membership (at most 100; Enterprise by contract). Work across members and imports is
+  bounded, reports its coverage and never refuses for good, tested at a million messages. [C134]
+- **NF-12** Error reports carry no message content, request bodies or identifiers. [C111, C21]
+- **NF-13** Legal: builds stay internal until D9 is settled, and no repository is published (L01–L07, C79). Terms and
+  Privacy pages are placeholders until launch. [D9]
+- **NF-14** The server runs near Malaysian users, in Fly's `sin`. **Pending (O-4 list):** `sin` (D18) against the
+  owner's earlier `nrt` (C141). [D18]
+- **NF-15** **Pending (O-4 list):** whether a non-technical person must be able to deploy with one interactive
+  command, as the owner asked on 2026-10-23 (retired row C140; the RFC has no deploy CLI). Until then, agents deploy.
+
+## Privacy
+
+The owner's custody and privacy promises, and the threats they answer [C21, D2, C136].
+
+- **NF-1** Custody:
+  - Source sessions, keys and cookies never leave the phone, and neither does raw history.
+  - Raw content reaches our server only for chats in a Space, only to make memories or suggestions, and goes on only
+    to OpenAI.
+  - The server keeps no raw content: no text, media, transcripts or prompts in any database, log, queue, snapshot,
+    backup, error report or analytics.
+  - No member ever receives another member's raw messages.
+- **NF-2** Privacy copy says only what the system does, in the owner's wording [C136]:
+  - Link Apps: "Your logins stay on this phone. You can link more apps any time in Settings."
+  - Space details: "To make memories, messages from these chats are processed on our servers and by OpenAI, then
+    discarded. Only the memories are kept, and they're shared with the members you invite."
+  - Private by Design: "Your chat history stays on your phone. Chats you memorise are processed, then discarded."
+  - Create a Space benefit: "Only memories are kept, never your messages". Meta sign-in fact: "Memories come only from
+    chats you choose" / "Those chats are processed to make memories, then discarded."
+  - Both gift texts, the first-run notice included: "Your messages are processed only to make memories, then
+    discarded."
+  - **Pending (O-4 list):** OpenAI's retention in production. Testing accepted OpenAI's standard retention [C81], which
+    keeps data for a while; "then discarded" holds in production only with zero retention, or the copy changes.
+- **NF-3** Data on the phone relies on the OS's protection only, kept out of device backups, with no app-level
+  encryption. [C102]
+- **NF-4** Each user's memories are kept apart from every other user's and stay theirs. Another member reads them only
+  while the chat is assigned, the Space is active and the reader is a member, checked on every read. [C12]
+
+| Threat | Promise that answers it | Residual risk the owner accepts |
+| --- | --- | --- |
+| T1 A server breach takes over users' WhatsApp or Meta accounts | Sessions and keys never leave the phone | — |
+| T2 Bans or terms exposure from bridging in a datacentre | Traffic comes from the user's phone (CN-5) | — |
+| T3 A breach or legal demand yields bulk message history | No raw content is kept on the server | — |
+| T4 One user's raw content seen by another's processing | Nothing in the content path is shared between requests or written to disk | A server bug could cross users; a process per request restores the full defence (D2) |
+| T5 Hostile content compromises processing and pivots | Our server never parses media, and the code that sees content is memory-safe | An exploit would land beside every user's memories and the push and store keys; the same option applies (D2) |
+| T6 Push providers read content | Pushes carry no content (NO-4) | — |
+| T7 A hostile message becomes a shared memory and steers other members' suggestions | Content is treated as data; suggestions never send; the Sources sheet shows provenance | Some steering of suggestion text, which the user reviews before sending |
+| Accepted | OpenAI sees the raw text and media of chats in a Space [C81, C136] | |
+
+The security engineer owns this table and its tests.
+
+## The owner's UI rules
+
+These override a platform default [C139]. D13 proposes R-1, R-3, R-5, R-9 and C151's back swipe as system defaults
+instead: each is shown to the owner at G3 or G4 with evidence, and changes only on the owner's word.
+
+| Rule | What |
+| --- | --- |
+| R-1 | A raised surface (list group, card, incoming bubble) is lighter than what it sits on, in light and dark, on both platforms; a sheet holding groups takes the page tone, and its groups are lighter. |
+| R-2 | Greys the app picks are pure greyscale on both platforms; system bars, menus, alerts and the keyboard keep their own. |
+| R-3 | On iOS every control the app draws that floats above the background is Liquid Glass: buttons (the primary in tinted glass), chips, pills, inputs, and the composer's attach, field and send as three shapes. List rows, background surfaces, bubbles with their suggestion rows, and profile pictures are not; the timeline runs under the top bar into a progressive blur [C137]. **Pending (O-4 list):** suggestion rows counting as the bubble is the orchestrator's reading. |
+| R-4 | Each screen has one primary action, always drawn prominent. |
+| R-5 | Single choice is a radio on both platforms. Multiple choice is a leading round check on iOS and a checkbox on Android. |
+| R-6 | One search field look per platform (48 dp on Android). On list screens it sits under the title, above any filter pills; a picker puts it after the picked chats and help text, above Select All. |
+| R-7 | Filters such as Spaces are horizontally scrolling pills, the add button last, never tabs or a segmented control; a selected pill takes the accent fill. |
+| R-8 | On a pushed page, back is the system's chevron alone, without the previous title. |
+| R-9 | No app-drawn shadows. Sheets dim what is behind them. System menus keep their own look; the iOS long-press preview drops its shadow if the system allows, and otherwise the system menu stays. |
+| R-10 | Explanations in flows sit in callouts. |
+| R-11 | Icons are sized by the text beside them: an icon beside words is 1em of those words and grows with them; an icon on its own (icon buttons, bars, a row's leading glyph, hero) takes one standalone size per platform and grows with text. Never per screen. |
+| R-12 | Both platforms share each screen's structure; they differ only in platform conventions. |
+| R-13 | A profile header carries its actions as buttons under the photo, on both platforms. |
+
+## Licence obligations
+
+mautrix-whatsapp and mautrix-meta are AGPL-3.0, and whatsmeow needs a GPL-3.0 library, so every way of building the
+app ships a GPL-family app. The route (publish the source on distribution, or seek an exception) is the owner's, before
+any external distribution [D9]. Until then:
+
+- **L01** Before distribution, inventory the exact connector and library revisions, their notices and exceptions, and
+  every file copied from them or changed. The security engineer keeps that record.
+- **L02** Rely on no embedding exception granted to Beeper or Element; document any grant of our own before use.
+- **L03** Find the source to disclose at the real boundary of the combined work, never by assuming a folder apart.
+- **L04** Published source uses placeholders: never user data, sessions or production secrets.
+- **L05** Builds stay internal until the release review; review earlier if integration creates a network-use or
+  recipient obligation.
+- **L06** Choose no blanket first-party licence, and publish nothing on the owner's behalf [C79].
+- **L07** Change no architecture only to claim a licence boundary.

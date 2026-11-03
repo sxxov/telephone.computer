@@ -4,7 +4,7 @@
 
 The decisions in force, one sentence each. A superseded row is deleted, never chained, and its id is never reused; a
 new decision takes the next id, from C157. The text of every retired row is in the git tag `archive/2026-11` (until
-V0-02 creates the tag, in `docs/requirements/decisions.md`). Product detail lives in `docs/product.md` (V0-04), and
+V0-02 creates the tag, in `docs/requirements/decisions.md`). Product detail lives in [product.md](product.md), and
 the architecture in [the RFC](architecture/rfc-v3.md), whose §16 overrides any older row.
 
 **Kinds** ([RFC §11.6](architecture/rfc-v3.md#116-decisions-and-proposals)):
