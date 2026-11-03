@@ -37,12 +37,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | gate green; security review |
-| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | gate green; merges with V1-03 |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | fixing conformance findings |
+| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | merges with V1-03 |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | signed off; fixing two minor findings |
+| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security yes; conformance review |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 | S1 | todo |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
@@ -151,7 +151,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** It provides:
   - an injected clock;
   - a strict HTTP stub that fails on unexpected calls;
-  - SQLite template files copied per test;
+  - SQLite template files copied per test, replacing the three tests that open in-memory SQLite their own way
+    (`tools/storecheck`, `shared/migrate`, `shared/searchtext`);
   - an OpenAI cassette recorder and player whose cassettes are scrubbed;
   - the `add-test` recipe draft, with one template per kind.
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
@@ -204,7 +205,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** Link a recorder build to the emulator primary as a companion. Record §9.2's seed cases at human pace
   (C130), plus sends of each v1 kind: text, files, images, videos, audio and reactions. Cases that need messages from
   another person run in the owner's session (O-9). The recorder takes companion slot 1. Record
-  no poll votes or encrypted reactions until the scrubber has synthetic keys for them (V1-13's `doc.go`).
+  no poll votes or encrypted reactions until the scrubber has synthetic keys for them (V1-13's `doc.go`), and no
+  locations, payments, events or business messages until the security engineer has looked: some of their integer
+  fields hold content.
 - **Done when.** Scrubbed fixtures for every seed case are committed after review.
 
 ### V1-16 · Measure the wrong-doorbell rate on Android
@@ -271,7 +274,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** `core/replay` holds:
   - the player, which feeds a protocol library's interface;
   - golden output, with `-update`;
-  - the recorder framework and the scrubber, moved from today's core (V1-13);
+  - the recorder framework and the scrubber, moved from today's core (V1-13). Before the next whatsmeow bump, the
+    scrubber plants a phone-shaped integer in every integer field and fails on any survivor outside a reviewed list
+    of structure fields (V1-13 review items 4b/4c);
   - today's Noise-level fake, ported for sockets.
 
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
@@ -351,8 +356,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Both apps get everything through one generated API, and the OS reaches the core only through lifecycle
   calls.
 - **Notes.** It defines:
-  - `schema/core`: lifecycle; `ObserveInbox`, `ObserveTimeline`, `ObserveChat`, `ObserveLogin` and
-    `ObserveSyncStatus`; the v1 commands; write outcomes as closed types;
+  - `schema/core`: lifecycle; `ObserveInbox`, `ObserveTimeline`, `ObserveChat`, `ObserveLogin`,
+    `ObserveSyncStatus` and `ObserveContacts`; the v1 commands, `StartChat` among them (CH-14); write outcomes as closed types;
   - `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`;
   - a foreground probe that reconnects at once.
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
@@ -428,8 +433,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** It covers:
   - `RegisterChats`: canonical chats, which doorbell routing and Select All need. It carries the account's own id,
     which the staging phone-number bypass (BI-8) checks;
-  - the rest of `SpaceService`: invites and links, join requests that the owner or an admin accepts or declines
-    (SP-5; the RFC has no accept step yet), join, leave, remove, roles, transfer, delete, usage, and pausing,
+  - the rest of `SpaceService`: invites and links, `RequestToJoin`, `AcceptJoinRequest` and `DeclineJoinRequest`
+    with pending requests in `GetState` (SP-5), the billing authz actions (SP-6), join, leave, remove, roles, transfer, delete, usage, and pausing,
     resuming and continuing history;
   - invite email through Resend, with `deferred` retries, once O-8 provides the account;
   - deleting a cancelled Space's state after 30 days (BI-6).
