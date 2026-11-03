@@ -59,6 +59,8 @@ message Message {
     (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
     (buf.validate.field).map.max_pairs = 8
   ];
+  // Text keys with message values pass when the keys are identifiers: a violation's path may name one.
+  map<string, Inner> by_label = 12 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // Labelled's message rule reads a message that holds no content.

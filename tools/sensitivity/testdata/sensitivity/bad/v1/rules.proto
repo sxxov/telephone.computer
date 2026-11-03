@@ -1,0 +1,21 @@
+syntax = "proto2";
+
+// tools/sensitivity's test input, never an API: predefined rules. tools/sensitivity does not link them, so it reads each
+// as fields it does not know, as it would a rule from a protovalidate newer than its own.
+package sensitivity.bad.v1;
+
+import "buf/validate/validate.proto";
+
+extend buf.validate.StringRules {
+  optional bool shouty = 1161 [(buf.validate.predefined).cel = {
+    id: "string.shouty"
+    expression: "!rule || this == this.upperAscii() ? '' : 'not shouted'"
+  }];
+}
+
+extend buf.validate.RepeatedRules {
+  optional bool few = 1161 [(buf.validate.predefined).cel = {
+    id: "repeated.few"
+    expression: "!rule || this.size() < 3 ? '' : 'too many'"
+  }];
+}

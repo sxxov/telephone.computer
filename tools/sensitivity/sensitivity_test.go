@@ -46,6 +46,9 @@ func TestGoodSchemaPasses(t *testing.T) {
 			t.Errorf("%s reports content rules %v, want none: size bounds and an identifier's rules pass", field.Name,
 				field.Rules)
 		}
+		if field.Keyed {
+			t.Errorf("%s is reported keyed by content, want not: its keys are identifiers", field.Name)
+		}
 		names = append(names, field.Name+" "+field.Level)
 	}
 	want := []string{
@@ -58,6 +61,7 @@ func TestGoodSchemaPasses(t *testing.T) {
 		"sensitivity.good.v1.Message.reply_text SENSITIVITY_CONTENT",
 		"sensitivity.good.v1.Message.lines SENSITIVITY_CONTENT",
 		"sensitivity.good.v1.Message.notes SENSITIVITY_CONTENT",
+		"sensitivity.good.v1.Message.by_label SENSITIVITY_IDENTIFIER",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("checked\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
@@ -80,6 +84,7 @@ func TestBadSchemaFails(t *testing.T) {
 		"sensitivity.bad.v1.Message.titles (map)",
 		"sensitivity.bad.v1.Message.thumbnail (google.protobuf.BytesValue)",
 		"sensitivity.bad.v1.Message.extra (google.protobuf.Struct)",
+		"sensitivity.bad.v1.Message.nickname (string)",
 	}
 	if !slices.Equal(missing, want) {
 		t.Fatalf("missing\n%s\nwant\n%s", strings.Join(missing, "\n"), strings.Join(want, "\n"))
@@ -99,10 +104,27 @@ func TestContentMayBoundOnlyItsSize(t *testing.T) {
 		"sensitivity.bad.v1.Message.photo (buf.validate.field).cel",
 		"sensitivity.bad.v1.Message.lines (buf.validate.field).repeated.items.string.in",
 		"sensitivity.bad.v1.Message.notes (buf.validate.field).map.values",
+		"sensitivity.bad.v1.Message.nickname (buf.validate.field).string.pattern", // it declares nothing: content
+		"sensitivity.bad.v1.Message.shouted (buf.validate.field).string.<unknown fields>",
 		"sensitivity.bad.v1.Ruled.text (buf.validate.message).cel",
 	}
 	if !slices.Equal(rules, want) {
 		t.Fatalf("content rules\n%s\nwant\n%s", strings.Join(rules, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Content may not be a map keyed by text whose values are messages, whatever its rules: a violation inside a value
+// is named by its key. Good's identifier keys pass (TestGoodSchemaPasses).
+func TestContentIsNotKeyedByTextWithMessageValues(t *testing.T) {
+	t.Parallel()
+	var keyed []string
+	for _, field := range check(t, "bad") {
+		if field.Keyed {
+			keyed = append(keyed, field.Name)
+		}
+	}
+	if want := []string{"sensitivity.bad.v1.Message.by_speaker"}; !slices.Equal(keyed, want) {
+		t.Fatalf("keyed by content %v, want %v", keyed, want)
 	}
 }
 
@@ -115,6 +137,7 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 		"bad": {
 			"sensitivity.bad.v1.Transcript (buf.validate.message).cel sensitivity.bad.v1.Line.text",
 			"sensitivity.bad.v1.Transcript.lines (buf.validate.field).repeated.items.cel sensitivity.bad.v1.Line.text",
+			"sensitivity.bad.v1.Transcript.quoted (buf.validate.field).repeated.<unknown fields> sensitivity.bad.v1.Line.text",
 		},
 		"good": nil,
 	} {
@@ -136,7 +159,7 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 func TestReport(t *testing.T) {
 	t.Parallel()
 	for fixture, want := range map[string]string{
-		"bad": "14 fields without a sensitivity, or rules that can read content", "good": "",
+		"bad": "19 fields without a sensitivity, or rules or shapes that can echo content", "good": "",
 	} {
 		var out strings.Builder
 		err := report(schema(t), prefix(fixture), true, &out)
