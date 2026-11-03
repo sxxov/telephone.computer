@@ -106,10 +106,10 @@ func serving(fn *types.Func) string {
 	handler := strings.HasPrefix(name, "New") && strings.Contains(name, "Handler")
 	switch {
 	case path == scope.Connect && handler:
-		return "connect"
+		return scope.ConnectSuffix
 	case path == scope.Connect && name == "WithCodec",
-		handler && scope.Generated(path) && strings.HasSuffix(fn.Pkg().Name(), "connect"):
-		return "server"
+		handler && scope.Generated(path) && strings.HasSuffix(fn.Pkg().Name(), scope.ConnectSuffix):
+		return scope.ServerSuffix
 	}
 	return ""
 }

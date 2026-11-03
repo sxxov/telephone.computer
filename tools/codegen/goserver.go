@@ -38,14 +38,14 @@ func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error
 		if len(f.Services) == 0 {
 			continue
 		}
-		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + "server"
+		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + scope.ServerSuffix
 		pkg := protogen.GoImportPath(prefix + "/" + dir)
 		if !packages[dir] {
 			packages[dir] = true
-			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), string(f.GoPackageName)+"server")
+			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), string(f.GoPackageName)+scope.ServerSuffix)
 		}
 		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go", pkg)
-		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + "connect")
+		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + scope.ConnectSuffix)
 		if err := s.file(f); err != nil {
 			return err
 		}
@@ -64,7 +64,7 @@ func (s *server) file(f *protogen.File) error {
 	g.P(header("//"))
 	g.P("// Source: ", f.Desc.Path())
 	g.P()
-	g.P("package ", f.GoPackageName, "server")
+	g.P("package ", f.GoPackageName, scope.ServerSuffix)
 	var requests []*protogen.Message
 	for _, svc := range f.Services {
 		name := svc.GoName
