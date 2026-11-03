@@ -16,9 +16,8 @@ var (
 
 // golang writes the core's dispatcher, one file per Go package: an interface per service, UnimplementedAPI, and Call
 // and Subscribe, which the app bindings use to reach any method by its procedure name with encoded messages; where a
-// method is
-// observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the platform host's
-// client, through which the core calls the app.
+// method is observed, Go's side of RowChange's shape, which the core's diff engine builds updates with; and the
+// platform host's client, through which the core calls the app.
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
 	a, err := newAPI(files)
 	if err != nil {
