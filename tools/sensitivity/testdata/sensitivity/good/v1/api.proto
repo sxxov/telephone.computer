@@ -30,7 +30,11 @@ message Message {
   ];
   int64 sent_at = 6; // a number carries no text
   map<int64, int64> sizes = 7; // nor does a map of numbers
-  Inner inner = 8; // a message's own fields are checked where it is declared
+  // A message's own fields are checked where it is declared, and a rule may test a message that holds no content.
+  Inner inner = 8 [(buf.validate.field).cel = {
+    id: "inner"
+    expression: "this.label != '' ? '' : 'no label'"
+  }];
 
   // Inner is a nested message.
   message Inner {
@@ -55,4 +59,14 @@ message Message {
     (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
     (buf.validate.field).map.max_pairs = 8
   ];
+}
+
+// Labelled's message rule reads a message that holds no content.
+message Labelled {
+  option (buf.validate.message).cel = {
+    id: "labelled"
+    expression: "this.inner.label != '' ? '' : 'no label'"
+  };
+
+  Message.Inner inner = 1;
 }

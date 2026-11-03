@@ -7,7 +7,9 @@
 // It also fails a CONTENT field whose protovalidate rules do more than bound its size. The server's interceptor runs
 // every rule on every request, and a violation travels back to the client and into the error it returns: a rule that
 // tests the content (a pattern, a prefix, a list, a CEL expression) can echo it, and its verdict says something about
-// it. Size bounds name only the bound.
+// it. Size bounds name only the bound. For the same reason it fails a CEL or predefined rule that can read content
+// held in another message: a message's rule whose fields hold such a message, however deep, or a rule on a
+// message-typed field (itself, a repeated item or a map value) whose type holds content.
 //
 //	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/]
 package main
@@ -71,6 +73,10 @@ func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, st
 	if err != nil {
 		return err
 	}
+	reaches, err := Reaching(set, prefix)
+	if err != nil {
+		return err
+	}
 	var missing []string
 	for _, field := range fields {
 		if verbose {
@@ -84,8 +90,12 @@ func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, st
 				field.File, field.Name, rule))
 		}
 	}
+	for _, r := range reaches {
+		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read the content %s", r.File, r.Name,
+			r.Rule, r.Content))
+	}
 	if len(missing) > 0 {
-		return fmt.Errorf("%d fields without a sensitivity or with content rules:\n%s", len(missing),
+		return fmt.Errorf("%d fields without a sensitivity, or rules that can read content:\n%s", len(missing),
 			strings.Join(missing, "\n"))
 	}
 	_, _ = fmt.Fprintf(stdout, "sensitivity: %d fields in %s, each declares one\n", len(fields), prefix)
@@ -142,11 +152,24 @@ func messageRules(md protoreflect.MessageDescriptor) []string {
 
 // Check returns every field of the files under prefix that holds text, in the set's order, with what each declares.
 func Check(set *descriptorpb.FileDescriptorSet, prefix string) ([]Field, error) {
-	files, err := protodesc.NewFiles(set)
+	files, err := described(set, prefix)
 	if err != nil {
 		return nil, err
 	}
 	var fields []Field
+	for _, file := range files {
+		fields = walk(fields, file.Path(), file.Messages())
+	}
+	return fields, nil
+}
+
+// described returns the set's files under prefix, in the set's order, as descriptors.
+func described(set *descriptorpb.FileDescriptorSet, prefix string) ([]protoreflect.FileDescriptor, error) {
+	files, err := protodesc.NewFiles(set)
+	if err != nil {
+		return nil, err
+	}
+	var found []protoreflect.FileDescriptor
 	for _, path := range set.GetFile() {
 		if !strings.HasPrefix(path.GetName(), prefix) {
 			continue
@@ -155,9 +178,9 @@ func Check(set *descriptorpb.FileDescriptorSet, prefix string) ([]Field, error) 
 		if err != nil {
 			return nil, err
 		}
-		fields = walk(fields, file.Path(), file.Messages())
+		found = append(found, file)
 	}
-	return fields, nil
+	return found, nil
 }
 
 // walk appends the fields that hold text of each message, after those of the messages it nests.
@@ -199,4 +222,80 @@ func kind(fd protoreflect.FieldDescriptor) string {
 		return string(fd.Message().FullName())
 	}
 	return fd.Kind().String()
+}
+
+// Reach is a rule that can read content held in another message: a message's CEL rule, whose message holds a
+// message-typed field that reaches content, or a CEL or predefined rule on a message-typed field whose type reaches
+// it. A rule on the content field itself, or a message rule beside it, is a Field's.
+type Reach struct {
+	File string
+	// Name is the message or field that declares the rule.
+	Name string
+	// Rule is the rule's path, such as (buf.validate.field).repeated.items.cel.
+	Rule string
+	// Content is the first field the rule can read that is content (privacy.Holds), by its full name.
+	Content string
+}
+
+// Reaching returns each rule in the files under prefix that can read content held in another message.
+func Reaching(set *descriptorpb.FileDescriptorSet, prefix string) ([]Reach, error) {
+	files, err := described(set, prefix)
+	if err != nil {
+		return nil, err
+	}
+	var reaches []Reach
+	for _, file := range files {
+		reaches = reaching(reaches, file.Path(), file.Messages())
+	}
+	return reaches, nil
+}
+
+// reaching appends the rules of each message, and of its fields, that can read content another message holds, after
+// those of the messages it nests.
+func reaching(reaches []Reach, file string, messages protoreflect.MessageDescriptors) []Reach {
+	for i := range messages.Len() {
+		message := messages.Get(i)
+		if message.IsMapEntry() {
+			continue
+		}
+		reaches = reaching(reaches, file, message.Messages())
+		unreported := messageRules(message) // one report per message rule, at the first content it reaches
+		for j := range message.Fields().Len() {
+			fd := message.Fields().Get(j)
+			held := privacy.Held(fd)
+			if held == nil {
+				continue
+			}
+			content := privacy.Holds(held)
+			if content == nil {
+				continue
+			}
+			for _, rule := range unreported {
+				reaches = append(reaches, Reach{file, string(message.FullName()), rule, string(content.FullName())})
+			}
+			unreported = nil
+			rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
+			for _, rule := range celRules(rules.ProtoReflect(), "(buf.validate.field)") {
+				reaches = append(reaches, Reach{file, string(fd.FullName()), rule, string(content.FullName())})
+			}
+		}
+	}
+	return reaches
+}
+
+// celRules returns, by path, each CEL rule set in rules, and each predefined rule (an extension), which is CEL too.
+func celRules(rules protoreflect.Message, path string) []string {
+	var found []string
+	rules.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		name := path + "." + string(fd.Name())
+		switch {
+		case fd.IsExtension() || fd.Name() == "cel" || fd.Name() == "cel_expression":
+			found = append(found, name)
+		case fd.Message() != nil && !fd.IsList() && !fd.IsMap():
+			found = append(found, celRules(v.Message(), name)...)
+		}
+		return true
+	})
+	slices.Sort(found) // Range's order is undefined
+	return found
 }

@@ -106,10 +106,38 @@ func TestContentMayBoundOnlyItsSize(t *testing.T) {
 	}
 }
 
+// A rule may not read content held in another message: a message rule whose fields hold it, however deep (bad's
+// Transcript, through page.lines), or a rule on a message-typed field whose type holds it. Good's rules on messages
+// that hold no content pass.
+func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
+	t.Parallel()
+	for fixture, want := range map[string][]string{
+		"bad": {
+			"sensitivity.bad.v1.Transcript (buf.validate.message).cel sensitivity.bad.v1.Line.text",
+			"sensitivity.bad.v1.Transcript.lines (buf.validate.field).repeated.items.cel sensitivity.bad.v1.Line.text",
+		},
+		"good": nil,
+	} {
+		reaches, err := Reaching(schema(t), prefix(fixture))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, r := range reaches {
+			found = append(found, r.Name+" "+r.Rule+" "+r.Content)
+		}
+		if !slices.Equal(found, want) {
+			t.Errorf("%s: rules reaching content\n%s\nwant\n%s", fixture, strings.Join(found, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
+
 // The command's verdict: the bad sample fails naming each field, the good one passes.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	for fixture, want := range map[string]string{"bad": "12 fields without a sensitivity or with content rules", "good": ""} {
+	for fixture, want := range map[string]string{
+		"bad": "14 fields without a sensitivity, or rules that can read content", "good": "",
+	} {
 		var out strings.Builder
 		err := report(schema(t), prefix(fixture), true, &out)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {

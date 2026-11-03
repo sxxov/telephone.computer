@@ -56,3 +56,29 @@ message Ruled {
     (buf.validate.field).string.max_len = 8
   ];
 }
+
+// Line carries content, and declares no rule of its own.
+message Line {
+  string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// Page holds content one message down.
+message Page {
+  repeated Line lines = 1;
+}
+
+// Transcript's rules read content held in other messages, which no rule on a content field shows.
+message Transcript {
+  // A message rule reaches content two messages down, through page.
+  option (buf.validate.message).cel = {
+    id: "first_line"
+    expression: "this.page.lines.size() == 0 ? '' : 'got ' + this.page.lines[0].text"
+  };
+
+  Page page = 1;
+  // A rule on each item of a repeated message reaches the item's content.
+  repeated Line lines = 2 [(buf.validate.field).repeated.items.cel = {
+    id: "line"
+    expression: "this.text != '' ? '' : 'empty'"
+  }];
+}
