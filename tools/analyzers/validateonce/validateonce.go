@@ -24,7 +24,8 @@ import (
 
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
 // the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
-// outside server/config and main packages; and anywhere, a constant path under /proc.
+// outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
+// harness too, whose files outlive a test; and anywhere, a constant path under /proc.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
@@ -59,7 +60,9 @@ func run(pass *analysis.Pass) (any, error) {
 	decodes := boundary || scope.Under(pass.Pkg.Path(), scope.Harness...)
 	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) ||
 		strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
+	readsTemporary := readsEnvironment || scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, file := range pass.Files {
+		given := map[*ast.Ident]bool{} // the temporary functions called with a folder
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
@@ -67,20 +70,51 @@ func run(pass *analysis.Pass) (any, error) {
 				if !boundary && obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
-				if fn, ok := obj.(*types.Func); ok && !readsEnvironment && environment[fn.FullName()] {
+				fn, ok := obj.(*types.Func)
+				if ok && !readsEnvironment && environment[fn.FullName()] {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
 						"read: take the value from the configuration they pass in", fn.FullName())
+				}
+				if ok && !readsTemporary && temporary[fn.FullName()] && !given[node] {
+					pass.Reportf(node.Pos(), "%s without a folder reads TMPDIR, the environment, which only "+
+						"server/config, a main package and the harness read: pass the folder in", fn.FullName())
 				}
 			case *ast.CallExpr:
 				if !decodes {
 					checkDecode(pass, node)
 				}
+				markGiven(pass, node, given)
 			}
 			return true
 		})
 		checkProc(pass, file)
 	}
 	return nil, nil
+}
+
+// temporary are os's functions that make a temporary file or folder in the folder their first argument names, and in
+// TMPDIR's when it is empty. Passed as a value, one may be called with an empty folder.
+var temporary = map[string]bool{"os.MkdirTemp": true, "os.CreateTemp": true}
+
+// markGiven marks the function call calls in given when it is a temporary one called with a folder: any first
+// argument but the constant "".
+func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]bool) {
+	var ident *ast.Ident
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		ident = fun
+	case *ast.SelectorExpr:
+		ident = fun.Sel
+	default:
+		return
+	}
+	fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
+	if !ok || !temporary[fn.FullName()] || len(call.Args) == 0 {
+		return
+	}
+	if value := pass.TypesInfo.Types[call.Args[0]].Value; value == nil || constant.StringVal(value) != "" {
+		given[ident] = true
+	}
 }
 
 // checkProc reports each constant path under /proc, however it is spelled: a literal, a named constant, a sum of

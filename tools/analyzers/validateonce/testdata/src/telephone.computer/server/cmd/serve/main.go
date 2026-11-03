@@ -10,4 +10,5 @@ import (
 func main() {
 	_, _ = config.Load(os.Getenv)
 	_ = os.Environ()
+	_, _ = os.MkdirTemp("", "serve")
 }
