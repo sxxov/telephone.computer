@@ -16,6 +16,10 @@ import (
 // Root is the import path of the v3 workspace's top level; every v3 module sits under it.
 const Root = "telephone.computer"
 
+// Short is the import path of a package of ours as messages name it, and as its folder lies under the repository's
+// root: shared/window for telephone.computer/shared/window.
+func Short(pkgPath string) string { return strings.TrimPrefix(pkgPath, Root+"/") }
+
 // Connect is the import path of Connect's Go runtime, which serves and calls the server API.
 const Connect = "connectrpc.com/connect"
 

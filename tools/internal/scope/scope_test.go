@@ -38,6 +38,20 @@ func TestWithin(t *testing.T) {
 	}
 }
 
+// A package of ours is named by its folder; another's keeps its whole path.
+func TestShort(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"telephone.computer/shared/window": "shared/window",
+		"telephone.computerx/core":         "telephone.computerx/core",
+		"go.mau.fi/whatsmeow":              "go.mau.fi/whatsmeow",
+	} {
+		if got := scope.Short(path); got != want {
+			t.Errorf("Short(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 // A file is in gen/ by its folders, and a package by the folder it names.
 func TestInGen(t *testing.T) {
 	t.Parallel()

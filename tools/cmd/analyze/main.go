@@ -15,7 +15,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 
 	"telephone.computer/tools/analyzers"
 	"telephone.computer/tools/baselines"
@@ -41,7 +40,7 @@ go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/
 func analysed(root string) ([]string, []baselines.Finding, error) {
 	folders := make([]string, len(scope.Products))
 	for i, product := range scope.Products {
-		folders[i] = strings.TrimPrefix(product, scope.Root+"/")
+		folders[i] = scope.Short(product)
 	}
 	unread, err := workspace.Unanalysed(context.Background(), root, workspace.Configurations, folders...)
 	if err != nil {

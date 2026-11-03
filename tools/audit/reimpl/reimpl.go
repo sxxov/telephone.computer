@@ -85,9 +85,6 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// short is an owner as messages name it, such as shared/window.
-func short(owner string) string { return strings.TrimPrefix(owner, scope.Root+"/") }
-
 // checkSum reports a digest.Sum domain that is not a Domain constant of shared/digest, and digest.Sum taken as a
 // value, which could be called with any domain. It marks the nodes it judged, so the versioned-literal rule does not
 // count a literal domain twice.
@@ -166,7 +163,7 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 	case *ast.FuncDecl:
 		for _, key := range keys {
 			if key.name.MatchString(decl.Name.Name) && !scope.Under(pass.Pkg.Path(), key.owner) {
-				pass.Reportf(decl.Name.Pos(), "%s builds a key that %s owns: use it", decl.Name.Name, short(key.owner))
+				pass.Reportf(decl.Name.Pos(), "%s builds a key that %s owns: use it", decl.Name.Name, scope.Short(key.owner))
 			}
 		}
 		if decl.Recv != nil && decl.Body != nil && !scope.Under(pass.Pkg.Path(), scope.Sensitive) &&
@@ -180,7 +177,7 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 		for _, spec := range decl.Specs {
 			for _, name := range spec.(*ast.ValueSpec).Names {
 				if owner, ok := Bounds[name.Name]; ok && !scope.Under(pass.Pkg.Path(), owner) {
-					pass.Reportf(name.Pos(), "declares %s again: use %s's", name.Name, short(owner))
+					pass.Reportf(name.Pos(), "declares %s again: use %s's", name.Name, scope.Short(owner))
 				}
 			}
 		}
