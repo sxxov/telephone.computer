@@ -3,8 +3,6 @@
 
 package computer.telephone.coreclient
 
-import java.time.Instant
-
 // LoginStepRefusal is why the core refused a submission.
 enum class LoginStepRefusal(override val number: Int) : ProtoEnum {
     // The login has moved past this step, or ended.
@@ -462,38 +460,34 @@ data class LoginStep(
 
 // LoginStepKind is a step's type. The apps draw each once, for every network.
 sealed interface LoginStepKind {
-    // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+    // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
+    // as a new step.
     data class DisplayAndWait(
         // What to show.
         val display: LoginDisplay,
         // The code, or the QR code's text; empty when there is nothing to show.
         val data: String = "",
-        // When the code stops working; a new step then brings a new one (CN-1).
-        val expiresAt: Instant,
     ) : LoginStepKind {
-        override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted], expiresAt=${expiresAt})"
+        override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted])"
 
         companion object : ProtoCodec<LoginStepKind.DisplayAndWait> {
             override fun read(r: ProtoReader): LoginStepKind.DisplayAndWait {
                 var display: LoginDisplay? = null
                 var data = ""
-                var expiresAt: Instant? = null
                 while (true) {
                     val tag = r.next() ?: break
                     when (tag ushr 3) {
                         1 -> display = r.enumValue(LoginDisplay.entries)
                         2 -> data = r.string()
-                        3 -> expiresAt = r.message(TimestampCodec)
                         else -> r.skip(tag)
                     }
                 }
-                return LoginStepKind.DisplayAndWait(display = required(display, "core.v1.LoginStepKind.DisplayAndWait.display"), data = data, expiresAt = required(expiresAt, "core.v1.LoginStepKind.DisplayAndWait.expires_at"))
+                return LoginStepKind.DisplayAndWait(display = required(display, "core.v1.LoginStepKind.DisplayAndWait.display"), data = data)
             }
 
             override fun write(w: ProtoWriter, value: LoginStepKind.DisplayAndWait) {
                 w.enumValue(1, value.display)
                 w.string(2, value.data)
-                w.message(3, value.expiresAt, TimestampCodec)
             }
         }
     }

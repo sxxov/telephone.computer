@@ -9,7 +9,6 @@ package corev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	_ "telephone.computer/shared/gen/privacy/v1"
@@ -1535,15 +1534,14 @@ func (x *SubmitLoginStepResponse_Refused) GetReason() LoginStepRefusal {
 	return LoginStepRefusal_LOGIN_STEP_REFUSAL_UNSPECIFIED
 }
 
-// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
+// as a new step.
 type LoginStepKind_DisplayAndWait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What to show.
 	Display LoginDisplay `protobuf:"varint,1,opt,name=display,proto3,enum=core.v1.LoginDisplay" json:"display,omitempty"`
 	// The code, or the QR code's text; empty when there is nothing to show.
-	Data string `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
-	// When the code stops working; a new step then brings a new one (CN-1).
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Data          string `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1590,13 +1588,6 @@ func (x *LoginStepKind_DisplayAndWait) GetData() string {
 		return x.Data
 	}
 	return ""
-}
-
-func (x *LoginStepKind_DisplayAndWait) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return nil
 }
 
 // UserInput asks for fields, which SubmitLoginStep answers.
@@ -1742,7 +1733,7 @@ var File_core_v1_account_proto protoreflect.FileDescriptor
 
 const file_core_v1_account_proto_rawDesc = "" +
 	"\n" +
-	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x13\n" +
+	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"\x13\n" +
 	"\x11LoginFlowsRequest\">\n" +
 	"\x12LoginFlowsResponse\x12(\n" +
 	"\x05flows\x18\x01 \x03(\v2\x12.core.v1.LoginFlowR\x05flows\"\x8e\x01\n" +
@@ -1788,18 +1779,16 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12(\n" +
 	"\finstructions\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\finstructions\x12\x1a\n" +
 	"\x05error\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x05error\x12*\n" +
-	"\x04kind\x18\x04 \x01(\v2\x16.core.v1.LoginStepKindR\x04kind\"\xd5\x04\n" +
+	"\x04kind\x18\x04 \x01(\v2\x16.core.v1.LoginStepKindR\x04kind\"\x99\x04\n" +
 	"\rLoginStepKind\x12Q\n" +
 	"\x10display_and_wait\x18\x01 \x01(\v2%.core.v1.LoginStepKind.DisplayAndWaitH\x00R\x0edisplayAndWait\x12A\n" +
 	"\n" +
 	"user_input\x18\x02 \x01(\v2 .core.v1.LoginStepKind.UserInputH\x00R\tuserInput\x12=\n" +
 	"\bcomplete\x18\x04 \x01(\v2\x1f.core.v1.LoginStepKind.CompleteH\x00R\bcomplete\x127\n" +
-	"\x06failed\x18\x05 \x01(\v2\x1d.core.v1.LoginStepKind.FailedH\x00R\x06failed\x1a\x96\x01\n" +
+	"\x06failed\x18\x05 \x01(\v2\x1d.core.v1.LoginStepKind.FailedH\x00R\x06failed\x1a[\n" +
 	"\x0eDisplayAndWait\x12/\n" +
 	"\adisplay\x18\x01 \x01(\x0e2\x15.core.v1.LoginDisplayR\adisplay\x12\x18\n" +
-	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04data\x129\n" +
-	"\n" +
-	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x1a8\n" +
+	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04data\x1a8\n" +
 	"\tUserInput\x12+\n" +
 	"\x06fields\x18\x01 \x03(\v2\x13.core.v1.LoginFieldR\x06fields\x1a1\n" +
 	"\bComplete\x12%\n" +
@@ -1909,7 +1898,6 @@ var file_core_v1_account_proto_goTypes = []any{
 	(*LoginStepKind_Complete)(nil),           // 28: core.v1.LoginStepKind.Complete
 	(*LoginStepKind_Failed)(nil),             // 29: core.v1.LoginStepKind.Failed
 	(*RowChange)(nil),                        // 30: core.v1.RowChange
-	(*timestamppb.Timestamp)(nil),            // 31: google.protobuf.Timestamp
 }
 var file_core_v1_account_proto_depIdxs = []int32{
 	6,  // 0: core.v1.LoginFlowsResponse.flows:type_name -> core.v1.LoginFlow
@@ -1929,27 +1917,26 @@ var file_core_v1_account_proto_depIdxs = []int32{
 	3,  // 14: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
 	0,  // 15: core.v1.SubmitLoginStepResponse.Refused.reason:type_name -> core.v1.LoginStepRefusal
 	1,  // 16: core.v1.LoginStepKind.DisplayAndWait.display:type_name -> core.v1.LoginDisplay
-	31, // 17: core.v1.LoginStepKind.DisplayAndWait.expires_at:type_name -> google.protobuf.Timestamp
-	20, // 18: core.v1.LoginStepKind.UserInput.fields:type_name -> core.v1.LoginField
-	4,  // 19: core.v1.AccountService.LoginFlows:input_type -> core.v1.LoginFlowsRequest
-	7,  // 20: core.v1.AccountService.StartLogin:input_type -> core.v1.StartLoginRequest
-	9,  // 21: core.v1.AccountService.SubmitLoginStep:input_type -> core.v1.SubmitLoginStepRequest
-	12, // 22: core.v1.AccountService.CancelLogin:input_type -> core.v1.CancelLoginRequest
-	14, // 23: core.v1.AccountService.Logout:input_type -> core.v1.LogoutRequest
-	16, // 24: core.v1.AccountService.ObserveLogin:input_type -> core.v1.ObserveLoginRequest
-	21, // 25: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
-	5,  // 26: core.v1.AccountService.LoginFlows:output_type -> core.v1.LoginFlowsResponse
-	8,  // 27: core.v1.AccountService.StartLogin:output_type -> core.v1.StartLoginResponse
-	11, // 28: core.v1.AccountService.SubmitLoginStep:output_type -> core.v1.SubmitLoginStepResponse
-	13, // 29: core.v1.AccountService.CancelLogin:output_type -> core.v1.CancelLoginResponse
-	15, // 30: core.v1.AccountService.Logout:output_type -> core.v1.LogoutResponse
-	17, // 31: core.v1.AccountService.ObserveLogin:output_type -> core.v1.ObserveLoginResponse
-	22, // 32: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
-	26, // [26:33] is the sub-list for method output_type
-	19, // [19:26] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	20, // 17: core.v1.LoginStepKind.UserInput.fields:type_name -> core.v1.LoginField
+	4,  // 18: core.v1.AccountService.LoginFlows:input_type -> core.v1.LoginFlowsRequest
+	7,  // 19: core.v1.AccountService.StartLogin:input_type -> core.v1.StartLoginRequest
+	9,  // 20: core.v1.AccountService.SubmitLoginStep:input_type -> core.v1.SubmitLoginStepRequest
+	12, // 21: core.v1.AccountService.CancelLogin:input_type -> core.v1.CancelLoginRequest
+	14, // 22: core.v1.AccountService.Logout:input_type -> core.v1.LogoutRequest
+	16, // 23: core.v1.AccountService.ObserveLogin:input_type -> core.v1.ObserveLoginRequest
+	21, // 24: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
+	5,  // 25: core.v1.AccountService.LoginFlows:output_type -> core.v1.LoginFlowsResponse
+	8,  // 26: core.v1.AccountService.StartLogin:output_type -> core.v1.StartLoginResponse
+	11, // 27: core.v1.AccountService.SubmitLoginStep:output_type -> core.v1.SubmitLoginStepResponse
+	13, // 28: core.v1.AccountService.CancelLogin:output_type -> core.v1.CancelLoginResponse
+	15, // 29: core.v1.AccountService.Logout:output_type -> core.v1.LogoutResponse
+	17, // 30: core.v1.AccountService.ObserveLogin:output_type -> core.v1.ObserveLoginResponse
+	22, // 31: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
+	25, // [25:32] is the sub-list for method output_type
+	18, // [18:25] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_account_proto_init() }

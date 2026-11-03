@@ -231,7 +231,8 @@ public struct LoginStep: ObservedRow {
 
 /// LoginStepKind is a step's type. The apps draw each once, for every network.
 public enum LoginStepKind: Hashable, Sendable {
-    /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+    /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
+    /// as a new step.
     case displayAndWait(DisplayAndWait)
     /// UserInput asks for fields, which SubmitLoginStep answers.
     case userInput(UserInput)
@@ -241,19 +242,17 @@ public enum LoginStepKind: Hashable, Sendable {
     /// last row, and StartLogin starts again.
     case failed(Failed)
 
-    /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+    /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
+    /// as a new step.
     public struct DisplayAndWait: Hashable, Sendable {
         /// What to show.
         public var display: LoginDisplay
         /// The code, or the QR code's text; empty when there is nothing to show.
         public var data: String
-        /// When the code stops working; a new step then brings a new one (CN-1).
-        public var expiresAt: Date
 
-        public init(display: LoginDisplay, data: String = "", expiresAt: Date) {
+        public init(display: LoginDisplay, data: String = "") {
             self.display = display
             self.data = data
-            self.expiresAt = expiresAt
         }
     }
 
@@ -680,28 +679,25 @@ extension LoginStepKind.DisplayAndWait: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var display: LoginDisplay? = nil
         var data: String = ""
-        var expiresAt: Date? = nil
         while let tag = try r.next() {
             switch tag.field {
             case 1: display = try r.enumValue(LoginDisplay.self)
             case 2: data = try r.string()
-            case 3: expiresAt = try r.message(Date.self)
             default: try r.skip(tag.wire)
             }
         }
-        self.init(display: try required(display, "core.v1.LoginStepKind.DisplayAndWait.display"), data: data, expiresAt: try required(expiresAt, "core.v1.LoginStepKind.DisplayAndWait.expires_at"))
+        self.init(display: try required(display, "core.v1.LoginStepKind.DisplayAndWait.display"), data: data)
     }
 
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, display)
         w.string(2, data)
-        w.message(3, expiresAt)
     }
 }
 
 extension LoginStepKind.DisplayAndWait: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["display": display, "data": Redacted(), "expiresAt": expiresAt], displayStyle: .struct)
+        Mirror(self, children: ["display": display, "data": Redacted()], displayStyle: .struct)
     }
 }
 

@@ -3,7 +3,6 @@ syntax = "proto3";
 package core.v1;
 
 import "core/v1/observe.proto";
-import "google/protobuf/timestamp.proto";
 import "privacy/v1/privacy.proto";
 
 // AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
@@ -162,14 +161,13 @@ message LoginStepKind {
     Failed failed = 5;
   }
 
-  // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+  // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code. A new code comes
+  // as a new step.
   message DisplayAndWait {
     // What to show.
     LoginDisplay display = 1;
     // The code, or the QR code's text; empty when there is nothing to show.
     string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
-    // When the code stops working; a new step then brings a new one (CN-1).
-    google.protobuf.Timestamp expires_at = 3;
   }
 
   // UserInput asks for fields, which SubmitLoginStep answers.
