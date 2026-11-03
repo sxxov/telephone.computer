@@ -247,7 +247,7 @@ run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fix
 
 [tasks."check:android"]
 description = "Run detekt over the Android build, and the tests of its own detekt and Konsist rules (android/lint)"
-run = "gradle --no-daemon -p android :lint:detekt:check :lint:konsist:check :lint:marks:check"
+run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :lint:marks:check"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
