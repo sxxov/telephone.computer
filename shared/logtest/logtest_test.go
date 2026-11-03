@@ -84,24 +84,41 @@ func logged(handler func(io.Writer) slog.Handler, value any) string {
 	return w.String()
 }
 
+// printed returns what a log.Logger writes for one Printf.
+func printed(format string, args ...any) string {
+	var w Writer
+	log.New(&w, "", 0).Printf(format, args...)
+	return w.String()
+}
+
 func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 	t.Parallel()
+	body := []byte("text=" + Sentinel)
 	for name, tc := range map[string]struct {
 		text  string
 		holds bool
 	}{
-		"as is":                                {logged(textLog, Sentinel), true},
-		"slog's JSON of its bytes, from 0":     {logged(jsonLog, []byte(Sentinel)), true},
-		"slog's JSON of its bytes, from 1":     {logged(jsonLog, []byte("a"+Sentinel)), true},
-		"slog's JSON of its bytes, from 2":     {logged(jsonLog, []byte("ab"+Sentinel)), true},
-		"URL-safe base64":                      {base64.RawURLEncoding.EncodeToString([]byte("a" + Sentinel)), true},
-		"hex":                                  {fmt.Sprintf("%x", "ab"+Sentinel), true},
-		"upper-case hex":                       {fmt.Sprintf("%X", Sentinel), true},
-		"a truncated preview":                  {logged(textLog, Sentinel[:window]+"…"), true},
-		"a run from the middle":                {logged(textLog, Sentinel[9:9+window]), true},
-		"base64 of a truncated preview":        {logged(jsonLog, []byte("ab"+Sentinel[:window])), true},
-		"a line without it":                    {logged(textLog, "the memory was not made"), false},
-		"a run one byte shorter than a window": {logged(textLog, Sentinel[:window-1]), false},
+		"as is":                                 {logged(textLog, Sentinel), true},
+		"slog's text of its bytes":              {logged(textLog, body), true},
+		"slog's JSON of its bytes, from 0":      {logged(jsonLog, []byte(Sentinel)), true},
+		"slog's JSON of its bytes, from 1":      {logged(jsonLog, []byte("a"+Sentinel)), true},
+		"slog's JSON of its bytes, from 2":      {logged(jsonLog, []byte("ab"+Sentinel)), true},
+		"URL-safe base64":                       {base64.RawURLEncoding.EncodeToString([]byte("a" + Sentinel)), true},
+		"hex":                                   {fmt.Sprintf("%x", "ab"+Sentinel), true},
+		"upper-case hex":                        {fmt.Sprintf("%X", Sentinel), true},
+		"spaced hex":                            {printed("% x", body), true},
+		"spaced upper-case hex":                 {printed("% X", body), true},
+		"its bytes in a log line, as %v prints": {printed("bad body %v", body), true},
+		"its bytes in an error, as %v prints":   {fmt.Errorf("decode %v: %w", body, io.EOF).Error(), true},
+		"a struct holding its bytes, as %+v":    {printed("%+v", struct{ Body []byte }{body}), true},
+		"its bytes as %#v prints":               {printed("%#v", body), true},
+		"a lower-cased preview":                 {strings.ToLower(Sentinel[:16]), true},
+		"an upper-cased preview":                {strings.ToUpper(Sentinel[4:20]), true},
+		"a truncated preview":                   {logged(textLog, Sentinel[:window]+"…"), true},
+		"a run from the middle":                 {logged(textLog, Sentinel[9:9+window]), true},
+		"base64 of a truncated preview":         {logged(jsonLog, []byte("ab"+Sentinel[:window])), true},
+		"a line without it":                     {logged(textLog, "the memory was not made"), false},
+		"a run one byte shorter than a window":  {logged(textLog, Sentinel[:window-1]), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

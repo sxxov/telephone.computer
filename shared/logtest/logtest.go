@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,31 +22,47 @@ const Sentinel = "Qx7Vb2Lm9Rz4Tk8Wn5Hy3Jd6Pf1Gs0Ac"
 // window is the shortest run of the sentinel Holds finds, as a truncated preview of the content would hold it.
 const window = 12
 
-type encoded struct{ name, text string }
+// encoded is one form of a run of the sentinel. A folded form is lower-case, and found in text of any case.
+type encoded struct {
+	name, text string
+	folded     bool
+}
 
-// forms are each window-long run of the sentinel as is, in hex, and in base64, standard and URL-safe, at each of the
-// three alignments a base64 stream may give it: the full groups of three bytes the run holds from that alignment on.
+// forms are each window-long run of the sentinel in every form Holds finds: as is and in hex, plain or spaced, in any
+// case; as Go prints a byte slice with %v (decimal) and %#v; and in base64, standard and URL-safe, at each of the three
+// alignments a base64 stream may give it, as the full groups of three bytes the run holds from that alignment on.
 var forms = sync.OnceValue(func() []encoded {
 	var out []encoded
 	for i := 0; i+window <= len(Sentinel); i++ {
 		run := []byte(Sentinel[i : i+window])
 		at := fmt.Sprintf(", bytes %d to %d of it", i, i+window)
-		out = append(out, encoded{"as is" + at, string(run)}, encoded{"in hex" + at, hex.EncodeToString(run)},
-			encoded{"in upper-case hex" + at, strings.ToUpper(hex.EncodeToString(run))})
+		goSyntax := strings.TrimSuffix(strings.TrimPrefix(fmt.Sprintf("%#v", run), "[]byte{"), "}")
+		decimal := make([]string, len(run))
+		for j, b := range run {
+			decimal[j] = strconv.Itoa(int(b))
+		}
+		out = append(out,
+			encoded{"as is" + at, strings.ToLower(string(run)), true},
+			encoded{"in hex" + at, hex.EncodeToString(run), true},
+			encoded{"in spaced hex" + at, fmt.Sprintf("% x", run), true},
+			encoded{"in decimal, as %v prints bytes" + at, strings.Join(decimal, " "), false},
+			encoded{"as %#v prints bytes" + at, goSyntax, true})
 		for skip := range 3 {
 			aligned, from := run[skip:skip+(window-skip)/3*3], fmt.Sprintf(" from byte %d%s", skip, at)
-			out = append(out, encoded{"in base64" + from, base64.StdEncoding.EncodeToString(aligned)},
-				encoded{"in URL-safe base64" + from, base64.URLEncoding.EncodeToString(aligned)})
+			out = append(out, encoded{"in base64" + from, base64.StdEncoding.EncodeToString(aligned), false},
+				encoded{"in URL-safe base64" + from, base64.URLEncoding.EncodeToString(aligned), false})
 		}
 	}
 	return out
 })
 
-// Holds reports whether text holds the sentinel, and in which form: as is, in hex, or in base64, standard or URL-safe,
-// at any alignment, whole or any 12-byte run of it, such as a truncated preview.
+// Holds reports whether text holds the sentinel, and in which form: whole or any 12-byte run of it, such as a
+// truncated preview; as is or in hex, plain or spaced, in any case; as %v and %#v print it as bytes; or in base64,
+// standard or URL-safe, at any alignment.
 func Holds(text string) (form string, ok bool) {
+	lower := strings.ToLower(text)
 	for _, f := range forms() {
-		if strings.Contains(text, f.text) {
+		if f.folded && strings.Contains(lower, f.text) || !f.folded && strings.Contains(text, f.text) {
 			return f.name, true
 		}
 	}
