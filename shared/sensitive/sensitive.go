@@ -4,15 +4,18 @@
 //
 // Wrapping is allowed anywhere. The only ways back to the content are RevealText and RevealMedia. They are functions,
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of the two. No method
-// of this package returns content; Len returns only a length.
+// of this package returns content; Len returns only a length. An Err is the one value that keeps another: errors.As
+// hands back the error it wraps, but only to a caller that names that error's type.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
 //   - RevealText and RevealMedia are used only in server/ingest and server/llm (and here, by Len);
+//   - every error that leaves server/ingest or server/llm and was made outside them is an Err;
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
 //     reflect.Value.UnsafeAddr. With them, a caller can read the reveal field and call it, unsafe import or not.
 package sensitive
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -92,3 +95,29 @@ func RevealMedia(media Media) []byte {
 
 // Len is the media's size in bytes, so admission can check window.MediaBytesMax without revealing it.
 func (media Media) Len() int { return len(RevealMedia(media)) }
+
+// Err is an error that may quote raw content: one that a dependency, the standard library or an upstream returned to
+// server/ingest or server/llm, such as a decoder's, which can quote its input. It prints, logs and encodes as Redacted,
+// however it is reached, and has no Unwrap: errors.Is and errors.As still see the error it wraps, so a caller can
+// tell a deadline from a refusal without its text ever reaching a log. The zero Err wraps nothing.
+type Err struct {
+	redacted
+	err error
+}
+
+// NewErr wraps err, which may quote content, or returns nil for a nil err.
+func NewErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &Err{err: err}
+}
+
+// Error implements error.
+func (*Err) Error() string { return Redacted }
+
+// Is reports whether the wrapped error is target, or wraps it, for errors.Is.
+func (e *Err) Is(target error) bool { return errors.Is(e.err, target) }
+
+// As finds the first error in the wrapped error's chain that matches target, for errors.As.
+func (e *Err) As(target any) bool { return errors.As(e.err, target) }

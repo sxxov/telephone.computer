@@ -2,9 +2,11 @@ package sensitive
 
 import (
 	"bytes"
+	"context"
 	"encoding/gob"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -27,6 +29,8 @@ const (
 var (
 	text  = NewText(textContent)
 	media = NewMedia([]byte(mediaContent))
+	// failure is a foreign error that quotes content, as a decoder's can, wrapped.
+	failure = NewErr(fmt.Errorf("invalid character in %q: %w", textContent, io.ErrUnexpectedEOF))
 )
 
 type exported struct {
@@ -68,6 +72,10 @@ var values = []struct {
 	{"a map", map[string]Media{"a": media}, true},
 	{"an interface slice", []any{"m1", text, media}, true},
 	{"unexported fields in a slice", []unexported{{"m1", text, media}}, false},
+	{"an Err", failure, true},
+	// fmt prints the outer error's Error() for every verb, %x as hex, which holds Redacted's bytes but not its text.
+	{"an Err wrapped again", fmt.Errorf("upstream: %w", failure), false},
+	{"an Err in a slice", []error{failure}, true},
 }
 
 func TestFormattingPrintsRedacted(t *testing.T) {
@@ -157,6 +165,7 @@ func TestEncodingPrintsRedacted(t *testing.T) {
 		{"an embedding type redacts entirely", "json", embedding{text, "m1"}, `"[redacted]"`},
 		{"a slice", "json", []Text{text, {}}, `["[redacted]","[redacted]"]`},
 		{"a map", "json", map[string]Media{"a": media}, `{"a":"[redacted]"}`},
+		{"an Err", "json", failure, `"[redacted]"`},
 		{
 			"a text marshaler in XML", "xml", struct {
 				XMLName xml.Name `xml:"window"`
@@ -199,6 +208,7 @@ func TestGobRefuses(t *testing.T) {
 		{"an embedding type", embedding{text, "m1"}},
 		{"a slice", []Text{text, text}},
 		{"a map", map[string]Media{"a": media}},
+		{"an Err", failure},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -253,6 +263,34 @@ func TestLenCountsBytesWithoutRevealing(t *testing.T) {
 	}
 }
 
+// An Err hides its text, not its kind: a caller still tells a deadline or a typed upstream failure apart, through
+// errors.Is and errors.As, however deeply it is wrapped.
+func TestErrKeepsIsAndAs(t *testing.T) {
+	deadline := NewErr(fmt.Errorf("reading %q: %w", textContent, context.DeadlineExceeded))
+	var syntax, none *json.SyntaxError
+	decoded := NewErr(json.Unmarshal([]byte(`{"text":`+textContent), &struct{}{}))
+	cases := []struct {
+		name      string
+		got, want bool
+	}{
+		{"Is finds the wrapped error", errors.Is(deadline, context.DeadlineExceeded), true},
+		{"Is through another wrap", errors.Is(fmt.Errorf("llm: %w", deadline), context.DeadlineExceeded), true},
+		{"Is refuses another error", errors.Is(deadline, context.Canceled), false},
+		{"As finds the wrapped type", errors.As(fmt.Errorf("llm: %w", decoded), &syntax), true},
+		{"As refuses another type", errors.As(deadline, &none), false},
+		{"nil wraps to nil", NewErr(nil) == nil, true},
+		{"the zero Err is no error of any kind", errors.Is(&Err{}, io.EOF), false},
+	}
+	for _, tc := range cases {
+		if tc.got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, tc.got, tc.want)
+		}
+	}
+	if deadline.Error() != Redacted {
+		t.Errorf("Error() = %q, want %q", deadline.Error(), Redacted)
+	}
+}
+
 // Comparing two values with == would test their content without revealing it.
 func TestValuesAreIncomparable(t *testing.T) {
 	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media]()} {
@@ -266,15 +304,20 @@ func TestValuesAreIncomparable(t *testing.T) {
 // that returned content would be a way out the analyzer misses.
 func TestEveryMethodRedacts(t *testing.T) {
 	methods := []string{}
-	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media]()} {
+	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[*Err]()} {
 		for method := range kind.Methods() {
-			methods = append(methods, kind.Name()+"."+method.Name)
+			methods = append(methods, kind.String()+"."+method.Name)
 		}
 	}
 	want := []string{
-		"Text.Format", "Text.GoString", "Text.Len", "Text.LogValue", "Text.MarshalJSON", "Text.MarshalText", "Text.String",
-		"Media.Format", "Media.GoString", "Media.Len", "Media.LogValue", "Media.MarshalJSON", "Media.MarshalText",
-		"Media.String",
+		"sensitive.Text.Format", "sensitive.Text.GoString", "sensitive.Text.Len", "sensitive.Text.LogValue",
+		"sensitive.Text.MarshalJSON", "sensitive.Text.MarshalText", "sensitive.Text.String",
+		"sensitive.Media.Format", "sensitive.Media.GoString", "sensitive.Media.Len", "sensitive.Media.LogValue",
+		"sensitive.Media.MarshalJSON", "sensitive.Media.MarshalText", "sensitive.Media.String",
+		// As and Is return a bool; As hands back the wrapped error only into a target of a type the caller names.
+		"*sensitive.Err.As", "*sensitive.Err.Error", "*sensitive.Err.Format", "*sensitive.Err.GoString",
+		"*sensitive.Err.Is", "*sensitive.Err.LogValue", "*sensitive.Err.MarshalJSON", "*sensitive.Err.MarshalText",
+		"*sensitive.Err.String",
 	}
 	if !slices.Equal(methods, want) {
 		t.Errorf("methods %q, want %q", methods, want)
