@@ -16,6 +16,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 )
 
@@ -114,13 +115,14 @@ func HTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
 
 type httpErrors struct{ logger *slog.Logger }
 
-// panicPrefix starts net/http's message for a recovered panic: "http: panic serving <addr>: <value>\n<stack>".
-const panicPrefix = "http: panic serving "
+// panicPrefixes start net/http's message for a recovered panic, "http: panic serving <addr>: <value>\n<stack>", and
+// its HTTP/2 server's, which says http2.
+var panicPrefixes = []string{"http: panic serving ", "http2: panic serving "}
 
 func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
-	if strings.HasPrefix(r.Message, panicPrefix) {
+	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
 		h.logger.ErrorContext(ctx, "panic", attr("frames", slog.AnyValue(frames([]byte(r.Message)))))
 	} else {
 		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message))))

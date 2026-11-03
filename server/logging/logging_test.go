@@ -226,3 +226,23 @@ func TestFramesIgnoreATracebackForgedByThePanicValue(t *testing.T) {
 		t.Error("a message without a traceback gave frames")
 	}
 }
+
+// net/http logs a panic it recovers with the client's address, the value and the stack: "http: panic serving", or
+// "http2: panic serving" from its HTTP/2 server. HTTPErrors turns either into a panic line with the frames alone.
+func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
+	t.Parallel()
+	for _, prefix := range []string{"http: panic serving ", "http2: panic serving "} {
+		t.Run(prefix, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				out := logtest.New(t)
+				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
+				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, traceback(logtest.Sentinel, 0))
+				logtest.Clean(t, out, `"msg":"panic","frames":["`, `"telephone.computer/server/logging.traceback `)
+				if strings.Contains(out.String(), "10.0.0.1") {
+					t.Errorf("the log holds the client's address:\n%s", out)
+				}
+			})
+		})
+	}
+}
