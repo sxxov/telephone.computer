@@ -1,6 +1,7 @@
 // Package mappers counts hand mappers between generated types: a hand-written function that takes one generated type
-// and returns a different one. The schema should make the two one type, or generate the mapping. A method of a
-// generated interface, such as a service's, is no mapper: the schema gave it its request and its response.
+// and returns a different one, each a type that carries data. The schema should make the two one type, or generate the
+// mapping. A method of a generated interface, such as a service's, is no mapper: the schema gave it its request and
+// its response.
 package mappers
 
 import (
@@ -88,7 +89,8 @@ func mapsBetween(in, out []*types.TypeName) bool {
 	return false
 }
 
-// generated returns the generated named types a tuple holds, through pointers, slices, arrays and maps.
+// generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays and
+// maps.
 func generated(tuple *types.Tuple) []*types.TypeName {
 	var names []*types.TypeName
 	for i := range tuple.Len() {
@@ -110,9 +112,25 @@ func named(typ types.Type) *types.TypeName {
 	case *types.Map:
 		return named(typ.Elem())
 	case *types.Named:
-		if obj := typ.Obj(); obj.Pkg() != nil && scope.Generated(obj.Pkg().Path()) {
+		if obj := typ.Obj(); obj.Pkg() != nil && scope.Generated(obj.Pkg().Path()) && data(typ) {
 			return obj
 		}
 	}
 	return nil
+}
+
+// data reports whether a generated type carries data: a struct with an exported field, or an enum, a named integer or
+// string. A handle such as sqlc's Queries carries none, so a function that reads a row through it maps nothing.
+func data(typ *types.Named) bool {
+	switch u := typ.Underlying().(type) {
+	case *types.Struct:
+		for field := range u.Fields() {
+			if field.Exported() {
+				return true
+			}
+		}
+	case *types.Basic:
+		return u.Info()&(types.IsInteger|types.IsString) != 0
+	}
+	return false
 }

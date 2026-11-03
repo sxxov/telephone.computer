@@ -11,5 +11,5 @@ import (
 func TestMappers(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), mappers.Analyzer,
-		"telephone.computer/server/convert", "telephone.computer/shared/gen/api")
+		"telephone.computer/server/convert", "telephone.computer/shared/gen/api", "telephone.computer/core/store")
 }
