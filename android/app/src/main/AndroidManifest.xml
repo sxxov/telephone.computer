@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No backup: source sessions, keys and raw history stay on this phone (C21). -->
+    <!-- No backup and no device transfer: source sessions, keys and raw history stay on this phone (C21, C102). The
+         rules exclude everything for the Android versions that read them, and allowBackup covers the rest. -->
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:label="${label}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Telephone">
