@@ -264,7 +264,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
   joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` goes (proposal 0002): a
   tap that panics leaves a recording that cannot be committed. A lint then holds every `panic(` in the recorder to a
-  schema constant, so a panic message can't carry a recorded value (V1-14's security review).
+  schema constant, so a panic message can't carry a recorded value (V1-14's security review). devclient's crash
+  output keeps only frames, because a tap's traceback shows integer arguments in hex.
+
+  From V1-14's conformance review: the seed-case readers (`CasePath`, `Cases`, `ReadCase`) move into a package that
+  only tests import, listed in `scope.Harness`. devclient takes the login statuses and the linked-account page from
+  the generated core API, not from string literals and JSON.
 
   The harness's checks only ever get stricter (V1-07's security review): `logtest.Holds` squeezes every
   non-alphanumeric run to one space and drops `0x`, catching `% #x`, `%c`, `%o`, `%U`, `%b` and comma-separated
