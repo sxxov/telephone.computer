@@ -11,10 +11,22 @@ feature/sample/Motion.kt:21: AdHocAnimation: AnimatedVisibility animates ad hoc:
 feature/sample/Motion.kt:24: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:27: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:30: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
-feature/sample/Platform.kt:5: PlatformCheck: Build.VERSION checks the platform: designsystem absorbs the difference
-feature/sample/Platform.kt:6: PlatformCheck: android.os.Build.VERSION checks the platform: designsystem absorbs the difference
-feature/sample/Platform.kt:7: PlatformCheck: Build.VERSION_CODES checks the platform: designsystem absorbs the difference
-feature/sample/Platform.kt:8: PlatformCheck: Build.MODEL checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:12: PlatformCheck: @RequiresApi(31) checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:14: PlatformCheck: Build.VERSION checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:15: PlatformCheck: android.os.Build.VERSION checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:16: PlatformCheck: SDK_INT checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:17: PlatformCheck: SDK_INT checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:18: PlatformCheck: SDK_INT checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:19: PlatformCheck: BuildCompat.isAtLeastV() checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:20: PlatformCheck: Build.VERSION_CODES checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:21: PlatformCheck: Build.MODEL checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:25: PlatformCheck: @TargetApi(31) checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:3: PlatformCheck: import android.os.* checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:4: PlatformCheck: import android.os.Build checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:5: PlatformCheck: import android.os.Build as Device checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:6: PlatformCheck: import android.os.Build.VERSION checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:7: PlatformCheck: import android.os.Build.VERSION.SDK_INT checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:9: PlatformCheck: import androidx.core.os.BuildCompat checks the platform: designsystem absorbs the difference
 feature/sample/Sample.kt:10: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:11: RawDimension: Dp(4f) makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:24: RawColor: Color(0xFF000000) makes a colour: take it from MaterialTheme.colorScheme

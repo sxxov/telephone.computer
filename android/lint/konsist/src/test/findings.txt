@@ -3,7 +3,6 @@ feature/sample/Aliases.kt:4: FeatureAlias: androidx.compose.ui.graphics.Color as
 feature/sample/Aliases.kt:5: FeatureAlias: androidx.compose.ui.text.font.FontFamily as Family hides it from detekt's rules: use its name
 feature/sample/Aliases.kt:6: FeatureAlias: androidx.compose.ui.unit.dp as gap hides it from detekt's rules: use its name
 feature/sample/Sample.kt:1: FeaturePackage: computer.telephone.feature.other is not in computer.telephone.feature.sample
-feature/sample/Sample.kt:3: FeatureImport: android.os.Build makes a platform check: designsystem absorbs the difference
 feature/sample/Sample.kt:5: FeatureImport: computer.telephone.core.api.Core is the bound core's: call core-client's CoreAPI
 feature/sample/Sample.kt:6: FeatureImport: computer.telephone.corebinding.GoCoreTransport is the bound core's: call core-client's CoreAPI
 feature/sample/Sample.kt:9: FeatureImport: computer.telephone.feature.chats.ChatsScreen is another feature's
