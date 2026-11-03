@@ -19,5 +19,8 @@ func TestNoUnsafe(t *testing.T) {
 		"telephone.computer/shared/gen/api",
 		"telephone.computer/core/media",
 		"telephone.computer/core/store",
+		"telephone.computer/server/asm",
+		"telephone.computer/core/clock",
+		"telephone.computer/tools/probe",
 	)
 }

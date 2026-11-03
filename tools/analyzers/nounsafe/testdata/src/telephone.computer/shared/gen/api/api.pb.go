@@ -6,3 +6,6 @@ import unsafe "unsafe"
 
 // Generated code is not first-party: protoc-gen-go's output imports unsafe, and is left alone.
 var Raw = unsafe.Slice(unsafe.StringData("descriptor"), 10)
+
+// Nor is a function it declares without a body.
+func generated() int64

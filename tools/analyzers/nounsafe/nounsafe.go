@@ -4,6 +4,12 @@
 // files (scope.GeneratedFile) are not first-party: protobuf's generated code imports unsafe. In the core, where no
 // sensitive value lives, only C is reported, outside the packages scope.Cgo lets import it by proposal.
 //
+// In all product code it also reports what runs code no rule reads: a function declared without a body, whose code is
+// assembly or, through //go:linkname, another package's, and any //go:linkname directive, which also binds a variable
+// to another package's unexported state. Assembly reads any memory, a sensitive value's hidden content included, with
+// no unsafe import, and a linkname reaches the runtime's internals, the environment it keeps among them. cgo's own
+// _cgo_gotypes.go, which declares its calls into C so, is generated and not checked.
+//
 // A file that imports C reaches an analyzer as cmd/cgo's copy of it (scope.CgoCopy), which stands for the hand-written
 // file: it is checked, and its import of C is reported as the blank import of unsafe that cgo turns it into.
 package nounsafe
@@ -12,6 +18,7 @@ import (
 	"go/ast"
 	"go/types"
 	"strconv"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -19,11 +26,12 @@ import (
 )
 
 // Analyzer reports importing unsafe or C, and using reflect.NewAt, Value.UnsafePointer or Value.UnsafeAddr, in
-// hand-written code under server/ and shared/, and importing C in the core outside scope.Cgo; tests included.
+// hand-written code under server/ and shared/, and importing C in the core outside scope.Cgo; and in all hand-written
+// product code, a function without a body and //go:linkname; tests included.
 var Analyzer = &analysis.Analyzer{
 	Name: "nounsafe",
 	Doc: "reports unsafe, C and reflect's unsafe accessors under server/ and shared/, where they read sensitive " +
-		"values, and C in the core outside scope.Cgo",
+		"values, C in the core outside scope.Cgo, and functions without a body and //go:linkname in product code",
 	Run: run,
 }
 
@@ -37,6 +45,10 @@ var banned = map[string]bool{
 const why = "reaches past unexported fields, so it can read a shared/sensitive value"
 
 func run(pass *analysis.Pass) (any, error) {
+	if !scope.Product(pass) {
+		return nil, nil
+	}
+	checkBodyless(pass)
 	switch {
 	case scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"):
 		checkSensitive(pass)
@@ -70,6 +82,29 @@ func checkSensitive(pass *analysis.Pass) {
 			}
 			return true
 		})
+	}
+}
+
+// checkBodyless reports each function declared without a body and each //go:linkname directive.
+func checkBodyless(pass *analysis.Pass) {
+	for _, file := range pass.Files {
+		if scope.GeneratedFile(pass, file) {
+			continue
+		}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body == nil {
+				pass.Reportf(fn.Name.Pos(), "%s is declared without a body: its code is assembly or, through "+
+					"//go:linkname, another package's, and no rule reads it", fn.Name.Name)
+			}
+		}
+		for _, group := range file.Comments {
+			for _, comment := range group.List {
+				if fields := strings.Fields(comment.Text); len(fields) > 0 && fields[0] == "//go:linkname" {
+					pass.Reportf(comment.Pos(), "//go:linkname binds to another package's unexported code or state, "+
+						"past the rules its types enforce")
+				}
+			}
+		}
 	}
 }
 
