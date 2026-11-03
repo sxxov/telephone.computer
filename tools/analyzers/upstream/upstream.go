@@ -82,7 +82,7 @@ func checkUse(pass *analysis.Pass, ident *ast.Ident) {
 	}
 	path := obj.Pkg().Path()
 	switch {
-	case isUpstream(path) && strings.HasPrefix(obj.Name(), "Dangerous"):
+	case scope.Under(path, upstreams...) && strings.HasPrefix(obj.Name(), "Dangerous"):
 		pass.Reportf(ident.Pos(), "%s is upstream's escape hatch: use the framework as designed, or fix it upstream", obj.Name())
 	case path == dbutil && rawHandles[obj.Name()]:
 		pass.Reportf(ident.Pos(), "%s hands out a raw upstream database handle: its tables are upstream's", obj.Name())
@@ -97,15 +97,6 @@ func checkUse(pass *analysis.Pass, ident *ast.Ident) {
 func isMethod(obj types.Object) bool {
 	fn, ok := obj.(*types.Func)
 	return ok && fn.Signature().Recv() != nil
-}
-
-func isUpstream(path string) bool {
-	for _, root := range upstreams {
-		if path == root || strings.HasPrefix(path, root+"/") {
-			return true
-		}
-	}
-	return false
 }
 
 // takesQuery reports whether obj is a function or method with a string parameter named query.
