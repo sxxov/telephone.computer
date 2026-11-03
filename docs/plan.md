@@ -271,6 +271,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `RoomFeatures` becomes capabilities.
   - `shared/chatkey.CanonicalID` stops checking `"whatsapp"` and `@g.us`: a shared or per-receiver portal comes
     from bridgev2 (`PortalKey.Receiver`), with the security engineer.
+
+  From V2-06's security review: the core's first log lines arrive through bridgev2's zerolog. Before that, zerolog's
+  event methods (`Str`, `Any`, `Interface`, `Stringer`, `Err`, `Msg`, `Msgf`) join the content analyzer's sinks. The
+  core logs only through an allowlisted logger, promoting `server/logging`'s `Attr` to `shared/`. Release builds cap
+  upstream's level at Info, because whatsmeow and mautrix log event bodies at debug and trace. Errors reaching the apps
+  through `Sink.Done`, such as `Wake`'s joined connection errors, carry the core's own text or a code, never
+  upstream's text with JIDs.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -300,6 +307,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - push registration through `PushableNetworkAPI`: WhatsApp's web push pointed at the relay, and
     `DeviceService.SetPushRegistration`;
   - the carried patch from V2-28.
+
+  The probe is a function of the login, the only thing the network package adds to the lifecycle (RFC §5.6).
+  whatsmeow has no public keepalive call, so it may need an upstream change. With V2-27's player, V2-06's half-open
+  test becomes a replay case: a WhatsApp socket that goes silent, inside a synctest bubble.
 - **Done when.** Replays show no history cap, lost chunks re-requested, and pins and archives kept.
 
 ### V2-04 · Send everything through `QueueMatrixEvent`
@@ -391,6 +402,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   newest chats first. `upload` rows have a stable `window_key`, and are re-uploaded after `next_at`. `GetState` and
   `GetChatState` are refreshed with versions. The core gets the server URL in `Start`'s config, as it gets the data
   directory (RFC §5.5); with the contracts engineer. `dev:ios` already sets `TelephoneServer`.
+
+  The core's first host call brings RFC §5.5's bound: the generated Go client's `PlatformHost` methods take a
+  context, each call runs on its own goroutine and is abandoned when the context ends, and no host call waits inside a
+  write transaction or under the lifecycle's lock. From V2-06's security review: a locked keychain is an error, never
+  "missing", so the core never takes a locked store for signed out (a sentence in host.proto); sign-out revokes on
+  the server before it deletes the secret; host implementations build their errors without the value.
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
@@ -587,7 +604,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `Wake("push")` from FCM on Android, and in the dev client;
   - a desktop harness, held to about 24 MB, that measures `Wake` on the full bridge stack;
   - the extension target building;
-  - simulated pushes on the Simulator, where Xcode supports them.
+  - simulated pushes on the Simulator, where Xcode supports them;
+  - the gate that lets `Background` and `Wake` answer with no transaction open: one gate in the core's SQLite
+    connector over core.sqlite and networks/*.sqlite, held from `Background`'s quiesce to the next `Foreground` or
+    `Wake`, and §5.8's owner lock (RFC §5.6). Its harness: once either answers, a second process's
+    `PRAGMA wal_checkpoint(TRUNCATE)` with `busy_timeout` 0 gets busy=0 on every file in the data directory.
 - **Done when.** Android notifies through v3's `Wake`, and the memory number is reported against the extension's limit.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
@@ -599,6 +620,17 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   routes. One `@Observable` view model per screen. The platform host covers keychain and time zone; the data
   directory goes to `Start`. Data at rest follows C102: keychain items after first unlock on this device only, backups
   off, file protection, and no `isProtectedDataAvailable` gate. The security engineer reviews.
+
+  From V2-06's reviews:
+  - The adaptor calls `beginBackgroundTask` before `Background`, passing now plus the smaller of
+    `backgroundTimeRemaining` and 30 s, and ends the task after the answer. The expiration handler ends it and counts
+    an overrun. `Foreground` is sent at once, even while `Background` is pending.
+  - The data directory is the App Group container, so the app runs on a device only once V2-26's quiesce gate has
+    landed, or the core.sqlite half of it has moved earlier. Otherwise iOS can kill it for holding a lock while
+    suspended (`0xdead10cc`).
+  - The data directory gets `NSFileProtectionCompleteUntilFirstUserAuthentication` explicitly, with a test.
+    `Complete` would crash on SQLite's mapped `-shm` file while the device is locked. The keychain item is
+    `AfterFirstUnlockThisDeviceOnly`, in an access group shared with the extension.
 - **Done when.** Background, then foreground, then process death reconcile correctly in an L6 journey, and an L1 test
   with a transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 

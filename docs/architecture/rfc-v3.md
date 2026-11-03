@@ -502,10 +502,13 @@ handle`, and a `PlatformHost` callback interface.
 - **gomobile lends bytes and never copies them.** Each side reads the bytes the other passed only until that call
   returns, so the core copies each request before `Call` or `Subscribe` returns, and a Swift sink or host copies what
   it keeps (JNI hands Kotlin copies).
+- **Host calls are bounded.** The core bounds each host call by its caller's deadline and never waits on one inside a
+  write transaction. A call that runs out is abandoned and its late answer dropped, so a host call that changes state
+  is safe to repeat.
 
 | Family | Examples (~60 in all) |
 | --- | --- |
-| Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background()`, `Wake(reason, deadline)`, `NetworkChanged()` |
+| Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background(deadline)`, `Wake(reason, deadline)`, `NetworkChanged(online)` |
 | Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLogin(flow)`, `ObserveContacts(login, query)` |
 | Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(login, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLoginStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
@@ -528,13 +531,21 @@ handle`, and a `PlatformHost` callback interface.
 | --- | --- | --- | --- |
 | Process start | `Start` | `App.init` | `Application.onCreate` |
 | Foreground | `Foreground`: probe each login (the network package's liveness probe, for WhatsApp a keepalive IQ, with a 3 s deadline; reconnect at once on failure), then wake the outbox and sync | `scenePhase == .active` | `ProcessLifecycleOwner` ON_START |
-| Background | `Background`: flush the outbox, end write transactions, hand pending windows to the background uploader, disconnect when the grace ends | inside `beginBackgroundTask` | ON_STOP |
+| Background | `Background(deadline)`: flush the outbox, hand pending windows to the background uploader; keep the connections for a grace of at most 30 s, ending before the deadline; then disconnect, let open transactions finish, hold new ones, and answer | inside `beginBackgroundTask`, ended after the answer | ON_STOP |
 | Push doorbell | `Wake("push", deadline)`: connect, wait for offline sync, run `notify`, plan and queue windows, stop | Notification Service Extension (§5.8) | FCM data message → short foreground service or expedited WorkManager |
 | Catch-up | `Wake("refresh", deadline)` | `BGAppRefreshTask` | WorkManager |
 | Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
 
 - **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
-  next. Screens never start or stop machinery.
+  next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. Screens never
+  start or stop machinery.
+- **The lifecycle drives bridgev2's own calls.** Each login's client connects and disconnects, `Wake` runs its
+  `ConnectBackground` with the push's parameters, and a failed probe or a new network calls the bridge's
+  `ResetNetworkConnections`. The network package adds only the probe (§5.2).
+- **No lock at suspension.** Outside the foreground, `Background` and `Wake` answer only once no login is connected
+  and no SQLite transaction is open in the data directory. Connections stop before writes do, and the network
+  redelivers what was not acknowledged. Outside the foreground the core trusts no connection: its timers stop while
+  the OS suspends it.
 - **What iOS can do in the background**, stated plainly:
   - a suspended iOS app cannot *plan* new windows; that needs the core running;
   - the memory import advances in the foreground and in BG tasks;
@@ -1797,7 +1808,10 @@ says that closing another route to what a rule already forbids is not a lint con
 architect's decision on V1-25's review). §6.2 lists both apps' projects as they are, the core binding, build-logic
 and the lint rules included, and §12 points to it. §7.7 and §7.9 make `SignIn` register the device, whose row holds
 its session, so `DeviceService` has no `Register` (proposal 0006); §8.3 adds identity providers' tokens, verified by
-`server/identity/idtoken`.
+`server/identity/idtoken`. On the chief architect's decisions on V2-06's review, §5.6 has the lifecycle drive
+bridgev2's own calls, with only the probe added; `Background` takes a deadline and answers once no login is connected
+and no transaction is open, and `Foreground` ends a running `Background` or `Wake`. §5.5 bounds every host call by its
+caller's deadline.
 
 **Owner decisions:**
 
