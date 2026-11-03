@@ -1,6 +1,6 @@
 # 0003 · core.sqlite's rows name their chat by a local id
 
-**Status.** Built in V2-01, awaiting the chief architect. **Author.** core engineer. **Changes.** RFC §5.4's schema.
+**Status.** Accepted 2026-11-03 (main 18ef0d85). **Author.** core engineer. **Changes.** RFC §5.4's schema.
 
 ## Problem
 

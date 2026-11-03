@@ -1,6 +1,7 @@
 # 0004 · The audit's mappers and helpers rules, against the core API's first implementation
 
-**Status.** Open: for the delivery lead, the tooling engineer and the chief architect. **Author.** core engineer.
+**Status.** Accepted 2026-11-03 by the chief architect: composition is uncounted only once per message, in the
+package that owns its query (main 18ef0d85). **Author.** core engineer.
 
 ## Problem
 
