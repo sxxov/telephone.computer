@@ -81,10 +81,11 @@ linters:
         - pattern: ^(syscall|unix)\.((Raw)?Syscall(6|9|NoError)?|AllThreadsSyscall6?)$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: a raw system call can start a process; product code starts no process, and tools start commands through tools/internal/command
-  # Generated code lives under gen/ (RFC 8.1), where check:gen fails on any file no generator writes, so the folder
-  # makes a file generated. Go's "// Code generated ... DO NOT EDIT." header does not: any hand-written file can carry
-  # it, and outside gen/ it is checked like the rest, as our analyzers do (tools/internal/scope.GeneratedFile).
-  exclusions:
+  # Generated code lives under gen/ (RFC 8.1). The lint skips every file there by its path alone. Our analyzers skip one
+  # only when it also carries Go's "// Code generated ... DO NOT EDIT." header (tools/internal/scope.GeneratedFile); any
+  # hand-written file can carry the header, so outside gen/ it is checked like the rest by both. check:gen closes the
+  # gap between the two: it fails on any file in gen/ that no generator writes, so nothing hand-written sits there.
+  exclusions: &generated
     generated: disable
     paths:
       - (^|/)gen/
@@ -97,10 +98,7 @@ formatters:
     goimports:
       local-prefixes:
         - telephone.computer
-  exclusions: # as the linters', above
-    generated: disable
-    paths:
-      - (^|/)gen/
+  exclusions: *generated # the linters', above
 
 issues:
   max-issues-per-linter: 0
