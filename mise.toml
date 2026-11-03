@@ -1,4 +1,5 @@
-# Every pinned tool and every task. Tasks are one-liners: any logic is a tested Go program in tools/.
+# Every task and tool pin, except a tool our code compiles against: RFC 10.2 pins it beside that code's dependencies,
+# as core/go.mod pins gomobile's x/mobile. Tasks are one-liners: any logic is a tested Go program in tools/.
 min_version = "2026.10.25"
 
 [tools]
