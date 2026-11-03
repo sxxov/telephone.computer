@@ -11,7 +11,7 @@ The test number's WhatsApp primary device (RFC §9.2 item 7, D8). Our apps link 
 
 | Slot | Holder |
 | --- | --- |
-| 1 | the dev client or the recorder |
+| 1 | the dev client or the recorder; since 2026-11-03, the recorder on the Mac (`connector-runtime/go/mobile/cmd/recorder`, V1-14), listed as "Telephone Computer" |
 | 2 | the Android app on an emulator; during V1-16, today's Android build |
 | 3 | the iOS app on the Simulator |
 | 4 | the v3 build on the owner's iPhone (from V1-23) |

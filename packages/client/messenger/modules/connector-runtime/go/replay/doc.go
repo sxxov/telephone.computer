@@ -51,16 +51,23 @@
 //
 // # Recording workflow
 //
-//  1. Build the recorder runtime: scripts/build-mobile.sh --recorder. It is
-//     never shipped: the script checks every binary it binds, and one built
-//     without --recorder that holds this package fails.
-//  2. Arm it: create a directory named recorder next to the app's protected
-//     connector database. An unarmed recorder build records nothing.
-//  3. Record one case per app session, at human pace (C130). Open starts
-//     recorder/<start>.jsonl; Close writes <start>.report.json, which says by
-//     field what was kept, mapped or dropped, with no values.
-//  4. Copy both files off the device to a scratch directory outside the
-//     repository.
+//  1. Run the recorder on a Mac: mobile/cmd/recorder, built with the
+//     recorder tag, opens the app's runtime (bridgev2, mautrix-whatsapp and
+//     whatsmeow, tapped at connector.NewMC) and links it to the test number
+//     as a companion. Its directory holds the companion's session: it must be
+//     outside any checkout (the command refuses one inside) and is deleted
+//     after unlinking. The recorder is never shipped: scripts/build-mobile.sh
+//     checks every binary it binds, and one built without --recorder that
+//     holds this package fails.
+//  2. It arms itself: the directory named recorder beside its database makes
+//     each run one recording. A recorder build without that directory
+//     records nothing.
+//  3. Record one case per run, at human pace (C130), from commands on its
+//     standard input. Open starts recorder/<start>.jsonl; Close writes
+//     <start>.report.json, which says by field what was kept, mapped or
+//     dropped, with no values.
+//  4. Review both files where they are, outside the repository. The command
+//     prints aliases, kinds and counts only, and a runtime error by its kind.
 //  5. Review the diff summary:
 //     go run ./replay/cmd/review -against <committed recording> <recording>.
 //     It decodes each line into its whatsmeow type, walks it as the scrubber
