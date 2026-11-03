@@ -15,6 +15,7 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 	"telephone.computer/connector-runtime/notify"
 	"telephone.computer/connector-runtime/readmodel"
+	devicesync "telephone.computer/connector-runtime/sync"
 )
 
 // maxPushWait bounds one push pass. The native host runs a pass inside
@@ -92,12 +93,6 @@ const (
 	OutcomeFailed     = notify.OutcomeFailed
 )
 
-// KnownOutcome is whether the native host may count an outcome by this name
-// (notify.KnownOutcome).
-func KnownOutcome(name string) bool {
-	return notify.KnownOutcome(name)
-}
-
 // ReadNewNotifications is the pass for messages that arrive while the source
 // is already connected (M4b): the same read as a push pass, without waking
 // the source or waiting for it. The native host runs it when the store
@@ -131,6 +126,9 @@ func (runtime *Runtime) notificationBatch(cursor notificationCursor, caughtUp, p
 	})
 	if err != nil {
 		return "", readFailure(err)
+	}
+	if page.CountFailed != nil {
+		mediaLog(runtime.network)("push.count_failed", devicesync.Fields{"code": countFailure(page.CountFailed)})
 	}
 	batch := notify.Build(runtime.network, page, caughtUp)
 	batch.Cursor = notificationCursor{sequence: page.Last, armedMs: cursor.armedMs}.String()
@@ -303,6 +301,16 @@ func (live *livePasses) add(page readmodel.Notifications) {
 	defer live.mu.Unlock()
 	live.read.Shown += int64(len(page.Messages))
 	live.read.Left = live.read.Left.Plus(page.Left)
+	live.read.Uncounted = live.read.Uncounted || page.CountFailed != nil
+}
+
+// countFailure names a failed count by its kind for the log, never by its
+// text: the read ran out of time, or anything else.
+func countFailure(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timed_out"
+	}
+	return "failed"
 }
 
 func (live *livePasses) take() notify.Live {

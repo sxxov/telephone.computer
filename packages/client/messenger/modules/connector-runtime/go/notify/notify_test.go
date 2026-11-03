@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -136,6 +137,7 @@ func TestOutcomeNamesThePassByTheFirstReasonThatHolds(t *testing.T) {
 	all := readmodel.Left{Own: 1, History: 1, Muted: 1, Read: 1}
 	everything := localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1, Undecryptable: 1, Reactions: 1}
 	noUndecryptable := localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1, Reactions: 1}
+	failed := errors.New("count failed")
 	for _, tc := range []struct {
 		page      readmodel.Notifications
 		live      Live
@@ -143,13 +145,16 @@ func TestOutcomeNamesThePassByTheFirstReasonThatHolds(t *testing.T) {
 		caughtUp  bool
 		want      string
 	}{
-		{readmodel.Notifications{Messages: append(one, one...), Left: all}, Live{Shown: 1}, everything, false, OutcomeShown},
+		{readmodel.Notifications{Messages: append(one, one...), Left: all, CountFailed: failed}, Live{Shown: 1}, everything, false, OutcomeShown},
 		// The one message the pass read is the undecryptable one's notice; a live pass showed another.
-		{readmodel.Notifications{Messages: one, Left: all}, Live{Shown: 1}, everything, false, OutcomeShownLive},
-		{readmodel.Notifications{Left: all}, Live{Shown: 1}, noUndecryptable, false, OutcomeShownLive},
-		{readmodel.Notifications{Messages: one, Left: all}, Live{}, everything, false, OutcomeUndecryptable},
-		{readmodel.Notifications{Left: all}, Live{}, noUndecryptable, false, OutcomeTimedOut},
-		{readmodel.Notifications{Left: all}, Live{}, noUndecryptable, true, OutcomeReaction},
+		{readmodel.Notifications{Messages: one, Left: all, CountFailed: failed}, Live{Shown: 1}, everything, false, OutcomeShownLive},
+		{readmodel.Notifications{Left: all, CountFailed: failed}, Live{Shown: 1}, noUndecryptable, false, OutcomeShownLive},
+		{readmodel.Notifications{Messages: one, Left: all, CountFailed: failed}, Live{}, everything, false, OutcomeUndecryptable},
+		{readmodel.Notifications{Left: all, CountFailed: failed}, Live{}, noUndecryptable, false, OutcomeTimedOut},
+		{readmodel.Notifications{Left: all, CountFailed: failed}, Live{}, noUndecryptable, true, OutcomeReaction},
+		// A pass that could not count what it left out knows no lower reason, nor does one after a live pass that could not.
+		{readmodel.Notifications{Left: all, CountFailed: failed}, Live{}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeUncounted},
+		{readmodel.Notifications{Left: all}, Live{Uncounted: true}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeUncounted},
 		{readmodel.Notifications{Left: all}, Live{}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeMuted},
 		// What the live passes left out counts as the push pass's own.
 		{readmodel.Notifications{}, Live{Left: all}, localmatrix.Delivered{Receipts: 1, ReadsElsewhere: 1}, true, OutcomeMuted},
@@ -160,23 +165,9 @@ func TestOutcomeNamesThePassByTheFirstReasonThatHolds(t *testing.T) {
 		{readmodel.Notifications{Left: readmodel.Left{History: 1}}, Live{}, localmatrix.Delivered{}, true, OutcomeHistory},
 		{readmodel.Notifications{}, Live{}, localmatrix.Delivered{}, true, OutcomeNothing},
 	} {
-		got := Outcome(tc.page, tc.live, tc.delivered, tc.caughtUp)
-		if got != tc.want {
-			t.Errorf("Outcome(%d messages, %+v, %+v, %+v, caught up %v) = %q, want %q",
-				len(tc.page.Messages), tc.page.Left, tc.live, tc.delivered, tc.caughtUp, got, tc.want)
-		}
-		if !KnownOutcome(got) {
-			t.Errorf("Outcome named %q, which the app would not count", got)
-		}
-	}
-	for _, name := range []string{OutcomeForeground, OutcomeFailed} {
-		if !KnownOutcome(name) {
-			t.Errorf("the app's own outcome %q is unknown", name)
-		}
-	}
-	for _, name := range []string{"", "unknown", "Shown", "shown.sent_normal"} {
-		if KnownOutcome(name) {
-			t.Errorf("%q is a known outcome", name)
+		if got := Outcome(tc.page, tc.live, tc.delivered, tc.caughtUp); got != tc.want {
+			t.Errorf("Outcome(%d messages, %+v, count failed %v, %+v, %+v, caught up %v) = %q, want %q",
+				len(tc.page.Messages), tc.page.Left, tc.page.CountFailed != nil, tc.live, tc.delivered, tc.caughtUp, got, tc.want)
 		}
 	}
 }

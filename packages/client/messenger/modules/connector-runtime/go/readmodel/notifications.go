@@ -48,12 +48,15 @@ type Notification struct {
 // Notifications are the newest notifiable messages, newest first. More
 // reports that older notifiable messages were left out by the limit. Last is
 // the highest local sequence when the pass read, the next pass's After. Left
-// counts the messages the pass considered and did not show.
+// counts the messages the pass considered and did not show. A count never
+// costs a notification: when it fails, the pass still reads its messages,
+// Left stays zero and CountFailed says why.
 type Notifications struct {
-	Messages []Notification
-	More     bool
-	Last     int64
-	Left     Left
+	Messages    []Notification
+	More        bool
+	Last        int64
+	Left        Left
+	CountFailed error
 }
 
 // Left counts a pass's messages that no notification shows, by the first rule
@@ -100,14 +103,14 @@ const (
 	newsRule = `julianday(e.source_time) >= MAX(julianday(:not_before), COALESCE((SELECT
 		julianday(strftime('%Y-%m-%d %H:%M:%S', lineage.recorded_at)) FROM local_account_lineage AS lineage
 		WHERE lineage.epoch = e.link_epoch), 0))`
-	unmutedRule = `NOT EXISTS (SELECT 1 FROM local_room AS muted WHERE muted.room_id = c.room_id
-		AND muted.mute_until != '' AND julianday(muted.mute_until) > julianday(:now))`
 )
+
+var unmutedRule = `NOT EXISTS (SELECT 1 FROM local_room AS r WHERE r.room_id = c.room_id AND ` + mutedRoom(":now") + `)`
 
 // notifiable selects the considered messages that pass every rule: incoming,
 // unread, news and not muted; the source has not removed them
 // (scanNotification).
-const notifiable = `SELECT c.chat_key, p.name, p.room_type,
+var notifiable = `SELECT c.chat_key, p.name, p.room_type,
 	CASE WHEN p.room_type = 'dm' AND NOT p.name_is_custom THEN COALESCE(p.other_user_id, '') ELSE '' END,
 	` + eventColumns + `
 ` + passRows + `
@@ -116,15 +119,14 @@ WHERE ` + passScope + ` AND ` + incomingRule + ` AND ` + unreadRule + ` AND ` + 
 ORDER BY e.sequence DESC LIMIT :limit`
 
 // leftOut counts the considered messages that fail a rule, by the first one
-// they fail. A muted chat counts before a read, which is a race with another
-// device.
-const leftOut = `SELECT CASE WHEN NOT (` + incomingRule + `) THEN 'own'
-	WHEN NOT (` + newsRule + `) THEN 'history'
-	WHEN NOT (` + unmutedRule + `) THEN 'muted'
-	ELSE 'read' END, COUNT(*)
+// they fail, in Left's order: own, history, muted, read. A muted chat counts
+// before a read, which is a race with another device.
+var leftOut = `SELECT COALESCE(SUM(NOT (` + incomingRule + `)), 0),
+	COALESCE(SUM((` + incomingRule + `) AND NOT (` + newsRule + `)), 0),
+	COALESCE(SUM((` + incomingRule + `) AND (` + newsRule + `) AND NOT (` + unmutedRule + `)), 0),
+	COALESCE(SUM((` + incomingRule + `) AND (` + newsRule + `) AND (` + unmutedRule + `) AND NOT (` + unreadRule + `)), 0)
 ` + passRows + `
-WHERE ` + passScope + ` AND NOT (` + incomingRule + ` AND ` + unreadRule + ` AND ` + newsRule + ` AND ` + unmutedRule + `)
-GROUP BY 1`
+WHERE ` + passScope
 
 // sqliteTime is a time as SQLite's date functions read it, in UTC.
 func sqliteTime(at time.Time) string {
@@ -144,10 +146,7 @@ func ReadNotifications(ctx context.Context, db *sql.DB, query NotificationQuery)
 		if err := txn.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM local_event`).Scan(&page.Last); err != nil {
 			return fmt.Errorf("read newest local sequence: %w", err)
 		}
-		// A count never costs a notification: when it fails, the pass goes on without it.
-		if left, err := countLeftOut(ctx, txn, scope); err == nil {
-			page.Left = left
-		}
+		page.Left, page.CountFailed = countLeftOut(ctx, txn, scope)
 		rows, err := txn.QueryContext(ctx, notifiable, append(scope,
 			sql.Named("bridge", localmatrix.BridgeID(query.Network)), sql.Named("limit", query.Limit+1))...)
 		if err != nil {
@@ -177,23 +176,11 @@ func ReadNotifications(ctx context.Context, db *sql.DB, query NotificationQuery)
 	return page, nil
 }
 
-// countLeftOut counts the pass's messages that fail a rule (leftOut).
+// countLeftOut counts the pass's messages that fail a rule (leftOut); zero
+// counts when it fails.
 func countLeftOut(ctx context.Context, txn *sql.Tx, scope []any) (Left, error) {
-	rows, err := txn.QueryContext(ctx, leftOut, scope...)
-	if err != nil {
-		return Left{}, fmt.Errorf("count messages left out: %w", err)
-	}
 	var left Left
-	counts := map[string]*int64{"own": &left.Own, "history": &left.History, "muted": &left.Muted, "read": &left.Read}
-	for rows.Next() {
-		var rule string
-		var count int64
-		if err := rows.Scan(&rule, &count); err != nil {
-			return Left{}, errors.Join(fmt.Errorf("scan messages left out: %w", err), rows.Close())
-		}
-		*counts[rule] = count
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	if err := txn.QueryRowContext(ctx, leftOut, scope...).Scan(&left.Own, &left.History, &left.Muted, &left.Read); err != nil {
 		return Left{}, fmt.Errorf("count messages left out: %w", err)
 	}
 	return left, nil

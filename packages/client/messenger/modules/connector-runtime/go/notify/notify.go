@@ -113,6 +113,8 @@ type Live struct {
 	Shown int64
 	// Left: what they left out.
 	Left readmodel.Left
+	// Uncounted: a live pass could not count what it left out.
+	Uncounted bool
 }
 
 // The outcomes of a push pass. Without Apple's notification-filtering
@@ -126,6 +128,9 @@ const (
 	OutcomeUndecryptable = "undecryptable"
 	OutcomeTimedOut      = "timed_out"
 	OutcomeReaction      = "reaction"
+	// OutcomeUncounted: a pass could not count what it left out
+	// (readmodel.Notifications.CountFailed), so no lower reason is known.
+	OutcomeUncounted     = "uncounted"
 	OutcomeMuted         = "muted"
 	OutcomeReadElsewhere = "read_elsewhere"
 	OutcomeOwnMessage    = "own_message"
@@ -138,24 +143,13 @@ const (
 	OutcomeFailed     = "failed"
 )
 
-// KnownOutcome is whether name is one of the outcomes above, so the app
-// counts no other name.
-func KnownOutcome(name string) bool {
-	switch name {
-	case OutcomeShown, OutcomeShownLive, OutcomeUndecryptable, OutcomeTimedOut, OutcomeReaction, OutcomeMuted,
-		OutcomeReadElsewhere, OutcomeOwnMessage, OutcomeReceipt, OutcomeHistory, OutcomeNothing,
-		OutcomeForeground, OutcomeFailed:
-		return true
-	}
-	return false
-}
-
 // Outcome names how a push pass ended, by the first that holds: it read a
 // decrypted message to show; a live pass since the previous push pass did; an
 // undecryptable one (its stored notice is notifiable, so it counts against
 // what was shown); the source did not catch up in time; then, with nothing to
 // show, what the Matrix side took from the source or what the passes left
-// out. Nothing is a pass that found nothing new.
+// out, unless a pass could not count that. Nothing is a pass that found
+// nothing new.
 func Outcome(page readmodel.Notifications, live Live, delivered localmatrix.Delivered, caughtUp bool) string {
 	shown := int64(len(page.Messages))
 	switch left := page.Left.Plus(live.Left); {
@@ -169,6 +163,8 @@ func Outcome(page readmodel.Notifications, live Live, delivered localmatrix.Deli
 		return OutcomeTimedOut
 	case delivered.Reactions > 0:
 		return OutcomeReaction
+	case page.CountFailed != nil || live.Uncounted:
+		return OutcomeUncounted
 	case left.Muted > 0:
 		return OutcomeMuted
 	case left.Read+delivered.ReadsElsewhere > 0:

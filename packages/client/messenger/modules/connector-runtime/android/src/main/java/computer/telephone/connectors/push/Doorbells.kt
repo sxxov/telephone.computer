@@ -2,7 +2,6 @@ package computer.telephone.connectors.push
 
 import android.content.Context
 import android.util.Log
-import mobile.Mobile
 
 /**
  * Counts source pushes (doorbells) and how each one's pass ended, so the
@@ -28,9 +27,6 @@ internal object Doorbells {
     /** A push for a registration this phone no longer holds: no pass runs. */
     private const val UNREGISTERED = "unregistered"
 
-    /** A name Go does not know (Mobile.knownOutcome): a preference key never takes any other string. */
-    private const val UNKNOWN = "unknown"
-
     /** Suffix of an outcome whose push FCM says was sent at normal priority. */
     private const val SENT_NORMAL = ".sent_normal"
 
@@ -43,8 +39,7 @@ internal object Doorbells {
     }
 
     fun ended(context: Context, outcome: String, sentNormal: Boolean) {
-        val known = outcome.takeIf { Mobile.knownOutcome(it) } ?: UNKNOWN
-        count(context, if (sentNormal) listOf(known, known + SENT_NORMAL) else listOf(known))
+        count(context, if (sentNormal) listOf(outcome, outcome + SENT_NORMAL) else listOf(outcome))
     }
 
     private fun count(context: Context, keys: List<String>) {

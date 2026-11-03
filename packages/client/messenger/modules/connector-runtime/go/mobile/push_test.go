@@ -168,11 +168,6 @@ func TestAPushPassNamesWhatTheBridgeTookWhenItShowsNothing(t *testing.T) {
 			t.Fatalf("the push pass after %s: %q, want %q", after, got, want)
 		}
 	}
-	hear := func(id string, message *waE2E.Message) {
-		t.Helper()
-		dispatch(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer},
-			ID: types.MessageID(id), Timestamp: time.Now().Truncate(time.Second)}, Message: message})
-	}
 	now := time.Now().Truncate(time.Second)
 
 	fixture.readSelf(peer, peer, now, "3EB0HELLO2055550107")
@@ -199,20 +194,21 @@ func TestAPushPassNamesWhatTheBridgeTookWhenItShowsNothing(t *testing.T) {
 	fixture.waitFor(t, "the notice", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0BROKEN%'`)
 	expect("an undecryptable message", notify.OutcomeUndecryptable)
 
-	hear("3EB0LIKE", &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{
-		Key:  &waCommon.MessageKey{RemoteJID: proto.String(peer.String()), FromMe: proto.Bool(true), ID: proto.String("3EB0HELLO2055550107")},
-		Text: proto.String("👍"), SenderTimestampMS: proto.Int64(now.UnixMilli())}})
+	dispatch(&events.Message{
+		Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: peer, Sender: peer}, ID: "3EB0LIKE", Timestamp: now},
+		Message: &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{
+			Key:  &waCommon.MessageKey{RemoteJID: proto.String(peer.String()), FromMe: proto.Bool(true), ID: proto.String("3EB0HELLO2055550107")},
+			Text: proto.String("👍"), SenderTimestampMS: proto.Int64(now.UnixMilli())}},
+	})
 	fixture.waitFor(t, "the reaction", `SELECT count(*) FROM reaction`)
 	expect("a reaction", notify.OutcomeReaction)
 
-	hear("3EB0LATER", &waE2E.Message{Conversation: proto.String("Are you coming?")})
-	fixture.waitFor(t, "the new message", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0LATER%'`)
+	fixture.hearAgain(t, peer, "3EB0LATER", "Are you coming?")
 	if live := pass(false); len(live.Chats) != 1 {
 		t.Fatalf("the live pass showed %d chats", len(live.Chats))
 	}
 	expect("a message a live pass showed", notify.OutcomeShownLive)
-	hear("3EB0LATEST", &waE2E.Message{Conversation: proto.String("I'm outside")})
-	fixture.waitFor(t, "the newest message", `SELECT count(*) FROM local_event WHERE message_id LIKE '%3EB0LATEST%'`)
+	fixture.hearAgain(t, peer, "3EB0LATEST", "I'm outside")
 	expect("a new message", notify.OutcomeShown)
 }
 

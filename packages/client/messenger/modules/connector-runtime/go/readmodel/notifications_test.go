@@ -154,13 +154,6 @@ func TestReadNotificationsLeavesOutHistoryAndMutedChats(t *testing.T) {
 
 func TestReadNotificationsCountsWhatEachRuleLeftOut(t *testing.T) {
 	fixture := openReadModelFixture(t)
-	room := func(chat string) string {
-		var roomID string
-		if err := fixture.writer.QueryRowContext(fixture.ctx, `SELECT room_id FROM local_chat WHERE portal_id=?`, chat).Scan(&roomID); err != nil {
-			t.Fatal(err)
-		}
-		return roomID
-	}
 	event := func(sequence int64) string {
 		var eventID string
 		if err := fixture.writer.QueryRowContext(fixture.ctx, `SELECT event_id FROM local_event WHERE sequence=?`, sequence).Scan(&eventID); err != nil {
@@ -176,10 +169,9 @@ func TestReadNotificationsCountsWhatEachRuleLeftOut(t *testing.T) {
 	fixture.save(t, whatsAppMessage("quiet", "muted", "peer", "in a muted chat", 23))
 	mutedRead := fixture.save(t, whatsAppMessage("quiet", "muted-read", "peer", "read in a muted chat", 24))
 	fixture.save(t, whatsAppMessage("quiet", "muted-mine", "owner", "mine in a muted chat", 25))
-	fixture.exec(t, `INSERT INTO local_room(room_id,name,topic,is_direct,read_event_id) VALUES (?,?,?,?,?)`,
-		room("aisha"), "Aisha", "", 1, event(read))
-	fixture.exec(t, `INSERT INTO local_room(room_id,name,topic,is_direct,read_event_id,mute_until) VALUES (?,?,?,?,?,?)`,
-		room("quiet"), "Quiet", "", 0, event(mutedRead), baseTime.Add(2*time.Hour).Format(time.RFC3339Nano))
+	fixture.exec(t, `UPDATE local_room SET read_event_id=? WHERE room_id=?`, event(read), fixture.room(t, "aisha", ""))
+	fixture.exec(t, `UPDATE local_room SET read_event_id=? WHERE room_id=?`, event(mutedRead),
+		fixture.room(t, "quiet", baseTime.Add(2*time.Hour).Format(time.RFC3339Nano)))
 
 	page, err := ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", After: seen,
 		NotBefore: baseTime.Add(10 * time.Minute), Now: baseTime.Add(time.Hour), Limit: 10})
@@ -195,7 +187,28 @@ func TestReadNotificationsCountsWhatEachRuleLeftOut(t *testing.T) {
 	}
 	again, err := ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", After: page.Last,
 		Now: baseTime.Add(time.Hour), Limit: 10})
-	if err != nil || again.Left != (Left{}) {
-		t.Fatalf("a pass after the last one counts nothing: %+v, %v", again.Left, err)
+	if err != nil || again.Left != (Left{}) || again.CountFailed != nil {
+		t.Fatalf("a pass after the last one counts nothing: %+v, %v, %v", again.Left, again.CountFailed, err)
+	}
+}
+
+func TestReadNotificationsShowsWhatItReadWhenItsCountFails(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	fixture.save(t, whatsAppMessage("aisha", "mine", "owner", "my reply from the phone", 20))
+	fixture.save(t, whatsAppMessage("aisha", "news", "aisha", "Are you coming?", 22))
+	counted := leftOut
+	leftOut = `SELECT no_such_column FROM local_event`
+	t.Cleanup(func() { leftOut = counted })
+
+	page, err := ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp",
+		Now: baseTime.Add(time.Hour), Limit: 10})
+	if err != nil {
+		t.Fatalf("a failed count failed the pass: %v", err)
+	}
+	if got, want := notificationTexts(page), "Are you coming?"; got != want {
+		t.Fatalf("notified %q, want %q", got, want)
+	}
+	if page.CountFailed == nil || page.Left != (Left{}) {
+		t.Fatalf("the failed count reads as %+v, %v", page.Left, page.CountFailed)
 	}
 }
