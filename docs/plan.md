@@ -37,7 +37,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-07 | Build the test harness pieces | test-architect | — | S1 | in progress |
 | V1-11 | Build the server skeleton | server-engineer | — | S1 | in review |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
@@ -126,34 +125,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ---
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
-
-### V1-07 · Build the test harness pieces
-**Role** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.4](architecture/rfc-v3.md#94-rules)
-- **Goal.** Every tier has one way to fake time, HTTP, databases and the LLM.
-- **Notes.** It provides:
-  - fake time through `testing/synctest` (RFC §9.4), with no clock type;
-  - a strict HTTP stub that fails on unexpected calls;
-  - SQLite template files copied per test, behind `shared/sqlitetest.Open`, which becomes the harness's SQLite piece:
-    list it in `tools/audit/helpers/helpers.go#Harness`, have that audit also count non-test files outside the harness
-    that import `testing` (with the tooling engineer), and move the test rule in `shared/doc.go` into the `add-test`
-    recipe;
-  - an OpenAI cassette recorder and player whose cassettes are scrubbed;
-  - the `add-test` recipe draft, with one template per kind, including analyzers that read build-excluded files
-    (`driver.Marks`, since analysistest reads their `want` marks only for three built-in analyzers), and naming
-    `tools/internal/fixture.Write` as the tools' one file-tree writer;
-  - in the `add-test` recipe, the codec template: a golden file of `name value` lines in `tools/codegen/testdata/`
-    that the Go test checks and the Swift and Kotlin tests decode (reference `tools/codegen/dispatch_test.go#wireHex`),
-    the one way to test the codec (RFC §8.1);
-  - in the `add-test` recipe, the Go arch-test template: a package under `tools/` that holds only tests over the
-    repository's files, each rule with table cases that prove it fails (reference `tools/storecheck`);
-  - Turbine in the Android test dependencies, with
-    `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` converted from `fold` to `test {}`
-    as the JUnit 5 template's first site (RFC §9.4);
-  - a C21 leak check: a content sentinel and one goroutine-safe captured writer (for an `ErrorLog` or `slog`, with a
-    wait for a phrase), so each server boundary's test asserts that the sentinel reaches neither the response nor the
-    log; `tools/codegen/fixture/codecs_test.go#logs` and the `announcer`s in `tools/gate/gate_test.go` and
-    `tools/nightly/nightly_test.go` convert to it;
-- **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton
 **Role** server-engineer · **With** security-engineer (blocking review) · **RFC** [§7.1](architecture/rfc-v3.md#71-shape) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.9](architecture/rfc-v3.md#79-api) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -286,6 +257,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   tap that panics leaves a recording that cannot be committed. A lint then holds every `panic(` in the recorder to a
   schema constant, so a panic message can't carry a recorded value (V1-14's security review).
 
+  The harness's checks only ever get stricter (V1-07's security review): `logtest.Holds` squeezes every
+  non-alphanumeric run to one space and drops `0x`, catching `% #x`, `%c`, `%o`, `%U`, `%b` and comma-separated
+  decimals. httpstub's query words add pass, pwd and credential, and a nameless query pair holding one is refused.
+
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
@@ -373,7 +348,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - with the contracts engineer, the generated platform-host side: its service, the Swift and Kotlin dispatchers and
     the Go client, none of which exist yet;
   - `schema/core` under the same sensitivity rules as api.v1: check:sensitivity covers it, and the content analyzer
-    links it, so the core's logs rest on the analyzer, not on review (V1-25's security review).
+    links it, so the core's logs rest on the analyzer, not on review (V1-25's security review);
+  - `core/api` says in its Go docs that `Core`'s methods and `Subscription.Cancel` are safe from any thread, called
+    concurrently. iOS's CoreBinding relies on it.
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
   of `Foreground`.
 
@@ -472,7 +449,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result. Every
   foreign error leaving those two packages is wrapped in a new `sensitive.Err` (prints `[redacted]`, keeps
   `errors.Is`/`As`), enforced by the `sensitive` analyzer, under the security engineer's review. Each dependency on
-  the content path gets a log audit when it is adopted; for openai-go, `WithDebugLog` is banned.
+  the content path gets a log audit when it is adopted; for openai-go, `WithDebugLog` is banned. Its first cassette
+  makes `httpstub` refuse a cassette file with no stamp for its exact bytes, reusing replay's stamp (V2-27), and the
+  security engineer adds cassettes to the T8 row.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
@@ -666,8 +645,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `add-network`, `add-network-mapping`, `upstream-patch`;
   - `add-screen` (references: Chats, Conversation, and the link flow from V3-03 as the multi-step one),
     `add-design-component`;
-  - `add-test`, `change-prompt-or-model`, `add-lint-rule`;
-  - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` exists.)
+  - `change-prompt-or-model`, `add-lint-rule`;
+  - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` and `add-test` exist.)
 - **Done when.** The names-exist test passes, and a fresh agent adds a trivial core query by following its recipe
   alone.
 
