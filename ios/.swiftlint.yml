@@ -1,6 +1,7 @@
-# SwiftLint for the iOS app (RFC 10.1): the stock rules everywhere, and literal bans in feature modules (RFC 6.5). mise
-# run check:swiftlint runs it; tools/swiftlint_test.go holds every custom rule to its marked fixture. Paths here are
-# this folder's. This file changes only through a proposal (RFC 10.3), never to get past a finding.
+# SwiftLint for the iOS app (RFC 10.1): the stock rules everywhere, and in feature modules bans on literals (RFC 6.5)
+# and on what a feature may not reach. mise run check:swiftlint runs it; tools/swiftlint_test.go holds every custom
+# rule to its marked fixture. Paths here are this folder's. This file changes only through a proposal (RFC 10.3), never
+# to get past a finding.
 included:
   - App
   - Packages
@@ -46,4 +47,14 @@ custom_rules:
     regex: (#(if|elseif)\b[^\n]*\b(os|targetEnvironment|arch|canImport)\s*\(|#(available|unavailable)\s*\(|\bUIDevice\b)
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module checks no platform; DesignSystem absorbs the difference (RFC 6.5)
+    severity: error
+
+  # A feature reads and commands the core through CoreClient's CoreAPI, so a screen never starts machinery. The app's
+  # build puts every module in one products folder, so the package manifest alone does not keep the bound core out.
+  bound_core_import:
+    name: Bound core import
+    included: /Packages/Features/
+    regex: ^\s*([@\w]+\s+)*import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreBinding|Core)\b
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 6.3)
     severity: error
