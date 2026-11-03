@@ -6,9 +6,16 @@ version: v2
 clean: true
 managed:
   enabled: true
+  # protovalidate's rules keep their own go_package, buf.build/gen/go/bufbuild/protovalidate, which the server links.
+  disable:
+    - module: buf.build/bufbuild/protovalidate
   override:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen
+# The product's code comes from schema/ alone. The workspace also holds test schemas, and a type filter takes in every
+# extension of a type it keeps: tools/sensitivity's predefined rules extend buf.validate's, which api.v1 imports.
+inputs:
+  - directory: schema
 plugins:
   # Server API, routes and options: Go types in shared/, which the core and the server both import.
   - local: [go, tool, protoc-gen-go]
