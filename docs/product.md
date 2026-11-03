@@ -70,8 +70,10 @@ Lines citing "Rest" are defaults the owner locked without discussing each; any o
   - Rate limits back off. A ban or checkpoint stops sync and sends, with no automatic re-pairing.
   - Every 12–14 days the app reminds the user to open WhatsApp on their primary phone.
   - Connector settings are upstream's shipped defaults, with reviewed overrides only.
-- **CN-6** The user can link more apps and unlink them in Settings. A second account on the same network is told apart
-  in rows and when sending.
+  - The official app stays the fallback.
+- **CN-6** The user can link more apps and unlink them in Settings. The action is "Link a chat app" and the count "3
+  apps linked", never "Connect a network". A second account on the same network is told apart in rows and when
+  sending. [C127]
 - **CN-7** A replacement phone relinks each source and gets whatever history the source provides. There is no custom
   transfer, and missing history is shown honestly. [C54]
 
@@ -115,6 +117,12 @@ ig, or messager, basically like a normal chat!) but with our additional ai featu
   placeholder, at its final size. [C146, C150]
 - **CH-13** Chats, suggestions and memory marks change on screen as events arrive, never because the user refreshed or
   a screen polled. [C92]
+- **CH-14** Chats is the home screen: the large title "Chats" with the user's avatar, which opens Settings; search; the
+  Space pills, each with the unread count of its chats; then the list. There is no tab bar, sidebar or drawer. Tapping
+  a pill or swiping the list sideways switches Spaces. On Android the chats sit in one lighter container with rounded
+  top corners, as the owner kept it (2026-10-21). [C127, C137, C139]
+  - **Pending (owner):** the owner removed Compose, which only started search (2026-10-29), so nothing yet says where
+    a new chat (PU-4) starts.
 
 ## History onto the phone
 
@@ -122,7 +130,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 
 - **HI-1** The phone import at link (Importing Chats) shows one progress bar per app with its phase (waiting for the
   phone, receiving, creating chats). Chats appear as they are created, and missing chunks are asked for again. After a
-  minute with no progress, the screen says why and gives the fix; it never waits on our server. [C131, C155]
+  minute with no progress, the screen says why and gives the fix; it never waits on our server. The user can go on into
+  the app while it runs. [C131, C155]
 - **HI-5** History depth, per chat (Q3) [C155]:
   - By default a chat keeps the history its source sends, with no cap.
   - A progress circle sits top-right in the conversation bar, left of the search button: a faded arm for the total
@@ -146,7 +155,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 - **ME-5** Remember this makes a memory from one message, with Undo. In a chat that is in no Space, it offers to add
   the chat to a Space, because every server AI feature needs one (owner, Q2: "Space required (Recommended)"). [C127,
   C153]
-- **ME-6** The user can delete one of their own memories, and clear a chat's memories. [C127]
+- **ME-6** The user can delete one of their own memories, and clear a chat's memories: as with deleting a source,
+  every one of their memories citing the chat is invalidated and stops feeding suggestions. [C127, C10]
 - **ME-7** Deleting the account erases the user's memories, the suggestions built from them and their account data,
   from backups too within the retention the deletion screen states; only a record of the deletion stays. What OpenAI
   retains expires under its own policy (NF-2). A Space's expiry never erases its members' memories. [C126, C49]
@@ -176,10 +186,13 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 - **SU-3** The reply sheet takes over from the inline group, with the composer still visible: the target message, any
   real reply, three options each with its memory line ("From 2 memories · Family"), and an "Ask…" field at the bottom.
   Typing in Ask regenerates the options after a short pause; Ask's options are private to the asker and never shared
-  ("Rest"). Dragging down about 300 px, or a tap, shrinks the sheet back. **Pending (O-4 list):** no refine button in
-  the composer is the orchestrator's reading of "no edit text icon". [C104, C137]
+  ("Rest"). Dragging down about 300 px, or a tap, shrinks the sheet into the reply strip above the composer and brings
+  the inline group back. The strip is the only reply indicator; when suggestions exist it shows their count, and
+  tapping it reopens the sheet. Closing the strip, or sending, ends the reply. **Pending (O-4 list):** no refine button
+  in the composer is the orchestrator's reading of "no edit text icon". [C104, C137]
 - **SU-4** Options are per Space and common to all its members, with no per-sender variants. They may combine memories
-  from every member of that Space, never from another Space. [C104]
+  from every member of that Space, never from another Space. They are in the conversation's language, never the
+  viewer's. [C104]
 - **SU-5** Options go stale after any reply, edit, delete, membership or assignment change. Options for another Space or
   an older draft never overwrite the composer. [C104, C150]
 - **SU-6** A chat in a Space shows its suggestions from any view. From All, they are the funding Space's: the one the
@@ -189,19 +202,27 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 
 - **SP-1** All is the only free view, and it cannot be deleted. Every Space is paid and created new; there are no free
   filters. [C46]
-- **SP-2** Creating a Space: pick chats (or Select All, which includes chats linked later; deselecting one switches to
-  an explicit list), name and icon, invites, plan. A chat may be in several Spaces. [C12, C138]
+- **SP-2** Creating a Space: pick at least one chat, as Continue stays disabled until then (or Select All, which
+  includes chats linked later; deselecting one switches to an explicit list); a name, which members see and which can
+  change any time, and an optional icon, with the name's first letter when there is none; invites; plan. A chat may be
+  in several Spaces. [C12, C127, C138]
 - **SP-3** Members read the memories their owners hold from assigned chats, including earlier ones. A memory is
   shared only when every chat it cites is assigned. Members never see raw messages, never send as another member, and
   sharing never passes on to a third Space. [C12]
 - **SP-4** Removing a chat from a Space revokes access and invalidates the suggestions that depended on it, at once.
-  [C12, C104]
+  Leaving a Space, being removed or signing out takes its shared memories off that phone ("Leaving a Space removes its
+  shared memories from this phone."); what was already seen or copied cannot be recalled. [C12, C104]
 - **SP-5** Invites go by email when the Space is created or its plan activates, matched to the email the invitee signs
-  in with. There is also an invite link, shared through the system share sheet, which suggested contacts get. There
-  are no invitation codes. [C138]
-- **SP-6** Roles are owner, admin and member, one per person per Space. Owner and admin invite, remove and manage
-  billing; only the owner transfers ownership or deletes the Space; the last owner cannot be removed or leave. A native
-  Space detail screen manages members, roles, removal and transfer ("Rest"). [C08]
+  in with. There is also an invite link, shared through the system share sheet, which suggested contacts get: "Anyone
+  with the link can ask to join". There are no invitation codes. An invite is for one Space, expires, can be revoked,
+  and grants nothing until accepted. [C138, C08]
+  - **Pending (owner):** "ask to join" means a request someone accepts; the proposal is whoever may invite (SP-6).
+- **SP-6** Roles are owner, admin and member, one per person per Space. Owner and admin invite and remove members; only
+  the owner changes roles, removes an admin, transfers ownership or deletes the Space; the last owner cannot be removed
+  or leave. A native Space detail screen manages members, roles, removal and transfer ("Rest"). [C08]
+  - The store subscription is billed to the owner, who alone can change or cancel it (ID-5). **Pending (owner):** the
+    2026-09 role matrix let admins manage billing, which store billing leaves no way to do; and a transfer cannot move
+    the store subscription.
 - **SP-7** The UI says "Space" for a paid group, and "group" only for a source group chat. Screen titles are Title Case;
   everything else is sentence case. [C46]
 
@@ -222,9 +243,10 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 
 ## Plans and billing
 
-- **BI-1** Spaces are sold through the App Store and Google Play only, one subscription per Space: Personal (1 seat,
-  50,000 memorised messages a month, US$20); Team (10 seats, 1,000,000, US$200, priority support); Company (100 seats,
-  5,000,000, about US$1,000, on-call support); Enterprise by contact, provisioned by an operator. [C134]
+- **BI-1** Spaces are sold through the App Store and Google Play only ("Native only + SBP": Apple's Small Business
+  Program), one subscription per Space: Personal (1 seat, 50,000 memorised messages a month, US$20); Team (10 seats,
+  1,000,000, US$200, priority support); Company (100 seats, 5,000,000, about US$1,000, or US$999.99 where a store caps
+  it, on-call support); Enterprise by contact, provisioned by an operator. [C134]
 - **BI-2** Purchases are verified with the stores. Plans, quotas and seats do not depend on who collects the money,
   because Stripe will come later for companies. [C134]
 - **BI-3** Seats include the owner. A downgrade below the member count keeps everyone, blocks new joins, and shows a
@@ -248,7 +270,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
     of development from measured numbers (D7). If iOS background notifications cannot be proved, the owner decides
     NO-1's iOS scope.
 - **NO-2** A notification shows the sender and a preview by default. The switch is per device, and the phone's
-  lock-screen settings still apply. The app asks through the real system prompt. [C154, C137]
+  lock-screen settings still apply. The app asks through the real system prompt; after a refusal, Get a Nudge says
+  notifications are off and offers the system settings, or carrying on without them. [C154, C137]
 - **NO-3** While the app is open, a message in another chat notifies with sound and vibration, and the open chat stays
   quiet. Tapping a notification opens its chat. [C154]
 - **NO-4** Pushes carry no content: they wake the phone, which fetches and decrypts locally. [C154]
@@ -256,7 +279,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 ## First run
 
 - **FR-1** Sign-in, How It Works, About You, Link apps, pairing, Importing Chats, Get a Nudge, First Space, All Set. It
-  resumes where it stopped after the app is killed. [C131]
+  resumes where it stopped after the app is killed. Link apps keeps Continue disabled until one app is linked. [C131,
+  C127]
   - Get a Nudge must not promise that the app notifies only when a message needs a reply: every message notifies
     (NO-1). Its copy changes with the owner.
 - **FR-2** Every wait has a time budget. Past it, the screen shows the reason and the fix: setup never fails silently.
@@ -269,10 +293,12 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 - **NF-5** iOS 26+ in the iOS 27 language with Liquid Glass, and Android phones in Material 3 Expressive, using
   system components wherever they exist; the [mock-ups](research/2026-10-17T00-14-12.ui-mockups/) guide content and
   flow, not pixels. No brand colour: where the app picks one, it is a high-contrast neutral (near-black on white,
-  near-white on black) or pure grey, keeping colours that carry meaning and Space icons' own. R-1…R-13 apply. [C28,
-  C137, C135, C139]
-- **NF-6** The UI is in English. Understanding, replies and search cover English, Chinese and Malay, code-switching
-  included. [C60]
+  near-white on black) or pure grey, keeping colours that carry meaning and Space icons' own. The user's own bubbles
+  are the near-black accent in light mode and a mid-dark grey with light text in dark mode. Light and dark follow the
+  system setting. Linked apps show their real logos in their own colours, where the app names them and in avatars'
+  network badges; other icons are the platform's symbols. R-1…R-13 apply. [C28, C137, C135, C139]
+- **NF-6** The UI is in English, its copy plain and short, with no marketing tone. Understanding, replies and search
+  cover English, Chinese and Malay, code-switching included. [C60, C127]
 - **NF-7** Accessibility: Dynamic Type and Android font scaling at every size, screen readers, contrast, touch targets.
 - **NF-8** Performance: the flagged-message list never waits on the AI, and nothing jumps (CH-12). **Pending:** p95
   targets of 150 ms for a page of flagged messages and 200 ms for a cached suggestion are proposed, not approved.
@@ -312,11 +338,19 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
     chats you choose" / "Those chats are processed to make memories, then discarded."
   - Both gift texts, the first-run notice included: "Your messages are processed only to make memories, then
     discarded."
+  - The approved screens' other custody lines [C127]: Link WhatsApp "We only use your number to get your link code from
+    WhatsApp. We never message your contacts."; the Meta consent sheet "Read your messages, on this phone" / "Send a
+    message only when you tap Send"; Importing Chats "Your chats are read on this phone."; Get a Nudge "Sender names
+    and message previews show on this phone only. You can turn them off in Settings."; the preview switch "Applies to
+    this phone only. Your lock-screen settings still apply."; About You "Your name is shown to people you invite to a
+    Space."
   - **Pending (owner, before external distribution):** OpenAI's production retention and residency [C81]. Its
     standard policy keeps API data up to 30 days for abuse monitoring, so "then discarded" overstates; the owner
     accepted that for testing only. Either OpenAI grants the project zero data retention, or the copy says how long
     OpenAI keeps messages. "Only the memories are kept" also omits the suggestions a Space keeps.
-  - **Pending (owner):** the account-deletion copy, which must say how long backups keep erased data (ME-7).
+  - **Pending (owner):** the account-deletion copy ("Your account and the memories you own will be erased. This can't
+    be undone."; "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram
+    and Messenger.") must also say how long backups keep erased data (ME-7).
 - **NF-3** Data on the phone relies on the OS's protection only, kept out of device backups and transfers to a new
   phone, with no app-level encryption. [C102, C54]
 - **NF-4** Each user's memories are kept apart from every other user's and stay theirs. Another member reads them only
