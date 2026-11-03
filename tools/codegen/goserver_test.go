@@ -11,28 +11,30 @@ import (
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 )
 
+const (
+	unset      = privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED
+	content    = privacyv1.Sensitivity_SENSITIVITY_CONTENT
+	identifier = privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
+	none       = privacyv1.Sensitivity_SENSITIVITY_NONE
+)
+
+// level sets the (privacy.v1.sensitivity) of the first message's field a; UNSPECIFIED leaves it unset.
+func level(s privacyv1.Sensitivity) func(*descriptorpb.FileDescriptorProto) {
+	return func(f *descriptorpb.FileDescriptorProto) {
+		if s != unset {
+			o := &descriptorpb.FieldOptions{}
+			proto.SetExtension(o, privacyv1.E_Sensitivity, s)
+			f.MessageType[0].Field[0].Options = o
+		}
+	}
+}
+
 // The end-to-end behaviour of go-server's output is tested in tools/codegen/fixture; these are the types it gives each
 // request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing.
 func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	t.Parallel()
 	const api = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }` +
 		` service { name: "S" method { name: "Do" input_type: ".t.v1.Req" output_type: ".t.v1.Req" } }`
-	// level sets field a's (privacy.v1.sensitivity); UNSPECIFIED leaves it unset.
-	level := func(s privacyv1.Sensitivity) func(*descriptorpb.FileDescriptorProto) {
-		return func(f *descriptorpb.FileDescriptorProto) {
-			if s != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
-				o := &descriptorpb.FieldOptions{}
-				proto.SetExtension(o, privacyv1.E_Sensitivity, s)
-				f.MessageType[0].Field[0].Options = o
-			}
-		}
-	}
-	const (
-		unset      = privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED
-		content    = privacyv1.Sensitivity_SENSITIVITY_CONTENT
-		identifier = privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
-		none       = privacyv1.Sensitivity_SENSITIVITY_NONE
-	)
 	for _, tc := range []struct {
 		kind  string
 		level privacyv1.Sensitivity
@@ -61,5 +63,44 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	gen := pluginOf(t, "t.v1", fmt.Sprintf(api, "UINT32"), nil)
 	if err := goServer(gen, generated(gen), ""); err == nil {
 		t.Error("go-server ran without go_package_prefix")
+	}
+}
+
+// Connect serves a method with no side effects over GET too, with its request in the URL, which proxies and access logs
+// record. go-server refuses one whose request holds content, in its own fields or in any message it holds.
+func TestAMethodWithNoSideEffectsTakesNoContent(t *testing.T) {
+	t.Parallel()
+	const (
+		own    = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }`
+		nested = `message_type { name: "Inner" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }` +
+			` message_type { name: "Req" field { name: "inner" json_name: "inner" number: 1 label: LABEL_REPEATED` +
+			` type: TYPE_MESSAGE type_name: ".t.v1.Inner" } }`
+		itself = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s }` +
+			` field { name: "self" json_name: "self" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE` +
+			` type_name: ".t.v1.Req" } }`
+		service = ` service { name: "S" method { name: "Get" input_type: ".t.v1.Req" output_type: ".t.v1.Req"` +
+			` options { idempotency_level: %s } } }`
+		refusal = "t.v1.S.Get: its request holds content, so it may not be NO_SIDE_EFFECTS"
+	)
+	for _, tc := range []struct {
+		name, request, kind string
+		level               privacyv1.Sensitivity
+		idempotency         string
+		refused             bool
+	}{
+		{"content of its own", own, "STRING", unset, "NO_SIDE_EFFECTS", true},
+		{"content in a message it holds", nested, "BYTES", content, "NO_SIDE_EFFECTS", true},
+		{"an identifier in a message it holds", nested, "STRING", identifier, "NO_SIDE_EFFECTS", false},
+		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
+		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},
+	} {
+		gen := pluginOf(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency), level(tc.level))
+		err := goServer(gen, generated(gen), "x/gen")
+		switch {
+		case tc.refused && (err == nil || !strings.HasPrefix(err.Error(), refusal)):
+			t.Errorf("%s: got %v, want it refused as NO_SIDE_EFFECTS", tc.name, err)
+		case !tc.refused && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 )
@@ -24,7 +25,8 @@ var (
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
 // Connect handler that converts each request before a handler sees it, with codecs whose errors quote nothing
-// (serverCodecs). prefix is the output directory's import path.
+// (serverCodecs). A method with no side effects may take no content, as Connect serves it over GET too. prefix is the
+// output directory's import path.
 func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
@@ -76,6 +78,13 @@ func (s *server) file(f *protogen.File) error {
 		for _, m := range svc.Methods {
 			if m.Desc.IsStreamingClient() || m.Desc.IsStreamingServer() {
 				return fmt.Errorf("%s: streaming is not supported in a server API yet", m.Desc.FullName())
+			}
+			// Connect serves a method with no side effects over GET too, with the request in the URL, which proxies and
+			// access logs record.
+			level := m.Desc.Options().(*descriptorpb.MethodOptions).GetIdempotencyLevel()
+			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && holdsContent(m.Input, map[*protogen.Message]bool{}) {
+				return fmt.Errorf("%s: its request holds content, so it may not be NO_SIDE_EFFECTS: Connect would serve it "+
+					"over GET, with the request in the URL, which access logs record", m.Desc.FullName())
 			}
 			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
 				m.Output.GoIdent, ", error)")
@@ -174,11 +183,7 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		}
 		return t
 	}
-	level := proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
-	kind := f.Desc.Kind()
-	text := kind == protoreflect.StringKind || kind == protoreflect.BytesKind
-	// check:sensitivity fails a string or bytes field that declares nothing; until it is fixed, it is wrapped as content.
-	content := text && level != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER && level != privacyv1.Sensitivity_SENSITIVITY_NONE
+	kind, content := f.Desc.Kind(), isContent(f)
 	switch {
 	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
 		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
@@ -202,6 +207,30 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		return list(t), get, nil
 	}
 	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
+}
+
+// isContent says whether a request field holds content: it is string or bytes, and declares itself neither an
+// identifier nor none. check:sensitivity fails one that declares nothing; until it is fixed, that one is content.
+func isContent(f *protogen.Field) bool {
+	level := proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
+	kind := f.Desc.Kind()
+	return (kind == protoreflect.StringKind || kind == protoreflect.BytesKind) &&
+		level != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER && level != privacyv1.Sensitivity_SENSITIVITY_NONE
+}
+
+// holdsContent says whether a request holds content, in its own fields or in any message it holds. seen guards a
+// message that holds itself.
+func holdsContent(m *protogen.Message, seen map[*protogen.Message]bool) bool {
+	if seen[m] {
+		return false
+	}
+	seen[m] = true
+	for _, f := range m.Fields {
+		if isContent(f) || f.Message != nil && holdsContent(f.Message, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 var goScalars = map[protoreflect.Kind]string{
