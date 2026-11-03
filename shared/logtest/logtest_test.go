@@ -109,6 +109,7 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 		"spaced hex":                            {printed("% x", body), true},
 		"spaced upper-case hex":                 {printed("% X", body), true},
 		"its bytes in a log line, as %v prints": {printed("bad body %v", body), true},
+		"its bytes padded, as %-12v prints":     {printed("%-12v", body), true},
 		"its bytes in an error, as %v prints":   {fmt.Errorf("decode %v: %w", body, io.EOF).Error(), true},
 		"a struct holding its bytes, as %+v":    {printed("%+v", struct{ Body []byte }{body}), true},
 		"its bytes as %#v prints":               {printed("%#v", body), true},

@@ -22,7 +22,8 @@ const Sentinel = "Qx7Vb2Lm9Rz4Tk8Wn5Hy3Jd6Pf1Gs0Ac"
 // window is the shortest run of the sentinel Holds finds, as a truncated preview of the content would hold it.
 const window = 12
 
-// encoded is one form of a run of the sentinel. A folded form is lower-case, and found in text of any case.
+// encoded is one form of a run of the sentinel. A folded form is lower-case, and found in text of any case and with
+// any run of spaces between its words, as a width (%-12v) pads each byte.
 type encoded struct {
 	name, text string
 	folded     bool
@@ -45,7 +46,7 @@ var forms = sync.OnceValue(func() []encoded {
 			encoded{"as is" + at, strings.ToLower(string(run)), true},
 			encoded{"in hex" + at, hex.EncodeToString(run), true},
 			encoded{"in spaced hex" + at, fmt.Sprintf("% x", run), true},
-			encoded{"in decimal, as %v prints bytes" + at, strings.Join(decimal, " "), false},
+			encoded{"in decimal, as %v prints bytes" + at, strings.Join(decimal, " "), true},
 			encoded{"as %#v prints bytes" + at, goSyntax, true})
 		for skip := range 3 {
 			aligned, from := run[skip:skip+(window-skip)/3*3], fmt.Sprintf(" from byte %d%s", skip, at)
@@ -57,12 +58,14 @@ var forms = sync.OnceValue(func() []encoded {
 })
 
 // Holds reports whether text holds the sentinel, and in which form: whole or any 12-byte run of it, such as a
-// truncated preview; as is or in hex, plain or spaced, in any case; as %v and %#v print it as bytes; or in base64,
-// standard or URL-safe, at any alignment.
+// truncated preview; as is or in hex, plain or spaced, in any case; as %v and %#v print it as bytes, with or without
+// a width; or in base64, standard or URL-safe, at any alignment.
 func Holds(text string) (form string, ok bool) {
 	lower := strings.ToLower(text)
+	squeezed := strings.Join(strings.Fields(lower), " ")
 	for _, f := range forms() {
-		if f.folded && strings.Contains(lower, f.text) || !f.folded && strings.Contains(text, f.text) {
+		if f.folded && (strings.Contains(lower, f.text) || strings.Contains(squeezed, f.text)) ||
+			!f.folded && strings.Contains(text, f.text) {
 			return f.name, true
 		}
 	}
