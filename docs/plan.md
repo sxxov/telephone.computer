@@ -36,14 +36,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-03 | Make `docs/decisions.md` current and typed | product-steward | — | S0 | recording the owner's ratification |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | rebasing for the gate |
-| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | rebasing for the gate |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | gate green; security review |
+| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | gate green; merges with V1-03 |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | — | S1 | in progress |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security re-review of the fixes |
+| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | signed off; fixing two minor findings |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 | S1 | todo |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
@@ -129,17 +128,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | `mise run nightly` once a day | delivery-lead |
 
 ---
-
-## Sprint 0: settle (exit: the tree describes only v3, and agents read the new instructions)
-
-### V0-03 · Make `docs/decisions.md` current and typed
-**Role** product-steward · **With** chief-architect · **RFC** [§11.6](architecture/rfc-v3.md#116-decisions-and-proposals)
-- **Goal.** One short decision log, where an engineering choice can never pose as a product invariant.
-- **Notes.** Classify C01–C152 as product, engineering, process or authorization, starting from §3.2 of
-  `/Users/user/Documents/projects/telephone.computer/docs/scratch/rfc-2026-11/01-requirements.md`. That file is
-  untracked, so read it from the main checkout, not a worktree. Delete superseded rows and keep the ids stable. RFC §16 overrides
-  older rows. **The owner ratifies the kinds (O-4)** before the file is final.
-- **Done when.** At most ~60 live rows, each one sentence with a kind, and the owner's ratification recorded.
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
 
