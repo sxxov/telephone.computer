@@ -229,7 +229,7 @@ func Approve(path, reviewer string, on time.Time) error {
 		return fmt.Errorf("replay: the recording has %d withheld line types and %d anomalies; fix them before approving",
 			len(review.Withheld), len(review.Anomalies))
 	}
-	if err := checkReport(ReportPath(path)); err != nil {
+	if err := checkReport(path); err != nil {
 		return err
 	}
 	stamp, err := json.MarshalIndent(Stamp{SHA256: review.SHA256, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
@@ -239,18 +239,14 @@ func Approve(path, reviewer string, on time.Time) error {
 	return os.WriteFile(path+".review", append(stamp, '\n'), 0o644)
 }
 
-// checkReport refuses a recorder report that is missing (the run never
-// closed), does not count lost observations, or counts any.
+// checkReport refuses the recording at path if its recorder report is missing
+// (the run never closed), does not count lost observations, or counts any.
 func checkReport(path string) error {
-	raw, err := os.ReadFile(path)
+	report, err := ReadReport(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return errors.New("replay: no recorder report beside the recording; approve only a run that closed")
 	} else if err != nil {
 		return err
-	}
-	var report map[string]int
-	if err := json.Unmarshal(raw, &report); err != nil {
-		return fmt.Errorf("replay: the recorder report: %w", err)
 	}
 	switch lost, counted := report[FailuresKey]; {
 	case !counted:

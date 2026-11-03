@@ -7,7 +7,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,7 +50,7 @@ func run(path, against string, approve bool, reviewer string) error {
 		return err
 	}
 	fmt.Print(review)
-	if err := printReport(replay.ReportPath(path)); err != nil {
+	if err := printReport(path); err != nil {
 		return err
 	}
 	if !approve {
@@ -64,18 +63,14 @@ func run(path, against string, approve bool, reviewer string) error {
 	return nil
 }
 
-// printReport shows the recorder's report beside the recording, if there is
-// one: what replay.ReviewReport selects for a reviewer. Approve refuses a
-// recording whose report is missing or counts a lost observation.
+// printReport shows the recorder's report beside the recording at path, if
+// there is one: what replay.ReviewReport selects for a reviewer. Approve
+// refuses a recording whose report is missing or counts a lost observation.
 func printReport(path string) error {
-	raw, err := os.ReadFile(path)
+	report, err := replay.ReadReport(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return err
-	}
-	var report map[string]int
-	if err := json.Unmarshal(raw, &report); err != nil {
 		return err
 	}
 	findings := replay.ReviewReport(report)

@@ -1,6 +1,11 @@
 package replay
 
-import "strings"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
 
 // FailuresKey is the report entry that counts the observations a recorder
 // lost: a line it could not write, a tap call that panicked.
@@ -10,6 +15,21 @@ const FailuresKey = "recorder failures"
 // beside it, <start>.report.json for <start>.jsonl.
 func ReportPath(recording string) string {
 	return strings.TrimSuffix(recording, ".jsonl") + ".report.json"
+}
+
+// ReadReport reads the recorder's report of the recording at path: a count
+// per entry, as the recorder wrote it. A missing report is an error that
+// errors.Is fs.ErrNotExist.
+func ReadReport(recording string) (map[string]int, error) {
+	raw, err := os.ReadFile(ReportPath(recording))
+	if err != nil {
+		return nil, err
+	}
+	var report map[string]int
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return nil, fmt.Errorf("replay: the recorder report: %w", err)
+	}
+	return report, nil
 }
 
 // ReportFindings are the entries of a recorder's report that a reviewer reads

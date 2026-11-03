@@ -104,13 +104,13 @@ func TestARecorderBuildRecordsTheSourceBelowTheConnector(t *testing.T) {
 			t.Errorf("%q survived the recorder's scrub", original)
 		}
 	}
-	if !strings.Contains(string(report), `"recorder failures": 0`) {
-		t.Errorf("report = %s", report)
+	if lost, counted := report[replay.FailuresKey]; !counted || lost != 0 {
+		t.Errorf("report = %v", report)
 	}
 	assertRecordedSession(t, recording, len(messages), len(receipts))
 }
 
-func readOnlyRecording(t *testing.T, directory string) ([]byte, []byte) {
+func readOnlyRecording(t *testing.T, directory string) ([]byte, map[string]int) {
 	t.Helper()
 	recordings, err := filepath.Glob(filepath.Join(directory, "*.jsonl"))
 	if err != nil || len(recordings) != 1 {
@@ -120,7 +120,7 @@ func readOnlyRecording(t *testing.T, directory string) ([]byte, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := os.ReadFile(replay.ReportPath(recordings[0]))
+	report, err := replay.ReadReport(recordings[0])
 	if err != nil {
 		t.Fatal(err)
 	}
