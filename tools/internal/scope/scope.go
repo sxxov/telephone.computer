@@ -13,6 +13,9 @@ import (
 // Root is the import path of the v3 workspace's top level; every v3 module sits under it.
 const Root = "telephone.computer"
 
+// Connect is the import path of Connect's Go runtime, which serves and calls the server API.
+const Connect = "connectrpc.com/connect"
+
 // Under reports whether pkgPath is one of roots or a package inside one of them. An external test package
 // (path_test) belongs to the package it tests.
 func Under(pkgPath string, roots ...string) bool {
