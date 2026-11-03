@@ -1,0 +1,166 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// DeviceService serves the caller's signed-in devices (RFC §7.7): listing and revoking them, where the server rings
+// the calling device, and how its setup is going. AuthService.SignIn signs a device in.
+service DeviceService {
+  // List returns the caller's signed-in devices, oldest first.
+  rpc List(DeviceServiceListRequest) returns (DeviceServiceListResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. A device
+  // the caller no longer has is already signed out, so revoking it again succeeds.
+  rpc Revoke(DeviceServiceRevokeRequest) returns (DeviceServiceRevokeResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // SetPushRegistration sets where the server rings the calling device, and gives it a new web push endpoint, which
+  // replaces the one before: the device registers it with each of its linked chat apps.
+  rpc SetPushRegistration(SetPushRegistrationRequest) returns (SetPushRegistrationResponse);
+  // ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
+  // step that is failing or past its time budget.
+  rpc ReportSetup(ReportSetupRequest) returns (ReportSetupResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// Platform is the system a device runs.
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_IOS = 1;
+  PLATFORM_ANDROID = 2;
+  // A Mac, where the dev client runs.
+  PLATFORM_MACOS = 3;
+}
+
+// DeviceDescription is how a device describes itself when it signs in.
+message DeviceDescription {
+  Platform platform = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The model as the platform names it, such as iPhone18,1 or Pixel 9: never a name the person gave the device.
+  string model = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
+}
+
+// Device is one of the caller's signed-in devices.
+message Device {
+  // The device's id, which Revoke takes.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // How the device described itself when it signed in.
+  DeviceDescription description = 2;
+  // When it signed in.
+  google.protobuf.Timestamp signed_in_at = 3;
+  // Whether it is the device calling.
+  bool current = 4;
+}
+
+// DeviceServiceListRequest is empty: the session names the caller.
+message DeviceServiceListRequest {}
+
+// DeviceServiceListResponse is the caller's signed-in devices, oldest first.
+message DeviceServiceListResponse {
+  repeated Device devices = 1;
+}
+
+// DeviceServiceRevokeRequest names the device to sign out.
+message DeviceServiceRevokeRequest {
+  // An id from List.
+  string device_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// DeviceServiceRevokeResponse is empty.
+message DeviceServiceRevokeResponse {}
+
+// PushGateway is the platform service that delivers the server's doorbells to a device.
+enum PushGateway {
+  PUSH_GATEWAY_UNSPECIFIED = 0;
+  // Apple Push Notification service, for an App Store or TestFlight build.
+  PUSH_GATEWAY_APNS = 1;
+  // APNs' sandbox, for a development build.
+  PUSH_GATEWAY_APNS_SANDBOX = 2;
+  // Firebase Cloud Messaging.
+  PUSH_GATEWAY_FCM = 3;
+}
+
+// SetPushRegistrationRequest is where the server rings the calling device.
+message SetPushRegistrationRequest {
+  PushGateway gateway = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The device's token at the gateway.
+  string token = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 4096
+    }
+  ];
+}
+
+// SetPushRegistrationResponse is the calling device's web push endpoint.
+message SetPushRegistrationResponse {
+  // The URL through which a chat app's web push reaches the device: <server>/push/<secret>. The server keeps only the
+  // secret's digest, and the endpoint the call before gave stops working.
+  string endpoint = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// SetupStep is one step of a device's first run (C131).
+enum SetupStep {
+  SETUP_STEP_UNSPECIFIED = 0;
+  SETUP_STEP_PUSH_REGISTERED = 1;
+  SETUP_STEP_CHAT_APP_LINKED = 2;
+  SETUP_STEP_HISTORY_RECEIVED = 3;
+  SETUP_STEP_CHATS_REGISTERED = 4;
+  SETUP_STEP_SPACE_ACTIVE = 5;
+  SETUP_STEP_SYNC_RUNNING = 6;
+  SETUP_STEP_FIRST_SUGGESTION_READY = 7;
+}
+
+// SetupState is where a setup step stands.
+enum SetupState {
+  SETUP_STATE_UNSPECIFIED = 0;
+  SETUP_STATE_DONE = 1;
+  SETUP_STATE_WORKING = 2;
+  // Waiting for the person, such as for a permission.
+  SETUP_STATE_NEEDS_USER = 3;
+  SETUP_STATE_FAILING = 4;
+}
+
+// SetupFact is one step of the device's setup, and where it stands.
+message SetupFact {
+  SetupStep step = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  SetupState state = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // When the step entered its state.
+  google.protobuf.Timestamp since = 3 [(buf.validate.field).required = true];
+  // Whether the step has stayed in its state past its time budget.
+  bool stuck = 4;
+}
+
+// ReportSetupRequest is the calling device's setup checklist, each step once.
+message ReportSetupRequest {
+  repeated SetupFact facts = 1 [(buf.validate.field).repeated.max_items = 16];
+}
+
+// ReportSetupResponse is empty.
+message ReportSetupResponse {}

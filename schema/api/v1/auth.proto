@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "api/v1/device.proto";
+import "buf/validate/validate.proto";
+import "privacy/v1/privacy.proto";
+
+// AuthService signs a person in with an identity provider, and out (RFC §7.7). SignIn is the one call that carries no
+// session: every other call carries the one SignIn returns, as the header Authorization: Bearer <session_token>, and
+// a call without a live session is refused with Unauthenticated before its body is read.
+service AuthService {
+  // SignIn checks a provider's ID token and signs the device in: it starts a session bound to a new device of the
+  // person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
+  // server does not offer, answers Unauthenticated; the provider's keys out of reach answer Unavailable.
+  rpc SignIn(SignInRequest) returns (SignInResponse);
+  // SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device.
+  rpc SignOut(SignOutRequest) returns (SignOutResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// Provider is who vouches for the person signing in.
+enum Provider {
+  PROVIDER_UNSPECIFIED = 0;
+  // Sign in with Apple.
+  PROVIDER_APPLE = 1;
+  // Sign in with Google.
+  PROVIDER_GOOGLE = 2;
+  // The dev provider: tokens the dev client, e2e tests and gate G1 sign with the key a dev or staging server's
+  // configuration names. A production server cannot be configured with one, so it refuses these tokens as it does any
+  // provider it does not offer.
+  PROVIDER_DEV = 3;
+}
+
+// SignInRequest is a provider's ID token, the nonce behind it, and the device signing in.
+message SignInRequest {
+  Provider provider = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The ID token the provider's sign-in returned: a JWT the provider signed, naming the person.
+  string id_token = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 4096
+    }
+  ];
+  // The nonce the device made for this sign-in. The device asked the provider to put its digest (shared/digest's
+  // SignInNonce) in the token, so a token taken on its way is no use without the nonce, and the server accepts each
+  // token's nonce once.
+  string nonce = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 22
+      max_len: 128
+    }
+  ];
+  // The device signing in, as the person's list of devices shows it.
+  DeviceDescription device = 4 [(buf.validate.field).required = true];
+}
+
+// SignInResponse is the session the device calls with from now on.
+message SignInResponse {
+  // An opaque secret, sent as Authorization: Bearer <session_token> on every other call. The server keeps only its
+  // digest. It lasts until the device signs out or is revoked.
+  string session_token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// SignOutRequest is empty: the session names the device.
+message SignOutRequest {}
+
+// SignOutResponse is empty.
+message SignOutResponse {}
