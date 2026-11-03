@@ -69,7 +69,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	if err != nil {
 		return c.fail(stderr, err)
 	}
-	rules, found, err := c.findings(root, patterns)
+	rules, found, err := c.Findings(root, patterns)
 	if err != nil {
 		return c.fail(stderr, err)
 	}
@@ -112,7 +112,9 @@ func (c Check) builds(patterns []string, env ...string) []workspace.Build {
 	return workspace.Builds(configurations, patterns, env...)
 }
 
-func (c Check) findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
+// Findings runs the check's analyzers in root over patterns, in each of its builds, and its Extra, and returns the rules
+// they hold and what they found, files relative to root.
+func (c Check) Findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
 	var rules []string
 	var found []baselines.Finding
 	if len(c.Analyzers) > 0 {
