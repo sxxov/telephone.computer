@@ -37,7 +37,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-11 | Build the server skeleton | server-engineer | — | S1 | in review |
+| V1-11 | Build the server skeleton | server-engineer | V1-26 to merge | S1 | in progress |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
@@ -46,6 +46,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
 | V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in review |
+| V1-26 | Close the lint gaps the first reviews found | tooling-engineer | V1-25 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -202,6 +203,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   application id. It links the bound core through the `android/core-binding` module, and `build:android` depends on
   `build:core:android`; the nightly runs `test:core-binding:android`. `MaterialExpressiveTheme`. ktlint, detekt and
   Konsist rules with a meta-test, and Roborazzi wired. `mise run dev:android` builds against the local server.
+
+  Android Lint runs in `check:android`'s Gradle invocation over every Android module (RFC §10.1), configured once in
+  build-logic: warnings fail, the version-lookup checks (`AndroidGradlePluginVersion`, `GradleDependency`,
+  `NewerVersionAvailable`) are off, and there is no lint baseline. Fix what it finds: `ChatsScreen`'s unused Scaffold
+  padding; `dataExtractionRules` that exclude everything from cloud backup and device transfer (security engineer,
+  blocking review); a 16 KB-aligned `libgojni.so` from `build:core:android` (with the core engineer); the icon and
+  `tools:targetApi` on `enableOnBackInvokedCallback`.
 - **Done when.** `mise run build:android` builds, and a literal dp in a feature module fails lint.
 
 ### V1-23 · Prove a free-provisioned install on the owner's iPhone
@@ -231,6 +239,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   isolated per command so its tests run in parallel, replaces `tools/gate/gate_test.go#repo` and
   `tools/breaking/main_test.go#newRepo`.
 - **Done when.** Importing `os/exec` outside the runner fails `mise run check`, and the tree walk is gone.
+
+### V1-26 · Close the lint gaps the first reviews found
+**Role** tooling-engineer · **With** security-engineer · **RFC** [§8.3](architecture/rfc-v3.md#83-validate-once) [§10.2](architecture/rfc-v3.md#102-one-task-runner) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** Each hole the reviews of V1-11, V1-17, V1-18 and V1-25 found in a rule is closed by a rule, not by review.
+- **Notes.** It lands before V1-11 merges, so V1-11's review reads `server/config` as a boundary.
+  - `scope.Boundaries` gains `server/config`, and `validateonce` reports `os.Getenv`, `LookupEnv`, `Environ` and
+    `ExpandEnv` in product code outside a `main` package (RFC §8.3).
+  - `check:suppressions`: no `swiftlint:` disable or enable in `ios/`, with no baseline.
+  - forbidigo bans `^(syscall|unix)\.(Raw)?Syscall6?$` by package, and depguard refuses a hand-written `import "C"`
+    in `server/` and `shared/` (in `core/`, it takes a proposal).
+  - `mise.toml`'s first line names §10.2's exception: a tool our code compiles against.
+- **Done when.** Each gap has a marked fixture case that fails without its rule.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
