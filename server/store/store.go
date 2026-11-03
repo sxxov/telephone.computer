@@ -1,6 +1,9 @@
 // Package store opens the server's data directory (RFC §7.2): control.db, a SQLite file per tenant under tenants/,
 // and the volume marker. Open migrates every file before the server serves, and any failure fails the boot.
 //
+// Reads share the one writer connection for now: only the boot and the deferred ticker read. The first read path adds
+// RFC §7.2's read pool beside it.
+//
 // The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on
 // 1,000 tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s,
 // as fast as mattn; an open handle cost 127 KiB (mattn 185, ncruces 325), which matters for the LRU of tenant handles
