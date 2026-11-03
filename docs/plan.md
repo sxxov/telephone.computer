@@ -156,7 +156,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - SQLite template files copied per test, replacing the three tests that open in-memory SQLite their own way
     (`tools/storecheck`, `shared/migrate`, `shared/searchtext`);
   - an OpenAI cassette recorder and player whose cassettes are scrubbed;
-  - the `add-test` recipe draft, with one template per kind.
+  - the `add-test` recipe draft, with one template per kind, including analyzers that read build-excluded files
+    (the `newmc` style, since analysistest reads their `want` marks only for three built-in analyzers);
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton
@@ -285,7 +286,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - today's Noise-level fake, ported for sockets.
 
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
-  the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime.
+  the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
+  joins `analyzers.All`, allowing that package's `recorder_tap.go`.
 
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
