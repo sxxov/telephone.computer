@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -75,7 +76,7 @@ func TestARecorderBuildRecordsTheSourceBelowTheConnector(t *testing.T) {
 			t.Errorf("%q survived the recorder's scrub", original)
 		}
 	}
-	if !strings.Contains(string(report), `"recorder write_failures": 0`) || strings.Contains(string(report), "Rosa") {
+	if !strings.Contains(string(report), `"recorder failures": 0`) || strings.Contains(string(report), "Rosa") {
 		t.Errorf("report = %s", report)
 	}
 	assertRecordedSession(t, recording)
@@ -172,6 +173,24 @@ func TestARecorderBuildRecordsHistoryChunksAndTheOneItCouldNotFetch(t *testing.T
 		if user := plan.chat(index).User; strings.Contains(string(recording), user) {
 			t.Errorf("conversation %s survived the scrub", user)
 		}
+	}
+}
+
+type panickingWriter struct{}
+
+func (panickingWriter) Write([]byte) (int, error) { panic("a recorder bug") }
+
+// A tap that panics loses that one observation, counted in the report; the
+// panic never reaches whatsmeow's dispatch, so the connector still handles
+// the event.
+func TestATapThatPanicsLosesOnlyItsObservation(t *testing.T) {
+	tap := &recorderTap{source: &nativeWhatsAppConnector{}, recorder: replay.NewRecorder(panickingWriter{}, []byte("key"), time.Now)}
+	hook := clientTap{tap: tap}
+	hook.OnWhatsAppEvent(&events.Connected{})
+	hook.OnMatrixEvent(struct{}{}, 0, nil)
+	tap.recordSend(types.JID{}, nil, whatsmeow.SendResponse{}, nil)
+	if failures := tap.failures.Load(); failures != 3 {
+		t.Fatalf("%d failures counted, want 3", failures)
 	}
 }
 

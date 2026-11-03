@@ -11,7 +11,12 @@ set -euo pipefail
 # runs this script without the flag, which overwrites the same outputs.
 # --recorder builds the recorder binary (V1-13): the real WhatsApp source with
 # the tap that records its events, scrubbed, once armed (go/replay, the
-# workflow in its package documentation). Never ship it either.
+# workflow in its package documentation). Never ship it either: every bound
+# binary is checked after the bind, and a build without --recorder that holds
+# the recorder is deleted and fails (a recorder build that does not hold it
+# fails too, so the check is seen to work). Every release path (the owner's
+# APK, scripts/deploy) runs this script without --recorder before its app
+# build, so it replaces a recorder build's outputs and checks them.
 # --skip-tests leaves out the Go tests that otherwise run first, under the build's own tags (a build of a
 # tree whose Go packages are unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
 #
@@ -105,13 +110,39 @@ if [[ -n "$fake" ]]; then
   fi
 fi
 
+# check_recorder reads bound binaries on stdin: they hold the recorder exactly
+# when this is a recorder build. A Go binary names its functions' packages in
+# its symbol table, stripped or not, so the replay package's name shows
+# whether it was linked.
+check_recorder() {
+  local count
+  count="$(LC_ALL=C grep -a -c -F "telephone.computer/connector-runtime/replay." || true)"
+  if [[ -z "$recorder" && "$count" != "0" ]]; then
+    echo "this build holds the recorder ($count marks) without --recorder: never ship it" >&2
+    return 1
+  fi
+  if [[ -n "$recorder" && ( -z "$count" || "$count" == "0" ) ]]; then
+    echo "the recorder build holds no recorder, so the release check cannot be seen to work" >&2
+    return 1
+  fi
+}
+
 if [[ "$platform" != "android" ]]; then
   gomobile bind -tags "$tags" -ldflags "$ldflags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
+  binaries="$(find "$output/ConnectorRuntime.xcframework" -type f -name ConnectorRuntime)"
+  if [[ -z "$binaries" ]] || ! printf '%s\n' "$binaries" | while IFS= read -r binary; do cat "$binary"; done | check_recorder; then
+    rm -rf "$output/ConnectorRuntime.xcframework"
+    exit 1
+  fi
   ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
 fi
 
 if [[ "$platform" != "ios" ]]; then
   gomobile bind -tags "$tags" -ldflags "$ldflags" -target=android/arm64,android/amd64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
+  if ! unzip -p "$output/ConnectorRuntime.aar" 'jni/*/libgojni.so' | check_recorder; then
+    rm -rf "$output/ConnectorRuntime.aar" "$output/maven"
+    exit 1
+  fi
   maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"
   mkdir -p "$maven"
   cp "$output/ConnectorRuntime.aar" "$maven/connector-runtime-go-0.1.0.aar"

@@ -4,72 +4,95 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
-
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Review is the diff summary a person reads before a recording is committed
-// (RFC §9.2). It sorts every string value in the recording, the inline
-// history included, into what the scrubber makes (filler, mapped JIDs, times
-// on the scrubbed epoch) and what a person must judge: tokens kept verbatim,
-// and everything else, listed in full. Against the committed recording it
-// replaces, it counts the lines that changed.
+// (RFC §9.2). Each line is decoded into its whatsmeow type and walked as the
+// scrubber walked it; each value is checked against what its field's
+// treatment writes. What no scrub can have written is an anomaly: a rune
+// outside the filler's alphabet, a JID user outside the JID grammar, a
+// verbatim value in a field not on the reviewed list, a real time, a
+// non-zero float, a line holding more than its type. Anomalies are listed in
+// full, with no cap, and Approve refuses a recording that has any. What a
+// person must still judge (values kept verbatim, mapped JIDs, masked names)
+// is listed in full too.
 type Review struct {
 	SHA256      string
 	Lines       int
 	ByType      map[string]int
 	Withheld    map[string]int
-	Tokens      map[string]int
-	Others      map[string]int
-	Filler      int
-	JIDs        int
+	Anomalies   []string
+	Tokens      map[string]int // "path value", kept verbatim
+	Names       map[string]int
+	JIDs        map[string]int
+	Text        int
+	Masked      int
+	Secrets     int
 	Times       int
-	OffEpoch    []string
 	Previous    map[string]int // by type, in the recording this one replaces
 	Added       int
 	Removed     int
 	HasPrevious bool
 }
 
-// maxOthers bounds the strings listed in full; the rest are counted.
-const maxOthers = 200
-
 // ReviewRecording summarises a recording, and its change from previous when
 // previous is not nil.
 func ReviewRecording(recording, previous []byte) (Review, error) {
 	sum := sha256.Sum256(recording)
-	review := Review{SHA256: hex.EncodeToString(sum[:]), ByType: map[string]int{}, Withheld: map[string]int{},
-		Tokens: map[string]int{}, Others: map[string]int{}}
-	scrubber := NewScrubber(nil, Epoch)
+	review := Review{SHA256: hex.EncodeToString(sum[:]), ByType: map[string]int{}, Withheld: map[string]int{}}
 	lines, err := splitLines(recording)
 	if err != nil {
 		return review, err
 	}
-	for _, raw := range lines {
-		var line Line
-		if err := json.Unmarshal(raw, &line); err != nil {
-			return review, err
+	checks := newAudit()
+	walk := walker{leaf: checks}
+	for i, raw := range lines {
+		entry, err := readLine(raw)
+		if err != nil {
+			return review, fmt.Errorf("replay: line %d: %w", i+1, err)
 		}
 		review.Lines++
-		review.ByType[line.Kind+" "+line.Type]++
-		if line.Kind == KindWithheld {
-			review.Withheld[line.Type+" ("+line.Reason+")"]++
+		review.ByType[entry.Kind+" "+entry.Type]++
+		if entry.Kind == KindWithheld {
+			review.Withheld[entry.Type+" ("+entry.Reason+")"]++
 		}
-		review.visit(scrubber, line.Value, "")
+		walk.value(entry.Decoded)
+		if !canonical(raw, entry) {
+			checks.anomalies = append(checks.anomalies, fmt.Sprintf(
+				"line %d: holds more than its type, or not in the recorder's encoding", i+1))
+		}
 	}
+	review.Anomalies, review.Tokens, review.Names, review.JIDs = checks.anomalies, checks.tokens, checks.names, checks.jids
+	review.Text, review.Masked, review.Secrets, review.Times = checks.text, checks.masked, checks.secrets, checks.times
 	if previous != nil {
 		review.compare(lines, previous)
 	}
 	return review, nil
+}
+
+// canonical reports whether a line is exactly what the recorder writes for
+// the value it decodes to, so nothing in it escaped the walk: a field its
+// type does not have, a value a decoder ignores.
+func canonical(raw []byte, entry Entry) bool {
+	line := entry.Line
+	if entry.Decoded != nil {
+		encoded, err := encode(reflect.ValueOf(entry.Decoded))
+		if err != nil {
+			return false
+		}
+		line.Value = encoded
+	}
+	again, err := marshalLine(line)
+	return err == nil && bytes.Equal(bytes.TrimSuffix(again, []byte("\n")), raw)
 }
 
 func splitLines(recording []byte) ([][]byte, error) {
@@ -80,99 +103,6 @@ func splitLines(recording []byte) ([][]byte, error) {
 		lines = append(lines, append([]byte(nil), scanner.Bytes()...))
 	}
 	return lines, scanner.Err()
-}
-
-// visit sorts each string value under data; key is the field it sits in.
-func (r *Review) visit(scrubber *Scrubber, data any, key string) {
-	switch value := data.(type) {
-	case map[string]any:
-		for name, inner := range value {
-			r.visit(scrubber, inner, name)
-		}
-	case []any:
-		for _, inner := range value {
-			r.visit(scrubber, inner, key)
-		}
-	case string:
-		if key == "initialHistBootstrapInlinePayload" {
-			if history, ok := expandInlineHistory(value); ok {
-				r.visit(scrubber, history, "")
-				return
-			}
-		}
-		r.sortString(scrubber, key, value)
-	}
-}
-
-func (r *Review) sortString(scrubber *Scrubber, key, value string) {
-	switch {
-	case looksLikeJID(value):
-		r.JIDs++
-	case rfc3339Time(value) || (isTimestampName(key) && isDigits(value)):
-		r.Times++
-		if isRealTime(value) {
-			r.OffEpoch = append(r.OffEpoch, key+" "+value)
-		}
-	case isFillerShaped(scrubber, value):
-		r.Filler++
-	case validated(keepToken, value) == keepToken || validated(keepMIME, value) == keepMIME || validated(keepEmoji, value) == keepEmoji:
-		r.Tokens[value]++
-	default:
-		r.Others[value]++
-	}
-}
-
-// isRealTime reports a time, in RFC 3339 or as a Unix number in seconds,
-// milliseconds or microseconds, that falls in the years real WhatsApp times
-// do: one the scrub missed.
-func isRealTime(value string) bool {
-	at, err := time.Parse(time.RFC3339Nano, value)
-	if n, ok := parseDecimal(value); err != nil && ok {
-		switch {
-		case n >= 1e14:
-			at = time.UnixMicro(n)
-		case n >= 1e11:
-			at = time.UnixMilli(n)
-		default:
-			at = time.Unix(n, 0)
-		}
-	}
-	return at.Year() >= firstRealYear && at.Year() <= lastRealYear
-}
-
-func rfc3339Time(value string) bool {
-	_, err := time.Parse(time.RFC3339Nano, value)
-	return err == nil && strings.Contains(value, "T")
-}
-
-// isFillerShaped reports text the scrubber's filler could have made: only
-// script representatives, digits, the filler emoji, punctuation and spaces.
-func isFillerShaped(scrubber *Scrubber, value string) bool {
-	for _, r := range value {
-		if !isASCIIDigit(r) && scrubber.filler(r) != r {
-			return false
-		}
-	}
-	return true
-}
-
-// expandInlineHistory decodes an inline history payload for review, so its
-// content is read like the rest rather than as opaque base64.
-func expandInlineHistory(encoded string) (any, bool) {
-	blob, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
-		return nil, false
-	}
-	history, err := DecodeHistory(blob)
-	if err != nil {
-		return nil, false
-	}
-	asJSON, err := protojson.MarshalOptions{AllowPartial: true}.Marshal(history)
-	if err != nil {
-		return nil, false
-	}
-	data, err := parseJSON(asJSON)
-	return data, err == nil
 }
 
 func (r *Review) compare(lines [][]byte, previous []byte) {
@@ -220,30 +150,22 @@ func (r Review) String() string {
 	fmt.Fprintf(&out, "recording sha256 %s, %d lines\n", r.SHA256, r.Lines)
 	writeCounts(&out, "lines by kind and type", r.ByType)
 	writeCounts(&out, "WITHHELD lines (not recorded; explain before committing)", r.Withheld)
-	fmt.Fprintf(&out, "scrubbed values: %d filler text, %d mapped JIDs, %d times on the %d epoch\n", r.Filler, r.JIDs, r.Times, Epoch.Year())
-	if len(r.OffEpoch) > 0 {
-		fmt.Fprintf(&out, "TIMES OFF THE SCRUBBED EPOCH (a real date?): %s\n", strings.Join(r.OffEpoch, ", "))
+	if len(r.Anomalies) > 0 {
+		fmt.Fprintf(&out, "ANOMALIES: %d values no scrub writes; fix the scrubber and record again (approval refuses):\n", len(r.Anomalies))
+		for _, anomaly := range r.Anomalies {
+			fmt.Fprintf(&out, "  %s\n", anomaly)
+		}
 	}
-	writeCounts(&out, "token-shaped: kept structure, or a short masked value (check none is a real name or word)", r.Tokens)
-	writeCounts(&out, "other strings: masked ids, names and secrets (check none reads as a real name, word or number)", limited(r.Others))
+	fmt.Fprintf(&out, "scrubbed values: %d filler text, %d masked ids and secrets, %d keyed bytes, %d times on the %d epoch\n",
+		r.Text, r.Masked, r.Secrets, r.Times, Epoch.Year())
+	writeCounts(&out, "kept verbatim, by field (all on the reviewed list; check none is a real name, word or number)", r.Tokens)
+	writeCounts(&out, "mapped JIDs (check none is a real number)", r.JIDs)
+	writeCounts(&out, "masked names (letters drawn by key; check none is a real name)", r.Names)
 	if r.HasPrevious {
 		fmt.Fprintf(&out, "against the committed recording: %d lines added, %d removed\n", r.Added, r.Removed)
 		writeCounts(&out, "committed recording by kind and type", r.Previous)
 	}
 	return out.String()
-}
-
-func limited(values map[string]int) map[string]int {
-	if len(values) <= maxOthers {
-		return values
-	}
-	keys := sortedKeys(values)
-	out := make(map[string]int, maxOthers+1)
-	for _, key := range keys[:maxOthers] {
-		out[key] = values[key]
-	}
-	out[fmt.Sprintf("... and %d more", len(keys)-maxOthers)] = 0
-	return out
 }
 
 func writeCounts(out *strings.Builder, title string, counts map[string]int) {
@@ -275,7 +197,7 @@ type Stamp struct {
 }
 
 // Approve stamps the recording at path as reviewed by reviewer. It refuses
-// a recording with withheld lines or times off the scrubbed epoch.
+// a recording with withheld lines or any anomaly.
 func Approve(path, reviewer string, on time.Time) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
@@ -288,8 +210,9 @@ func Approve(path, reviewer string, on time.Time) error {
 	switch {
 	case strings.TrimSpace(reviewer) == "":
 		return errors.New("replay: a stamp names its reviewer")
-	case len(review.Withheld) > 0 || len(review.OffEpoch) > 0:
-		return errors.New("replay: the recording has withheld lines or real dates; fix them before approving")
+	case len(review.Withheld) > 0 || len(review.Anomalies) > 0:
+		return fmt.Errorf("replay: the recording has %d withheld line types and %d anomalies; fix them before approving",
+			len(review.Withheld), len(review.Anomalies))
 	}
 	stamp, err := json.MarshalIndent(Stamp{SHA256: review.SHA256, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
 	if err != nil {

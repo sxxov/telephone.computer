@@ -2,6 +2,9 @@ InstamadilloCoreTypeActionLog.ActionLogReaction.emojiUnicode
 InstamadilloCoreTypeMedia.CommonMediaTransport.mimetype
 InstamadilloSupplementMessage.ContentView.mimetype
 InstamadilloSupplementMessage.Reaction.emoji
+InstamadilloSupplementMessage.Reaction.reactionType
+InstamadilloSupplementMessage.Reaction.superReactType
+WAArmadilloXMA.ExtendedContentMessage.CTA.ctaType
 WAWebProtobufSyncAction.CustomPaymentMethod.type
 WAWebProtobufSyncAction.PrimaryVersionAction.version
 WAWebProtobufSyncAction.RecentEmojiWeight.emoji
@@ -10,6 +13,9 @@ WAWebProtobufSyncAction.StickerAction.mimetype
 WAWebProtobufsAICommon.BotMediaMetadata.mimetype
 WAWebProtobufsE2E.AudioMessage.mimetype
 WAWebProtobufsE2E.Call.callReason
+WAWebProtobufsE2E.ContextInfo.BusinessInteractionPills.UnauthenticatedBusinessMetadata.businessCategory
+WAWebProtobufsE2E.ContextInfo.ExternalAdReplyInfo.automatedGreetingMessageCtaType
+WAWebProtobufsE2E.ContextInfo.ExternalAdReplyInfo.sourceType
 WAWebProtobufsE2E.ContextInfo.StatusAudienceMetadata.listEmoji
 WAWebProtobufsE2E.ContextInfo.trustBannerType
 WAWebProtobufsE2E.DocumentMessage.mimetype
@@ -21,6 +27,7 @@ WAWebProtobufsE2E.OrderMessage.catalogType
 WAWebProtobufsE2E.PaymentBackground.mimetype
 WAWebProtobufsE2E.PaymentExtendedMetadata.platform
 WAWebProtobufsE2E.PeerDataOperationRequestResponseMessage.PeerDataOperationResult.FlowResponsesCsvBundle.mimetype
+WAWebProtobufsE2E.PeerDataOperationRequestResponseMessage.PeerDataOperationResult.LinkPreviewResponse.previewType
 WAWebProtobufsE2E.ReactionMessage.text
 WAWebProtobufsE2E.StickerMessage.emojis
 WAWebProtobufsE2E.StickerMessage.mimetype
@@ -48,12 +55,18 @@ events.JoinedGroup.Type
 events.MexNotificationData.OpName
 events.NewsletterLeave.Role
 events.NewsletterMuteChange.Mute
+events.NotifyAccountReachoutTimelock.EnforcementType
 events.PairError.Platform
 events.PairSuccess.Platform
 events.Receipt.Type
 events.StreamError.Code
 events.UndecryptableMessage.DecryptFailMode
 events.UndecryptableMessage.UnavailableType
+replay.Failure.Error
+replay.Failure.Of
+replay.MatrixResult.Error
+replay.MatrixResult.Event
+replay.SendResult.Error
 types.AllowedCredential.Type
 types.CallRemoteMeta.RemotePlatform
 types.CallRemoteMeta.RemoteVersion
@@ -82,6 +95,7 @@ types.PrivacySettings.LastSeen
 types.PrivacySettings.Messages
 types.PrivacySettings.Online
 types.PrivacySettings.Profile
+types.PrivacySettings.ReadReceipts
 types.PrivacySettings.Status
 types.PrivacySettings.Stickers
 types.ProfilePictureInfo.Type

@@ -4,19 +4,23 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
 // The recorder must never ship (V1-13). This builds the package the way
-// build-mobile.sh does for a release (its tags, without recorder) and checks
-// the build, not the source: the files Go compiles, the packages it links,
-// and the symbols in the compiled package. The recorder build is the
-// control: it must show each, so the check cannot pass by looking at nothing.
+// build-mobile.sh does for a release (its tags, read from the script, so the
+// two cannot drift) and checks the build, not the source: the files Go
+// compiles, the packages it links, and the symbols in the compiled package.
+// The recorder build is the control: it must show each, so the check cannot
+// pass by looking at nothing. build-mobile.sh checks the bound artifacts the
+// same way after each bind.
 func TestAReleaseBuildHoldsNoRecorder(t *testing.T) {
-	release := inspectBuild(t, "sqlite_fts5")
-	recorder := inspectBuild(t, "sqlite_fts5 recorder")
+	tags := releaseTags(t)
+	release := inspectBuild(t, tags)
+	recorder := inspectBuild(t, tags+" recorder")
 	const replayPackage = "telephone.computer/connector-runtime/replay"
 	marks := []string{replayPackage + ".", "mobile.recorderTap", "mobile.newRecorderMC", "mobile.clientTap"}
 	if slices.Contains(release.files, "recorder_tap.go") || !slices.Contains(release.files, "recorder_release.go") {
@@ -39,6 +43,20 @@ func TestAReleaseBuildHoldsNoRecorder(t *testing.T) {
 	}
 }
 
+// releaseTags are the tags build-mobile.sh builds a release with.
+func releaseTags(t *testing.T) string {
+	t.Helper()
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "build-mobile.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`(?m)^tags="([^"$]+)"$`).FindAllSubmatch(script, -1)
+	if len(found) != 1 {
+		t.Fatalf("build-mobile.sh sets its release tags in %d lines like tags=\"...\"; want one", len(found))
+	}
+	return string(found[0][1])
+}
+
 type buildView struct {
 	files, packages []string
 	symbols         string
@@ -55,13 +73,9 @@ func inspectBuild(t *testing.T, tags string) buildView {
 	}
 }
 
-// goTool runs the go command on this module alone; v3's workspace does not
-// hold it.
 func goTool(t *testing.T, args ...string) string {
 	t.Helper()
-	command := exec.Command("go", args...)
-	command.Env = append(os.Environ(), "GOWORK=off")
-	out, err := command.Output()
+	out, err := exec.Command("go", args...).Output()
 	if err != nil {
 		t.Fatalf("go %s: %v", strings.Join(args, " "), err)
 	}

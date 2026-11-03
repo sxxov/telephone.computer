@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
 	"strconv"
 	"time"
 
@@ -11,31 +12,36 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
-// filler sets every field of a value, so no field escapes a scrubber test.
-// Each string, byte slice, JID, time and float it writes is unique, and it
-// remembers where it put each, so a test can say which field a survivor came
-// from. Its shape decides what the strings look like.
-type filler struct {
+// planter sets every field of a value, so no field escapes a scrubber test.
+// Each string, byte slice or array, JID, time, float and integer it writes
+// is unique, and it remembers the field each went into, so a test can say
+// where a survivor came from. Its shape decides what the strings look like.
+// The plants do not follow the scrubber's rules: every integer of 32 bits or
+// more holds a real time, whatever its name.
+type planter struct {
 	shape   fillShape
 	counter int
 	depth   int
-	// planted maps each planted string to the field path it went into.
+	// planted maps each planted string to its field's path; keep marks the
+	// paths whose rule, before validation, keeps a value of its form.
 	planted map[string]string
-	// secrets are the planted byte slices; users the planted JID users;
-	// times the planted absolute times (RFC 3339 and Unix seconds).
+	keep    map[string]bool
+	// secrets are the planted bytes; users the planted JID users; times the
+	// planted absolute times (decimal or RFC 3339) by path.
 	secrets [][]byte
 	users   []string
-	times   []string
+	times   map[string]string
 	floats  []string
 }
 
 type fillShape int
 
 const (
-	// shapeToken plants strings a token rule would accept, so a kept field
-	// shows itself by keeping one.
+	// shapeToken plants strings a keep rule accepts (letters only, so no
+	// run of digits fails validation), so every kept field shows itself.
 	shapeToken fillShape = iota
 	// shapeJID plants JIDs in every string, so no kept field may hold one.
 	shapeJID
@@ -43,225 +49,313 @@ const (
 	shapeText
 )
 
-func newFiller(shape fillShape, depth int) *filler {
-	return &filler{shape: shape, depth: depth, planted: map[string]string{}}
+// tokenPrefix starts every planted token, so a test finds them in output.
+const tokenPrefix = "Qv"
+
+func newPlanter(shape fillShape, depth int) *planter {
+	return &planter{shape: shape, depth: depth, planted: map[string]string{}, keep: map[string]bool{}, times: map[string]string{}}
 }
 
-func (f *filler) next() int {
-	f.counter++
-	return f.counter
+func (p *planter) next() int {
+	p.counter++
+	return p.counter
+}
+
+// letters spells n in lower-case letters: a unique token with no digits.
+func letters(n int) string {
+	out := []byte{}
+	for ; n > 0; n /= 26 {
+		out = append(out, byte('a'+n%26))
+	}
+	return string(out)
 }
 
 // user is a 15-digit number, as long as a LID, so it cannot turn up by chance.
-func (f *filler) user() string {
-	user := fmt.Sprintf("6019%011d", f.next())
-	f.users = append(f.users, user)
+func (p *planter) user() string {
+	user := fmt.Sprintf("6019%011d", p.next())
+	p.users = append(p.users, user)
 	return user
 }
 
-func (f *filler) str(path, name string) string {
+func (p *planter) str(at field) string {
 	var value string
-	switch f.shape {
+	switch p.shape {
 	case shapeJID:
-		value = f.user() + "@s.whatsapp.net"
+		value = p.user() + "@s.whatsapp.net"
 	case shapeText:
-		value = fmt.Sprintf("Quokka%d tells @%s the code Zebra%d", f.next(), f.user(), f.next())
+		value = fmt.Sprintf("Quokka%d tells @%s the code Zebra%d", p.next(), p.user(), p.next())
 	default:
-		value = "Qv" + strconv.Itoa(f.next()) + "Zx"
+		value = p.token(at)
 	}
-	if f.shape == shapeToken {
-		switch classifyName(name) {
-		case keepMIME:
-			value = "image/x-qv" + strconv.Itoa(f.next())
-		case keepEmoji:
-			value = "\U0001F643‍\U0001F525"
-		}
-		if isTimestampName(name) || path == "WAWebProtobufsE2E.ReactionMessage.text" {
-			value = map[bool]string{true: strconv.FormatInt(f.unix(), 10), false: "\U0001F44D"}[isTimestampName(name)]
-		}
+	p.planted[value] = at.path
+	if rule := fieldRule(at, value); rule == keepToken || rule == keepMIME || rule == keepEmoji {
+		p.keep[at.path] = true
 	}
-	f.planted[value] = path
 	return value
 }
 
-func (f *filler) bytes() []byte {
-	value := []byte(fmt.Sprintf("secret-%04d-0123456789abcdef", f.next()))
-	f.secrets = append(f.secrets, value)
+func (p *planter) token(at field) string {
+	switch fieldRule(at, "") {
+	case keepToken:
+	case keepMIME:
+		return "image/x-qv" + letters(p.next())
+	case keepEmoji:
+		if at.path == "WAWebProtobufsE2E.ReactionMessage.text" {
+			return "\U0001F44D"
+		}
+		return "\U0001F643‍\U0001F525"
+	default:
+		if isTimestampName(at.name) {
+			return p.unix(at.path, 0)
+		}
+	}
+	return tokenPrefix + letters(p.next()) + "Zx"
+}
+
+func (p *planter) bytes(n int) []byte {
+	value := []byte(fmt.Sprintf("secret-%06d-0123456789abcdef", p.next()))
+	if n > 0 {
+		value = append(value, make([]byte, max(n-len(value), 0))...)[:n]
+	}
+	p.secrets = append(p.secrets, value)
 	return value
 }
 
-func (f *filler) unix() int64 {
-	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC).Add(time.Duration(f.next()) * time.Minute)
-	f.times = append(f.times, strconv.FormatInt(at.Unix(), 10), at.Format(time.RFC3339))
-	return at.Unix()
+// unix plants a real time at path: in seconds, milliseconds, microseconds or
+// nanoseconds by turns (unit 0 to 3), as a decimal string.
+func (p *planter) unix(path string, unit int) string {
+	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC).Add(time.Duration(p.next()) * time.Minute)
+	value := []int64{at.Unix(), at.UnixMilli(), at.UnixMicro(), at.UnixNano()}[unit]
+	decimal := strconv.FormatInt(value, 10)
+	p.times[decimal] = path
+	p.times[at.Format(time.RFC3339)] = path
+	return decimal
 }
 
-// value makes a filled value of type t.
-func (f *filler) value(t reflect.Type, path, name string, depth int) reflect.Value {
+// integer plants a real time in an integer of 32 bits or more, in a unit
+// its type holds, and a small number in anything narrower.
+func (p *planter) integer(at field, bits int) int64 {
+	if bits < 32 {
+		return int64(p.next() % 100)
+	}
+	unit := 0
+	if bits == 64 {
+		unit = p.counter % 4
+	}
+	n, _ := strconv.ParseInt(p.unix(at.path, unit), 10, 64)
+	return n
+}
+
+// value makes a filled value of type t, for the field at.
+func (p *planter) value(t reflect.Type, at field, depth int) reflect.Value {
 	switch {
 	case t == timeType:
-		return reflect.ValueOf(time.Unix(f.unix(), 0))
+		seconds, _ := strconv.ParseInt(p.unix(at.path, 0), 10, 64)
+		return reflect.ValueOf(time.Unix(seconds, 0))
+	case t == durationType:
+		return reflect.ValueOf(time.Duration(p.next()) * time.Second)
 	case t == jidType:
-		return reflect.ValueOf(types.NewJID(f.user(), types.HiddenUserServer))
+		return reflect.ValueOf(types.NewJID(p.user(), types.HiddenUserServer))
 	case t == errorType:
 		out := reflect.New(t).Elem()
-		out.Set(reflect.ValueOf(errors.New(f.str(path, name))))
+		out.Set(reflect.ValueOf(errors.New(p.str(at))))
 		return out
 	case isGeneratedMessage(t):
 		message := reflect.New(t.Elem())
-		f.message(message.Interface().(proto.Message).ProtoReflect(), depth)
+		p.message(message.Interface().(proto.Message).ProtoReflect(), depth)
 		return message
 	}
-	return f.kind(t, path, name, depth)
+	return p.kind(t, at, depth)
 }
 
-func (f *filler) kind(t reflect.Type, path, name string, depth int) reflect.Value {
+func (p *planter) kind(t reflect.Type, at field, depth int) reflect.Value {
 	out := reflect.New(t).Elem()
 	switch t.Kind() {
 	case reflect.Pointer:
 		out.Set(reflect.New(t.Elem()))
-		out.Elem().Set(f.value(t.Elem(), path, name, depth))
+		out.Elem().Set(p.value(t.Elem(), at, depth))
 	case reflect.Struct:
 		for i := range t.NumField() {
 			declared := t.Field(i)
 			if declared.IsExported() {
-				out.Field(i).Set(f.value(declared.Type, t.String()+"."+declared.Name, declared.Name, depth))
+				inner := field{path: t.String() + "." + declared.Name, name: declared.Name, index: -1}
+				out.Field(i).Set(p.value(declared.Type, inner, depth))
 			}
 		}
-	case reflect.Slice:
-		if t.Elem().Kind() == reflect.Uint8 {
-			return reflect.ValueOf(f.bytes()).Convert(t)
-		}
-		out = reflect.MakeSlice(t, 2, 2)
-		for i := range 2 {
-			out.Index(i).Set(f.value(t.Elem(), path, name, depth))
-		}
+	case reflect.Slice, reflect.Array:
+		return p.sequence(t, at, depth)
 	case reflect.Map:
-		if path == "binary.Node.Attrs" {
-			return reflect.ValueOf(f.attrs(path)).Convert(t)
-		}
-		out = reflect.MakeMap(t)
-		out.SetMapIndex(f.value(t.Key(), path+"{key}", name, depth), f.value(t.Elem(), path+"{}", name, depth))
+		return p.mapping(t, at, depth)
 	case reflect.Interface:
-		f.iface(out, path, name)
+		p.iface(out, at, depth)
 	default:
-		return f.scalar(t, path, name)
+		return p.scalar(t, at)
 	}
 	return out
 }
 
-// iface fills the interfaces whatsmeow's events hold: a node's content is
-// bytes, an attribute or extension value a string. A message interface
-// (FBMessage's) stays nil.
-func (f *filler) iface(out reflect.Value, path, name string) {
-	switch {
-	case path == "binary.Node.Content":
-		out.Set(reflect.ValueOf(f.bytes()))
-	case out.Type().NumMethod() == 0:
-		out.Set(reflect.ValueOf(f.str(path, name)))
+func (p *planter) sequence(t reflect.Type, at field, depth int) reflect.Value {
+	if t.Elem().Kind() == reflect.Uint8 {
+		if t.Kind() == reflect.Slice {
+			return reflect.ValueOf(p.bytes(0)).Convert(t)
+		}
+		out := reflect.New(t).Elem()
+		reflect.Copy(out, reflect.ValueOf(p.bytes(t.Len())))
+		return out
 	}
+	out := reflect.New(t).Elem()
+	if t.Kind() == reflect.Slice {
+		out = reflect.MakeSlice(t, 2, 2)
+	}
+	for i := range out.Len() {
+		element := at
+		element.index = i
+		out.Index(i).Set(p.value(t.Elem(), element, depth))
+	}
+	return out
+}
+
+func (p *planter) mapping(t reflect.Type, at field, depth int) reflect.Value {
+	if at.path == "binary.Node.Attrs" {
+		return reflect.ValueOf(p.attrs(at.path)).Convert(t)
+	}
+	out := reflect.MakeMap(t)
+	key := p.value(t.Key(), field{path: at.path + "{key}", name: at.name, index: -1}, depth)
+	name := mapKeyText(key)
+	if key.Kind() == reflect.String && validated(keepToken, name) != keepToken {
+		name = ""
+	}
+	out.SetMapIndex(key, p.value(t.Elem(), field{path: at.path + "{}", name: name, index: -1}, depth))
+	return out
+}
+
+// iface fills an interface: a node's content with bytes, an empty interface
+// with a string, and an interface protobuf messages implement (FBMessage's)
+// with the first of them.
+func (p *planter) iface(out reflect.Value, at field, depth int) {
+	switch {
+	case at.path == "binary.Node.Content":
+		out.Set(reflect.ValueOf(p.bytes(0)))
+	case out.Type().NumMethod() == 0:
+		out.Set(reflect.ValueOf(p.str(at)))
+	case out.Type() != errorType:
+		if implementations := implementing(out.Type()); len(implementations) > 0 {
+			message := implementations[0].New()
+			p.message(message, depth)
+			out.Set(reflect.ValueOf(message.Interface()))
+		}
+	}
+}
+
+// implementing lists the registered protobuf messages whose Go type
+// implements the interface t, by full name.
+func implementing(t reflect.Type) []protoreflect.MessageType {
+	var found []protoreflect.MessageType
+	protoregistry.GlobalTypes.RangeMessages(func(message protoreflect.MessageType) bool {
+		if reflect.TypeOf(message.Zero().Interface()).Implements(t) {
+			found = append(found, message)
+		}
+		return true
+	})
+	sort.Slice(found, func(i, j int) bool { return found[i].Descriptor().FullName() < found[j].Descriptor().FullName() })
+	return found
 }
 
 // attrs are a node's attributes as whatsmeow parses them: an id, a JID, a
 // time in seconds and a type.
-func (f *filler) attrs(path string) waBinary.Attrs {
-	return waBinary.Attrs{"id": f.str(path+"{}", "id"), "from": types.NewJID(f.user(), types.DefaultUserServer),
-		"t": strconv.FormatInt(f.unix(), 10), "type": "text"}
+func (p *planter) attrs(path string) waBinary.Attrs {
+	entry := path + "{}"
+	return waBinary.Attrs{"id": p.str(field{path: entry, name: "id", index: -1}),
+		"from": types.NewJID(p.user(), types.DefaultUserServer), "t": p.unix(entry, 0), "type": "text"}
 }
 
-func (f *filler) scalar(t reflect.Type, path, name string) reflect.Value {
+func (p *planter) scalar(t reflect.Type, at field) reflect.Value {
 	switch t.Kind() {
 	case reflect.String:
-		return reflect.ValueOf(f.str(path, name)).Convert(t)
+		at.named = isNamedToken(t)
+		return reflect.ValueOf(p.str(at)).Convert(t)
 	case reflect.Bool:
 		return reflect.ValueOf(true)
 	case reflect.Float32, reflect.Float64:
-		value := 3.25 + float64(f.next())
-		f.floats = append(f.floats, strconv.FormatFloat(value, 'f', -1, 64))
+		value := 3.25 + float64(p.next())
+		p.floats = append(p.floats, strconv.FormatFloat(value, 'f', -1, 64))
 		return reflect.ValueOf(value).Convert(t)
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return reflect.ValueOf(f.next() % 100).Convert(t)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return reflect.ValueOf(p.integer(at, t.Bits())).Convert(t)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return reflect.ValueOf(uint64(p.integer(at, t.Bits()))).Convert(t)
 	}
 	return reflect.New(t).Elem()
 }
 
-// message sets every field of m, nesting messages to the filler's depth.
-func (f *filler) message(m protoreflect.Message, depth int) {
+// message sets every field of m, nesting messages to the planter's depth.
+func (p *planter) message(m protoreflect.Message, depth int) {
 	fields := m.Descriptor().Fields()
 	for i := range fields.Len() {
 		fd := fields.Get(i)
-		if isMessageKind(fd) && depth >= f.depth {
+		if isMessageKind(fd) && depth >= p.depth {
 			continue
 		}
+		at := field{path: string(fd.FullName()), name: string(fd.Name()), index: -1}
 		switch {
 		case fd.IsMap():
-			f.protoMap(m, fd, depth)
+			p.protoMap(m, fd, at, depth)
 		case fd.IsList():
 			list := m.Mutable(fd).List()
-			for range 2 {
+			for index := range 2 {
 				if isMessageKind(fd) {
 					element := list.NewElement()
-					f.message(element.Message(), depth+1)
+					p.message(element.Message(), depth+1)
 					list.Append(element)
 				} else {
-					list.Append(f.protoScalar(fd))
+					at.index = index
+					list.Append(p.protoScalar(fd, at))
 				}
 			}
 		case isMessageKind(fd):
-			f.message(m.Mutable(fd).Message(), depth+1)
+			p.message(m.Mutable(fd).Message(), depth+1)
 		default:
-			m.Set(fd, f.protoScalar(fd))
+			m.Set(fd, p.protoScalar(fd, at))
 		}
 	}
 }
 
-func (f *filler) protoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor, depth int) {
+func (p *planter) protoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor, at field, depth int) {
 	target := m.Mutable(fd).Map()
-	key := f.protoScalar(fd.MapKey()).MapKey()
+	keyField, valueField := mapFields(at)
+	key := p.protoScalar(fd.MapKey(), keyField).MapKey()
 	if isMessageKind(fd.MapValue()) {
 		value := target.NewValue()
-		f.message(value.Message(), depth+1)
+		p.message(value.Message(), depth+1)
 		target.Set(key, value)
 		return
 	}
-	target.Set(key, f.protoScalar(fd.MapValue()))
+	target.Set(key, p.protoScalar(fd.MapValue(), valueField))
 }
 
-func (f *filler) protoScalar(fd protoreflect.FieldDescriptor) protoreflect.Value {
-	path, name := string(fd.FullName()), string(fd.Name())
+func (p *planter) protoScalar(fd protoreflect.FieldDescriptor, at field) protoreflect.Value {
 	switch fd.Kind() {
 	case protoreflect.StringKind:
-		return protoreflect.ValueOfString(f.str(path, name))
+		return protoreflect.ValueOfString(p.str(at))
 	case protoreflect.BytesKind:
-		return protoreflect.ValueOfBytes(f.bytes())
+		return protoreflect.ValueOfBytes(p.bytes(0))
 	case protoreflect.BoolKind:
 		return protoreflect.ValueOfBool(true)
 	case protoreflect.EnumKind:
 		values := fd.Enum().Values()
 		return protoreflect.ValueOfEnum(values.Get(values.Len() - 1).Number())
 	case protoreflect.FloatKind:
-		f.floats = append(f.floats, strconv.Itoa(f.next())+".25")
-		return protoreflect.ValueOfFloat32(float32(f.counter) + 0.25)
+		p.floats = append(p.floats, strconv.Itoa(p.next())+".25")
+		return protoreflect.ValueOfFloat32(float32(p.counter) + 0.25)
 	case protoreflect.DoubleKind:
-		f.floats = append(f.floats, strconv.Itoa(f.next())+".25")
-		return protoreflect.ValueOfFloat64(float64(f.counter) + 0.25)
-	}
-	return f.protoInteger(fd, name)
-}
-
-func (f *filler) protoInteger(fd protoreflect.FieldDescriptor, name string) protoreflect.Value {
-	n := int64(f.next() % 100)
-	if isTimestampName(name) {
-		n = f.unix()
-	}
-	switch fd.Kind() {
+		p.floats = append(p.floats, strconv.Itoa(p.next())+".25")
+		return protoreflect.ValueOfFloat64(float64(p.counter) + 0.25)
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return protoreflect.ValueOfInt32(int32(n))
+		return protoreflect.ValueOfInt32(int32(p.integer(at, 32)))
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return protoreflect.ValueOfUint32(uint32(n))
+		return protoreflect.ValueOfUint32(uint32(p.integer(at, 32)))
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return protoreflect.ValueOfUint64(uint64(n))
+		return protoreflect.ValueOfUint64(uint64(p.integer(at, 64)))
 	}
-	return protoreflect.ValueOfInt64(n)
+	return protoreflect.ValueOfInt64(p.integer(at, 64))
 }

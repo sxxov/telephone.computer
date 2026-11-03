@@ -5,9 +5,15 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 // Nothing recorded is committed unreviewed: every recording under testdata
@@ -31,40 +37,112 @@ func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	}
 }
 
-// The summary sorts what the scrubber made from what a person must judge,
-// and looks inside the inline history: a name or sentence that escaped the
-// scrub is listed in full, and a real date is called out.
-func TestTheReviewListsWhatAPersonMustJudge(t *testing.T) {
-	t.Parallel()
-	recording := recordSession(t, testKey)
-	clean, err := ReviewRecording(recording, nil)
+// rewrite changes typed values in a recording, line by line, and writes each
+// line back as the recorder would: a leak a scrubber bug could leave.
+func rewrite(t *testing.T, recording []byte, change func(value any)) []byte {
+	t.Helper()
+	entries, err := ReadRecording(bytes.NewReader(recording))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if clean.Lines != len(fakeSession(t)) || len(clean.Withheld) != 0 || len(clean.OffEpoch) != 0 ||
-		clean.Tokens["image/jpeg"] != 1 || clean.Tokens["peer"] == 0 || clean.JIDs == 0 || clean.Filler == 0 {
+	var out bytes.Buffer
+	for _, entry := range entries {
+		line := entry.Line
+		if entry.Decoded != nil {
+			change(entry.Decoded)
+			if line.Value, err = encode(reflect.ValueOf(entry.Decoded)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		raw, err := marshalLine(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(raw)
+	}
+	return out.Bytes()
+}
+
+// The review finds nothing in a clean session, and lists what a person must
+// still judge: values kept verbatim, mapped JIDs, masked names.
+func TestTheReviewOfACleanSessionHasNoAnomaly(t *testing.T) {
+	t.Parallel()
+	clean, err := ReviewRecording(recordSession(t, testKey), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clean.Lines != len(fakeSession(t)) || len(clean.Withheld) != 0 || len(clean.Anomalies) != 0 ||
+		clean.Tokens["WAWebProtobufsE2E.ImageMessage.mimetype image/jpeg"] != 1 || len(clean.JIDs) == 0 ||
+		len(clean.Names) == 0 || clean.Text == 0 || clean.Times == 0 {
 		t.Fatalf("summary of the clean session:\n%s", clean)
 	}
-	if clean.Others["Vmsjr Rqj"] == 0 {
-		t.Errorf("the masked push name is not listed for a person to judge:\n%s", clean)
-	}
-	leaked := bytes.Replace(recording, []byte(`"Vmsjr Rqj"`), []byte(`"Alice Tan"`), 1)
-	leaked = bytes.Replace(leaked, []byte(`"2100-01-01T00:00:11Z"`), []byte(`"2026-11-03T09:30:10Z"`), 1)
-	leaked = bytes.Replace(leaked, []byte(`"messageTimestamp":"4102272001"`), []byte(`"messageTimestamp":"1793521800"`), 1)
+}
+
+// Each value a scrub cannot have written is an anomaly, listed in full: a
+// sentence in a text field, symbols that spell in a name, a real time as a
+// time or as a number, a JID user outside the grammar, an emoji field
+// holding letters, a line not in the recorder's encoding. A real name in a
+// name field is not an anomaly (a mask draws letters too), so it is listed
+// for a person to judge. Approve refuses the recording.
+func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
+	t.Parallel()
+	recording := recordSession(t, testKey)
+	real := time.Date(2026, 11, 3, 9, 30, 10, 0, time.UTC)
+	leaked := rewrite(t, recording, func(value any) {
+		message, ok := value.(*events.Message)
+		if !ok {
+			return
+		}
+		switch {
+		case message.Message.GetReactionMessage() != nil:
+			message.Message.ReactionMessage.Text = proto.String("ⒿⓄⒽⓃ")
+		case message.Message.GetExtendedTextMessage() != nil:
+			message.Message.ExtendedTextMessage.Text = proto.String("Hello Alice, see you at 8")
+			message.Info.PushName = "Alice Tan"
+			message.Info.Timestamp = real
+			message.RetryCount = int(real.Unix())
+		case message.Message.GetImageMessage() != nil:
+			message.Info.PushName = "ⓐⓛⓘⓒⓔ"
+			message.Info.Sender = types.JID{User: "Alice Tan", Server: types.DefaultUserServer}
+		}
+	})
+	leaked = bytes.Replace(leaked, []byte(`{"v":1,"seq":0,`), []byte(`{"v":1, "seq":0,`), 1)
 	review, err := ReviewRecording(leaked, recording)
 	if err != nil {
 		t.Fatal(err)
 	}
 	summary := review.String()
-	for _, want := range []string{"Alice Tan", "2026-11-03T09:30:10Z", "messageTimestamp 1793521800", "2 lines added, 2 removed"} {
+	for _, want := range []string{
+		`"Hello Alice, see you at 8"`, `"ⓐⓛⓘⓒⓔ"`, `"2026-11-03T09:30:10Z"`, `RetryCount: a number that reads as a real time: "1793698210"`,
+		`"Alice Tan@s.whatsapp.net"`, `ReactionMessage.text: more or other than one emoji`, "line 1: holds more than its type",
+		"  1  Alice Tan\n", "lines added",
+	} {
 		if !strings.Contains(summary, want) {
-			t.Errorf("summary misses %q:\n%s", want, summary)
+			t.Errorf("summary misses %s:\n%s", want, summary)
 		}
 	}
-	for _, planted := range []string{`"Vmsjr Rqj"`, `"2100-01-01T00:00:11Z"`, `"messageTimestamp":"4102272001"`} {
-		if !bytes.Contains(recording, []byte(planted)) {
-			t.Fatalf("the session no longer scrubs to %s, which this test plants over", planted)
-		}
+	if len(review.Anomalies) != 7 {
+		t.Errorf("%d anomalies, want 7:\n%s", len(review.Anomalies), strings.Join(review.Anomalies, "\n"))
+	}
+	path := filepath.Join(t.TempDir(), "leaked.jsonl")
+	if err := os.WriteFile(path, leaked, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Approve(path, "mautrix-engineer", time.Now()) == nil {
+		t.Fatal("a recording with anomalies was approved")
+	}
+}
+
+// A verbatim value in a field the reviewed list does not name is an anomaly,
+// and so is a number of a time's size in a field not on the size list.
+func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {
+	t.Parallel()
+	checks := newAudit()
+	checks.kept, checks.sizes = map[string]bool{}, map[string]bool{}
+	image := &waE2E.ImageMessage{Mimetype: proto.String("image/jpeg"), FileLength: proto.Uint64(1_500_000_000)}
+	walker{leaf: checks}.value(image)
+	if len(checks.anomalies) != 2 {
+		t.Fatalf("anomalies: %q", checks.anomalies)
 	}
 }
 

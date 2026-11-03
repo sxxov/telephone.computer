@@ -107,7 +107,7 @@ func (source *nativeWhatsAppConnector) closeRecorder() error {
 		return nil
 	}
 	report := tap.recorder.Report()
-	report["recorder write_failures"] = int(tap.failures.Load())
+	report["recorder failures"] = int(tap.failures.Load())
 	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err == nil {
 		err = os.WriteFile(tap.report, append(encoded, '\n'), 0o600)
@@ -118,8 +118,13 @@ func (source *nativeWhatsAppConnector) closeRecorder() error {
 // recordSend records what whatsmeow returned for one of the runtime's sends.
 func (source *nativeWhatsAppConnector) recordSend(to types.JID, message *waE2E.Message, response whatsmeow.SendResponse, err error) {
 	if tap := tapOf(source.WhatsAppConnector); tap != nil {
-		tap.record(replay.KindSendResult, &replay.SendResult{To: to, Message: message, Response: response, Error: replay.ErrorKind(err)})
+		tap.recordSend(to, message, response, err)
 	}
+}
+
+func (tap *recorderTap) recordSend(to types.JID, message *waE2E.Message, response whatsmeow.SendResponse, err error) {
+	defer tap.survive()
+	tap.record(replay.KindSendResult, &replay.SendResult{To: to, Message: message, Response: response, Error: replay.ErrorKind(err)})
 }
 
 func tapOf(connector *wa.WhatsAppConnector) *recorderTap {
@@ -132,6 +137,16 @@ func tapOf(connector *wa.WhatsAppConnector) *recorderTap {
 // content may not be logged.
 func (tap *recorderTap) record(kind string, value any) {
 	if tap.recorder.Record(kind, value) != nil {
+		tap.failures.Add(1)
+	}
+}
+
+// survive ends a tap call that panicked (a scrubber bug on a value nobody
+// foresaw): the recording loses that observation, counted in the report,
+// and the connector's own handling of the event goes on. Every entry into
+// the tap defers it, since the tap runs inside whatsmeow's dispatch.
+func (tap *recorderTap) survive() {
+	if recover() != nil {
 		tap.failures.Add(1)
 	}
 }
@@ -168,6 +183,7 @@ type clientTap struct {
 // own copy of a send (send_echo.go) is not WhatsApp's, so it is skipped; the
 // send's result is recorded where it returns.
 func (c clientTap) OnWhatsAppEvent(raw any) {
+	defer c.tap.survive()
 	if _, own := c.tap.source.ownEchoes.Load(raw); own {
 		return
 	}
@@ -180,6 +196,7 @@ func (c clientTap) OnWhatsAppEvent(raw any) {
 // OnMatrixEvent records the connector's result for a Matrix event: its type
 // and the error's kind. The event's content is ours, not WhatsApp's.
 func (c clientTap) OnMatrixEvent(evt any, _ time.Duration, err error) {
+	defer c.tap.survive()
 	c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(evt), Error: replay.ErrorKind(err)})
 }
 

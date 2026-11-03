@@ -87,7 +87,7 @@ func printReport(path string) error {
 	fmt.Println("recorder report: fields kept verbatim, values dropped, write failures:")
 	for _, key := range keys {
 		rule, _, _ := strings.Cut(key, " ")
-		if rule == "keep" || rule == "mime" || rule == "emoji" || rule == "drop" || rule == "recorder" {
+		if rule == "keep" || rule == "mime" || rule == "emoji" || rule == "size" || rule == "drop" || rule == "recorder" {
 			fmt.Printf("  %6d  %s\n", report[key], key)
 		}
 	}

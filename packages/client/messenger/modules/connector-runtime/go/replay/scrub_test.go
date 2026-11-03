@@ -3,18 +3,19 @@ package replay
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
+	"go.mau.fi/whatsmeow/proto/waCert"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/proto"
 )
 
-func scriptOf(r rune) string {
-	for name, table := range unicode.Scripts {
-		if unicode.Is(table, r) {
-			return name
-		}
-	}
-	return ""
+func scriptName(r rune) string {
+	_, name := scriptOf(r)
+	return name
 }
 
 // Text keeps its length in runes, its script letter by letter, its case,
@@ -42,14 +43,57 @@ func TestTextBecomesFillerOfTheSameLengthInTheSameScript(t *testing.T) {
 				if got[i] != fillerEmoji {
 					t.Errorf("%q: emoji %q became %q", text, r, got[i])
 				}
-			case unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r):
-				if scriptOf(got[i]) != scriptOf(r) || unicode.IsUpper(got[i]) != unicode.IsUpper(r) {
+			case isLetterMarkNumber(r):
+				if scriptName(got[i]) != scriptName(r) || unicode.IsUpper(got[i]) != unicode.IsUpper(r) {
 					t.Errorf("%q: %q became %q, in another script or case", text, r, got[i])
 				}
 			default:
 				if got[i] != r {
 					t.Errorf("%q: punctuation %q became %q", text, r, got[i])
 				}
+			}
+		}
+	}
+}
+
+// Symbols that spell (circled, enclosed and mathematical letters, braille)
+// and invisible format characters (tag characters) keep nothing: each
+// becomes its category's placeholder or its script's filler, so no rune of
+// the original survives but spaces and punctuation.
+func TestSymbolsAndFormatCharactersThatSpellKeepNothing(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	for _, text := range []string{
+		"Ⓜⓔⓔⓣ ⓐⓣ ⓚⓛⓒⓒ", "⠍⠑⠑⠞ ⠍⠑", "hi\U000E0041\U000E004C\U000E0049", "🅹🅾🅷🅽", "𝐉𝐨𝐡𝐧 ①②", "ⓙⓘⓐⓢⓗⓔⓝⓖ",
+		"‮‏⁦", "\x00\x1b\x7f",
+	} {
+		for _, write := range []func(string) string{scrubber.text, scrubber.mask} {
+			got := []rune(write(text))
+			for i, r := range []rune(text) {
+				if !keptRune(r) && got[i] == r {
+					t.Errorf("%q: %U survived as itself in %q", text, r, string(got))
+				}
+				if !inMaskAlphabet(got[i]) {
+					t.Errorf("%q: wrote %U, outside the alphabet", text, got[i])
+				}
+			}
+		}
+	}
+}
+
+// A masked name keeps its script and length, and is a keyed choice of that
+// script's letters: two names map to two names, the same name to the same.
+func TestNamesInOneScriptStayDistinct(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	first, second := scrubber.mask("陈小明"), scrubber.mask("李大伟")
+	if first == second || first != scrubber.mask("陈小明") {
+		t.Fatalf("陈小明 → %q, 李大伟 → %q: not a stable, distinct mapping", first, second)
+	}
+	for _, name := range []string{first, second} {
+		for _, r := range name {
+			if scriptName(r) != "Han" || strings.ContainsRune("陈小明李大伟", r) {
+				t.Errorf("%q: %q is not a fresh Han letter", name, r)
 			}
 		}
 	}
@@ -90,5 +134,104 @@ func TestJIDsMapTheirUserAndKeepTheRest(t *testing.T) {
 				t.Errorf("%s: the number %s survived in %s", test.in, run, typed)
 			}
 		}
+	}
+}
+
+// Text that ends like a JID is not one unless its user is in the JID
+// grammar: it is filler, so nothing in it survives.
+func TestTextEndingInAServerIsStillText(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	for _, text := range []string{
+		"联系我 PIN 1234 at Jalan Ampang 12 @s.whatsapp.net", "Selamat pagi Siti, OTP 4821 @g.us",
+		"Siti @s.whatsapp.net", "陈小明@s.whatsapp.net", "a.b.c@s.whatsapp.net",
+	} {
+		if looksLikeJID(text) {
+			t.Errorf("%q passes for a JID", text)
+		}
+		got := scrubber.str(text, field{path: "X.conversation", name: "conversation", index: -1})
+		found := tokens(got)
+		for _, word := range alphanumericRun.FindAllString(text, -1) {
+			if found[word] && !strings.Contains("s whatsapp net g us", word) {
+				t.Errorf("%q: %q survived in %q", text, word, got)
+			}
+		}
+	}
+}
+
+// An emoji field keeps exactly one emoji; anything else (letters as flags or
+// enclosed letters, a keycap, two emoji, a tag sequence that spells) becomes
+// the filler emoji.
+func TestAnEmojiFieldKeepsExactlyOneEmoji(t *testing.T) {
+	t.Parallel()
+	tags := func(text string) string {
+		out := "\U0001F3F4"
+		for _, r := range text {
+			out += string(0xE0000 + r)
+		}
+		return out + "\U000E007F"
+	}
+	for _, valid := range []string{"👍", "👍🏽", "❤️", "👨‍👩‍👧‍👦", "🇲🇾", tags("gbsct"), "🙃‍🔥", "🀄"} {
+		if !isOneEmoji(valid) {
+			t.Errorf("%q is one emoji", valid)
+		}
+	}
+	for _, invalid := range []string{
+		"🇯🇴🇭🇳🇹🇦🇳", "ⒿⓄⒽⓃ", "1️⃣", "👍👍", "a", tags("john"), "😀 ", "👨‍👩‍👧‍👦‍👦", "🅹", "‍", "❶",
+	} {
+		if isOneEmoji(invalid) {
+			t.Errorf("%q passes for one emoji", invalid)
+		}
+		reaction := &waE2E.Message{ReactionMessage: &waE2E.ReactionMessage{Text: proto.String(invalid)}}
+		got := NewScrubber(testKey, testBase).Scrub(reaction).(*waE2E.Message).GetReactionMessage().GetText()
+		if got != string(fillerEmoji) {
+			t.Errorf("reaction %q became %q", invalid, got)
+		}
+	}
+}
+
+// An integer that reads as a real time is rebased whatever its field's
+// name, unless the field is a reviewed size; one with an id's name maps; a
+// time a signed 32-bit field cannot hold once rebased is zeroed.
+func TestIntegersThatReadAsTimesAreRebasedAndIDsMap(t *testing.T) {
+	t.Parallel()
+	real := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+	scrubber := NewScrubber(testKey, testBase)
+	pinned := scrubber.Scrub(&waHistorySync.Conversation{Pinned: proto.Uint32(uint32(real.Unix()))}).(*waHistorySync.Conversation)
+	if want := uint32(Epoch.Add(real.Sub(testBase)).Unix()); pinned.GetPinned() != want {
+		t.Errorf("Conversation.pinned %d became %d, not %d", real.Unix(), pinned.GetPinned(), want)
+	}
+	certificate := scrubber.Scrub(&waCert.NoiseCertificate_Details{
+		Expires: proto.Uint64(uint64(real.Unix())), Serial: proto.Uint32(4242),
+	}).(*waCert.NoiseCertificate_Details)
+	if certificate.GetExpires() == uint64(real.Unix()) || certificate.GetSerial() == 4242 {
+		t.Errorf("certificate details kept %d and %d", certificate.GetExpires(), certificate.GetSerial())
+	}
+	business := scrubber.Scrub(&waE2E.ContextInfo_BusinessMessageForwardInfo{BusinessOwnerJID: proto.String("60123456789@s.whatsapp.net")})
+	if business.(*waE2E.ContextInfo_BusinessMessageForwardInfo).GetBusinessOwnerJID() == "60123456789@s.whatsapp.net" {
+		t.Error("a business owner JID survived")
+	}
+	image := scrubber.Scrub(&waE2E.ImageMessage{FileLength: proto.Uint64(1_500_000_000), Height: proto.Uint32(uint32(real.Unix()))}).(*waE2E.ImageMessage)
+	if image.GetFileLength() != 1_500_000_000 || image.GetHeight() == uint32(real.Unix()) {
+		t.Errorf("a 1.5 GB file's length became %d; a height of a time's size stayed %d", image.GetFileLength(), image.GetHeight())
+	}
+	if got := scrubber.integer(real.Unix(), field{path: "x.when", name: "when"}, 1<<31-1); got != 0 {
+		t.Errorf("a time in a signed 32-bit field became %d, which cannot be a rebased time", got)
+	}
+	if first, second := scrubber.integer(100012345678901, field{name: "whatsappBizAcctFbid"}, 1<<63-1),
+		scrubber.integer(100012345678901, field{name: "senderFbid"}, 1<<63-1); first == 100012345678901 || first != second {
+		t.Errorf("an fbid mapped to %d and %d: not a stable mapping", first, second)
+	}
+}
+
+// Bytes in a fixed-size array are key material like bytes in a slice.
+func TestByteArraysAreSecrets(t *testing.T) {
+	t.Parallel()
+	type holder struct{ Key [32]byte }
+	var in holder
+	copy(in.Key[:], "a 32-byte key that must not stay")
+	out := NewScrubber(testKey, testBase).Scrub(&in).(*holder)
+	if out.Key == in.Key || strings.Contains(string(out.Key[:]), "must not stay") {
+		t.Fatalf("a [32]byte key survived: %q", out.Key)
 	}
 }

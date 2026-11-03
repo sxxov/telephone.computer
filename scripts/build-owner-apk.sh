@@ -171,6 +171,16 @@ cd "$app_dir/android"
   exit 1
 }
 
+# The APK must not hold the connector's recorder (V1-13). build-mobile.sh checked the AAR it bound; this checks
+# what is installed: the replay package's name is in the Go library's symbol table whenever it is linked.
+apk="$app_dir/android/app/build/outputs/apk/release/app-release.apk"
+libraries="$(unzip -Z1 "$apk" | grep -c '^lib/.*/libgojni\.so$' || true)"
+marks="$(unzip -p "$apk" 'lib/*/libgojni.so' | LC_ALL=C grep -a -c -F 'telephone.computer/connector-runtime/replay.' || true)"
+if [[ -z "$libraries" || "$libraries" == "0" || "$marks" != "0" ]]; then
+  echo "the APK holds the connector's recorder, or no connector to check ($libraries libraries, $marks marks)" >&2
+  exit 1
+fi
+
 mkdir -p "$(dirname "$out")"
-cp "$app_dir/android/app/build/outputs/apk/release/app-release.apk" "$out"
+cp "$apk" "$out"
 echo "built $out ($(du -h "$out" | cut -f1))" >&2

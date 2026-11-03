@@ -13,7 +13,8 @@ import (
 
 // The value transforms. Every one keeps the value's length in runes and its
 // punctuation, so structure survives; none returns an original character
-// except punctuation, spaces and the few structural prefixes named here.
+// except those keptRune allows (spaces, punctuation, ASCII symbols) and the
+// few structural prefixes named here.
 
 // minDigitRun is the shortest run of digits treated as a number that could
 // name someone (a phone number, a LID, a group's creator). Shorter runs in a
@@ -62,11 +63,12 @@ func (s *Scrubber) digits(run string) string {
 	return string(out)
 }
 
-// user maps a JID's user part: every run of five or more digits through
-// digits, so a number reads the same in a JID, a mention and a vCard; letters
-// through mask. Shorter digit runs (agent, device) and separators stay.
+// user maps a JID's user part, which is in userForm: every run of digits
+// through digits, so a number reads the same in a JID, a mention and a
+// vCard; every run of letters through mask; '-' and '_' stay. WhatsApp's own
+// users (status, and the short numbers such as "0") stay.
 func (s *Scrubber) user(part string) string {
-	if part == types.StatusBroadcastJID.User {
+	if part == types.StatusBroadcastJID.User || (isDigits(part) && len(part) < minDigitRun) {
 		return part
 	}
 	var out strings.Builder
@@ -77,7 +79,7 @@ func (s *Scrubber) user(part string) string {
 		}
 		run := part[start:end]
 		switch {
-		case isASCIIDigit(rune(run[0])) && len(run) >= minDigitRun:
+		case isASCIIDigit(rune(run[0])):
 			out.WriteString(s.digits(run))
 		case isASCIILetter(rune(run[0])):
 			out.WriteString(s.mask(run))
@@ -93,32 +95,40 @@ func sameRunClass(a, b byte) bool {
 	return (isASCIIDigit(rune(a)) && isASCIIDigit(rune(b))) || (isASCIILetter(rune(a)) && isASCIILetter(rune(b)))
 }
 
-// jid maps a JID's user; the server, agent and device stay.
-func (s *Scrubber) jid(jid types.JID) types.JID {
+// mapJIDValue maps a JID's user; the server, agent and device stay. A user
+// outside userForm, which WhatsApp does not send, is masked whole, and the
+// review reports it.
+func (s *Scrubber) mapJIDValue(jid types.JID) types.JID {
+	if !userForm.MatchString(jid.User) {
+		jid.User = s.mask(jid.User)
+		return jid
+	}
 	jid.User = s.user(jid.User)
 	return jid
 }
 
-// looksLikeJID reports whether a string is a JID on one of WhatsApp's
-// servers, a bare server ("s.whatsapp.net") included.
-func looksLikeJID(value string) bool {
-	at := strings.LastIndexByte(value, '@')
-	return at != 0 && whatsAppServers[value[at+1:]]
-}
-
-// jidString maps a JID written as a string, user part by user part.
+// jidString maps a JID written as a string (looksLikeJID holds): the user
+// before its agent and device maps, the rest stays.
 func (s *Scrubber) jidString(value string) string {
 	at := strings.LastIndexByte(value, '@')
 	if at < 0 {
 		return value
 	}
-	return s.user(value[:at]) + value[at:]
+	proper := strings.IndexAny(value[:at], ".:")
+	if proper < 0 {
+		proper = at
+	}
+	return s.user(value[:proper]) + value[proper:]
 }
 
 // mask maps an identifier (a message id, a name, a path) to a keyed value of
-// the same shape: digits stay digits, letters stay letters of the same case,
-// a hexadecimal id stays hexadecimal, and whatsmeow's own id prefix stays so
-// its sends are still recognised as its own. A number keeps the digit mapping.
+// the same shape: digits stay digits, ASCII letters stay letters of the same
+// case, a hexadecimal id stays hexadecimal, and any other letter, mark or
+// digit becomes a keyed choice of its own script and category, so two names
+// in one script stay two names. whatsmeow's own id prefix stays so its sends
+// are still recognised as its own. A number keeps the digit mapping. Every
+// position draws on a keystream of the whole value, so no rune maps alike
+// across values.
 func (s *Scrubber) mask(value string) string {
 	if isDigits(value) && len(value) >= minDigitRun {
 		return s.digits(value)
@@ -128,15 +138,15 @@ func (s *Scrubber) mask(value string) string {
 		prefix, value = whatsmeow.WebMessageIDPrefix, value[len(whatsmeow.WebMessageIDPrefix):]
 	}
 	runes := []rune(value)
-	stream := s.keystream("mask", prefix+value, len(runes))
+	stream := s.keystream("mask", prefix+value, 2*len(runes))
 	hexUpper, hexLower := hexCase(value)
 	for i, r := range runes {
-		runes[i] = s.maskRune(r, stream[i], hexUpper, hexLower)
+		runes[i] = maskRune(r, int(stream[2*i])<<8|int(stream[2*i+1]), hexUpper, hexLower)
 	}
 	return prefix + string(runes)
 }
 
-func (s *Scrubber) maskRune(r rune, b byte, hexUpper, hexLower bool) rune {
+func maskRune(r rune, b int, hexUpper, hexLower bool) rune {
 	const hexDigits = "0123456789abcdef"
 	switch {
 	case (hexUpper || hexLower) && isHexRune(r):
@@ -151,8 +161,15 @@ func (s *Scrubber) maskRune(r rune, b byte, hexUpper, hexLower bool) rune {
 		return 'a' + rune(b%26)
 	case r >= 'A' && r <= 'Z':
 		return 'A' + rune(b%26)
+	case keptRune(r):
+		return r
+	case isEmoji(r):
+		return fillerEmoji
+	case isLetterMarkNumber(r):
+		set := sameScriptAndCategory(r)
+		return set[b%len(set)]
 	}
-	return s.filler(r)
+	return placeholder(r)
 }
 
 // secretString maps a URL or direct path: a WhatsApp media URL keeps its
@@ -181,14 +198,16 @@ func (s *Scrubber) secretBytes(value []byte) []byte {
 
 // text turns text into filler of the same length in the same script: each
 // letter, mark or digit becomes its script's first character of the same
-// category, each emoji becomes one emoji, and punctuation and spaces stay, so
-// formatting markers survive. A run of five or more digits maps like a JID
-// user, so a mention ("@60123456789") and a vCard number stay consistent.
+// category, each emoji becomes one emoji, spaces, punctuation and ASCII
+// symbols stay, so formatting markers survive, and every other symbol or
+// format character becomes its category's placeholder (filler). A run of
+// five or more digits maps like a JID user, so a mention ("@60123456789")
+// and a vCard number stay consistent; a shorter run becomes zeros.
 func (s *Scrubber) text(value string) string {
 	runes := []rune(value)
 	for start := 0; start < len(runes); {
 		if !isASCIIDigit(runes[start]) {
-			runes[start] = s.filler(runes[start])
+			runes[start] = filler(runes[start])
 			start++
 			continue
 		}
@@ -205,81 +224,6 @@ func (s *Scrubber) text(value string) string {
 		start = end
 	}
 	return string(runes)
-}
-
-// filler is the stand-in for one rune of text.
-func (s *Scrubber) filler(r rune) rune {
-	switch {
-	case isEmoji(r):
-		return fillerEmoji
-	case isVariationSelector(r):
-		return r
-	case unicode.IsLetter(r), unicode.IsMark(r), unicode.IsNumber(r):
-		return s.representative(r)
-	}
-	return r
-}
-
-func isEmoji(r rune) bool {
-	return (r >= 0x1F000 && r <= 0x1FAFF) || (r >= 0x2600 && r <= 0x27BF) || (r >= 0x2B00 && r <= 0x2BFF)
-}
-
-func isVariationSelector(r rune) bool {
-	return (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF)
-}
-
-// letterCategories are the categories filler keeps apart, so case and the
-// difference between letters, marks and digits survive.
-var letterCategories = []*unicode.RangeTable{
-	unicode.Lu, unicode.Ll, unicode.Lt, unicode.Lm, unicode.Lo,
-	unicode.Mn, unicode.Mc, unicode.Me, unicode.Nd, unicode.Nl, unicode.No,
-}
-
-// representative is the first rune of r's script in r's category: 'a' for a
-// Latin lower-case letter, '0' for an ASCII digit.
-func (s *Scrubber) representative(r rune) rune {
-	if out, ok := s.representatives[r]; ok {
-		return out
-	}
-	out := firstOfScriptAndCategory(r)
-	s.representatives[r] = out
-	return out
-}
-
-func firstOfScriptAndCategory(r rune) rune {
-	var category *unicode.RangeTable
-	for _, table := range letterCategories {
-		if unicode.Is(table, r) {
-			category = table
-			break
-		}
-	}
-	for _, script := range unicode.Scripts {
-		if !unicode.Is(script, r) {
-			continue
-		}
-		for _, span := range script.R16 {
-			for c := rune(span.Lo); c <= rune(span.Hi); c += rune(span.Stride) {
-				if unicode.Is(category, c) {
-					return c
-				}
-			}
-		}
-		for _, span := range script.R32 {
-			for c := rune(span.Lo); c <= rune(span.Hi); c += rune(span.Stride) {
-				if unicode.Is(category, c) {
-					return c
-				}
-			}
-		}
-	}
-	return 'x'
-}
-
-func isASCIIDigit(r rune) bool  { return r >= '0' && r <= '9' }
-func isASCIILetter(r rune) bool { return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') }
-func isHexRune(r rune) bool {
-	return isASCIIDigit(r) || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')
 }
 
 func isDigits(value string) bool {

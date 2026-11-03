@@ -15,19 +15,32 @@
 // # What the scrubber guarantees
 //
 //   - Every string and bytes field is transformed unless a reviewed rule names
-//     it a structural token and its value validates as one
-//     (testdata/kept-fields.golden lists those fields).
+//     it a structural token and its value validates as one (kept-fields.golden
+//     lists those fields); an emoji field keeps exactly one emoji.
 //   - Key material, hashes, media URLs and direct paths become keyed bytes or
-//     strings of the same length; JIDs, LIDs, numbers, ids and names map
-//     through a keyed hash, consistently everywhere (a mention, a quote, an
-//     edit target, the LID map); text becomes filler of the same length in
-//     the same script; times move onto Epoch; floats are zeroed.
+//     strings of the same length; JIDs, LIDs, numbers, ids (integer ids too)
+//     and names map through a keyed hash, consistently everywhere (a
+//     mention, a quote, an edit target, the LID map); text becomes filler of
+//     the same length in the same script, keeping only spaces, punctuation
+//     and ASCII symbols; floats are zeroed.
+//   - Every integer that reads as a real time (2009 to 2060, in seconds down
+//     to nanoseconds) moves onto Epoch whatever its field's name, except a
+//     size of a file in a field size-fields.golden lists.
 //   - The key is random per recording and never written.
 //   - The same key and input give the same bytes.
 //
 // The tests prove it by planting a unique value in every field of every type
-// a recording holds, and of every protobuf message they reach, and finding
-// none afterwards.
+// a recording holds, and of every protobuf message they reach (through
+// interfaces too), a real time in every integer, and finding none afterwards.
+//
+// # What is not recorded yet
+//
+// Encrypted reactions and poll votes carry payloads encrypted with the
+// message's secret, and media files are encrypted with their media key; the
+// scrubber maps both keys, so these fail closed: a replay cannot decrypt
+// them. V1-14 must not record poll-vote or encrypted-reaction cases until
+// synthetic keys exist: derived from the recording's key, the payload
+// re-encrypted in memory before the scrub. Media files are not recorded.
 //
 // # Recording workflow (V1-14)
 //
@@ -42,13 +55,21 @@
 //     repository.
 //  5. Review the diff summary:
 //     go run ./replay/cmd/review -against <committed recording> <recording>.
-//     It lists lines by type, withheld lines, any real date, every
-//     token-shaped value and every other string in full (the inline history
-//     decoded), and the change from the committed recording. A real name,
-//     word, number or date stops the commit: the scrubber gets a rule and a
-//     test first, then the case is recorded again.
+//     It decodes each line into its whatsmeow type, walks it as the scrubber
+//     did (the inline history included) and checks each value against what
+//     its field's treatment writes. ANOMALIES, listed in full, are values no
+//     scrub writes: a rune outside the filler's alphabet, a JID user outside
+//     the JID grammar, a verbatim value in a field off the reviewed list, a
+//     real time as a time or a number, a non-zero float, a line not in the
+//     recorder's encoding. It also lists, in full, what a person must judge
+//     (every value kept verbatim, every mapped JID, every masked name), the
+//     withheld lines, and the change from the committed recording. An
+//     anomaly, or a real name, word or number in those lists, stops the
+//     commit: the scrubber gets a rule and a test first, then the case is
+//     recorded again.
 //  6. Approve: put the recording at testdata/whatsapp/<case>/recording.jsonl
-//     and run the review again with -approve -reviewer <name>. The stamp,
+//     and run the review again with -approve -reviewer <name>; it refuses a
+//     recording with an anomaly or a withheld line. The stamp,
 //     <recording>.review, holds the sha256 of the exact bytes reviewed.
 //     TestEveryCommittedRecordingIsReviewed fails for a recording without a
 //     matching stamp, so nothing unreviewed or edited after review passes.
