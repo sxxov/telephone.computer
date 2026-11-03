@@ -9,6 +9,25 @@ import (
 	"context"
 )
 
+const claimDeferred = `-- name: ClaimDeferred :execrows
+UPDATE deferred SET attempts = attempts + 1, due_at = ? WHERE id = ?
+`
+
+type ClaimDeferredParams struct {
+	DueAt int64
+	ID    int64
+}
+
+// Claims work before it runs: counts the attempt and sets when it is due again should it fail, or should the process
+// die while it runs. No row is claimed when the work has since been replaced, which gave it a new id.
+func (q *Queries) ClaimDeferred(ctx context.Context, arg ClaimDeferredParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimDeferred, arg.DueAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const dueDeferred = `-- name: DueDeferred :many
 SELECT id, kind, key, attempts, payload FROM deferred WHERE due_at <= ? ORDER BY due_at, id LIMIT ?
 `
@@ -62,20 +81,6 @@ DELETE FROM deferred WHERE id = ?
 
 func (q *Queries) FinishDeferred(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, finishDeferred, id)
-	return err
-}
-
-const retryDeferred = `-- name: RetryDeferred :exec
-UPDATE deferred SET attempts = attempts + 1, due_at = ? WHERE id = ?
-`
-
-type RetryDeferredParams struct {
-	DueAt int64
-	ID    int64
-}
-
-func (q *Queries) RetryDeferred(ctx context.Context, arg RetryDeferredParams) error {
-	_, err := q.db.ExecContext(ctx, retryDeferred, arg.DueAt, arg.ID)
 	return err
 }
 

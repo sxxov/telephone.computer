@@ -47,7 +47,8 @@ func New(control *sql.DB, handlers map[string]Handler, logger *slog.Logger, now 
 	return &Ticker{queries: controldb.New(control), handlers: handlers, logger: logger, now: now}
 }
 
-// Run ticks every Interval until ctx ends, then returns once the tick in progress has recorded its outcome.
+// Run ticks every Interval until ctx ends, then returns once the tick in progress has recorded its outcome. A tick cut
+// short by ctx ending is not a failure: the work it did not claim stays due.
 func (t *Ticker) Run(ctx context.Context) {
 	ticker := time.NewTicker(Interval)
 	defer ticker.Stop()
@@ -56,7 +57,7 @@ func (t *Ticker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := t.Tick(ctx); err != nil {
+			if err := t.Tick(ctx); err != nil && ctx.Err() == nil {
 				t.logger.Error("deferred tick failed", logging.Attr.Err(err))
 			}
 		}
@@ -82,28 +83,33 @@ func (t *Ticker) Tick(ctx context.Context) error {
 	}
 }
 
-// run runs one row, then deletes it or schedules its retry. The outcome is recorded even when ctx has ended, since
-// the work is done or failed either way.
+// run claims one row, runs it, and deletes it when it is done. The claim commits the attempt and the retry's due time
+// before the handler runs, so work that fails, or that kills the process (a fatal error, the kernel's out-of-memory
+// kill), waits out its backoff after a restart instead of running again at once and crash-looping the server. Work
+// replaced since it was read is not claimed; its new row runs in its own time. The deletion is recorded even when ctx
+// has ended, since the work is done.
 func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time.Time) error {
-	var err error
+	claimed, err := t.queries.ClaimDeferred(ctx, controldb.ClaimDeferredParams{
+		DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
+	})
+	if err != nil || claimed == 0 {
+		return err
+	}
 	if handler, ok := t.handlers[row.Kind]; ok {
 		err = t.call(ctx, handler, row)
 	} else {
 		err = errNoHandler
 	}
-	record := context.WithoutCancel(ctx)
 	if err == nil {
-		return t.queries.FinishDeferred(record, row.ID)
+		return t.queries.FinishDeferred(context.WithoutCancel(ctx), row.ID)
 	}
 	t.logger.Warn("deferred work failed", logging.Attr.Kind(logging.Name(row.Kind)), logging.Attr.Attempts(row.Attempts+1),
 		logging.Attr.Err(err))
-	return t.queries.RetryDeferred(record, controldb.RetryDeferredParams{
-		DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
-	})
+	return nil
 }
 
 // call runs a row's handler at the job's boundary, as Connect does a call's (RFC §7.4): a panic fails only this row,
-// which backs off like any failure, and the ticker goes on to the next. The panic is logged as its type and the
+// which its claim has backed off like any failure, and the ticker goes on to the next. The panic is logged as its type and the
 // frames, never its value, which may hold the work's content. A panic on a goroutine the handler starts is not caught.
 func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
 	defer func() {

@@ -217,6 +217,86 @@ func TestAPanickingHandlerFailsOnlyItsOwnWork(t *testing.T) {
 	}
 }
 
+// Work replaced after a tick read it, here by the handler before it, is not claimed: its new row runs in its own time.
+func TestWorkReplacedBeforeItsTurnRunsAsReplaced(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	for _, w := range []controldb.ScheduleDeferredParams{
+		{Kind: "chain", Key: "a", DueAt: t0.Add(-2 * time.Second).UnixMilli(), Payload: []byte{}},
+		{Kind: "doorbell", Key: "b", DueAt: t0.Add(-time.Second).UnixMilli(), Payload: []byte("old")},
+	} {
+		if err := q.ScheduleDeferred(t.Context(), w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ran []string
+	ticker := New(data.Control, map[string]Handler{
+		"chain": func(ctx context.Context, _ string, _ []byte) error {
+			ran = append(ran, "chain")
+			return q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
+				Kind: "doorbell", Key: "b", DueAt: t0.Add(time.Minute).UnixMilli(), Payload: []byte("new"),
+			})
+		},
+		"doorbell": func(_ context.Context, _ string, payload []byte) error {
+			ran = append(ran, "doorbell "+string(payload))
+			return nil
+		},
+	}, slog.New(slog.DiscardHandler), func() time.Time { return t0 })
+
+	if err := ticker.Tick(t.Context()); err != nil || !slices.Equal(ran, []string{"chain"}) {
+		t.Fatalf("the tick ran %q (%v), want only the work that replaced the other", ran, err)
+	}
+	rows, err := due(t.Context(), data.Control, t0.Add(time.Minute))
+	if err != nil || len(rows) != 1 || string(rows[0].Payload) != "new" || rows[0].Attempts != 0 {
+		t.Fatalf("rows %+v, %v: want the replacing work, unclaimed", rows, err)
+	}
+}
+
+// Work is claimed before its handler runs: while the handler runs, a second handle on the data directory, as a
+// restarted server would open it, already sees the attempt counted and the work not due until its backoff. So work
+// whose handler kills the process (a fatal error, the kernel's out-of-memory kill) cannot crash-loop the server. The
+// kill itself is an L5 case (RFC §9.1).
+func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	data, err := store.Open(t.Context(), dir, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	restarted, err := store.Open(t.Context(), dir, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restarted.Close() })
+	if err := controldb.New(data.Control).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+		Kind: "boom", Key: "user-1", DueAt: t0.Add(-time.Second).UnixMilli(), Payload: []byte{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var dueNow, dueAfterBackoff []controldb.DueDeferredRow
+	var readErr error
+	ticker := New(data.Control, map[string]Handler{"boom": func(ctx context.Context, _ string, _ []byte) error {
+		dueNow, readErr = due(ctx, restarted.Control, t0)
+		if readErr == nil {
+			dueAfterBackoff, readErr = due(ctx, restarted.Control, t0.Add(Backoff(1)))
+		}
+		return nil
+	}}, slog.New(slog.DiscardHandler), func() time.Time { return t0 })
+	if err := ticker.Tick(t.Context()); err != nil || readErr != nil {
+		t.Fatal(err, readErr)
+	}
+	if len(dueNow) != 0 || len(dueAfterBackoff) != 1 || dueAfterBackoff[0].Attempts != 1 {
+		t.Fatalf("while the handler ran, a second handle saw %+v due at once and %+v after Backoff(1): want nothing "+
+			"due before the backoff, then the work with its attempt counted", dueNow, dueAfterBackoff)
+	}
+}
+
 func TestATickDrainsMoreThanABatch(t *testing.T) {
 	t.Parallel()
 	data, err := store.Open(t.Context(), t.TempDir(), t0)
