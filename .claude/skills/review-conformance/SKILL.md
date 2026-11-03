@@ -29,7 +29,8 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
 4. For each, look for an owner by what it computes, not by its name, in the repository and the worktree: RFC §8.4's
    table first, then search (grep, find) for the same inputs or the same output, in `shared/` first. The same derived
    value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
-5. Each check on a value: if its file is not a boundary in RFC §8.3, it is item 3.
+5. Each check on a value in product code (`core/`, `server/`, `shared/`): outside a boundary package of RFC §8.3
+   (`tools/internal/scope/scope.go#Boundaries`), it is item 3. A tool's own flags and files are its boundary.
 6. Each type, enum, route, limit or row: if `schema/`, a generated `gen` folder or sqlc owns it, it is item 4.
 7. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2).
 8. Items 1 and 5, a branch on a network's name outside the network packages, and a workaround around upstream code
