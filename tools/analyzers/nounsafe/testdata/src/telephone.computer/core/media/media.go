@@ -1,6 +1,6 @@
-// Package media is the core's, outside the rule's scope: C there takes a proposal, not this analyzer.
+// Package media is the core's, where C takes a proposal that names the package in scope.Cgo.
 package media
 
-import "C"
+import "C" // want `imports C, which the core takes only by proposal`
 
 func Size() C.int { return 0 }

@@ -76,6 +76,10 @@ var Validators = []string{
 	"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go", "connectrpc.com/validate",
 }
 
+// Cgo are the core's packages that may import C, each by a proposal: C code reads any Go memory, sensitive values
+// included, and links native code into both phones' apps. None does today. Under server/ and shared/ none may.
+var Cgo []string
+
 // Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, the
 // captured log with the content sentinel, and the child process a test is killed in (the fake clock is the standard
 // library's testing/synctest). They alone hold the tests' shared helpers, and they decode their own fixture files,
