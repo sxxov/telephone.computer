@@ -4,9 +4,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"telephone.computer/tools/internal/fixture"
 )
 
 const config = "version: v2\nmodules:\n  - path: schema\nbreaking:\n  use: [WIRE_JSON]\n"
@@ -28,7 +29,7 @@ func proto(fields string) string {
 func TestRunFailsOnABreakingChange(t *testing.T) {
 	repo := newRepo(t)
 	commit(t, repo, map[string]string{"buf.yaml": config, "schema/x/v1/x.proto": proto("string a = 1;\nstring b = 2;\n")})
-	put(t, repo, "schema/x/v1/x.proto", proto("string a = 1;\n"))
+	fixture.Write(t, repo, map[string]string{"schema/x/v1/x.proto": proto("string a = 1;\n")})
 	var out strings.Builder
 	if err := run(repo, &out, io.Discard); err == nil {
 		t.Fatal("run() passed a deleted field")
@@ -41,7 +42,7 @@ func TestRunFailsOnABreakingChange(t *testing.T) {
 func TestRunPassesAnAddedField(t *testing.T) {
 	repo := newRepo(t)
 	commit(t, repo, map[string]string{"buf.yaml": config, "schema/x/v1/x.proto": proto("string a = 1;\n")})
-	put(t, repo, "schema/x/v1/x.proto", proto("string a = 1;\nstring b = 2;\n"))
+	fixture.Write(t, repo, map[string]string{"schema/x/v1/x.proto": proto("string a = 1;\nstring b = 2;\n")})
 	if err := run(repo, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run() = %v, want nil", err)
 	}
@@ -62,8 +63,7 @@ func TestRunJudgesABranchOnItsOwnChanges(t *testing.T) {
 func TestRunPassesWhenTheBaseHasNoSchema(t *testing.T) {
 	repo := newRepo(t)
 	commit(t, repo, map[string]string{"readme.md": "x\n"})
-	put(t, repo, "buf.yaml", config)
-	put(t, repo, "schema/x/v1/x.proto", proto("string a = 1;\n"))
+	fixture.Write(t, repo, map[string]string{"buf.yaml": config, "schema/x/v1/x.proto": proto("string a = 1;\n")})
 	var out strings.Builder
 	if err := run(repo, &out, io.Discard); err != nil {
 		t.Fatalf("run() = %v, want nil", err)
@@ -85,23 +85,10 @@ func newRepo(t *testing.T) string {
 
 func commit(t *testing.T, repo string, files map[string]string) {
 	t.Helper()
-	for rel, body := range files {
-		put(t, repo, rel, body)
-	}
+	fixture.Write(t, repo, files)
 	inRepo(t, repo, "add", "-A")
 	inRepo(t, repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
 		"commit", "-q", "--no-verify", "-m", "commit")
-}
-
-func put(t *testing.T, repo, rel, body string) {
-	t.Helper()
-	p := filepath.Join(repo, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func inRepo(t *testing.T, repo string, args ...string) {

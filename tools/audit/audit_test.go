@@ -2,11 +2,11 @@ package audit_test
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"telephone.computer/tools/audit"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // TestEveryMetricIsOn is the meta-test: each metric package beside this one is counted, under its own name.
@@ -38,15 +38,10 @@ func TestCarriedPatches(t *testing.T) {
 	if patches, err := audit.CarriedPatches(root); err != nil || len(patches) != 0 {
 		t.Fatalf("no folder: %v, %v; want none", patches, err)
 	}
-	dir := filepath.Join(root, audit.Patches)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"0001-whatsmeow-lid.patch", "README.md"} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fixture.Write(t, root, map[string]string{
+		audit.Patches + "/0001-whatsmeow-lid.patch": "",
+		audit.Patches + "/README.md":                "",
+	})
 	if patches, err := audit.CarriedPatches(root); err != nil || !slices.Equal(patches, []string{"0001-whatsmeow-lid.patch"}) {
 		t.Fatalf("CarriedPatches = %v, %v; want the one .patch file", patches, err)
 	}

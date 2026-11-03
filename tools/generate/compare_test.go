@@ -1,10 +1,10 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
+
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestCompare(t *testing.T) {
@@ -55,7 +55,9 @@ func TestCompare(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tree, fresh := write(t, c.tree), write(t, c.fresh)
+			tree, fresh := t.TempDir(), t.TempDir()
+			fixture.Write(t, tree, c.tree)
+			fixture.Write(t, fresh, c.fresh)
 			got, err := compare(tree, fresh, c.have)
 			if err != nil {
 				t.Fatal(err)
@@ -78,19 +80,4 @@ func TestInGen(t *testing.T) {
 			t.Errorf("inGen(%q) = %v, want %v", rel, got, want)
 		}
 	}
-}
-
-func write(t *testing.T, files map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for rel, body := range files {
-		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
 }

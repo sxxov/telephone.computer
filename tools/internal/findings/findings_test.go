@@ -8,6 +8,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/internal/fixture"
 )
 
 func finding(rule, file, scope string) baselines.Finding {
@@ -25,13 +26,10 @@ func check(found ...baselines.Finding) findings.Check {
 func run(t *testing.T, c findings.Check, baseline string, opts findings.Options) (code int, stdout, stderr, after string) {
 	t.Helper()
 	root := t.TempDir()
-	path := filepath.Join(root, "baseline.txt")
-	if err := os.WriteFile(path, []byte(baseline), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Write(t, root, map[string]string{"baseline.txt": baseline})
 	var out, errs strings.Builder
 	code = c.Run(root, []string{"./..."}, opts, &out, &errs)
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join(root, "baseline.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

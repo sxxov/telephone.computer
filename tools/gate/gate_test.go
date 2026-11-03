@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -40,13 +41,7 @@ func run(t *testing.T, dir string, args ...string) string {
 
 func commit(t *testing.T, dir, name, content string) string {
 	t.Helper()
-	path := filepath.Join(dir, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	fixture.Write(t, dir, map[string]string{name: content})
 	run(t, dir, "add", name)
 	run(t, dir, "commit", "--quiet", "--allow-empty", "--message", "Change "+name)
 	return run(t, dir, "rev-parse", "HEAD")

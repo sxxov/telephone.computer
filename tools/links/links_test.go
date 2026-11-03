@@ -1,11 +1,11 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"telephone.computer/tools/internal/fixture"
 )
 
 func TestExtract(t *testing.T) {
@@ -39,22 +39,15 @@ func TestExtract(t *testing.T) {
 // A good tree passes and a bad link fails, naming its file and line.
 func TestRun(t *testing.T) {
 	root := t.TempDir()
-	write := func(name, text string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("readme.md", "[guide](guide/page.md) and [folder](guide/)\n")
-	write("guide/page.md", "[back](../readme.md#top)\n")
+	fixture.Write(t, root, map[string]string{
+		"readme.md":     "[guide](guide/page.md) and [folder](guide/)\n",
+		"guide/page.md": "[back](../readme.md#top)\n",
+	})
 	var out, errs strings.Builder
 	if code := run(root, []string{"readme.md", "guide/page.md"}, false, &out, &errs); code != 0 {
 		t.Fatalf("good tree: exit %d, %s", code, errs.String())
 	}
-	write("guide/page.md", "[back](../readme.md)\n\n[gone](gone.md)\n")
+	fixture.Write(t, root, map[string]string{"guide/page.md": "[back](../readme.md)\n\n[gone](gone.md)\n"})
 	out.Reset()
 	if code := run(root, []string{"readme.md", "guide/page.md"}, false, &out, &errs); code != 1 ||
 		!strings.Contains(errs.String(), "guide/page.md:3: broken link to gone.md") {

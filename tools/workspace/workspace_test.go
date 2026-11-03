@@ -1,11 +1,11 @@
 package workspace_test
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/workspace"
 )
 
@@ -23,9 +23,7 @@ func TestModules(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			if err := os.WriteFile(filepath.Join(root, "go.work"), []byte(tc.work), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			fixture.Write(t, root, map[string]string{"go.work": tc.work})
 			got, err := workspace.Modules(root)
 			if tc.fails {
 				if err == nil {
