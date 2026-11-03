@@ -12,10 +12,9 @@ import (
 	"unicode/utf8"
 )
 
-// Sum is the digest of value under domain. A domain names one kind of identity and its version ("chat_key.v1"), so
-// two kinds never share a digest. A value is nil, a string, a bool, an int or int64, or a []string, []any or
-// map[string]any of values. Anything else is a programming error, and Sum panics.
-func Sum(domain string, value any) string {
+// Sum is the digest of value under domain, one of the Domain constants. A value is nil, a string, a bool, an int or
+// int64, or a []string, []any or map[string]any of values. Anything else is a programming error, and Sum panics.
+func Sum(domain Domain, value any) string {
 	hash := sha256.New()
 	hash.Write([]byte(domain))
 	hash.Write([]byte{0})

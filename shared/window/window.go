@@ -25,8 +25,6 @@ type Source struct {
 	Revision string
 }
 
-const keyDomain = "window_key.v1"
-
 // Key is the window_key: the digest of the chat key, the kind and each source's message, part and revision, in
 // window order. It holds no content and nothing one device alone knows, so a window keeps its key when it is planned
 // again after a restart, the server single-flights and acknowledges uploads by it, and a later edit of a message is a
@@ -36,7 +34,7 @@ func Key(chatKey string, kind Kind, sources []Source) string {
 	for index, source := range sources {
 		ids[index] = []string{source.MessageID, source.PartID, source.Revision}
 	}
-	return digest.Sum(keyDomain, []any{chatKey, string(kind), ids})
+	return digest.Sum(digest.WindowKey, []any{chatKey, string(kind), ids})
 }
 
 // MessagesMax bounds one window's messages. The token budget alone would admit thousands of short messages ("ok", a

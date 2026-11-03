@@ -13,16 +13,11 @@ import (
 	"telephone.computer/shared/digest"
 )
 
-const (
-	keyDomain       = "chat_key.v1"
-	canonicalDomain = "canonical_chat.v1"
-)
-
 // Of is the chat key: one chat as one linked account sees it, so the same WhatsApp group has a different key on each
 // member's account. It is the digest of [network, accountID, null, conversationID]. The null is a realm no network
 // ever filled; it stays so that keys keep the values both former implementations agreed on.
 func Of(network, accountID, conversationID string) string {
-	return digest.Sum(keyDomain, []any{network, accountID, nil, conversationID})
+	return digest.Sum(digest.ChatKey, []any{network, accountID, nil, conversationID})
 }
 
 // CanonicalID is the conversation every participant shares, so members of one WhatsApp group on different accounts
@@ -34,5 +29,5 @@ func CanonicalID(network, accountID, conversationID string) string {
 	if network != "whatsapp" || !strings.HasSuffix(conversationID, "@g.us") {
 		return Of(network, accountID, conversationID)
 	}
-	return digest.Sum(canonicalDomain, []any{network, nil, conversationID})
+	return digest.Sum(digest.CanonicalChat, []any{network, nil, conversationID})
 }
