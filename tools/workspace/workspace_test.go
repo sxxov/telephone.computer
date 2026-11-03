@@ -7,7 +7,10 @@ import (
 	"slices"
 	"testing"
 
+	"golang.org/x/mod/modfile"
+
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -146,15 +149,27 @@ func TestBuilds(t *testing.T) {
 	}
 }
 
-// The repository's own go.work parses, and lists the modules the checks must cover.
+// The repository's own go.work parses, and lists the modules the checks must cover. Each module's path is its folder
+// under scope.Root, which every rule that judges product code by import path relies on: a module named otherwise, used
+// from a folder inside the core, would hide its code from them all.
 func TestRepository(t *testing.T) {
-	modules, err := workspace.Modules(filepath.Join("..", ".."))
+	root := filepath.Join("..", "..")
+	modules, err := workspace.Modules(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, module := range []string{"core", "server", "shared", "tools"} {
 		if !slices.Contains(modules, module) {
 			t.Errorf("go.work does not use %s: %v", module, modules)
+		}
+	}
+	for _, module := range modules {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(module), "go.mod"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := modfile.ModulePath(data), scope.Root+"/"+module; got != want {
+			t.Errorf("go.work uses %s, whose module is %s; want %s", module, got, want)
 		}
 	}
 	for _, c := range workspace.Configurations {
