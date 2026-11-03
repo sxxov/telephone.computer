@@ -1,5 +1,6 @@
 package computer.telephone.coreclient
 
+import app.cash.turbine.test
 import java.io.File
 import java.time.Instant
 import kotlin.test.Test
@@ -9,7 +10,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.test.runTest
 
 // The golden files in tools/codegen/testdata, which the Swift tests read too: lines of a name and a value. wire.txt
@@ -46,8 +46,6 @@ class WireTest {
     @Test
     fun observedChangesApplyInOrder() = runTest {
         val start = listOf(TimelineRow(key = "b", sentAt = Instant.now(), status = MessageStatus.READ))
-        val rows = CoreAPIClient(Transport).observeTimeline(ObserveTimelineRequest(chatKey = "c"))
-            .fold(start) { rows, update -> update.applyTo(rows) }
         val a = TimelineRow(
             key = "a",
             senderName = "A",
@@ -55,7 +53,10 @@ class WireTest {
             sentAt = Instant.ofEpochSecond(1234, 5),
             status = MessageStatus.SENT,
         )
-        assertEquals(listOf(a), rows)
+        CoreAPIClient(Transport).observeTimeline(ObserveTimelineRequest(chatKey = "c")).test {
+            assertEquals(listOf(a), awaitItem().applyTo(start))
+            awaitComplete()
+        }
     }
 
     @Test
