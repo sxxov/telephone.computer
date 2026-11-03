@@ -8,13 +8,11 @@ android-sdk = "36"
 kotlin = "2.3.20"
 kotlinx-coroutines = "1.10.2"
 junit-jupiter = "5.13.4"
-# Compose 1.12, material3 from 1.5.0-alpha19 and lifecycle 2.11 need compileSdk 37; until the build moves there, the
-# last of each that compiles against 36. Material 3 Expressive (MaterialExpressiveTheme) is internal in material3 1.4,
-# the BOM's.
+# Compose 1.12 and material3 from 1.5.0-alpha19 need compileSdk 37; until the build moves there, the last of each that
+# compiles against 36. Material 3 Expressive (MaterialExpressiveTheme) is internal in material3 1.4, the BOM's.
 compose-bom = "2026.06.01"
 material3 = "1.5.0-alpha18"
 activity = "1.13.0"
-lifecycle = "2.10.0"
 roborazzi = "1.77.0"
 robolectric = "4.17"
 # The scanner Roborazzi's generated preview tests are built against: they fail at run time on 0.10.
@@ -33,7 +31,6 @@ junit4 = { module = "junit:junit", version = "4.13.2" }
 androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 turbine = { module = "app.cash.turbine:turbine", version = "1.2.1" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
-androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }

@@ -46,5 +46,4 @@ dependencies {
     implementation(project(":designsystem"))
     implementation(project(":feature:chats"))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.process)
 }
