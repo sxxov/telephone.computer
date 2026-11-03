@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -96,21 +95,18 @@ func (k *keyed) str(value string, f field) string {
 	switch {
 	case isTimeString(rule, f, value):
 	case rule == mapJID:
-		k.user(value[:max(strings.LastIndexByte(value, '@'), 0)])
+		user, _ := splitJIDString(value)
+		k.user(user)
 	case rule == mapID || rule == mapName || rule == mapSecret:
 		k.add(rule, value)
 	}
 	return value
 }
 
-// user adds a JID's user, before its agent and device, as the scrubber maps
-// it; the status broadcast and PSA users stay as they are.
-func (k *keyed) user(part string) {
-	if cut := strings.IndexAny(part, ".:"); cut >= 0 {
-		part = part[:cut]
-	}
-	if part != "" && part != types.StatusBroadcastJID.User && part != types.PSAJID.User {
-		k.add(mapJID, part)
+// user adds a JID's user, unless the scrubber leaves it as it is.
+func (k *keyed) user(user string) {
+	if user != "" && !whatsAppOwnUser(user) {
+		k.add(mapJID, user)
 	}
 }
 
