@@ -5,7 +5,6 @@ package validation
 import (
 	"go/ast"
 	"go/types"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
@@ -22,8 +21,6 @@ var Analyzer = &analysis.Analyzer{
 
 var names = map[string]bool{"Validate": true, "ValidateAll": true}
 
-var validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
-
 func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
 		return nil, nil
@@ -38,20 +35,11 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
-			if ok && (names[fn.Name()] || fn.Pkg() != nil && isValidator(fn.Pkg().Path())) {
+			if ok && (names[fn.Name()] || fn.Pkg() != nil && scope.Under(fn.Pkg().Path(), scope.Validators...)) {
 				pass.Reportf(call.Pos(), "validates outside a boundary: trust the typed value here")
 			}
 			return true
 		})
 	}
 	return nil, nil
-}
-
-func isValidator(path string) bool {
-	for _, validator := range validators {
-		if path == validator || strings.HasPrefix(path, validator+"/") {
-			return true
-		}
-	}
-	return false
 }

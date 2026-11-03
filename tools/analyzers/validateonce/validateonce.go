@@ -20,9 +20,6 @@ var Analyzer = &analysis.Analyzer{
 	Run:  run,
 }
 
-// validators are the protovalidate modules.
-var validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
-
 // decoders maps each JSON decoding function to the index of its destination argument.
 var decoders = map[string]int{
 	"encoding/json.Unmarshal":                                                     1,
@@ -41,7 +38,8 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if obj := pass.TypesInfo.Uses[node]; obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), validators...) {
+				obj := pass.TypesInfo.Uses[node]
+				if obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
 			case *ast.CallExpr:

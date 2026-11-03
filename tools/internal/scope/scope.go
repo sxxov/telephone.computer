@@ -51,6 +51,9 @@ func Product(pass *analysis.Pass) bool {
 // Matrix side, and generated code (RFC 8.3).
 var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root + "/core/bridge", Root + "/shared/gen"}
 
+// Validators are the protovalidate modules, which only Boundaries call.
+var Validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
+
 // Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, and
 // the captured log with the content sentinel (the fake clock is the standard library's testing/synctest). They alone
 // hold the tests' shared helpers, and they decode their own fixture files, which is where those enter.
