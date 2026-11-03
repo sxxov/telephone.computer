@@ -1,5 +1,5 @@
 // Command codegen is our protoc plugin, run by buf generate. Its lang option picks the output:
-//   - go: the core API's dispatcher, beside the core's protoc-gen-go types;
+//   - go: the core API's dispatcher, and Go's side of its observed responses, beside the core's protoc-gen-go types;
 //   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
 //   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types,
 //     and the codecs their handlers install, whose errors quote no request;

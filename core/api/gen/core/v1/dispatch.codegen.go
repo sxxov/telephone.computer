@@ -103,3 +103,25 @@ func stream[Req, Res proto.Message](ctx context.Context, b []byte, req Req, meth
 		return send(b)
 	})
 }
+
+// ObservedRow is a row of an observed query, identified by its key for its whole life: its first field.
+type ObservedRow interface {
+	proto.Message
+	GetKey() string
+}
+
+// ObservedResponse is an observed query's response with rows R, in the shape RowChange describes: a snapshot
+// replaces the rows with GetRows, in order; otherwise GetChanges apply in order, and each insert or update takes
+// its row from GetRows by index.
+type ObservedResponse[R ObservedRow] interface {
+	proto.Message
+	GetSnapshot() bool
+	GetRows() []R
+	GetChanges() []*RowChange
+}
+
+// NewObserveTimelineResponse is an update of ObserveTimeline: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveTimelineResponse(snapshot bool, rows []*TimelineRow, changes []*RowChange) *ObserveTimelineResponse {
+	return &ObserveTimelineResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}

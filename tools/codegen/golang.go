@@ -15,9 +15,11 @@ var (
 )
 
 // golang writes the core's dispatcher, one file per Go package: an interface per service, and Call and Subscribe,
-// which the app bindings use to reach any method by its procedure name with encoded messages.
+// which the app bindings use to reach any method by its procedure name with encoded messages; and, where a method is
+// observed, Go's side of RowChange's shape, which the core's diff engine builds updates with.
 func golang(gen *protogen.Plugin, files []*protogen.File) error {
-	if _, err := newAPI(files); err != nil {
+	a, err := newAPI(files)
+	if err != nil {
 		return err
 	}
 	byPackage := map[protogen.GoImportPath][]*protogen.Service{}
@@ -32,13 +34,13 @@ func golang(gen *protogen.Plugin, files []*protogen.File) error {
 		byPackage[f.GoImportPath] = append(byPackage[f.GoImportPath], f.Services...)
 	}
 	for _, f := range order {
-		dispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath),
+		dispatcher(gen.NewGeneratedFile(path.Dir(f.Desc.Path())+"/dispatch.codegen.go", f.GoImportPath), a,
 			f.GoPackageName, byPackage[f.GoImportPath])
 	}
 	return nil
 }
 
-func dispatcher(g *protogen.GeneratedFile, pkg protogen.GoPackageName, services []*protogen.Service) {
+func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, services []*protogen.Service) {
 	g.P(header("//"))
 	g.P()
 	g.P("package ", pkg)
@@ -46,6 +48,48 @@ func dispatcher(g *protogen.GeneratedFile, pkg protogen.GoPackageName, services 
 	unary, streams := interfaces(g, services)
 	entrypoints(g, unary, streams)
 	codecs(g, len(streams) > 0)
+	observedResponses(g, a, streams)
+}
+
+// observedResponses writes Go's side of RowChange's shape, as the app languages have it: the constraints on an observed
+// query's rows and responses, and a constructor per response, through which generic code builds one.
+func observedResponses(g *protogen.GeneratedFile, a *api, streams []*protogen.Method) {
+	if len(streams) == 0 {
+		return
+	}
+	msg := g.QualifiedGoIdent(goProto.Ident("Message"))
+	change := g.QualifiedGoIdent(streams[0].Output.Fields[2].Message.GoIdent)
+	g.P()
+	g.P("// ObservedRow is a row of an observed query, identified by its key for its whole life: its first field.")
+	g.P("type ObservedRow interface {")
+	g.P(msg)
+	g.P("GetKey() string")
+	g.P("}")
+	g.P()
+	g.P("// ObservedResponse is an observed query's response with rows R, in the shape ", change, " describes: a snapshot")
+	g.P("// replaces the rows with GetRows, in order; otherwise GetChanges apply in order, and each insert or update takes")
+	g.P("// its row from GetRows by index.")
+	g.P("type ObservedResponse[R ObservedRow] interface {")
+	g.P(msg)
+	g.P("GetSnapshot() bool")
+	g.P("GetRows() []R")
+	g.P("GetChanges() []*", change)
+	g.P("}")
+	seen := map[*protogen.Message]bool{}
+	for _, m := range streams {
+		if seen[m.Output] {
+			continue
+		}
+		seen[m.Output] = true
+		res, row := g.QualifiedGoIdent(m.Output.GoIdent), g.QualifiedGoIdent(a.responses[m.Output.Desc.FullName()].GoIdent)
+		f := m.Output.Fields
+		g.P()
+		g.P("// New", res, " is an update of ", m.GoName, ": a snapshot of rows, or changes whose inserts and updates")
+		g.P("// take their row from rows.")
+		g.P("func New", res, "(snapshot bool, rows []*", row, ", changes []*", change, ") *", res, " {")
+		g.P("return &", res, "{", f[0].GoName, ": snapshot, ", f[1].GoName, ": rows, ", f[2].GoName, ": changes}")
+		g.P("}")
+	}
 }
 
 // interfaces writes API, an interface per service and the procedure names, and returns the unary and streaming methods.

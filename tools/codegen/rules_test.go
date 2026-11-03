@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -64,6 +65,34 @@ const (
 func observed(fields string) string {
 	return row + ` message_type { name: "Req" } message_type { name: "Res" ` + fields + ` }` +
 		` service { name: "S" method { name: "Watch" input_type: ".t.v1.Req" output_type: ".t.v1.Res" server_streaming: true } }`
+}
+
+// Go's side of an observed method's response: the constraints on rows and responses, and a constructor, through which
+// the core's generic diff engine builds the method's updates.
+func TestGoBuildsEachObservedResponse(t *testing.T) {
+	t.Parallel()
+	const message = `field { name: "%s" json_name: "%[1]s" number: %d label: %s type: %s %s }`
+	res := fmt.Sprintf(message, "snapshot", 1, "LABEL_OPTIONAL", "TYPE_BOOL", "") +
+		fmt.Sprintf(message, "rows", 2, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.Row"`) +
+		fmt.Sprintf(message, "changes", 3, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.RowChange"`)
+	gen := pluginOf(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+res+` }`+
+		` service { name: "S" method { name: "Watch" input_type: ".core.v1.Req" output_type: ".core.v1.Res"`+
+		` server_streaming: true } }`, nil)
+	if err := golang(gen, generated(gen)); err != nil {
+		t.Fatal(err)
+	}
+	out := gen.Response().GetFile()[0].GetContent()
+	for _, want := range []string{
+		"type ObservedRow interface {",
+		"type ObservedResponse[R ObservedRow] interface {",
+		"GetChanges() []*RowChange",
+		"func NewRes(snapshot bool, rows []*Row, changes []*RowChange) *Res {",
+		"return &Res{Snapshot: snapshot, Rows: rows, Changes: changes}",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
 }
 
 // The plugin supports only the shapes schema/ uses; anything else fails, naming the element and the rule.
