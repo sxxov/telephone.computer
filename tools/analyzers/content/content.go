@@ -18,13 +18,15 @@ import (
 	"go/ast"
 	"go/types"
 	"reflect"
-	"strings"
 	"sync"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/pluginpb"
 
 	_ "telephone.computer/shared/gen/api/all" // the server API's messages, so the registry holds their descriptors
 	"telephone.computer/tools/internal/privacy"
@@ -59,6 +61,63 @@ func linked() map[string]protoreflect.MessageDescriptor {
 	return index
 }
 
+// members indexes each content field of the linked messages by the Go names protoc-gen-go gives it, which protogen
+// derives from the descriptors: "import/path.Message.Field" for its struct field, "import/path.Message.GetField" for
+// its getter, and "import/path.Message_Field.Field" for a oneof member's field in its wrapper type.
+var members = sync.OnceValues(goMembers)
+
+func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
+	req := &pluginpb.CodeGeneratorRequest{}
+	added := map[string]bool{}
+	var add func(protoreflect.FileDescriptor)
+	add = func(file protoreflect.FileDescriptor) { // after its imports, as protogen reads them
+		if added[file.Path()] {
+			return
+		}
+		added[file.Path()] = true
+		for i := range file.Imports().Len() {
+			add(file.Imports().Get(i).FileDescriptor)
+		}
+		req.ProtoFile = append(req.ProtoFile, protodesc.ToFileDescriptorProto(file))
+		req.FileToGenerate = append(req.FileToGenerate, file.Path())
+	}
+	protoregistry.GlobalFiles.RangeFiles(func(file protoreflect.FileDescriptor) bool {
+		add(file)
+		return true
+	})
+	plugin, err := protogen.Options{}.New(req)
+	if err != nil {
+		return nil, err
+	}
+	index := map[string]protoreflect.FieldDescriptor{}
+	var walk func([]*protogen.Message)
+	walk = func(messages []*protogen.Message) {
+		for _, m := range messages {
+			walk(m.Messages)
+			if privacy.Carrier(m.Desc) || m.Desc.IsMapEntry() {
+				continue
+			}
+			for _, f := range m.Fields {
+				if !privacy.Content(f.Desc) {
+					continue
+				}
+				owner := goName(m.GoIdent)
+				index[owner+"."+f.GoName] = f.Desc
+				index[owner+".Get"+f.GoName] = f.Desc // protoc-gen-go's getter, which protogen does not name
+				if f.Oneof != nil && !f.Oneof.Desc.IsSynthetic() {
+					index[goName(f.GoIdent)+"."+f.GoName] = f.Desc
+				}
+			}
+		}
+	}
+	for _, file := range plugin.Files {
+		walk(file.Messages)
+	}
+	return index, nil
+}
+
+func goName(ident protogen.GoIdent) string { return string(ident.GoImportPath) + "." + ident.GoName }
+
 // sinks are the packages that print or keep what they are given; Sentry's by prefix.
 var sinks = map[string]bool{"fmt": true, "log": true, "log/slog": true, "errors": true}
 
@@ -84,6 +143,7 @@ var writers = map[string]bool{
 type checker struct {
 	pass     *analysis.Pass
 	messages map[string]protoreflect.MessageDescriptor
+	members  map[string]protoreflect.FieldDescriptor
 	carry    map[protoreflect.FullName]protoreflect.FullName
 	strict   bool // in the server or the shared module: any use of a content field is reported
 }
@@ -92,9 +152,14 @@ func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
 		return nil, nil
 	}
+	index, err := members()
+	if err != nil {
+		return nil, err
+	}
 	c := &checker{
 		pass:     pass,
 		messages: messages(),
+		members:  index,
 		carry:    map[protoreflect.FullName]protoreflect.FullName{},
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
 	}
@@ -155,50 +220,12 @@ func (c *checker) carriesType(t types.Type) protoreflect.FullName {
 	return ""
 }
 
-// field is the content field that the struct field f of owner holds, given f's tag, or nil. A oneof member lives in a
-// wrapper type, owner's name and "_" and the member's: its field is looked up in the message that owns the wrapper.
-func (c *checker) field(owner *types.Named, f *types.Var, tag string) protoreflect.FieldDescriptor {
-	name, oneof := protoName(tag)
-	if name == "" {
+// member is the content field that the member called name of the generated type named is, or nil.
+func (c *checker) member(named *types.Named, name string) protoreflect.FieldDescriptor {
+	if named == nil || named.Obj().Pkg() == nil {
 		return nil
 	}
-	md := c.message(owner)
-	if md == nil && oneof {
-		parent := strings.TrimSuffix(strings.TrimRight(owner.Obj().Name(), "_"), "_"+f.Name())
-		md = c.messages[owner.Obj().Pkg().Path()+"."+parent]
-	}
-	if md == nil {
-		return nil
-	}
-	if fd := md.Fields().ByName(protoreflect.Name(name)); fd != nil && privacy.Content(fd) {
-		return fd
-	}
-	return nil
-}
-
-// protoName is the proto field name a protobuf struct tag gives, and whether the field is a oneof member.
-func protoName(tag string) (name string, oneof bool) {
-	for part := range strings.SplitSeq(reflect.StructTag(tag).Get("protobuf"), ",") {
-		if value, ok := strings.CutPrefix(part, "name="); ok {
-			name = value
-		}
-		oneof = oneof || part == "oneof"
-	}
-	return name, oneof
-}
-
-// structField finds the field named in the struct type named, with its tag.
-func structField(named *types.Named, name string) (*types.Var, string) {
-	st, ok := named.Underlying().(*types.Struct)
-	if !ok {
-		return nil, ""
-	}
-	for i := range st.NumFields() {
-		if st.Field(i).Name() == name {
-			return st.Field(i), st.Tag(i)
-		}
-	}
-	return nil, ""
+	return c.members[named.Obj().Pkg().Path()+"."+named.Obj().Name()+"."+name]
 }
 
 func namedOf(t types.Type) *types.Named {
@@ -226,33 +253,9 @@ func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 			}
 			owner = st.Field(i).Type()
 		}
-		named := namedOf(owner)
-		if named == nil {
-			return nil
-		}
-		f, tag := structField(named, sel.Sel.Name)
-		if f == nil {
-			return nil
-		}
-		return c.field(named, f, tag)
+		return c.member(namedOf(owner), sel.Sel.Name)
 	case types.MethodVal, types.MethodExpr:
-		name, ok := strings.CutPrefix(selection.Obj().Name(), "Get")
-		named := namedOf(selection.Recv())
-		if !ok || named == nil || c.message(named) == nil {
-			return nil
-		}
-		if f, tag := structField(named, name); f != nil {
-			return c.field(named, f, tag)
-		}
-		wrapper, _ := named.Obj().Pkg().Scope().Lookup(named.Obj().Name() + "_" + name).(*types.TypeName)
-		if wrapper == nil {
-			return nil
-		}
-		if w := namedOf(wrapper.Type()); w != nil {
-			if f, tag := structField(w, name); f != nil {
-				return c.field(w, f, tag)
-			}
-		}
+		return c.member(namedOf(selection.Recv()), selection.Obj().Name())
 	}
 	return nil
 }
@@ -272,11 +275,9 @@ func (c *checker) checkLiteral(lit *ast.CompositeLit) {
 		if !ok {
 			continue
 		}
-		if f, tag := structField(named, key.Name); f != nil {
-			if fd := c.field(named, f, tag); fd != nil {
-				c.pass.Reportf(key.Pos(), "uses content field %s: here content is a shared/sensitive value, "+
-					"which the generated handlers make", fd.FullName())
-			}
+		if fd := c.member(named, key.Name); fd != nil {
+			c.pass.Reportf(key.Pos(), "uses content field %s: here content is a shared/sensitive value, "+
+				"which the generated handlers make", fd.FullName())
 		}
 	}
 }
