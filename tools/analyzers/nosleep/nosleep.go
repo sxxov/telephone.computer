@@ -9,6 +9,7 @@ import (
 	"go/types"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/scope"
 )
@@ -28,7 +29,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 		var bubbles []ast.Node
 		ast.Inspect(file, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok && isFunc(pass, call.Fun, "testing/synctest", "Test") && len(call.Args) == 2 {
+			if call, ok := node.(*ast.CallExpr); ok && callee(pass, call) == "testing/synctest.Test" && len(call.Args) == 2 {
 				if body, ok := call.Args[1].(*ast.FuncLit); ok {
 					bubbles = append(bubbles, body)
 				}
@@ -50,14 +51,14 @@ func run(pass *analysis.Pass) (any, error) {
 			case *ast.CommClause:
 				selectCases[node.Comm] = true
 			case *ast.CallExpr:
-				if isFunc(pass, node.Fun, "time", "Sleep") && !inBubble(node.Pos()) {
+				if callee(pass, node) == "time.Sleep" && !inBubble(node.Pos()) {
 					pass.Reportf(node.Pos(), "no sleeps in tests: wait on a channel or a condition, or run in synctest.Test")
 				}
 			case *ast.ExprStmt:
 				if receive, ok := node.X.(*ast.UnaryExpr); ok && receive.Op == token.ARROW && !selectCases[node] &&
 					!inBubble(node.Pos()) {
 					if call, ok := receive.X.(*ast.CallExpr); ok &&
-						(isFunc(pass, call.Fun, "time", "After") || isFunc(pass, call.Fun, "time", "Tick")) {
+						(callee(pass, call) == "time.After" || callee(pass, call) == "time.Tick") {
 						pass.Reportf(node.Pos(), "no sleeps in tests: a bare receive from a timer is a sleep")
 					}
 				}
@@ -68,17 +69,10 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// isFunc reports whether fun names the function name of the package at path.
-func isFunc(pass *analysis.Pass, fun ast.Expr, path, name string) bool {
-	var ident *ast.Ident
-	switch fun := fun.(type) {
-	case *ast.SelectorExpr:
-		ident = fun.Sel
-	case *ast.Ident:
-		ident = fun
-	default:
-		return false
+// callee returns the full name of the function call calls, such as time.Sleep, or "" for any other call.
+func callee(pass *analysis.Pass, call *ast.CallExpr) string {
+	if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok {
+		return fn.FullName()
 	}
-	obj, ok := pass.TypesInfo.Uses[ident].(*types.Func)
-	return ok && obj.Pkg() != nil && obj.Pkg().Path() == path && obj.Name() == name
+	return ""
 }
