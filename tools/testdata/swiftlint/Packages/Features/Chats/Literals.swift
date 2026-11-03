@@ -82,6 +82,15 @@ struct Implicit {
     }
 }
 
+// The colours only literal_colour sees, with no type named: a colour literal and a system hue.
+struct Untyped {
+    let swatch = #colorLiteral(red: 0, green: 0, blue: 0, alpha: 0) // want "takes its colours"
+
+    func tint(_ view: UIView) {
+        view.tintColor = .systemRed // want "takes its colours"
+    }
+}
+
 #if os(iOS) // want "checks no platform"
 let platform = "iOS"
 #endif
