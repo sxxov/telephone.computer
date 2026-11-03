@@ -38,9 +38,15 @@ public struct ForegroundResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// BackgroundRequest is empty: the app left the screen.
+/// BackgroundRequest says the app left the screen, and when the OS may suspend it.
 public struct BackgroundRequest: Hashable, Sendable {
-    public init() {}
+    /// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
+    /// before then.
+    public var deadline: Date
+
+    public init(deadline: Date) {
+        self.deadline = deadline
+    }
 }
 
 /// BackgroundResponse is empty.
@@ -54,10 +60,14 @@ public struct WakeRequest: Hashable, Sendable {
     public var reason: WakeReason
     /// When the OS suspends the app again. The core finishes its pass before then.
     public var deadline: Date
+    /// A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
+    /// sync reads. Empty for a refresh.
+    public var push: String
 
-    public init(reason: WakeReason, deadline: Date) {
+    public init(reason: WakeReason, deadline: Date, push: String = "") {
         self.reason = reason
         self.deadline = deadline
+        self.push = push
     }
 }
 
@@ -128,11 +138,19 @@ extension ForegroundResponse: ProtoMessage {
 
 extension BackgroundRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        while let tag = try r.next() { try r.skip(tag.wire) }
-        self.init()
+        var deadline: Date? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: deadline = try r.message(Date.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(deadline: try required(deadline, "core.v1.BackgroundRequest.deadline"))
     }
 
-    func write(to w: inout ProtoWriter) {}
+    func write(to w: inout ProtoWriter) {
+        w.message(1, deadline)
+    }
 }
 
 extension BackgroundResponse: ProtoMessage {
@@ -148,19 +166,28 @@ extension WakeRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var reason: WakeReason? = nil
         var deadline: Date? = nil
+        var push: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: reason = try r.enumValue(WakeReason.self)
             case 2: deadline = try r.message(Date.self)
+            case 3: push = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(reason: try required(reason, "core.v1.WakeRequest.reason"), deadline: try required(deadline, "core.v1.WakeRequest.deadline"))
+        self.init(reason: try required(reason, "core.v1.WakeRequest.reason"), deadline: try required(deadline, "core.v1.WakeRequest.deadline"), push: push)
     }
 
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, reason)
         w.message(2, deadline)
+        w.string(3, push)
+    }
+}
+
+extension WakeRequest: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["reason": reason, "deadline": deadline, "push": Redacted()], displayStyle: .struct)
     }
 }
 

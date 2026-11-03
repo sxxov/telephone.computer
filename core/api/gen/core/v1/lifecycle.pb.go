@@ -238,9 +238,12 @@ func (*ForegroundResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{3}
 }
 
-// BackgroundRequest is empty: the app left the screen.
+// BackgroundRequest says the app left the screen, and when the OS may suspend it.
 type BackgroundRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
+	// before then.
+	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3" json:"deadline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -273,6 +276,13 @@ func (x *BackgroundRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use BackgroundRequest.ProtoReflect.Descriptor instead.
 func (*BackgroundRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *BackgroundRequest) GetDeadline() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Deadline
+	}
+	return nil
 }
 
 // BackgroundResponse is empty.
@@ -318,7 +328,10 @@ type WakeRequest struct {
 	// Why the OS woke the app.
 	Reason WakeReason `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.WakeReason" json:"reason,omitempty"`
 	// When the OS suspends the app again. The core finishes its pass before then.
-	Deadline      *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3" json:"deadline,omitempty"`
+	// A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
+	// sync reads. Empty for a refresh.
+	Push          string `protobuf:"bytes,3,opt,name=push,proto3" json:"push,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -365,6 +378,13 @@ func (x *WakeRequest) GetDeadline() *timestamppb.Timestamp {
 		return x.Deadline
 	}
 	return nil
+}
+
+func (x *WakeRequest) GetPush() string {
+	if x != nil {
+		return x.Push
+	}
+	return ""
 }
 
 // WakeResponse is empty.
@@ -497,12 +517,14 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
-	"\x12ForegroundResponse\"\x13\n" +
-	"\x11BackgroundRequest\"\x14\n" +
-	"\x12BackgroundResponse\"r\n" +
+	"\x12ForegroundResponse\"K\n" +
+	"\x11BackgroundRequest\x126\n" +
+	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"\x14\n" +
+	"\x12BackgroundResponse\"\x8c\x01\n" +
 	"\vWakeRequest\x12+\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x13.core.v1.WakeReasonR\x06reason\x126\n" +
-	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"\x0e\n" +
+	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\x18\n" +
+	"\x04push\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04push\"\x0e\n" +
 	"\fWakeResponse\"/\n" +
 	"\x15NetworkChangedRequest\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\"\x18\n" +
@@ -551,23 +573,24 @@ var file_core_v1_lifecycle_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),  // 11: google.protobuf.Timestamp
 }
 var file_core_v1_lifecycle_proto_depIdxs = []int32{
-	0,  // 0: core.v1.WakeRequest.reason:type_name -> core.v1.WakeReason
-	11, // 1: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
-	1,  // 2: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
-	3,  // 3: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
-	5,  // 4: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
-	7,  // 5: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
-	9,  // 6: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
-	2,  // 7: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
-	4,  // 8: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
-	6,  // 9: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
-	8,  // 10: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
-	10, // 11: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
-	7,  // [7:12] is the sub-list for method output_type
-	2,  // [2:7] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	11, // 0: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
+	0,  // 1: core.v1.WakeRequest.reason:type_name -> core.v1.WakeReason
+	11, // 2: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
+	1,  // 3: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
+	3,  // 4: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
+	5,  // 5: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
+	7,  // 6: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
+	9,  // 7: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
+	2,  // 8: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
+	4,  // 9: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
+	6,  // 10: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
+	8,  // 11: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
+	10, // 12: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
+	8,  // [8:13] is the sub-list for method output_type
+	3,  // [3:8] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_lifecycle_proto_init() }

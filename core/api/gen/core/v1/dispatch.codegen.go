@@ -86,23 +86,27 @@ type ContactService interface {
 }
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
-// calls, in order, awaiting each answer before it makes the next call, and no screen starts or stops machinery. The
-// core runs one lifecycle call at a time.
+// calls, in order: it awaits each call's answer before it makes the next, except Foreground, which it sends at once and
+// which ends a running Background or Wake. No screen starts or stops machinery. The core runs one lifecycle call at a
+// time. Outside the foreground it trusts no connection, since its timers stop while the OS suspends it.
 type LifecycleService interface {
 	// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
 	Start(ctx context.Context, req *StartRequest) (*StartResponse, error)
-	// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
-	// fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
+	// Foreground ends a running Background or Wake. It connects each login that is not connected, and probes each that
+	// is, with a deadline of 3 s; a probe that fails resets every connection at once. Then it wakes the outbox and sync.
+	// It answers once every probe has passed or the reset is done.
 	Foreground(ctx context.Context, req *ForegroundRequest) (*ForegroundResponse, error)
-	// Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
-	// a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
-	// before that, and the next Foreground's probe finds the connections dead.
+	// Background flushes the outbox and keeps the connections for a grace of at most 30 s, ending before the deadline,
+	// so a quick return keeps them. Then it disconnects every login, lets open transactions finish and holds new ones,
+	// and answers once no login is connected and no transaction is open. Foreground ends the grace early, and the
+	// connections stay.
 	Background(ctx context.Context, req *BackgroundRequest) (*BackgroundResponse, error)
-	// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
-	// foreground the connections are live already, so it has nothing to connect.
+	// Wake runs one bounded pass for a push doorbell or a background refresh: each login's background sync, with the
+	// push's payload. It answers before the deadline, once no login is connected and no transaction is open. In the
+	// foreground the connections are live already, so it does nothing.
 	Wake(ctx context.Context, req *WakeRequest) (*WakeResponse, error)
-	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
-	// once, since a connection made on the old network is dead; offline, it waits for the next report.
+	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
+	// at once, since a connection made on the old network is dead; offline, it waits for the next report.
 	NetworkChanged(ctx context.Context, req *NetworkChangedRequest) (*NetworkChangedResponse, error)
 }
 

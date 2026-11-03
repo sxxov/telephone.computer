@@ -69,14 +69,29 @@ data object ForegroundResponse : ProtoCodec<ForegroundResponse> {
     override fun write(w: ProtoWriter, value: ForegroundResponse) {}
 }
 
-// BackgroundRequest is empty: the app left the screen.
-data object BackgroundRequest : ProtoCodec<BackgroundRequest> {
-    override fun read(r: ProtoReader): BackgroundRequest {
-        while (true) r.skip(r.next() ?: break)
-        return this
-    }
+// BackgroundRequest says the app left the screen, and when the OS may suspend it.
+data class BackgroundRequest(
+    // When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
+    // before then.
+    val deadline: Instant,
+) {
+    companion object : ProtoCodec<BackgroundRequest> {
+        override fun read(r: ProtoReader): BackgroundRequest {
+            var deadline: Instant? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> deadline = r.message(TimestampCodec)
+                    else -> r.skip(tag)
+                }
+            }
+            return BackgroundRequest(deadline = required(deadline, "core.v1.BackgroundRequest.deadline"))
+        }
 
-    override fun write(w: ProtoWriter, value: BackgroundRequest) {}
+        override fun write(w: ProtoWriter, value: BackgroundRequest) {
+            w.message(1, value.deadline, TimestampCodec)
+        }
+    }
 }
 
 // BackgroundResponse is empty.
@@ -95,25 +110,33 @@ data class WakeRequest(
     val reason: WakeReason,
     // When the OS suspends the app again. The core finishes its pass before then.
     val deadline: Instant,
+    // A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
+    // sync reads. Empty for a refresh.
+    val push: String = "",
 ) {
+    override fun toString(): String = "WakeRequest(reason=${reason}, deadline=${deadline}, push=[redacted])"
+
     companion object : ProtoCodec<WakeRequest> {
         override fun read(r: ProtoReader): WakeRequest {
             var reason: WakeReason? = null
             var deadline: Instant? = null
+            var push = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> reason = r.enumValue(WakeReason.entries)
                     2 -> deadline = r.message(TimestampCodec)
+                    3 -> push = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return WakeRequest(reason = required(reason, "core.v1.WakeRequest.reason"), deadline = required(deadline, "core.v1.WakeRequest.deadline"))
+            return WakeRequest(reason = required(reason, "core.v1.WakeRequest.reason"), deadline = required(deadline, "core.v1.WakeRequest.deadline"), push = push)
         }
 
         override fun write(w: ProtoWriter, value: WakeRequest) {
             w.enumValue(1, value.reason)
             w.message(2, value.deadline, TimestampCodec)
+            w.string(3, value.push)
         }
     }
 }

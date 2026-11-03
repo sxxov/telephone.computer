@@ -59,18 +59,21 @@ interface CoreAPI {
     suspend fun startChat(request: StartChatRequest): StartChatResponse
     // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     suspend fun start(request: StartRequest)
-    // Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
-    // fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
+    // Foreground ends a running Background or Wake. It connects each login that is not connected, and probes each that
+    // is, with a deadline of 3 s; a probe that fails resets every connection at once. Then it wakes the outbox and sync.
+    // It answers once every probe has passed or the reset is done.
     suspend fun foreground()
-    // Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
-    // a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
-    // before that, and the next Foreground's probe finds the connections dead.
-    suspend fun background()
-    // Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
-    // foreground the connections are live already, so it has nothing to connect.
+    // Background flushes the outbox and keeps the connections for a grace of at most 30 s, ending before the deadline,
+    // so a quick return keeps them. Then it disconnects every login, lets open transactions finish and holds new ones,
+    // and answers once no login is connected and no transaction is open. Foreground ends the grace early, and the
+    // connections stay.
+    suspend fun background(request: BackgroundRequest)
+    // Wake runs one bounded pass for a push doorbell or a background refresh: each login's background sync, with the
+    // push's payload. It answers before the deadline, once no login is connected and no transaction is open. In the
+    // foreground the connections are live already, so it does nothing.
     suspend fun wake(request: WakeRequest)
-    // NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
-    // once, since a connection made on the old network is dead; offline, it waits for the next report.
+    // NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
+    // at once, since a connection made on the old network is dead; offline, it waits for the next report.
     suspend fun networkChanged(request: NetworkChangedRequest)
     // Retry sends a failed message again.
     suspend fun retry(request: RetryRequest): RetryResponse
@@ -163,8 +166,8 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
         transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest, ForegroundRequest, ForegroundResponse)
     }
 
-    override suspend fun background() {
-        transport.unary("/core.v1.LifecycleService/Background", BackgroundRequest, BackgroundRequest, BackgroundResponse)
+    override suspend fun background(request: BackgroundRequest) {
+        transport.unary("/core.v1.LifecycleService/Background", request, BackgroundRequest, BackgroundResponse)
     }
 
     override suspend fun wake(request: WakeRequest) {
@@ -285,9 +288,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun foreground() = onForeground()
 
-    var onBackground: suspend () -> Unit = { throw CoreAPIException.Unimplemented("background") }
+    var onBackground: suspend (BackgroundRequest) -> Unit = { throw CoreAPIException.Unimplemented("background") }
 
-    override suspend fun background() = onBackground()
+    override suspend fun background(request: BackgroundRequest) = onBackground(request)
 
     var onWake: suspend (WakeRequest) -> Unit = { throw CoreAPIException.Unimplemented("wake") }
 

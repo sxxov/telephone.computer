@@ -56,18 +56,21 @@ public protocol CoreAPI: Sendable {
     func startChat(_ request: StartChatRequest) async throws -> StartChatResponse
     /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     func start(_ request: StartRequest) async throws
-    /// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
-    /// fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
+    /// Foreground ends a running Background or Wake. It connects each login that is not connected, and probes each that
+    /// is, with a deadline of 3 s; a probe that fails resets every connection at once. Then it wakes the outbox and sync.
+    /// It answers once every probe has passed or the reset is done.
     func foreground() async throws
-    /// Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
-    /// a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
-    /// before that, and the next Foreground's probe finds the connections dead.
-    func background() async throws
-    /// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
-    /// foreground the connections are live already, so it has nothing to connect.
+    /// Background flushes the outbox and keeps the connections for a grace of at most 30 s, ending before the deadline,
+    /// so a quick return keeps them. Then it disconnects every login, lets open transactions finish and holds new ones,
+    /// and answers once no login is connected and no transaction is open. Foreground ends the grace early, and the
+    /// connections stay.
+    func background(_ request: BackgroundRequest) async throws
+    /// Wake runs one bounded pass for a push doorbell or a background refresh: each login's background sync, with the
+    /// push's payload. It answers before the deadline, once no login is connected and no transaction is open. In the
+    /// foreground the connections are live already, so it does nothing.
     func wake(_ request: WakeRequest) async throws
-    /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
-    /// once, since a connection made on the old network is dead; offline, it waits for the next report.
+    /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
+    /// at once, since a connection made on the old network is dead; offline, it waits for the next report.
     func networkChanged(_ request: NetworkChangedRequest) async throws
     /// Retry sends a failed message again.
     func retry(_ request: RetryRequest) async throws -> RetryResponse
@@ -179,8 +182,8 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.LifecycleService/Foreground", ForegroundRequest(), ForegroundResponse.self)
     }
 
-    public func background() async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Background", BackgroundRequest(), BackgroundResponse.self)
+    public func background(_ request: BackgroundRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Background", request, BackgroundResponse.self)
     }
 
     public func wake(_ request: WakeRequest) async throws {
@@ -286,8 +289,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("foreground") }
     public func foreground() async throws { try await onForeground() }
 
-    public var onBackground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("background") }
-    public func background() async throws { try await onBackground() }
+    public var onBackground: @Sendable (BackgroundRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("background") }
+    public func background(_ request: BackgroundRequest) async throws { try await onBackground(request) }
 
     public var onWake: @Sendable (WakeRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("wake") }
     public func wake(_ request: WakeRequest) async throws { try await onWake(request) }
