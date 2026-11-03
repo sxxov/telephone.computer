@@ -10,7 +10,7 @@ public protocol CoreAPI: Sendable {
     /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     func send(_ request: SendRequest) async throws -> SendResponse
     /// Start opens the core, once per process and before any other call.
-    func start() async throws
+    func start(_ request: StartRequest) async throws
     /// Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
     func foreground() async throws
     /// Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
@@ -37,8 +37,8 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.ChatService/Send", request, SendResponse.self)
     }
 
-    public func start() async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/Start", StartRequest(), StartResponse.self)
+    public func start(_ request: StartRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/Start", request, StartResponse.self)
     }
 
     public func foreground() async throws {
@@ -68,8 +68,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onSend: @Sendable (SendRequest) async throws -> SendResponse = { _ in throw CoreAPIError.unimplemented("send") }
     public func send(_ request: SendRequest) async throws -> SendResponse { try await onSend(request) }
 
-    public var onStart: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("start") }
-    public func start() async throws { try await onStart() }
+    public var onStart: @Sendable (StartRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("start") }
+    public func start(_ request: StartRequest) async throws { try await onStart(request) }
 
     public var onForeground: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("foreground") }
     public func foreground() async throws { try await onForeground() }

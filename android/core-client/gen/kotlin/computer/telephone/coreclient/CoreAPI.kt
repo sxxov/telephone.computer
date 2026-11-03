@@ -13,7 +13,7 @@ interface CoreAPI {
     // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     suspend fun send(request: SendRequest): SendResponse
     // Start opens the core, once per process and before any other call.
-    suspend fun start()
+    suspend fun start(request: StartRequest)
     // Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
     suspend fun foreground()
     // Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
@@ -32,8 +32,8 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
     override suspend fun send(request: SendRequest): SendResponse =
         transport.unary("/core.v1.ChatService/Send", request, SendRequest, SendResponse)
 
-    override suspend fun start() {
-        transport.unary("/core.v1.LifecycleService/Start", StartRequest, StartRequest, StartResponse)
+    override suspend fun start(request: StartRequest) {
+        transport.unary("/core.v1.LifecycleService/Start", request, StartRequest, StartResponse)
     }
 
     override suspend fun foreground() {
@@ -63,9 +63,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun send(request: SendRequest): SendResponse = onSend(request)
 
-    var onStart: suspend () -> Unit = { throw CoreAPIException.Unimplemented("start") }
+    var onStart: suspend (StartRequest) -> Unit = { throw CoreAPIException.Unimplemented("start") }
 
-    override suspend fun start() = onStart()
+    override suspend fun start(request: StartRequest) = onStart(request)
 
     var onForeground: suspend () -> Unit = { throw CoreAPIException.Unimplemented("foreground") }
 

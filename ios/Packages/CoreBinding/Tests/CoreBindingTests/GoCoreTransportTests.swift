@@ -10,7 +10,7 @@ struct NoHostMethod: Error {}
 let core = CoreAPIClient(transport: GoCoreTransport(host: { _, _ in throw NoHostMethod() }))
 
 @Test func startsTheCoreAndReceivesTheFirstSnapshot() async throws {
-    try await core.start()
+    try await core.start(StartRequest(dataDirectory: NSTemporaryDirectory()))
     for try await update in core.observeTimeline(ObserveTimelineRequest(chatKey: "c", limit: 50)) {
         guard case .snapshot(let rows) = update else {
             Issue.record("the first update is not a snapshot")

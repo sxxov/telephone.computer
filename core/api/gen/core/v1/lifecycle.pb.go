@@ -79,7 +79,11 @@ func (WakeReason) EnumDescriptor() ([]byte, []int) {
 
 // StartRequest carries the process's configuration.
 type StartRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
+	// directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
+	// protects what is in it (C102).
+	DataDirectory string `protobuf:"bytes,1,opt,name=data_directory,json=dataDirectory,proto3" json:"data_directory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -112,6 +116,13 @@ func (x *StartRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StartRequest.ProtoReflect.Descriptor instead.
 func (*StartRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *StartRequest) GetDataDirectory() string {
+	if x != nil {
+		return x.DataDirectory
+	}
+	return ""
 }
 
 // StartResponse is empty: the core is ready when Start returns.
@@ -469,8 +480,9 @@ var File_core_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0e\n" +
-	"\fStartRequest\"\x0f\n" +
+	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
+	"\fStartRequest\x12%\n" +
+	"\x0edata_directory\x18\x01 \x01(\tR\rdataDirectory\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
 	"\x12ForegroundResponse\"\x13\n" +

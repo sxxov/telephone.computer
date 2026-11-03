@@ -13,7 +13,14 @@ public enum WakeReason: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
 
 /// StartRequest carries the process's configuration.
 public struct StartRequest: Hashable, Sendable {
-    public init() {}
+    /// The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
+    /// directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
+    /// protects what is in it (C102).
+    public var dataDirectory: String
+
+    public init(dataDirectory: String = "") {
+        self.dataDirectory = dataDirectory
+    }
 }
 
 /// StartResponse is empty: the core is ready when Start returns.
@@ -71,11 +78,19 @@ public struct NetworkChangedResponse: Hashable, Sendable {
 
 extension StartRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        while let tag = try r.next() { try r.skip(tag.wire) }
-        self.init()
+        var dataDirectory: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: dataDirectory = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(dataDirectory: dataDirectory)
     }
 
-    func write(to w: inout ProtoWriter) {}
+    func write(to w: inout ProtoWriter) {
+        w.string(1, dataDirectory)
+    }
 }
 
 extension StartResponse: ProtoMessage {

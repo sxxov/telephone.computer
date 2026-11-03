@@ -14,13 +14,29 @@ enum class WakeReason(override val number: Int) : ProtoEnum {
 }
 
 // StartRequest carries the process's configuration.
-data object StartRequest : ProtoCodec<StartRequest> {
-    override fun read(r: ProtoReader): StartRequest {
-        while (true) r.skip(r.next() ?: break)
-        return this
-    }
+data class StartRequest(
+    // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
+    // directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
+    // protects what is in it (C102).
+    val dataDirectory: String = "",
+) {
+    companion object : ProtoCodec<StartRequest> {
+        override fun read(r: ProtoReader): StartRequest {
+            var dataDirectory = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> dataDirectory = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return StartRequest(dataDirectory = dataDirectory)
+        }
 
-    override fun write(w: ProtoWriter, value: StartRequest) {}
+        override fun write(w: ProtoWriter, value: StartRequest) {
+            w.string(1, value.dataDirectory)
+        }
+    }
 }
 
 // StartResponse is empty: the core is ready when Start returns.

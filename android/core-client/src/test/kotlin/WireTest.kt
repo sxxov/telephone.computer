@@ -97,7 +97,7 @@ class WireTest {
     @Test
     fun theFakeFailsUntilAFunctionIsSet() = runTest {
         val fake = FakeCoreAPI()
-        assertFailsWith<CoreAPIException.Unimplemented> { fake.start() }
+        assertFailsWith<CoreAPIException.Unimplemented> { fake.start(StartRequest()) }
         fake.onSend = { SendResponse.Queued(key = "k") }
         assertEquals(SendResponse.Queued(key = "k"), fake.send(SendRequest()))
     }

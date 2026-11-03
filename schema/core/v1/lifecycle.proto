@@ -22,7 +22,12 @@ service LifecycleService {
 }
 
 // StartRequest carries the process's configuration.
-message StartRequest {}
+message StartRequest {
+  // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
+  // directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
+  // protects what is in it (C102).
+  string data_directory = 1;
+}
 
 // StartResponse is empty: the core is ready when Start returns.
 message StartResponse {}
