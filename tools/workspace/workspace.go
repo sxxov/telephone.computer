@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -72,6 +73,46 @@ func Patterns(modules []string) []string {
 		patterns[i] = "./" + module + "/..."
 	}
 	return patterns
+}
+
+// A Configuration is one build of the workspace: the environment it adds to the go command's, and the modules it
+// covers.
+type Configuration struct {
+	Name string
+	Env  []string
+	// Modules are the module folders it covers, as Modules returns them; nil covers every module.
+	Modules []string
+}
+
+// Server is the server's build as it ships (server/Dockerfile): Linux on amd64 with cgo off, over the server and the
+// shared module it links.
+var Server = Configuration{
+	Name: "server", Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, Modules: []string{"server", "shared"},
+}
+
+// Getenv returns the value c's environment gives key, or "" when it gives none.
+func (c Configuration) Getenv(key string) string {
+	for _, entry := range slices.Backward(c.Env) {
+		if k, value, _ := strings.Cut(entry, "="); k == key {
+			return value
+		}
+	}
+	return ""
+}
+
+// With returns c with env's entries in its environment, each in place of the entry for its key.
+func (c Configuration) With(env ...string) Configuration {
+	out := c
+	out.Env = slices.Clone(c.Env)
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		if i := slices.IndexFunc(out.Env, func(e string) bool { return strings.HasPrefix(e, key+"=") }); i >= 0 {
+			out.Env[i] = entry
+		} else {
+			out.Env = append(out.Env, entry)
+		}
+	}
+	return out
 }
 
 // Expand returns args with each argument that is exactly {modules} replaced by the module folders, and each that is

@@ -1,5 +1,6 @@
 // Command licence fails when the server's build links a module that licence.Server forbids. It lists the exact
-// import graph of the patterns it is given (default ./server/...) for the deploy target, tests excluded.
+// import graph of the patterns it is given (default ./server/...) in the server's build as it ships
+// (workspace.Server), tests excluded; -goos and -goarch change its target.
 //
 //	licence [-dry-run] [-verbose] [-yes] [-goos linux] [-goarch amd64] [patterns...]
 package main
@@ -19,14 +20,14 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "print the go command and the rules, and run nothing")
 	verbose := flag.Bool("verbose", false, "print every module the build links")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
-	goos := flag.String("goos", "linux", "the target operating system: the server deploys to Linux")
-	goarch := flag.String("goarch", "amd64", "the target architecture")
+	goos := flag.String("goos", workspace.Server.Getenv("GOOS"), "the target operating system, the server's by default")
+	goarch := flag.String("goarch", workspace.Server.Getenv("GOARCH"), "the target architecture, the server's by default")
 	flag.Parse()
 	patterns := flag.Args()
 	if len(patterns) == 0 {
 		patterns = []string{"./server/..."}
 	}
-	env := []string{"GOOS=" + *goos, "GOARCH=" + *goarch}
+	env := workspace.Server.With("GOOS="+*goos, "GOARCH="+*goarch).Env
 	if *dryRun {
 		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(workspace.ListArgs(false, patterns...), " "))
 		for _, rule := range licence.Server {

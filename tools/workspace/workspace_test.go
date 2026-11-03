@@ -85,6 +85,26 @@ func TestExpand(t *testing.T) {
 	}
 }
 
+// A configuration's environment answers by key, the later entry winning, and With replaces an entry in place.
+func TestEnv(t *testing.T) {
+	t.Parallel()
+	c := workspace.Configuration{Env: []string{"GOOS=linux", "CGO_ENABLED=0", "GOOS=ios"}}
+	if got := c.Getenv("GOOS"); got != "ios" {
+		t.Errorf("Getenv(GOOS) = %q, want ios", got)
+	}
+	if got := c.Getenv("GOARCH"); got != "" {
+		t.Errorf("Getenv(GOARCH) = %q, want none", got)
+	}
+	server := workspace.Configuration{Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}}
+	got := server.With("GOARCH=arm64", "GOFLAGS=-mod=mod").Env
+	if want := []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOFLAGS=-mod=mod"}; !slices.Equal(got, want) {
+		t.Errorf("With = %v, want %v", got, want)
+	}
+	if server.Env[1] != "GOARCH=amd64" {
+		t.Errorf("With changed the configuration it was called on: %v", server.Env)
+	}
+}
+
 // The repository's own go.work parses, and lists the modules the checks must cover.
 func TestRepository(t *testing.T) {
 	modules, err := workspace.Modules(filepath.Join("..", ".."))
