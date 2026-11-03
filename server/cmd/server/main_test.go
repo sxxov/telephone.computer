@@ -257,5 +257,5 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "does not offer that provider") {
 		t.Fatalf("a dev sign-in on production = %v, want Unauthenticated: the provider is not offered", err)
 	}
-	logtest.Clean(t, log, `"msg":"identity","offered":{"apple":false,"google":true,"dev":false}}`)
+	logtest.Clean(t, log, `"msg":"identity","offered":["`+apiv1.Provider_PROVIDER_GOOGLE.String()+`"]}`)
 }

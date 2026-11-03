@@ -90,9 +90,13 @@ func (Attrs) Provider(p apiv1.Provider) slog.Attr {
 	return attr("provider", slog.StringValue(p.String()))
 }
 
-// Offered is which identity providers a server offers.
-func (Attrs) Offered(apple, google, dev bool) slog.Attr {
-	return attr("offered", slog.GroupValue(slog.Bool("apple", apple), slog.Bool("google", google), slog.Bool("dev", dev)))
+// Offered is the identity providers a server offers, by their enum names.
+func (Attrs) Offered(providers []apiv1.Provider) slog.Attr {
+	names := make([]string, 0, len(providers))
+	for _, p := range providers {
+		names = append(names, p.String())
+	}
+	return attr("offered", slog.AnyValue(names))
 }
 
 // Step is a step of a device's setup, by its enum name.

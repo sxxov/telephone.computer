@@ -76,9 +76,9 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	ids := identity.New(data.Control, idtoken.New(cfg.Identity, &http.Client{}, logger), cfg.PublicURL, logger)
-	logger.Info("identity", logging.Attr.Offered(cfg.Identity.Apple != nil, cfg.Identity.Google != nil,
-		cfg.Identity.DevKey != nil))
+	tokens := idtoken.New(cfg.Identity, &http.Client{}, logger)
+	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
+	ids := identity.New(data.Control, tokens, cfg.PublicURL, logger)
 	mux := api.NewMux(logger, ids.Gate)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	// Each Connect service mounts here, through its generated server package.

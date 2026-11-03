@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -196,7 +197,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 }
 
 // The dev provider checks its tokens as the others do, with the key the configuration names, and only a server
-// configured with one offers it.
+// configured with one offers it, as Offered says.
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -219,6 +220,12 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
 		}
 		production := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t), logging.New(logtest.New(t)))
+		if got := dev.Offered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_DEV}) {
+			t.Errorf("with a dev key alone, Offered = %v, want the dev provider", got)
+		}
+		if got := production.Offered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_GOOGLE}) {
+			t.Errorf("with Google alone, Offered = %v, want Google", got)
+		}
 		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token where no dev key is configured = %v, want %v", err, idtoken.ErrNotOffered)
 		}

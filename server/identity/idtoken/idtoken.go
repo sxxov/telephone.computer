@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -103,6 +104,11 @@ func New(cfg config.Identity, client *http.Client, logger *slog.Logger) *Checker
 			func(context.Context, string) (any, error) { return key, nil }}
 	}
 	return c
+}
+
+// Offered returns the providers c checks the tokens of, in the enum's order.
+func (c *Checker) Offered() []apiv1.Provider {
+	return slices.Sorted(maps.Keys(c.providers))
 }
 
 // claims are the claims Check reads.
