@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -36,6 +37,12 @@ type link struct {
 }
 
 func newLink(c conn) *link { return &link{start: time.Now(), conn: c} }
+
+func (l *link) set(to conn) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.conn = to
+}
 
 func (l *link) record(call string) {
 	l.calls = append(l.calls, fmt.Sprintf("%s@%s", call, time.Since(l.start)))
@@ -119,21 +126,47 @@ func expect(t *testing.T, step string, want map[*link][]string) {
 	}
 }
 
+// in is a deadline d from now.
+func in(d time.Duration) *timestamppb.Timestamp { return timestamppb.New(time.Now().Add(d)) }
+
+func foreground(t *testing.T, c *Core) {
+	if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func background(t *testing.T, c *Core, deadline time.Duration) {
+	if _, err := c.Background(t.Context(), &corev1.BackgroundRequest{Deadline: in(deadline)}); err != nil {
+		t.Error(err)
+	}
+}
+
+func wake(t *testing.T, c *Core, reason corev1.WakeReason, deadline time.Duration) {
+	if _, err := c.Wake(t.Context(), &corev1.WakeRequest{Reason: reason, Deadline: in(deadline)}); err != nil {
+		t.Error(err)
+	}
+}
+
 // The replay's claim at L1: Foreground probes every login at once, a dead connection is replaced at once, and a
 // half-open one, which never answers, is replaced when the probe's 3 s run out. Foreground answers then.
 func TestForegroundReplacesAHalfOpenConnectionWithin3s(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		live, dead, half := newLink(alive), newLink(closed), newLink(halfOpen)
+		live, dead, half := newLink(closed), newLink(closed), newLink(closed)
 		c := started(live, dead, half)
+		foreground(t, c)
+		expect(t, "the first foreground", map[*link][]string{
+			live: {"connect@0s"}, dead: {"connect@0s"}, half: {"connect@0s"},
+		})
+
+		dead.set(closed)
+		half.set(halfOpen)
 		begin := time.Now()
-		if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
-			t.Fatal(err)
-		}
+		foreground(t, c)
 		if took := time.Since(begin); took != probeDeadline {
 			t.Errorf("Foreground answered after %s; want %s", took, probeDeadline)
 		}
-		expect(t, "foreground", map[*link][]string{
+		expect(t, "a dead and a half-open connection", map[*link][]string{
 			live: {"probe@0s"},
 			dead: {"probe@0s", "disconnect@0s", "connect@0s"},
 			half: {"probe@0s", "disconnect@3s", "connect@3s"},
@@ -141,102 +174,69 @@ func TestForegroundReplacesAHalfOpenConnectionWithin3s(t *testing.T) {
 	})
 }
 
-// A quick return to the app keeps the connections; a longer absence closes them when the grace period ends, and the
-// next Foreground reconnects them.
-func TestTheConnectionsOutliveBackgroundForTheGracePeriodAlone(t *testing.T) {
+// Background keeps the connections for 30 s, or until a second before its deadline, then disconnects every login and
+// answers. A Foreground during the grace ends it, and the connections stay.
+func TestBackgroundDisconnectsBeforeItAnswersUnlessForegroundComes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLink(closed)
 		c := started(l)
-		foreground := func() {
-			if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		background := func() {
-			if _, err := c.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		foreground()
-		background()
-		time.Sleep(backgroundGrace - time.Second)
-		foreground()
-		expect(t, "back within the grace period", map[*link][]string{
-			l: {"probe@0s", "disconnect@0s", "connect@0s", "probe@29s"},
-		})
+		foreground(t, c)
+		background(t, c, time.Minute)
+		expect(t, "away for long", map[*link][]string{l: {"connect@0s", "disconnect@30s"}})
 
-		background()
-		time.Sleep(backgroundGrace)
+		foreground(t, c)
+		background(t, c, 10*time.Second)
+		expect(t, "a deadline inside the grace", map[*link][]string{l: {"connect@30s", "disconnect@39s"}})
+
+		foreground(t, c)
+		go background(t, c, time.Minute)
+		time.Sleep(5 * time.Second)
+		foreground(t, c)
 		synctest.Wait()
-		expect(t, "away past the grace period", map[*link][]string{l: {"disconnect@59s"}})
-		foreground()
-		expect(t, "back after it", map[*link][]string{l: {"probe@59s", "disconnect@59s", "connect@59s"}})
+		expect(t, "back within the grace", map[*link][]string{l: {"connect@39s", "probe@44s"}})
 		if err := c.Close(); err != nil {
 			t.Fatal(err)
 		}
-		expect(t, "closed", map[*link][]string{l: {"disconnect@59s"}})
+		expect(t, "closed", map[*link][]string{l: {"disconnect@44s"}})
 	})
 }
 
-// A connection made on the old network is dead, so back online in the foreground the core reconnects every login at
-// once. Offline, and in the background, it waits; Foreground while offline probes nothing.
-func TestNetworkChangedReconnectsInTheForegroundOnceBackOnline(t *testing.T) {
+// The systems debugger's case: the app goes to the background and its socket goes half-open while the OS sleeps the
+// device. Outside the foreground the core trusts no connection, so a refresh's Wake still runs its pass.
+func TestWakeRunsItsPassWhateverTheSocketSeemed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		l := newLink(alive)
+		l := newLink(closed)
 		c := started(l)
-		network := func(online bool) {
-			if _, err := c.NetworkChanged(t.Context(), &corev1.NetworkChangedRequest{Online: online}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		network(false)
-		if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
-			t.Fatal(err)
-		}
-		expect(t, "offline", map[*link][]string{l: nil})
-		network(true)
-		expect(t, "back online", map[*link][]string{l: {"disconnect@0s", "connect@0s"}})
-		if _, err := c.Background(t.Context(), &corev1.BackgroundRequest{}); err != nil {
-			t.Fatal(err)
-		}
-		network(true)
-		expect(t, "back online in the background", map[*link][]string{l: nil})
-		if err := c.Close(); err != nil {
-			t.Fatal(err)
-		}
+		foreground(t, c)
+		background(t, c, 10*time.Second)
+		time.Sleep(10 * time.Second)
+		l.set(halfOpen)
+		wake(t, c, corev1.WakeReason_WAKE_REASON_REFRESH, 10*time.Second)
+		expect(t, "a refresh", map[*link][]string{
+			l: {"connect@0s", "disconnect@9s", "background@19s", "background ended@28s"},
+		})
 	})
 }
 
 // A push's Wake runs each login's background pass, and returns a second before the OS's deadline at the latest. In the
-// foreground it has nothing to do, and a Foreground ends a running pass at once rather than wait it out.
+// foreground it does nothing, and a Foreground ends a running pass at once rather than wait it out.
 func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLink(closed)
 		c := started(l)
-		wake := func() {
-			req := &corev1.WakeRequest{
-				Reason:   corev1.WakeReason_WAKE_REASON_PUSH,
-				Deadline: timestamppb.New(time.Now().Add(30 * time.Second)),
-			}
-			if _, err := c.Wake(t.Context(), req); err != nil {
-				t.Error(err)
-			}
-		}
-		wake()
+		wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
 		expect(t, "a wake", map[*link][]string{l: {"background@0s", "background ended@29s"}})
 
-		go wake()
+		go wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
 		time.Sleep(5 * time.Second)
-		if _, err := c.Foreground(t.Context(), &corev1.ForegroundRequest{}); err != nil {
-			t.Fatal(err)
-		}
+		foreground(t, c)
 		expect(t, "a wake the app interrupts", map[*link][]string{
-			l: {"background@29s", "background ended@34s", "probe@34s", "disconnect@34s", "connect@34s"},
+			l: {"background@29s", "background ended@34s", "connect@34s"},
 		})
-		wake()
+		wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
 		expect(t, "a wake in the foreground", map[*link][]string{l: nil})
 		if err := c.Close(); err != nil {
 			t.Fatal(err)
@@ -244,23 +244,49 @@ func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	})
 }
 
-// A pass that fails, rather than running out of time, fails the Wake, so the adapter sees it; the others still run.
+// A pass that fails, rather than running out of time, fails the Wake, so the adapter sees it; the others still run. The
+// error is the core's own: the connector's text may name accounts.
 func TestWakeFailsWithAPassThatFailed(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		broken, l := newLink(closed), newLink(closed)
-		broken.broken = errors.New("logged out")
+		broken.broken = errors.New("logged out of 15551234567@s.whatsapp.net")
 		c := started(broken, l)
-		req := &corev1.WakeRequest{
-			Reason:   corev1.WakeReason_WAKE_REASON_REFRESH,
-			Deadline: timestamppb.New(time.Now().Add(10 * time.Second)),
-		}
-		if _, err := c.Wake(t.Context(), req); err == nil || !errors.Is(err, broken.broken) {
-			t.Errorf("Wake = %v; want the failed pass's error", err)
+		req := &corev1.WakeRequest{Reason: corev1.WakeReason_WAKE_REASON_REFRESH, Deadline: in(10 * time.Second)}
+		_, err := c.Wake(t.Context(), req)
+		if !errors.Is(err, errPass) || strings.Contains(err.Error(), "15551234567") {
+			t.Errorf("Wake = %v; want errPass, without the connector's text", err)
 		}
 		expect(t, "a wake", map[*link][]string{
 			broken: {"background@0s"},
 			l:      {"background@0s", "background ended@9s"},
 		})
+	})
+}
+
+// A connection made on the old network is dead, so back online in the foreground the core replaces every connection at
+// once. Offline, Foreground connects but probes nothing; in the background, the core waits.
+func TestNetworkChangedReconnectsInTheForegroundOnceBackOnline(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		l := newLink(closed)
+		c := started(l)
+		network := func(online bool) {
+			if _, err := c.NetworkChanged(t.Context(), &corev1.NetworkChangedRequest{Online: online}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		network(false)
+		foreground(t, c)
+		foreground(t, c)
+		expect(t, "offline", map[*link][]string{l: {"connect@0s"}})
+		network(true)
+		expect(t, "back online", map[*link][]string{l: {"disconnect@0s", "connect@0s"}})
+		background(t, c, 0)
+		network(true)
+		expect(t, "back online in the background", map[*link][]string{l: {"disconnect@0s"}})
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
 	})
 }

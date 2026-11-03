@@ -3,9 +3,11 @@ package core
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
@@ -26,160 +28,163 @@ type Link interface {
 }
 
 const (
-	// probeDeadline bounds Foreground's probe (RFC 5.6): a half-open socket answers nothing, and is replaced after it.
+	// probeDeadline bounds Foreground's probes (RFC 5.6): a half-open socket answers nothing, and is replaced after it.
 	probeDeadline = 3 * time.Second
-	// backgroundGrace is how long the connections outlive Background, so a quick return to the app keeps them. RFC
-	// 5.6 names no length; on iOS the app is suspended first.
+	// backgroundGrace is the longest the connections outlive Background, so a quick return to the app keeps them (RFC
+	// 5.6). The OS's deadline cuts it shorter.
 	backgroundGrace = 30 * time.Second
-	// wakeMargin is how long before the OS's deadline Wake returns, so the OS never suspends the core mid-pass.
-	wakeMargin = time.Second
+	// deadlineMargin is how long before the OS's deadline Background and Wake answer, so the OS never suspends the core
+	// mid-call.
+	deadlineMargin = time.Second
 )
 
-// errForeground ends a Wake pass when the app comes to the front, whose Foreground connects for good.
-var errForeground = errors.New("the app came to the foreground")
+var (
+	// errForeground ends a running Background or Wake when the app comes to the front.
+	errForeground = errors.New("the app came to the foreground")
+	// errPass is Wake's failure when a login's background sync failed rather than ran out of time. It carries none of
+	// the connector's text, which may name accounts.
+	errPass = errors.New("wake: a login's background sync failed")
+)
 
 // lifecycle is the core's state between the OS's lifecycle calls. Each call holds mu for its whole run, so the core
-// runs one at a time, and the grace period's end holds it too.
+// runs one at a time.
 type lifecycle struct {
 	mu sync.Mutex
 	// foreground is set from Foreground until Background.
 	foreground bool
-	// connected is set while the links stay connected: from Foreground until the grace period after Background ends.
+	// connected is set while the links are connected: from the Foreground that connects them until the Background,
+	// Wake or Close that disconnects them.
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
-	// grace ends the connections once the grace period after Background passes; nil when none is pending.
-	grace *time.Timer
 
-	// wake guards the running Wake pass's cancel, which Foreground calls before it waits for mu.
-	wake struct {
+	// running guards the cancel of the running Background or Wake, which Foreground calls before it waits for mu.
+	running struct {
 		sync.Mutex
 		cancel    context.CancelCauseFunc
-		preempted bool // a Foreground is waiting for mu, so a Wake pass that starts now ends at once
+		preempted bool // a Foreground is waiting for mu, so a Background or Wake that starts now ends at once
 	}
 }
 
-// Foreground ends any Wake pass and any grace period, then probes every link at once, each with a deadline of 3 s, and
-// reconnects each link whose probe fails or runs out. It returns when every probe has passed or its reconnect has
-// begun. While the OS reports no network it probes nothing: NetworkChanged reconnects once the network returns.
+// Foreground ends a running Background or Wake. It connects every link if they are not connected; otherwise it probes
+// every link at once, each within 3 s, and replaces each connection whose probe fails or runs out. It returns once
+// every probe has passed or its replacement has begun. While the OS reports no network it probes nothing:
+// NetworkChanged replaces the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
-	c.preemptWake()
+	c.preempt()
 	c.life.mu.Lock()
 	defer c.life.mu.Unlock()
-	c.life.wake.Lock()
-	c.life.wake.preempted = false
-	c.life.wake.Unlock()
+	c.life.running.Lock()
+	c.life.running.preempted = false
+	c.life.running.Unlock()
 
-	c.endGrace()
-	c.life.foreground, c.life.connected = true, true
-	if c.life.offline {
-		return &corev1.ForegroundResponse{}, nil
+	c.life.foreground = true
+	switch {
+	case !c.life.connected:
+		c.life.connected = true
+		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
+		ctx = context.WithoutCancel(ctx)
+		c.eachLink(func(l Link) { l.Connect(ctx) })
+	case !c.life.offline:
+		replace := reconnect(ctx)
+		c.eachLink(func(l Link) {
+			if probe(ctx, l) != nil {
+				replace(l)
+			}
+		})
 	}
-	replace := reconnect(ctx)
-	c.eachLink(func(l Link) {
-		if probe(ctx, l) != nil {
-			replace(l)
-		}
-	})
 	return &corev1.ForegroundResponse{}, nil
 }
 
-// probe runs l's probe with probeDeadline, returning when the deadline passes even if the probe has not.
+// probe runs l's probe within probeDeadline. A probe honours ctx, so it returns by then.
 func probe(ctx context.Context, l Link) error {
 	ctx, cancel := context.WithTimeout(ctx, probeDeadline)
 	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- l.Probe(ctx) }()
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		return context.Cause(ctx)
-	}
+	return l.Probe(ctx)
 }
 
-// Background starts the grace period, after which the links disconnect unless Foreground comes first, and returns.
-// The outbox and its flush are not built.
-func (c *Core) Background(context.Context, *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
+// Background keeps the connections for a grace of at most 30 s, ending a second before the request's deadline, so a
+// quick return to the app keeps them; then it disconnects every link and returns. Foreground ends the grace early,
+// and the connections stay. The outbox's flush, and the gate that holds SQLite transactions until the next Foreground
+// or Wake, are not built.
+func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	c.life.mu.Lock()
 	defer c.life.mu.Unlock()
 	c.life.foreground = false
-	if c.life.connected && c.life.grace == nil {
-		var grace *time.Timer
-		grace = time.AfterFunc(backgroundGrace, func() {
-			c.life.mu.Lock()
-			defer c.life.mu.Unlock()
-			if c.life.grace != grace {
-				return // Foreground or Close ended this grace period while it ran out
-			}
-			c.life.grace, c.life.connected = nil, false
-			c.eachLink(Link.Disconnect)
-		})
-		c.life.grace = grace
+	if !c.life.connected {
+		return &corev1.BackgroundResponse{}, nil
+	}
+	ctx, end := c.preemptible(ctx, req.GetDeadline())
+	defer end()
+	grace, cancel := context.WithTimeout(ctx, backgroundGrace)
+	defer cancel()
+	<-grace.Done()
+	if !errors.Is(context.Cause(ctx), errForeground) {
+		c.disconnect()
 	}
 	return &corev1.BackgroundResponse{}, nil
 }
 
-// endGrace cancels a pending grace period, keeping the connections. The caller holds mu.
-func (c *Core) endGrace() {
-	if c.life.grace != nil {
-		c.life.grace.Stop()
-		c.life.grace = nil
-	}
-}
-
 // Wake runs every link's background pass at once, and returns a second before the request's deadline at the latest.
-// While the links are connected, in the foreground or the grace period after it, it has nothing to do. Foreground ends
-// a pass at once. The notification pass and the memory windows are not built.
+// In the foreground it does nothing. Outside it the core trusts no connection, since its timers stop while the OS
+// suspends it, so a link still marked connected is disconnected first. Foreground ends a pass at once. The
+// notification pass and the memory windows are not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	c.life.mu.Lock()
 	defer c.life.mu.Unlock()
-	if c.life.connected {
+	if c.life.foreground {
 		return &corev1.WakeResponse{}, nil
 	}
-	ctx, cancel := context.WithDeadline(ctx, req.GetDeadline().AsTime().Add(-wakeMargin))
-	defer cancel()
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	c.life.wake.Lock()
-	if c.life.wake.preempted {
-		stop(errForeground)
+	if c.life.connected {
+		c.disconnect()
 	}
-	c.life.wake.cancel = stop
-	c.life.wake.Unlock()
-	defer func() {
-		c.life.wake.Lock()
-		c.life.wake.cancel = nil
-		c.life.wake.Unlock()
-	}()
-	var mu sync.Mutex
-	var errs []error
+	ctx, end := c.preemptible(ctx, req.GetDeadline())
+	defer end()
+	var failed atomic.Bool
 	c.eachLink(func(l Link) {
 		// A pass that ran out of time did what it could, and the next catches up the rest.
-		if err := l.ConnectBackground(ctx); err != nil && ctx.Err() == nil {
-			mu.Lock()
-			errs = append(errs, err)
-			mu.Unlock()
+		if l.ConnectBackground(ctx) != nil && ctx.Err() == nil {
+			failed.Store(true)
 		}
 	})
-	if err := errors.Join(errs...); err != nil {
-		return nil, fmt.Errorf("wake: %w", err)
+	if failed.Load() {
+		return nil, errPass
 	}
 	return &corev1.WakeResponse{}, nil
 }
 
-// preemptWake ends the running Wake pass, or one about to start, so Foreground never waits out a pass.
-func (c *Core) preemptWake() {
-	c.life.wake.Lock()
-	defer c.life.wake.Unlock()
-	c.life.wake.preempted = true
-	if c.life.wake.cancel != nil {
-		c.life.wake.cancel(errForeground)
+// preemptible bounds ctx by deadline, less deadlineMargin, and lets Foreground end it with errForeground. The caller
+// holds mu, and calls end once its run is over.
+func (c *Core) preemptible(ctx context.Context, deadline *timestamppb.Timestamp) (_ context.Context, end func()) {
+	ctx, cancel := context.WithDeadline(ctx, deadline.AsTime().Add(-deadlineMargin))
+	ctx, stop := context.WithCancelCause(ctx)
+	c.life.running.Lock()
+	defer c.life.running.Unlock()
+	if c.life.running.preempted {
+		stop(errForeground)
+	}
+	c.life.running.cancel = stop
+	return ctx, func() {
+		c.life.running.Lock()
+		c.life.running.cancel = nil
+		c.life.running.Unlock()
+		stop(nil)
+		cancel()
 	}
 }
 
-// NetworkChanged records the device's connectivity. Back online in the foreground, it reconnects every link at once,
-// since a connection made on the old network is dead.
+// preempt ends the running Background or Wake, or one about to start, so Foreground never waits one out.
+func (c *Core) preempt() {
+	c.life.running.Lock()
+	defer c.life.running.Unlock()
+	c.life.running.preempted = true
+	if c.life.running.cancel != nil {
+		c.life.running.cancel(errForeground)
+	}
+}
+
+// NetworkChanged records the device's connectivity. Back online in the foreground, it replaces every connection at
+// once, since a connection made on the old network is dead.
 func (c *Core) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
 	c.life.mu.Lock()
@@ -196,15 +201,19 @@ func (c *Core) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedReq
 func (c *Core) Close() error {
 	c.life.mu.Lock()
 	defer c.life.mu.Unlock()
-	c.endGrace()
 	if c.life.connected {
-		c.life.connected = false
-		c.eachLink(Link.Disconnect)
+		c.disconnect()
 	}
 	if s := c.store.Swap(nil); s != nil {
 		return s.Close()
 	}
 	return nil
+}
+
+// disconnect disconnects every link. The caller holds mu.
+func (c *Core) disconnect() {
+	c.life.connected = false
+	c.eachLink(Link.Disconnect)
 }
 
 // eachLink runs fn on every link at once, and returns when every run has.
