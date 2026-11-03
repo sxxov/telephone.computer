@@ -46,6 +46,14 @@ plugins:
     strategy: all
     types: [api.v1]
     exclude_types: [privacy.v1]
+  # One package, shared/gen/api/all, that imports every Go package of the server API, for the tools that read its
+  # descriptors from the registry (the content analyzer). privacy.v1 is left out, as above: it is no API.
+  - local: protoc-gen-telephone
+    out: shared/gen
+    opt: [lang=go-linked, go_package_prefix=telephone.computer/shared/gen]
+    strategy: all
+    types: [api.v1]
+    exclude_types: [privacy.v1]
   # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
     out: core/api/gen

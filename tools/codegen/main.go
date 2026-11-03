@@ -3,6 +3,7 @@
 //   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
 //   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types,
 //     and the codecs their handlers install, whose errors quote no request;
+//   - go-linked: one package that imports every generated package, for the tools that read their descriptors;
 //   - sql: each enum's CHECK, for the migrations of the database that stores it;
 //   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.
 //
@@ -21,9 +22,9 @@ import (
 
 func main() {
 	var flags flag.FlagSet
-	lang := flags.String("lang", "", "go, go-stored, go-server, sql, swift or kotlin")
+	lang := flags.String("lang", "", "go, go-stored, go-server, go-linked, sql, swift or kotlin")
 	pkg := flags.String("package", "", "kotlin: the package of the generated code")
-	prefix := flags.String("go_package_prefix", "", "go-server: the import path of the output directory")
+	prefix := flags.String("go_package_prefix", "", "go-server and go-linked: the import path of the output directory")
 	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
 		gen.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
 		files := generated(gen)
@@ -35,6 +36,8 @@ func main() {
 			return nil
 		case "go-server":
 			return goServer(gen, files, *prefix)
+		case "go-linked":
+			return goLinked(gen, files, *prefix)
 		case "sql":
 			return sqlChecks(gen, files)
 		case "swift":
