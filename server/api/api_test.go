@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,6 +108,42 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 		if !strings.Contains(log, want) {
 			t.Errorf("the log lacks %s:\n%s", want, log)
 		}
+	}
+}
+
+// An error the server caused reaches the client as its code and "internal error" alone, never its text, which may be
+// SQL, a tenant file's path or an upstream body echoing input; the log keeps it. A refusal reaches the client as the
+// handler wrote it.
+func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a plain error, which Connect makes Unknown": {
+			fmt.Errorf("select from tenants/%s.db: %w", sentinel, errors.New("disk I/O error")), "unknown: internal error",
+		},
+		"internal":  {connect.NewError(connect.CodeInternal, errors.New(sentinel)), "internal: internal error"},
+		"data loss": {connect.NewError(connect.CodeDataLoss, errors.New(sentinel)), "data_loss: internal error"},
+		"a refusal": {
+			connect.NewError(connect.CodeNotFound, errors.New("no such chat")), "not_found: no such chat",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var out strings.Builder
+			ts, client := serveState(&out, func(context.Context) (*apiv1.GetStateResponse, error) {
+				return nil, tc.err
+			})
+			_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
+			ts.Close()
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("the client got %v, want %q", err, tc.want)
+			}
+			if tc.want != "not_found: no such chat" && !strings.Contains(out.String(), sentinel) {
+				t.Errorf("the log lacks the error the client did not get:\n%s", out.String())
+			}
+		})
 	}
 }
 

@@ -1,7 +1,7 @@
 // Package api is the server's HTTP surface (RFC §7.9): the Connect services, each mounted through its generated server
 // package with the options every service shares, and the plain routes. Every call passes, outermost first:
 //   - the call log, which reads only the call's metadata (its procedure, outcome and duration), never the message,
-//     the URL or the query;
+//     the URL or the query, and answers an error the server caused with its code and a fixed message;
 //   - panic recovery, which logs the procedure, the value's type and the frames without their arguments, never the
 //     value, and answers Internal with a fixed message;
 //   - protovalidate, the one place the schema's rules run (RFC §8.3), which refuses a bad request with
@@ -35,7 +35,7 @@ import (
 // no further than the limit, so a larger body costs no memory.
 var requestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
-// errInternal is all a call that panicked answers.
+// errInternal is all a call answers that panicked or failed on the server's side.
 var errInternal = errors.New("internal error")
 
 // Mux routes every request: the Connect services and the plain routes.
@@ -76,8 +76,10 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	}
 }
 
-// callLog logs each call's procedure, outcome and duration. An error is logged whole only when the server caused it
-// (Internal, Unknown, DataLoss); a refusal is logged by its code alone, since its message describes the request.
+// callLog logs each call's procedure, outcome and duration. An error the server caused (Internal, Unknown, DataLoss;
+// Connect gives a handler's plain error Unknown) is logged whole, and the client gets only its code and errInternal:
+// its text may be SQL, a tenant file's path, or an upstream body echoing input. A refusal is logged by its code alone,
+// since its message describes the request, and reaches the client as the handler wrote it.
 func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -89,6 +91,7 @@ func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 				logger.InfoContext(ctx, "call", attrs...)
 			case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
 				logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
+				return nil, connect.NewError(code, errInternal)
 			default:
 				logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.Code(code))...)
 			}
