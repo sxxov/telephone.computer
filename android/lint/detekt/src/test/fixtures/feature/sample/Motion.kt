@@ -1,5 +1,10 @@
 package computer.telephone.feature.sample
 
+import androidx.compose.animation.* // want "^AdHocAnimation: import androidx.compose.animation.\* animates ad hoc"
+import androidx.compose.animation.core.animateFloatAsState // want "^AdHocAnimation: import androidx.compose.animation.core.animateFloatAsState "
+import androidx.compose.animation.fadeIn // want "^AdHocAnimation: import androidx.compose.animation.fadeIn "
+import androidx.compose.foundation.lazy.LazyColumn
+
 // Ad-hoc animation in a feature module, at each mark. A comment may still say animateFloatAsState.
 @Composable
 fun Motion(

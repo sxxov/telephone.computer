@@ -1,16 +1,19 @@
-feature/sample/Motion.kt:10: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:11: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:12: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:13: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:14: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:15: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:16: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:18: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:19: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:21: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:24: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:27: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:30: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:15: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:16: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:17: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:18: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:19: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:20: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:21: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:23: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:24: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:26: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:29: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:32: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:35: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:3: AdHocAnimation: import androidx.compose.animation.* animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:4: AdHocAnimation: import androidx.compose.animation.core.animateFloatAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:5: AdHocAnimation: import androidx.compose.animation.fadeIn animates ad hoc: animate through designsystem's motion
 feature/sample/Platform.kt:12: PlatformCheck: @RequiresApi(31) checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:14: PlatformCheck: Build.VERSION checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:15: PlatformCheck: android.os.Build.VERSION checks the platform: designsystem absorbs the difference

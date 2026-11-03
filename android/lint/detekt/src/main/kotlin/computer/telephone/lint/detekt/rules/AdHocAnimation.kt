@@ -8,10 +8,12 @@ import io.gitlab.arturbosch.detekt.api.Issue
 import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtImportDirective
 
 // AdHocAnimation: motion is designsystem's, one content switch over AnimatedContent (RFC 6.4), so a feature module
-// calls none of Compose's animation APIs, as iOS's feature modules call no withAnimation. A list's own item animation
-// (Modifier.animateItem) and its scrolling are the list's, not ad hoc.
+// imports nothing from Compose's animation packages and calls none of their APIs, as iOS's feature modules call no
+// withAnimation. A list's own item animation (Modifier.animateItem) and its scrolling are the list's, not ad hoc.
 class AdHocAnimation(
     config: Config,
 ) : Rule(config) {
@@ -23,21 +25,29 @@ class AdHocAnimation(
             Debt.FIVE_MINS,
         )
 
-    override fun visitCallExpression(expression: KtCallExpression) {
-        super.visitCallExpression(expression)
-        val name = expression.calleeExpression?.text ?: return
-        if (name in apis || asState.matches(name)) {
-            report(
-                CodeSmell(
-                    issue,
-                    Entity.from(expression),
-                    "$name animates ad hoc: animate through designsystem's motion",
-                ),
-            )
+    // Compose's animation packages are designsystem's, transitions such as fadeIn included, as iOS's feature modules
+    // write no .animation or .transition.
+    override fun visitImportDirective(importDirective: KtImportDirective) {
+        val name = importDirective.importedFqName?.asString() ?: return
+        if (name == ANIMATION || name.startsWith("$ANIMATION.")) {
+            report(importDirective, "import ${importDirective.importPath}")
         }
     }
 
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val name = expression.calleeExpression?.text ?: return
+        if (name in apis || asState.matches(name)) report(expression, name)
+    }
+
+    private fun report(
+        element: KtElement,
+        text: String,
+    ) = report(CodeSmell(issue, Entity.from(element), "$text animates ad hoc: animate through designsystem's motion"))
+
     private companion object {
+        const val ANIMATION = "androidx.compose.animation"
+
         // animateFloatAsState and its siblings, by their shape.
         val asState = Regex("animate\\w*AsState")
 
