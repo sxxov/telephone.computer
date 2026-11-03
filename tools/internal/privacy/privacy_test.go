@@ -114,3 +114,29 @@ func TestFind(t *testing.T) {
 		t.Errorf("Find(Captions, identifier) = %s; want none", fd.FullName())
 	}
 }
+
+func TestHeld(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	captions := (&fixturev1.Captions{}).ProtoReflect().Descriptor()
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want protoreflect.FullName
+	}{
+		{field(request, "part"), "fixture.v1.EchoRequest.Part"},                  // a message
+		{field(captions, "next"), "fixture.v1.Captions"},                         // its own type
+		{field(captions, "captions"), "fixture.v1.EchoRequest.Part"},             // a map's message values
+		{field(request, "at"), "google.protobuf.Timestamp"},                      // a well-known type that holds no text
+		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), ""}, // a carrier: the field declares for it
+		{field((&fixturev1.Notes{}).ProtoReflect().Descriptor(), "notes"), ""},   // a map of strings
+		{field(request, "text"), ""},                                             // a string
+	} {
+		got := protoreflect.FullName("")
+		if md := privacy.Held(tc.fd); md != nil {
+			got = md.FullName()
+		}
+		if got != tc.want {
+			t.Errorf("Held(%s) = %q; want %q", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}

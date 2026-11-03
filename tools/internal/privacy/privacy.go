@@ -81,11 +81,8 @@ func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescri
 		if match(fd) {
 			return fd
 		}
-		held := fd.Message()
-		if fd.IsMap() {
-			held = fd.MapValue().Message()
-		}
-		if held == nil || Carrier(held) {
+		held := Held(fd)
+		if held == nil {
 			continue
 		}
 		if found := find(held, match, seen); found != nil {
@@ -93,4 +90,17 @@ func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescri
 		}
 	}
 	return nil
+}
+
+// Held returns the message fd holds, as Find looks into it: itself, repeated or not, or a map's values. It is nil when
+// fd holds no message, or holds a carrier, for which fd declares.
+func Held(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
+	held := fd.Message()
+	if fd.IsMap() {
+		held = fd.MapValue().Message()
+	}
+	if held == nil || Carrier(held) {
+		return nil
+	}
+	return held
 }
