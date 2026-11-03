@@ -277,7 +277,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From V2-06's security review: the core's first log lines arrive through bridgev2's zerolog. Before that, zerolog's
   event methods (`Str`, `Any`, `Interface`, `Stringer`, `Err`, `Msg`, `Msgf`) join the content analyzer's sinks. The
   core logs only through an allowlisted logger, promoting `server/logging`'s `Attr` to `shared/`. Release builds cap
-  upstream's level at Info, because whatsmeow and mautrix log event bodies at debug and trace. Errors reaching the apps
+  upstream's level at Info, because whatsmeow and mautrix log event bodies at debug and trace. The cap alone is not
+  enough: Meta's push handling logs the ids it decrypts at Warn (V2-06's second security review). Errors reaching the apps
   through `Sink.Done`, such as `Wake`'s joined connection errors, carry the core's own text or a code, never
   upstream's text with JIDs.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
@@ -599,9 +600,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - gives secrets content's rules, reach and shape checks in check:sensitivity and the content analyzer;
   - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
   - makes `goserver.go`'s `unfitForURL` "any level but NONE";
-  - has V2-06's redacting Kotlin and Swift printers cover secrets;
-  - has `schema/routes` declare its sensitivities, with check:sensitivity covering it; today its chat key prints
-    `[redacted]` only through privacy.Content's fallback for undeclared text (V2-06's contracts review);
+  - adds a secret sentinel to WireTest.kt and WireTests.swift. V2-06's printers already redact every level but NONE;
+  - with the tooling engineer: each app logs only through one allowlisted logger, and a Swift and a Kotlin rule refuse
+    `print`, `NSLog`, `os_log`, `Log.*` and `println` everywhere else. A printer can't cover a field read
+    (V2-06's second security review);
   - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, the bucket's `SecretAccessKey`, revealed
     only in `server/replica` (its access key id stays an identifier), and the OpenAI key, held by `server/llm`'s
     Gateway, which `%+v` prints today.
@@ -667,6 +669,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** About 20 components per platform, with previews. Everything else is a system component.
 - **Notes.** Bubble, Composer, ReplySheet, pills, Avatar, Callout, EmptyState, the skeleton row, the Space tile and the
   history ring. `ContentSwitch` owns motion, and lint bans ad-hoc animation outside it.
+
+  From V1-19's art director and contracts reviews, Android: Material's roles can't carry the owner's look alone, so
+  these components set their own colours, and the shared roles stay as V1-19 mapped them:
+  - the sheet passes `scrimColor = scrimModal`, since Material replaces the scrim's alpha with 0.32. Check where
+    AlertDialog's dim comes from;
+  - a selected chip or segment takes `accent.fill`. An unselected chip is a quiet fill with no outline, as v1's was;
+  - the FAB takes `accent.fill` and `text.onAccent`, with no shadow (C150);
+  - the unread badge takes the accent, not Material's error red (C135);
+  - menus use M3 Expressive's grouped menus, the search field `surface.screen.inset`, and cards
+    `surface.screen.raised`, as Material.kt's comment says;
+  - `TelephoneTheme` provides `TokenColors` through a CompositionLocal, for the roles Material's ColorScheme lacks;
+  - the chats title's type role is the inbox owner's call: today titleLarge (`heading`), not `screenTitle` (R-12).
 - **Done when.** Each component has previews in light, dark and the largest text, and the art director passed them.
 
 ### V2-24 · Generate snapshots from previews
@@ -688,9 +702,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** core-engineer · **With** systems-debugger, ios-engineer · **RFC** [§5.8](architecture/rfc-v3.md#58-notifications) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background)
 - **Goal.** Everything about push that can be proved before the Apple account, is.
 - **Notes.** It covers:
-  - `Wake("push")` from FCM on Android, and in the dev client. `WakeRequest.push`'s doc names the push relay's shape,
-    not the OS's: FCM data is a flat string map, while WhatsApp's connector reads `{"data":{"pn":…}}` and Meta's a
-    WebPushData envelope (V2-06's contracts review);
+  - `Wake("push")` from FCM on Android, and in the dev client. A doorbell names one login, and `Wake` runs only that
+    login, because bridgev2's `RunOnce` and each connector's push handling belong to one login. Handing account A's
+    push to account B would show WhatsApp that the two are linked. Under §2.1 T6, §5.8 and NO-4, nothing from a
+    network's push reaches `RawData`. §5.6's "with the push's parameters" waits on the chief architect. Relaying
+    Meta's push ciphertext unchanged would change NO-4, so that is the owner's call (V2-06's security reviews);
+  - with the mautrix engineer: mautrix-whatsapp fails `ConnectBackground` when `RawData` is empty, so every
+    refresh `Wake` fails for WhatsApp. The fix is drafted upstream; sending it is the owner's call, as for V2-28. Pushed
+    bytes on Android never go into WorkManager's `Data`, which is saved to disk;
   - a desktop harness, held to about 24 MB, that measures `Wake` on the full bridge stack;
   - the extension target building;
   - simulated pushes on the Simulator, where Xcode supports them;
@@ -817,6 +836,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     so verification-metadata pins it, and set `robolectric.offline` and `robolectric.dependency.dir`.
   - The dependency-verification test also reads every mise config file name at the root, refuses a gradle `-I` or
     `--init-script` on a run line, and reads a future `buildSrc` as it reads build-logic.
+
+  From V1-19's contracts review: Theme.Telephone inherits Material's window background (#FAFAFA, #303030), so
+  launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in
+  values and values-night themes.xml to the generated `surface_screen_base_light` and `_dark`, measured on a device.
 - **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
   transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
