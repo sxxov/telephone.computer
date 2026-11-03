@@ -17,24 +17,42 @@ func Level(fd protoreflect.FieldDescriptor) privacyv1.Sensitivity {
 	return level
 }
 
-// Content reports whether fd is content: it declares CONTENT, whatever its kind, or it holds text, a string or bytes
-// field or a map with string or bytes keys or values, and declares nothing. check:sensitivity fails the second; until
-// it is fixed, it counts as content.
+// Content reports whether fd is content: it declares CONTENT, whatever its kind, or it holds text (Text) and declares
+// nothing. check:sensitivity fails the second; until it is fixed, it counts as content.
 func Content(fd protoreflect.FieldDescriptor) bool {
 	switch Level(fd) {
 	case privacyv1.Sensitivity_SENSITIVITY_CONTENT:
 		return true
 	case privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED:
-		return text(fd) || fd.IsMap() && (text(fd.MapKey()) || text(fd.MapValue()))
+		return Text(fd)
 	case privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER, privacyv1.Sensitivity_SENSITIVITY_NONE:
 		return false
 	}
 	return true // a level this build does not know yet
 }
 
-// text says whether fd is a string or bytes field.
-func text(fd protoreflect.FieldDescriptor) bool {
+// Text reports whether fd holds text, so it declares a sensitivity: a string or bytes field, repeated or not; a map
+// whose keys or values hold text; or a field of a Carrier type.
+func Text(fd protoreflect.FieldDescriptor) bool {
+	switch {
+	case fd.IsMap():
+		return Text(fd.MapKey()) || Text(fd.MapValue())
+	case fd.Message() != nil:
+		return Carrier(fd.Message())
+	}
 	return fd.Kind() == protoreflect.StringKind || fd.Kind() == protoreflect.BytesKind
+}
+
+// Carrier reports whether md is a well-known type that is, or may hold, strings or bytes. Its own fields declare
+// nothing, so the field that holds one declares for it, as a map field does for its entry: Find never looks into one,
+// and a tool judges no read of its fields.
+func Carrier(md protoreflect.MessageDescriptor) bool {
+	return carriers[md.FullName()]
+}
+
+var carriers = map[protoreflect.FullName]bool{
+	"google.protobuf.StringValue": true, "google.protobuf.BytesValue": true, "google.protobuf.Struct": true,
+	"google.protobuf.Value": true, "google.protobuf.ListValue": true, "google.protobuf.Any": true,
 }
 
 // Holds returns a field that is content, of md or of a message md holds, or nil when md holds none (Find).
@@ -43,8 +61,9 @@ func Holds(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
 }
 
 // Find returns the first field, in field order and depth first, that match accepts: one of md's own, or of a message
-// md holds through a message field, repeated or not, or through a map's values. A map's synthetic entry is never
-// looked into. A message that holds itself is looked into once.
+// md holds through a message field, repeated or not, or through a map's values. A map's synthetic entry and a
+// carrier are never looked into: the field that holds one declares for it. A message that holds itself is looked into
+// once.
 func Find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescriptor) bool) protoreflect.FieldDescriptor {
 	return find(md, match, map[protoreflect.FullName]bool{})
 }
@@ -66,7 +85,7 @@ func find(md protoreflect.MessageDescriptor, match func(protoreflect.FieldDescri
 		if fd.IsMap() {
 			held = fd.MapValue().Message()
 		}
-		if held == nil {
+		if held == nil || Carrier(held) {
 			continue
 		}
 		if found := find(held, match, seen); found != nil {

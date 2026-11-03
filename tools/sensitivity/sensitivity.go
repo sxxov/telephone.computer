@@ -1,8 +1,8 @@
-// Command sensitivity fails when a field of the server API that can carry text or bytes does not declare how
-// sensitive it is. It builds the repository's buf workspace, reads each field's (privacy.v1.sensitivity) through the
-// generated option, and checks every such field in the api/ files: a string or bytes field, repeated or not; a map
-// with a string or bytes key or value; and the well-known types that wrap or hold strings. An unset option, or its
-// zero (SENSITIVITY_UNSPECIFIED), fails.
+// Command sensitivity fails when a field of the server API that holds text does not declare how sensitive it is. It
+// builds the repository's buf workspace into descriptors, and checks every field in the api/ files that holds text, as
+// tools/internal/privacy decides it (privacy.Text): a string or bytes field, repeated or not; a map with a string or
+// bytes key or value; and the well-known types that wrap or hold strings. An unset option, or its zero
+// (SENSITIVITY_UNSPECIFIED), fails.
 //
 //	sensitivity [-dry-run] [-verbose] [-yes] [-prefix api/]
 package main
@@ -17,20 +17,17 @@ import (
 	"strings"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/privacy"
 )
 
 // option is the field option every text or bytes field declares.
 var option = privacyv1.E_Sensitivity.TypeDescriptor().FullName()
-
-// carriers are message types whose values are, or may hold, strings or bytes.
-var carriers = map[string]bool{
-	".google.protobuf.StringValue": true, ".google.protobuf.BytesValue": true, ".google.protobuf.Struct": true,
-	".google.protobuf.Value": true, ".google.protobuf.ListValue": true, ".google.protobuf.Any": true,
-}
 
 func main() {
 	dryRun := flag.Bool("dry-run", false, "print the buf command and the files checked, and run nothing")
@@ -63,7 +60,10 @@ func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
 }
 
 func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, stdout io.Writer) error {
-	fields := Check(set, prefix)
+	fields, err := Check(set, prefix)
+	if err != nil {
+		return err
+	}
 	var missing []string
 	for _, field := range fields {
 		if verbose {
@@ -80,73 +80,63 @@ func report(set *descriptorpb.FileDescriptorSet, prefix string, verbose bool, st
 	return nil
 }
 
-// Field is one field that can carry text or bytes.
+// Field is one field that holds text.
 type Field struct {
 	File, Name, Kind string
 	// Level is the enum value the field declares, such as SENSITIVITY_CONTENT, or empty when it declares none.
 	Level string
 }
 
-// Check returns every field of the files under prefix that can carry text or bytes, with what each declares.
-func Check(set *descriptorpb.FileDescriptorSet, prefix string) []Field {
+// Check returns every field of the files under prefix that holds text, in the set's order, with what each declares.
+func Check(set *descriptorpb.FileDescriptorSet, prefix string) ([]Field, error) {
+	files, err := protodesc.NewFiles(set)
+	if err != nil {
+		return nil, err
+	}
 	var fields []Field
-	for _, file := range set.GetFile() {
-		if !strings.HasPrefix(file.GetName(), prefix) {
+	for _, path := range set.GetFile() {
+		if !strings.HasPrefix(path.GetName(), prefix) {
 			continue
 		}
-		scope := "." + file.GetPackage()
-		for _, message := range file.GetMessageType() {
-			fields = walk(fields, file.GetName(), scope, message)
+		file, err := files.FindFileByPath(path.GetName())
+		if err != nil {
+			return nil, err
 		}
+		fields = walk(fields, file.Path(), file.Messages())
 	}
-	return fields
+	return fields, nil
 }
 
-func walk(fields []Field, file, scope string, message *descriptorpb.DescriptorProto) []Field {
-	name := scope + "." + message.GetName()
-	maps := map[string]*descriptorpb.DescriptorProto{}
-	for _, nested := range message.GetNestedType() {
-		if nested.GetOptions().GetMapEntry() {
-			maps[name+"."+nested.GetName()] = nested
+// walk appends the fields that hold text of each message, after those of the messages it nests.
+func walk(fields []Field, file string, messages protoreflect.MessageDescriptors) []Field {
+	for i := range messages.Len() {
+		message := messages.Get(i)
+		if message.IsMapEntry() {
 			continue
 		}
-		fields = walk(fields, file, name, nested)
-	}
-	for _, field := range message.GetField() {
-		kind := carries(field, maps)
-		if kind == "" {
-			continue
-		}
-		level := ""
-		if l := proto.GetExtension(field.GetOptions(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity); l != 0 {
-			level = l.String()
-		}
-		fields = append(fields, Field{
-			File: file, Name: strings.TrimPrefix(name, ".") + "." + field.GetName(), Kind: kind, Level: level,
-		})
-	}
-	return fields
-}
-
-// carries names what a field holds when it can carry text or bytes, and is empty otherwise.
-func carries(field *descriptorpb.FieldDescriptorProto, maps map[string]*descriptorpb.DescriptorProto) string {
-	kind := field.GetType()
-	if kind == descriptorpb.FieldDescriptorProto_TYPE_STRING || kind == descriptorpb.FieldDescriptorProto_TYPE_BYTES {
-		return strings.ToLower(strings.TrimPrefix(kind.String(), "TYPE_"))
-	}
-	if kind != descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
-		return ""
-	}
-	if entry := maps[field.GetTypeName()]; entry != nil {
-		for _, part := range entry.GetField() {
-			if carries(part, nil) != "" {
-				return "map"
+		fields = walk(fields, file, message.Messages())
+		for j := range message.Fields().Len() {
+			fd := message.Fields().Get(j)
+			if !privacy.Text(fd) {
+				continue
 			}
+			level := ""
+			if l := privacy.Level(fd); l != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
+				level = l.String()
+			}
+			fields = append(fields, Field{File: file, Name: string(fd.FullName()), Kind: kind(fd), Level: level})
 		}
-		return ""
 	}
-	if carriers[field.GetTypeName()] {
-		return strings.TrimPrefix(field.GetTypeName(), ".")
+	return fields
+}
+
+// kind names what a field that holds text holds: string, bytes, map, or the well-known type.
+func kind(fd protoreflect.FieldDescriptor) string {
+	switch {
+	case fd.IsMap():
+		return "map"
+	case fd.Message() != nil:
+		return string(fd.Message().FullName())
 	}
-	return ""
+	return fd.Kind().String()
 }

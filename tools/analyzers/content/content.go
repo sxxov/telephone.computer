@@ -43,10 +43,14 @@ var Analyzer = &analysis.Analyzer{
 // messages indexes every linked message by its Go type, "import/path.Name".
 var messages = sync.OnceValue(linked)
 
-// linked indexes the messages in the protobuf registry by the Go types the runtime gives them.
+// linked indexes the messages in the protobuf registry by the Go types the runtime gives them. A carrier is left out:
+// the field that holds one declares for it (privacy.Carrier).
 func linked() map[string]protoreflect.MessageDescriptor {
 	index := map[string]protoreflect.MessageDescriptor{}
 	protoregistry.GlobalTypes.RangeMessages(func(mt protoreflect.MessageType) bool {
+		if privacy.Carrier(mt.Descriptor()) {
+			return true
+		}
 		t := reflect.TypeOf(mt.Zero().Interface())
 		if t.Kind() == reflect.Pointer {
 			t = t.Elem()

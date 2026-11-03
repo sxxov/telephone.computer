@@ -25,10 +25,20 @@ func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 
 func prefix(fixture string) string { return "sensitivity/" + fixture + "/" }
 
+// check is Check over one fixture's schema.
+func check(t *testing.T, fixture string) []Field {
+	t.Helper()
+	fields, err := Check(schema(t), prefix(fixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fields
+}
+
 func TestGoodSchemaPasses(t *testing.T) {
 	t.Parallel()
 	var names []string
-	for _, field := range Check(schema(t), prefix("good")) {
+	for _, field := range check(t, "good") {
 		if field.Level == "" {
 			t.Errorf("%s declares no sensitivity, want one", field.Name)
 		}
@@ -51,7 +61,7 @@ func TestGoodSchemaPasses(t *testing.T) {
 func TestBadSchemaFails(t *testing.T) {
 	t.Parallel()
 	var missing []string
-	for _, field := range Check(schema(t), prefix("bad")) {
+	for _, field := range check(t, "bad") {
 		if field.Level == "" {
 			missing = append(missing, field.Name+" ("+field.Kind+")")
 		}

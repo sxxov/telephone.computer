@@ -11,16 +11,21 @@ import (
 	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
 
-// Metadata reads only fields that hold no content, and logs messages that hold none.
-func Metadata(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, at *timestamppb.Timestamp) string {
+// Metadata reads only fields that hold no content, and logs messages that hold none. A wrapper declared NONE is not
+// content, nor is what it wraps.
+func Metadata(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, w *fixturev1.Wrapped,
+	at *timestamppb.Timestamp,
+) string {
 	slog.Info("echo", "digest", r.Digest, "chat", r.GetChatKey(), "kind", r.GetKind(), "joined", s.GetJoined(),
-		"keys", n.GetKeys(), "at", at)
+		"keys", n.GetKeys(), "label", w.GetLabel(), "value", w.GetLabel().GetValue(), "at", at)
 	_ = at.String()
 	return fmt.Sprint(r.GetLimit(), at)
 }
 
 // Reading uses the content itself.
-func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions, n *fixturev1.Notes) string {
+func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions, n *fixturev1.Notes,
+	w *fixturev1.Wrapped,
+) string {
 	text := r.Text   // want `uses content field fixture.v1.EchoRequest.text`
 	_ = r.GetMedia() // want `uses content field fixture.v1.EchoRequest.media`
 	_ = s.GetText()  // want `uses content field fixture.v1.Said.text`
@@ -31,6 +36,7 @@ func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions,
 		text += part.GetCaption() // want `uses content field fixture.v1.EchoRequest.Part.caption`
 	}
 	text += n.Drafts[1] // want `uses content field fixture.v1.Notes.drafts`
+	_ = w.GetDraft()    // want `uses content field fixture.v1.Wrapped.draft`
 	read := r.GetText   // want `uses content field fixture.v1.EchoRequest.text`
 	_ = read
 	return text
@@ -53,7 +59,7 @@ func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said,
 	sentry.ConfigureScope(func(scope *sentry.Scope) {
 		scope.SetExtra("said", s) // want `passes a message holding content field fixture.v1.Said.text to \(\*github.com/getsentry/sentry-go.Scope\).SetExtra`
 	})
-	slog.Info("wrapped", "w", w) // want `passes a message holding content field google.protobuf.StringValue.value to log/slog.Info`
+	slog.Info("wrapped", "w", w) // want `passes a message holding content field fixture.v1.Wrapped.draft to log/slog.Info`
 	if r == nil {
 		panic(c) // want `passes a message holding content field fixture.v1.EchoRequest.Part.caption to panic`
 	}

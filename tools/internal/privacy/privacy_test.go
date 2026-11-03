@@ -19,6 +19,7 @@ func TestContent(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
+	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
@@ -28,19 +29,47 @@ func TestContent(t *testing.T) {
 		{field(request, "lines"), true}, // repeated CONTENT
 		{field((&fixturev1.EchoResponse{}).ProtoReflect().Descriptor(), "printed"), true}, // a string that declares nothing
 		{field((&fixturev1.Said{}).ProtoReflect().Descriptor(), "text"), true},            // a oneof member
-		{field(notes, "notes"), true},                                               // a CONTENT map
-		{field(notes, "keys"), false},                                               // an IDENTIFIER map
-		{field(notes, "drafts"), true},                                              // text values that declare nothing
-		{field(notes, "counts"), true},                                              // text keys that declare nothing
-		{field(request, "chat_key"), false},                                         // IDENTIFIER
-		{field(request, "digest"), false},                                           // bytes that declare NONE
-		{field(request, "limit"), false},                                            // a scalar
-		{field(request, "part"), false},                                             // a message: what it holds is Holds'
-		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), false}, // a wrapper that declares NONE
-		{field(notes, "keys").MapValue(), true},                                     // an entry's value declares nothing
+		{field(notes, "notes"), true},           // a CONTENT map
+		{field(notes, "keys"), false},           // an IDENTIFIER map
+		{field(notes, "drafts"), true},          // text values that declare nothing
+		{field(notes, "counts"), true},          // text keys that declare nothing
+		{field(request, "chat_key"), false},     // IDENTIFIER
+		{field(request, "digest"), false},       // bytes that declare NONE
+		{field(request, "limit"), false},        // a scalar
+		{field(request, "part"), false},         // a message: what it holds is Holds'
+		{field(wrapped, "label"), false},        // a wrapper that declares NONE
+		{field(wrapped, "draft"), true},         // a wrapper that declares nothing
+		{field(notes, "keys").MapValue(), true}, // an entry's value declares nothing
 	} {
 		if got := privacy.Content(tc.fd); got != tc.want {
 			t.Errorf("Content(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}
+
+// Text is whether a field declares a sensitivity, whatever it declares.
+func TestText(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want bool
+	}{
+		{field(request, "text"), true},                                                  // string
+		{field(request, "digest"), true},                                                // bytes, declared NONE
+		{field(request, "lines"), true},                                                 // repeated string
+		{field(notes, "drafts"), true},                                                  // a map with text values
+		{field(notes, "counts"), true},                                                  // a map with text keys
+		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), true},      // a wrapper
+		{field(request, "limit"), false},                                                // a scalar
+		{field(request, "kind"), false},                                                 // an enum
+		{field(request, "part"), false},                                                 // a message of ours: its own fields declare
+		{field(request, "at"), false},                                                   // a timestamp
+		{field((&fixturev1.Captions{}).ProtoReflect().Descriptor(), "captions"), false}, // a map of messages of ours
+	} {
+		if got := privacy.Text(tc.fd); got != tc.want {
+			t.Errorf("Text(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -58,8 +87,8 @@ func TestHolds(t *testing.T) {
 		{(&fixturev1.Notes{}).ProtoReflect().Descriptor(), "fixture.v1.Notes.notes"},
 		// Through itself, once, then a map's message values.
 		{(&fixturev1.Captions{}).ProtoReflect().Descriptor(), "fixture.v1.EchoRequest.Part.caption"},
-		// The over-count, on the safe side: a wrapper declared NONE holds its own undeclared string.
-		{(&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "google.protobuf.StringValue.value"},
+		// A wrapper is not looked into: the one declared NONE is not content, the one that declares nothing is.
+		{(&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "fixture.v1.Wrapped.draft"},
 		{(&timestamppb.Timestamp{}).ProtoReflect().Descriptor(), ""},
 	} {
 		got := protoreflect.FullName("")
