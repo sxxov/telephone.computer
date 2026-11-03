@@ -8,5 +8,8 @@ CHECK (<column> IN ('pending', 'waiting_network', 'sent', 'delivered', 'read', '
 -- core.v1.SendRefusal
 CHECK (<column> IN ('chat_read_only', 'too_long') /* enum core.v1.SendRefusal */)
 
+-- core.v1.Secret
+CHECK (<column> IN ('session_token') /* enum core.v1.Secret */)
+
 -- core.v1.WakeReason
 CHECK (<column> IN ('push', 'refresh') /* enum core.v1.WakeReason */)

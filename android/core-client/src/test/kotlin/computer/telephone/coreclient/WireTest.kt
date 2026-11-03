@@ -122,6 +122,26 @@ class WireTest {
         }
     }
 
+    // The app answers the core's calls through the generated dispatcher: it decodes the core's request, calls the host
+    // and encodes its answer as the Go client decodes it. A method it does not know fails, as does an unset function.
+    @Test
+    fun thePlatformHostAnswersTheCoresCalls() {
+        val host = FakePlatformHost()
+        host.onReadSecret = {
+            assertEquals(Secret.SESSION_TOKEN, it.secret)
+            ReadSecretResponse.Found(value = "t")
+        }
+        host.onTimeZone = { TimeZoneResponse(name = "UTC") }
+        host.onWriteSecret = {}
+        val method = "/core.v1.PlatformHostService/"
+        assertContentEquals(wire("secret_found"), host.answer(method + "ReadSecret", wire("secret_request")))
+        assertContentEquals(wire("time_zone"), host.answer(method + "TimeZone", ByteArray(0)))
+        assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", wire("secret_request")))
+        val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }
+        assertEquals("unknown method ${method}Nope", unknown.message)
+        assertFailsWith<CoreAPIException.Unimplemented> { host.answer(method + "DeleteSecret", wire("secret_request")) }
+    }
+
     @Test
     fun theFakeFailsUntilAFunctionIsSet() =
         runTest {

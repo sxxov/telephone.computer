@@ -83,3 +83,56 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun networkChanged() = onNetworkChanged()
 }
+
+// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
+// every other service here: the plugin gives Swift and Kotlin a PlatformHost protocol and its dispatcher, and the core
+// a Go client. The core calls it from its own goroutines, and a method may block, or hop to the main thread, until it
+// has its answer.
+interface PlatformHost {
+    // ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android).
+    fun readSecret(request: ReadSecretRequest): ReadSecretResponse
+    // WriteSecret writes a secret there, replacing any value it had. The keychain item is
+    // AfterFirstUnlockThisDeviceOnly, so the Notification Service Extension reads it too, and no backup holds it (C102).
+    fun writeSecret(request: WriteSecretRequest)
+    // DeleteSecret deletes a secret, if there is one.
+    fun deleteSecret(request: DeleteSecretRequest)
+    // TimeZone names the device's time zone, which decides where a day ends for the core.
+    fun timeZone(): TimeZoneResponse
+}
+
+// answer answers one call of the core: it decodes the request, calls the method and encodes its answer. The app
+// binding's host calls it with what the core passed.
+fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
+    when (method) {
+        "/core.v1.PlatformHostService/ReadSecret" -> encode(readSecret(ReadSecretRequest.read(ProtoReader(request))), ReadSecretResponse)
+        "/core.v1.PlatformHostService/WriteSecret" -> {
+            writeSecret(WriteSecretRequest.read(ProtoReader(request)))
+            encode(WriteSecretResponse, WriteSecretResponse)
+        }
+        "/core.v1.PlatformHostService/DeleteSecret" -> {
+            deleteSecret(DeleteSecretRequest.read(ProtoReader(request)))
+            encode(DeleteSecretResponse, DeleteSecretResponse)
+        }
+        "/core.v1.PlatformHostService/TimeZone" -> encode(timeZone(), TimeZoneResponse)
+        else -> throw CoreAPIException.Malformed("unknown method $method")
+    }
+
+// FakePlatformHost answers each call with its function. A function left unset fails with
+// CoreAPIException.Unimplemented.
+class FakePlatformHost : PlatformHost {
+    var onReadSecret: (ReadSecretRequest) -> ReadSecretResponse = { throw CoreAPIException.Unimplemented("readSecret") }
+
+    override fun readSecret(request: ReadSecretRequest): ReadSecretResponse = onReadSecret(request)
+
+    var onWriteSecret: (WriteSecretRequest) -> Unit = { throw CoreAPIException.Unimplemented("writeSecret") }
+
+    override fun writeSecret(request: WriteSecretRequest) = onWriteSecret(request)
+
+    var onDeleteSecret: (DeleteSecretRequest) -> Unit = { throw CoreAPIException.Unimplemented("deleteSecret") }
+
+    override fun deleteSecret(request: DeleteSecretRequest) = onDeleteSecret(request)
+
+    var onTimeZone: () -> TimeZoneResponse = { throw CoreAPIException.Unimplemented("timeZone") }
+
+    override fun timeZone(): TimeZoneResponse = onTimeZone()
+}

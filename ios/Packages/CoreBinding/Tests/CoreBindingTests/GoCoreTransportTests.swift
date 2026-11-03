@@ -5,9 +5,7 @@ import Testing
 
 // These run the real Go core, bound into Core.xcframework, on the Simulator: the seam gomobile adds.
 
-struct NoHostMethod: Error {}
-
-let core = CoreAPIClient(transport: GoCoreTransport(host: { _, _ in throw NoHostMethod() }))
+let core = CoreAPIClient(transport: GoCoreTransport(host: FakePlatformHost()))
 
 @Test func startsTheCoreAndReceivesTheFirstSnapshot() async throws {
     try await core.start(StartRequest(dataDirectory: NSTemporaryDirectory()))

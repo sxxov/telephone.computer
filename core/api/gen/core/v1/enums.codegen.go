@@ -65,6 +65,17 @@ func (x SendRefusal) Value() (driver.Value, error) { return storedValue(x, sendR
 // Scan sets x from its stored name.
 func (x *SendRefusal) Scan(src any) error { return scanStored(x, src, sendRefusalStored) }
 
+// secretStored is each Secret case's stored name, as the CHECK in enums.sql lists them.
+var secretStored = map[Secret]string{
+	Secret_SECRET_SESSION_TOKEN: "session_token",
+}
+
+// Value is x's stored name.
+func (x Secret) Value() (driver.Value, error) { return storedValue(x, secretStored) }
+
+// Scan sets x from its stored name.
+func (x *Secret) Scan(src any) error { return scanStored(x, src, secretStored) }
+
 // wakeReasonStored is each WakeReason case's stored name, as the CHECK in enums.sql lists them.
 var wakeReasonStored = map[WakeReason]string{
 	WakeReason_WAKE_REASON_PUSH:    "push",

@@ -115,6 +115,28 @@ struct Transport: CoreTransport {
     }
 }
 
+/// The app answers the core's calls through the generated dispatcher: it decodes the core's request, calls the host and
+/// encodes its answer as the Go client decodes it. A method it does not know fails, as does an unset closure.
+@Test func thePlatformHostAnswersTheCoresCalls() throws {
+    var host = FakePlatformHost()
+    host.onReadSecret = { request in
+        #expect(request.secret == .sessionToken)
+        return .found(.init(value: "t"))
+    }
+    host.onTimeZone = { TimeZoneResponse(name: "UTC") }
+    host.onWriteSecret = { _ in }
+    let method = "/core.v1.PlatformHostService/"
+    #expect(try host.answer(method + "ReadSecret", Golden.wire("secret_request")) == Golden.wire("secret_found"))
+    #expect(try host.answer(method + "TimeZone", Data()) == Golden.wire("time_zone"))
+    #expect(try host.answer(method + "WriteSecret", Golden.wire("secret_request")).isEmpty)
+    #expect(throws: CoreAPIError.malformed("unknown method " + method + "Nope")) {
+        try host.answer(method + "Nope", Data())
+    }
+    #expect(throws: CoreAPIError.unimplemented("deleteSecret")) {
+        try host.answer(method + "DeleteSecret", Golden.wire("secret_request"))
+    }
+}
+
 @Test func theFakeFailsUntilAClosureIsSet() async throws {
     var fake = FakeCoreAPI()
     await #expect(throws: CoreAPIError.unimplemented("start")) { try await fake.start(StartRequest()) }

@@ -37,6 +37,13 @@ func refusal(reason corev1.SendRefusal) *corev1.SendResponse {
 	return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{Refused: &corev1.SendResponse_Refused{Reason: reason}}}
 }
 
+// found is a secret the app's store holds: ReadSecretResponse{found: {value}}.
+func found(value string) *corev1.ReadSecretResponse {
+	return &corev1.ReadSecretResponse{
+		Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: value}},
+	}
+}
+
 // changes is an observed update: one row inserted first, then the row "b" removed.
 func changes() *corev1.ObserveTimelineResponse {
 	return &corev1.ObserveTimelineResponse{
@@ -59,6 +66,10 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		"refused_no_reason":      refusal(0),
 		"refused_unknown_reason": refusal(9),
 		"changes":                changes(),
+		// The platform host's: the core's call, and the app's answers.
+		"secret_request": &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN},
+		"secret_found":   found("t"),
+		"time_zone":      &corev1.TimeZoneResponse{Name: "UTC"},
 	} {
 		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 		if err != nil {
@@ -106,6 +117,35 @@ func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
 	}
 	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
 		t.Errorf("Call on a streaming method = %v, want ErrUnknownProcedure", err)
+	}
+}
+
+// The core calls the app through the platform host's client: it encodes the request, names the procedure the apps'
+// dispatchers answer, and decodes the answer; a failed call and an answer that does not decode both fail.
+func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
+	t.Parallel()
+	answer, _ := hex.DecodeString(wireHex(t, "secret_found"))
+	var called string
+	host := corev1.NewPlatformHostServiceClient(func(procedure string, request []byte) ([]byte, error) {
+		called = procedure + " " + hex.EncodeToString(request)
+		return answer, nil
+	})
+	got, err := host.ReadSecret(&corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+	if err != nil || !proto.Equal(got, found("t")) {
+		t.Fatalf("ReadSecret = %v, %v; want the secret t", got, err)
+	}
+	if want := corev1.PlatformHostServiceReadSecretProcedure + " " + wireHex(t, "secret_request"); called != want {
+		t.Errorf("called %s; want %s", called, want)
+	}
+
+	refused := errors.New("locked")
+	failing := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return nil, refused })
+	if _, err := failing.TimeZone(&corev1.TimeZoneRequest{}); !errors.Is(err, refused) {
+		t.Errorf("a failed call = %v, want the app's error", err)
+	}
+	garbled := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return []byte{0xff}, nil })
+	if _, err := garbled.TimeZone(&corev1.TimeZoneRequest{}); err == nil {
+		t.Error("an answer that does not decode was returned")
 	}
 }
 

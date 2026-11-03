@@ -18,15 +18,17 @@ var ErrNotStarted = errors.New("the core has not started")
 
 // Core implements the core API.
 type Core struct {
+	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
+	host corev1.PlatformHostService
 	// store is core.sqlite, which Start opens.
 	store atomic.Pointer[store.Store]
 }
 
 var _ corev1.API = (*Core)(nil)
 
-// New creates the process's core.
-func New() *Core {
-	return &Core{}
+// New creates the process's core, which reaches the app through host.
+func New(host corev1.PlatformHostService) *Core {
+	return &Core{host: host}
 }
 
 // Start opens core.sqlite in the request's data directory, migrating it to this build's schema. The directory must

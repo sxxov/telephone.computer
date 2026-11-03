@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "privacy/v1/privacy.proto";
+
+// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
+// every other service here: the plugin gives Swift and Kotlin a PlatformHost protocol and its dispatcher, and the core
+// a Go client. The core calls it from its own goroutines, and a method may block, or hop to the main thread, until it
+// has its answer.
+service PlatformHostService {
+  // ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android).
+  rpc ReadSecret(ReadSecretRequest) returns (ReadSecretResponse);
+  // WriteSecret writes a secret there, replacing any value it had. The keychain item is
+  // AfterFirstUnlockThisDeviceOnly, so the Notification Service Extension reads it too, and no backup holds it (C102).
+  rpc WriteSecret(WriteSecretRequest) returns (WriteSecretResponse);
+  // DeleteSecret deletes a secret, if there is one.
+  rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
+  // TimeZone names the device's time zone, which decides where a day ends for the core.
+  rpc TimeZone(TimeZoneRequest) returns (TimeZoneResponse);
+}
+
+// Secret names a secret the core keeps through the app.
+enum Secret {
+  SECRET_UNSPECIFIED = 0;
+  // The session token our server issued at sign-in.
+  SECRET_SESSION_TOKEN = 1;
+}
+
+// ReadSecretRequest names the secret to read.
+message ReadSecretRequest {
+  // The secret.
+  Secret secret = 1;
+}
+
+// ReadSecretResponse is the secret, or that there is none.
+message ReadSecretResponse {
+  // What the store holds.
+  oneof outcome {
+    Found found = 1;
+    Missing missing = 2;
+  }
+
+  // Found is the secret's value.
+  message Found {
+    // The value.
+    string value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  }
+
+  // Missing says the store holds no such secret.
+  message Missing {}
+}
+
+// WriteSecretRequest is a secret and its new value.
+message WriteSecretRequest {
+  // The secret.
+  Secret secret = 1;
+  // Its new value.
+  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// WriteSecretResponse is empty: the value is stored.
+message WriteSecretResponse {}
+
+// DeleteSecretRequest names the secret to delete.
+message DeleteSecretRequest {
+  // The secret.
+  Secret secret = 1;
+}
+
+// DeleteSecretResponse is empty: the store holds no such secret now.
+message DeleteSecretResponse {}
+
+// TimeZoneRequest is empty.
+message TimeZoneRequest {}
+
+// TimeZoneResponse is the device's time zone.
+message TimeZoneResponse {
+  // Its IANA name, such as Asia/Kuala_Lumpur.
+  string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}

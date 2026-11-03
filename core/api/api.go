@@ -27,9 +27,9 @@ type Core struct {
 	core *core.Core
 }
 
-// PlatformHost answers the core's calls to the app (RFC §5.5): the keychain, the push token, posting a notification,
-// background scheduling and the rest. Like Core.Call, a method is a procedure name and protobuf bytes from
-// schema/core. The core calls it from any goroutine, and it may block.
+// PlatformHost answers the core's calls to the app (RFC §5.5): the methods of schema/core's PlatformHostService, such
+// as the keychain's. Like Core.Call, a method is a procedure name and protobuf bytes; the app's generated PlatformHost
+// dispatcher (answer) decodes them and encodes its answer. The core calls it from any goroutine, and it may block.
 type PlatformHost interface {
 	Call(method string, request []byte) ([]byte, error)
 }
@@ -49,10 +49,9 @@ type Subscription struct {
 	cancel context.CancelFunc
 }
 
-// NewCore creates the process's core. host will answer the core's platform host calls; the core makes none until
-// schema/core declares the platform host's methods.
+// NewCore creates the process's core, which calls host through the generated PlatformHostService client.
 func NewCore(host PlatformHost) *Core {
-	return &Core{core: core.New()}
+	return &Core{core: core.New(corev1.NewPlatformHostServiceClient(host.Call))}
 }
 
 // Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches

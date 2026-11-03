@@ -125,3 +125,67 @@ type ObservedResponse[R ObservedRow] interface {
 func NewObserveTimelineResponse(snapshot bool, rows []*TimelineRow, changes []*RowChange) *ObserveTimelineResponse {
 	return &ObserveTimelineResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
+
+// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
+// every other service here: the plugin gives Swift and Kotlin a PlatformHost protocol and its dispatcher, and the core
+// a Go client. The core calls it from its own goroutines, and a method may block, or hop to the main thread, until it
+// has its answer.
+type PlatformHostService interface {
+	// ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android).
+	ReadSecret(req *ReadSecretRequest) (*ReadSecretResponse, error)
+	// WriteSecret writes a secret there, replacing any value it had. The keychain item is
+	// AfterFirstUnlockThisDeviceOnly, so the Notification Service Extension reads it too, and no backup holds it (C102).
+	WriteSecret(req *WriteSecretRequest) (*WriteSecretResponse, error)
+	// DeleteSecret deletes a secret, if there is one.
+	DeleteSecret(req *DeleteSecretRequest) (*DeleteSecretResponse, error)
+	// TimeZone names the device's time zone, which decides where a day ends for the core.
+	TimeZone(req *TimeZoneRequest) (*TimeZoneResponse, error)
+}
+
+// The procedure names of PlatformHostService, as the apps' dispatchers spell them.
+const (
+	PlatformHostServiceReadSecretProcedure   = "/core.v1.PlatformHostService/ReadSecret"
+	PlatformHostServiceWriteSecretProcedure  = "/core.v1.PlatformHostService/WriteSecret"
+	PlatformHostServiceDeleteSecretProcedure = "/core.v1.PlatformHostService/DeleteSecret"
+	PlatformHostServiceTimeZoneProcedure     = "/core.v1.PlatformHostService/TimeZone"
+)
+
+// NewPlatformHostServiceClient is the PlatformHostService that call answers: the app binding's PlatformHost, which
+// takes a procedure name and the request's bytes, and returns the answer's bytes.
+func NewPlatformHostServiceClient(call func(procedure string, request []byte) ([]byte, error)) PlatformHostService {
+	return platformHostServiceClient(call)
+}
+
+type platformHostServiceClient func(procedure string, request []byte) ([]byte, error)
+
+func (c platformHostServiceClient) ReadSecret(req *ReadSecretRequest) (*ReadSecretResponse, error) {
+	return hostCall(c, PlatformHostServiceReadSecretProcedure, req, &ReadSecretResponse{})
+}
+
+func (c platformHostServiceClient) WriteSecret(req *WriteSecretRequest) (*WriteSecretResponse, error) {
+	return hostCall(c, PlatformHostServiceWriteSecretProcedure, req, &WriteSecretResponse{})
+}
+
+func (c platformHostServiceClient) DeleteSecret(req *DeleteSecretRequest) (*DeleteSecretResponse, error) {
+	return hostCall(c, PlatformHostServiceDeleteSecretProcedure, req, &DeleteSecretResponse{})
+}
+
+func (c platformHostServiceClient) TimeZone(req *TimeZoneRequest) (*TimeZoneResponse, error) {
+	return hostCall(c, PlatformHostServiceTimeZoneProcedure, req, &TimeZoneResponse{})
+}
+
+// hostCall encodes req, has call answer it, and decodes the answer into res.
+func hostCall[Res proto.Message](call func(string, []byte) ([]byte, error), procedure string, req proto.Message, res Res) (Res, error) {
+	b, err := proto.Marshal(req)
+	if err != nil {
+		return res, err
+	}
+	answer, err := call(procedure, b)
+	if err != nil {
+		return res, err
+	}
+	if err := proto.Unmarshal(answer, res); err != nil {
+		return res, fmt.Errorf("decode %T: %w", res, err)
+	}
+	return res, nil
+}

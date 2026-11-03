@@ -83,3 +83,60 @@ public struct FakeCoreAPI: CoreAPI {
     public var onNetworkChanged: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("networkChanged") }
     public func networkChanged() async throws { try await onNetworkChanged() }
 }
+
+/// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
+/// every other service here: the plugin gives Swift and Kotlin a PlatformHost protocol and its dispatcher, and the core
+/// a Go client. The core calls it from its own goroutines, and a method may block, or hop to the main thread, until it
+/// has its answer.
+public protocol PlatformHost: Sendable {
+    /// ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android).
+    func readSecret(_ request: ReadSecretRequest) throws -> ReadSecretResponse
+    /// WriteSecret writes a secret there, replacing any value it had. The keychain item is
+    /// AfterFirstUnlockThisDeviceOnly, so the Notification Service Extension reads it too, and no backup holds it (C102).
+    func writeSecret(_ request: WriteSecretRequest) throws
+    /// DeleteSecret deletes a secret, if there is one.
+    func deleteSecret(_ request: DeleteSecretRequest) throws
+    /// TimeZone names the device's time zone, which decides where a day ends for the core.
+    func timeZone() throws -> TimeZoneResponse
+}
+
+extension PlatformHost {
+    /// Answers one call of the core: decodes the request, calls the method and encodes its answer. The app binding's
+    /// host calls it with what the core passed.
+    public func answer(_ method: String, _ request: Data) throws -> Data {
+        switch method {
+        case "/core.v1.PlatformHostService/ReadSecret":
+            var reader = ProtoReader(request)
+            return try readSecret(ReadSecretRequest(proto: &reader)).encoded()
+        case "/core.v1.PlatformHostService/WriteSecret":
+            var reader = ProtoReader(request)
+            try writeSecret(WriteSecretRequest(proto: &reader))
+            return WriteSecretResponse().encoded()
+        case "/core.v1.PlatformHostService/DeleteSecret":
+            var reader = ProtoReader(request)
+            try deleteSecret(DeleteSecretRequest(proto: &reader))
+            return DeleteSecretResponse().encoded()
+        case "/core.v1.PlatformHostService/TimeZone":
+            return try timeZone().encoded()
+        default:
+            throw CoreAPIError.malformed("unknown method " + method)
+        }
+    }
+}
+
+/// FakePlatformHost answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
+public struct FakePlatformHost: PlatformHost {
+    public init() {}
+
+    public var onReadSecret: @Sendable (ReadSecretRequest) throws -> ReadSecretResponse = { _ in throw CoreAPIError.unimplemented("readSecret") }
+    public func readSecret(_ request: ReadSecretRequest) throws -> ReadSecretResponse { try onReadSecret(request) }
+
+    public var onWriteSecret: @Sendable (WriteSecretRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("writeSecret") }
+    public func writeSecret(_ request: WriteSecretRequest) throws { try onWriteSecret(request) }
+
+    public var onDeleteSecret: @Sendable (DeleteSecretRequest) throws -> Void = { _ in throw CoreAPIError.unimplemented("deleteSecret") }
+    public func deleteSecret(_ request: DeleteSecretRequest) throws { try onDeleteSecret(request) }
+
+    public var onTimeZone: @Sendable () throws -> TimeZoneResponse = { throw CoreAPIError.unimplemented("timeZone") }
+    public func timeZone() throws -> TimeZoneResponse { try onTimeZone() }
+}

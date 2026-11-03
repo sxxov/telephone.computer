@@ -1,9 +1,10 @@
 package computer.telephone.corebinding
 
 import computer.telephone.core.api.Core
-import computer.telephone.core.api.PlatformHost
 import computer.telephone.core.api.Sink
 import computer.telephone.coreclient.CoreTransport
+import computer.telephone.coreclient.PlatformHost
+import computer.telephone.coreclient.answer
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
@@ -14,12 +15,16 @@ import kotlin.coroutines.resumeWithException
 
 // GoCoreTransport is the app's CoreTransport: it carries each call into the Go core that core.aar binds (core/api).
 // The app creates one at process start, in Application.onCreate, and gives it to CoreAPIClient. host answers the
-// core's platform host calls, a procedure name and protobuf bytes in and the answer's bytes out; the core calls it from
-// its own threads, and it may block.
+// core's platform host calls; the core calls it from its own threads, and it may block.
 class GoCoreTransport(
-    host: (method: String, request: ByteArray) -> ByteArray,
+    host: PlatformHost,
 ) : CoreTransport {
-    private val core = Core(PlatformHost { method, request -> host(method.orEmpty(), request ?: ByteArray(0)) })
+    private val core =
+        Core(
+            computer.telephone.core.api.PlatformHost { method, request ->
+                host.answer(method.orEmpty(), request ?: ByteArray(0))
+            },
+        )
 
     // A cancelled caller stops waiting, and the command still runs to its end in the core.
     override suspend fun call(

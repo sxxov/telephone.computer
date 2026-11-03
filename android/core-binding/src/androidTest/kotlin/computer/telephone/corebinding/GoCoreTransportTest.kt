@@ -3,6 +3,7 @@ package computer.telephone.corebinding
 import androidx.test.platform.app.InstrumentationRegistry
 import app.cash.turbine.test
 import computer.telephone.coreclient.CoreAPIClient
+import computer.telephone.coreclient.FakePlatformHost
 import computer.telephone.coreclient.ObserveTimelineRequest
 import computer.telephone.coreclient.Observed
 import computer.telephone.coreclient.SendRequest
@@ -15,7 +16,7 @@ import org.junit.Test
 // These run the real Go core, bound into core.aar, on a device: the seam gomobile adds. AndroidJUnitRunner runs
 // JUnit 4.
 class GoCoreTransportTest {
-    private val core = CoreAPIClient(GoCoreTransport { method, _ -> error("no platform host method $method") })
+    private val core = CoreAPIClient(GoCoreTransport(FakePlatformHost()))
     private val dataDirectory =
         InstrumentationRegistry
             .getInstrumentation()

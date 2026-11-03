@@ -10,9 +10,8 @@ public final class GoCoreTransport: CoreTransport, Sendable {
     // that a stream's termination cancels.
     private nonisolated(unsafe) let core: ApiCore
 
-    /// host answers the core's platform host calls: a procedure name and protobuf bytes in, the answer's bytes out. The
-    /// core calls it from its own threads, and it may block.
-    public init(host: @escaping @Sendable (String, Data) throws -> Data) {
+    /// host answers the core's platform host calls. The core calls it from its own threads, and it may block.
+    public init(host: any PlatformHost) {
         guard let core = ApiCore(Host(host)) else { preconditionFailure("NewCore always returns a core") }
         self.core = core
     }
@@ -79,15 +78,15 @@ private final class Updates: NSObject, ApiSinkProtocol, Sendable {
     }
 }
 
-/// Host hands the core's platform host calls to the app's closure.
+/// Host hands the core's platform host calls to the app's PlatformHost, through its generated dispatcher.
 private final class Host: NSObject, ApiPlatformHostProtocol, Sendable {
-    private let answer: @Sendable (String, Data) throws -> Data
+    private let host: any PlatformHost
 
-    init(_ answer: @escaping @Sendable (String, Data) throws -> Data) {
-        self.answer = answer
+    init(_ host: any PlatformHost) {
+        self.host = host
     }
 
     func call(_ method: String?, request: Data?) throws -> Data {
-        try answer(method ?? "", owned(request))
+        try host.answer(method ?? "", owned(request))
     }
 }
