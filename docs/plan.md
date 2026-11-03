@@ -329,7 +329,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Any network's login is rendered by one set of screens.
 - **Notes.** bridgev2's login flows reach the core API as `ObserveLogin` and `SubmitLoginStep`. Step types:
   display-and-wait (pairing code, QR), user input, cookies and complete. WhatsApp uses a pairing code against the
-  emulator primary. The cookies step is ready for Meta.
+  emulator primary. V2-06 left the cookies step out of core.v1: this ticket adds it schema-first, modelled on
+  bridgev2's `LoginCookiesParams` (its sources, required fields and extract_js), with the contracts engineer. It also
+  brings bridgev2's emoji display, select options, and the client_http and webauthn steps as the core's policy needs
+  them. bridgev2's display-and-wait carries no expiry, so V2-06 drops `DisplayAndWait.expires_at`; CN-1's countdown
+  needs an upstream `ExpiresAt` in bridgev2 and the connectors, drafted here; sending it upstream is the owner's
+  call, as for V2-28.
 - **Done when.** A replay links through the generic steps at the core API. The dev client then uses them live
   (V2-10).
 
@@ -595,6 +600,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
   - makes `goserver.go`'s `unfitForURL` "any level but NONE";
   - has V2-06's redacting Kotlin and Swift printers cover secrets;
+  - has `schema/routes` declare its sensitivities, with check:sensitivity covering it; today its chat key prints
+    `[redacted]` only through privacy.Content's fallback for undeclared text (V2-06's contracts review);
   - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, the bucket's `SecretAccessKey`, revealed
     only in `server/replica` (its access key id stays an identifier), and the OpenAI key, held by `server/llm`'s
     Gateway, which `%+v` prints today.
@@ -681,7 +688,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** core-engineer · **With** systems-debugger, ios-engineer · **RFC** [§5.8](architecture/rfc-v3.md#58-notifications) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background)
 - **Goal.** Everything about push that can be proved before the Apple account, is.
 - **Notes.** It covers:
-  - `Wake("push")` from FCM on Android, and in the dev client;
+  - `Wake("push")` from FCM on Android, and in the dev client. `WakeRequest.push`'s doc names the push relay's shape,
+    not the OS's: FCM data is a flat string map, while WhatsApp's connector reads `{"data":{"pn":…}}` and Meta's a
+    WebPushData envelope (V2-06's contracts review);
   - a desktop harness, held to about 24 MB, that measures `Wake` on the full bridge stack;
   - the extension target building;
   - simulated pushes on the Simulator, where Xcode supports them;
@@ -723,8 +732,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V3-03 · Link a network on iOS
 **Role** ftue-growth-specialist · **With** ios-engineer · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) (login) [§6.6](architecture/rfc-v3.md#66-kept-platform-code)
 - **Goal.** Linking any network uses the same few screens, with honest progress.
-- **Notes.** It renders the generic steps: pairing code first, then QR, user input, cookies (web view) and complete.
-  The pairing Live Activity is kept. Test against the emulator primary.
+- **Notes.** It renders the generic steps: pairing code first, then QR, user input, cookies (web view, once V2-05
+  adds the step to core.v1) and complete. The pairing Live Activity is kept. Test against the emulator primary.
 - **Done when.** The Simulator app links the test number, and the user sees their chats as soon as they arrive.
 
 ### V3-04 · Build the chats list on iOS
