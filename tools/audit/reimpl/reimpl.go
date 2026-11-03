@@ -73,7 +73,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	judged := map[ast.Node]bool{}
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		checkImports(pass, file)

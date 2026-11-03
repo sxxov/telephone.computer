@@ -3,10 +3,11 @@
 package nosuppress
 
 import (
-	"go/ast"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports golangci-lint's and staticcheck's suppression comments in hand-written files.
@@ -21,7 +22,7 @@ var directives = []string{"nolint", "lint:ignore", "lint:file-ignore"}
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		for _, group := range file.Comments {

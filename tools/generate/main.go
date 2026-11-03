@@ -15,6 +15,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/scope"
 )
 
 func main() {
@@ -109,7 +110,7 @@ func sqlcInto(dir string) (err error) {
 		return err
 	}
 	for _, rel := range inputs {
-		if !inGen(rel) {
+		if !scope.InGen(rel) {
 			if err := copyFile(rel, filepath.Join(work, rel)); err != nil {
 				return err
 			}
@@ -123,7 +124,7 @@ func sqlcInto(dir string) (err error) {
 			return err
 		}
 		rel, err := filepath.Rel(work, p)
-		if err != nil || !inGen(filepath.ToSlash(rel)) {
+		if err != nil || !scope.InGen(filepath.ToSlash(rel)) {
 			return err
 		}
 		return copyFile(p, filepath.Join(dir, rel))

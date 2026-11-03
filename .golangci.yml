@@ -80,10 +80,13 @@ linters:
         - pattern: ^(syscall|unix)\.(Raw)?Syscall(6|9|NoError)?$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: a raw system call can start a process; product code starts no process, and tools start commands through tools/internal/command
+  # Generated code lives under gen/ (RFC 8.1), where check:gen fails on any file no generator writes, so the folder
+  # makes a file generated. Go's "// Code generated ... DO NOT EDIT." header does not: any hand-written file can carry
+  # it, and outside gen/ it is checked like the rest, as our analyzers do (tools/internal/scope.GeneratedFile).
   exclusions:
-    # Only Go's own header, a line "// Code generated ... DO NOT EDIT.", makes a file generated. lax would also skip a
-    # file whose comments before the package clause merely say "do not edit" or "code generated", as a doc can.
-    generated: strict
+    generated: disable
+    paths:
+      - (^|/)gen/
 
 formatters:
   enable:
@@ -93,6 +96,10 @@ formatters:
     goimports:
       local-prefixes:
         - telephone.computer
+  exclusions: # as the linters', above
+    generated: disable
+    paths:
+      - (^|/)gen/
 
 issues:
   max-issues-per-linter: 0

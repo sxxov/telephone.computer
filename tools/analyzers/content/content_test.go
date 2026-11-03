@@ -14,6 +14,7 @@ func TestContent(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), Analyzer,
 		"telephone.computer/server/notes",
+		"telephone.computer/server/notes/gen",
 		"telephone.computer/core/client",
 		"telephone.computer/tools/debug",
 	)

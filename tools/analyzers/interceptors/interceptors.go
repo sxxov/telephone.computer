@@ -54,7 +54,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := &checker{pass: pass, carry: map[types.Type]bool{}}
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) || scope.TestFile(pass, file) {
+		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
 			continue
 		}
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {

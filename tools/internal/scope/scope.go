@@ -5,6 +5,8 @@ package scope
 import (
 	"go/ast"
 	"go/types"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -107,8 +109,42 @@ func Elements(t types.Type) []types.Type {
 	}
 }
 
-// Generated reports whether pkgPath holds generated code: a package under Root with a gen element in its path, since
-// generated code lives under gen/ and is never edited (RFC 8.1). Its types are the schema's or the database's.
+// InGen reports whether the slash-separated path of a file lies in a folder named gen: generated code lives under gen/
+// and is never edited (RFC 8.1), and check:gen fails on any file there that no generator writes.
+func InGen(file string) bool {
+	return slices.Contains(strings.Split(path.Dir(file), "/"), "gen")
+}
+
+// Generated reports whether pkgPath holds generated code: a package under Root whose files lie InGen. Its types are
+// the schema's or the database's.
 func Generated(pkgPath string) bool {
-	return Under(pkgPath, Root) && slices.Contains(strings.Split(strings.TrimSuffix(pkgPath, "_test"), "/"), "gen")
+	return Under(pkgPath, Root) && InGen(strings.TrimSuffix(pkgPath, "_test")+"/") // its files lie in the folder it names
+}
+
+// GeneratedFile reports whether file is generated, and so no rule's to check: a file with Go's "Code generated ...
+// DO NOT EDIT." header in a Generated package, or a file the go command wrote for the build that stands for none of
+// ours (cgo's _cgo_gotypes.go and _cgo_import.go, go test's main). Outside gen/ the header is a claim that any
+// hand-written file can make, so it decides nothing there, and the file is checked like the rest.
+func GeneratedFile(pass *analysis.Pass, file *ast.File) bool {
+	return Generated(pass.Pkg.Path()) && ast.IsGenerated(file) || written(pass, file) && !remapped(pass, file)
+}
+
+// CgoCopy reports whether file is cmd/cgo's copy of a hand-written file that imports C: a file the go command wrote
+// whose //line maps the package clause back to that file. The copy keeps the file's comments, maps every position
+// back to it, and turns import "C" into import _ "unsafe"; it stands for the hand-written file, so it is checked.
+func CgoCopy(pass *analysis.Pass, file *ast.File) bool {
+	return written(pass, file) && remapped(pass, file)
+}
+
+// written reports whether the go command wrote file rather than reading it from a source folder. It compiles a source
+// file only when the name ends in .go and begins with neither _ nor ., so any other name is its own: go list keeps
+// what it writes in the build cache under content hashes, and a build's work folder names cgo's _cgo_gotypes.go.
+func written(pass *analysis.Pass, file *ast.File) bool {
+	name := filepath.Base(pass.Fset.File(file.Package).Name())
+	return !strings.HasSuffix(name, ".go") || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")
+}
+
+// remapped reports whether a //line directive maps file's package clause to another file.
+func remapped(pass *analysis.Pass, file *ast.File) bool {
+	return pass.Fset.PositionFor(file.Package, true).Filename != pass.Fset.File(file.Package).Name()
 }

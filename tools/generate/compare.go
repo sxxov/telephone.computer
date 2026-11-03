@@ -5,11 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"slices"
 	"sort"
-	"strings"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 // compare reports, one line each, how the gen/ files in tree differ from the fresh output: a file missing or different
@@ -28,7 +27,7 @@ func compare(tree, fresh string, have []string) ([]string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		wrote[rel] = true
-		if !inGen(rel) {
+		if !scope.InGen(rel) {
 			drift = append(drift, "outside gen/: "+rel)
 			return nil
 		}
@@ -65,9 +64,4 @@ func compare(tree, fresh string, have []string) ([]string, error) {
 	}
 	sort.Strings(drift)
 	return drift, nil
-}
-
-// inGen reports whether a slash-separated path lies under a directory named gen.
-func inGen(rel string) bool {
-	return slices.Contains(strings.Split(path.Dir(rel), "/"), "gen")
 }

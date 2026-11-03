@@ -73,7 +73,7 @@ func run(pass *analysis.Pass) (any, error) {
 // checkServing reports each use in file of a function that serves Connect calls or decodes them, unless file is
 // generated code of the kind of package that function is for.
 func checkServing(pass *analysis.Pass, file *ast.File) {
-	generated := ast.IsGenerated(file) && scope.Generated(pass.Pkg.Path())
+	generated := scope.GeneratedFile(pass, file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		ident, ok := node.(*ast.Ident)
 		if !ok {

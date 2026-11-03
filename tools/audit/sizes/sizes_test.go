@@ -10,5 +10,5 @@ import (
 
 func TestSizes(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), sizes.Analyzer, "telephone.computer/core/big")
+	analysistest.Run(t, analysistest.TestData(), sizes.Analyzer, "telephone.computer/core/big", "telephone.computer/core/big/gen")
 }

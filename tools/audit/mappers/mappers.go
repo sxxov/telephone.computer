@@ -38,7 +38,7 @@ func run(pass *analysis.Pass) (any, error) {
 	composed := map[*types.TypeName]bool{}
 	var builders []builder
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		for _, decl := range file.Decls {

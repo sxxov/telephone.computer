@@ -28,7 +28,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) { // such as the test main that go test writes
+		if scope.GeneratedFile(pass, file) { // such as the test main that go test writes
 			continue
 		}
 		if !scope.TestFile(pass, file) {

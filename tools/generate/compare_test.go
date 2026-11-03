@@ -68,16 +68,3 @@ func TestCompare(t *testing.T) {
 		})
 	}
 }
-
-func TestInGen(t *testing.T) {
-	for rel, want := range map[string]bool{
-		"shared/gen/api/v1/state.pb.go": true,
-		"gen/a.go":                      true,
-		"shared/generated/a.go":         false,
-		"shared/gen.go":                 false,
-	} {
-		if got := inGen(rel); got != want {
-			t.Errorf("inGen(%q) = %v, want %v", rel, got, want)
-		}
-	}
-}

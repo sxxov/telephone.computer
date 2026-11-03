@@ -30,7 +30,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		limit := FileLines

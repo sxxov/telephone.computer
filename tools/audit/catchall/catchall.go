@@ -26,7 +26,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	recovers := scope.Under(pass.Pkg.Path(), scope.Recovers...)
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) || scope.TestFile(pass, file) {
+		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

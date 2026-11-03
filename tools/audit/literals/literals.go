@@ -38,7 +38,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	consts := collect(pass.Pkg)
 	for _, file := range pass.Files {
-		if ast.IsGenerated(file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		imports := map[*ast.BasicLit]bool{}

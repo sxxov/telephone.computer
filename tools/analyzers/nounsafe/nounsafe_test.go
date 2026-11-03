@@ -13,6 +13,7 @@ func TestNoUnsafe(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), nounsafe.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/store",
+		"telephone.computer/server/spoof",
 		"telephone.computer/shared/digest",
 		"telephone.computer/shared/limits",
 		"telephone.computer/shared/gen/api",
