@@ -109,8 +109,8 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 
 // call runs a row's handler where the job enters, as Connect does a call (RFC §7.4; scope.Recovers lists this
 // package): a panic fails only this row, which its claim has backed off like any failure, and the ticker goes on to the
-// next. The panic is logged as its type and the frames, never its value, which may hold the work's content. A panic
-// on a goroutine the handler starts is not caught.
+// next. The panic is logged as its type and the frames, never its value, which may quote the work's payload, a value
+// treated as hostile. A panic on a goroutine the handler starts is not caught.
 func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
 	defer func() {
 		if value := recover(); value != nil {

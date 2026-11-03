@@ -119,8 +119,8 @@ var ticking = map[string]struct {
 }
 
 // A tick runs each row due, oldest first, with its kind's handler: work that succeeds goes, and work that fails stays,
-// to run again after a backoff that doubles with each failure. Work holds content, the sentinel, which no log line
-// holds in any form (C21), and work that succeeds logs nothing.
+// to run again after a backoff that doubles with each failure. Each row's payload is the sentinel: a payload is treated
+// as hostile, and no log line holds it in any form. Work that succeeds logs nothing.
 func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range ticking {

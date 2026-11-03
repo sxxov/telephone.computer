@@ -78,8 +78,9 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 
 // callLog logs each call's procedure, outcome and duration. An error the server caused (Internal, Unknown, DataLoss;
 // Connect gives a handler's plain error Unknown) is logged whole, and the client gets only its code and errInternal:
-// its text may be SQL, a tenant file's path, or an upstream body echoing input. A refusal is logged by its code alone,
-// since its message describes the request, and reaches the client as the handler wrote it.
+// its text may be SQL or a tenant file's path. An upstream body, which may echo input, is a sensitive value inside it
+// (RFC §7.4), so the log shows it as [redacted]. A refusal is logged by its code alone, since its message describes
+// the request, and reaches the client as the handler wrote it.
 func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
