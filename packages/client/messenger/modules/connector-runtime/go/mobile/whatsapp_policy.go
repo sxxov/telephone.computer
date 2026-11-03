@@ -3,11 +3,12 @@ package mobile
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types/events"
+
+	"telephone.computer/connector-runtime/waerror"
 )
 
 // WhatsApp's side of the platform policy (C130): which of whatsmeow's events
@@ -16,11 +17,9 @@ import (
 
 // isRateLimited reports whether a WhatsApp error is a rate limit: an info
 // query WhatsApp refused with 429 (whatsmeow.ErrIQRateOverLimit), or a message
-// acknowledgement that came back with code 429 (whatsmeow reports that code
-// only in the error text).
+// acknowledgement that came back with code 429.
 func isRateLimited(err error) bool {
-	return errors.Is(err, whatsmeow.ErrIQRateOverLimit) ||
-		(errors.Is(err, whatsmeow.ErrServerReturnedError) && strings.HasSuffix(err.Error(), " 429"))
+	return errors.Is(err, whatsmeow.ErrIQRateOverLimit) || waerror.ServerCode(err) == "429"
 }
 
 // isSourceBookkeeping reports events that show only the connection to
