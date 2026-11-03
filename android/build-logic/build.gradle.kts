@@ -38,5 +38,9 @@ gradlePlugin {
             id = "telephone.jvm"
             implementationClass = "JvmConvention"
         }
+        register("rule-set") {
+            id = "telephone.lint.rule-set"
+            implementationClass = "RuleSetConvention"
+        }
     }
 }
