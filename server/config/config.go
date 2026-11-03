@@ -8,6 +8,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 )
 
@@ -20,10 +21,11 @@ type Config struct {
 }
 
 // variable is one environment variable: its name, what it is for, the value .env.example shows, and how Load stores
-// it. A variable that needs parsing will make set return an error.
+// it. set fails a value that does not parse; Load reports the variable's name alone, never set's error, since a parse
+// error (net's, strconv's) quotes the value.
 type variable struct {
 	name, doc, example string
-	set                func(*Config, string)
+	set                func(*Config, string) error
 }
 
 var vars = []variable{
@@ -31,17 +33,24 @@ var vars = []variable{
 		name: "DATA_DIR", example: "/data",
 		doc: "The data volume's mount point, which must already exist: it holds control.db, tenants/ and the volume " +
 			"marker, and the server never creates it, so a machine booted without its volume fails.",
-		set: func(c *Config, v string) { c.DataDir = v },
+		set: func(c *Config, v string) error {
+			c.DataDir = v
+			return nil
+		},
 	},
 	{
 		name: "ADDR", example: ":8080",
 		doc: "The address to listen on, host:port. On Fly the port is fly.toml's internal_port.",
-		set: func(c *Config, v string) { c.Addr = v },
+		set: func(c *Config, v string) error {
+			c.Addr = v
+			_, _, err := net.SplitHostPort(v)
+			return err
+		},
 	},
 }
 
 // Load reads every variable through getenv, which is os.Getenv outside tests. It returns an error naming each
-// variable that is unset, never a value, since some are secrets.
+// variable that is unset or does not parse, never a value, since some are secrets.
 func Load(getenv func(string) string) (Config, error) {
 	var c Config
 	var problems []error
@@ -51,7 +60,9 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, fmt.Errorf("%s is not set", v.name))
 			continue
 		}
-		v.set(&c, value)
+		if v.set(&c, value) != nil {
+			problems = append(problems, fmt.Errorf("%s does not parse", v.name))
+		}
 	}
 	if len(problems) > 0 {
 		return Config{}, fmt.Errorf("configuration: %w", errors.Join(problems...))
