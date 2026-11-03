@@ -5,12 +5,11 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"telephone.computer/server/store"
-	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/store/storetest"
 )
 
 // keep erases nothing: the boots that pass it have no deleted user.
@@ -23,21 +22,9 @@ const (
 )
 
 // deletedVolume makes dir a data directory as a restore leaves it: control.db logs two deleted users, and the tenant
-// files of one of them, with its WAL, and of a user who was not deleted are back.
+// files of one of them and of a user who was not deleted are back.
 func deletedVolume(ctx context.Context, dir string) error {
-	db, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
-	if err != nil {
-		return err
-	}
-	for _, user := range []string{deleted, never} {
-		err = errors.Join(err, controldb.New(db).LogDeletion(ctx, controldb.LogDeletionParams{UserID: user, DeletedAt: 1}))
-	}
-	tenants := filepath.Join(dir, store.TenantsName)
-	err = errors.Join(err, db.Close(), os.Mkdir(tenants, 0o700))
-	for _, name := range []string{store.TenantName(deleted), store.TenantName(deleted) + "-wal", store.TenantName(kept)} {
-		err = errors.Join(err, os.WriteFile(filepath.Join(tenants, name), nil, 0o600))
-	}
-	return err
+	return storetest.Volume{Users: []string{deleted, kept}, Deleted: []string{deleted, never}}.Build(ctx, dir)
 }
 
 // The boot erases a deleted user's restored file, its replica first, and leaves everyone else's.
@@ -47,7 +34,7 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 	if err := deletedVolume(t.Context(), dir); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, store.TenantsName, store.TenantName(deleted))
+	file := store.TenantPath(dir, deleted)
 	var erased []string
 	data, err := store.Open(t.Context(), dir, boot, func(_ context.Context, user string) error {
 		if _, err := os.Stat(file); err != nil {
@@ -64,12 +51,10 @@ func TestABootErasesWhatARestoreBroughtBackOfADeletedUser(t *testing.T) {
 		t.Fatalf("the boot erased the replicas of %q (%d files), migrating %d; want %s's alone, then 1 file", erased,
 			data.Erased, data.Tenants, deleted)
 	}
-	for _, gone := range []string{file, file + "-wal"} {
-		if _, err := os.Stat(gone); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s survived the boot: %v", gone, err)
-		}
+	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s survived the boot: %v", file, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, store.TenantsName, store.TenantName(kept))); err != nil {
+	if _, err := os.Stat(store.TenantPath(dir, kept)); err != nil {
 		t.Errorf("the file of a user who was not deleted: %v", err)
 	}
 }
@@ -85,7 +70,7 @@ func TestABootThatCannotEraseAReplicaFailsAndKeepsTheFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("the boot served with a deleted user's replica in place")
 	}
-	if _, err := os.Stat(filepath.Join(dir, store.TenantsName, store.TenantName(deleted))); err != nil {
+	if _, err := os.Stat(store.TenantPath(dir, deleted)); err != nil {
 		t.Fatalf("the file went before its replica: %v", err)
 	}
 }

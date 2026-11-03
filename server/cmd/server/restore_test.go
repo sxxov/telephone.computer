@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"net"
@@ -17,7 +16,7 @@ import (
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
-	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/store/storetest"
 )
 
 const (
@@ -29,19 +28,8 @@ const (
 // control.db, whose deletion log names deletedUser, and the tenant files of deletedUser, whose erasure had not reached
 // the bucket, and of keptUser, each holding a row.
 func lostHost(ctx context.Context, dir, bucket string) error {
-	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
-	if err != nil {
-		return err
-	}
-	err = errors.Join(controldb.New(control).LogDeletion(ctx, controldb.LogDeletionParams{UserID: deletedUser, DeletedAt: 1}),
-		control.Close(), os.Mkdir(filepath.Join(dir, store.TenantsName), 0o700))
-	for _, user := range []string{deletedUser, keptUser} {
-		db, openErr := sql.Open("sqlite", filepath.Join(dir, store.TenantsName, store.TenantName(user)))
-		_, createErr := db.ExecContext(ctx, "CREATE TABLE kept (row TEXT)")
-		_, insertErr := db.ExecContext(ctx, "INSERT INTO kept VALUES (?)", user)
-		err = errors.Join(err, openErr, createErr, insertErr, db.Close())
-	}
-	if err != nil {
+	v := storetest.Volume{Users: []string{deletedUser, keptUser}, Deleted: []string{deletedUser}}
+	if err := v.Build(ctx, dir); err != nil {
 		return err
 	}
 	return replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard)).Sync(ctx)
@@ -82,17 +70,13 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tenants, err := filepath.Glob(filepath.Join(dir, store.TenantsName, "*.db"))
-	if err != nil || !slices.Equal(tenants, []string{filepath.Join(dir, store.TenantsName, store.TenantName(keptUser))}) {
-		t.Fatalf("the volume holds the tenant files %q, %v; want %s's alone", tenants, err, keptUser)
+	tenants, err := store.Users(dir)
+	if err != nil || !slices.Equal(tenants, []string{keptUser}) {
+		t.Fatalf("the volume holds the tenant files of %q, %v; want %s's alone", tenants, err, keptUser)
 	}
-	var row string
-	db, err := sql.Open("sqlite", tenants[0])
-	if err == nil {
-		err = errors.Join(db.QueryRowContext(t.Context(), "SELECT row FROM kept").Scan(&row), db.Close())
-	}
-	if err != nil || row != keptUser {
-		t.Errorf("the restored tenant file holds %q, %v; want its row", row, err)
+	if found, err := storetest.Rows(t.Context(), store.TenantPath(dir, keptUser)); err != nil ||
+		!slices.Equal(found, []string{keptUser}) {
+		t.Errorf("the restored tenant file holds %q, %v; want its row", found, err)
 	}
 	if _, err := os.Stat(filepath.Join(bucket, replica.TenantKey(deletedUser))); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the deleted user's copy is still in the bucket: %v", err)
