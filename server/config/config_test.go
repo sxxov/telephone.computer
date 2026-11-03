@@ -208,3 +208,21 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
 	}
 }
+
+// .env.example loads, and offers no dev provider: a server copying it gets no key anyone could know.
+func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{}
+	for line := range strings.Lines(Example()) {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && !strings.HasPrefix(name, "#") {
+			env[name] = value
+		}
+	}
+	if _, listed := env["DEV_SIGN_IN_KEY"]; !listed {
+		t.Fatalf(".env.example does not list DEV_SIGN_IN_KEY:\n%s", Example())
+	}
+	c, err := Load(func(name string) string { return env[name] })
+	if err != nil || c.Identity.DevKey != nil {
+		t.Fatalf("Load(.env.example) = %+v, %v; want no dev key", c.Identity, err)
+	}
+}

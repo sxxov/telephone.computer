@@ -193,7 +193,9 @@ var vars = []variable{
 		},
 	},
 	{
-		name: "DEV_SIGN_IN_KEY", example: "a-dev-key-of-at-least-thirty-two-bytes", needed: optional,
+		// The example is empty, so it loads as unset: a key shown here would be a known one, and a server copying it
+		// would let anyone sign in as anyone.
+		name: "DEV_SIGN_IN_KEY", example: "", needed: optional,
 		doc: "The key the dev provider's ID tokens are signed with, HS256, at least 32 bytes: for the dev client, e2e " +
 			"tests and gate G1. A production server refuses to boot with it. Unset, the server does not offer the dev " +
 			"provider.",
