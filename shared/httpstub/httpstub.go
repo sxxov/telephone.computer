@@ -10,7 +10,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -183,7 +182,7 @@ func Cassette(t testing.TB, file string) *http.Client {
 var publicHeaders = []string{"Content-Type", "Accept", "Content-Length", "User-Agent"}
 
 // credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token or
-// X-Amz-Signature. The recorder refuses a URL with one, since a cassette keeps its URL whole.
+// X-Amz-Signature. The recorder refuses a URL with one, or with user information: a cassette keeps its URL whole.
 var credentialParams = []string{"key", "token", "secret", "sig", "auth"}
 
 // keptHeaders are the only response headers a cassette keeps: what a client acts on. The rest (cookies, request
@@ -218,9 +217,9 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if param, ok := credentialParam(req.URL.Query()); ok {
-		err := fmt.Errorf("httpstub: refused to record %s %s%s: its query parameter %s may hold a credential, which "+
-			"the cassette would keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, param)
+	if where, ok := urlCredential(req.URL); ok {
+		err := fmt.Errorf("httpstub: refused to record %s %s%s: %s may hold a credential, which the cassette would "+
+			"keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, where)
 		r.t.Error(err)
 		return nil, err
 	}
@@ -262,12 +261,21 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// credentialParam returns the first of query's parameters whose name holds one of credentialParams, in any case.
-func credentialParam(query url.Values) (string, bool) {
-	for _, name := range slices.Sorted(maps.Keys(query)) {
+// urlCredential says where u may hold a credential: in its user information, or in a query parameter whose name holds
+// one of credentialParams, in any case. The query is split on both & and ;, as servers may split it, where
+// url.Values drops a pair holding a ;.
+func urlCredential(u *url.URL) (string, bool) {
+	if u.User != nil {
+		return "its user information", true
+	}
+	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
+		name, _, _ := strings.Cut(pair, "=")
+		if unescaped, err := url.QueryUnescape(name); err == nil {
+			name = unescaped
+		}
 		for _, word := range credentialParams {
 			if strings.Contains(strings.ToLower(name), word) {
-				return name, true
+				return "its query parameter " + name, true
 			}
 		}
 	}

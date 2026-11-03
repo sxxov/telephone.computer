@@ -215,21 +215,32 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 
 // A cassette keeps a URL whole, so the recorder refuses one whose query may hold a credential: it sends nothing, and
 // fails the test naming the parameter, never its value.
-func TestTheRecorderRefusesAURLWithACredentialInItsQuery(t *testing.T) {
+func TestTheRecorderRefusesAURLThatHoldsACredential(t *testing.T) {
 	t.Parallel()
 	const value = "v4lue-0f-the-credential"
-	for query, refused := range map[string]bool{
-		"api_key=" + value: true, "access_token=" + value: true, "client_secret=" + value: true,
-		"X-Amz-Signature=" + value: true, "auth=" + value: true, "limit=10&model=" + value: false,
+	for name, tc := range map[string]struct {
+		url     string
+		refused bool
+	}{
+		"an api_key":              {api + "?api_key=" + value, true},
+		"an access_token":         {api + "?access_token=" + value, true},
+		"a client_secret":         {api + "?client_secret=" + value, true},
+		"an X-Amz-Signature":      {api + "?X-Amz-Signature=" + value, true},
+		"an auth":                 {api + "?auth=" + value, true},
+		"a key after a semicolon": {api + "?a=1;api_key=" + value, true},
+		"an escaped name":         {api + "?api%5Fk%65y=" + value, true},
+		"user information":        {"https://alice:" + value + "@api.example.test/v1/items", true},
+		"no credential":           {api + "?limit=10&model=" + value, false},
 	} {
-		t.Run(query, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			refused := tc.refused
 			var network []Exchange // the strict stub fails t for a request it does not expect
 			if !refused {
-				network = append(network, exchange("GET", api+"?"+query, "", 200, "ok"))
+				network = append(network, exchange("GET", tc.url, "", 200, "ok"))
 			}
 			recording, cassette := &logtest.T{TB: t}, filepath.Join(t.TempDir(), "cassette.json")
-			req, err := http.NewRequestWithContext(t.Context(), "GET", api+"?"+query, nil)
+			req, err := http.NewRequestWithContext(t.Context(), "GET", tc.url, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -239,7 +250,7 @@ func TestTheRecorderRefusesAURLWithACredentialInItsQuery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if refused && (sendErr == nil || !strings.Contains(reported, "query parameter") ||
+			if refused && (sendErr == nil || !strings.Contains(reported, "may hold a credential") ||
 				strings.Contains(reported+string(data), value)) {
 				t.Errorf("sent: %v; reported %q; recorded %s; want a refusal that names no value", sendErr, reported, data)
 			}
