@@ -1,5 +1,6 @@
 // Command codegen is our protoc plugin, run by buf generate. Its lang option picks the output:
-//   - go: the core API's dispatcher and its enums' stored names, beside the core's protoc-gen-go types;
+//   - go: the core API's dispatcher, beside the core's protoc-gen-go types;
+//   - go-stored: each enum's stored names (Value and Scan), beside its protoc-gen-go types;
 //   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types;
 //   - sql: each enum's CHECK, for the migrations of the database that stores it;
 //   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.
@@ -19,7 +20,7 @@ import (
 
 func main() {
 	var flags flag.FlagSet
-	lang := flags.String("lang", "", "go, go-server, sql, swift or kotlin")
+	lang := flags.String("lang", "", "go, go-stored, go-server, sql, swift or kotlin")
 	pkg := flags.String("package", "", "kotlin: the package of the generated code")
 	prefix := flags.String("go_package_prefix", "", "go-server: the import path of the output directory")
 	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
@@ -28,6 +29,9 @@ func main() {
 		switch *lang {
 		case "go":
 			return golang(gen, files)
+		case "go-stored":
+			storedNames(gen, files)
+			return nil
 		case "go-server":
 			return goServer(gen, files, *prefix)
 		case "sql":

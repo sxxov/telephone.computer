@@ -222,7 +222,7 @@ func storedNames(enum string) ([]string, error) {
 	for i := range values.Len() {
 		valuer, ok := e.New(values.Get(i).Number()).(driver.Valuer)
 		if !ok {
-			return nil, fmt.Errorf("%s has no stored names: generate its Go package with lang=go", enum)
+			return nil, fmt.Errorf("%s has no stored names: generate its Go package with lang=go-stored", enum)
 		}
 		if v, err := valuer.Value(); err == nil {
 			names = append(names, fmt.Sprint(v))

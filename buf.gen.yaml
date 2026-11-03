@@ -32,11 +32,21 @@ plugins:
     out: server/api/gen
     opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
     types: [api.v1]
+  # Each enum's stored names (Value and Scan, which sqlc's rows use) and its CHECK, for the migrations of the database
+  # that stores it, beside the enum's Go types (tools/storecheck compares them). privacy.v1 is only options, never
+  # stored; buf would otherwise generate it too, as a file the API imports.
   - local: protoc-gen-telephone
-    out: server/api/gen
+    out: shared/gen
+    opt: lang=go-stored
+    strategy: all
+    types: [api.v1]
+    exclude_types: [privacy.v1]
+  - local: protoc-gen-telephone
+    out: shared/gen
     opt: lang=sql
     strategy: all
     types: [api.v1]
+    exclude_types: [privacy.v1]
   # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
     out: core/api/gen
@@ -47,7 +57,12 @@ plugins:
     opt: lang=go
     strategy: all
     types: [core.v1]
-  # Each enum's CHECK, for the migrations of the database that stores it (tools/storecheck compares them).
+  # Each enum's stored names and CHECK, as for api.v1.
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=go-stored
+    strategy: all
+    types: [core.v1]
   - local: protoc-gen-telephone
     out: core/api/gen
     opt: lang=sql
@@ -79,15 +94,16 @@ plugins:
     out: tools/codegen/fixture/gen
     opt: [lang=go-server, go_package_prefix=telephone.computer/tools/codegen/fixture/gen]
     types: [fixture.v1]
-  # Its enum's stored names and CHECK, which the stored-name tests use. Only the enum: lang=go is the core API's
-  # dispatcher, whose rules a server API's fields need not meet.
+  # Its enums' stored names and CHECK, as for api.v1, which the stored-name tests use.
   - local: protoc-gen-telephone
     out: tools/codegen/fixture/gen
-    opt: lang=go
+    opt: lang=go-stored
     strategy: all
-    types: [fixture.v1.Kind]
+    types: [fixture.v1]
+    exclude_types: [privacy.v1]
   - local: protoc-gen-telephone
     out: tools/codegen/fixture/gen
     opt: lang=sql
     strategy: all
-    types: [fixture.v1.Kind]
+    types: [fixture.v1]
+    exclude_types: [privacy.v1]
