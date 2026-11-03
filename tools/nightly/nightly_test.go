@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
+	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/internal/lock"
 	"telephone.computer/tools/internal/steps"
 )
@@ -55,7 +55,7 @@ func TestWaitsForTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := &announcer{phrase: "waiting for the machine lock, held by gate", seen: make(chan struct{})}
+	out := &logtest.Writer{}
 	ran := make(chan struct{}, 1)
 	n := Nightly{Dir: t.TempDir(), Lock: path, Out: out, Steps: []steps.Step{{Name: "pass", Check: func(string) error {
 		ran <- struct{}{}
@@ -63,7 +63,7 @@ func TestWaitsForTheGate(t *testing.T) {
 	}}}}
 	done := make(chan int)
 	go func() { done <- n.Run(false, false) }()
-	<-out.seen // the nightly found the lock held and is blocked on it
+	<-out.Seen("waiting for the machine lock, held by gate") // the nightly found the lock held and is blocked on it
 	select {
 	case <-ran:
 		t.Fatal("the nightly ran a step while the gate held the lock")
@@ -75,29 +75,4 @@ func TestWaitsForTheGate(t *testing.T) {
 	if code := <-done; code != 0 || len(ran) != 1 {
 		t.Fatalf("exit %d, %d steps run:\n%s", code, len(ran), out.String())
 	}
-}
-
-// announcer keeps what is written and closes seen once phrase has appeared.
-type announcer struct {
-	mu     sync.Mutex
-	once   sync.Once
-	text   strings.Builder
-	phrase string
-	seen   chan struct{}
-}
-
-func (a *announcer) Write(p []byte) (int, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	n, err := a.text.Write(p)
-	if strings.Contains(a.text.String(), a.phrase) {
-		a.once.Do(func() { close(a.seen) })
-	}
-	return n, err
-}
-
-func (a *announcer) String() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.text.String()
 }

@@ -2,14 +2,13 @@ package main
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
+	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/steps"
@@ -287,42 +286,16 @@ func TestTwoGatesQueue(t *testing.T) {
 		return nil
 	}}
 	var first strings.Builder
-	waiting := &announcer{out: io.Discard, phrase: "waiting for the machine lock, held by pid", seen: make(chan struct{})}
+	waiting := &logtest.Writer{}
 	codes := make(chan int, 2)
 	go func() { codes <- gate(dir, &first, hold).Run([]string{"one"}, Options{}) }()
 	<-entered // the first gate holds the lock and sits in its step
 	later := gate(dir, nil, hold)
 	later.Out = waiting
 	go func() { codes <- later.Run([]string{"one"}, Options{}) }()
-	<-waiting.seen // the second is blocked on the lock
+	<-waiting.Seen("waiting for the machine lock, held by pid") // the second is blocked on the lock
 	close(release)
 	if a, b := <-codes, <-codes; a != 0 || b != 0 || overlapped.Load() != 0 {
 		t.Fatalf("codes %d %d, %d overlaps:\n%s\n%s", a, b, overlapped.Load(), first.String(), waiting.String())
 	}
-}
-
-// announcer passes writes to out and closes seen once phrase has appeared.
-type announcer struct {
-	mu     sync.Mutex
-	once   sync.Once
-	out    io.Writer
-	text   strings.Builder
-	phrase string
-	seen   chan struct{}
-}
-
-func (a *announcer) Write(p []byte) (int, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.text.Write(p)
-	if strings.Contains(a.text.String(), a.phrase) {
-		a.once.Do(func() { close(a.seen) })
-	}
-	return a.out.Write(p)
-}
-
-func (a *announcer) String() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.text.String()
 }

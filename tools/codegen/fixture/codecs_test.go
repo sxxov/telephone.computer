@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -15,30 +14,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1connect"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
 )
-
-// sentinel stands for content a client sent in a request that does not decode.
-const sentinel = "sentinel-c0ntent-4b1d"
-
-// logs is a server's ErrorLog, safe to write from the server's goroutines while a test reads it.
-type logs struct {
-	mu sync.Mutex
-	b  strings.Builder
-}
-
-func (l *logs) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *logs) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
-}
 
 // quotingJSON is a caller's own JSON codec, as Connect's is: its errors are protojson's, which quote the request.
 type quotingJSON struct{}
@@ -50,7 +29,7 @@ func (quotingJSON) Unmarshal(b []byte, m any) error { return protojson.Unmarshal
 // served is a running handler, its ErrorLog, and how many calls reached its interceptors.
 type served struct {
 	*httptest.Server
-	errorLog    *logs
+	errorLog    *logtest.Writer
 	intercepted atomic.Int32
 }
 
@@ -58,7 +37,7 @@ type served struct {
 func serve(t *testing.T, handler func(...connect.HandlerOption) (string, http.Handler),
 	opts ...connect.HandlerOption) *served {
 	t.Helper()
-	s := &served{errorLog: &logs{}}
+	s := &served{errorLog: &logtest.Writer{}}
 	count := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			s.intercepted.Add(1)
@@ -115,10 +94,10 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 		contentType, body string
 		connectQuotes     bool
 	}{
-		"a bare word in JSON":      {"application/json", `{"text": ` + sentinel + `}`, true},
-		"a string for a number":    {"application/json; charset=utf-8", `{"limit": "` + sentinel + `"}`, true},
-		"bytes that are no base64": {"application/json", `{"media": "` + sentinel + `!"}`, true},
-		"protobuf that ends early": {"application/proto", "\x0a\x7f" + sentinel, false},
+		"a bare word in JSON":      {"application/json", `{"text": ` + logtest.Sentinel + `}`, true},
+		"a string for a number":    {"application/json; charset=utf-8", `{"limit": "` + logtest.Sentinel + `"}`, true},
+		"bytes that are no base64": {"application/json", `{"media": "` + logtest.Sentinel + `!"}`, true},
+		"protobuf that ends early": {"application/proto", "\x0a\x7f" + logtest.Sentinel, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -127,14 +106,14 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.HasSuffix(got, "\n"+fixed) {
 				t.Errorf("got %d\n%s\nwant %d with the body %s", status, got, http.StatusBadRequest, fixed)
 			}
-			if strings.Contains(got+srv.errorLog.String(), sentinel) {
+			if strings.Contains(got+srv.errorLog.String(), logtest.Sentinel) {
 				t.Errorf("the sentinel reached the response or the ErrorLog:\n%s\n%s", got, srv.errorLog.String())
 			}
 			if n := srv.intercepted.Load(); n != 0 {
 				t.Errorf("%d calls reached the interceptors, want none", n)
 			}
 			if _, quoted := post(t, serve(t, connects), tc.contentType, tc.body); strings.Contains(quoted,
-				sentinel) != tc.connectQuotes {
+				logtest.Sentinel) != tc.connectQuotes {
 				t.Errorf("Connect's own codecs quote the sentinel: %t, want %t:\n%s", !tc.connectQuotes,
 					tc.connectQuotes, quoted)
 			}
