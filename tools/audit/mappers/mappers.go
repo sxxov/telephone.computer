@@ -1,5 +1,6 @@
 // Package mappers counts hand mappers between generated types: a hand-written function that takes one generated type
-// and returns a different one. The schema should make the two one type, or generate the mapping.
+// and returns a different one. The schema should make the two one type, or generate the mapping. A method of a
+// generated interface, such as a service's, is no mapper: the schema gave it its request and its response.
 package mappers
 
 import (
@@ -39,12 +40,41 @@ func run(pass *analysis.Pass) (any, error) {
 			if sig.Recv() != nil {
 				in = append(in, generated(types.NewTuple(sig.Recv()))...)
 			}
-			if mapsBetween(in, out) {
+			if mapsBetween(in, out) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
 				pass.Reportf(fn.Name.Pos(), "%s maps between generated types by hand", fn.Name.Name)
 			}
 		}
 	}
 	return nil, nil
+}
+
+// implementsGenerated reports whether recv's type implements an interface that a generated package pkg imports
+// declares, and whose methods include name.
+func implementsGenerated(pkg *types.Package, recv *types.Var, name string) bool {
+	if recv == nil {
+		return false
+	}
+	typ := recv.Type()
+	if ptr, ok := typ.(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	for _, imported := range pkg.Imports() {
+		if !scope.Generated(imported.Path()) {
+			continue
+		}
+		for _, typeName := range imported.Scope().Names() {
+			iface, ok := imported.Scope().Lookup(typeName).Type().Underlying().(*types.Interface)
+			if !ok || !types.Implements(types.NewPointer(typ), iface) {
+				continue
+			}
+			for method := range iface.Methods() {
+				if method.Name() == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func mapsBetween(in, out []*types.TypeName) bool {

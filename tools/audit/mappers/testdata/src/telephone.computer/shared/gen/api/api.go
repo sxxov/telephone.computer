@@ -11,3 +11,13 @@ type Status int32
 
 // ToRow is generated: generated code may map.
 func ToRow(c *Chat) *ChatRow { return &ChatRow{ID: c.ID} }
+
+type GetChatRequest struct{ ID string }
+
+type ListChatsRequest struct{}
+
+// ChatService is a generated service: whoever implements it takes its requests and returns its responses.
+type ChatService interface {
+	GetChat(*GetChatRequest) (*Chat, error)
+	ListChats(*ListChatsRequest) ([]*Chat, error)
+}
