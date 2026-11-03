@@ -181,6 +181,10 @@ func Cassette(t testing.TB, file string) *http.Client {
 // credential, which it replaces wherever an upstream echoes it: in a URL, a body or a kept header.
 var publicHeaders = []string{"Content-Type", "Accept", "Content-Length", "User-Agent"}
 
+// shortestCredential is the length under which a header's value, or its last word, is no credential, such as the
+// retry count an SDK sends on every request; replacing a "0" everywhere would turn limit=10 into limit=1[scrubbed].
+const shortestCredential = 8
+
 // credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token or
 // X-Amz-Signature. The recorder refuses a URL with one, or with user information: a cassette keeps its URL whole.
 var credentialParams = []string{"key", "token", "secret", "sig", "auth"}
@@ -247,10 +251,14 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 			continue
 		}
 		for _, v := range values {
-			fields := strings.Fields(v)
-			r.secrets = append(r.secrets, v)
-			if len(fields) > 1 {
-				r.secrets = append(r.secrets, fields[len(fields)-1])
+			candidates := []string{v}
+			if fields := strings.Fields(v); len(fields) > 1 {
+				candidates = append(candidates, fields[len(fields)-1])
+			}
+			for _, secret := range candidates {
+				if len(secret) >= shortestCredential {
+					r.secrets = append(r.secrets, secret)
+				}
 			}
 		}
 	}
@@ -290,9 +298,7 @@ func (r *recorder) write(file string) error {
 	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	scrub := func(s string) string {
 		for _, secret := range secrets {
-			if secret != "" {
-				s = strings.ReplaceAll(s, secret, scrubbed)
-			}
+			s = strings.ReplaceAll(s, secret, scrubbed)
 		}
 		return s
 	}

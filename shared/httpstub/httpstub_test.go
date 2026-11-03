@@ -144,19 +144,20 @@ const (
 const responses = "https://api.openai.example/v1/responses"
 
 // The recorder sends through the strict stub, standing in for the network, and writes a cassette that the player
-// answers the same requests from, with no credential or account id left in it.
+// answers the same requests from, with no credential or account id left in it, and nothing else changed.
 func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	t.Parallel()
-	answer := Response{Status: 200, Body: Body(`{"id":"resp_1","output_text":"hello"}`), Header: http.Header{
-		"Content-Type": {"application/json"}, "Set-Cookie": {cookie}, "Openai-Organization": {org},
-		"X-Request-Id": {reqID},
-	}}
+	answer := Response{Status: 200, Body: Body(`{"id":"resp_1","output_text":"hello","usage":{"output_tokens":10}}`),
+		Header: http.Header{
+			"Content-Type": {"application/json"}, "Set-Cookie": {cookie}, "Openai-Organization": {org},
+			"X-Request-Id": {reqID},
+		}}
 	refusal := Response{Status: 401, Header: http.Header{"Content-Type": {"application/json"}},
 		Body: Body(`{"error":{"message":"Incorrect API key provided: ` + key + `, x-api-key ` + apiKey +
 			`, x-goog-api-key ` + googKey + `"}}`)}
 	sends := []Request{
-		{"POST", responses, Body(`{"model":"m","input":"hi","store":false}`)},
-		{"GET", "https://api.openai.example/v1/models", nil},
+		{"POST", responses, Body(`{"model":"m","input":"hi","max_output_tokens":500,"store":false}`)},
+		{"GET", "https://api.openai.example/v1/models?limit=10", nil},
 	}
 	network := New(t, Exchange{sends[0], answer}, Exchange{sends[1], refusal})
 	cassette := filepath.Join(t.TempDir(), "testdata", "responses.json")
@@ -170,6 +171,7 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json") // public headers, whose values the upstream may echo
 			req.Header.Set("Accept", "application/json")
 			req.Header.Set("User-Agent", "httpstub-test")
+			req.Header.Set("X-Stainless-Retry-Count", "0") // as OpenAI's SDK sends: too short for a credential
 			if credentials {
 				req.Header.Set("Authorization", "Bearer "+key)
 				req.Header.Set("OpenAI-Organization", org)
