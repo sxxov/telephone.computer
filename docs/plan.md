@@ -28,6 +28,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-12 | Go-ahead to retire staging v2; re-pair your phone at cutover | V5-01, V5-02 | Sprint 5 |
 | O-14 | Keep your Apple ID signed in to Xcode (the free Personal Team) so side-by-side builds reach your iPhone. Free profiles expire every 7 days, so a reinstall needs the phone reachable | V1-23, V3-08, V3-10 | Sprint 1 |
 | O-16 | Apply to OpenAI for zero data retention on the project, so the retention callout (NF-2) can say so | — | Any time |
+| O-17 | Confirm the OpenAI organisation's data-sharing setting is off, and keep it off: the privacy copy says OpenAI doesn't train on our data (NF-2) | before any external build | Any time |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
@@ -49,7 +50,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
-| V1-20 | Baseline the agents' cost per ticket | agent-efficiency-consultant | — | S1 | in progress |
 | V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-13, V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
@@ -162,7 +162,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** It includes:
   - `cmd/server`;
   - a typed `Config` that fails fast and generates `.env.example`;
-  - the Connect mux with the protovalidate interceptor;
+  - the Connect mux with the protovalidate interceptor. From V1-03's security review: Connect's decode errors quote
+    request values, so the generated handlers install codecs that return a fixed error (with a fixture test that
+    sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
+    `String()` prints every field; CONTENT stays out of responses unless response converters are generated; and
+    CONTENT fields get size rules only, with a check, because protovalidate's violations carry the value;
   - the allowlisted `slog`;
   - panic recovery that logs no arguments;
   - `/healthz`;
@@ -258,13 +262,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `digest.Sum` from `core/` or `server/`. Cheapest now: neither calls `digest.Sum` yet. Move `search_page.v1` out of
   the `reimpl` testdata into the constants.
 - **Done when.** A literal domain passed to `digest.Sum` outside `shared/` fails `mise run check`, and domains are unique.
-
-### V1-20 · Baseline the agents' cost per ticket
-**Role** agent-efficiency-consultant · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence) (the steward pass); `docs/team.md`
-- **Goal.** Know what a ticket costs in tokens, wall-clock time and docs read, so we can make it cheaper.
-- **Notes.** Sample the reports and transcripts of the first Sprint 1 tickets. Find what agents read that did not
-  change what they did, and the questions they repeated. Propose cuts to `agents.md`, the recipes or the roles.
-- **Done when.** A baseline per role, and at least one cut with its measured effect.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
@@ -488,6 +485,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - an external uptime check;
   - alerts on replication lag, disk and deferred-queue age;
   - no swap, core dumps off, and `GOTRACEBACK` never `crash`.
+
+  IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
+  "our servers never store or log" copy ships only after this ticket.
 - **Done when.** A forced panic reaches Sentry with no content, and each alert has fired once in a drill.
 
 ### V2-18 · Pass G1: a real message becomes a memory
@@ -807,7 +807,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V5-02 · Retire staging v2
 **Role** server-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan)
 - **Goal.** Nothing of v2 keeps running or costing money.
-- **Notes.** Retire the staging v2 Fly apps and the Turso databases, only after O-12.
+- **Notes.** Retire the staging v2 Fly apps and the Turso databases, only after O-12. Their tenant databases hold an
+  unsalted digest of every message, so delete them rather than archive them.
 - **Done when.** They are gone, and the owner has been told.
 
 ### V5-03 · Delete v1
