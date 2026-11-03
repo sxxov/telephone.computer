@@ -16,14 +16,15 @@ import (
 
 const skillsDir = ".claude/skills"
 
-// resolve says why n does not exist in fsys, or returns nil when it does. tasks are mise.toml's task names.
-func resolve(fsys fs.FS, n name, tasks map[string]bool) error {
+// resolve says why n does not exist in fsys, or returns nil when it does. tasks are the repository's, as mise reads
+// them.
+func resolve(fsys fs.FS, n name, tasks map[string]mise.Task) error {
 	if n.target == ".." || strings.HasPrefix(n.target, "../") {
 		return errors.New("is outside the repository")
 	}
 	switch n.kind {
 	case taskName:
-		if !tasks[n.target] {
+		if _, ok := tasks[n.target]; !ok {
 			return errors.New("is not a task in mise.toml")
 		}
 	case recipeName:
@@ -211,20 +212,4 @@ func textDeclares(fsys fs.FS, p, symbol string) (bool, error) {
 	decl := regexp.MustCompile(`\b(?:` + declKeywords + `)\s+` + last + `\b|` +
 		`(?i:\bcreate\s+(?:virtual\s+)?(?:table|index|view|trigger)\s+(?:if\s+not\s+exists\s+)?` + last + `\b)`)
 	return decl.Match(src), nil
-}
-
-// miseTasks returns the task names mise.toml defines.
-func miseTasks(fsys fs.FS) (map[string]bool, error) {
-	src, err := fs.ReadFile(fsys, "mise.toml")
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]bool{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	tasks := map[string]bool{}
-	for name := range mise.Parse(src).Tasks {
-		tasks[name] = true
-	}
-	return tasks, nil
 }

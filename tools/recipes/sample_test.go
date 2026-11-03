@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 // sample is the recipe that shows the format on the real repository.
@@ -18,15 +20,19 @@ const sample = "add-recipe"
 // renaming a symbol it names, makes it fail with that name.
 func TestSampleRecipe(t *testing.T) {
 	tree := os.DirFS(repoRoot(t))
+	tasks, err := mise.Tasks(t.Context(), repoRoot(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	file := path.Join(skillsDir, sample, "SKILL.md")
-	if got := sampleProblems(t, tree); len(got) != 0 {
+	if got := sampleProblems(t, tree, tasks); len(got) != 0 {
 		t.Fatalf("the sample recipe fails on this repository: %v", got)
 	}
 	src, err := fs.ReadFile(tree, file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := newChecker(tree)
+	c, err := newChecker(tree, tasks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +44,7 @@ func TestSampleRecipe(t *testing.T) {
 		if pending || input || (n.kind != pathName && n.kind != symbolName) {
 			continue
 		}
-		got := sampleProblems(t, editedFS{FS: tree, hide: n.target})
+		got := sampleProblems(t, editedFS{FS: tree, hide: n.target}, tasks)
 		if !strings.Contains(fmt.Sprint(got), n.String()) {
 			t.Errorf("with %s hidden: got %v, want a problem naming it", n.target, got)
 		}
@@ -49,16 +55,16 @@ func TestSampleRecipe(t *testing.T) {
 	}
 	t.Logf("hid each of %d names in turn; each failed the check", broken)
 	renamed := strings.Replace(string(src), "#classify", "#classifyRenamed", 1)
-	got := sampleProblems(t, editedFS{FS: tree, files: map[string]string{file: renamed}})
+	got := sampleProblems(t, editedFS{FS: tree, files: map[string]string{file: renamed}}, tasks)
 	if !strings.Contains(fmt.Sprint(got), "does not declare classifyRenamed") {
 		t.Errorf("with a renamed symbol: got %v, want it reported", got)
 	}
 }
 
 // sampleProblems checks only the sample recipe; agents.md supplies the pending names.
-func sampleProblems(t *testing.T, fsys fs.FS) []problem {
+func sampleProblems(t *testing.T, fsys fs.FS, tasks map[string]mise.Task) []problem {
 	t.Helper()
-	c, err := newChecker(fsys)
+	c, err := newChecker(fsys, tasks)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 const (
@@ -45,7 +47,7 @@ func (p problem) String() string {
 // which role files may name before it is built).
 type checker struct {
 	fsys     fs.FS
-	tasks    map[string]bool
+	tasks    map[string]mise.Task
 	pending  map[string]name
 	owned    map[string]bool
 	unbuilt  map[string]bool // owned names that do not exist yet
@@ -57,12 +59,9 @@ func (c *checker) report(file string, line int, format string, args ...any) {
 	c.problems = append(c.problems, problem{file, line, fmt.Sprintf(format, args...)})
 }
 
-// newChecker reads mise.toml and agents.md, and reports agents.md's line cap and any pending item without its ticket.
-func newChecker(fsys fs.FS) (*checker, error) {
-	tasks, err := miseTasks(fsys)
-	if err != nil {
-		return nil, err
-	}
+// newChecker reads agents.md, and reports its line cap and any pending item without its ticket. tasks are the
+// repository's, as mise reads them.
+func newChecker(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
 	c := &checker{fsys: fsys, tasks: tasks, pending: map[string]name{}, owned: map[string]bool{}, unbuilt: map[string]bool{}}
 	src, err := fs.ReadFile(fsys, agentsFile)
 	if err != nil {
@@ -172,9 +171,10 @@ func (c *checker) role(file, text string) {
 	}
 }
 
-// check runs every check on the repository in fsys: agents.md and the role files, then each recipe.
-func check(fsys fs.FS) (*checker, error) {
-	c, err := newChecker(fsys)
+// check runs every check on the repository in fsys, whose tasks are tasks: agents.md and the role files, then each
+// recipe.
+func check(fsys fs.FS, tasks map[string]mise.Task) (*checker, error) {
+	c, err := newChecker(fsys, tasks)
 	if err != nil {
 		return nil, err
 	}

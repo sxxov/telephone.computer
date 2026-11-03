@@ -16,28 +16,16 @@ import (
 )
 
 var (
-	quoted    = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"|'([^']*)'`)
 	separator = regexp.MustCompile(`&&|\|\||;|\|`)
 	want      = regexp.MustCompile(`# want "([^"]*)"`)
 )
 
-// read parses the mise.toml-shaped file at path.
-func read(t *testing.T, path string) mise.File {
+// tasks reads the repository's tasks through mise.
+func tasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
-	src, err := os.ReadFile(path)
+	all, err := mise.Tasks(t.Context(), "..", nil)
 	if err != nil {
 		t.Fatal(err)
-	}
-	return mise.Parse(src)
-}
-
-// tasks reads the repository's tasks as name -> field -> raw value, enough to see what each task runs.
-func tasks(t *testing.T) map[string]map[string]string {
-	t.Helper()
-	file := read(t, "../mise.toml")
-	all := map[string]map[string]string{}
-	for name, task := range file.Tasks {
-		all[name] = task.Fields
 	}
 	return all
 }
@@ -46,26 +34,26 @@ func tasks(t *testing.T) map[string]map[string]string {
 // tool, and the gate, the nightly and the audit are tasks.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
-	if got := all["check"]["depends"]; got != `["check:*"]` {
-		t.Errorf("check depends on %s; want every check:* task", got)
+	if got := all["check"].Depends; !slices.Equal(got, []string{"check:*"}) {
+		t.Errorf("check depends on %q; want every check:* task", got)
 	}
 	for name, run := range map[string]string{
-		"check:fmt":          `"go run ./tools/cmd/work golangci-lint fmt --diff {modules}"`,
-		"check:lint":         `"go run ./tools/cmd/work golangci-lint run {patterns}"`,
-		"check:vet":          `"go vet work"`,
-		"check:test":         `"go test work"`,
-		"check:analyzers":    `"go run ./tools/cmd/analyze"`,
-		"check:analyzers-v1": `"go run ./tools/cmd/analyze -v1"`,
-		"check:audit":        `"go run ./tools/cmd/audit"`,
-		"check:links":        `"go run ./tools/links"`,
-		"check:tidy":         `"go run ./tools/tidy -check"`,
-		"tidy":               `"go run ./tools/tidy"`,
-		"audit":              `"go run ./tools/cmd/audit"`,
-		"gate":               `"go run ./tools/gate"`,
-		"nightly":            `"go run ./tools/nightly"`,
+		"check:fmt":          "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
+		"check:lint":         "go run ./tools/cmd/work golangci-lint run {patterns}",
+		"check:vet":          "go vet work",
+		"check:test":         "go test work",
+		"check:analyzers":    "go run ./tools/cmd/analyze",
+		"check:analyzers-v1": "go run ./tools/cmd/analyze -v1",
+		"check:audit":        "go run ./tools/cmd/audit",
+		"check:links":        "go run ./tools/links",
+		"check:tidy":         "go run ./tools/tidy -check",
+		"tidy":               "go run ./tools/tidy",
+		"audit":              "go run ./tools/cmd/audit",
+		"gate":               "go run ./tools/gate",
+		"nightly":            "go run ./tools/nightly",
 	} {
-		if got := all[name]["run"]; got != run {
-			t.Errorf("task %s runs %s; want %s", name, got, run)
+		if got := scripts(all[name]); !slices.Equal(got, []string{run}) {
+			t.Errorf("task %s runs %q; want %q", name, got, run)
 		}
 	}
 }
@@ -74,9 +62,9 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 // as the server's licences, may name it.
 func TestNoTaskListsTheModules(t *testing.T) {
 	module := regexp.MustCompile(`^(\./)?(core|server|shared|tools)(/\.\.\.)?$`)
-	for name, fields := range tasks(t) {
+	for name, task := range tasks(t) {
 		named := map[string]bool{}
-		for _, words := range commands(fields["run"]) {
+		for _, words := range commands(scripts(task)) {
 			for _, word := range words {
 				if m := module.FindStringSubmatch(word); m != nil {
 					named[m[2]] = true
@@ -84,16 +72,26 @@ func TestNoTaskListsTheModules(t *testing.T) {
 			}
 		}
 		if len(named) > 1 {
-			t.Errorf("task %s lists the modules itself: %s", name, fields["run"])
+			t.Errorf("task %s lists the modules itself: %q", name, scripts(task))
 		}
 	}
 }
 
-// commands splits a task's raw run value, a string or an array of strings, into its shell commands' words.
-func commands(run string) [][]string {
+// scripts are the shell scripts a task runs, leaving out the other tasks it runs.
+func scripts(task mise.Task) []string {
+	var all []string
+	for _, command := range task.Run {
+		if command.Script != "" {
+			all = append(all, command.Script)
+		}
+	}
+	return all
+}
+
+// commands splits shell scripts into their commands' words.
+func commands(scripts []string) [][]string {
 	var all [][]string
-	for _, m := range quoted.FindAllStringSubmatch(run, -1) {
-		script := strings.ReplaceAll(m[1]+m[2], `\"`, `"`)
+	for _, script := range scripts {
 		for _, command := range separator.Split(script, -1) {
 			words := strings.Fields(command)
 			for len(words) > 0 && strings.Contains(words[0], "=") { // VAR=value before the program
@@ -107,85 +105,80 @@ func commands(run string) [][]string {
 	return all
 }
 
-// problem is what a task rule finds, at the line of its task's header or of a [tasks] table.
+// problem is what a task rule finds in a task.
 type problem struct {
-	line int
+	task string
 	msg  string
 }
 
-// taskRules hold every task; each runs on the repository's mise.toml and on testdata/tasks.toml.
-var taskRules = []func(mise.File) []problem{emulatorsSaveNoSnapshot, oneLiners}
+// taskRules hold every task; each runs on the repository's tasks and on testdata/tasks's.
+var taskRules = []func(map[string]mise.Task) []problem{emulatorsSaveNoSnapshot, oneLiners}
 
 // emulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
 // fastboot.forceFastBoot=yes (telephone-capture-36) otherwise saves a new 3.8 GB snapshot each time it exits.
-func emulatorsSaveNoSnapshot(file mise.File) []problem {
+func emulatorsSaveNoSnapshot(tasks map[string]mise.Task) []problem {
 	var found []problem
-	for name, task := range file.Tasks {
-		for _, words := range commands(task.Fields["run"]) {
+	for name, task := range tasks {
+		for _, words := range commands(scripts(task)) {
 			if filepath.Base(words[0]) == "emulator" && !slices.Contains(words[1:], "-no-snapshot") {
-				found = append(found, problem{task.Line,
-					fmt.Sprintf("task %s starts an emulator without -no-snapshot: %s", name, strings.Join(words, " "))})
+				found = append(found, problem{name,
+					fmt.Sprintf("starts an emulator without -no-snapshot: %s", strings.Join(words, " "))})
 			}
 		}
 	}
 	return found
 }
 
-// oneLiners: tasks are one-liners, each in its own [tasks.<name>] table where these rules see it. Any logic is a
-// tested Go program in tools/, never a script file or a multi-line shell string.
-func oneLiners(file mise.File) []problem {
+// oneLiners: tasks are one-liners. Any logic is a tested Go program in tools/, never a file, whether mise.toml names
+// it or it sits in a task folder, nor a script of several lines.
+func oneLiners(tasks map[string]mise.Task) []problem {
 	var found []problem
-	for name, task := range file.Tasks {
-		run := task.Fields["run"]
-		var msg string
-		switch {
-		case task.Fields["file"] != "":
-			msg = "runs a file, " + task.Fields["file"] + ": write the logic as a tested Go program in tools/"
-		case strings.HasPrefix(run, `"""`) || strings.HasPrefix(run, `'''`):
-			msg = "runs a multi-line script: write the logic as a tested Go program in tools/"
-		case strings.HasPrefix(run, "[") && !strings.HasSuffix(run, "]"):
-			msg = "spreads its run array over lines: keep it on one"
-		case run != "" && !strings.HasPrefix(run, `"`) && !strings.HasPrefix(run, `'`) && !strings.HasPrefix(run, "["):
-			msg = "has a run these rules cannot read: " + run
-		default:
-			continue
+	for name, task := range tasks {
+		if task.File != "" {
+			found = append(found, problem{name, "runs a file, " + task.File + ": write the logic as a tested Go " +
+				"program in tools/"})
 		}
-		found = append(found, problem{task.Line, "task " + name + " " + msg})
-	}
-	for _, line := range file.TasksTables {
-		found = append(found, problem{line, "a [tasks] table: give each task its own [tasks.<name>] table"})
+		for _, script := range scripts(task) {
+			if strings.Contains(strings.TrimSpace(script), "\n") {
+				found = append(found, problem{name, "runs a multi-line script: write the logic as a tested Go " +
+					"program in tools/"})
+			}
+		}
 	}
 	return found
 }
 
 func TestTasksKeepTheRules(t *testing.T) {
-	file := read(t, "../mise.toml")
+	all := tasks(t)
 	for _, rule := range taskRules {
-		for _, p := range rule(file) {
-			t.Errorf("mise.toml:%d: %s", p.line, p.msg)
-		}
-	}
-	for _, dir := range []string{"../mise-tasks", "../.mise/tasks", "../.config/mise/tasks", "../mise/tasks"} {
-		if _, err := os.Stat(dir); err == nil {
-			t.Errorf("%s holds file tasks: every task is a one-liner in mise.toml", dir)
+		for _, p := range rule(all) {
+			t.Errorf("task %s %s", p.task, p.msg)
 		}
 	}
 }
 
-// The rules report each bad task in testdata/tasks.toml at the line its # want mark is on, and nothing else.
+// The rules report each bad task in testdata/tasks, as mise reads it, at its header's # want mark, and nothing else.
 func TestTaskRulesOnTheFixture(t *testing.T) {
-	marks, err := driver.ReadMarks("testdata", ".toml", want)
+	dir, err := filepath.Abs(filepath.Join("testdata", "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	marks, err := driver.ReadMarks(dir, ".toml", want)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(marks) == 0 {
-		t.Fatal("testdata/tasks.toml marks no problem")
+		t.Fatal("testdata/tasks/mise.toml marks no problem")
 	}
-	file := read(t, "testdata/tasks.toml")
+	all, err := mise.Tasks(t.Context(), dir, mise.Isolated(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := headers(t, filepath.Join(dir, "mise.toml"))
 	var found []baselines.Finding
 	for _, rule := range taskRules {
-		for _, p := range rule(file) {
-			found = append(found, baselines.Finding{Pos: "tasks.toml:" + strconv.Itoa(p.line), Message: p.msg})
+		for _, p := range rule(all) {
+			found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
 		}
 	}
 	for _, problem := range marks.Compare(found) {
@@ -193,8 +186,26 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 	}
 }
 
+// headers are the line of each task's [tasks.<name>] header in a mise.toml, where its marks sit: mise reads the
+// tasks, and says nothing of lines.
+func headers(t *testing.T, path string) map[string]int {
+	t.Helper()
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]int{}
+	for i, line := range strings.Split(string(src), "\n") {
+		if name, ok := strings.CutPrefix(line, "[tasks."); ok {
+			name, _, _ = strings.Cut(name, "]")
+			lines[strings.Trim(name, `"`)] = i + 1
+		}
+	}
+	return lines
+}
+
 func TestCommands(t *testing.T) {
-	got := commands(`["A=1 emulator -avd x -no-snapshot && adb wait", 'emulator -avd y']`)
+	got := commands([]string{"A=1 emulator -avd x -no-snapshot && adb wait", "emulator -avd y"})
 	want := [][]string{{"emulator", "-avd", "x", "-no-snapshot"}, {"adb", "wait"}, {"emulator", "-avd", "y"}}
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("commands = %q; want %q", got, want)

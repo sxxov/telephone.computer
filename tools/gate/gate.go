@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"telephone.computer/tools/internal/lock"
+	"telephone.computer/tools/internal/mise"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -74,12 +74,8 @@ func (g Gate) run(branches []string, opts Options) int {
 		return g.fail(err)
 	}
 	g.say("gate: %s at %.12s plus %s: tree at %.12s\n", g.Base, base, strings.Join(applied, ", "), tip)
-	env := []string{
-		// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder.
-		"MISE_CEILING_PATHS=" + filepath.Dir(g.Tree),
-		"MISE_TRUSTED_CONFIG_PATHS=" + g.Tree,
-	}
-	if !steps.Passed(steps.Run(g.Tree, env, g.Steps, g.Out, opts.Verbose)) {
+	// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder.
+	if !steps.Passed(steps.Run(g.Tree, mise.Isolated(g.Tree), g.Steps, g.Out, opts.Verbose)) {
 		g.say("gate: red; nothing merged\n")
 		return 1
 	}

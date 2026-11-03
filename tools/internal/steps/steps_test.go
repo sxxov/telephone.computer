@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/mise"
 	"telephone.computer/tools/internal/steps"
 )
 
@@ -29,6 +31,29 @@ func TestPassed(t *testing.T) {
 	results := steps.Run(t.TempDir(), nil, []steps.Step{{Name: "passes", Args: []string{"true"}}}, &strings.Builder{}, true)
 	if !steps.Passed(results) {
 		t.Fatalf("results = %+v; want passed", results)
+	}
+}
+
+// A task step runs a task the tree defines and skips one it does not; a tree mise cannot read fails it.
+func TestTaskSteps(t *testing.T) {
+	tree := t.TempDir()
+	fixture.Write(t, tree, map[string]string{"mise.toml": "[tasks.here]\nrun = \"echo ran here\"\n"})
+	var log strings.Builder
+	results := steps.Run(tree, mise.Isolated(tree), []steps.Step{
+		{Name: "defined", Task: "here"},
+		{Name: "not yet", Task: "later"},
+	}, &log, true)
+	if !steps.Passed(results) || results[0].Skipped || !results[1].Skipped {
+		t.Fatalf("results = %+v; want here run and later skipped:\n%s", results, log.String())
+	}
+	for _, want := range []string{"ok       defined", "ran here", "skipped  not yet: no task later yet"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, log.String())
+		}
+	}
+	fixture.Write(t, tree, map[string]string{"mise.toml": "[tasks.here\n"})
+	if results := steps.Run(tree, mise.Isolated(tree), []steps.Step{{Name: "unreadable", Task: "here"}}, &log, false); steps.Passed(results) || results[0].Skipped {
+		t.Fatalf("results = %+v; want a tree mise cannot read to fail the step", results)
 	}
 }
 

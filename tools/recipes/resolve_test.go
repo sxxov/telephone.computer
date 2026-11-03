@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"testing/fstest"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 const chatGo = `package api
@@ -20,17 +22,13 @@ const Limit = 3
 
 func TestResolve(t *testing.T) {
 	fsys := fstest.MapFS{
-		"mise.toml":                          {Data: []byte("[tasks.check]\nrun = \"a\"\n\n[tasks.\"check:recipes\"]\nrun = \"b\"\n")},
 		"server/api/chat.go":                 {Data: []byte(chatGo)},
 		"server/api/chat_test.go":            {Data: []byte("package api\n\nfunc OnlyInTests() {}\n")},
 		"server/store/control/0001_init.sql": {Data: []byte("CREATE TABLE IF NOT EXISTS spaces (id INTEGER);\n")},
 		"ios/Chats.swift":                    {Data: []byte("struct ChatsView: View {\n  func reload() {}\n}\n")},
 		".claude/skills/add-test/SKILL.md":   {Data: []byte("---\n")},
 	}
-	tasks, err := miseTasks(fsys)
-	if err != nil {
-		t.Fatal(err)
-	}
+	tasks := map[string]mise.Task{"check": {}, "check:recipes": {}}
 	cases := []struct {
 		n  name
 		ok bool

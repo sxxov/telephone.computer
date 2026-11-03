@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 const agentsOK = `# Repo
@@ -36,7 +38,6 @@ description: Use when adding a thing.
 // repo returns a passing repository, with files replaced or added by edits (path, then contents; "" deletes).
 func repo(edits ...string) fstest.MapFS {
 	fsys := fstest.MapFS{
-		"mise.toml":                         {Data: []byte("[tasks.check]\nrun = \"x\"\n")},
 		"lib/thing.go":                      {Data: []byte("package lib\n\ntype Thing struct{}\n")},
 		agentsFile:                          {Data: []byte(tick(agentsOK))},
 		".claude/skills/add-thing/SKILL.md": {Data: []byte(tick(recipeOK))},
@@ -53,7 +54,7 @@ func repo(edits ...string) fstest.MapFS {
 
 func problems(t *testing.T, fsys fstest.MapFS) []string {
 	t.Helper()
-	c, err := check(fsys)
+	c, err := check(fsys, map[string]mise.Task{"check": {}})
 	if err != nil {
 		t.Fatal(err)
 	}

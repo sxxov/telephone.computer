@@ -7,17 +7,25 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"sort"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 func main() {
 	root := flag.String("root", ".", "the repository root")
 	verbose := flag.Bool("verbose", false, "also print the pending names and the unbuilt territory")
 	flag.Parse()
-	c, err := check(os.DirFS(*root))
+	tasks, err := mise.Tasks(context.Background(), *root, nil)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "recipes:", err)
+		os.Exit(2)
+	}
+	c, err := check(os.DirFS(*root), tasks)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "recipes:", err)
 		os.Exit(2)

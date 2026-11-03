@@ -2,40 +2,77 @@ package mise_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
 
-func TestParse(t *testing.T) {
-	src := `[tools]
-go = "1.27.1"
+// Tasks lists what mise reads from the directory itself: tables, a bare [tasks] table, hidden tasks and task folders,
+// each run entry as a script or tasks, and never a parent directory's tasks.
+func TestTasks(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{
+		"mise.toml": "[tasks.parent]\nrun = \"echo parent\"\n",
+		"repo/mise.toml": `[tasks]
+inline = "echo inline"
 
-[tasks.check]
-depends = ["check:*"]
-
-[tasks."check:fmt"] # a comment
+[tasks."check:fmt"]
 description = "Format"
-run = "go fmt"
+depends = ["inline"]
+run = ["go fmt", { task = "inline" }, { tasks = ["a", "b"] }]
 
-[tasks]
-inline = "echo"
+[tasks.hidden]
+hide = true
+run = """
+echo one
+echo two
+"""
 
-[settings]
-run = "not a task's"
-`
-	file := mise.Parse([]byte(src))
-	if names := slices.Sorted(maps.Keys(file.Tasks)); !slices.Equal(names, []string{"check", "check:fmt"}) {
-		t.Fatalf("tasks %v; want check and check:fmt", names)
+[tasks.named]
+file = "scripts/x.sh"
+`,
+		"repo/mise-tasks/folder": "#!/bin/sh\necho folder\n",
+	})
+	if err := os.Chmod(filepath.Join(root, "repo", "mise-tasks", "folder"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if got := file.Tasks["check"]; got.Line != 4 || got.Fields["depends"] != `["check:*"]` {
-		t.Errorf("check = %+v", got)
+	tasks, err := mise.Tasks(t.Context(), filepath.Join(root, "repo"), mise.Isolated(root))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := file.Tasks["check:fmt"]; got.Line != 7 || got.Fields["run"] != `"go fmt"` || len(got.Fields) != 2 {
-		t.Errorf("check:fmt = %+v", got)
+	if names := slices.Sorted(maps.Keys(tasks)); !slices.Equal(names, []string{"check:fmt", "folder", "hidden", "inline", "named"}) {
+		t.Fatalf("tasks %v; want the repository's five, not the parent's", names)
 	}
-	if !slices.Equal(file.TasksTables, []int{11}) {
-		t.Errorf("[tasks] tables at %v; want line 11", file.TasksTables)
+	fmtTask := tasks["check:fmt"]
+	want := []mise.Command{{Script: "go fmt"}, {Tasks: []string{"inline"}}, {Tasks: []string{"a", "b"}}}
+	if fmtTask.Description != "Format" || !slices.Equal(fmtTask.Depends, []string{"inline"}) ||
+		!slices.EqualFunc(fmtTask.Run, want, func(a, b mise.Command) bool {
+			return a.Script == b.Script && slices.Equal(a.Tasks, b.Tasks)
+		}) {
+		t.Errorf("check:fmt = %+v", fmtTask)
+	}
+	if got := tasks["hidden"]; !got.Hide || len(got.Run) != 1 || got.Run[0].Script != "echo one\necho two\n" {
+		t.Errorf("hidden = %+v", got)
+	}
+	if tasks["named"].File != "scripts/x.sh" || tasks["folder"].File == "" || tasks["inline"].File != "" {
+		t.Errorf("files: named %q, folder %q, inline %q", tasks["named"].File, tasks["folder"].File, tasks["inline"].File)
+	}
+}
+
+// Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
+func TestIsolated(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"tree/mise.toml": "[tasks.only]\nrun = \"true\"\n"})
+	tree := filepath.Join(root, "tree")
+	tasks, err := mise.Tasks(t.Context(), tree, mise.Isolated(tree))
+	if err != nil || len(tasks) != 1 || tasks["only"].Run[0].Script != "true" {
+		t.Fatalf("Tasks = %+v, %v; want the tree's one task", tasks, err)
+	}
+	if _, err := mise.Tasks(t.Context(), filepath.Join(root, "missing"), nil); err == nil {
+		t.Fatal("Tasks in a missing folder: no error")
 	}
 }

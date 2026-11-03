@@ -3,12 +3,15 @@ package steps
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 // Step is one thing a run does: a command, an in-process check, or a mise task that runs once its owner adds it.
@@ -16,8 +19,8 @@ type Step struct {
 	Name string
 	// Args is the command, run in the tree.
 	Args []string
-	// Task is a mise task to run instead. A task that does not exist yet is skipped, and said so: its owner adds it
-	// when the tier it runs is built.
+	// Task is a mise task to run instead. A task the tree does not define yet is skipped, and said so: its owner adds
+	// it when the tier it runs is built. A tree whose tasks mise cannot list fails the step.
 	Task string
 	// Check runs in process instead, given the tree.
 	Check func(tree string) error
@@ -42,9 +45,15 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 		switch {
 		case step.Check != nil:
 			result.Err = step.Check(tree)
-		case step.Task != "" && !taskExists(tree, env, step.Task):
-			result.Skipped = true
 		case step.Task != "":
+			var tasks map[string]mise.Task
+			if tasks, result.Err = mise.Tasks(context.Background(), tree, env); result.Err != nil {
+				break
+			}
+			if _, ok := tasks[step.Task]; !ok {
+				result.Skipped = true
+				break
+			}
 			result.Err = command(tree, env, []string{"mise", "run", step.Task}, &output)
 		default:
 			result.Err = command(tree, env, step.Args, &output)
@@ -88,10 +97,6 @@ func command(tree string, env, args []string, output io.Writer) error {
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = output, output
 	return cmd.Run()
-}
-
-func taskExists(tree string, env []string, task string) bool {
-	return command(tree, env, []string{"mise", "tasks", "info", task}, io.Discard) == nil
 }
 
 func report(log io.Writer, result Result, output []byte, verbose bool) {

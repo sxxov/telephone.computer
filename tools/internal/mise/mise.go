@@ -1,51 +1,95 @@
-// Package mise reads the tasks in mise.toml, for the recipes check and the task meta-tests: enough of TOML to see
-// each task and what it runs. Every task is its own [tasks.<name>] table (a meta-test holds that), and a field the
-// readers need sits on one line.
+// Package mise lists a repository's tasks as mise itself reads them (mise tasks ls --json), so that the recipes check,
+// the task meta-tests and the heavy runs' steps share one reader of mise.toml, and it is mise's.
 package mise
 
 import (
-	"regexp"
-	"strings"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 )
 
-// Task is one task: the line of its [tasks.<name>] header, and its fields by key as raw TOML values, so that
-// run = "go test" gives Fields["run"] == `"go test"`.
+// Task is one task as mise reads it. File is set for a task that runs a file, whether mise.toml names it or it sits
+// in a task folder.
 type Task struct {
-	Line   int
-	Fields map[string]string
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Source      string    `json:"source"`
+	Depends     []string  `json:"depends"`
+	Run         []Command `json:"run"`
+	File        string    `json:"file"`
+	Hide        bool      `json:"hide"`
 }
 
-// File is a mise.toml's tasks by name, and the lines of any bare [tasks] table, whose tasks these readers do not see.
-type File struct {
-	Tasks       map[string]Task
-	TasksTables []int
+// Command is one entry of a task's run: a shell script, or the other tasks it runs.
+type Command struct {
+	Script string
+	Tasks  []string
 }
 
-var (
-	header     = regexp.MustCompile(`^\[tasks\.(?:"([^"]+)"|([A-Za-z0-9_-]+))\]\s*(?:#.*)?$`)
-	tasksTable = regexp.MustCompile(`^\[tasks\]\s*(?:#.*)?$`)
-	field      = regexp.MustCompile(`^([A-Za-z0-9_-]+)\s*=\s*(.+)$`)
-)
+// UnmarshalJSON reads a run entry as mise lists it: a string, or {"task": name} or {"tasks": [names]}.
+func (c *Command) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, &c.Script) == nil {
+		return nil
+	}
+	var ref struct {
+		Task  string   `json:"task"`
+		Tasks []string `json:"tasks"`
+	}
+	if err := json.Unmarshal(data, &ref); err != nil {
+		return fmt.Errorf("a run entry that is neither a script nor a task: %s", data)
+	}
+	if ref.Task != "" {
+		c.Tasks = append(c.Tasks, ref.Task)
+	}
+	c.Tasks = append(c.Tasks, ref.Tasks...)
+	return nil
+}
 
-// Parse reads the tasks in a mise.toml's text.
-func Parse(src []byte) File {
-	file := File{Tasks: map[string]Task{}}
-	var current map[string]string
-	for i, raw := range strings.Split(string(src), "\n") {
-		line := strings.TrimSpace(raw)
-		if strings.HasPrefix(line, "[") {
-			current = nil
-			if m := header.FindStringSubmatch(line); m != nil {
-				current = map[string]string{}
-				file.Tasks[m[1]+m[2]] = Task{Line: i + 1, Fields: current}
-			} else if tasksTable.MatchString(line) {
-				file.TasksTables = append(file.TasksTables, i+1)
-			}
-			continue
-		}
-		if m := field.FindStringSubmatch(line); m != nil && current != nil {
-			current[m[1]] = m[2]
+// Isolated is the environment that makes mise in dir read dir's configuration alone and trust it, for a tree checked
+// out elsewhere, such as the gate's, or a test's fixture.
+func Isolated(dir string) []string {
+	return []string{"MISE_CEILING_PATHS=" + filepath.Dir(dir), "MISE_TRUSTED_CONFIG_PATHS=" + dir}
+}
+
+// Tasks returns the tasks dir defines, hidden ones included, by name: those mise reads from dir's own configuration
+// and task folders, never a parent directory's or the global configuration. env is added to the environment. It
+// stats each task's source, so that go test keys a cached result on the files mise read.
+func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, error) {
+	cmd := exec.CommandContext(ctx, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("mise tasks ls in %s: %w: %s", dir, err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	var all []Task
+	if err := json.Unmarshal(out, &all); err != nil {
+		return nil, fmt.Errorf("mise tasks ls in %s: %w", dir, err)
+	}
+	root := resolved(dir)
+	tasks := make(map[string]Task, len(all))
+	for _, task := range all {
+		if rel, err := filepath.Rel(root, resolved(task.Source)); err == nil && filepath.IsLocal(rel) {
+			tasks[task.Name] = task
 		}
 	}
-	return file
+	return tasks, nil
+}
+
+// resolved is path made absolute with its symlinks resolved, as mise names a source, or path itself if it cannot be.
+func resolved(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
