@@ -86,14 +86,25 @@ func Clean(t testing.TB, w *Writer, want ...string) {
 	}
 }
 
+// clean fails t if w holds the sentinel, quoting the lines that hold it, or the whole log when it spans lines.
 func clean(t testing.TB, w *Writer, problem string) bool {
 	t.Helper()
 	text := w.String()
-	if form, ok := Holds(text); ok {
-		t.Errorf("logtest: %s, %s:\n%s", problem, form, text)
-		return false
+	form, ok := Holds(text)
+	if !ok {
+		return true
 	}
-	return true
+	var holding strings.Builder
+	for line := range strings.Lines(text) {
+		if _, ok := Holds(line); ok {
+			holding.WriteString(line)
+		}
+	}
+	if holding.Len() == 0 {
+		holding.WriteString(text)
+	}
+	t.Errorf("logtest: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
+	return false
 }
 
 // Writer keeps everything written to it, from any goroutine: a server's ErrorLog (log.New), a slog handler's output,

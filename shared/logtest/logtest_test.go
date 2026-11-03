@@ -147,15 +147,21 @@ func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 	})
 }
 
+// Clean fails the test, quoting only the lines that hold the sentinel.
 func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 	t.Parallel()
+	other := logged(textLog, "the memory was not made")
 	for name, tc := range map[string]struct {
 		before, after string // written before Clean, and after it
 		want          string // what the test fails with, or "" when it passes
 	}{
-		"a clean log":         {before: logged(textLog, "the memory was not made")},
-		"held before Clean":   {before: logged(jsonLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
-		"written after Clean": {after: logged(textLog, Sentinel), want: "the sentinel to the log after Clean, as is"},
+		"a clean log": {before: other},
+		"held before Clean": {
+			before: other + logged(jsonLog, []byte(Sentinel)) + other, want: "the log holds the sentinel, in base64",
+		},
+		"written after Clean": {
+			before: other, after: logged(textLog, Sentinel) + other, want: "the sentinel to the log after Clean, as is",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -171,6 +177,9 @@ func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 			got := test.End()
 			if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
 				t.Errorf("failed with %q; want %q", got, tc.want)
+			}
+			if len(got) == 1 && strings.Contains(got[0], "the memory was not made") {
+				t.Errorf("failed with %q; want only the line that holds the sentinel", got)
 			}
 		})
 	}
