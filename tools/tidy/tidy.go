@@ -1,0 +1,239 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"golang.org/x/mod/modfile"
+
+	"telephone.computer/tools/workspace"
+)
+
+// Tidy is one run over a repository's workspaces.
+type Tidy struct {
+	Root                   string
+	Out                    io.Writer
+	Check, DryRun, Verbose bool
+}
+
+// module is one workspace module: its folder, relative to the root, and its path.
+type module struct{ dir, path string }
+
+// Run tidies each go.work in works (relative to Root) and returns 0 when all is tidy (or now tidied), 1 when -check
+// found something to change, 2 when tidy could not run.
+func (t Tidy) Run(works []string) int {
+	root, _, err := workspace.Resolve(t.Root, "")
+	if err != nil {
+		t.say("tidy: %v\n", err)
+		return 2
+	}
+	t.Root = root
+	var problems []string
+	for _, work := range works {
+		found, err := t.workspace(work)
+		if err != nil {
+			t.say("tidy: %s: %v\n", work, err)
+			return 2
+		}
+		problems = append(problems, found...)
+	}
+	for _, problem := range problems {
+		t.say("%s\n", problem)
+	}
+	if len(problems) > 0 {
+		t.say("tidy: run `mise run tidy` and commit go.mod, go.sum and go.work.sum\n")
+		return 1
+	}
+	return 0
+}
+
+func (t Tidy) workspace(work string) ([]string, error) {
+	modules, err := t.modules(work)
+	if err != nil {
+		return nil, err
+	}
+	_, gowork, err := workspace.Resolve(t.Root, work)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, m := range modules {
+		found, err := t.module(m, modules, gowork)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", m.dir, err)
+		}
+		problems = append(problems, found...)
+	}
+	if len(problems) > 0 {
+		return problems, nil // a go.mod to fix first: the module graph may not load until it is
+	}
+	return t.workSum(gowork)
+}
+
+// module puts m's replaces to workspace modules right, then tidies it, or with -check reports what it would change.
+func (t Tidy) module(m module, modules []module, gowork string) ([]string, error) {
+	edits, err := t.replaces(m, modules, gowork)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
+	switch {
+	case t.Check && len(edits) > 0:
+		return []string{fmt.Sprintf("%s/go.mod: replaces to workspace modules are not what it imports: %s",
+			m.dir, strings.Join(edits, " "))}, nil
+	case t.Check:
+		out, err := t.goOut(dir, "off", "mod", "tidy", "-diff")
+		if err != nil {
+			return []string{fmt.Sprintf("%s: go mod tidy would change go.mod or go.sum:\n%s", m.dir, out)}, nil
+		}
+		return nil, nil
+	case t.DryRun:
+		if len(edits) > 0 {
+			t.say("tidy: %s: go mod edit %s\n", m.dir, strings.Join(edits, " "))
+		}
+		t.say("tidy: %s: GOWORK=off go mod tidy\n", m.dir)
+		return nil, nil
+	}
+	if len(edits) > 0 {
+		if out, err := t.goOut(dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
+			return nil, fmt.Errorf("go mod edit: %w\n%s", err, out)
+		}
+	}
+	if out, err := t.goOut(dir, "off", "mod", "tidy"); err != nil {
+		return nil, fmt.Errorf("go mod tidy: %w\n%s", err, out)
+	}
+	return nil, nil
+}
+
+// replaces returns the go mod edit flags that make m's replaces to workspace modules exactly those it imports, tests
+// included.
+func (t Tidy) replaces(m module, modules []module, gowork string) ([]string, error) {
+	dir := filepath.Join(t.Root, filepath.FromSlash(m.dir))
+	if t.Verbose {
+		t.say("tidy: %s: %s go %s\n", m.dir, workspace.Env(gowork), strings.Join(workspace.ListArgs(true, "./..."), " "))
+	}
+	packages, err := workspace.List(context.Background(), dir, []string{workspace.Env(gowork)}, true, "./...")
+	if err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	for _, pkg := range packages {
+		if pkg.Module != nil {
+			used[pkg.Module.Path] = true
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return nil, err
+	}
+	file, err := modfile.Parse(filepath.Join(dir, "go.mod"), data, nil)
+	if err != nil {
+		return nil, err
+	}
+	var edits []string
+	for _, other := range modules {
+		if other.path == m.path {
+			continue
+		}
+		target, err := filepath.Rel(filepath.FromSlash(m.dir), filepath.FromSlash(other.dir))
+		if err != nil {
+			return nil, err
+		}
+		target = filepath.ToSlash(target)
+		if !strings.HasPrefix(target, "../") {
+			target = "./" + target
+		}
+		i := slices.IndexFunc(file.Replace, func(r *modfile.Replace) bool {
+			return r.Old.Path == other.path && r.Old.Version == "" // a replace of every version, as tidy writes
+		})
+		exact := i >= 0 && file.Replace[i].New.Path == target && file.Replace[i].New.Version == ""
+		switch imports := used[other.path]; {
+		case imports && !exact: // -replace overwrites a replace of every version that points elsewhere
+			edits = append(edits, "-replace="+other.path+"="+target)
+		case !imports && i >= 0:
+			edits = append(edits, "-dropreplace="+other.path)
+		}
+	}
+	return edits, nil
+}
+
+// workSum lists the workspace's whole module graph, which makes the go command add any sum it lacks to go.work.sum,
+// and reports, under -check, a go.work.sum that had to grow.
+func (t Tidy) workSum(gowork string) ([]string, error) {
+	sum := strings.TrimSuffix(gowork, ".work") + ".work.sum"
+	before, err := os.ReadFile(sum)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if t.DryRun {
+		t.say("tidy: go list -m all, to complete %s\n", filepath.Base(sum))
+		return nil, nil
+	}
+	if out, err := t.goOut(filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
+		return nil, fmt.Errorf("go list -m all: %w\n%s", err, out)
+	}
+	after, err := os.ReadFile(sum)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if t.Check && !bytes.Equal(before, after) {
+		rel, err := filepath.Rel(t.Root, sum)
+		if err != nil {
+			rel = sum
+		}
+		return []string{fmt.Sprintf("%s lacked sums the workspace needs; the go command has added them: commit it",
+			filepath.ToSlash(rel))}, nil
+	}
+	return nil, nil
+}
+
+// modules reads the module paths of work's modules.
+func (t Tidy) modules(work string) ([]module, error) {
+	dirs, err := workspace.Of(t.Root, work)
+	if err != nil {
+		return nil, err
+	}
+	modules := make([]module, 0, len(dirs))
+	for _, dir := range dirs {
+		file := filepath.Join(t.Root, filepath.FromSlash(dir), "go.mod")
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		path := modfile.ModulePath(data)
+		if path == "" {
+			return nil, fmt.Errorf("%s names no module", file)
+		}
+		modules = append(modules, module{dir: dir, path: path})
+	}
+	return modules, nil
+}
+
+// goOut runs go in dir with GOWORK set to gowork (unchanged when empty) and returns its combined output.
+func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
+	cmd := exec.Command("go", args...)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	if gowork != "" {
+		cmd.Env = append(cmd.Env, workspace.Env(gowork))
+	}
+	if t.Verbose {
+		rel, err := filepath.Rel(t.Root, dir)
+		if err != nil {
+			rel = dir
+		}
+		t.say("tidy: %s: %s go %s\n", filepath.ToSlash(rel), workspace.Env(gowork), strings.Join(args, " "))
+	}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (t Tidy) say(format string, args ...any) { _, _ = fmt.Fprintf(t.Out, format, args...) }

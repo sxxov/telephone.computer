@@ -58,6 +58,14 @@ run = "go run ./tools/cmd/audit"
 description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/links)"
 run = "go run ./tools/links"
 
+[tasks."check:tidy"]
+description = "Fail when tidy (tools/tidy) would change a workspace module's go.mod or go.sum, or go.work.sum lacked a sum"
+run = "go run ./tools/tidy -check"
+
+[tasks.tidy]
+description = "Tidy every workspace module (a replace to each workspace module it imports, then go mod tidy) and complete go.work.sum"
+run = "go run ./tools/tidy"
+
 [tasks.audit]
 description = "The audit's metrics and carried patches (--diff: what moved since the fork from main; --shrink --yes)"
 run = "go run ./tools/cmd/audit"

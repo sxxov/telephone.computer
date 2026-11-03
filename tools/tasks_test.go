@@ -60,6 +60,8 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:analyzers-v1": `"go run ./tools/cmd/analyze -v1"`,
 		"check:audit":        `"go run ./tools/cmd/audit"`,
 		"check:links":        `"go run ./tools/links"`,
+		"check:tidy":         `"go run ./tools/tidy -check"`,
+		"tidy":               `"go run ./tools/tidy"`,
 		"audit":              `"go run ./tools/cmd/audit"`,
 		"gate":               `"go run ./tools/gate"`,
 		"nightly":            `"go run ./tools/nightly"`,
