@@ -1,10 +1,14 @@
-# staging-v3 (RFC §7.10): one app, one machine, one volume. Deploy with `mise run deploy:staging`, which builds on
-# Fly's remote builder from the repository root (the Go workspace; Dockerfile.dockerignore keeps the context small).
+# staging-v3 (RFC §7.10): one app, one machine, one volume, one bucket. Deploy with `mise run deploy:staging`, which
+# builds on Fly's remote builder from the repository root (the Go workspace; Dockerfile.dockerignore keeps the context
+# small).
 #
 # First-time setup, from the repository root: `fly apps create telephone-computer-staging-v3 --org personal`, then
-# `mise run deploy:staging`, whose first run creates the machine and its volume in primary_region.
+# `mise run deploy:staging`, whose first run creates the machine and its volume in primary_region. Then
+# `fly storage create --name telephone-computer-staging-v3-backups --app telephone-computer-staging-v3 --org personal`
+# makes the backup bucket (Tigris, global) and sets its credentials as this app's secrets only: AWS_ACCESS_KEY_ID,
+# AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION and BUCKET_NAME. It may print the keys: copy nothing from it.
 # A region move: change primary_region, destroy the machine and its volume (only while staging holds nothing worth
-# keeping; otherwise restore into the new volume), then deploy.
+# keeping; otherwise restore into the new volume), then deploy. The bucket stays.
 app = "telephone-computer-staging-v3"
 # The one region line (D18). The first deploy creates the volume here, and the machine follows its volume.
 primary_region = "sin"
