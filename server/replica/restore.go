@@ -27,8 +27,8 @@ const fetchers = 16
 // bucket holding files but no control.db fails the boot: without its deletion log, a restore would bring back deleted
 // users. Each file is written beside its place, synced and renamed over it, removing side files that are not its own.
 // Each is dated before the restore began, by more than the passes' margin, and once every file is in place both
-// markers move to now, so the first passes copy only what changes after the restore, such as a migration the boot
-// applies.
+// markers move to now, naming the location restored from, so the first passes copy only what changes after the
+// restore, such as a migration the boot applies.
 func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	if err := removeLeftovers(r.dir); err != nil {
 		return Copied{}, err
@@ -64,7 +64,7 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	}
 	now := time.Now()
 	for _, s := range sets {
-		if err := touch(filepath.Join(r.dir, s.marker), now); err != nil {
+		if err := touch(filepath.Join(r.dir, s.marker), r.location, now); err != nil {
 			return Copied{}, err
 		}
 	}

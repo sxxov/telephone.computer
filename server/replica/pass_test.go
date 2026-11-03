@@ -195,3 +195,31 @@ func TestAPassAfterTheClockSteppedBackCopiesEverything(t *testing.T) {
 		t.Fatalf("after the clock stepped back, the passes copied %+v; want every file", passes)
 	}
 }
+
+// After REPLICA names another location, the first pass copies every file there, idle ones too, and the pass after it
+// only what changed.
+func TestAPassToANewLocationCopiesEveryFileThere(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	old, moved, dir := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := errors.Join(volume(ctx, dir), newReplica(old, dir).Sync(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	r := newReplica(moved, dir)
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := r.Keys(ctx)
+	if err != nil || len(keys) != 1+len(users) {
+		t.Fatalf("the new location holds %q, %v; want control.db and every tenant file", keys, err)
+	}
+	again := newReplica(moved, dir)
+	if err := again.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, p := range again.Status().Passes {
+		if p.Copied.Files != 0 {
+			t.Errorf("the next %s pass to the new location copied %v; want nothing", name, p.Copied)
+		}
+	}
+}

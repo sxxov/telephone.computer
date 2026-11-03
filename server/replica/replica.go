@@ -4,9 +4,10 @@
 // A pass copies each file that changed since the last pass whole: a VACUUM INTO snapshot, one PUT. The bucket mirrors
 // the data directory: control.db and tenants/<user>.db, under the replica's prefix. A pass finds what changed by the
 // files' modification times against the start of the last pass, which a marker file's time keeps across restarts, so
-// a restart copies what changed while it was down and nothing else. The files a pass fails to copy are kept beside its
-// marker, and the next pass tries them again. An idle server stats its files and makes no request; a tenant file costs
-// one PUT a minute while it changes.
+// a restart copies what changed while it was down and nothing else. A marker also names the replica's location its time
+// counts for, so the first pass after REPLICA names another copies every file there. The files a pass fails to copy are
+// kept beside its marker, and the next pass tries them again. An idle server stats its files and makes no request; a
+// tenant file costs one PUT a minute while it changes.
 //
 // Measured by the restore drill on staging-v3's machine size (shared-cpu-1x, 256 MB) with 5,000 tenant files: a pass
 // copied the 2,541 that had changed, 195 MB, in 49 s, and the server peaked at 45 MB; a boot restored all 5,001 files,
@@ -65,7 +66,8 @@ const (
 type set struct {
 	// name is what the log and the status call the files.
 	name string
-	// marker is the file, in the data directory, whose modification time is the start of the last pass.
+	// marker is the file, in the data directory, whose modification time is the start of the last pass, and which
+	// holds the replica's location that pass copied to.
 	marker string
 	every  time.Duration
 	// keys lists the set's files in the data directory dir.
@@ -92,8 +94,10 @@ func TenantKey(user string) string { return path.Join(store.TenantsName, store.T
 // Replica copies the data directory dir to its bucket.
 type Replica struct {
 	bucket bucket
-	dir    string
-	logger *slog.Logger
+	// location is the bucket and prefix, or the directory, as REPLICA gives it (config.Replica.String).
+	location string
+	dir      string
+	logger   *slog.Logger
 	// locks serialize a key's copy with its erasure, so an erased copy does not come back from a pass in flight.
 	locks [64]sync.Mutex
 
@@ -103,7 +107,9 @@ type Replica struct {
 
 // New returns the replica of the data directory dir that c describes. It touches neither.
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
-	return &Replica{bucket: newBucket(c), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}}}
+	return &Replica{
+		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}},
+	}
 }
 
 // Run copies each set's changed files every set.every, the first time at once, until ctx ends.
@@ -183,7 +189,7 @@ func (r *Replica) lock(key string) *sync.Mutex {
 func (r *Replica) pass(ctx context.Context, s set) error {
 	start := time.Now()
 	marker := filepath.Join(r.dir, s.marker)
-	since, err := changedSince(marker, start)
+	since, err := changedSince(marker, r.location, start)
 	if err != nil {
 		return err
 	}
@@ -226,7 +232,7 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 			return err
 		}
 	}
-	if err := touch(marker, start); err != nil {
+	if err := touch(marker, r.location, start); err != nil {
 		return err
 	}
 	copied.Took = time.Since(start)
@@ -248,48 +254,6 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 		return fmt.Errorf("copy %s: %w", s.name, copyErr)
 	}
 	return nil
-}
-
-// changedSince is when a change starts to count as new for a pass that starts at start: the last pass's start, from
-// its marker, less the margin. With no last pass every file is new, and also with one that started after start: the
-// clock stepped back, so a change since may be dated before the marker.
-func changedSince(marker string, start time.Time) (time.Time, error) {
-	fi, err := os.Stat(marker)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return time.Time{}, nil
-	case err != nil:
-		return time.Time{}, err
-	case fi.ModTime().After(start):
-		return time.Time{}, nil
-	}
-	return fi.ModTime().Add(-margin), nil
-}
-
-// readFailed returns the keys the last pass of the set whose marker is marker failed to copy.
-func readFailed(marker string) ([]string, error) {
-	b, err := os.ReadFile(marker + failedName)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return strings.Fields(string(b)), err
-}
-
-// keepFailed records keys, which a pass failed to copy, beside marker, durably, before the marker moves past them; or
-// removes the record when there are none.
-func keepFailed(marker string, keys []string) error {
-	p := marker + failedName
-	if len(keys) == 0 {
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	slices.Sort(keys)
-	if _, err := store.WriteFile(p, strings.NewReader(strings.Join(keys, "\n")+"\n")); err != nil {
-		return err
-	}
-	return syncDir(filepath.Dir(p))
 }
 
 // copy snapshots key's file into tmp and puts it, returning the copy's size: none if the file is gone. A snapshot a
@@ -330,18 +294,6 @@ func modified(p string, since time.Time) bool {
 	wal, _ := store.SideFiles(p)
 	fi, err := os.Stat(wal)
 	return err == nil && fi.Size() > 0 && !fi.ModTime().Before(since)
-}
-
-// touch sets the marker at path to t, creating it.
-func touch(path string, t time.Time) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Chtimes(path, t, t)
 }
 
 // each runs fn on every key, workers at a time, and adds up what they copied. Every key is tried unless ctx ends; the
