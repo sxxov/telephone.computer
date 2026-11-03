@@ -11,7 +11,10 @@ import (
 func TestValidateOnce(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), validateonce.Analyzer,
+		"telephone.computer/core/start",
 		"telephone.computer/server/api",
+		"telephone.computer/server/cmd/serve",
+		"telephone.computer/server/config",
 		"telephone.computer/server/ingest",
 		"telephone.computer/shared/httpstub",
 	)

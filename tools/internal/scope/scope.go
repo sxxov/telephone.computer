@@ -55,9 +55,15 @@ func Product(pass *analysis.Pass) bool {
 	return Under(pass.Pkg.Path(), Root+"/core", Root+"/server", Root+"/shared")
 }
 
+// Config is the import path of server/config, which reads the server's environment once, at boot, into one typed
+// Config (RFC 8.3). Besides it, only a main package reads the environment.
+const Config = Root + "/server/config"
+
 // Boundaries are the packages that validate what enters: the Connect interceptor, the store webhooks' decoders, the
-// Matrix side, and generated code (RFC 8.3).
-var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root + "/core/bridge", Root + "/shared/gen"}
+// server's environment, the Matrix side, and generated code (RFC 8.3).
+var Boundaries = []string{
+	Root + "/server/api", Root + "/server/billing", Config, Root + "/core/bridge", Root + "/shared/gen",
+}
 
 // Validators are the protovalidate modules, which only Boundaries call.
 var Validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
