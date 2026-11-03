@@ -79,6 +79,12 @@ var Harness = []string{
 	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
 }
 
+// Recovers are the packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4):
+// the only product code whose recover() the catchall audit admits. A package joins in a reviewed commit, with a test
+// that its log keeps a panic's type and frames but never its value, and the security engineer's review. Connect and
+// net/http recover calls and routes in their own code, so server/api is not listed.
+var Recovers = []string{Root + "/server/deferred"}
+
 // Elements are the types a value of type t holds through pointers, slices, arrays, channels and maps (key, then value),
 // each followed down to the first type that is none of these: t itself when it is none. A named type is not looked
 // through, whatever its underlying type; nor is a struct. Nil for a nil t.

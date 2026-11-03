@@ -1,3 +1,4 @@
+// Package jobs is not in scope.Recovers, so its recover() is counted.
 package jobs
 
 import (

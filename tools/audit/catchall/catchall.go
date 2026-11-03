@@ -1,5 +1,5 @@
 // Package catchall counts what swallows failure in product code, outside tests and generated files: a call to
-// recover, and an error assigned to the blank identifier.
+// recover outside the packages scope.Recovers lists, and an error assigned to the blank identifier anywhere.
 package catchall
 
 import (
@@ -11,10 +11,10 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports recover() and errors dropped into _.
+// Analyzer reports recover() outside scope.Recovers and errors dropped into _.
 var Analyzer = &analysis.Analyzer{
 	Name: "catchall",
-	Doc:  "counts recover() and errors assigned to _ in product code",
+	Doc:  "counts recover() outside scope.Recovers, and errors assigned to _, in product code",
 	Run:  run,
 }
 
@@ -24,6 +24,7 @@ func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) || scope.Generated(pass.Pkg.Path()) {
 		return nil, nil
 	}
+	recovers := scope.Under(pass.Pkg.Path(), scope.Recovers...)
 	for _, file := range pass.Files {
 		if ast.IsGenerated(file) || scope.TestFile(pass, file) {
 			continue
@@ -31,9 +32,10 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CallExpr:
-				if ident, ok := ast.Unparen(node.Fun).(*ast.Ident); ok {
+				if ident, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && !recovers {
 					if builtin, ok := pass.TypesInfo.Uses[ident].(*types.Builtin); ok && builtin.Name() == "recover" {
-						pass.Reportf(node.Pos(), "recover() turns a crash into a value: let it crash, or recover at the boundary")
+						pass.Reportf(node.Pos(), "recover() turns a crash into a value: let it crash, or recover where a "+
+							"call or job enters (scope.Recovers)")
 					}
 				}
 			case *ast.AssignStmt:

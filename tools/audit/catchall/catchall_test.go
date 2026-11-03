@@ -10,5 +10,6 @@ import (
 
 func TestCatchall(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), catchall.Analyzer, "telephone.computer/server/jobs")
+	analysistest.Run(t, analysistest.TestData(), catchall.Analyzer, "telephone.computer/server/jobs",
+		"telephone.computer/server/deferred")
 }
