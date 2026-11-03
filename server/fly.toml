@@ -27,11 +27,14 @@ primary_region = "sin"
   REPLICA = "s3://telephone-computer-staging-v3-backups/data"
 
 [mounts]
-  # Every file the server keeps lives here (RFC §7.2), copied to the bucket within a minute. Fly also snapshots it
-  # daily and keeps five days.
+  # Every file the server keeps lives here (RFC §7.2), copied to the bucket within a minute. The bucket is the only
+  # backup and keeps no versions: Fly's scheduled snapshots stay off, since an older copy would bring back deleted
+  # accounts and removed access. A volume created before this line had them on: `fly volumes update <id>
+  # --scheduled-snapshots=false` (done for vol_re1l998m53y5yll4 on 2026-11-04).
   source = "data"
   destination = "/data"
   initial_size = "1gb"
+  scheduled_snapshots = false
 
 [http_service]
   internal_port = 8080
