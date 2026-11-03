@@ -73,13 +73,13 @@ func Holds(text string) (form string, ok bool) {
 }
 
 // Clean fails t if w holds the sentinel in any form Holds finds. Call it once the server under test is closed and its
-// goroutines have returned, so nothing writes to w after it. It first waits until w holds each of want, lines the code
-// under test logs on its way, which prove w is the sink it writes to; in a synctest bubble, a line never written fails
-// at once, as a deadlock. It checks w again when t ends.
-func Clean(t testing.TB, w *Writer, want ...string) {
+// goroutines have returned, so nothing writes to w after it. It first waits until w holds line and each of more, lines
+// the code under test logs on its way, which prove w is the sink it writes to: a log no line proves could be anyone's.
+// In a synctest bubble, a line never written fails at once, as a deadlock. It checks w again when t ends.
+func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	t.Helper()
-	for _, line := range want {
-		<-w.Seen(line)
+	for _, l := range append([]string{line}, more...) {
+		<-w.Seen(l)
 	}
 	if clean(t, w, "the log holds the sentinel") {
 		t.Cleanup(func() { clean(t, w, "something wrote the sentinel to the log after Clean") })

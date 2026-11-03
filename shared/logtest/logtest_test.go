@@ -170,7 +170,7 @@ func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 			if _, err := w.Write([]byte(tc.before)); err != nil {
 				t.Fatal(err)
 			}
-			Clean(test, &w)
+			Clean(test, &w, "msg=served")
 			if _, err := w.Write([]byte(tc.after)); err != nil {
 				t.Fatal(err)
 			}

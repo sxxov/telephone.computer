@@ -96,7 +96,8 @@ const modelURL = "https://model.example.test/v1/memories"
 
 // memories stands in for a server handler under an L4 test: POST /memories?window= with the window's text as its body
 // asks the model for the window's memory once, however many devices upload the window at once, and answers 204, or
-// 503 when the model failed. Neither its answers nor its log hold the text, nor the model's answer, which may quote it.
+// 503 when the model failed. It logs each memory made and each failure, by window. Neither its answers nor its log
+// hold the text, nor the model's answer, which may quote it.
 func memories(model *http.Client, logger *slog.Logger) http.Handler {
 	type making struct {
 		done chan struct{}
@@ -118,6 +119,8 @@ func memories(model *http.Client, logger *slog.Logger) http.Handler {
 				mu.Lock()
 				delete(made, window) // the next upload asks again
 				mu.Unlock()
+			} else {
+				logger.Info("a window's memory was made", "window", window)
 			}
 			close(m.done)
 		}
@@ -162,14 +165,16 @@ func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 		uploads []string // each upload's window
 		model   int      // the model's status
 		want    int      // each upload's
-		logs    []string // lines the handler logs, which prove the log is its sink
+		log     string   // a line the handler logs, which proves the log is its sink
 	}{
-		"one upload":                    {uploads: []string{"w1"}, model: http.StatusOK, want: http.StatusNoContent},
-		"two devices racing one window": {uploads: []string{"w1", "w1"}, model: http.StatusOK, want: http.StatusNoContent},
+		"one upload": {uploads: []string{"w1"}, model: http.StatusOK, want: http.StatusNoContent,
+			log: "a window's memory was made"},
+		"two devices racing one window": {uploads: []string{"w1", "w1"}, model: http.StatusOK,
+			want: http.StatusNoContent, log: "a window's memory was made"},
 		"many devices racing many windows": {uploads: []string{"w1", "w2", "w1", "w3", "w2", "w1"},
-			model: http.StatusOK, want: http.StatusNoContent},
+			model: http.StatusOK, want: http.StatusNoContent, log: "a window's memory was made"},
 		"the model fails, quoting the text": {uploads: []string{"w1"}, model: http.StatusTooManyRequests,
-			want: http.StatusServiceUnavailable, logs: []string{"a window's memory was not made"}},
+			want: http.StatusServiceUnavailable, log: "a window's memory was not made"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -196,7 +201,7 @@ func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 					})
 				}
 				uploads.Wait()
-				logtest.Clean(t, log, tc.logs...)
+				logtest.Clean(t, log, tc.log)
 			})
 		})
 	}

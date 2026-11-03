@@ -33,7 +33,7 @@ type served struct {
 	intercepted atomic.Int32
 }
 
-// serve runs a handler with opts, then an interceptor that counts the calls reaching it.
+// serve runs a handler with opts, then an interceptor that counts the calls reaching it, over TLS.
 func serve(t *testing.T, handler func(...connect.HandlerOption) (string, http.Handler),
 	opts ...connect.HandlerOption) *served {
 	t.Helper()
@@ -48,9 +48,25 @@ func serve(t *testing.T, handler func(...connect.HandlerOption) (string, http.Ha
 	mux.Handle(handler(append(opts, connect.WithInterceptors(count))...))
 	s.Server = httptest.NewUnstartedServer(mux)
 	s.Config.ErrorLog = log.New(s.errorLog, "", 0)
-	s.Start()
+	s.StartTLS()
 	t.Cleanup(s.Close)
 	return s
+}
+
+// handshakeError is the line the server writes to its ErrorLog when a client speaks plain HTTP to it: the generated
+// handler writes none, so this one proves the ErrorLog is the server's.
+const handshakeError = "http: TLS handshake error"
+
+// misdial speaks plain HTTP to the server, which answers 400 and writes handshakeError.
+func misdial(t *testing.T, srv *served) {
+	t.Helper()
+	res, err := srv.Client().Get("http://" + srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := res.Body.Close(); err != nil {
+		t.Error(err)
+	}
 }
 
 func generated(opts ...connect.HandlerOption) (string, http.Handler) {
@@ -109,8 +125,9 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 			if form, holds := logtest.Holds(got); holds {
 				t.Errorf("the response holds the sentinel, %s:\n%s", form, got)
 			}
+			misdial(t, srv)
 			srv.Close() // returns once every request has, so nothing writes to the ErrorLog after Clean
-			logtest.Clean(t, srv.errorLog)
+			logtest.Clean(t, srv.errorLog, handshakeError)
 			if n := srv.intercepted.Load(); n != 0 {
 				t.Errorf("%d calls reached the interceptors, want none", n)
 			}
