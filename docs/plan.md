@@ -171,6 +171,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
     `String()` prints every field; CONTENT stays out of responses unless response converters are generated; and
     CONTENT fields get size rules only, with a check, because protovalidate's violations carry the value;
+  - before the first api.v1 enum is stored in a row: a codegen mode that writes stored names (`Value`, `Scan`) next to
+    `shared/gen/api/v1`, because `lang=sql` writes its CHECKs into `server/api/gen` and storecheck needs both;
   - the allowlisted `slog`;
   - panic recovery that logs no arguments;
   - `/healthz`;
