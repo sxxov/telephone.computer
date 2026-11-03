@@ -5,11 +5,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -38,12 +39,10 @@ func run(dir string, stdout, stderr io.Writer) error {
 		return err
 	}
 	// Only the schema module is a contract; other modules in buf.yaml (the codegen plugin's fixture) are test input.
-	check := exec.Command("buf", "breaking", "schema", "--against", "-#format=tar,subdir=schema")
-	check.Dir = dir
-	check.Stdin = bytes.NewReader(against)
-	check.Stdout, check.Stderr = stdout, stderr
-	if err := check.Run(); err != nil {
-		return fmt.Errorf("buf breaking against %.12s: %w", base, err)
+	spec := command.Spec{Dir: dir, Stdin: bytes.NewReader(against), Stdout: stdout, Stderr: stderr}
+	args := []string{"breaking", "schema", "--against", "-#format=tar,subdir=schema"}
+	if err := command.Run(context.Background(), spec, "buf", args...); err != nil {
+		return fmt.Errorf("against %.12s: %w", base, err)
 	}
 	return nil
 }

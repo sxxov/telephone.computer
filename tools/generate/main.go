@@ -3,15 +3,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -62,19 +63,20 @@ func generate(dir string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(bin)) }()
-	if err := command("", nil, "go", "build", "-o", filepath.Join(bin, "protoc-gen-telephone"), "./tools/codegen"); err != nil {
+	plugin := filepath.Join(bin, "protoc-gen-telephone")
+	if err := command.Run(context.Background(), shown(""), "go", "build", "-o", plugin, "./tools/codegen"); err != nil {
 		return err
 	}
 	args := []string{"generate"}
 	if dir != "" {
 		args = append(args, "--output", dir)
 	}
-	path := []string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}
-	if err := command("", path, "buf", args...); err != nil {
+	path := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	if err := command.Run(context.Background(), shown("", path), "buf", args...); err != nil {
 		return err
 	}
 	if dir == "" {
-		return command("", nil, "sqlc", "generate")
+		return command.Run(context.Background(), shown(""), "sqlc", "generate")
 	}
 	return sqlcInto(dir)
 }
@@ -98,7 +100,7 @@ func sqlcInto(dir string) (err error) {
 			}
 		}
 	}
-	if err := command(work, nil, "sqlc", "generate"); err != nil {
+	if err := command.Run(context.Background(), shown(work), "sqlc", "generate"); err != nil {
 		return err
 	}
 	return filepath.WalkDir(work, func(p string, d fs.DirEntry, err error) error {
@@ -113,16 +115,10 @@ func sqlcInto(dir string) (err error) {
 	})
 }
 
-// command runs name in dir, or in the tree when dir is empty, with env added to the environment.
-func command(dir string, env []string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s %s: %w", name, args[0], err)
-	}
-	return nil
+// shown is where a generator runs: in dir, or in the tree when dir is empty, with env added to the environment and its
+// output shown.
+func shown(dir string, env ...string) command.Spec {
+	return command.Spec{Dir: dir, Env: env, Stdout: os.Stdout, Stderr: os.Stderr}
 }
 
 func copyFile(from, to string) error {

@@ -31,6 +31,17 @@ linters:
           deny:
             - pkg: log$
               desc: log with log/slog
+        # Every command starts through tools/internal/command, which strips the variables that point git at a repository
+        # and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a repository bare.
+        commands:
+          files:
+            - $all
+            - "!**/tools/internal/command/*.go"
+          deny:
+            - pkg: os/exec$
+              desc: start commands through telephone.computer/tools/internal/command
+            - pkg: golang.org/x/sys/execabs
+              desc: start commands through telephone.computer/tools/internal/command
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:

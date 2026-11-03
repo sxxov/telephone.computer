@@ -6,11 +6,10 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"time"
 
-	"telephone.computer/tools/internal/git"
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -54,9 +53,9 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 				result.Skipped = true
 				break
 			}
-			result.Err = command(tree, env, []string{"mise", "run", step.Task}, &output)
+			result.Err = run(tree, env, []string{"mise", "run", step.Task}, &output)
 		default:
-			result.Err = command(tree, env, step.Args, &output)
+			result.Err = run(tree, env, step.Args, &output)
 		}
 		result.Took = time.Since(start).Round(100 * time.Millisecond)
 		report(log, result, output.Bytes(), verbose)
@@ -91,14 +90,10 @@ func Describe(steps []Step) string {
 	return b.String()
 }
 
-// command runs args in tree. The tree is a repository of its own, so the git variables of whoever started the run do
-// not reach it.
-func command(tree string, env, args []string, output io.Writer) error {
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = tree
-	cmd.Env = append(git.Environ(), env...)
-	cmd.Stdout, cmd.Stderr = output, output
-	return cmd.Run()
+// run runs args in tree, its output and errors interleaved in output.
+func run(tree string, env, args []string, output io.Writer) error {
+	spec := command.Spec{Dir: tree, Env: env, Stdout: output, Stderr: output}
+	return command.Run(context.Background(), spec, args[0], args[1:]...)
 }
 
 func report(log io.Writer, result Result, output []byte, verbose bool) {

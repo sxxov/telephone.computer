@@ -3,13 +3,12 @@
 package mise
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
+
+	"telephone.computer/tools/internal/command"
 )
 
 // Task is one task as mise reads it. File is set for a task that runs a file, whether mise.toml names it or it sits
@@ -59,14 +58,9 @@ func Isolated(dir string) []string {
 // and task folders, never a parent directory's or the global configuration. env is added to the environment. It
 // stats each task's source, so that go test keys a cached result on the files mise read.
 func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, error) {
-	cmd := exec.CommandContext(ctx, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
 	if err != nil {
-		return nil, fmt.Errorf("mise tasks ls in %s: %w: %s", dir, err, bytes.TrimSpace(stderr.Bytes()))
+		return nil, fmt.Errorf("in %s: %w", dir, err)
 	}
 	var all []Task
 	if err := json.Unmarshal(out, &all); err != nil {

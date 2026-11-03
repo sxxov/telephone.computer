@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/workspace"
 )
 
@@ -104,11 +104,11 @@ func (t Tidy) module(m module, modules []module, gowork string) ([]string, error
 	}
 	if len(edits) > 0 {
 		if out, err := t.goOut(dir, "", append([]string{"mod", "edit"}, edits...)...); err != nil {
-			return nil, fmt.Errorf("go mod edit: %w\n%s", err, out)
+			return nil, fmt.Errorf("%w\n%s", err, out)
 		}
 	}
 	if out, err := t.goOut(dir, "off", "mod", "tidy"); err != nil {
-		return nil, fmt.Errorf("go mod tidy: %w\n%s", err, out)
+		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	return nil, nil
 }
@@ -178,7 +178,7 @@ func (t Tidy) workSum(gowork string) ([]string, error) {
 		return nil, nil
 	}
 	if out, err := t.goOut(filepath.Dir(gowork), gowork, "list", "-m", "all"); err != nil {
-		return nil, fmt.Errorf("go list -m all: %w\n%s", err, out)
+		return nil, fmt.Errorf("%w\n%s", err, out)
 	}
 	after, err := os.ReadFile(sum)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -219,11 +219,10 @@ func (t Tidy) modules(work string) ([]module, error) {
 
 // goOut runs go in dir with GOWORK set to gowork (unchanged when empty) and returns its combined output.
 func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
-	cmd := exec.Command("go", args...)
-	cmd.Dir = dir
-	cmd.Env = os.Environ()
+	var out bytes.Buffer
+	spec := command.Spec{Dir: dir, Stdout: &out, Stderr: &out}
 	if gowork != "" {
-		cmd.Env = append(cmd.Env, workspace.Env(gowork))
+		spec.Env = []string{workspace.Env(gowork)}
 	}
 	if t.Verbose {
 		rel, err := filepath.Rel(t.Root, dir)
@@ -232,8 +231,8 @@ func (t Tidy) goOut(dir, gowork string, args ...string) (string, error) {
 		}
 		t.say("tidy: %s: %s go %s\n", filepath.ToSlash(rel), workspace.Env(gowork), strings.Join(args, " "))
 	}
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+	err := command.Run(context.Background(), spec, "go", args...)
+	return out.String(), err
 }
 
 func (t Tidy) say(format string, args ...any) { _, _ = fmt.Fprintf(t.Out, format, args...) }

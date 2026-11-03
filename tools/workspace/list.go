@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
-	"strings"
+
+	"telephone.computer/tools/internal/command"
 )
 
 // Package is one package of a build, as `go list -json` reports it. A package of the standard library has no Module.
@@ -30,14 +30,9 @@ func ListArgs(tests bool, patterns ...string) []string {
 // List runs `go list` in dir with env added to the environment, and returns the packages a build of patterns links,
 // with those their tests link when tests is set.
 func List(ctx context.Context, dir string, env []string, tests bool, patterns ...string) ([]Package, error) {
-	cmd := exec.CommandContext(ctx, "go", ListArgs(tests, patterns...)...)
-	cmd.Dir = dir
-	cmd.Env = append(cmd.Environ(), env...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "go", ListArgs(tests, patterns...)...)
 	if err != nil {
-		return nil, fmt.Errorf("go list: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, err
 	}
 	var packages []Package
 	for decoder := json.NewDecoder(bytes.NewReader(out)); ; {

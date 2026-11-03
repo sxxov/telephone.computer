@@ -2,12 +2,12 @@ package main
 
 import (
 	"io"
-	"os/exec"
+	"os"
 	"strings"
 	"testing"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
-	"telephone.computer/tools/internal/git"
 )
 
 const config = "version: v2\nmodules:\n  - path: schema\nbreaking:\n  use: [WIRE_JSON]\n"
@@ -65,7 +65,7 @@ func TestRunPassesWhenTheBaseHasNoSchema(t *testing.T) {
 
 func newRepo(t *testing.T) string {
 	t.Helper()
-	if _, err := exec.LookPath("buf"); err != nil {
+	if !command.Installed("buf") {
 		t.Fatal("buf is not on PATH; run the tests through mise")
 	}
 	repo := t.TempDir()
@@ -83,8 +83,8 @@ func commit(t *testing.T, repo string, files map[string]string) {
 
 func inRepo(t *testing.T, repo string, args ...string) {
 	t.Helper()
-	cmd := git.Command(repo, []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}, args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
+	spec := command.Spec{Dir: repo, Env: []string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1"}}
+	if err := command.Run(t.Context(), spec, "git", args...); err != nil {
+		t.Fatal(err)
 	}
 }

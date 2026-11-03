@@ -8,19 +8,19 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	"telephone.computer/tools/internal/command"
 )
 
 // option is the field option every text or bytes field declares.
@@ -54,13 +54,9 @@ func main() {
 
 // build returns the schema buf builds in dir, its options decoded through the extensions this binary links.
 func build(dir string) (*descriptorpb.FileDescriptorSet, error) {
-	cmd := exec.Command("buf", "build", "-o", "-")
-	cmd.Dir = dir
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := command.Output(context.Background(), command.Spec{Dir: dir}, "buf", "build", "-o", "-")
 	if err != nil {
-		return nil, fmt.Errorf("buf build: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return nil, err
 	}
 	set := new(descriptorpb.FileDescriptorSet)
 	return set, proto.Unmarshal(out, set)

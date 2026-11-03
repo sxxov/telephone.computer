@@ -5,13 +5,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/workspace"
 )
 
@@ -36,13 +37,12 @@ func main() {
 			return
 		}
 	}
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	err = cmd.Run()
-	var exit *exec.ExitError
+	spec := command.Spec{Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	err = command.Run(context.Background(), spec, args[0], args[1:]...)
+	var failed *command.Error
 	switch {
-	case errors.As(err, &exit):
-		os.Exit(exit.ExitCode())
+	case errors.As(err, &failed) && failed.ExitCode() >= 0:
+		os.Exit(failed.ExitCode())
 	case err != nil:
 		fmt.Fprintln(os.Stderr, "work:", err)
 		os.Exit(2)
