@@ -28,9 +28,6 @@ import (
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
 const tokenBytes = 32
 
-// tokenLen is the length of either as the device holds it, base64url without padding.
-var tokenLen = base64.RawURLEncoding.EncodedLen(tokenBytes)
-
 // public are the procedures a call without a session may make.
 var public = map[string]bool{apiv1connect.AuthServiceSignInProcedure: true}
 
@@ -72,7 +69,8 @@ func New(control *store.File, tokens *idtoken.Checker, publicURL string, logger 
 }
 
 // Gate admits a call from its headers: SignIn with none, every other call with a live session as
-// Authorization: Bearer <session token>, which it runs as the session's Caller. It reads one row, from the read pool.
+// Authorization: Bearer <session token>, which it runs as the session's Caller. It reads one row, from the read pool:
+// the digest lookup alone decides, so a token of the wrong length is refused as one never issued, with errSignIn.
 func (s *Service) Gate(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (
 	context.Context, error,
 ) {
@@ -80,7 +78,7 @@ func (s *Service) Gate(ctx context.Context, spec connect.Spec, _ connect.Peer, h
 		return ctx, nil
 	}
 	token, ok := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
-	if !ok || len(token) != tokenLen {
+	if !ok {
 		return nil, errSignIn
 	}
 	var device controldb.SessionDeviceRow
