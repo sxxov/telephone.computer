@@ -57,25 +57,24 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in progress |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | todo |
-| V1-21 | Build the shared Go module | core-engineer | — | S1 | security review |
 | V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
 | V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06 | S1 | todo |
 | V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | waiting on O-5 |
-| V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05, V1-21 | S1 | todo |
+| V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
 | V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security review |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, V0-06, O-1, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-1, O-9 | S1 | todo |
-| V1-22 | Bind the core into the apps | core-engineer | V1-03, V1-21 | S1 | todo |
+| V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
 | V1-17 | Create the iOS project | ios-engineer | V1-03, V1-22 | S1 | todo |
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
 | V1-20 | Baseline the agents' cost per ticket | agent-efficiency-consultant | five S1 tickets done | S1 | todo |
-| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-13, V1-14, V1-21 | G2a | todo |
-| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04, V1-21 | G2a | todo |
+| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-13, V1-14 | G2a | todo |
+| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
@@ -195,19 +194,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Notes.** Numbered SQL per database (control, tenant, core), embedded, with a fresh baseline (D14). The runner
   migrates every file at boot. Enum CHECK lists are generated from proto enums, with an arch test.
 - **Done when.** An empty baseline for each database migrates in a test, and sqlc output is in `gen/`.
-
-### V1-21 · Build the shared Go module
-**Role** core-engineer · **With** security-engineer (`sensitive`), server-engineer · **RFC** [§5.2](architecture/rfc-v3.md#52-layout) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** Everything the core and the server both compute exists once, in Go.
-- **Notes.** `shared/` holds:
-  - `searchtext` (C105), tested on English, Chinese and Malay;
-  - the chat key and canonical ids;
-  - digests and `window_key`;
-  - the `sensitive` types;
-  - limits, each with a rationale.
-
-  Port them from today's implementations.
-- **Done when.** Table tests cover each, and the audit counts any re-implementation in core or server.
 
 ### V1-05 · Ship the Go lint pack and our analyzers
 **Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder) [§8.3](architecture/rfc-v3.md#83-validate-once) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer)
