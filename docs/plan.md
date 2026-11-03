@@ -41,9 +41,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | rebasing for the gate |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | — | S1 | in progress |
-| V1-10 | Stand up staging-v3 on Fly | server-engineer | — | S1 | in progress: the bucket |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
-| V1-12 | Run the restore drill | server-engineer | V1-10, V1-11 | S1 | todo |
+| V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security re-review of the fixes |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 | S1 | todo |
@@ -72,8 +71,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-30 | Observe and harden staging-v3 | server-engineer | V1-10, V1-11 | G1 | todo |
-| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V1-10 | G1 | todo |
+| V2-30 | Observe and harden staging-v3 | server-engineer | V1-11 | G1 | todo |
+| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
@@ -176,14 +175,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   recipe and `mise run audit --diff` to the `conformance-reviewer` role. Items 2–4 block, and the rest become
   proposals.
 - **Done when.** A seeded duplicate in a test branch is blocked with a correct `path:line`.
-
-### V1-10 · Stand up staging-v3 on Fly
-**Role** server-engineer · **RFC** [§7.10](architecture/rfc-v3.md#710-deployment-and-operations) [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant)
-- **Goal.** One Fly app, one machine, one volume, one bucket, deployed with `fly deploy`.
-- **Notes.** Live since 36f1518e: one machine and one volume in `sin` (D18), about US$2.93 a month. Only the bucket
-  is left: O-5 approved `telephone-computer-staging-v3-backups` on 2026-11-03. Secrets are Fly secrets. Touch
-  only `telephone-computer-staging-v3*`, never the owner's other apps.
-- **Done when.** A hello-world binary serves `/healthz` from the volume-backed machine, and a redeploy keeps the volume.
 
 ### V1-11 · Build the server skeleton
 **Role** server-engineer · **With** security-engineer (blocking review) · **RFC** [§7.1](architecture/rfc-v3.md#71-shape) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.9](architecture/rfc-v3.md#79-api) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
