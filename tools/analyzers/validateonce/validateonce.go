@@ -13,11 +13,11 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports protovalidate, and JSON decoding into a type of ours, in product code outside the boundaries and
-// the test harness, which decodes its own fixture files where they enter.
+// Analyzer reports protovalidate in product code outside the boundaries, and JSON decoding into a type of ours outside
+// the boundaries and the test harness, which decodes its own fixture files where they enter.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
-	Doc:  "reports protovalidate and JSON decoding into product types outside the boundary and harness packages",
+	Doc:  "reports protovalidate outside the boundaries, and JSON decoding into product types outside them and the harness",
 	Run:  run,
 }
 
@@ -34,10 +34,10 @@ var decoders = map[string]int{
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) ||
-		scope.Under(pass.Pkg.Path(), scope.Harness...) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
 		return nil, nil
 	}
+	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
@@ -46,7 +46,9 @@ func run(pass *analysis.Pass) (any, error) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
 			case *ast.CallExpr:
-				checkDecode(pass, node)
+				if !harness {
+					checkDecode(pass, node)
+				}
 			}
 			return true
 		})

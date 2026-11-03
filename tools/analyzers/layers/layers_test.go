@@ -14,6 +14,8 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/shared/limits",
 		"telephone.computer/core/store",
 		"telephone.computer/server/authz",
+		"telephone.computer/server/memories",
+		"telephone.computer/shared/httpstub",
 		"telephone.computer/tools/audit",
 	)
 }
