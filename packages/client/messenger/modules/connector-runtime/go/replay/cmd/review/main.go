@@ -52,11 +52,23 @@ func run(path, against string, approve bool, reviewer string) error {
 		return err
 	}
 	fmt.Print(review)
-	if err := printReport(strings.TrimSuffix(path, ".jsonl") + ".report.json"); err != nil {
+	findings, err := readReport(strings.TrimSuffix(path, ".jsonl") + ".report.json")
+	if err != nil {
 		return err
+	}
+	if findings != nil {
+		printReport(*findings)
 	}
 	if !approve {
 		return nil
+	}
+	// The report is the one trace of an observation lost at the recording's
+	// end, where no later line shows the gap.
+	switch {
+	case findings == nil:
+		return errors.New("review: no recorder report beside the recording; approve only a run that closed")
+	case findings.Failures != 0:
+		return fmt.Errorf("review: the recorder lost %d observations; record the case again", findings.Failures)
 	}
 	if err := replay.Approve(path, reviewer, time.Now()); err != nil {
 		return err
@@ -65,26 +77,32 @@ func run(path, against string, approve bool, reviewer string) error {
 	return nil
 }
 
-// printReport shows the recorder's report beside the recording, if there is
+// readReport reads the recorder's report beside the recording, if there is
 // one: what replay.ReviewReport selects for a reviewer.
-func printReport(path string) error {
+func readReport(path string) (*replay.ReportFindings, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	} else if err != nil {
-		return err
+		return nil, err
 	}
 	var report map[string]int
 	if err := json.Unmarshal(raw, &report); err != nil {
-		return err
+		return nil, err
+	}
+	if _, counted := report[replay.FailuresKey]; !counted {
+		return nil, errors.New("review: the recorder report does not count lost observations")
 	}
 	findings := replay.ReviewReport(report)
+	return &findings, nil
+}
+
+func printReport(findings replay.ReportFindings) {
 	fmt.Println("recorder report:")
 	printCounts("kept verbatim", findings.Kept)
 	printCounts("kept as a size", findings.Sizes)
 	printCounts("dropped", findings.Dropped)
 	fmt.Printf("  observations lost: %d\n", findings.Failures)
-	return nil
 }
 
 func printCounts(what string, counts map[string]int) {

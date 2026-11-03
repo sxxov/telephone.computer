@@ -76,19 +76,24 @@
 //     scrub writes: a rune outside the filler's alphabet, a JID user outside
 //     the JID grammar, a verbatim value in a field off the reviewed list, a
 //     real time as a time or a number, a non-zero float, a line not in the
-//     recorder's encoding. It also lists, in full, what a person must judge
+//     recorder's encoding, a gap in the line numbers (a line the recorder
+//     attempted and lost). It also lists, in full, what a person must judge
 //     (every value kept verbatim, every mapped JID, every masked name), the
 //     withheld lines, and the change from the committed recording. An
 //     anomaly, or a real name, word or number in those lists, stops the
 //     commit: the scrubber gets a rule and a test first, then the case is
 //     recorded again.
-//  6. Approve: put the recording at testdata/whatsapp/<case>/recording.jsonl;
-//     the security engineer (Approver) runs the review again with -approve
-//     -reviewer security-engineer. It refuses a recording with an anomaly
-//     or a withheld line. The stamp, <recording>.review, holds the sha256 of
-//     the exact bytes reviewed and the date, and
-//     TestEveryCommittedRecordingIsReviewed fails for a recording without
-//     the Approver's dated stamp for its bytes. The stamp is a guard, not a
+//  6. Approve: the security engineer (Approver) runs the review again with
+//     -approve -reviewer security-engineer, on the recording where it is,
+//     beside its report. It refuses a recording with an anomaly or a
+//     withheld line, and one whose report is missing or counts a lost
+//     observation (one lost at the end leaves no gap in the numbers). The
+//     stamp, <recording>.review, holds the sha256 of the exact bytes
+//     reviewed and the date. The recording and its stamp are copied byte
+//     for byte to testdata/whatsapp/<case>/recording.jsonl{,.review}; the
+//     report stays outside. TestEveryCommittedRecordingIsReviewed fails for
+//     a committed recording without the Approver's dated stamp for its
+//     bytes. The stamp is a guard, not a
 //     proof: anyone can pass -reviewer security-engineer. What holds the
 //     line is the security engineer reviewing the diff that adds each
 //     recording and its stamp, with kept-fields.golden and
