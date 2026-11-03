@@ -267,9 +267,10 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 ## Platforms, look and quality
 
 - **NF-5** iOS 26+ in the iOS 27 language with Liquid Glass, and Android phones in Material 3 Expressive, using
-  system components wherever they exist; mock-ups guide content and flow, not pixels. No brand colour: where the app
-  picks one, it is a high-contrast neutral (near-black on white, near-white on black) or pure grey, keeping colours
-  that carry meaning and Space icons' own. R-1…R-13 apply. [C28, C137, C135, C139]
+  system components wherever they exist; the [mock-ups](research/2026-10-17T00-14-12.ui-mockups/) guide content and
+  flow, not pixels. No brand colour: where the app picks one, it is a high-contrast neutral (near-black on white,
+  near-white on black) or pure grey, keeping colours that carry meaning and Space icons' own. R-1…R-13 apply. [C28,
+  C137, C135, C139]
 - **NF-6** The UI is in English. Understanding, replies and search cover English, Chinese and Malay, code-switching
   included. [C60]
 - **NF-7** Accessibility: Dynamic Type and Android font scaling at every size, screen readers, contrast, touch targets.

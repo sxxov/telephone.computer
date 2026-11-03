@@ -9,7 +9,7 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
 
 ## You own
 - `core/bridge`: our bridgev2 `MatrixConnector` and `MatrixAPI`.
-- `core/networks/<network>`: the connector, config overrides, liveness probe, recorder tap and replay cases.
+- `core/networks/`, a package per network: the connector, config overrides, liveness probe, recorder tap and replay cases.
 - `third_party/patches/`, each patch with its upstream PR link.
 - The C130 send policy, the per-network capability notes, and each network's parity (the product steward writes its requirements).
 

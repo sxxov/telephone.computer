@@ -37,7 +37,7 @@ description = "Test every package in the Go workspace (the test cache selects wh
 run = "go test work"
 
 [tasks."check:recipes"]
-description = "Check the recipes and agents.md: format, line caps, and that every name exists or is pending"
+description = "Check the recipes, agents.md and the role files: format, line caps, and that every name exists or is pending"
 run = "go run ./tools/recipes"
 
 [tasks."deploy:staging"]

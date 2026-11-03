@@ -3,8 +3,8 @@
 **Draft until the owner ratifies the kinds (O-4); until then, ask the owner before changing any row the owner set.**
 
 The decisions in force, one sentence each. A superseded row is deleted, never chained, and its id is never reused; a
-new decision takes the next id, from C157. The text of every retired row is in the git tag `archive/2026-11` (until
-V0-02 creates the tag, in `docs/requirements/decisions.md`). Product detail lives in [product.md](product.md), and
+new decision takes the next id, from C157. The text of every retired row is in the local git tag `archive/2026-11`
+(`git show archive/2026-11:docs/requirements/decisions.md`). Product detail lives in [product.md](product.md), and
 the architecture in [the RFC](architecture/rfc-v3.md), whose §16 overrides any older row.
 
 **Kinds** ([RFC §11.6](architecture/rfc-v3.md#116-decisions-and-proposals)):
@@ -54,7 +54,7 @@ whose call awaits the owner. "Also" lists retired rows whose content the row now
 | C154 | product | Every message notifies as the source app would, honouring the source's mute (on iOS, muted chats stay silent only with the filtering entitlement, D7), in the background on both platforms through content-free pushes, after which the phone fetches and decrypts locally; a notification shows sender and preview by default, with a switch per device, and "Needs a reply" is a marker, not a filter. | Owner, 2026-11-02. Also C36, C61, C123 |
 | C137 | product | Each platform follows its current design language, iOS 27 with Liquid Glass and Android Material 3 Expressive, through system components wherever they exist; the mock-ups guide content and flow, not pixels, and on iOS every floating interactive control is Liquid Glass. | Owner, 2026-10-17 to 2026-10-28; C147's reading of suggestion rows and of Android is the orchestrator's. Also C132, C147 |
 | C135 | product | The app has no brand colour: system components keep the platform's colours, and where the app picks one it uses a high-contrast neutral (near-black on white, near-white on black) and pure greys, keeping colours that carry meaning and Space icons' own colours. | Owner, 2026-10-17 and 2026-10-27. Also C144 |
-| C139 | product | The owner's UI rules R-1…R-13 (ui.md §0, moving to `docs/product.md`) apply over platform defaults. | Owner, 2026-10-21 |
+| C139 | product | The owner's UI rules R-1…R-13 (in `docs/product.md`) apply over platform defaults. | Owner, 2026-10-21 |
 | D13 | product | The UI rules that fight system components (R-1, R-3, R-5, R-9 and C151's back swipe) are proposed as system defaults, each shown at G3 or G4 with evidence and changed only on the owner's word. | Default, 2026-11-02 |
 | C131 | product | First run never fails silently: every wait has a time budget, past which the screen says why and what to do, and its progress survives the app being killed. | Owner, 2026-10-17 |
 | C136 | product | Privacy copy says only what the system does: logins and chat history stay on the phone, and chats being memorised are processed on our servers and by OpenAI, then discarded. | Owner, 2026-10-18 |

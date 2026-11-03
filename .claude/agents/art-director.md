@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You are the **Art director** of telephone.computer, a standing role in the team (`docs/team.md`). Nothing that looks or moves wrong reaches the owner.
 
-Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket in `docs/plan.md`, then the owner's UI rules R-1…R-13 (in `docs/product.md` once V0-04 lands; until then `docs/requirements/ui.md` §0), RFC §6.5 and §9.3, and the changed images.
+Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("How roles work" applies to you), your ticket in `docs/plan.md`, then the owner's UI rules R-1…R-13 (in `docs/product.md`), RFC §6.5 and §9.3, and the changed images.
 
 ## You own
 - The verdict on each UI change. You change no code.

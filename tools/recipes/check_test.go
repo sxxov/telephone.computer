@@ -68,6 +68,40 @@ func TestCheckPassesWithPendingNamesAndRecipes(t *testing.T) {
 	}
 }
 
+const roleOwner = `# Owner
+
+## You own
+- 'core/thing/' and 'mise run audit'.
+
+## How you work
+- Keep 'core/thing/' small; read 'lib/thing.go'.
+`
+
+func TestRoleFilesMayNameUnbuiltTerritory(t *testing.T) {
+	other := "# Other\n\n## How you work\n- Ask about 'core/thing/' and run 'mise run audit'.\n"
+	got := problems(t, repo(".claude/agents/owner.md", roleOwner, ".claude/agents/other.md", other))
+	if len(got) != 0 {
+		t.Errorf("unbuilt territory named by role files: %v", got)
+	}
+	cases := []struct {
+		why   string
+		fsys  fstest.MapFS
+		wants string
+	}{
+		{"a role file names something nobody owns", repo(".claude/agents/owner.md", roleOwner,
+			".claude/agents/other.md", "## How you work\n- See 'core/other/'.\n"), ".claude/agents/other.md:2: core/other does not exist"},
+		{"agents.md names territory that is not pending", repo(".claude/agents/owner.md", roleOwner,
+			agentsFile, agentsOK+"Also 'core/thing/'.\n"), "agents.md:8: core/thing does not exist"},
+		{"a role file names a missing path outside territory", repo(".claude/agents/owner.md",
+			strings.Replace(roleOwner, "read 'lib/thing.go'", "read 'lib/gone.go'", 1)), "owner.md:7: lib/gone.go does not exist"},
+	}
+	for _, c := range cases {
+		if got := problems(t, c.fsys); !strings.Contains(fmt.Sprint(got), c.wants) {
+			t.Errorf("%s: got %v, want a problem containing %q", c.why, got, c.wants)
+		}
+	}
+}
+
 func TestCheckFails(t *testing.T) {
 	recipe := ".claude/skills/add-thing/SKILL.md"
 	cases := []struct {

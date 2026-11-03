@@ -12,6 +12,7 @@ import (
 
 const (
 	agentsFile = "agents.md"
+	rolesDir   = ".claude/agents"
 	maxLines   = 60
 	notBuilt   = "## Not built yet"
 )
@@ -34,12 +35,15 @@ func (p problem) String() string {
 	return fmt.Sprintf("%s:%d: %s", p.file, p.line, p.msg)
 }
 
-// checker holds what every file's names resolve against: the repository, its mise tasks, and agents.md's pending
-// names, which any file may name before they exist.
+// checker holds what every file's names resolve against: the repository, its mise tasks, agents.md's pending names
+// (any file may name them before they exist), and the roles' territory (what each role file lists under "You own",
+// which role files may name before it is built).
 type checker struct {
 	fsys     fs.FS
 	tasks    map[string]bool
 	pending  map[string]name
+	owned    map[string]bool
+	unbuilt  map[string]bool // owned names that do not exist yet
 	problems []problem
 	resolved int
 }
@@ -54,7 +58,7 @@ func newChecker(fsys fs.FS) (*checker, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &checker{fsys: fsys, tasks: tasks, pending: map[string]name{}}
+	c := &checker{fsys: fsys, tasks: tasks, pending: map[string]name{}, owned: map[string]bool{}, unbuilt: map[string]bool{}}
 	src, err := fs.ReadFile(fsys, agentsFile)
 	if err != nil {
 		return nil, err
@@ -95,10 +99,15 @@ func (c *checker) reportLanded() {
 	}
 }
 
-// names checks that every name in file exists or is pending.
+// names checks that every name in file exists or is pending. In a role file, a name some role owns may be unbuilt.
 func (c *checker) names(file, text string) {
+	role := strings.HasPrefix(file, rolesDir+"/")
 	for _, n := range extract(text, path.Dir(file)) {
 		if _, ok := c.pending[n.key()]; ok {
+			continue
+		}
+		if role && c.owned[n.key()] && resolve(c.fsys, n, c.tasks) != nil {
+			c.unbuilt[n.String()] = true
 			continue
 		}
 		if err := resolve(c.fsys, n, c.tasks); err != nil {
@@ -145,18 +154,34 @@ func (c *checker) recipe(dir string) error {
 	return nil
 }
 
-// check runs every check on the repository in fsys: agents.md, then each recipe.
+// check runs every check on the repository in fsys: agents.md and the role files, then each recipe.
 func check(fsys fs.FS) (*checker, error) {
 	c, err := newChecker(fsys)
 	if err != nil {
 		return nil, err
 	}
 	c.reportLanded()
-	src, err := fs.ReadFile(fsys, agentsFile)
+	roles, err := fs.Glob(fsys, rolesDir+"/*.md")
 	if err != nil {
 		return nil, err
 	}
-	c.names(agentsFile, string(src))
+	files := append([]string{agentsFile}, roles...)
+	texts := make(map[string]string, len(files))
+	for _, file := range files {
+		src, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return nil, err
+		}
+		texts[file] = string(src)
+	}
+	for _, file := range roles {
+		for _, n := range extract(section(texts[file], "## You own"), path.Dir(file)) {
+			c.owned[n.key()] = true
+		}
+	}
+	for _, file := range files {
+		c.names(file, texts[file])
+	}
 	entries, err := fs.ReadDir(fsys, skillsDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
