@@ -42,16 +42,15 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security yes; conformance review |
-| V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, O-9 | S1 | todo |
-| V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 | S1 | todo |
+| V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
+| V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
 | V1-17 | Create the iOS project | ios-engineer | V1-03, V1-22 | S1 | todo |
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
 | V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | todo |
-| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-13, V1-14 | G2a | todo |
+| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
@@ -195,16 +194,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   with the real one. Also measure Fly's proxy limits
   (request duration, body size) and the monthly cost.
 - **Done when.** Restore time, cost and proxy limits are in the commit body, and the drill is a `mise` task.
-
-### V1-13 · Build the recorder and scrubber into today's core
-**Role** mautrix-engineer · **With** security-engineer (blocking review) · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
-- **Goal.** Real WhatsApp traffic becomes safe, replayable fixtures.
-- **Notes.** A debug-build tap at mautrix-whatsapp's `NewMC` hook, which sees each whatsmeow event before the
-  connector changes it (RFC §9.2), in
-  `packages/client/messenger/modules/connector-runtime/go`; it is an allowed edit under the freeze. The scrubber
-  follows §9.2. Its tests prove that no key material and no original identifier survive. A diff summary is reviewed
-  before anything is committed.
-- **Done when.** A recording from a fake session is scrubbed, its tests pass, and the security engineer signs off.
 
 ### V1-14 · Record the seed cases from the test number
 **Role** mautrix-engineer · **With** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer)
