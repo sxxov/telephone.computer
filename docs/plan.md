@@ -210,7 +210,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** On today's Android build, add a content-free counter of doorbells by outcome: shown, receipt, read
   elsewhere, muted, own message, undecryptable, timed out. It is a measurement-only exception to the freeze. Run for
   a week with the test number at human pace. Doorbells need inbound messages, which come from O-9. Today's build
-  takes companion slot 2 for the week.
+  takes companion slot 2 for the week. The counter is on main; the week runs a build of it for the backend the
+  owner picks, and ends with `stop-week.sh`, which deletes the stack's data.
 - **Done when.** The rate by reason is reported to the owner, with what it would mean for iOS without the entitlement.
 
 ### V1-17 · Create the iOS project
@@ -422,7 +423,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** People sign in with Apple or Google, and agents with the dev provider in dev and staging only.
 - **Notes.** ID-token checks: JWKS cache, issuer, audience, expiry, issue time, and a nonce accepted once. Sessions are
   opaque, stored hashed and bound to the device. `DeviceService` is complete. Sign in with Apple is live only after
-  O-6, so Google and dev come first.
+  O-6, so Google and dev come first. Its first api.v1 rule also proves, through a generated handler, that a bad
+  request is refused at the interceptor (V1-11 tested the interceptor directly).
 - **Done when.** L4 tests cover every token failure, and the dev provider is absent from production config.
 
 ### V2-13 · Build state, minimal Spaces and `authz`
@@ -433,7 +435,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `SpaceService.Create` (idempotent), `Assign` and `SetSelectAll`;
   - `authz.Check`, with an arch test that no other package reads membership or assignment;
   - staging entitlements for dev sign-ins. The phone-number bypass (BI-8) lands with `RegisterChats` in V2-29;
-  - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with.
+  - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with;
+  - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
+    an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
 - **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
 
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
@@ -457,7 +461,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. Eval runs are
   authorized validation (C92); record their cost. The OpenAI SDK's own errors never escape: they become a status
   plus a `sensitive.Text` body. An analyzer limits where a revealed value may flow in `server/ingest` and
-  `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result.
+  `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result. Every
+  foreign error leaving those two packages is wrapped in a new `sensitive.Err` (prints `[redacted]`, keeps
+  `errors.Is`/`As`), enforced by the `sensitive` analyzer, under the security engineer's review.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
@@ -498,7 +504,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - Sentry, scrubbed, with no request bodies, headers, user ids or local variables (NF-12);
   - an external uptime check;
   - alerts on replication lag, disk and deferred-queue age;
-  - no swap, core dumps off, and `GOTRACEBACK` never `crash`.
+  - no swap, core dumps off, and `GOTRACEBACK` never `crash`;
+  - dropping root at boot, before G1, as the security engineer decided: when euid is 0, `umask 077`, chown what
+    `DATA_DIR` holds, setgroups/setgid/setuid, `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE` 0, and fail the boot if still root;
+  - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
+  - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant
+    and `server/` neither imports `log` nor calls slog's package-level functions.
 
   IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
   "our servers never store or log" copy ships only after this ticket.
@@ -528,7 +539,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** server-engineer · **RFC** [§7.8](architecture/rfc-v3.md#78-how-devices-learn-of-server-changes) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** Devices learn of server changes without polling, and no doorbell is lost to a restart.
 - **Notes.** `GetChatState` with versions. Durable, coalesced doorbells through `deferred`: at most one per device per
-  10 s, with a collapse id. The `/push/<secret>` relay. The FCM sender now; the APNs sender in V4-10.
+  10 s, with a collapse id. The `/push/<secret>` relay, its secret stored hashed and looked up by hash. The FCM sender
+  now; the APNs sender in V4-10. As the first `deferred` kind lands, `kind` becomes a stored enum (§8.2) with a
+  generated CHECK, and each kind's payload a generated message that `tools/sensitivity` holds to no CONTENT field.
 - **Done when.** L4 tests show a doorbell surviving a restart and coalescing a burst.
 
 ### V2-21 · Spike the iOS timeline
