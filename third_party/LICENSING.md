@@ -14,7 +14,7 @@ Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` p
 | --- | --- | --- |
 | `go.mau.fi/mautrix-whatsapp`, `go.mau.fi/mautrix-meta` | AGPL-3.0. `LICENSE.exceptions` lets Beeper embed them and Element ship server bundles, and no one else | Any app that embeds them is AGPL-covered. No exception reaches us (L02) |
 | `go.mau.fi/libsignal`, which whatsmeow needs | GPL-3.0, a fork of RadicalApp's libsignal-protocol-go | Every WhatsApp build is GPL-covered. An exception route needs this code's copyright holders too, not only the mautrix developers |
-| `go.mau.fi/whatsmeow`, `maunium.net/go/mautrix` (bridgev2) | MPL-2.0 | File-level: the source of a copied or changed file goes to everyone who receives a build containing it (MPL-2.0 §3.2), whatever route D9 takes |
+| `go.mau.fi/whatsmeow`, `maunium.net/go/mautrix` (bridgev2) | MPL-2.0 | File-level: everyone who receives a build gets the source of the MPL files in it, our changes included (MPL-2.0 §3.2), whatever route D9 takes. See [MPL-2.0 files](#mpl-20-files-we-carry-or-change) |
 
 ## Revisions (L01)
 
@@ -31,6 +31,27 @@ file leaves the tree.
 | File | Upstream path | Version | Licence |
 | --- | --- | --- | --- |
 | `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |
+
+## MPL-2.0 files we carry or change
+
+whatsmeow and mautrix-go are MPL-2.0. Checked on 2026-11-03 at the revisions v1's `go.mod` pins: each `LICENSE` is
+MPL-2.0; whatsmeow's files carry the Exhibit A notice or none (`internals.go` has none), and no file of either carries
+Exhibit B ("Incompatible With Secondary Licenses"). No whatsmeow file is copied or changed in this repository today: v1
+imports it as a module, and the test fake server implements the server side of its Noise handshake without its text.
+
+The licence is file-level. A file we copy from them, patch in `third_party/patches/`, or write holding some of their
+code (a Modification, §1.10) gets its row above, in the same commit, and:
+
+- stays MPL-2.0 in source form, and we add no term that limits a recipient's rights in it (§3.1);
+- keeps every copyright, licence, patent and warranty notice it came with (§3.4). A file upstream ships without a
+  header gets the Exhibit A notice when it leaves the directory whose `LICENSE` covered it;
+- is available in source form, our changes included, to everyone who receives a build containing it, and they are told
+  how to get it: by reasonable means, in a timely manner, for no more than the cost of distribution (§3.2(a)). This
+  holds for the unchanged modules too, so the L01 inventory names each MPL module's exact revision.
+
+MPL-2.0 does not reach our other files. Those that only import these modules form a Larger Work (§3.3), and with no
+Exhibit B the MPL files may also be carried under the GPL-family licences the app already has. The build itself may
+ship under other terms, provided they do not limit those source rights (§3.2(b)).
 
 ## Boundaries to keep (L03, L07)
 
