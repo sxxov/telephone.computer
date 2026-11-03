@@ -31,8 +31,6 @@ public enum LoginFieldType: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case email = 4
     /// A two-factor code.
     case code = 5
-    /// A cookie the web view reads.
-    case cookie = 6
     /// Any other text.
     case text = 7
 }
@@ -129,7 +127,7 @@ public struct SubmitLoginStepRequest: Hashable, Sendable {
 public struct LoginInput: Hashable, Sendable {
     /// The field's id.
     public var id: String
-    /// What the user typed, or the cookie the web view read.
+    /// What the user typed.
     public var value: String
 
     public init(id: String = "", value: String = "") {
@@ -237,11 +235,11 @@ public enum LoginStepKind: Hashable, Sendable {
     case displayAndWait(DisplayAndWait)
     /// UserInput asks for fields, which SubmitLoginStep answers.
     case userInput(UserInput)
-    /// Cookies opens the provider's own login page in a web view and reads cookies from it once the user has signed in,
-    /// which SubmitLoginStep answers (CN-3).
-    case cookies(Cookies)
-    /// Complete says the login is linked.
+    /// Complete says the login is linked. It is the login's last row.
     case complete(Complete)
+    /// Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
+    /// last row, and StartLogin starts again.
+    case failed(Failed)
 
     /// DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
     public struct DisplayAndWait: Hashable, Sendable {
@@ -269,27 +267,7 @@ public enum LoginStepKind: Hashable, Sendable {
         }
     }
 
-    /// Cookies opens the provider's own login page in a web view and reads cookies from it once the user has signed in,
-    /// which SubmitLoginStep answers (CN-3).
-    public struct Cookies: Hashable, Sendable {
-        /// The page to open.
-        public var url: String
-        /// The user agent the web view sends, or empty for its own.
-        public var userAgent: String
-        /// The web view is done once its URL matches this regular expression.
-        public var waitForUrlPattern: String
-        /// The cookies to read, each answered by its id.
-        public var fields: [LoginField]
-
-        public init(url: String = "", userAgent: String = "", waitForUrlPattern: String = "", fields: [LoginField] = []) {
-            self.url = url
-            self.userAgent = userAgent
-            self.waitForUrlPattern = waitForUrlPattern
-            self.fields = fields
-        }
-    }
-
-    /// Complete says the login is linked.
+    /// Complete says the login is linked. It is the login's last row.
     public struct Complete: Hashable, Sendable {
         /// The new login's key, as ObserveSyncStatus and the inbox name it.
         public var accountKey: String
@@ -298,9 +276,20 @@ public enum LoginStepKind: Hashable, Sendable {
             self.accountKey = accountKey
         }
     }
+
+    /// Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
+    /// last row, and StartLogin starts again.
+    public struct Failed: Hashable, Sendable {
+        /// The connector's message.
+        public var message: String
+
+        public init(message: String = "") {
+            self.message = message
+        }
+    }
 }
 
-/// LoginField is one value a step asks for: a field the user fills in, or a cookie the web view reads.
+/// LoginField is one value a step asks the user for.
 public struct LoginField: Hashable, Sendable {
     /// The field's id, which SubmitLoginStep answers it by.
     public var id: String
@@ -669,8 +658,8 @@ extension LoginStepKind: ProtoMessage {
             switch tag.field {
             case 1: value = .displayAndWait(try r.message(LoginStepKind.DisplayAndWait.self))
             case 2: value = .userInput(try r.message(LoginStepKind.UserInput.self))
-            case 3: value = .cookies(try r.message(LoginStepKind.Cookies.self))
             case 4: value = .complete(try r.message(LoginStepKind.Complete.self))
+            case 5: value = .failed(try r.message(LoginStepKind.Failed.self))
             default: try r.skip(tag.wire)
             }
         }
@@ -681,8 +670,8 @@ extension LoginStepKind: ProtoMessage {
         switch self {
         case .displayAndWait(let v): w.message(1, v)
         case .userInput(let v): w.message(2, v)
-        case .cookies(let v): w.message(3, v)
         case .complete(let v): w.message(4, v)
+        case .failed(let v): w.message(5, v)
         }
     }
 }
@@ -733,32 +722,6 @@ extension LoginStepKind.UserInput: ProtoMessage {
     }
 }
 
-extension LoginStepKind.Cookies: ProtoMessage {
-    init(proto r: inout ProtoReader) throws {
-        var url: String = ""
-        var userAgent: String = ""
-        var waitForUrlPattern: String = ""
-        var fields: [LoginField] = []
-        while let tag = try r.next() {
-            switch tag.field {
-            case 1: url = try r.string()
-            case 2: userAgent = try r.string()
-            case 3: waitForUrlPattern = try r.string()
-            case 4: fields.append(try r.message(LoginField.self))
-            default: try r.skip(tag.wire)
-            }
-        }
-        self.init(url: url, userAgent: userAgent, waitForUrlPattern: waitForUrlPattern, fields: fields)
-    }
-
-    func write(to w: inout ProtoWriter) {
-        w.string(1, url)
-        w.string(2, userAgent)
-        w.string(3, waitForUrlPattern)
-        for v in fields { w.message(4, v) }
-    }
-}
-
 extension LoginStepKind.Complete: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var accountKey: String = ""
@@ -773,6 +736,29 @@ extension LoginStepKind.Complete: ProtoMessage {
 
     func write(to w: inout ProtoWriter) {
         w.string(1, accountKey)
+    }
+}
+
+extension LoginStepKind.Failed: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var message: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: message = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(message: message)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, message)
+    }
+}
+
+extension LoginStepKind.Failed: Redacting {
+    public var customMirror: Mirror {
+        Mirror(self, children: ["message": Redacted()], displayStyle: .struct)
     }
 }
 

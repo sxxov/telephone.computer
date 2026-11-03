@@ -68,7 +68,6 @@ var loginFieldTypeStored = map[LoginFieldType]string{
 	LoginFieldType_LOGIN_FIELD_TYPE_PASSWORD:     "password",
 	LoginFieldType_LOGIN_FIELD_TYPE_EMAIL:        "email",
 	LoginFieldType_LOGIN_FIELD_TYPE_CODE:         "code",
-	LoginFieldType_LOGIN_FIELD_TYPE_COOKIE:       "cookie",
 	LoginFieldType_LOGIN_FIELD_TYPE_TEXT:         "text",
 }
 

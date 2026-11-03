@@ -14,14 +14,14 @@ interface CoreAPI {
     // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
     // had in progress.
     suspend fun startLogin(request: StartLoginRequest): StartLoginResponse
-    // SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+    // SubmitLoginStep answers the login's current step with the user's input.
     suspend fun submitLoginStep(request: SubmitLoginStepRequest): SubmitLoginStepResponse
     // CancelLogin ends a login in progress, which leaves nothing linked.
     suspend fun cancelLogin(request: CancelLoginRequest)
     // Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
     suspend fun logout(request: LogoutRequest)
     // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
-    // completes, fails or is canceled.
+    // completes or fails, each sent as its last row, or is canceled.
     fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>>
     // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
     fun observeSyncStatus(): Flow<Observed<SyncStatusRow>>

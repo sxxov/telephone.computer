@@ -11,14 +11,14 @@ public protocol CoreAPI: Sendable {
     /// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
     /// had in progress.
     func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse
-    /// SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+    /// SubmitLoginStep answers the login's current step with the user's input.
     func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse
     /// CancelLogin ends a login in progress, which leaves nothing linked.
     func cancelLogin(_ request: CancelLoginRequest) async throws
     /// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
     func logout(_ request: LogoutRequest) async throws
     /// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
-    /// completes, fails or is canceled.
+    /// completes or fails, each sent as its last row, or is canceled.
     func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error>
     /// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
     func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error>

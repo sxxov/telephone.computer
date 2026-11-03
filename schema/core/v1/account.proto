@@ -15,14 +15,14 @@ service AccountService {
   // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
   // had in progress.
   rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
-  // SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+  // SubmitLoginStep answers the login's current step with the user's input.
   rpc SubmitLoginStep(SubmitLoginStepRequest) returns (SubmitLoginStepResponse);
   // CancelLogin ends a login in progress, which leaves nothing linked.
   rpc CancelLogin(CancelLoginRequest) returns (CancelLoginResponse);
   // Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
-  // completes, fails or is canceled.
+  // completes or fails, each sent as its last row, or is canceled.
   rpc ObserveLogin(ObserveLoginRequest) returns (stream ObserveLoginResponse);
   // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
   rpc ObserveSyncStatus(ObserveSyncStatusRequest) returns (stream ObserveSyncStatusResponse);
@@ -75,7 +75,7 @@ message SubmitLoginStepRequest {
 message LoginInput {
   // The field's id.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-  // What the user typed, or the cookie the web view read.
+  // What the user typed.
   string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
@@ -158,8 +158,8 @@ message LoginStepKind {
   oneof kind {
     DisplayAndWait display_and_wait = 1;
     UserInput user_input = 2;
-    Cookies cookies = 3;
     Complete complete = 4;
+    Failed failed = 5;
   }
 
   // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
@@ -178,23 +178,17 @@ message LoginStepKind {
     repeated LoginField fields = 1;
   }
 
-  // Cookies opens the provider's own login page in a web view and reads cookies from it once the user has signed in,
-  // which SubmitLoginStep answers (CN-3).
-  message Cookies {
-    // The page to open.
-    string url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-    // The user agent the web view sends, or empty for its own.
-    string user_agent = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-    // The web view is done once its URL matches this regular expression.
-    string wait_for_url_pattern = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-    // The cookies to read, each answered by its id.
-    repeated LoginField fields = 4;
-  }
-
-  // Complete says the login is linked.
+  // Complete says the login is linked. It is the login's last row.
   message Complete {
     // The new login's key, as ObserveSyncStatus and the inbox name it.
     string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+
+  // Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
+  // last row, and StartLogin starts again.
+  message Failed {
+    // The connector's message.
+    string message = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   }
 }
 
@@ -209,7 +203,7 @@ enum LoginDisplay {
   LOGIN_DISPLAY_NOTHING = 3;
 }
 
-// LoginField is one value a step asks for: a field the user fills in, or a cookie the web view reads.
+// LoginField is one value a step asks the user for.
 message LoginField {
   // The field's id, which SubmitLoginStep answers it by.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
@@ -236,8 +230,6 @@ enum LoginFieldType {
   LOGIN_FIELD_TYPE_EMAIL = 4;
   // A two-factor code.
   LOGIN_FIELD_TYPE_CODE = 5;
-  // A cookie the web view reads.
-  LOGIN_FIELD_TYPE_COOKIE = 6;
   // Any other text.
   LOGIN_FIELD_TYPE_TEXT = 7;
 }

@@ -33,8 +33,6 @@ enum class LoginFieldType(override val number: Int) : ProtoEnum {
     EMAIL(4),
     // A two-factor code.
     CODE(5),
-    // A cookie the web view reads.
-    COOKIE(6),
     // Any other text.
     TEXT(7),
 }
@@ -216,7 +214,7 @@ data class SubmitLoginStepRequest(
 data class LoginInput(
     // The field's id.
     val id: String = "",
-    // What the user typed, or the cookie the web view read.
+    // What the user typed.
     val value: String = "",
 ) {
     override fun toString(): String = "LoginInput(id=${id}, value=[redacted])"
@@ -524,47 +522,7 @@ sealed interface LoginStepKind {
         }
     }
 
-    // Cookies opens the provider's own login page in a web view and reads cookies from it once the user has signed in,
-    // which SubmitLoginStep answers (CN-3).
-    data class Cookies(
-        // The page to open.
-        val url: String = "",
-        // The user agent the web view sends, or empty for its own.
-        val userAgent: String = "",
-        // The web view is done once its URL matches this regular expression.
-        val waitForUrlPattern: String = "",
-        // The cookies to read, each answered by its id.
-        val fields: List<LoginField> = emptyList(),
-    ) : LoginStepKind {
-        companion object : ProtoCodec<LoginStepKind.Cookies> {
-            override fun read(r: ProtoReader): LoginStepKind.Cookies {
-                var url = ""
-                var userAgent = ""
-                var waitForUrlPattern = ""
-                val fields = mutableListOf<LoginField>()
-                while (true) {
-                    val tag = r.next() ?: break
-                    when (tag ushr 3) {
-                        1 -> url = r.string()
-                        2 -> userAgent = r.string()
-                        3 -> waitForUrlPattern = r.string()
-                        4 -> fields += r.message(LoginField)
-                        else -> r.skip(tag)
-                    }
-                }
-                return LoginStepKind.Cookies(url = url, userAgent = userAgent, waitForUrlPattern = waitForUrlPattern, fields = fields)
-            }
-
-            override fun write(w: ProtoWriter, value: LoginStepKind.Cookies) {
-                w.string(1, value.url)
-                w.string(2, value.userAgent)
-                w.string(3, value.waitForUrlPattern)
-                for (v in value.fields) w.message(4, v, LoginField)
-            }
-        }
-    }
-
-    // Complete says the login is linked.
+    // Complete says the login is linked. It is the login's last row.
     data class Complete(
         // The new login's key, as ObserveSyncStatus and the inbox name it.
         val accountKey: String = "",
@@ -588,6 +546,33 @@ sealed interface LoginStepKind {
         }
     }
 
+    // Failed says the login ended without linking: the connector gave up, or the network refused it. It is the login's
+    // last row, and StartLogin starts again.
+    data class Failed(
+        // The connector's message.
+        val message: String = "",
+    ) : LoginStepKind {
+        override fun toString(): String = "Failed(message=[redacted])"
+
+        companion object : ProtoCodec<LoginStepKind.Failed> {
+            override fun read(r: ProtoReader): LoginStepKind.Failed {
+                var message = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> message = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return LoginStepKind.Failed(message = message)
+            }
+
+            override fun write(w: ProtoWriter, value: LoginStepKind.Failed) {
+                w.string(1, value.message)
+            }
+        }
+    }
+
     companion object : ProtoCodec<LoginStepKind> {
         override fun read(r: ProtoReader): LoginStepKind {
             var value: LoginStepKind? = null
@@ -596,8 +581,8 @@ sealed interface LoginStepKind {
                 when (tag ushr 3) {
                     1 -> value = r.message(LoginStepKind.DisplayAndWait)
                     2 -> value = r.message(LoginStepKind.UserInput)
-                    3 -> value = r.message(LoginStepKind.Cookies)
                     4 -> value = r.message(LoginStepKind.Complete)
+                    5 -> value = r.message(LoginStepKind.Failed)
                     else -> r.skip(tag)
                 }
             }
@@ -608,14 +593,14 @@ sealed interface LoginStepKind {
             when (value) {
                 is LoginStepKind.DisplayAndWait -> w.message(1, value, LoginStepKind.DisplayAndWait)
                 is LoginStepKind.UserInput -> w.message(2, value, LoginStepKind.UserInput)
-                is LoginStepKind.Cookies -> w.message(3, value, LoginStepKind.Cookies)
                 is LoginStepKind.Complete -> w.message(4, value, LoginStepKind.Complete)
+                is LoginStepKind.Failed -> w.message(5, value, LoginStepKind.Failed)
             }
         }
     }
 }
 
-// LoginField is one value a step asks for: a field the user fills in, or a cookie the web view reads.
+// LoginField is one value a step asks the user for.
 data class LoginField(
     // The field's id, which SubmitLoginStep answers it by.
     val id: String = "",

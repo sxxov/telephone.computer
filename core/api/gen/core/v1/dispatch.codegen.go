@@ -28,14 +28,14 @@ type AccountService interface {
 	// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
 	// had in progress.
 	StartLogin(ctx context.Context, req *StartLoginRequest) (*StartLoginResponse, error)
-	// SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+	// SubmitLoginStep answers the login's current step with the user's input.
 	SubmitLoginStep(ctx context.Context, req *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error)
 	// CancelLogin ends a login in progress, which leaves nothing linked.
 	CancelLogin(ctx context.Context, req *CancelLoginRequest) (*CancelLoginResponse, error)
 	// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
 	Logout(ctx context.Context, req *LogoutRequest) (*LogoutResponse, error)
 	// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
-	// completes, fails or is canceled.
+	// completes or fails, each sent as its last row, or is canceled.
 	ObserveLogin(ctx context.Context, req *ObserveLoginRequest, send func(*ObserveLoginResponse) error) error
 	// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
 	ObserveSyncStatus(ctx context.Context, req *ObserveSyncStatusRequest, send func(*ObserveSyncStatusResponse) error) error
