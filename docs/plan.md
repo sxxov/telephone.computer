@@ -152,12 +152,17 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** It provides:
   - an injected clock;
   - a strict HTTP stub that fails on unexpected calls;
-  - SQLite template files copied per test, replacing the three tests that open in-memory SQLite their own way
-    (`tools/storecheck`, `shared/migrate`, `shared/searchtext`);
+  - SQLite template files copied per test, behind `shared/sqlitetest.Open`, which becomes the harness's SQLite piece:
+    list it in `tools/audit/helpers/helpers.go#Harness`, have that audit also count non-test files outside the harness
+    that import `testing` (with the tooling engineer), and move the test rule in `shared/doc.go` into the `add-test`
+    recipe;
   - an OpenAI cassette recorder and player whose cassettes are scrubbed;
   - the `add-test` recipe draft, with one template per kind, including analyzers that read build-excluded files
     (`driver.Marks`, since analysistest reads their `want` marks only for three built-in analyzers), and naming
     `tools/internal/fixture.Write` as the tools' one file-tree writer;
+  - in the `add-test` recipe, the codec template: a golden file of `name value` lines in `tools/codegen/testdata/`
+    that the Go test checks and the Swift and Kotlin tests decode (reference `tools/codegen/dispatch_test.go#wireHex`),
+    the one way to test the codec (RFC §8.1);
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton
