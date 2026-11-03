@@ -27,4 +27,7 @@ const (
 	// PromptRevision names one prompt file's bytes (server/llm): evals, extraction results and the suggestion cache's
 	// keys cite it.
 	PromptRevision Domain = "prompt_revision.v1"
+	// SenderRef names one sender of one chat (server/ingest), so a tenant file stores a memory's speaker and subject
+	// without the network's sender id; v1 stored the same digests.
+	SenderRef Domain = "sender_ref.v1"
 )

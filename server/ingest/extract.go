@@ -1,0 +1,107 @@
+package ingest
+
+import (
+	"context"
+	"strconv"
+
+	"telephone.computer/server/llm"
+	"telephone.computer/shared/sensitive"
+)
+
+// Extraction (RFC §7.5 steps 3 to 6), ported from v1's pipeline/extract.ts and embed.ts.
+
+// extract embeds the window, reads its prior memories, asks extract_window for its memories, admits them, resolves
+// their refs and embeds them. A window without text makes no call.
+func extract(ctx context.Context, models *llm.Gateway, w Window, messages []folded, recall ContextFn,
+	result *Result) error {
+	var texts []sensitive.Text
+	for _, m := range messages {
+		if !m.context && !blank(m.text) {
+			texts = append(texts, m.text)
+		}
+	}
+	if len(texts) == 0 {
+		return nil
+	}
+	priors, err := recalled(ctx, models, w, texts, recall)
+	if err != nil {
+		return err
+	}
+	p := planExtraction(w, messages, priors)
+	result.Counts.TextTruncated = p.truncated
+	var out llm.ExtractOutput
+	err = retried(func(attempt int) error {
+		var err error
+		out, err = models.Extract(ctx, call(w, "extract."+strconv.Itoa(attempt)), p.input)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	admitted, rejected := Admit(out.Memories, p.scope, map[string]bool{})
+	for reason, n := range rejected {
+		result.Counts.Rejected[reason] += n
+	}
+	if len(admitted) == 0 {
+		return nil
+	}
+	contents := make([]sensitive.Text, len(admitted))
+	for i, a := range admitted {
+		contents[i] = sensitive.NewText(a.Content)
+	}
+	vectors, err := models.Embed(ctx, call(w, "embed"), contents)
+	if err != nil {
+		return err
+	}
+	for i, a := range admitted {
+		memory := p.resolve(a)
+		memory.Vector = vectors[i]
+		result.Memories = append(result.Memories, memory)
+	}
+	return nil
+}
+
+// recalled are the chat's prior memories nearest the window's text: its query embedding is the mean of its chunks'
+// embeddings, from one call, and only the vector reaches the caller.
+func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensitive.Text, recall ContextFn) ([]Prior,
+	error) {
+	vectors, err := models.Embed(ctx, call(w, "query"), chunks(texts))
+	if err != nil {
+		return nil, err
+	}
+	_, dims := models.Embedding()
+	query := make([]float32, dims)
+	for _, vector := range vectors {
+		for i, value := range vector {
+			query[i] += value / float32(len(vectors))
+		}
+	}
+	priors, err := recall(ctx, query)
+	return priors, sensitive.NewErr(err)
+}
+
+// resolve is an admitted memory under stored identities: messages at their revisions, senders as sender refs, prior
+// memories and calendar entries by id.
+func (p plan) resolve(a Admitted) Memory {
+	source := func(ref string) Source {
+		m := p.messages[ref]
+		return Source{Message: m.id, Revision: m.revision}
+	}
+	memory := Memory{Content: a.Content, Speaker: p.participants.stored[a.SpeakerRef],
+		Subject: p.participants.stored[a.SubjectRef], SourceStart: a.SourceStart, SourceEnd: a.SourceEnd}
+	for _, ref := range a.SourceRefIDs {
+		memory.Sources = append(memory.Sources, source(ref))
+	}
+	for _, ref := range a.SupersedesIDs {
+		memory.Supersedes = append(memory.Supersedes, p.memories[ref])
+	}
+	for _, e := range a.Calendar {
+		entry := Entry{Kind: e.Kind, Previous: p.calendar[e.PreviousEntryID], FromDate: e.FromDate, ToDate: e.ToDate,
+			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone}
+		if e.TimeZoneSourceRefID != "" {
+			entry.TimeZoneSource = source(e.TimeZoneSourceRefID)
+		}
+		memory.Calendar = append(memory.Calendar, entry)
+	}
+	return memory
+}
