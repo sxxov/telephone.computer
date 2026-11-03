@@ -23,6 +23,7 @@ questions, where a label in quotes is the option the owner chose.
 | D8 | 2026-11-02 | The test number | "i have a test number, the one we made an exception for payments on the db. make a note for me to sign into it on the android emulator's whatsapp (via apk install) so you can test e2e (even on ios, by launching both emulators)" |
 | Rest | 2026-11-02 | Every other RFC decision | "rest lgtm. ... lock it with the default decisions for the rest." |
 | Region | 2026-11-03 | NF-14: Fly's `sin` (D18) or the earlier `nrt` | "sin" |
+| Retention | 2026-11-03 | NF-2: OpenAI's production retention, and the privacy copy | "change the copy to oai standard retention rules, but add a callout to say we can't see your messages, & we're working actively towards getting zdr on oai's side" |
 | Ring | 2026-11-03 | HI-5 (O-13): what the history ring's arms count | "This chat's messages" |
 | Sends | 2026-11-03 | PU-4: sending stickers, locations and contacts | "After v1" |
 | Kinds | 2026-11-03 | O-4: the decision kinds | "Ratify as proposed" |
@@ -304,7 +305,7 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 - **FR-2** Every wait has a time budget. Past it, the screen shows the reason and the fix: setup never fails silently.
   A setup summary with no content reaches the server. [C131]
 - **FR-3** First-run copy says that memorising counts against monthly usage, and gives the import gift and the custody
-  line in the owner's words. [C134, C136]
+  line in the owner's words. [C134, C157]
 
 ## Platforms, look and quality
 
@@ -334,7 +335,7 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
 
 ## Privacy
 
-The owner's custody and privacy promises, and the threats they answer [C21, D2, C136].
+The owner's custody and privacy promises, and the threats they answer [C21, D2, C157].
 
 - **NF-1** Custody:
   - Source sessions, keys and cookies never leave the phone. Raw history is stored only on the phone.
@@ -344,25 +345,36 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
     disk, or in any database, log, queue, snapshot, backup, error report or analytics.
   - Nothing is saved at OpenAI on our behalf, such as stored responses or files; OpenAI's own retention is in NF-2.
   - No member ever receives another member's raw messages.
-- **NF-2** Privacy copy says only what the system does, in the owner's wording [C136]:
+- **NF-2** Privacy copy says only what the system does [C157]. It states OpenAI's standard API retention as it applies
+  to us ("Retention"): nothing is stored at OpenAI for us (NF-1); OpenAI keeps API inputs and outputs up to 30 days to
+  check for abuse, then deletes them unless the law requires otherwise; and it does not train on them while our OpenAI
+  organisation's data-sharing setting stays off (owner step O-17). A callout adds that our servers never store or log
+  messages and that we are working towards zero data retention at OpenAI (owner step O-16), with no date promised. The
+  server does read messages in memory while processing them (T3), so the callout says "never store or log", not the
+  owner's "can't see". Lines the owner wrote keep their wording.
+  - This copy ships only in the v3 app, and only after V2-30 (error-report scrubbing, core dumps off). It never
+    appears in the v1 app, whose tenant databases keep an unsalted content digest per message.
   - Link Apps: "Your logins stay on this phone. You can link more apps any time in Settings."
-  - Space details: "To make memories, messages from these chats are processed on our servers and by OpenAI, then
-    discarded. Only the memories are kept, and they're shared with the members you invite."
-  - Private by Design: "Your chat history stays on your phone. Chats you memorise are processed, then discarded."
-  - Create a Space benefit: "Only memories are kept, never your messages". Meta sign-in fact: "Memories come only from
-    chats you choose" / "Those chats are processed to make memories, then discarded."
-  - Both gift texts, the first-run notice included: "Your messages are processed only to make memories, then
-    discarded."
+  - Space details: "To make memories, messages from these chats are processed on our servers and by OpenAI. Our
+    servers don't keep them. OpenAI keeps them up to 30 days to check for abuse, then deletes them unless the law
+    requires otherwise, and doesn't train on them. We keep the memories and reply suggestions, and share them with the
+    members you invite."
+  - The callout beside it: "Our servers never store or log your messages: they hold them only in memory while making
+    memories and suggestions. We're working towards OpenAI not keeping them either."
+  - Private by Design: "Your chat history stays on your phone. Chats you memorise are processed by us and OpenAI,
+    which normally keeps them up to 30 days."
+  - Create a Space benefit: "We keep memories, never your messages". Meta sign-in fact: "Memories come only from chats
+    you choose" / "Those chats are processed to make memories. We don't keep them; OpenAI normally keeps them up to 30
+    days."
+  - Both gift texts, the first-run notice included: "Your messages are processed only to make memories and reply
+    suggestions. We don't keep them; OpenAI normally keeps them up to 30 days."
   - The approved screens' other custody lines [C127]: Link WhatsApp "We only use your number to get your link code from
     WhatsApp. We never message your contacts."; the Meta consent sheet "Read your messages, on this phone" / "Send a
     message only when you tap Send"; Importing Chats "Your chats are read on this phone."; Get a Nudge "Sender names
     and message previews show on this phone only. You can turn them off in Settings."; the preview switch "Applies to
     this phone only. Your lock-screen settings still apply."; About You "Your name is shown to people you invite to a
     Space."
-  - **Pending (owner, before external distribution):** OpenAI's production retention and residency [C81]. Its
-    standard policy keeps API data up to 30 days for abuse monitoring, so "then discarded" overstates; the owner
-    accepted that for testing only. Either OpenAI grants the project zero data retention, or the copy says how long
-    OpenAI keeps messages. "Only the memories are kept" also omits the suggestions a Space keeps.
+  - **Pending (owner, before external distribution):** OpenAI's data residency [C81].
   - **Pending (owner):** the account-deletion copy ("Your account and the memories you own will be erased. This can't
     be undone."; "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram
     and Messenger.") must also say how long backups keep erased data (ME-7).
@@ -382,7 +394,7 @@ The owner's custody and privacy promises, and the threats they answer [C21, D2, 
 | T7 A hostile message becomes a shared memory and steers other members' suggestions | Content is treated as data; suggestions never send; the Sources sheet shows who said what | A hostile message can still become a memory other members see, and steer suggestion text, which the user reviews before sending |
 
 Accepted by the owner, outside the table: OpenAI sees the raw text and media of chats in a Space, and keeps them under
-its retention (NF-2) [C81, C136]; TLS ends at Fly's edge, so Fly's proxy carries content in transit to our server [D2].
+its retention (NF-2) [C81, C157]; TLS ends at Fly's edge, so Fly's proxy carries content in transit to our server [D2].
 
 The security engineer owns this table and its tests.
 

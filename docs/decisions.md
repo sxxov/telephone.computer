@@ -1,7 +1,7 @@
 # Decisions
 
 The decisions in force, one sentence each. A superseded row is deleted, never chained, and its id is never reused; a
-new decision takes the next id, from C157. The text of every retired row is in the local git tag `archive/2026-11`
+new decision takes the next id, from C158. The text of every retired row is in the local git tag `archive/2026-11`
 (`git show archive/2026-11:docs/requirements/decisions.md`). Product detail lives in [product.md](product.md), and
 the architecture in [the RFC](architecture/rfc-v3.md), whose §16 overrides any older row.
 
@@ -39,7 +39,7 @@ whose call awaits the owner. "Also" lists retired rows whose content the row now
 | C24 | product | A model flags messages worth a reply and the flag never clears; only the source's explicit reply links count as replies, and a real reply shows before the suggestions. | Owner. Also C47 |
 | C104 | product | Each replyable message gets three suggested replies per Space, generated together from the memories its members share and common to all of them; tapping one fills the composer, sending is always explicit, and Ask regenerates three options private to the asker and never cached, the composer having no refine button. | Owner, 2026-10-09; Ask: default, 2026-11-02; no refine button: the orchestrator's, kept by the owner, 2026-11-03. Also C18, C20, C39, C40, C42, C45 |
 | C127 | product | Beyond the source app, the app adds a memory mark on messages, Remember this, deleting one memory and clearing a chat's memories, search within a chat, opening a chat in its source app, and a gallery of media, links and docs. | Owner, 2026-10-17 |
-| C81 | product | OpenAI is the only model provider, with `gpt-6-luna` for reasoning, and it sees the raw text and media of chats in a Space; its standard retention is accepted for testing, and production retention and residency are still the owner's to decide. | Owner, 2026-09-30. Also C05, C83 |
+| C81 | product | OpenAI is the only model provider, with `gpt-6-luna` for reasoning, and it sees the raw text and media of chats in a Space under its standard API retention (C157), while data residency is still the owner's to decide. | Owner, 2026-09-30; retention: owner, 2026-11-03. Also C05, C83 |
 | C143 | product | When OpenAI's spend limit refuses work, nothing accepted is lost, and the work resumes by itself soon after the owner raises the limit. | Owner, 2026-10-27 |
 | C46 | product | All is the one free view, local and undeletable; a Space is always paid and created new, never converted from a filter. | Owner, 2026-10-16. Also C125, C128 |
 | C12 | product | Raw chats and sending stay private to their owner, who assigns chats to Spaces (a chat may be in several, and Select All takes in future chats until one is deselected); members read the memories of assigned chats (a memory only when every chat it cites is assigned), never raw messages, the memories stay their owner's, and unassigning revokes access at once. | Owner. Also C15, C16, C17, C31, C35, C44, C55 |
@@ -56,7 +56,7 @@ whose call awaits the owner. "Also" lists retired rows whose content the row now
 | C139 | product | The owner's UI rules R-1…R-13 (in `docs/product.md`) apply over platform defaults, and the Android chat list keeps its rounded container. | Owner, 2026-10-21 |
 | D13 | product | The UI rules that fight system components (R-1, R-3, R-5, R-9 and C151's back swipe) are proposed as system defaults, each shown at G3 or G4 with evidence and changed only on the owner's word. | Default, 2026-11-02 |
 | C131 | product | First run never fails silently: every wait has a time budget, past which the screen says why and what to do, and its progress survives the app being killed. | Owner, 2026-10-17 |
-| C136 | product | Privacy copy says only what the system does: logins and chat history stay on the phone, and chats being memorised are processed on our servers and by OpenAI, then discarded. | Owner, 2026-10-18 |
+| C157 | product | Privacy copy says only what the system does: logins and chat history stay on the phone, chats being memorised are processed on our servers, which keep no copy, and by OpenAI, whose standard API retention the copy states, and a callout says that our servers never store or log messages and that we are working towards zero data retention at OpenAI, with no date promised. | Owner, 2026-10-18; retention and the callout: owner, 2026-11-03. Also C136 |
 | C21 | product | Source sessions, keys and raw history stay on the phone; the server holds no source credential beyond push registrations, and raw content reaches it only to make memories, never to disk, logs, error reports, analytics, queues or backups. | Owner. Also C22, C97 |
 | D2 | product | Raw content is handled in the server's request memory under RFC §7.4's enforced rules instead of a VM per job, accepting the residual risk stated in RFC §2.1 (T4, T5); process-per-request is the hardening option. | Owner, 2026-11-02 |
 | C102 | product | Data on the phone relies on the OS's data protection, with no app-level database encryption. | Owner, 2026-10-09 |
@@ -103,7 +103,7 @@ whose call awaits the owner. "Also" lists retired rows whose content the row now
 C81; C06 → C10, C126; C09 → C156; C14 → C60, D6; C15, C16, C17, C31, C35, C44, C55 → C12; C18, C20, C39, C40, C42,
 C45 → C104; C22, C97 → C21; C33, C51 → C10; C36, C61, C123 → C154; C38 → C49; C47 → C24; C52 → C54; C56, C59, C122 →
 C150; C63, C75 → D9; C74 → D4; C87 → C86; C90 → D8; C105 → C60; C125, C128 → C46; C129 → C134; C132 → C137, C76;
-C144 → C135; C145 → C146, C104; C147 → C137; C148 → C142.
+C136 → C157; C144 → C135; C145 → C146, C104; C147 → C137; C148 → C142.
 
 Every other id up to C152 was superseded; the owner confirmed dropping C100, C101, C115, C118 and C140 (the one-command
 deploy) on 2026-11-03.
