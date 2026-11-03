@@ -382,6 +382,11 @@ func openRuntime(network, protectedPath string, endToEnd func() bridgev2.Network
 		whatsAppSource.historyStore = store
 		whatsAppSource.queueDB = db
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())
+		// A recorder build taps the source from its first event (recorder_tap.go);
+		// a release build has no recorder.
+		if err := whatsAppSource.armRecorder(protectedPath); err != nil {
+			return nil, errors.Join(fmt.Errorf("arm the recorder: %w", err), result.Close())
+		}
 	}
 	if err := bridge.Start(context.Background()); err != nil {
 		return nil, errors.Join(fmt.Errorf("start local %s connector: %w", network, err), result.Close())
@@ -1003,7 +1008,11 @@ func (runtime *Runtime) closeWithin(wait time.Duration) error {
 				last, pinErr = runtime.pinDatabase()
 			}
 			runtime.bridge.StopWithTimeout(5 * time.Second)
-			err := errors.Join(indexErr, runtime.readers.Close(), runtime.db.Close())
+			var recorderErr error
+			if runtime.whatsAppSource != nil {
+				recorderErr = runtime.whatsAppSource.closeRecorder()
+			}
+			err := errors.Join(indexErr, recorderErr, runtime.readers.Close(), runtime.db.Close())
 			if erase {
 				err = errors.Join(err, runtime.eraseData(last, pinErr))
 			}

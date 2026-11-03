@@ -1,8 +1,6 @@
 package mobile
 
 import (
-	"bytes"
-	"compress/zlib"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +14,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/connector-runtime/replay"
 )
 
 // A synthetic history the fake phone sends as WhatsApp's first sync: the
@@ -144,22 +144,14 @@ func syncTypeOf(payload int) waHistorySync.HistorySync_HistorySyncType {
 // with the keys to download it.
 func sendHistory(ctx context.Context, client *wa.WhatsAppClient, plan historyPlan, payload int, now time.Time) error {
 	conversations, progress := plan.chunk(payload, now)
-	blob, err := proto.Marshal(&waHistorySync.HistorySync{
+	compressed, err := replay.EncodeHistory(&waHistorySync.HistorySync{
 		SyncType: syncTypeOf(payload).Enum(), Conversations: conversations,
 		ChunkOrder: proto.Uint32(uint32(payload + 1)), Progress: proto.Uint32(progress),
 	})
 	if err != nil {
 		return err
 	}
-	var compressed bytes.Buffer
-	writer := zlib.NewWriter(&compressed)
-	if _, err := writer.Write(blob); err != nil {
-		return err
-	}
-	if err := writer.Close(); err != nil {
-		return err
-	}
-	uploaded, err := client.Client.Upload(ctx, compressed.Bytes(), whatsmeow.MediaHistory)
+	uploaded, err := client.Client.Upload(ctx, compressed, whatsmeow.MediaHistory)
 	if err != nil {
 		return err
 	}

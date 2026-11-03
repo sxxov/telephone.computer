@@ -1,8 +1,6 @@
 package mobile
 
 import (
-	"bytes"
-	"compress/zlib"
 	"testing"
 	"time"
 
@@ -15,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/connector-runtime/localmatrix"
+	"telephone.computer/connector-runtime/replay"
 )
 
 // historyMessage is one stored message of a history sync conversation.
@@ -37,19 +36,11 @@ func inlineHistorySync(t *testing.T, self types.JID, conversations []*waHistoryS
 // progress, with its blob inside the notification.
 func inlineHistoryChunk(t *testing.T, self types.JID, id string, kind waHistorySync.HistorySync_HistorySyncType, order, progress uint32, conversations []*waHistorySync.Conversation) *events.Message {
 	t.Helper()
-	blob, err := proto.Marshal(&waHistorySync.HistorySync{
+	compressed, err := replay.EncodeHistory(&waHistorySync.HistorySync{
 		SyncType: kind.Enum(), Conversations: conversations,
 		ChunkOrder: proto.Uint32(order), Progress: proto.Uint32(progress),
 	})
 	if err != nil {
-		t.Fatal(err)
-	}
-	var compressed bytes.Buffer
-	writer := zlib.NewWriter(&compressed)
-	if _, err := writer.Write(blob); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return &events.Message{
@@ -61,7 +52,7 @@ func inlineHistoryChunk(t *testing.T, self types.JID, id string, kind waHistoryS
 			Type: waE2E.ProtocolMessage_HISTORY_SYNC_NOTIFICATION.Enum(),
 			HistorySyncNotification: &waE2E.HistorySyncNotification{
 				SyncType:                          waE2E.HistorySyncType(kind).Enum(),
-				InitialHistBootstrapInlinePayload: compressed.Bytes(),
+				InitialHistBootstrapInlinePayload: compressed,
 				ChunkOrder:                        proto.Uint32(order), Progress: proto.Uint32(progress),
 			},
 		}},

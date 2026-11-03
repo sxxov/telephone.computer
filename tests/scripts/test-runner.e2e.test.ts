@@ -303,6 +303,7 @@ test("runner go selection runs the connector runtime suite offline, once per tag
     const expected = [
       ...block("sqlite_fts5"),
       ...block("sqlite_fts5 fakeconnector"),
+      ...block("sqlite_fts5 recorder"),
       "",
     ];
     const passed = await run(directory, "go", {
@@ -314,7 +315,7 @@ test("runner go selection runs the connector runtime suite offline, once per tag
     expect((await readFile(record, "utf8")).split("\n")).toEqual(expected);
     expect(passed.stdout).toContain('"event":"go_test"');
     expect(passed.stdout).toContain('"tags":"sqlite_fts5 fakeconnector"');
-    // The fake-source set fails alone: both sets still ran, and the exit is its.
+    // The fake-source set fails alone: every set still ran, and the exit is its.
     await rm(record);
     const taggedFailed = await run(directory, "go", {
       ...env,
@@ -324,7 +325,7 @@ test("runner go selection runs the connector runtime suite offline, once per tag
     expect(taggedFailed.exit).toBe(3);
     expect((await readFile(record, "utf8")).split("\n")).toEqual(expected);
     expect(taggedFailed.stdout).toContain('"exit":3');
-    // The first set failing does not stop the second, and the first exit wins.
+    // The first set failing does not stop the others, and the first exit wins.
     await rm(record);
     const bothFailed = await run(directory, "go", {
       ...env,

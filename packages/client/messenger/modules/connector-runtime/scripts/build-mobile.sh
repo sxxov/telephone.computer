@@ -4,11 +4,14 @@ set -euo pipefail
 # Builds the Go connector runtime for the app: the iOS xcframework and the
 # Android AAR (arm64 phones and the x86_64 emulator) under .build/connector.
 #
-#   build-mobile.sh [--platform ios|android|all] [--fake-connector] [--skip-tests]
+#   build-mobile.sh [--platform ios|android|all] [--fake-connector | --recorder] [--skip-tests]
 #
 # --fake-connector builds an end-to-end binary: WhatsApp is replaced by the
 # scripted fake source (go/fakeconnector, M5). Never ship it; a release build
 # runs this script without the flag, which overwrites the same outputs.
+# --recorder builds the recorder binary (V1-13): the real WhatsApp source with
+# the tap that records its events, scrubbed, once armed (go/replay, the
+# workflow in its package documentation). Never ship it either.
 # --skip-tests leaves out the Go tests that otherwise run first, under the build's own tags (a build of a
 # tree whose Go packages are unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
 #
@@ -17,9 +20,10 @@ set -euo pipefail
 # and its slides stay up long enough to capture each one. It is linked into the fake source's build
 # (mobile.fakePairingDelay), which a release build does not contain.
 
-usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector] [--skip-tests]"
+usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector | --recorder] [--skip-tests]"
 platform="all"
 fake=""
+recorder=""
 run_tests="yes"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -29,6 +33,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --fake-connector)
       fake="fakeconnector"
+      shift
+      ;;
+    --recorder)
+      recorder="recorder"
       shift
       ;;
     --skip-tests)
@@ -43,6 +51,10 @@ while [[ $# -gt 0 ]]; do
 done
 if [[ "$platform" != "ios" && "$platform" != "android" && "$platform" != "all" ]]; then
   echo "$usage" >&2
+  exit 2
+fi
+if [[ -n "$fake" && -n "$recorder" ]]; then
+  echo "--recorder records the real WhatsApp source; the fake connector has none" >&2
   exit 2
 fi
 pairing_delay="${FAKE_SOURCE_PAIRING_DELAY:-}"
@@ -77,10 +89,14 @@ mkdir -p "$output"
 cd "$go_dir"
 ldflags=""
 [[ -z "$fake" ]] || tags="$tags $fake"
+[[ -z "$recorder" ]] || tags="$tags $recorder"
 # The whole Go suite runs under the tags the binary is built with, so an
 # end-to-end build tests the fake source it links and every real source (every
 # test but the fake source's own opens the real ones, whichever tags are set).
 [[ -z "$run_tests" ]] || go test -tags "$tags" ./...
+if [[ -n "$recorder" ]]; then
+  echo "Building the recorder connector runtime: never ship it" >&2
+fi
 if [[ -n "$fake" ]]; then
   echo "Building the end-to-end connector runtime: WhatsApp is the fake source" >&2
   if [[ -n "$pairing_delay" ]]; then

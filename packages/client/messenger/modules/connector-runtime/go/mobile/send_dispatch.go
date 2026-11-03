@@ -256,6 +256,7 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	}
 	marked = true
 	response, sourceErr := capture.inner.SendMessage(ctx, target, converted, *extra)
+	runtime.whatsAppSource.recordSend(target, converted, response, sourceErr)
 	next := localmatrix.SendOutcomeUnknown
 	if sourceErr == nil && response.ID == types.MessageID(saved.SourceTransactionID) && response.Chat == target {
 		next = localmatrix.SendSourceConfirmed
