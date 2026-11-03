@@ -2,7 +2,9 @@
 // variables are fly.toml's [env] and the app's secrets. Every variable is a row of vars, which both Load and
 // Example read, so .env.example (gen/.env.example, which mise run gen writes) lists exactly what Load reads. Every
 // variable is required, or required when another's value needs it: Load names each one that is missing, so a bad
-// deploy fails at its first boot instead of at its first request. Nothing else in the server reads the environment.
+// deploy fails at its first boot instead of at its first request. Nothing else in the server's code reads the
+// environment. The AWS SDK reads a few settings of its own: a proxy (HTTPS_PROXY, NO_PROXY), a retry mode
+// (AWS_NEW_RETRIES_2026), and what its user agent and tracing report (AWS_EXECUTION_ENV, Lambda's variables).
 package config
 
 import (
@@ -26,7 +28,8 @@ type Config struct {
 
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
 type Replica struct {
-	// Bucket and Prefix name the copy in object storage (s3://<bucket>/<prefix>); Bucket is empty for a directory.
+	// Bucket and Prefix name the copy in object storage (s3://<bucket>/<prefix>); Bucket is empty for a directory. The
+	// prefix is never empty, so the copy's keys are all under it.
 	Bucket, Prefix string
 	// Dir is the copy's directory (file://<dir>), outside the data directory; empty for a bucket.
 	Dir string
@@ -71,7 +74,11 @@ var vars = []variable{
 		name: "REPLICA", example: "s3://telephone-computer-staging-v3-backups/data",
 		doc: "Where the data directory's copy lives, which a boot on an empty volume restores: s3://<bucket>/<prefix> " +
 			"on Fly, with the AWS_ variables below, or file://<absolute directory> on this Mac (mise run dev:server).",
-		set: setReplica,
+		set: func(c *Config, v string) error {
+			r, err := ParseReplica(v)
+			c.Replica.Bucket, c.Replica.Prefix, c.Replica.Dir = r.Bucket, r.Prefix, r.Dir
+			return err
+		},
 	},
 	{
 		name: "AWS_ENDPOINT_URL_S3", example: "https://fly.storage.tigris.dev", needed: inBucket,
@@ -111,20 +118,29 @@ var vars = []variable{
 	},
 }
 
-// setReplica parses REPLICA: s3://<bucket>/<prefix>, whose prefix may be empty, or file://<absolute directory>.
-func setReplica(c *Config, v string) error {
+// ParseReplica parses a REPLICA value, the replica's location: s3://<bucket>/<prefix>, whose prefix may not be empty,
+// or file://<absolute directory>. The bucket's credentials are other variables.
+func ParseReplica(v string) (Replica, error) {
 	u, err := url.Parse(v)
-	switch {
-	case err != nil:
-		return err
-	case u.Scheme == "s3" && u.Host != "" && u.RawQuery == "":
-		c.Replica.Bucket, c.Replica.Prefix = u.Host, strings.Trim(u.Path, "/")
-	case u.Scheme == "file" && u.Host == "" && filepath.IsAbs(u.Path) && u.RawQuery == "":
-		c.Replica.Dir = filepath.Clean(u.Path)
-	default:
-		return errors.New("neither s3://<bucket>/<prefix> nor file://<absolute directory>")
+	if err != nil {
+		return Replica{}, err
 	}
-	return nil
+	switch prefix := strings.Trim(u.Path, "/"); {
+	case u.Scheme == "s3" && u.Host != "" && prefix != "" && u.RawQuery == "":
+		return Replica{Bucket: u.Host, Prefix: prefix}, nil
+	case u.Scheme == "file" && u.Host == "" && filepath.IsAbs(u.Path) && u.RawQuery == "":
+		return Replica{Dir: filepath.Clean(u.Path)}, nil
+	}
+	return Replica{}, errors.New("neither s3://<bucket>/<prefix> nor file://<absolute directory>")
+}
+
+// String is r's location as REPLICA gives it, which ParseReplica reads back. It holds no credential, so printing a
+// Replica never prints its secret key.
+func (r Replica) String() string {
+	if r.Bucket == "" {
+		return (&url.URL{Scheme: "file", Path: r.Dir}).String()
+	}
+	return (&url.URL{Scheme: "s3", Host: r.Bucket, Path: "/" + r.Prefix}).String()
 }
 
 // Load reads every variable through getenv, which is os.Getenv outside tests. It returns an error naming each

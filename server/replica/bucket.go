@@ -46,7 +46,7 @@ func newBucket(c config.Replica) bucket {
 	})}
 }
 
-// s3Bucket is a bucket in object storage, under a prefix: Tigris on Fly.
+// s3Bucket is a bucket in object storage, under a prefix, never empty (config.ParseReplica): Tigris on Fly.
 type s3Bucket struct {
 	client         *s3.Client
 	bucket, prefix string
@@ -70,10 +70,7 @@ func (b s3Bucket) get(ctx context.Context, key string) (io.ReadCloser, error) {
 }
 
 func (b s3Bucket) list(ctx context.Context) ([]string, error) {
-	in := &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket)}
-	if b.prefix != "" {
-		in.Prefix = aws.String(b.prefix + "/")
-	}
+	in := &s3.ListObjectsV2Input{Bucket: aws.String(b.bucket), Prefix: aws.String(b.prefix + "/")}
 	var keys []string
 	for pages := s3.NewListObjectsV2Paginator(b.client, in); pages.HasMorePages(); {
 		page, err := pages.NextPage(ctx)

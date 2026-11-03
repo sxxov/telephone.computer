@@ -7,18 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"telephone.computer/server/config"
 	"telephone.computer/tools/internal/command"
 )
 
 // agentPath is where the agent is uploaded on a drill machine: the image's /tmp, gone with the machine.
 const agentPath = "/tmp/drill-agent"
 
-// app is what the drill reads of server/fly.toml: the app, its region, its machine and its environment.
+// app is what the drill reads of server/fly.toml: the app, its region, its machine, its environment and where its
+// volume is mounted.
 type app struct {
 	Name   string            `json:"app"`
 	Region string            `json:"primary_region"`
@@ -27,6 +29,9 @@ type app struct {
 		Size   string `json:"size"`
 		Memory string `json:"memory"`
 	} `json:"vm"`
+	Mounts []struct {
+		Destination string `json:"destination"`
+	} `json:"mounts"`
 }
 
 // readApp parses the fly.toml at path through flyctl.
@@ -39,19 +44,20 @@ func readApp(ctx context.Context, path string) (app, error) {
 	if err := json.Unmarshal(out, &a); err != nil {
 		return app{}, err
 	}
-	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || a.Env["REPLICA"] == "" {
-		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]] and REPLICA in [env]", path)
+	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || len(a.Mounts) != 1 || a.Env["REPLICA"] == "" {
+		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]", path)
 	}
 	return a, nil
 }
 
 // replica is the REPLICA of a drill named run: the app's bucket, under the run's own prefix.
 func (a app) replica(run string) (string, error) {
-	u, err := url.Parse(a.Env["REPLICA"])
-	if err != nil || u.Scheme != "s3" || u.Host == "" {
+	r, err := config.ParseReplica(a.Env["REPLICA"])
+	if err != nil || r.Bucket == "" {
 		return "", fmt.Errorf("REPLICA in fly.toml is not s3://<bucket>/<prefix>")
 	}
-	return "s3://" + u.Host + "/" + run, nil
+	r.Prefix = run
+	return r.String(), nil
 }
 
 // fly runs flyctl against the app, recording every machine and volume it makes so the drill can remove them, and
@@ -88,13 +94,19 @@ func (f *fly) volume(ctx context.Context) (string, error) {
 	return v.ID, nil
 }
 
-// machine starts a machine named name from image, with volume at /data and the drill's replica, sized as fly.toml
-// sizes the server's, and returns its id once it has started. ports are extra services, such as the probe's.
+// machine starts a machine named name from image, with volume mounted and the environment as fly.toml gives the
+// server's, but for the drill's replica, sized as fly.toml sizes the server's, and returns its id once it has
+// started. ports are extra services, such as the probe's.
 func (f *fly) machine(ctx context.Context, image, name, volume, replica string, ports ...string) (string, error) {
 	args := []string{
 		"machine", "run", image, "--name", name, "--region", f.app.Region, "--vm-size", f.app.VM[0].Size,
-		"--vm-memory", strings.TrimSuffix(f.app.VM[0].Memory, "mb"), "--volume", volume + ":/data", "--restart", "no",
-		"--env", "DATA_DIR=/data", "--env", "ADDR=" + f.app.Env["ADDR"], "--env", "REPLICA=" + replica,
+		"--vm-memory", strings.TrimSuffix(f.app.VM[0].Memory, "mb"), "--restart", "no",
+		"--volume", volume + ":" + f.app.Mounts[0].Destination,
+	}
+	env := maps.Clone(f.app.Env)
+	env["REPLICA"] = replica
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		args = append(args, "--env", k+"="+env[k])
 	}
 	for _, p := range ports {
 		args = append(args, "--port", p)
