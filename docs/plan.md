@@ -57,7 +57,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in progress |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | todo |
-| V1-21 | Build the shared Go module | core-engineer | — | S1 | in progress |
+| V1-21 | Build the shared Go module | core-engineer | — | S1 | security review |
 | V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
 | V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
@@ -396,6 +396,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   - `formatted_body` becomes markup through one sanitizer;
   - ghosts become `person` rows;
   - `RoomFeatures` becomes capabilities.
+  - `shared/chatkey.CanonicalID` stops checking `"whatsapp"` and `@g.us`: a shared or per-receiver portal comes
+    from bridgev2 (`PortalKey.Receiver`), with the security engineer.
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
