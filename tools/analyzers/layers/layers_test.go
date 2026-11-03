@@ -17,5 +17,11 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/server/memories",
 		"telephone.computer/shared/httpstub",
 		"telephone.computer/tools/audit",
+		"telephone.computer/shared/gen/api/v1/apiv1connect",
+		"telephone.computer/server/api/gen/api/v1/apiv1server",
+		"telephone.computer/server/api",
+		"telephone.computer/server/fakeserver",
+		"telephone.computer/core/client",
+		"telephone.computer/tools/debug",
 	)
 }

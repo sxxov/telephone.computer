@@ -1,22 +1,32 @@
 // Package layers reports imports that cross the workspace's layers. In a go.work workspace every module can import
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
 // import each other, and nothing ships the tools. The test harness is a layer too: only tests import it.
+//
+// Serving a Connect service is layered too. Product code mounts a service through its generated server package (a
+// package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
+// handlers take content as sensitive types. Only those generated files may call a generated connect package's
+// New…Handler or connect.WithCodec, and only the generated connect packages may call connect's own New…Handler
+// functions: anything else would serve requests, or decode them under another content type, past those codecs.
 package layers
 
 import (
+	"go/ast"
+	"go/types"
 	"strconv"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports an import of a v3 module that the importing module's layer does not allow, and an import of the
-// test harness into a product file that is no test.
+// Analyzer reports an import of a v3 module that the importing module's layer does not allow, an import of the test
+// harness into a product file that is no test, and a Connect service mounted outside its generated server package.
 var Analyzer = &analysis.Analyzer{
 	Name: "layers",
-	Doc:  "reports imports across the workspace's layers: shared, then the core and the server, with tools beside",
-	Run:  run,
+	Doc: "reports imports across the workspace's layers: shared, then the core and the server, with tools beside; " +
+		"the test harness outside tests; and Connect handlers or codecs made outside the generated server packages",
+	Run: run,
 }
 
 const (
@@ -24,6 +34,8 @@ const (
 	core   = scope.Root + "/core"
 	server = scope.Root + "/server"
 	tools  = scope.Root + "/tools"
+
+	connect = "connectrpc.com/connect"
 )
 
 // allowed lists, for each module, the v3 modules it may import. Tools may import anything.
@@ -55,8 +67,53 @@ func run(pass *analysis.Pass) (any, error) {
 					"product input may pass through it", path)
 			}
 		}
+		checkServing(pass, file)
 	}
 	return nil, nil
+}
+
+// checkServing reports each use in file of a function that serves Connect calls or decodes them, unless file is
+// generated code of the kind of package that function is for.
+func checkServing(pass *analysis.Pass, file *ast.File) {
+	generated := ast.IsGenerated(file) && scope.Generated(pass.Pkg.Path())
+	ast.Inspect(file, func(node ast.Node) bool {
+		ident, ok := node.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
+		if !ok {
+			return true
+		}
+		kind := serving(fn)
+		if kind == "" || generated && strings.HasSuffix(pass.Pkg.Name(), kind) {
+			return true
+		}
+		pass.Reportf(ident.Pos(), "%s.%s is for the generated …%s packages alone: mount a Connect service "+
+			"through its generated …server package, whose codecs fail a request without quoting it and whose "+
+			"handlers take content as sensitive types", fn.Pkg().Name(), fn.Name(), kind)
+		return true
+	})
+}
+
+// serving is the kind of generated package that alone may use fn: "connect" for connect's own New…Handler functions,
+// which the generated connect packages build their handlers with; "server" for a generated connect package's
+// New…Handler and connect.WithCodec, which the generated server packages mount and decode with. It is "" for any
+// other function.
+func serving(fn *types.Func) string {
+	if fn.Pkg() == nil || fn.Signature().Recv() != nil {
+		return ""
+	}
+	path, name := fn.Pkg().Path(), fn.Name()
+	handler := strings.HasPrefix(name, "New") && strings.Contains(name, "Handler")
+	switch {
+	case path == connect && handler:
+		return "connect"
+	case path == connect && name == "WithCodec",
+		handler && scope.Generated(path) && strings.HasSuffix(fn.Pkg().Name(), "connect"):
+		return "server"
+	}
+	return ""
 }
 
 // module returns the v3 module a package belongs to, or "" for packages outside the workspace.
