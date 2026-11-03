@@ -31,23 +31,39 @@ linters:
           deny:
             - pkg: log$
               desc: log with log/slog
-        # Every command starts through tools/internal/command, which strips the variables that point git at a repository
-        # and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a repository bare.
+        # In tools/, every command starts through tools/internal/command, which strips the variables that point git at a
+        # repository and keeps a failed command's stderr for its error. Tests too: a test's git init once marked a
+        # repository bare.
         commands:
           files:
-            - $all
-            - "!**/tools/internal/command/*.go"
+            - "${config-path}/tools/**"
+            - "!${config-path}/tools/internal/command/*.go"
           deny:
             - pkg: os/exec$
               desc: start commands through telephone.computer/tools/internal/command
             - pkg: golang.org/x/sys/execabs
               desc: start commands through telephone.computer/tools/internal/command
+        # Product code, everything outside tools/, tests included, starts no process: the core runs in a phone sandbox,
+        # shared is both sides' library, and the server keeps content in memory and parses no media (RFC 2.1 T5, 7.4).
+        # A need comes by proposal, with its own runner.
+        processes:
+          files:
+            - $all
+            - "!${config-path}/tools/**"
+          deny:
+            - pkg: os/exec$
+              desc: product code starts no process (RFC 2.1 T5, 7.4)
+            - pkg: golang.org/x/sys/execabs
+              desc: product code starts no process (RFC 2.1 T5, 7.4)
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:
       forbid:
         - pattern: ^print(ln)?$
           msg: the builtins write to stderr unformatted; log with log/slog, or return the value
+        # The depguard rules above, for the calls that start a process without os/exec.
+        - pattern: ^(os\.StartProcess|syscall\.(Exec|ForkExec))$
+          msg: product code starts no process, and tools start commands through tools/internal/command
   exclusions:
     generated: lax
 
