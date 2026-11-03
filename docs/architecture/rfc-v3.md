@@ -1232,12 +1232,16 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
    LID mappings) and for outbound results. Replay therefore runs the upstream connector, bridgev2 and our Matrix side,
    which is where the defects were.
 2. **Scrubber.**
-   - **Never recorded or always dropped:** session material and all key material, including media keys and direct paths,
-     `AppStateSyncKeyShare` and `messageSecret`. Cases that need secrets, such as poll votes and encrypted reactions,
-     use synthetic keys re-encrypted at record time.
+   - **Never recorded:** session material. Cases that need secrets, such as poll votes and encrypted reactions, use
+     synthetic keys re-encrypted at record time.
+   - **Replaced, never kept:** key material, media keys and hashes, direct paths and media URLs, `AppStateSyncKeyShare`
+     key data and `messageSecret` become bytes of the same length, derived by a keyed hash under the recording's random
+     key, which is never written. No real key or path survives, while the upstream connector still sees each field's
+     presence, length and repeats, which choose its code paths (media ids, direct media, retries).
    - **Mapped:** JIDs, LIDs, numbers and push names go through a stable keyed hash, consistently inside text mentions,
      `quotedMessage` copies and edit targets. Text becomes same-length filler in the same script. Media becomes
-     same-type placeholders. Timestamps become relative.
+     same-type placeholders; inline thumbnails stay keyed bytes until a case needs a valid placeholder image. Timestamps
+     become relative.
    - **Untouched:** structure and field presence.
    - **Tested.** The scrubber is privacy-critical tooling: tests of its own prove no key material or original
      identifier survives. A diff summary is reviewed before anything is committed.
