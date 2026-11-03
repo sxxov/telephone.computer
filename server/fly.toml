@@ -18,7 +18,7 @@ primary_region = "sin"
   ignorefile = "Dockerfile.dockerignore"
 
 [env]
-  # The server's configuration (server/config, listed in server/.env.example); secrets are the app's Fly secrets.
+  # The server's configuration (server/config, listed in server/config/gen/.env.example); secrets are the app's Fly secrets.
   DATA_DIR = "/data"
   ADDR = ":8080"
 

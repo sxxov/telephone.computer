@@ -1,13 +1,10 @@
 package config
 
 import (
-	"flag"
 	"os"
 	"strings"
 	"testing"
 )
-
-var update = flag.Bool("update", false, "rewrite server/.env.example from Example")
 
 func TestLoadReadsEveryVariable(t *testing.T) {
 	t.Parallel()
@@ -34,24 +31,20 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 	}
 }
 
-// .env.example is generated: this test fails when it differs from Example, and -update rewrites it.
+// gen/.env.example is what mise run gen writes from Example, and check:gen fails when it drifts; this test fails as
+// soon as vars changes, and checks that every variable is listed.
 func TestEnvExampleIsCurrent(t *testing.T) {
-	const path = "../.env.example"
-	if *update {
-		if err := os.WriteFile(path, []byte(Example()), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	have, err := os.ReadFile(path)
+	t.Parallel()
+	have, err := os.ReadFile("gen/.env.example")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(have) != Example() {
-		t.Fatalf("server/.env.example is stale: run go test ./server/config -update\nhave:\n%s\nwant:\n%s", have, Example())
+		t.Fatalf("server/config/gen/.env.example is stale: run mise run gen\nhave:\n%s\nwant:\n%s", have, Example())
 	}
 	for _, v := range vars {
 		if !strings.Contains(string(have), "\n"+v.name+"=") {
-			t.Errorf("server/.env.example lacks %s", v.name)
+			t.Errorf("server/config/gen/.env.example lacks %s", v.name)
 		}
 	}
 }

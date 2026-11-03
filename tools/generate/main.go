@@ -1,5 +1,6 @@
-// Command generate runs every code generator (buf generate, then sqlc), writing the gen/ directories. With --check it
-// writes nothing and fails when any gen/ directory differs from what the generators would write now.
+// Command generate runs every code generator (buf generate, sqlc, then the server's .env.example from server/config),
+// writing the gen/ directories. With --check it writes nothing and fails when any gen/ directory differs from what the
+// generators would write now.
 package main
 
 import (
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"telephone.computer/server/config"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/git"
 )
@@ -56,7 +58,8 @@ func run(check bool) (err error) {
 // templates are buf's generation templates: the product's, then the codegen fixture's, whose input is its own files.
 var templates = []string{"buf.gen.yaml", "tools/codegen/fixture/buf.gen.yaml"}
 
-// generate runs every generator, buf then sqlc, rooting their output at dir, or in the tree when dir is empty.
+// generate runs every generator, buf, sqlc, then .env.example, rooting their output at dir, or in the tree when dir is
+// empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
 	// option types in shared/gen, which buf's clean deletes before any plugin starts.
@@ -80,10 +83,18 @@ func generate(dir string) (err error) {
 		}
 	}
 	if dir == "" {
-		return command.Run(context.Background(), shown(""), "sqlc", "generate")
+		err = command.Run(context.Background(), shown(""), "sqlc", "generate")
+	} else {
+		err = sqlcInto(dir)
 	}
-	return sqlcInto(dir)
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(dir, envExample), []byte(config.Example()))
 }
+
+// envExample is the server's environment, every variable server/config reads, generated from config.Example.
+const envExample = "server/config/gen/.env.example"
 
 // sqlcInto runs sqlc with its output rooted at dir. sqlc writes only where sqlc.yaml says, so it runs on a copy of its
 // inputs (the config and every .sql file outside gen/), and what it writes under gen/ moves into dir.
@@ -130,6 +141,10 @@ func copyFile(from, to string) error {
 	if err != nil {
 		return err
 	}
+	return writeFile(to, b)
+}
+
+func writeFile(to string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
