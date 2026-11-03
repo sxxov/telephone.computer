@@ -1,83 +1,54 @@
 package store
 
 import (
+	"encoding/hex"
+	"flag"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
+
+// diffGolden holds Diff's cases for the apps' tests, beside the other codec goldens: a line per case, its name, then the
+// rows before, the update and the rows after, each an encoded ObserveTimelineResponse in hex, the rows as snapshots.
+// WireTests.swift and WireTest.kt apply each update to the rows before with the apps' own Observed and expect the rows
+// after, so Diff is held to the code that applies it, not to a copy of it.
+const diffGolden = "../../tools/codegen/testdata/diff.txt"
+
+var rewriteGolden = flag.Bool("update", false, "rewrite "+diffGolden+" from Diff")
+
+// row is a timeline row with a key and text, and the time and status every row carries.
+func row(key, text string) *corev1.TimelineRow {
+	return &corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
+		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT}
+}
 
 // rows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.
 func rows(specs ...string) []*corev1.TimelineRow {
 	out := make([]*corev1.TimelineRow, len(specs))
 	for i, spec := range specs {
 		key, text, _ := strings.Cut(spec, ":")
-		out[i] = &corev1.TimelineRow{Key: key, Text: text}
+		out[i] = row(key, text)
 	}
 	return out
 }
 
-// apply is RowChange's meaning, as each app's Observed<Row> implements it: the oracle the diffs are held to. A change
-// naming a row the list lacks is an error.
-func apply(list []*corev1.TimelineRow, update Update[*corev1.TimelineRow]) ([]*corev1.TimelineRow, error) {
-	if update.Snapshot {
-		return slices.Clone(update.Rows), nil
+// window is a random list of up to n distinct rows, each with one of two texts.
+func window(random *rand.Rand, n int) []*corev1.TimelineRow {
+	var out []*corev1.TimelineRow
+	for _, i := range random.Perm(n)[:random.IntN(n+1)] {
+		out = append(out, row(fmt.Sprint(i), fmt.Sprint(random.IntN(2))))
 	}
-	list = slices.Clone(list)
-	for _, change := range update.Changes {
-		var err error
-		switch change := change.Change.(type) {
-		case *corev1.RowChange_Insert_:
-			list, err = place(list, update.Rows[change.Insert.Row], change.Insert.AfterKey)
-		case *corev1.RowChange_Update_:
-			row := update.Rows[change.Update.Row]
-			var i int
-			if i, err = find(list, row.Key); err == nil {
-				list[i] = row
-			}
-		case *corev1.RowChange_Remove_:
-			var i int
-			if i, err = find(list, change.Remove.Key); err == nil {
-				list = slices.Delete(list, i, i+1)
-			}
-		case *corev1.RowChange_Move_:
-			var i int
-			if i, err = find(list, change.Move.Key); err == nil {
-				row := list[i]
-				list, err = place(slices.Delete(list, i, i+1), row, change.Move.AfterKey)
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return list, nil
-}
-
-// find is the index of the row keyed key.
-func find(list []*corev1.TimelineRow, key string) (int, error) {
-	if i := slices.IndexFunc(list, func(row *corev1.TimelineRow) bool { return row.Key == key }); i >= 0 {
-		return i, nil
-	}
-	return 0, fmt.Errorf("no row %q in %v", key, keys(list))
-}
-
-// place puts row after the row keyed afterKey, or first when afterKey is empty.
-func place(list []*corev1.TimelineRow, row *corev1.TimelineRow, afterKey string) ([]*corev1.TimelineRow, error) {
-	at := 0
-	if afterKey != "" {
-		i, err := find(list, afterKey)
-		if err != nil {
-			return nil, err
-		}
-		at = i + 1
-	}
-	return slices.Insert(list, at, row), nil
+	return out
 }
 
 func keys(list []*corev1.TimelineRow) []string {
@@ -89,17 +60,17 @@ func keys(list []*corev1.TimelineRow) []string {
 }
 
 // describe writes an update's changes as short words, for exact expectations.
-func describe(update Update[*corev1.TimelineRow]) string {
-	if update.Snapshot {
-		return "snapshot " + strings.Join(keys(update.Rows), " ")
+func describe(update *corev1.ObserveTimelineResponse) string {
+	if update.GetSnapshot() {
+		return "snapshot " + strings.Join(keys(update.GetRows()), " ")
 	}
-	words := make([]string, len(update.Changes))
-	for i, change := range update.Changes {
+	words := make([]string, len(update.GetChanges()))
+	for i, change := range update.GetChanges() {
 		switch change := change.Change.(type) {
 		case *corev1.RowChange_Insert_:
-			words[i] = fmt.Sprintf("insert %s after %q", update.Rows[change.Insert.Row].Key, change.Insert.AfterKey)
+			words[i] = fmt.Sprintf("insert %s after %q", update.GetRows()[change.Insert.Row].Key, change.Insert.AfterKey)
 		case *corev1.RowChange_Update_:
-			words[i] = "update " + update.Rows[change.Update.Row].Key
+			words[i] = "update " + update.GetRows()[change.Update.Row].Key
 		case *corev1.RowChange_Remove_:
 			words[i] = "remove " + change.Remove.Key
 		case *corev1.RowChange_Move_:
@@ -113,66 +84,58 @@ func equalRows(a, b []*corev1.TimelineRow) bool {
 	return slices.EqualFunc(a, b, func(x, y *corev1.TimelineRow) bool { return proto.Equal(x, y) })
 }
 
+// diffCases are Diff's named cases: the rows before and after, and the changes it sends, in short words.
+var diffCases = map[string]struct {
+	before, after []*corev1.TimelineRow
+	want          string
+}{
+	"the same rows":              {rows("a", "b", "c"), rows("a", "b", "c"), ""},
+	"a new last row":             {rows("a", "b", "c"), rows("a", "b", "c", "d"), `insert d after "c"`},
+	"a new first row":            {rows("a", "b", "c"), rows("z", "a", "b", "c"), `insert z after ""`},
+	"a new middle row":           {rows("a", "b", "c"), rows("a", "x", "b", "c"), `insert x after "a"`},
+	"a row that left":            {rows("a", "b", "c"), rows("a", "c"), "remove b"},
+	"a row that changed":         {rows("a", "b:sent", "c"), rows("a", "b:read", "c"), "update b"},
+	"a row that went to the top": {rows("a", "b", "c", "d"), rows("d", "a", "b", "c"), `move d after ""`},
+	"a row that went down":       {rows("a", "b", "c", "d"), rows("b", "c", "a", "d"), `move a after "c"`},
+	"a row that moved and changed": {rows("a", "b", "c:old", "d"), rows("c:new", "a", "b", "d"),
+		`move c after "", update c`},
+	"a window that slid by one": {rows("a", "b", "c", "d"), rows("b", "c", "d", "e"),
+		`remove a, insert e after "d"`},
+	"changes that outnumber the rows": {rows("a", "b", "c"), rows("x", "y"), "snapshot x y"},
+	"every row gone":                  {rows("a", "b"), nil, "snapshot "},
+	"a first row":                     {nil, rows("a"), `insert a after ""`},
+}
+
 func TestDiffSendsTheFewestKeyedChangesThatTurnTheRowsBeforeIntoTheRowsAfter(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
-		before, after []*corev1.TimelineRow
-		want          string
-	}{
-		"the same rows":              {rows("a", "b", "c"), rows("a", "b", "c"), ""},
-		"a new last row":             {rows("a", "b", "c"), rows("a", "b", "c", "d"), `insert d after "c"`},
-		"a new first row":            {rows("a", "b", "c"), rows("z", "a", "b", "c"), `insert z after ""`},
-		"a new middle row":           {rows("a", "b", "c"), rows("a", "x", "b", "c"), `insert x after "a"`},
-		"a row that left":            {rows("a", "b", "c"), rows("a", "c"), "remove b"},
-		"a row that changed":         {rows("a", "b:sent", "c"), rows("a", "b:read", "c"), "update b"},
-		"a row that went to the top": {rows("a", "b", "c", "d"), rows("d", "a", "b", "c"), `move d after ""`},
-		"a row that went down":       {rows("a", "b", "c", "d"), rows("b", "c", "a", "d"), `move a after "c"`},
-		"a row that moved and changed": {rows("a", "b", "c:old", "d"), rows("c:new", "a", "b", "d"),
-			`move c after "", update c`},
-		"a window that slid by one": {rows("a", "b", "c", "d"), rows("b", "c", "d", "e"),
-			`remove a, insert e after "d"`},
-		"changes that outnumber the rows": {rows("a", "b", "c"), rows("x", "y"), "snapshot x y"},
-		"every row gone":                  {rows("a", "b"), nil, "snapshot "},
-		"a first row":                     {nil, rows("a"), `insert a after ""`},
-	} {
+	for name, tc := range diffCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			update, changed := Diff(tc.before, tc.after)
+			update, changed := Diff(tc.before, tc.after, corev1.NewObserveTimelineResponse)
 			if got := describe(update); got != tc.want || changed != (tc.want != "") {
 				t.Errorf("got %q (changed %v), want %q", got, changed, tc.want)
-			}
-			if got, err := apply(tc.before, update); err != nil || !equalRows(got, tc.after) {
-				t.Errorf("applying %q gives %v (%v), want %v", describe(update), keys(got), err, keys(tc.after))
 			}
 		})
 	}
 }
 
-// For any two windows, the update turns the first into the second, and moves only the rows outside the largest set
-// that keeps its order.
+// For any two windows, Diff reports a change exactly when they differ, a snapshot is the rows after, and an update
+// moves only the rows outside the largest set that keeps its order. That the update turns the first window into the
+// second, the apps' tests prove on the golden's sample.
 func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 	t.Parallel()
 	random := rand.New(rand.NewPCG(1, 2))
-	window := func() []*corev1.TimelineRow {
-		var out []*corev1.TimelineRow
-		for _, i := range random.Perm(12)[:random.IntN(13)] {
-			out = append(out, &corev1.TimelineRow{Key: fmt.Sprint(i), Text: fmt.Sprint(random.IntN(2))})
-		}
-		return out
-	}
 	for range 2000 {
-		before, after := window(), window()
-		update, changed := Diff(before, after)
-		got, err := apply(before, update)
-		if err != nil || !equalRows(got, after) || changed == equalRows(before, after) {
-			t.Fatalf("%v to %v: %q (changed %v) gives %v (%v)", keys(before), keys(after), describe(update), changed,
-				keys(got), err)
+		before, after := window(random, 12), window(random, 12)
+		update, changed := Diff(before, after, corev1.NewObserveTimelineResponse)
+		if changed == equalRows(before, after) || update.GetSnapshot() && !equalRows(update.GetRows(), after) {
+			t.Fatalf("%v to %v: %q (changed %v)", keys(before), keys(after), describe(update), changed)
 		}
-		if update.Snapshot {
+		if update.GetSnapshot() {
 			continue
 		}
 		moves := 0
-		for _, change := range update.Changes {
+		for _, change := range update.GetChanges() {
 			if change.GetMove() != nil {
 				moves++
 			}
@@ -180,6 +143,45 @@ func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 		if want := fewestMoves(before, after); moves != want {
 			t.Fatalf("%v to %v: %d moves, want %d: %q", keys(before), keys(after), moves, want, describe(update))
 		}
+	}
+}
+
+// The golden holds every named case that changes, and a seeded sample of random windows, as Diff writes them now. A
+// change to Diff's output fails here until `go test ./store -update` rewrites the golden, whose diff is reviewed and
+// whose cases the apps' tests then apply.
+func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
+	t.Parallel()
+	hexOf := func(m proto.Message) string {
+		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hex.EncodeToString(b)
+	}
+	var lines []string
+	line := func(name string, before, after []*corev1.TimelineRow) {
+		if update, changed := Diff(before, after, corev1.NewObserveTimelineResponse); changed {
+			lines = append(lines, strings.Join([]string{name,
+				hexOf(corev1.NewObserveTimelineResponse(true, before, nil)), hexOf(update),
+				hexOf(corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(diffCases)) {
+		line(strings.ReplaceAll(name, " ", "_"), diffCases[name].before, diffCases[name].after)
+	}
+	random := rand.New(rand.NewPCG(3, 4))
+	for i := range 64 {
+		line(fmt.Sprintf("random_%02d", i), window(random, 8), window(random, 8))
+	}
+	want := strings.Join(lines, "\n") + "\n"
+	if *rewriteGolden {
+		if err := os.WriteFile(diffGolden, []byte(want), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if got, err := os.ReadFile(diffGolden); err != nil || string(got) != want {
+		t.Errorf("%s does not hold Diff's output (%v); rewrite it with -update and review its diff", diffGolden, err)
 	}
 }
 

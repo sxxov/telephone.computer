@@ -126,7 +126,7 @@ func BenchmarkTimelineReadAgainWithNoChange(b *testing.B) {
 	}
 	sent := read()
 	for b.Loop() {
-		if _, changed := Diff(sent, read()); changed {
+		if _, changed := Diff(sent, read(), corev1.NewObserveTimelineResponse); changed {
 			b.Fatal("the rows changed")
 		}
 	}

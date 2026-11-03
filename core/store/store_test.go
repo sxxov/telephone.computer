@@ -104,7 +104,7 @@ func keysOf(rowids []int64) []string {
 
 // observed is one thing an observed timeline did: send an update, or end with an error before ctx ended.
 type observed struct {
-	update Update[*corev1.TimelineRow]
+	update *corev1.ObserveTimelineResponse
 	err    error
 }
 
@@ -114,8 +114,7 @@ func observe(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest) 
 	go func() {
 		err := s.ObserveTimeline(ctx, req, func(response *corev1.ObserveTimelineResponse) error {
 			select {
-			case out <- observed{update: Update[*corev1.TimelineRow]{Snapshot: response.Snapshot, Rows: response.Rows,
-				Changes: response.Changes}}:
+			case out <- observed{update: response}:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
@@ -131,12 +130,12 @@ func observe(ctx context.Context, s *Store, req *corev1.ObserveTimelineRequest) 
 
 // next is the observer's next update, or why none came within the deadline. In a bubble the deadline passes only
 // once every goroutine in it waits, so it reports an update that will never come, at once.
-func next(updates <-chan observed) (Update[*corev1.TimelineRow], error) {
+func next(updates <-chan observed) (*corev1.ObserveTimelineResponse, error) {
 	select {
 	case o := <-updates:
 		return o.update, o.err
 	case <-time.After(5 * time.Second):
-		return Update[*corev1.TimelineRow]{}, errors.New("no update within 5 s")
+		return nil, errors.New("no update within 5 s")
 	}
 }
 
@@ -162,13 +161,14 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 			{Key: rowKey(four), SenderName: "+60123", Text: "four",
 				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED},
 		}
-		for i, row := range snapshot.Rows {
+		for i, row := range snapshot.GetRows() {
 			if want[i].SentAt = row.SentAt; row.SentAt.AsTime().UnixMilli() != int64(2000+1000*i) {
 				t.Errorf("row %s was sent at %v, want %d ms", row.Key, row.SentAt.AsTime(), 2000+1000*i)
 			}
 		}
-		if !snapshot.Snapshot || !equalRows(snapshot.Rows, want) {
-			t.Fatalf("first update: snapshot %v, rows %v; want the snapshot %v", snapshot.Snapshot, snapshot.Rows, want)
+		if !snapshot.GetSnapshot() || !equalRows(snapshot.GetRows(), want) {
+			t.Fatalf("first update: snapshot %v, rows %v; want the snapshot %v", snapshot.GetSnapshot(), snapshot.GetRows(),
+				want)
 		}
 
 		steps := []struct {
@@ -249,9 +249,9 @@ func TestObserveTimelineCentresAnAnchoredWindow(t *testing.T) {
 				}
 				snapshot, err := next(observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey,
 					AnchorKey: tc.anchor(all), Limit: tc.limit}))
-				got, want := keys(snapshot.Rows), keysOf(all[tc.from:tc.to])
-				if err != nil || !snapshot.Snapshot || !slices.Equal(got, want) {
-					t.Errorf("got %v (snapshot %v, %v), want the snapshot %v", got, snapshot.Snapshot, err, want)
+				got, want := keys(snapshot.GetRows()), keysOf(all[tc.from:tc.to])
+				if err != nil || !snapshot.GetSnapshot() || !slices.Equal(got, want) {
+					t.Errorf("got %v (snapshot %v, %v), want the snapshot %v", got, snapshot.GetSnapshot(), err, want)
 				}
 			})
 		})
@@ -268,8 +268,8 @@ func TestObserveTimelineKeepsAnAnchoredWindowWhereItOpenedWhenTheAnchorGoes(t *t
 		}
 		updates := observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, AnchorKey: rowKey(all[4]),
 			Limit: 4})
-		if snapshot, err := next(updates); err != nil || !slices.Equal(keys(snapshot.Rows), keysOf(all[3:7])) {
-			t.Fatalf("snapshot %v (%v), want %v", keys(snapshot.Rows), err, keysOf(all[3:7]))
+		if snapshot, err := next(updates); err != nil || !slices.Equal(keys(snapshot.GetRows()), keysOf(all[3:7])) {
+			t.Fatalf("snapshot %v (%v), want %v", keys(snapshot.GetRows()), err, keysOf(all[3:7]))
 		}
 		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
 			return q.DeleteMessage(context.Background(), all[4])
@@ -295,7 +295,7 @@ func TestEveryCommittedWriteReachesEveryObserverAtOnce(t *testing.T) {
 			observe(t.Context(), s, &corev1.ObserveTimelineRequest{ChatKey: seedKey, Limit: 10}),
 		}
 		for _, updates := range observers {
-			if update, err := next(updates); err != nil || !update.Snapshot || len(update.Rows) != 0 {
+			if update, err := next(updates); err != nil || !update.GetSnapshot() || len(update.GetRows()) != 0 {
 				t.Fatalf("first update %q (%v), want an empty snapshot", describe(update), err)
 			}
 		}

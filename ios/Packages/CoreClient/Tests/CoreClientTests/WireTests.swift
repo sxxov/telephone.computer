@@ -3,16 +3,20 @@ import Testing
 
 @testable import CoreClient
 
-/// The golden files in tools/codegen/testdata, which the Kotlin tests read too: lines of a name and a value. wire.txt
-/// holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path segments,
-/// in UTF-8 hex, with their escaped form.
+/// The golden files in tools/codegen/testdata, which the Kotlin tests read too: lines of a name and its values.
+/// wire.txt holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path
+/// segments, in UTF-8 hex, with their escaped form; diff.txt holds the core's diffs, as core/store/diff_test.go writes
+/// them.
 enum Golden {
-    static func pairs(_ file: String) throws -> [(String, String)] {
+    static func lines(_ file: String) throws -> [[String]] {
         let url = URL(filePath: #filePath).appending(path: "../../../../../../tools/codegen/testdata/" + file)
         return try String(contentsOf: url.standardizedFileURL, encoding: .utf8).split(separator: "\n").map { line in
-            let pair = line.split(separator: " ")
-            return (String(pair[0]), String(pair[1]))
+            line.split(separator: " ").map(String.init)
         }
+    }
+
+    static func pairs(_ file: String) throws -> [(String, String)] {
+        try lines(file).map { ($0[0], $0[1]) }
     }
 
     static let wireHex = Result { Dictionary(uniqueKeysWithValues: try pairs("wire.txt")) }
@@ -59,6 +63,22 @@ struct Transport: CoreTransport {
     #expect(rows.map(\.key) == ["a"])
     #expect(rows[0].senderName == "A" && rows[0].fromMe && rows[0].status == .sent)
     #expect(rows[0].sentAt == Date(timeIntervalSince1970: 1234 + 5e-9))
+}
+
+/// Each of the core's diffs in the golden, applied to the rows before, gives the rows after: the core's Diff is held to
+/// this apply, the one the screens use.
+@Test func eachDiffOfTheCoreTurnsTheRowsBeforeIntoTheRowsAfter() throws {
+    func decoded(_ hex: String) throws -> ObserveTimelineResponse {
+        var reader = ProtoReader(Golden.bytes(hex))
+        return try ObserveTimelineResponse(proto: &reader)
+    }
+    let cases = try Golden.lines("diff.txt")
+    #expect(!cases.isEmpty)
+    for fields in cases {
+        var rows = try decoded(fields[1]).rows
+        try Observed(decoded(fields[2])).apply(to: &rows)
+        #expect(try rows == decoded(fields[3]).rows, "\(fields[0])")
+    }
 }
 
 @Test func aChangeOutsideTheRowsFailsDecoding() {

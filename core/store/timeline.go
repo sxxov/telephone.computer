@@ -34,10 +34,7 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 			anchor = position
 		}
 		return timelineWindow(ctx, q, req.ChatKey, *anchor, int64(req.Limit))
-	}, func(update Update[*corev1.TimelineRow]) error {
-		return send(&corev1.ObserveTimelineResponse{Snapshot: update.Snapshot, Rows: update.Rows,
-			Changes: update.Changes})
-	})
+	}, corev1.NewObserveTimelineResponse, send)
 }
 
 // anchorPosition is where the row keyed anchorKey sits in its chat, or newest when there is no anchor or the chat has

@@ -11,14 +11,18 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-// The golden files in tools/codegen/testdata, which the Swift tests read too: lines of a name and a value. wire.txt
+// The golden files in tools/codegen/testdata, which the Swift tests read too: lines of a name and its values. wire.txt
 // holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path segments, in
-// UTF-8 hex, with their escaped form. Gradle runs the tests in this module's folder.
-private fun golden(file: String) =
+// UTF-8 hex, with their escaped form; diff.txt holds the core's diffs, as core/store/diff_test.go writes them. Gradle
+// runs the tests in this module's folder.
+private fun lines(file: String) =
     File("../../tools/codegen/testdata/$file")
         .readLines()
-        .map { it.substringBefore(' ') to it.substringAfter(' ') }
+        .map { it.split(' ') }
+
+private fun golden(file: String) = lines(file).map { it[0] to it[1] }
 
 private val wireHex = golden("wire.txt").toMap()
 
@@ -69,6 +73,18 @@ class WireTest {
                 awaitComplete()
             }
         }
+
+    // Each of the core's diffs in the golden, applied to the rows before, gives the rows after: the core's Diff is held
+    // to this applyTo, the one the screens use.
+    @Test
+    fun eachDiffOfTheCoreTurnsTheRowsBeforeIntoTheRowsAfter() {
+        fun decoded(hex: String) = ObserveTimelineResponse.read(ProtoReader(bytes(hex)))
+        val cases = lines("diff.txt")
+        assertTrue(cases.isNotEmpty())
+        for ((name, before, update, after) in cases) {
+            assertEquals(decoded(after).rows, observed(decoded(update)).applyTo(decoded(before).rows), name)
+        }
+    }
 
     @Test
     fun aChangeOutsideTheRowsFailsDecoding() {

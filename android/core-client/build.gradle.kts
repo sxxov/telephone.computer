@@ -13,7 +13,11 @@ kotlin {
 
 // The tests read the golden files the Go and Swift tests read, so a change to them reruns the tests.
 tasks.test {
-    inputs.files("../../tools/codegen/testdata/wire.txt", "../../tools/codegen/testdata/deeplinks.txt")
+    inputs.files(
+        "../../tools/codegen/testdata/wire.txt",
+        "../../tools/codegen/testdata/deeplinks.txt",
+        "../../tools/codegen/testdata/diff.txt",
+    )
 }
 
 dependencies {
