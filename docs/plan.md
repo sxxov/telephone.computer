@@ -38,7 +38,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-12 | Run the restore drill | server-engineer | — | S1 | in progress |
+| V1-12 | Run the restore drill | server-engineer | — | S1 | in review |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
@@ -60,7 +60,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | todo |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
-| V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in progress |
+| V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
@@ -412,7 +412,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the server before it deletes the secret; host implementations build their errors without the value.
 
   The client is the second reader of the methods that need no session (`identity.Gate` is the first), so it promotes
-  that list to a method option in `schema/`, read by both through generated code.
+  that list to a method option in `schema/`, read by both through generated code. The core keeps a window until an
+  acknowledged receipt and re-uploads after `next_at`; an answer may carry a summary and a `next_at` together (RFC
+  §7.3).
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
@@ -441,6 +443,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `authz.Check`, with an arch test that no other package reads membership or assignment;
   - staging entitlements for dev sign-ins. The phone-number bypass (BI-8) lands with `RegisterChats` in V2-29;
   - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with;
+  - state and chat versions drawn from the clock (V2-20's too), so a restored server never issues one a device holds;
+    and `server/replica`'s wait for a landed `control.db` copy before a write that removes access answers, first for
+    unassignment, converting V2-12's device revocation in the same effort (RFC §7.2);
   - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
     an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
 - **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
@@ -491,8 +496,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - detached processing per (tenant, chat) lane;
   - the processed set and `deleted_source`;
   - the tenant transaction with its receipt, then the idempotent control transaction;
-  - a receipt replay after a crash.
-- **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, and a quota refusal.
+  - a receipt replay after a crash;
+  - a receipt stores its commit time and becomes the acknowledgement only once both replica sets' `Through` is past
+    it; until then the answer carries `next_at` (RFC §7.2, §7.3; V1-12's review).
+- **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, a quota refusal, and a
+  restore whose tenant copy is older than `control.db`'s.
 
 ### V2-16 · Build the memories API, deletes and edits
 **Role** server-engineer · **With** memory-ai-engineer · **RFC** [§7.3](architecture/rfc-v3.md#73-work-model-the-device-is-the-durable-queue) [§7.9](architecture/rfc-v3.md#79-api)
@@ -524,6 +532,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `umask 077` whoever runs the server, since SQLite creates its files 0644 and RFC §7.4's separate-uid option needs
     them unreadable to other uids; and a body read deadline, so a slow body can't hold a goroutine (V2-12's security
     review);
+  - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
+    keeps no versions and the volume has no scheduled snapshots; the product steward records where Tigris stores and
+    caches the data (V1-12's security review);
   - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
   - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
     `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
@@ -552,7 +563,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - gives secrets content's rules, reach and shape checks in check:sensitivity and the content analyzer;
   - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
   - makes `goserver.go`'s `unfitForURL` "any level but NONE";
-  - has V2-06's redacting Kotlin and Swift printers cover secrets.
+  - has V2-06's redacting Kotlin and Swift printers cover secrets;
+  - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, and the bucket's `SecretAccessKey`,
+    revealed only in `server/replica` (its access key id stays an identifier).
 
   Codegen also derives each call's read limit from its schema bounds, replacing V2-12's 64 KiB for `AuthService`,
   with a meta-test that every call admitted without a session has one.
@@ -574,7 +587,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - candidates (FTS BM25, recent memories, the same people) with an exact rerank, across member files with deadlines
     and coverage. The memory index is the second FTS5 table, so `core/store/search_test.go`'s check that the
     `tokenize` literal is `searchtext.Tokenizer` moves into `tools/storecheck` for every table (V2-01's review);
-  - the cache with epochs and conditional writes;
+  - the cache with epochs and conditional writes. A restore empties it, since its rows may cite memories newer than
+    their tenant file's copy (RFC §7.2);
   - Get, Generate and Ask. Ask is private and never cached;
   - insert-only replyable flags, and the watermark;
   - one L4 race test per S06 trigger (§7.6).
@@ -831,15 +845,23 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** ios-engineer (flow owner on both platforms) · **With** android-engineer · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§5.4](architecture/rfc-v3.md#54-storage-on-the-device)
 - **Goal.** People control their devices, linked accounts, data and notifications.
 - **Notes.** Devices and revoke; linked networks and unlink; notification settings (every message notifies, honouring
-  the source's mute); account deletion and erase.
+  the source's mute); account deletion and erase. The deletion screen states how long erasure takes, and no backup
+  retention, since the bucket is the only backup (RFC §7.7).
 - **Done when.** The ID, NO-3 and ME-7 rows are evidenced on both platforms.
 
 ### V4-06 · Build erasure
 **Role** server-engineer · **With** security-engineer (blocking) · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** Deleting an account erases it everywhere, including from backups, and a restore cannot bring it back.
-- **Notes.** It writes `deletion_log`, then runs resumable `deferred` steps: memberships, owned Spaces, cache rows,
-  chat epochs, the tenant file and the bucket prefix. The log is re-applied after any restore.
-- **Done when.** An L5 test restores a backup taken before a deletion and the account stays gone.
+- **Notes.** RFC §7.7's order:
+  - one transaction writes `deletion_log` and revokes devices and sessions;
+  - the deletion answers once a copy of `control.db` holding it has landed (`server/replica`'s wait, from V2-13);
+  - resumable `deferred` steps: memberships, owned Spaces, cache rows, chat epochs, then the tenant file through
+    V1-12's one erasure function, which removes the bucket's copy before the file;
+  - `deletion_log` gains a finished mark, so every boot re-queues unfinished erasures;
+  - the user's tenant handles close before erasure so nothing recreates the file, and a tenant file with no account
+    is erasable (V1-12's security review).
+- **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
+  has answered, the account stays gone.
 
 ### V4-07 · Ship notifications on Android
 **Role** android-engineer · **RFC** [§5.8](architecture/rfc-v3.md#58-notifications) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background)
@@ -864,8 +886,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V4-09 · Run the L5 system suite
 **Role** test-architect · **With** systems-debugger · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) (L5) [§7.5](architecture/rfc-v3.md#75-ai-pipeline)
 - **Goal.** The system holds under kills, restores and Company volume.
-- **Notes.** `kill -9` mid-window; restore plus the deletion log; a 50k-message import; Space search at Company volume
-  within the p95 budget. Its `kill -9` test in `server/system` may add a test-file exemption to depguard's
+- **Notes.** `kill -9` mid-window; restore plus the deletion log; a kill between a tenant pass and a control pass,
+  then a restore, with no acknowledged window having lost its memories (RFC §7.2); a 50k-message import; Space search
+  at Company volume within the p95 budget. Its `kill -9` test in `server/system` may add a test-file exemption to depguard's
   `processes` rule in its own commit, with no new proposal (decided in V1-25's depguard split).
 - **Done when.** It runs nightly in at most 10 minutes, green.
 

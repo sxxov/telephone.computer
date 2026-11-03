@@ -567,8 +567,8 @@ The core is the only server client.
     writes each window to `upload` with a stable `window_key` (a digest of chat, kind and source ids).
   - **The upload.** `UploadWindow` carries the messages and a bounded context bundle: K preceding messages and every
     quoted target.
-  - **The acknowledgement.** The ack is the server's receipt. The core keeps a window until it sees that receipt: in
-    the upload's answer, in `GetChatState` or after a doorbell.
+  - **The acknowledgement.** The ack is the server's receipt, given once the bucket holds it (§7.3). The core keeps a
+    window until it sees that receipt: in the upload's answer, in `GetChatState` or after a doorbell.
   - **Retries.** Re-uploading an unacknowledged window after `next_at` is always safe: it joins the server's in-flight
     run or hits its receipt.
 - **State.** `GetState` (user level) and `GetChatState` (per chat) run with versions at start, on foreground, on a
@@ -796,11 +796,22 @@ binary, `fly deploy`.
   - one writer connection per open tenant file, WAL, `busy_timeout`, and a read pool;
   - Space search opens member files read-only from an LRU of handles: a sub-millisecond local open, with no token and
     no network.
-- **Replication**: Litestream (or an equivalent) to object storage.
-  - Sync intervals trade RPO against object-store writes: `control.db` every 10 s, tenant files every 60 s, about
-    US$1–3 a month at S3-class prices (to verify on Tigris).
+- **Replication**: `server/replica` copies the volume to a bucket, its only backup. Litestream, measured first, held
+  2.2 GB and 1.4 cores while watching 5,000 idle files, against a 256 MB machine.
+  - A pass copies each file that changed since the last complete pass whole: a `VACUUM INTO` snapshot, then one PUT.
+    Passes run every 10 s for `control.db` and every 60 s for tenant files, and alerting watches their lag (§7.10). If
+    a `control.db` pass outgrows its interval, `control.db` alone moves to WAL shipping.
+  - A copy leaves the bucket only through erasure (§7.7), never because its file is missing. The bucket keeps no
+    versions, and Fly's scheduled volume snapshots are off: an older backup would bring back deleted accounts, revoked
+    sessions and unassignments (C12).
   - A restore drill with thousands of files is a Phase 1 gate.
-  - Fly volume snapshots run daily as a second line.
+- **Restores** run on a boot that finds no `control.db`, once the lost machine and its volume are destroyed: tenant
+  files first, `control.db` last, then the suggestion cache is emptied, since its rows may cite memories newer than
+  their tenant file's copy. A restore goes back by up to a pass, so what that gap loses must fail closed:
+  - a window is acknowledged only once the bucket holds it (§7.3);
+  - a write that removes access answers once a copy of `control.db` holding it has landed: account deletion (§7.7), a
+    device's revocation, a chat's unassignment, a member's removal;
+  - state and chat versions are drawn from the clock, so a restored server never issues one a device already holds.
 
 | | Turso DB per tenant (today) | **SQLite file per tenant (chosen)** | Postgres + `tenant_id` + RLS |
 | --- | --- | --- | --- |
@@ -848,15 +859,16 @@ wait_ms)`.
    4. commit one **control transaction**, idempotent on `committed_windows(window_key)`: usage, replyable flags,
       suggestion cache rows (conditional, §7.6), chat versions and doorbells (into `deferred`).
 
-   The device's acknowledgement is the control row. After a crash between the two transactions, the next upload of the
+   The device's acknowledgement is the window's receipt, given once the control row exists and copies of both files
+   taken after it have landed in the bucket (§7.2). After a crash between the two transactions, the next upload of the
    same window re-applies the control effects from the tenant receipt without calling the LLM.
 5. **Answer.**
-   - If processing finished within `wait_ms`, the answer is the content-free summary. Foreground live windows wait
-     about 20 s.
+   - If processing finished within `wait_ms`, the answer is the content-free summary, with a `next_at` while the
+     bucket does not yet hold the receipt. Foreground live windows wait about 20 s.
    - Otherwise the answer is `accepted`. The device keeps the window, learns of the receipt later (§5.7), and
      re-uploads idempotently if none appears.
 
-   A server restart loses only unacknowledged work, which devices send again (NF-9).
+   A restart, or a restore after losing the host, loses only unacknowledged work, which devices send again (NF-9).
 
 **What this replaces:**
 - the upload lock with leases and generations;
@@ -1035,14 +1047,15 @@ yet" from "no reply needed" (SU-6, S11).
   - A `dev` provider exists only in dev and staging configuration, for the dev client, e2e and gate G1 (fake sign-in is
     allowed there).
 - **Account deletion** re-confirms with a fresh provider token (C126). It then:
-  1. writes `deletion_log(user, at)`;
-  2. revokes devices and sessions inline;
+  1. writes `deletion_log(user, at)` and revokes devices and sessions, in one transaction;
+  2. answers once a copy of `control.db` holding that transaction has landed in the bucket (§7.2);
   3. queues `deferred` erasure steps, which are resumable and bounded: memberships, owned Spaces and their cache rows,
-     every chat epoch of the tenant, the tenant file, then the file's replica prefix in the bucket;
-  4. lets volume snapshots expire after a stated retention (for example 30 days), which the privacy copy states
-     (ME-7, NF-2).
+     every chat epoch of the tenant, then the tenant file.
 
-  After any restore, `deletion_log` is re-applied before serving.
+  One function erases a tenant file, for these steps and for the boot: holding the replica's lock on its key, it
+  removes the bucket's copy, then the file and its WAL, so a file still present means its erasure is unfinished. Every
+  boot, before serving, erases the file of every logged deletion and re-queues every erasure not finished. With no
+  other backup (§7.2), the deletion screen states how long these steps take, not a backup retention (ME-7, NF-2).
 - **A Space owner deleting their account while members still pay** is blocked until they transfer ownership or delete
   the Space (§16).
 - **Billing.**
@@ -1723,7 +1736,7 @@ deletions that carry over: the dead history-request machinery, the dead tables, 
 | R2 | A network bans unofficial companions | Medium / high | The C130 policy at the Matrix side's one door; the test number for automation; never the owner's account in tests |
 | R3 | Upstream churn (whatsmeow, bridgev2, connectors) | Medium / medium | Pinned versions; replays on every bump; the changelog read per bump; live smoke on the test number. mautrix and Beeper carry the protocol fixes |
 | R3b | bridgev2's server-bridge assumptions leak again: echo semantics, room-creation timing, history loops | Medium / medium | The Matrix side implements the interface as designed, with a replay case for each assumption. Upstream defects are fixed upstream. Lint forbids the old workarounds |
-| R4 | Single-host loss, volume corruption, restore resurrecting deleted accounts | Low / high | Continuous replication, daily snapshots, a restore drill per gate, the deletion log re-applied after restore, alerting (§7.10) |
+| R4 | Single-host loss, volume corruption, a restore bringing back deleted accounts or removed access | Low / high | The bucket as the only backup, copied every 10 s and 60 s; acknowledgements and access removals only once the bucket holds them; every boot re-applying the deletion log; a restore drill per gate; alerting (§7.10). Accepted: losing the host and the bucket together, or a bad change the bucket has copied, loses the server's data. Memories come back as devices upload their history again; accounts, Spaces and subscriptions are set up again |
 | R5 | Two UI codebases drift apart | Medium / medium | All logic in the core; one token source; one route table; one parity checklist per flow; Android one milestone behind on the same contracts |
 | R6 | The SwiftUI timeline cannot meet "no jumps" | Medium / medium | The spike decides (G3); `UICollectionView` is the planned path |
 | R7 | GPL/AGPL licensing conflicts with store distribution | Medium / high (legal) | The owner settles the route before any external build (D9); internal builds are not blocked. Beeper distributes the same family, which is the benchmark |
@@ -1811,7 +1824,11 @@ its session, so `DeviceService` has no `Register` (proposal 0006); §8.3 adds id
 `server/identity/idtoken`. On the chief architect's decisions on V2-06's review, §5.6 has the lifecycle drive
 bridgev2's own calls, with only the probe added; `Background` takes a deadline and answers once no login is connected
 and no transaction is open, and `Foreground` ends a running `Background` or `Wake`. §5.5 bounds every host call by its
-caller's deadline.
+caller's deadline. On the chief architect's decisions on V1-12's review, §7.2 makes `server/replica`'s whole-file
+copies the only backup, with Fly's volume snapshots off, and has what a restore loses fail closed: windows are
+acknowledged and access removals answered only once the bucket holds them, versions come from the clock, and a
+restore empties the suggestion cache. §7.7 erases a tenant file's copy before the file, and every boot re-applies the
+deletion log. R4 accepts losing the host and the bucket together.
 
 **Owner decisions:**
 
