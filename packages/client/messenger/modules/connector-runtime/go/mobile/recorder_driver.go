@@ -24,9 +24,9 @@ import (
 
 // The recorder's driver (RFC §9.2): the runtime of a recorder build, run on a
 // Mac and linked to the test number as a companion, driven one case per run
-// by commands (mobile/cmd/recorder lists them). It calls the runtime as the
-// app does, through Call with the generated request and response types, so
-// what it records is what the app's tap would.
+// by commands (mobile/cmd/recorder lists them). It calls the typed handlers
+// that Call dispatches the app's requests to, with the generated request and
+// response types, so what it records is what the app's tap would.
 
 // recorderError is the driver's own error. Its text is written here, so it is
 // safe to print; any other error is printed by its kind only, because the
@@ -207,21 +207,6 @@ func (d *recorderDriver) command(name string, args []string) error {
 	return recorderError("unknown command or arguments")
 }
 
-// recorderCall sends one request through Call, as the app does, and decodes
-// the response.
-func recorderCall[Response any](runtime *Runtime, method string, request any) (Response, error) {
-	var response Response
-	encoded, err := json.Marshal(request)
-	if err != nil {
-		return response, err
-	}
-	answer, err := runtime.Call(method, string(encoded))
-	if err != nil {
-		return response, err
-	}
-	return response, json.Unmarshal([]byte(answer), &response)
-}
-
 func (d *recorderDriver) linkedAccount() error {
 	encoded, err := d.runtime.ListLinkedAccounts(d.runtime.connectionID, d.runtime.generation, "", 1)
 	if err != nil {
@@ -289,7 +274,7 @@ func (d *recorderDriver) listChats() error {
 	request := listChatsRequest{Network: d.runtime.network, ConnectionID: d.runtime.connectionID,
 		Generation: d.runtime.generation, Limit: nativePageMax}
 	for {
-		page, err := recorderCall[listChatsResponse](d.runtime, "listChats", request)
+		page, err := d.runtime.nativeListChats(request)
 		if err != nil {
 			return err
 		}
@@ -369,7 +354,7 @@ func (d *recorderDriver) alias(id string) string {
 }
 
 func (d *recorderDriver) events(chat chatSummary, limit int64) ([]timelineEvent, error) {
-	page, err := recorderCall[readTimelineResponse](d.runtime, "readTimeline", readTimelineRequest{
+	page, err := d.runtime.nativeReadTimeline(readTimelineRequest{
 		Network: d.runtime.network, ConnectionID: d.runtime.connectionID, Generation: d.runtime.generation,
 		ChatKey: chat.ChatKey, Limit: limit})
 	return page.Events, err
@@ -419,7 +404,7 @@ func (d *recorderDriver) sendText(ref, replyTo, text string) error {
 	if replyTo != "" {
 		request.ReplyTo = &sendReply{MessageID: replyTo}
 	}
-	response, err := recorderCall[sendMessageResponse](d.runtime, "sendMessage", request)
+	response, err := d.runtime.nativeSendMessage(request)
 	if err != nil {
 		return err
 	}
@@ -449,7 +434,7 @@ func (d *recorderDriver) sendFile(ref, kind, path, caption string) error {
 	if caption != "" {
 		request.Caption = &caption
 	}
-	response, err := recorderCall[sendAttachmentResponse](d.runtime, "sendAttachment", request)
+	response, err := d.runtime.nativeSendAttachment(request)
 	if err != nil {
 		return err
 	}
@@ -481,7 +466,7 @@ func (d *recorderDriver) react(ref, message, emoji string) error {
 	if emoji != "-" {
 		request.Emoji = &emoji
 	}
-	response, err := recorderCall[reactToMessageResponse](d.runtime, "reactToMessage", request)
+	response, err := d.runtime.nativeReactToMessage(request)
 	if err != nil {
 		return err
 	}
