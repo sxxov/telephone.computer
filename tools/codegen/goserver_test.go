@@ -67,8 +67,9 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 }
 
 // Connect serves a method with no side effects over GET too, with its request in the URL, which proxies and access logs
-// record. go-server refuses one whose request holds content, in its own fields or in any message it holds.
-func TestAMethodWithNoSideEffectsTakesNoContent(t *testing.T) {
+// record. go-server refuses one whose request holds content or an identifier of any kind, in its own fields or in any
+// message it holds.
+func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 	t.Parallel()
 	const (
 		own    = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }`
@@ -80,7 +81,7 @@ func TestAMethodWithNoSideEffectsTakesNoContent(t *testing.T) {
 			` type_name: ".t.v1.Req" } }`
 		service = ` service { name: "S" method { name: "Get" input_type: ".t.v1.Req" output_type: ".t.v1.Req"` +
 			` options { idempotency_level: %s } } }`
-		refusal = "t.v1.S.Get: its request holds content, so it may not be NO_SIDE_EFFECTS"
+		refusal = "t.v1.S.Get: its request holds content or an identifier, so it may not be NO_SIDE_EFFECTS"
 	)
 	for _, tc := range []struct {
 		name, request, kind string
@@ -90,7 +91,9 @@ func TestAMethodWithNoSideEffectsTakesNoContent(t *testing.T) {
 	}{
 		{"content of its own", own, "STRING", unset, "NO_SIDE_EFFECTS", true},
 		{"content in a message it holds", nested, "BYTES", content, "NO_SIDE_EFFECTS", true},
-		{"an identifier in a message it holds", nested, "STRING", identifier, "NO_SIDE_EFFECTS", false},
+		{"an identifier in a message it holds", nested, "STRING", identifier, "NO_SIDE_EFFECTS", true},
+		{"an integer identifier", own, "UINT64", identifier, "NO_SIDE_EFFECTS", true},
+		{"text that declares none", nested, "STRING", none, "NO_SIDE_EFFECTS", false},
 		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
 		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},
 	} {

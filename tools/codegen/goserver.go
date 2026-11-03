@@ -25,7 +25,7 @@ var (
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
 // Connect handler that converts each request before a handler sees it, with codecs whose errors quote nothing
-// (serverCodecs). A method with no side effects may take no content, as Connect serves it over GET too. prefix is the
+// (serverCodecs). A method with no side effects may take no content or identifier (unfitForURL). prefix is the
 // output directory's import path.
 func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
@@ -79,12 +79,12 @@ func (s *server) file(f *protogen.File) error {
 			if m.Desc.IsStreamingClient() || m.Desc.IsStreamingServer() {
 				return fmt.Errorf("%s: streaming is not supported in a server API yet", m.Desc.FullName())
 			}
-			// Connect serves a method with no side effects over GET too, with the request in the URL, which proxies and
-			// access logs record.
+			// Connect serves a method with no side effects over GET too, with the request in the URL.
 			level := m.Desc.Options().(*descriptorpb.MethodOptions).GetIdempotencyLevel()
-			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && holdsContent(m.Input, map[*protogen.Message]bool{}) {
-				return fmt.Errorf("%s: its request holds content, so it may not be NO_SIDE_EFFECTS: Connect would serve it "+
-					"over GET, with the request in the URL, which access logs record", m.Desc.FullName())
+			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && unfitForURL(m.Input, map[*protogen.Message]bool{}) {
+				return fmt.Errorf("%s: its request holds content or an identifier, so it may not be NO_SIDE_EFFECTS: "+
+					"Connect would serve it over GET, with the request in the URL, which proxy and access logs record; "+
+					"declare it IDEMPOTENT", m.Desc.FullName())
 			}
 			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
 				m.Output.GoIdent, ", error)")
@@ -209,24 +209,30 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
 }
 
+// sensitivity is the (privacy.v1.sensitivity) a field declares, UNSPECIFIED if none.
+func sensitivity(f *protogen.Field) privacyv1.Sensitivity {
+	return proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
+}
+
 // isContent says whether a request field holds content: it is string or bytes, and declares itself neither an
 // identifier nor none. check:sensitivity fails one that declares nothing; until it is fixed, that one is content.
 func isContent(f *protogen.Field) bool {
-	level := proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
-	kind := f.Desc.Kind()
+	level, kind := sensitivity(f), f.Desc.Kind()
 	return (kind == protoreflect.StringKind || kind == protoreflect.BytesKind) &&
 		level != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER && level != privacyv1.Sensitivity_SENSITIVITY_NONE
 }
 
-// holdsContent says whether a request holds content, in its own fields or in any message it holds. seen guards a
-// message that holds itself.
-func holdsContent(m *protogen.Message, seen map[*protogen.Message]bool) bool {
+// unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds content,
+// or an identifier of any kind, which only the allowlisted logger may write, in its own fields or in any message it
+// holds. seen guards a message that holds itself.
+func unfitForURL(m *protogen.Message, seen map[*protogen.Message]bool) bool {
 	if seen[m] {
 		return false
 	}
 	seen[m] = true
 	for _, f := range m.Fields {
-		if isContent(f) || f.Message != nil && holdsContent(f.Message, seen) {
+		if isContent(f) || sensitivity(f) == privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER ||
+			f.Message != nil && unfitForURL(f.Message, seen) {
 			return true
 		}
 	}
