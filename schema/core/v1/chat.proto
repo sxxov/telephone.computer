@@ -2,16 +2,85 @@ syntax = "proto3";
 
 package core.v1;
 
+import "core/v1/inbox.proto";
 import "core/v1/observe.proto";
 import "core/v1/timeline.proto";
 import "privacy/v1/privacy.proto";
 
 // ChatService reads and writes one chat.
 service ChatService {
+  // ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
+  // once it is gone, so the conversation closes.
+  rpc ObserveChat(ObserveChatRequest) returns (stream ObserveChatResponse);
   // ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
   rpc ObserveTimeline(ObserveTimelineRequest) returns (stream ObserveTimelineResponse);
   // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
   rpc Send(SendRequest) returns (SendResponse);
+}
+
+// ObserveChatRequest names the chat to observe.
+message ObserveChatRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// ObserveChatResponse is one update to the observed chat, in the shape RowChange describes.
+message ObserveChatResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The chat's row for a snapshot, or none once it is gone; otherwise the row that changes insert or update.
+  repeated ChatRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// ChatRow is a chat as the conversation's header and composer need it. The screens show each action by what this row
+// says, never by the network's name.
+message ChatRow {
+  // The chat's key.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The chat's name as the source names it (CH-2).
+  string title = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The chat's avatar, as a media reference the core resolves, or empty for none.
+  string avatar = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The login the chat belongs to.
+  string account_key = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The network's name, as its connector gives it.
+  string network_name = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Whether the chat is with one person or a group.
+  ChatKind kind = 6;
+  // The chat is muted now.
+  bool muted = 7;
+  // Who is typing in the chat now, in the order they started.
+  repeated Typist typing = 8;
+  // What the source allows in this chat.
+  ChatCapabilities capabilities = 9;
+}
+
+// Typist is someone typing in a chat.
+message Typist {
+  // Their name, as the chat's timeline names them.
+  string name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// ChatCapabilities is what the source allows in one chat, from bridgev2's room features. A false field hides its action.
+message ChatCapabilities {
+  // The account may send here: it has not left the group, and the group lets it post.
+  bool send = 1;
+  // A message may quote another.
+  bool reply = 2;
+  // The user may edit their own messages.
+  bool edit = 3;
+  // The user may delete their own messages for everyone.
+  bool delete_for_everyone = 4;
+  // The user may react to messages.
+  bool react = 5;
+  // The user may send files, images and videos.
+  bool attach = 6;
+  // The user may send audio messages recorded in the app.
+  bool voice = 7;
+  // The longest text a message may carry, in characters, or 0 for no limit the source states.
+  uint32 max_text_length = 8;
 }
 
 // ObserveTimelineRequest names the chat and the window of rows to observe.

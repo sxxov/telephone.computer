@@ -5,10 +5,24 @@ import Foundation
 /// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
 /// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
 public protocol CoreAPI: Sendable {
+    /// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+    /// completes, fails or is canceled.
+    func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error>
+    /// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+    func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error>
+    /// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+    /// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
+    func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error>
+    /// ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
+    /// once it is gone, so the conversation closes.
+    func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error>
     /// ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
     func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error>
     /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     func send(_ request: SendRequest) async throws -> SendResponse
+    /// ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
+    /// ordered by name. A query that is a phone number or a username the network knows brings that person too.
+    func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
     /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     func start(_ request: StartRequest) async throws
     /// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
@@ -34,12 +48,32 @@ public struct CoreAPIClient: CoreAPI {
         self.transport = transport
     }
 
+    public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> {
+        transport.observe("/core.v1.AccountService/ObserveLogin", request, ObserveLoginResponse.self)
+    }
+
+    public func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> {
+        transport.observe("/core.v1.AccountService/ObserveSyncStatus", ObserveSyncStatusRequest(), ObserveSyncStatusResponse.self)
+    }
+
+    public func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> {
+        transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxResponse.self)
+    }
+
+    public func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> {
+        transport.observe("/core.v1.ChatService/ObserveChat", request, ObserveChatResponse.self)
+    }
+
     public func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error> {
         transport.observe("/core.v1.ChatService/ObserveTimeline", request, ObserveTimelineResponse.self)
     }
 
     public func send(_ request: SendRequest) async throws -> SendResponse {
         try await transport.unary("/core.v1.ChatService/Send", request, SendResponse.self)
+    }
+
+    public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> {
+        transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsResponse.self)
     }
 
     public func start(_ request: StartRequest) async throws {
@@ -67,11 +101,26 @@ public struct CoreAPIClient: CoreAPI {
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
 
+    public var onObserveLogin: @Sendable (ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeLogin")) }
+    public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> { onObserveLogin(request) }
+
+    public var onObserveSyncStatus: @Sendable () -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> = { .failed(CoreAPIError.unimplemented("observeSyncStatus")) }
+    public func observeSyncStatus() -> AsyncThrowingStream<Observed<SyncStatusRow>, any Error> { onObserveSyncStatus() }
+
+    public var onObserveInbox: @Sendable (ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeInbox")) }
+    public func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> { onObserveInbox(request) }
+
+    public var onObserveChat: @Sendable (ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeChat")) }
+    public func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> { onObserveChat(request) }
+
     public var onObserveTimeline: @Sendable (ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeTimeline")) }
     public func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error> { onObserveTimeline(request) }
 
     public var onSend: @Sendable (SendRequest) async throws -> SendResponse = { _ in throw CoreAPIError.unimplemented("send") }
     public func send(_ request: SendRequest) async throws -> SendResponse { try await onSend(request) }
+
+    public var onObserveContacts: @Sendable (ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeContacts")) }
+    public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> { onObserveContacts(request) }
 
     public var onStart: @Sendable (StartRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("start") }
     public func start(_ request: StartRequest) async throws { try await onStart(request) }

@@ -11,16 +11,46 @@ import (
 
 // API is every service of this package. The core implements it once; the apps reach it through Call and Subscribe.
 type API interface {
+	AccountService
+	InboxService
 	ChatService
+	ContactService
 	LifecycleService
+}
+
+// AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
+// so the apps draw each step type once (RFC 5.3).
+type AccountService interface {
+	// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+	// completes, fails or is canceled.
+	ObserveLogin(ctx context.Context, req *ObserveLoginRequest, send func(*ObserveLoginResponse) error) error
+	// ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+	ObserveSyncStatus(ctx context.Context, req *ObserveSyncStatusRequest, send func(*ObserveSyncStatusResponse) error) error
+}
+
+// InboxService is the chat list: every login's chats, merged by the core.
+type InboxService interface {
+	// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+	// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
+	ObserveInbox(ctx context.Context, req *ObserveInboxRequest, send func(*ObserveInboxResponse) error) error
 }
 
 // ChatService reads and writes one chat.
 type ChatService interface {
+	// ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
+	// once it is gone, so the conversation closes.
+	ObserveChat(ctx context.Context, req *ObserveChatRequest, send func(*ObserveChatResponse) error) error
 	// ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
 	ObserveTimeline(ctx context.Context, req *ObserveTimelineRequest, send func(*ObserveTimelineResponse) error) error
 	// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
 	Send(ctx context.Context, req *SendRequest) (*SendResponse, error)
+}
+
+// ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
+type ContactService interface {
+	// ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
+	// ordered by name. A query that is a phone number or a username the network knows brings that person too.
+	ObserveContacts(ctx context.Context, req *ObserveContactsRequest, send func(*ObserveContactsResponse) error) error
 }
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
@@ -46,13 +76,18 @@ type LifecycleService interface {
 
 // The procedure names of Call and Subscribe, as Connect spells them.
 const (
-	ChatServiceObserveTimelineProcedure     = "/core.v1.ChatService/ObserveTimeline"
-	ChatServiceSendProcedure                = "/core.v1.ChatService/Send"
-	LifecycleServiceStartProcedure          = "/core.v1.LifecycleService/Start"
-	LifecycleServiceForegroundProcedure     = "/core.v1.LifecycleService/Foreground"
-	LifecycleServiceBackgroundProcedure     = "/core.v1.LifecycleService/Background"
-	LifecycleServiceWakeProcedure           = "/core.v1.LifecycleService/Wake"
-	LifecycleServiceNetworkChangedProcedure = "/core.v1.LifecycleService/NetworkChanged"
+	AccountServiceObserveLoginProcedure      = "/core.v1.AccountService/ObserveLogin"
+	AccountServiceObserveSyncStatusProcedure = "/core.v1.AccountService/ObserveSyncStatus"
+	InboxServiceObserveInboxProcedure        = "/core.v1.InboxService/ObserveInbox"
+	ChatServiceObserveChatProcedure          = "/core.v1.ChatService/ObserveChat"
+	ChatServiceObserveTimelineProcedure      = "/core.v1.ChatService/ObserveTimeline"
+	ChatServiceSendProcedure                 = "/core.v1.ChatService/Send"
+	ContactServiceObserveContactsProcedure   = "/core.v1.ContactService/ObserveContacts"
+	LifecycleServiceStartProcedure           = "/core.v1.LifecycleService/Start"
+	LifecycleServiceForegroundProcedure      = "/core.v1.LifecycleService/Foreground"
+	LifecycleServiceBackgroundProcedure      = "/core.v1.LifecycleService/Background"
+	LifecycleServiceWakeProcedure            = "/core.v1.LifecycleService/Wake"
+	LifecycleServiceNetworkChangedProcedure  = "/core.v1.LifecycleService/NetworkChanged"
 )
 
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
@@ -80,8 +115,18 @@ func Call(ctx context.Context, api API, procedure string, request []byte) ([]byt
 // Subscribe runs a streaming method of api, passing each encoded update to send, and returns when the method does.
 func Subscribe(ctx context.Context, api API, procedure string, request []byte, send func([]byte) error) error {
 	switch procedure {
+	case AccountServiceObserveLoginProcedure:
+		return stream(ctx, request, &ObserveLoginRequest{}, api.ObserveLogin, send)
+	case AccountServiceObserveSyncStatusProcedure:
+		return stream(ctx, request, &ObserveSyncStatusRequest{}, api.ObserveSyncStatus, send)
+	case InboxServiceObserveInboxProcedure:
+		return stream(ctx, request, &ObserveInboxRequest{}, api.ObserveInbox, send)
+	case ChatServiceObserveChatProcedure:
+		return stream(ctx, request, &ObserveChatRequest{}, api.ObserveChat, send)
 	case ChatServiceObserveTimelineProcedure:
 		return stream(ctx, request, &ObserveTimelineRequest{}, api.ObserveTimeline, send)
+	case ContactServiceObserveContactsProcedure:
+		return stream(ctx, request, &ObserveContactsRequest{}, api.ObserveContacts, send)
 	}
 	return fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }
@@ -126,10 +171,40 @@ type ObservedResponse[R ObservedRow] interface {
 	GetChanges() []*RowChange
 }
 
+// NewObserveLoginResponse is an update of ObserveLogin: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveLoginResponse(snapshot bool, rows []*LoginStep, changes []*RowChange) *ObserveLoginResponse {
+	return &ObserveLoginResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveSyncStatusResponse is an update of ObserveSyncStatus: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveSyncStatusResponse(snapshot bool, rows []*SyncStatusRow, changes []*RowChange) *ObserveSyncStatusResponse {
+	return &ObserveSyncStatusResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveInboxResponse is an update of ObserveInbox: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveInboxResponse(snapshot bool, rows []*InboxRow, changes []*RowChange) *ObserveInboxResponse {
+	return &ObserveInboxResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveChatResponse is an update of ObserveChat: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveChatResponse(snapshot bool, rows []*ChatRow, changes []*RowChange) *ObserveChatResponse {
+	return &ObserveChatResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
 // NewObserveTimelineResponse is an update of ObserveTimeline: a snapshot of rows, or changes whose inserts and updates
 // take their row from rows.
 func NewObserveTimelineResponse(snapshot bool, rows []*TimelineRow, changes []*RowChange) *ObserveTimelineResponse {
 	return &ObserveTimelineResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
+}
+
+// NewObserveContactsResponse is an update of ObserveContacts: a snapshot of rows, or changes whose inserts and updates
+// take their row from rows.
+func NewObserveContactsResponse(snapshot bool, rows []*ContactRow, changes []*RowChange) *ObserveContactsResponse {
+	return &ObserveContactsResponse{Snapshot: snapshot, Rows: rows, Changes: changes}
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

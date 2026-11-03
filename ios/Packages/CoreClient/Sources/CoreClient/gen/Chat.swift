@@ -11,6 +11,108 @@ public enum SendRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case tooLong = 2
 }
 
+/// ObserveChatRequest names the chat to observe.
+public struct ObserveChatRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+
+    public init(chatKey: String = "") {
+        self.chatKey = chatKey
+    }
+}
+
+/// ObserveChatResponse is one update to the observed chat, in the shape RowChange describes.
+public struct ObserveChatResponse: Hashable, Sendable, ObservedResponse {
+    /// Set when rows replace the whole list.
+    public var snapshot: Bool
+    /// The chat's row for a snapshot, or none once it is gone; otherwise the row that changes insert or update.
+    public var rows: [ChatRow]
+    /// The changes, in order. Empty for a snapshot.
+    public var changes: [RowChange]
+
+    public init(snapshot: Bool = false, rows: [ChatRow] = [], changes: [RowChange] = []) {
+        self.snapshot = snapshot
+        self.rows = rows
+        self.changes = changes
+    }
+}
+
+/// ChatRow is a chat as the conversation's header and composer need it. The screens show each action by what this row
+/// says, never by the network's name.
+public struct ChatRow: ObservedRow {
+    /// The chat's key.
+    public var key: String
+    /// The chat's name as the source names it (CH-2).
+    public var title: String
+    /// The chat's avatar, as a media reference the core resolves, or empty for none.
+    public var avatar: String
+    /// The login the chat belongs to.
+    public var accountKey: String
+    /// The network's name, as its connector gives it.
+    public var networkName: String
+    /// Whether the chat is with one person or a group.
+    public var kind: ChatKind
+    /// The chat is muted now.
+    public var muted: Bool
+    /// Who is typing in the chat now, in the order they started.
+    public var typing: [Typist]
+    /// What the source allows in this chat.
+    public var capabilities: ChatCapabilities
+
+    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, muted: Bool = false, typing: [Typist] = [], capabilities: ChatCapabilities) {
+        self.key = key
+        self.title = title
+        self.avatar = avatar
+        self.accountKey = accountKey
+        self.networkName = networkName
+        self.kind = kind
+        self.muted = muted
+        self.typing = typing
+        self.capabilities = capabilities
+    }
+}
+
+/// Typist is someone typing in a chat.
+public struct Typist: Hashable, Sendable {
+    /// Their name, as the chat's timeline names them.
+    public var name: String
+
+    public init(name: String = "") {
+        self.name = name
+    }
+}
+
+/// ChatCapabilities is what the source allows in one chat, from bridgev2's room features. A false field hides its action.
+public struct ChatCapabilities: Hashable, Sendable {
+    /// The account may send here: it has not left the group, and the group lets it post.
+    public var send: Bool
+    /// A message may quote another.
+    public var reply: Bool
+    /// The user may edit their own messages.
+    public var edit: Bool
+    /// The user may delete their own messages for everyone.
+    public var deleteForEveryone: Bool
+    /// The user may react to messages.
+    public var react: Bool
+    /// The user may send files, images and videos.
+    public var attach: Bool
+    /// The user may send audio messages recorded in the app.
+    public var voice: Bool
+    /// The longest text a message may carry, in characters, or 0 for no limit the source states.
+    public var maxTextLength: UInt32
+
+    public init(send: Bool = false, reply: Bool = false, edit: Bool = false, deleteForEveryone: Bool = false, react: Bool = false, attach: Bool = false, voice: Bool = false, maxTextLength: UInt32 = 0) {
+        self.send = send
+        self.reply = reply
+        self.edit = edit
+        self.deleteForEveryone = deleteForEveryone
+        self.react = react
+        self.attach = attach
+        self.voice = voice
+        self.maxTextLength = maxTextLength
+    }
+}
+
 /// ObserveTimelineRequest names the chat and the window of rows to observe.
 public struct ObserveTimelineRequest: Hashable, Sendable {
     /// The chat to observe.
@@ -85,6 +187,142 @@ public enum SendResponse: Hashable, Sendable {
         public init(reason: SendRefusal) {
             self.reason = reason
         }
+    }
+}
+
+extension ObserveChatRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+    }
+}
+
+extension ObserveChatResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var snapshot: Bool = false
+        var rows: [ChatRow] = []
+        var changes: [RowChange] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: snapshot = try r.bool()
+            case 2: rows.append(try r.message(ChatRow.self))
+            case 3: changes.append(try r.message(RowChange.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(snapshot: snapshot, rows: rows, changes: changes)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.bool(1, snapshot)
+        for v in rows { w.message(2, v) }
+        for v in changes { w.message(3, v) }
+    }
+}
+
+extension ChatRow: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var key: String = ""
+        var title: String = ""
+        var avatar: String = ""
+        var accountKey: String = ""
+        var networkName: String = ""
+        var kind: ChatKind? = nil
+        var muted: Bool = false
+        var typing: [Typist] = []
+        var capabilities: ChatCapabilities? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: key = try r.string()
+            case 2: title = try r.string()
+            case 3: avatar = try r.string()
+            case 4: accountKey = try r.string()
+            case 5: networkName = try r.string()
+            case 6: kind = try r.enumValue(ChatKind.self)
+            case 7: muted = try r.bool()
+            case 8: typing.append(try r.message(Typist.self))
+            case 9: capabilities = try r.message(ChatCapabilities.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.ChatRow.kind"), muted: muted, typing: typing, capabilities: try required(capabilities, "core.v1.ChatRow.capabilities"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, key)
+        w.string(2, title)
+        w.string(3, avatar)
+        w.string(4, accountKey)
+        w.string(5, networkName)
+        w.enumValue(6, kind)
+        w.bool(7, muted)
+        for v in typing { w.message(8, v) }
+        w.message(9, capabilities)
+    }
+}
+
+extension Typist: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var name: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: name = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(name: name)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, name)
+    }
+}
+
+extension ChatCapabilities: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var send: Bool = false
+        var reply: Bool = false
+        var edit: Bool = false
+        var deleteForEveryone: Bool = false
+        var react: Bool = false
+        var attach: Bool = false
+        var voice: Bool = false
+        var maxTextLength: UInt32 = 0
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: send = try r.bool()
+            case 2: reply = try r.bool()
+            case 3: edit = try r.bool()
+            case 4: deleteForEveryone = try r.bool()
+            case 5: react = try r.bool()
+            case 6: attach = try r.bool()
+            case 7: voice = try r.bool()
+            case 8: maxTextLength = try r.uint32()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(send: send, reply: reply, edit: edit, deleteForEveryone: deleteForEveryone, react: react, attach: attach, voice: voice, maxTextLength: maxTextLength)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.bool(1, send)
+        w.bool(2, reply)
+        w.bool(3, edit)
+        w.bool(4, deleteForEveryone)
+        w.bool(5, react)
+        w.bool(6, attach)
+        w.bool(7, voice)
+        w.uint32(8, maxTextLength)
     }
 }
 

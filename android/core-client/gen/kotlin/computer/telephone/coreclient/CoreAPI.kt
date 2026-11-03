@@ -8,10 +8,24 @@ import kotlinx.coroutines.flow.flow
 // CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
 // CoreTransport; FakeCoreAPI answers from functions, for previews and tests.
 interface CoreAPI {
+    // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+    // completes, fails or is canceled.
+    fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>>
+    // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+    fun observeSyncStatus(): Flow<Observed<SyncStatusRow>>
+    // ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+    // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
+    fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>>
+    // ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
+    // once it is gone, so the conversation closes.
+    fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>>
     // ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
     fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>>
     // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     suspend fun send(request: SendRequest): SendResponse
+    // ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
+    // ordered by name. A query that is a phone number or a username the network knows brings that person too.
+    fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>>
     // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     suspend fun start(request: StartRequest)
     // Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
@@ -31,11 +45,26 @@ interface CoreAPI {
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
 class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
+    override fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>> =
+        transport.observe("/core.v1.AccountService/ObserveLogin", request, ObserveLoginRequest, ObserveLoginResponse)
+
+    override fun observeSyncStatus(): Flow<Observed<SyncStatusRow>> =
+        transport.observe("/core.v1.AccountService/ObserveSyncStatus", ObserveSyncStatusRequest, ObserveSyncStatusRequest, ObserveSyncStatusResponse)
+
+    override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> =
+        transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxRequest, ObserveInboxResponse)
+
+    override fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>> =
+        transport.observe("/core.v1.ChatService/ObserveChat", request, ObserveChatRequest, ObserveChatResponse)
+
     override fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>> =
         transport.observe("/core.v1.ChatService/ObserveTimeline", request, ObserveTimelineRequest, ObserveTimelineResponse)
 
     override suspend fun send(request: SendRequest): SendResponse =
         transport.unary("/core.v1.ChatService/Send", request, SendRequest, SendResponse)
+
+    override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> =
+        transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsRequest, ObserveContactsResponse)
 
     override suspend fun start(request: StartRequest) {
         transport.unary("/core.v1.LifecycleService/Start", request, StartRequest, StartResponse)
@@ -60,6 +89,22 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {
+    var onObserveLogin: (ObserveLoginRequest) -> Flow<Observed<LoginStep>> = { flow { throw CoreAPIException.Unimplemented("observeLogin") } }
+
+    override fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>> = onObserveLogin(request)
+
+    var onObserveSyncStatus: () -> Flow<Observed<SyncStatusRow>> = { flow { throw CoreAPIException.Unimplemented("observeSyncStatus") } }
+
+    override fun observeSyncStatus(): Flow<Observed<SyncStatusRow>> = onObserveSyncStatus()
+
+    var onObserveInbox: (ObserveInboxRequest) -> Flow<Observed<InboxRow>> = { flow { throw CoreAPIException.Unimplemented("observeInbox") } }
+
+    override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> = onObserveInbox(request)
+
+    var onObserveChat: (ObserveChatRequest) -> Flow<Observed<ChatRow>> = { flow { throw CoreAPIException.Unimplemented("observeChat") } }
+
+    override fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>> = onObserveChat(request)
+
     var onObserveTimeline: (ObserveTimelineRequest) -> Flow<Observed<TimelineRow>> = { flow { throw CoreAPIException.Unimplemented("observeTimeline") } }
 
     override fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>> = onObserveTimeline(request)
@@ -67,6 +112,10 @@ class FakeCoreAPI : CoreAPI {
     var onSend: suspend (SendRequest) -> SendResponse = { throw CoreAPIException.Unimplemented("send") }
 
     override suspend fun send(request: SendRequest): SendResponse = onSend(request)
+
+    var onObserveContacts: (ObserveContactsRequest) -> Flow<Observed<ContactRow>> = { flow { throw CoreAPIException.Unimplemented("observeContacts") } }
+
+    override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> = onObserveContacts(request)
 
     var onStart: suspend (StartRequest) -> Unit = { throw CoreAPIException.Unimplemented("start") }
 

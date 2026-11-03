@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "core/v1/timeline.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// InboxService is the chat list: every login's chats, merged by the core.
+service InboxService {
+  // ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
+  // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
+  rpc ObserveInbox(ObserveInboxRequest) returns (stream ObserveInboxResponse);
+}
+
+// ObserveInboxRequest picks the list and how much of it to observe.
+message ObserveInboxRequest {
+  // Which chats the list holds.
+  InboxFilter filter = 1;
+  // How many rows the list holds, from the top.
+  uint32 limit = 2;
+}
+
+// InboxFilter is which chats a list holds, as the source app's filters pick them.
+enum InboxFilter {
+  INBOX_FILTER_UNSPECIFIED = 0;
+  // Every chat that is not archived.
+  INBOX_FILTER_ALL = 1;
+  // Chats with unread messages, or marked unread, that are not archived.
+  INBOX_FILTER_UNREAD = 2;
+  // Group chats that are not archived.
+  INBOX_FILTER_GROUPS = 3;
+  // Archived chats alone.
+  INBOX_FILTER_ARCHIVED = 4;
+}
+
+// ObserveInboxResponse is one update to the observed list, in the shape RowChange describes.
+message ObserveInboxResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The list's rows for a snapshot; otherwise the rows that changes insert or update.
+  repeated InboxRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// InboxRow is one chat as the list draws it, with everything its cell needs.
+message InboxRow {
+  // The chat's key, which the conversation and every chat command take.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The chat's name as the source names it (CH-2).
+  string title = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The chat's avatar, as a media reference the core resolves, or empty for none.
+  string avatar = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The login the chat belongs to, which tells two accounts on one network apart (CN-6).
+  string account_key = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The network's name, as its connector gives it, for the badge.
+  string network_name = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // Whether the chat is with one person or a group.
+  ChatKind kind = 6;
+  // The newest message, or none.
+  InboxPreview preview = 7;
+  // The chat's last activity, which orders the unpinned chats.
+  google.protobuf.Timestamp last_activity_at = 8;
+  // How many messages the user has not read.
+  uint32 unread = 9;
+  // The user marked the chat unread.
+  bool marked_unread = 10;
+  // The chat is pinned to the top.
+  bool pinned = 11;
+  // The chat is archived.
+  bool archived = 12;
+  // The chat is muted now.
+  bool muted = 13;
+}
+
+// ChatKind is whether a chat is with one person or a group.
+enum ChatKind {
+  CHAT_KIND_UNSPECIFIED = 0;
+  // A chat with one person.
+  CHAT_KIND_DIRECT = 1;
+  // A group chat.
+  CHAT_KIND_GROUP = 2;
+}
+
+// InboxPreview is a chat row's newest message, or that it has none.
+message InboxPreview {
+  // The preview.
+  oneof preview {
+    Message message = 1;
+    Empty empty = 2;
+  }
+
+  // Message is the newest message.
+  message Message {
+    // The sender's name in a group; empty in a direct chat and for the user's own messages.
+    string sender_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // Set when this account sent it.
+    bool from_me = 2;
+    // Its text, or a media message's caption.
+    string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // Where it stands; for the user's own, its ticks.
+    MessageStatus status = 4;
+  }
+
+  // Empty says the chat has no message on the phone.
+  message Empty {}
+}

@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "privacy/v1/privacy.proto";
+
+// ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
+service ContactService {
+  // ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
+  // ordered by name. A query that is a phone number or a username the network knows brings that person too.
+  rpc ObserveContacts(ObserveContactsRequest) returns (stream ObserveContactsResponse);
+}
+
+// ObserveContactsRequest names the login and what the user typed.
+message ObserveContactsRequest {
+  // The login whose contacts to list.
+  string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // What the user typed into the picker's search field, or empty for every contact.
+  string query = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // How many rows the list holds.
+  uint32 limit = 3;
+}
+
+// ObserveContactsResponse is one update to the observed contacts, in the shape RowChange describes.
+message ObserveContactsResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The contacts for a snapshot; otherwise the rows that changes insert or update.
+  repeated ContactRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// ContactRow is one person the user may start a chat with.
+message ContactRow {
+  // The contact's key, which StartChat takes.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Their name, as the source names them (CH-2).
+  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Their phone number or username, or empty.
+  string detail = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Their avatar, as a media reference the core resolves, or empty for none.
+  string avatar = 4 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}

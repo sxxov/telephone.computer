@@ -1,0 +1,181 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/observe.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
+// so the apps draw each step type once (RFC 5.3).
+service AccountService {
+  // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
+  // completes, fails or is canceled.
+  rpc ObserveLogin(ObserveLoginRequest) returns (stream ObserveLoginResponse);
+  // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
+  rpc ObserveSyncStatus(ObserveSyncStatusRequest) returns (stream ObserveSyncStatusResponse);
+}
+
+// ObserveLoginRequest names the login in progress.
+message ObserveLoginRequest {
+  // The login, as StartLogin named it.
+  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// ObserveLoginResponse is one update to the observed login, in the shape RowChange describes.
+message ObserveLoginResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The current step for a snapshot, or none once the login is gone; otherwise the row that changes insert or update.
+  repeated LoginStep rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// LoginStep is one step of a login, as bridgev2's connector gives it.
+message LoginStep {
+  // The step's id: a new step is a new row, so the screen moves on.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // What to tell the user, from the connector. It may hold the phone number being linked.
+  string instructions = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Why the last submission failed, shown on this step, or empty.
+  string error = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // What the step shows or asks for.
+  LoginStepKind kind = 4;
+}
+
+// LoginStepKind is a step's type. The apps draw each once, for every network.
+message LoginStepKind {
+  // The type.
+  oneof kind {
+    DisplayAndWait display_and_wait = 1;
+    UserInput user_input = 2;
+    Cookies cookies = 3;
+    Complete complete = 4;
+  }
+
+  // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
+  message DisplayAndWait {
+    // What to show.
+    LoginDisplay display = 1;
+    // The code, or the QR code's text; empty when there is nothing to show.
+    string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // When the code stops working; a new step then brings a new one (CN-1).
+    google.protobuf.Timestamp expires_at = 3;
+  }
+
+  // UserInput asks for fields, which SubmitLoginStep answers.
+  message UserInput {
+    // The fields, in order.
+    repeated LoginField fields = 1;
+  }
+
+  // Cookies opens the provider's own login page in a web view and reads cookies from it once the user has signed in,
+  // which SubmitLoginStep answers (CN-3).
+  message Cookies {
+    // The page to open.
+    string url = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // The user agent the web view sends, or empty for its own.
+    string user_agent = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // The web view is done once its URL matches this regular expression.
+    string wait_for_url_pattern = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+    // The cookies to read, each answered by its id.
+    repeated LoginField fields = 4;
+  }
+
+  // Complete says the login is linked.
+  message Complete {
+    // The new login's key, as ObserveSyncStatus and the inbox name it.
+    string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+}
+
+// LoginDisplay is what a display-and-wait step shows.
+enum LoginDisplay {
+  LOGIN_DISPLAY_UNSPECIFIED = 0;
+  // A code the user types into the network's app: WhatsApp's pairing code.
+  LOGIN_DISPLAY_CODE = 1;
+  // A QR code the network's app scans.
+  LOGIN_DISPLAY_QR = 2;
+  // Nothing: the user confirms in the network's app.
+  LOGIN_DISPLAY_NOTHING = 3;
+}
+
+// LoginField is one value a step asks for: a field the user fills in, or a cookie the web view reads.
+message LoginField {
+  // The field's id, which SubmitLoginStep answers it by.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // What kind of value it is, which picks the keyboard.
+  LoginFieldType type = 2;
+  // The field's label.
+  string name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // More about the field, or empty.
+  string description = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // A regular expression the value must match, or empty.
+  string pattern = 5 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// LoginFieldType is the kind of value a login field holds.
+enum LoginFieldType {
+  LOGIN_FIELD_TYPE_UNSPECIFIED = 0;
+  // A phone number, in international form.
+  LOGIN_FIELD_TYPE_PHONE_NUMBER = 1;
+  // A username.
+  LOGIN_FIELD_TYPE_USERNAME = 2;
+  // A password.
+  LOGIN_FIELD_TYPE_PASSWORD = 3;
+  // An email address.
+  LOGIN_FIELD_TYPE_EMAIL = 4;
+  // A two-factor code.
+  LOGIN_FIELD_TYPE_CODE = 5;
+  // A cookie the web view reads.
+  LOGIN_FIELD_TYPE_COOKIE = 6;
+  // Any other text.
+  LOGIN_FIELD_TYPE_TEXT = 7;
+}
+
+// ObserveSyncStatusRequest is empty: every linked login is observed.
+message ObserveSyncStatusRequest {}
+
+// ObserveSyncStatusResponse is one update to the observed logins, in the shape RowChange describes.
+message ObserveSyncStatusResponse {
+  // Set when rows replace the whole list.
+  bool snapshot = 1;
+  // The logins for a snapshot; otherwise the rows that changes insert or update.
+  repeated SyncStatusRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
+}
+
+// SyncStatusRow is one linked login and how its connection stands.
+message SyncStatusRow {
+  // The login's key, which the inbox's rows and Logout name it by.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The network's name, as its connector gives it.
+  string network_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The login's name as the network shows it: a phone number or a username.
+  string account_name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // How the connection stands.
+  SyncState state = 4;
+  // The network's own words on a failure, or empty.
+  string message = 5 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// SyncState is how a login's connection stands, from bridgev2's bridge state.
+enum SyncState {
+  SYNC_STATE_UNSPECIFIED = 0;
+  // Connecting to the network.
+  SYNC_STATE_CONNECTING = 1;
+  // Connected, and catching up on what arrived while away.
+  SYNC_STATE_SYNCING = 2;
+  // Connected and caught up.
+  SYNC_STATE_CONNECTED = 3;
+  // The device has no network; the core reconnects when it returns.
+  SYNC_STATE_WAITING_FOR_NETWORK = 4;
+  // The connection dropped, and the core is reconnecting.
+  SYNC_STATE_RECONNECTING = 5;
+  // The network ended the session, or stopped it for a ban or checkpoint: the user links again, by hand (CN-5).
+  SYNC_STATE_LOGGED_OUT = 6;
+  // The app is in the background, so the connection is closed until it returns or a push wakes it.
+  SYNC_STATE_PAUSED = 7;
+}

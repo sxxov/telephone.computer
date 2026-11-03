@@ -75,8 +75,3 @@ func (c *Core) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimelineR
 	}
 	return s.ObserveTimeline(ctx, req, send)
 }
-
-// Send fails: the core holds no chat to write a pending row in.
-func (c *Core) Send(context.Context, *corev1.SendRequest) (*corev1.SendResponse, error) {
-	return nil, fmt.Errorf("send: %w", errors.ErrUnsupported)
-}

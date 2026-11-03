@@ -2,8 +2,23 @@
 -- The CHECK for a column holding each enum of core.v1. A migration that adds the column copies
 -- the line and replaces <column>; tools/storecheck compares every tagged column with the enum.
 
+-- core.v1.LoginDisplay
+CHECK (<column> IN ('code', 'qr', 'nothing') /* enum core.v1.LoginDisplay */)
+
+-- core.v1.LoginFieldType
+CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'cookie', 'text') /* enum core.v1.LoginFieldType */)
+
+-- core.v1.SyncState
+CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'logged_out', 'paused') /* enum core.v1.SyncState */)
+
 -- core.v1.MessageStatus
 CHECK (<column> IN ('pending', 'waiting_network', 'sent', 'delivered', 'read', 'failed_retryable', 'failed_permanent', 'unknown') /* enum core.v1.MessageStatus */)
+
+-- core.v1.InboxFilter
+CHECK (<column> IN ('all', 'unread', 'groups', 'archived') /* enum core.v1.InboxFilter */)
+
+-- core.v1.ChatKind
+CHECK (<column> IN ('direct', 'group') /* enum core.v1.ChatKind */)
 
 -- core.v1.SendRefusal
 CHECK (<column> IN ('chat_read_only', 'too_long') /* enum core.v1.SendRefusal */)

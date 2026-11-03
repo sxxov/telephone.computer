@@ -81,8 +81,8 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	}
 }
 
-// core answers Send with a refusal and streams two updates for any timeline.
-type core struct{ corev1.LifecycleService }
+// core answers Send with a refusal and streams two updates for any timeline; it has no other method.
+type core struct{ corev1.API }
 
 func (core) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
 	if req.GetText() == "" {

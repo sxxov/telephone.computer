@@ -11,6 +11,212 @@ enum class SendRefusal(override val number: Int) : ProtoEnum {
     TOO_LONG(2),
 }
 
+// ObserveChatRequest names the chat to observe.
+data class ObserveChatRequest(
+    // The chat.
+    val chatKey: String = "",
+) {
+    companion object : ProtoCodec<ObserveChatRequest> {
+        override fun read(r: ProtoReader): ObserveChatRequest {
+            var chatKey = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return ObserveChatRequest(chatKey = chatKey)
+        }
+
+        override fun write(w: ProtoWriter, value: ObserveChatRequest) {
+            w.string(1, value.chatKey)
+        }
+    }
+}
+
+// ObserveChatResponse is one update to the observed chat, in the shape RowChange describes.
+data class ObserveChatResponse(
+    // Set when rows replace the whole list.
+    override val snapshot: Boolean = false,
+    // The chat's row for a snapshot, or none once it is gone; otherwise the row that changes insert or update.
+    override val rows: List<ChatRow> = emptyList(),
+    // The changes, in order. Empty for a snapshot.
+    override val changes: List<RowChange> = emptyList(),
+) : ObservedResponse<ChatRow> {
+    companion object : ProtoCodec<ObserveChatResponse> {
+        override fun read(r: ProtoReader): ObserveChatResponse {
+            var snapshot = false
+            val rows = mutableListOf<ChatRow>()
+            val changes = mutableListOf<RowChange>()
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> snapshot = r.bool()
+                    2 -> rows += r.message(ChatRow)
+                    3 -> changes += r.message(RowChange)
+                    else -> r.skip(tag)
+                }
+            }
+            return ObserveChatResponse(snapshot = snapshot, rows = rows, changes = changes)
+        }
+
+        override fun write(w: ProtoWriter, value: ObserveChatResponse) {
+            w.bool(1, value.snapshot)
+            for (v in value.rows) w.message(2, v, ChatRow)
+            for (v in value.changes) w.message(3, v, RowChange)
+        }
+    }
+}
+
+// ChatRow is a chat as the conversation's header and composer need it. The screens show each action by what this row
+// says, never by the network's name.
+data class ChatRow(
+    // The chat's key.
+    override val key: String = "",
+    // The chat's name as the source names it (CH-2).
+    val title: String = "",
+    // The chat's avatar, as a media reference the core resolves, or empty for none.
+    val avatar: String = "",
+    // The login the chat belongs to.
+    val accountKey: String = "",
+    // The network's name, as its connector gives it.
+    val networkName: String = "",
+    // Whether the chat is with one person or a group.
+    val kind: ChatKind,
+    // The chat is muted now.
+    val muted: Boolean = false,
+    // Who is typing in the chat now, in the order they started.
+    val typing: List<Typist> = emptyList(),
+    // What the source allows in this chat.
+    val capabilities: ChatCapabilities,
+) : ObservedRow {
+    companion object : ProtoCodec<ChatRow> {
+        override fun read(r: ProtoReader): ChatRow {
+            var key = ""
+            var title = ""
+            var avatar = ""
+            var accountKey = ""
+            var networkName = ""
+            var kind: ChatKind? = null
+            var muted = false
+            val typing = mutableListOf<Typist>()
+            var capabilities: ChatCapabilities? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> key = r.string()
+                    2 -> title = r.string()
+                    3 -> avatar = r.string()
+                    4 -> accountKey = r.string()
+                    5 -> networkName = r.string()
+                    6 -> kind = r.enumValue(ChatKind.entries)
+                    7 -> muted = r.bool()
+                    8 -> typing += r.message(Typist)
+                    9 -> capabilities = r.message(ChatCapabilities)
+                    else -> r.skip(tag)
+                }
+            }
+            return ChatRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.ChatRow.kind"), muted = muted, typing = typing, capabilities = required(capabilities, "core.v1.ChatRow.capabilities"))
+        }
+
+        override fun write(w: ProtoWriter, value: ChatRow) {
+            w.string(1, value.key)
+            w.string(2, value.title)
+            w.string(3, value.avatar)
+            w.string(4, value.accountKey)
+            w.string(5, value.networkName)
+            w.enumValue(6, value.kind)
+            w.bool(7, value.muted)
+            for (v in value.typing) w.message(8, v, Typist)
+            w.message(9, value.capabilities, ChatCapabilities)
+        }
+    }
+}
+
+// Typist is someone typing in a chat.
+data class Typist(
+    // Their name, as the chat's timeline names them.
+    val name: String = "",
+) {
+    companion object : ProtoCodec<Typist> {
+        override fun read(r: ProtoReader): Typist {
+            var name = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> name = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return Typist(name = name)
+        }
+
+        override fun write(w: ProtoWriter, value: Typist) {
+            w.string(1, value.name)
+        }
+    }
+}
+
+// ChatCapabilities is what the source allows in one chat, from bridgev2's room features. A false field hides its action.
+data class ChatCapabilities(
+    // The account may send here: it has not left the group, and the group lets it post.
+    val send: Boolean = false,
+    // A message may quote another.
+    val reply: Boolean = false,
+    // The user may edit their own messages.
+    val edit: Boolean = false,
+    // The user may delete their own messages for everyone.
+    val deleteForEveryone: Boolean = false,
+    // The user may react to messages.
+    val react: Boolean = false,
+    // The user may send files, images and videos.
+    val attach: Boolean = false,
+    // The user may send audio messages recorded in the app.
+    val voice: Boolean = false,
+    // The longest text a message may carry, in characters, or 0 for no limit the source states.
+    val maxTextLength: Int = 0,
+) {
+    companion object : ProtoCodec<ChatCapabilities> {
+        override fun read(r: ProtoReader): ChatCapabilities {
+            var send = false
+            var reply = false
+            var edit = false
+            var deleteForEveryone = false
+            var react = false
+            var attach = false
+            var voice = false
+            var maxTextLength = 0
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> send = r.bool()
+                    2 -> reply = r.bool()
+                    3 -> edit = r.bool()
+                    4 -> deleteForEveryone = r.bool()
+                    5 -> react = r.bool()
+                    6 -> attach = r.bool()
+                    7 -> voice = r.bool()
+                    8 -> maxTextLength = r.uint32()
+                    else -> r.skip(tag)
+                }
+            }
+            return ChatCapabilities(send = send, reply = reply, edit = edit, deleteForEveryone = deleteForEveryone, react = react, attach = attach, voice = voice, maxTextLength = maxTextLength)
+        }
+
+        override fun write(w: ProtoWriter, value: ChatCapabilities) {
+            w.bool(1, value.send)
+            w.bool(2, value.reply)
+            w.bool(3, value.edit)
+            w.bool(4, value.deleteForEveryone)
+            w.bool(5, value.react)
+            w.bool(6, value.attach)
+            w.bool(7, value.voice)
+            w.uint32(8, value.maxTextLength)
+        }
+    }
+}
+
 // ObserveTimelineRequest names the chat and the window of rows to observe.
 data class ObserveTimelineRequest(
     // The chat to observe.

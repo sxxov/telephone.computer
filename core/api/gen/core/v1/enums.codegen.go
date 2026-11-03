@@ -35,6 +35,53 @@ func scanStored[E ~int32](x *E, src any, names map[E]string) error {
 	return fmt.Errorf("%q is no stored name of %T", name, *x)
 }
 
+// loginDisplayStored is each LoginDisplay case's stored name, as the CHECK in enums.sql lists them.
+var loginDisplayStored = map[LoginDisplay]string{
+	LoginDisplay_LOGIN_DISPLAY_CODE:    "code",
+	LoginDisplay_LOGIN_DISPLAY_QR:      "qr",
+	LoginDisplay_LOGIN_DISPLAY_NOTHING: "nothing",
+}
+
+// Value is x's stored name.
+func (x LoginDisplay) Value() (driver.Value, error) { return storedValue(x, loginDisplayStored) }
+
+// Scan sets x from its stored name.
+func (x *LoginDisplay) Scan(src any) error { return scanStored(x, src, loginDisplayStored) }
+
+// loginFieldTypeStored is each LoginFieldType case's stored name, as the CHECK in enums.sql lists them.
+var loginFieldTypeStored = map[LoginFieldType]string{
+	LoginFieldType_LOGIN_FIELD_TYPE_PHONE_NUMBER: "phone_number",
+	LoginFieldType_LOGIN_FIELD_TYPE_USERNAME:     "username",
+	LoginFieldType_LOGIN_FIELD_TYPE_PASSWORD:     "password",
+	LoginFieldType_LOGIN_FIELD_TYPE_EMAIL:        "email",
+	LoginFieldType_LOGIN_FIELD_TYPE_CODE:         "code",
+	LoginFieldType_LOGIN_FIELD_TYPE_COOKIE:       "cookie",
+	LoginFieldType_LOGIN_FIELD_TYPE_TEXT:         "text",
+}
+
+// Value is x's stored name.
+func (x LoginFieldType) Value() (driver.Value, error) { return storedValue(x, loginFieldTypeStored) }
+
+// Scan sets x from its stored name.
+func (x *LoginFieldType) Scan(src any) error { return scanStored(x, src, loginFieldTypeStored) }
+
+// syncStateStored is each SyncState case's stored name, as the CHECK in enums.sql lists them.
+var syncStateStored = map[SyncState]string{
+	SyncState_SYNC_STATE_CONNECTING:          "connecting",
+	SyncState_SYNC_STATE_SYNCING:             "syncing",
+	SyncState_SYNC_STATE_CONNECTED:           "connected",
+	SyncState_SYNC_STATE_WAITING_FOR_NETWORK: "waiting_for_network",
+	SyncState_SYNC_STATE_RECONNECTING:        "reconnecting",
+	SyncState_SYNC_STATE_LOGGED_OUT:          "logged_out",
+	SyncState_SYNC_STATE_PAUSED:              "paused",
+}
+
+// Value is x's stored name.
+func (x SyncState) Value() (driver.Value, error) { return storedValue(x, syncStateStored) }
+
+// Scan sets x from its stored name.
+func (x *SyncState) Scan(src any) error { return scanStored(x, src, syncStateStored) }
+
 // messageStatusStored is each MessageStatus case's stored name, as the CHECK in enums.sql lists them.
 var messageStatusStored = map[MessageStatus]string{
 	MessageStatus_MESSAGE_STATUS_PENDING:          "pending",
@@ -52,6 +99,32 @@ func (x MessageStatus) Value() (driver.Value, error) { return storedValue(x, mes
 
 // Scan sets x from its stored name.
 func (x *MessageStatus) Scan(src any) error { return scanStored(x, src, messageStatusStored) }
+
+// inboxFilterStored is each InboxFilter case's stored name, as the CHECK in enums.sql lists them.
+var inboxFilterStored = map[InboxFilter]string{
+	InboxFilter_INBOX_FILTER_ALL:      "all",
+	InboxFilter_INBOX_FILTER_UNREAD:   "unread",
+	InboxFilter_INBOX_FILTER_GROUPS:   "groups",
+	InboxFilter_INBOX_FILTER_ARCHIVED: "archived",
+}
+
+// Value is x's stored name.
+func (x InboxFilter) Value() (driver.Value, error) { return storedValue(x, inboxFilterStored) }
+
+// Scan sets x from its stored name.
+func (x *InboxFilter) Scan(src any) error { return scanStored(x, src, inboxFilterStored) }
+
+// chatKindStored is each ChatKind case's stored name, as the CHECK in enums.sql lists them.
+var chatKindStored = map[ChatKind]string{
+	ChatKind_CHAT_KIND_DIRECT: "direct",
+	ChatKind_CHAT_KIND_GROUP:  "group",
+}
+
+// Value is x's stored name.
+func (x ChatKind) Value() (driver.Value, error) { return storedValue(x, chatKindStored) }
+
+// Scan sets x from its stored name.
+func (x *ChatKind) Scan(src any) error { return scanStored(x, src, chatKindStored) }
 
 // sendRefusalStored is each SendRefusal case's stored name, as the CHECK in enums.sql lists them.
 var sendRefusalStored = map[SendRefusal]string{
