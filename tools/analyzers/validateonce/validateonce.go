@@ -34,10 +34,12 @@ var decoders = map[string]int{
 	"(*google.golang.org/protobuf/encoding/protojson.UnmarshalOptions).Unmarshal": 1,
 }
 
-// environment are the functions that read the process's environment, called or passed as a value: os's, and the
-// syscall and golang.org/x/sys/unix ones that os's call.
+// environment are the functions that read the process's environment, called or passed as a value: os's, the folders
+// os takes from it (HOME, XDG_CACHE_HOME, XDG_CONFIG_HOME and TMPDIR among them), and the syscall and
+// golang.org/x/sys/unix ones that os's call.
 var environment = map[string]bool{
 	"os.Getenv": true, "os.LookupEnv": true, "os.Environ": true, "os.ExpandEnv": true,
+	"os.UserHomeDir": true, "os.UserCacheDir": true, "os.UserConfigDir": true, "os.TempDir": true,
 	"syscall.Getenv": true, "syscall.Environ": true,
 	"golang.org/x/sys/unix.Getenv": true, "golang.org/x/sys/unix.Environ": true,
 }
