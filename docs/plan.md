@@ -157,7 +157,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     (`tools/storecheck`, `shared/migrate`, `shared/searchtext`);
   - an OpenAI cassette recorder and player whose cassettes are scrubbed;
   - the `add-test` recipe draft, with one template per kind, including analyzers that read build-excluded files
-    (the `newmc` style, since analysistest reads their `want` marks only for three built-in analyzers);
+    (`driver.Marks`, since analysistest reads their `want` marks only for three built-in analyzers), and naming
+    `tools/internal/fixture.Write` as the tools' one file-tree writer;
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton
