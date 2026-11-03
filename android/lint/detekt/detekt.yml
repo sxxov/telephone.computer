@@ -30,3 +30,17 @@ naming:
 style:
   UnusedPrivateMember:
     ignoreAnnotated: ['Preview', 'PreviewLightDark']
+  # In a feature module RawNumber reports every number, so MagicNumber, which would report some of them again, stays
+  # out of it. Its stock excludes come first, as detekt's defaults set them; outside features it is unchanged.
+  MagicNumber:
+    excludes:
+      - '**/test/**'
+      - '**/androidTest/**'
+      - '**/commonTest/**'
+      - '**/jvmTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jsTest/**'
+      - '**/iosTest/**'
+      - '**/*.kts'
+      - '**/feature/**'
