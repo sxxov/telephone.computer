@@ -103,16 +103,8 @@ func (c *checker) holds(t types.Type) bool {
 		return true
 	}
 	switch t := types.Unalias(t).Underlying().(type) {
-	case *types.Pointer:
-		return c.carries(t.Elem())
-	case *types.Slice:
-		return c.carries(t.Elem())
-	case *types.Array:
-		return c.carries(t.Elem())
-	case *types.Chan:
-		return c.carries(t.Elem())
-	case *types.Map:
-		return c.carries(t.Key()) || c.carries(t.Elem())
+	case *types.Pointer, *types.Slice, *types.Array, *types.Chan, *types.Map:
+		return slices.ContainsFunc(scope.Elements(t), c.carries)
 	case *types.Struct:
 		for i := range t.NumFields() {
 			if c.carries(t.Field(i).Type()) {

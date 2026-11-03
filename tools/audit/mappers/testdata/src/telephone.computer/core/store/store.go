@@ -41,5 +41,8 @@ func rowKind(k coredb.ChatKind) corev1.Kind { return 0 } // want `rowKind maps b
 // both composes from a row but copies from a message too.
 func both(c coredb.Chat, r *corev1.CreateChatRequest) *corev1.TimelineRow { return nil } // want `both maps between generated types by hand`
 
+// countKinds maps a map's keys, which are an enum, to the API's enum.
+func countKinds(counts map[coredb.ChatKind]int) corev1.Kind { return 0 } // want `countKinds maps between generated types by hand`
+
 // printed copies a struct whose ProtoReflect is not protoc-gen-go's, so no message, into a row.
 func printed(p corev1.Printed) coredb.Chat { return coredb.Chat{} } // want `printed maps between generated types by hand`

@@ -122,32 +122,18 @@ func (c *checker) carries(md protoreflect.MessageDescriptor) protoreflect.FullNa
 }
 
 // carriesType names a content field a value of type t holds: a message, or a pointer, slice, array, map or channel of
-// one. A hand-written type that holds a message is not looked into.
+// one (scope.Elements). A hand-written type that holds a message is not looked into.
 func (c *checker) carriesType(t types.Type) protoreflect.FullName {
-	for {
-		switch u := types.Unalias(t).(type) {
-		case *types.Pointer:
-			t = u.Elem()
-		case *types.Slice:
-			t = u.Elem()
-		case *types.Array:
-			t = u.Elem()
-		case *types.Chan:
-			t = u.Elem()
-		case *types.Map:
-			if found := c.carriesType(u.Key()); found != "" {
-				return found
+	for _, held := range scope.Elements(t) {
+		if named, ok := held.(*types.Named); ok {
+			if md := c.message(named); md != nil {
+				if found := c.carries(md); found != "" {
+					return found
+				}
 			}
-			t = u.Elem()
-		case *types.Named:
-			if md := c.message(u); md != nil {
-				return c.carries(md)
-			}
-			return ""
-		default:
-			return ""
 		}
 	}
+	return ""
 }
 
 // field is the content field that the struct field f of owner holds, given f's tag, or nil. A oneof member lives in a

@@ -112,34 +112,19 @@ func row(t *types.TypeName) bool {
 	return ok && !message(t)
 }
 
-// generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays and
-// maps.
+// generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
+// channels, and maps' keys and values (scope.Elements).
 func generated(tuple *types.Tuple) []*types.TypeName {
 	var names []*types.TypeName
 	for i := range tuple.Len() {
-		if name := named(tuple.At(i).Type()); name != nil {
-			names = append(names, name)
+		for _, held := range scope.Elements(tuple.At(i).Type()) {
+			typ, ok := held.(*types.Named)
+			if ok && typ.Obj().Pkg() != nil && scope.Generated(typ.Obj().Pkg().Path()) && data(typ) {
+				names = append(names, typ.Obj())
+			}
 		}
 	}
 	return names
-}
-
-func named(typ types.Type) *types.TypeName {
-	switch typ := types.Unalias(typ).(type) {
-	case *types.Pointer:
-		return named(typ.Elem())
-	case *types.Slice:
-		return named(typ.Elem())
-	case *types.Array:
-		return named(typ.Elem())
-	case *types.Map:
-		return named(typ.Elem())
-	case *types.Named:
-		if obj := typ.Obj(); obj.Pkg() != nil && scope.Generated(obj.Pkg().Path()) && data(typ) {
-			return obj
-		}
-	}
-	return nil
 }
 
 // data reports whether a generated type carries data: a struct with an exported field, or an enum, a named integer or

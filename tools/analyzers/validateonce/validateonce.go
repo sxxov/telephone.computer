@@ -5,7 +5,6 @@ package validateonce
 import (
 	"go/ast"
 	"go/types"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
@@ -42,7 +41,7 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if obj := pass.TypesInfo.Uses[node]; obj != nil && obj.Pkg() != nil && isValidator(obj.Pkg().Path()) {
+				if obj := pass.TypesInfo.Uses[node]; obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
 			case *ast.CallExpr:
@@ -71,36 +70,14 @@ func checkDecode(pass *analysis.Pass, call *ast.CallExpr) {
 	}
 }
 
-// ours returns the named type of ours that typ holds, through pointers and one level of slice, array or map.
+// ours returns the first named type of ours that typ holds, through pointers, slices, arrays, channels, and maps' keys
+// and values (scope.Elements).
 func ours(typ types.Type) *types.Named {
-	typ = deref(typ)
-	switch container := typ.(type) {
-	case *types.Slice:
-		typ = deref(container.Elem())
-	case *types.Array:
-		typ = deref(container.Elem())
-	case *types.Map:
-		typ = deref(container.Elem())
-	}
-	named, ok := types.Unalias(typ).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || !scope.Under(named.Obj().Pkg().Path(), scope.Root) {
-		return nil
-	}
-	return named
-}
-
-func deref(typ types.Type) types.Type {
-	if pointer, ok := types.Unalias(typ).(*types.Pointer); ok {
-		return pointer.Elem()
-	}
-	return typ
-}
-
-func isValidator(path string) bool {
-	for _, root := range validators {
-		if path == root || strings.HasPrefix(path, root+"/") {
-			return true
+	for _, held := range scope.Elements(typ) {
+		if named, ok := held.(*types.Named); ok && named.Obj().Pkg() != nil &&
+			scope.Under(named.Obj().Pkg().Path(), scope.Root) {
+			return named
 		}
 	}
-	return false
+	return nil
 }
