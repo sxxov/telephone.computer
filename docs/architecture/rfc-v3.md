@@ -632,14 +632,18 @@ follows one milestone behind on the same core API and view-model contracts.
 
 ```text
 ios/                                   project.yml (XcodeGen; no hand-edited pbxproj)
+  .swiftlint.yml                       the SwiftLint rules (§10.3)
   App/                                 @main, scene phase → core, AppDelegate adaptor (APNs, BGTaskScheduler), deep links
+  Packages/CoreBinding/                CoreClient's transport over the bound core, shared with the extension
   Packages/CoreClient/                 generated client over the xcframework + a generated fake for previews and tests
   Packages/DesignSystem/               generated tokens, ~20 components, previews
   Packages/Features/<Area>/            Chats, Conversation, Spaces, Settings, FirstRun, Search, Memories, Billing
   Extensions/NotificationService/      slim core, Wake("push")
   Extensions/PairingLiveActivity/      kept
-android/
-  app/  core-client/  designsystem/  feature/<area>/  push/ (kept)  pairing/ (kept)
+android/                               one Gradle build
+  app/  core-client/  core-binding/  designsystem/  feature/<area>/  push/ (kept)  pairing/ (kept)
+  build-logic/                         the convention plugins every module applies
+  lint/                                our detekt and Konsist rules and their tests (§10.3), compiled by this build
 ```
 
 ### 6.3 State and navigation
@@ -1599,8 +1603,8 @@ shared/                   Go: generated server-API types, searchtext, chat key, 
 core/                     Go: the on-device core (§5.2)
 server/                   Go: cmd/server, api/, ingest/, llm/ (+ prompts/*.md), authz/, spaces/, billing/, push/,
                           store/{control,tenant}/ (SQL + sqlc), system/ (L5)
-ios/                      §6.2; .swiftlint.yml holds the SwiftLint rules
-android/                  §6.2; lint/ holds the detekt and Konsist rules and their tests, which Gradle compiles
+ios/                      §6.2
+android/                  §6.2
 evals/                    datasets, graders, a Go runner (`mise run eval`)
 tools/                    Go analyzers, the SwiftLint rules' fixture test, baselines, audit, codegen plugin, gate lock,
                           quarantine.json (the recorder and scrubber live in core/replay)
@@ -1787,7 +1791,8 @@ boundary, read once by `server/config`, and puts `Start`'s config under the in-p
 rule on content only require it or bound its size; §10.2 pins a tool our code compiles against beside that code's
 dependencies; §12 puts the Kotlin rules in `android/lint/` and the SwiftLint rules in `ios/.swiftlint.yml`. §10.3
 says that closing another route to what a rule already forbids is not a lint configuration change (the chief
-architect's decision on V1-25's review).
+architect's decision on V1-25's review). §6.2 lists both apps' projects as they are, the core binding, build-logic
+and the lint rules included, and §12 points to it.
 
 **Owner decisions:**
 
