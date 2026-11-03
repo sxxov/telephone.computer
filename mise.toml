@@ -13,6 +13,8 @@ java = "jetbrains-21.0.10-b1163.108"
 gradle = "9.8.2"
 ktlint = "1.8.0"
 "github:detekt/detekt" = { version = "1.23.8", asset_pattern = "detekt-cli-*.zip" }
+# The version staging-v3 was first deployed with (deploy:staging).
+flyctl = "0.4.118"
 
 [env]
 # Only the pinned Go: a go line never downloads another toolchain.
