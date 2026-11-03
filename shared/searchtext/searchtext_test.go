@@ -7,24 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	_ "github.com/mattn/go-sqlite3"
+	"telephone.computer/shared/sqlitetest"
 )
 
 // openIndex opens a one-column FTS5 table with the Tokenizer, with fts5vocab over it listing each token the
 // tokenizer produced, and a documents table holding the original texts.
 func openIndex(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	_, err = db.Exec(`CREATE VIRTUAL TABLE probe USING fts5(body, tokenize='` + Tokenizer + `');
+	db := sqlitetest.Open(t)
+	_, err := db.Exec(`CREATE VIRTUAL TABLE probe USING fts5(body, tokenize='` + Tokenizer + `');
 		CREATE VIRTUAL TABLE probe_tokens USING fts5vocab(probe, 'instance');
 		CREATE TABLE documents (id INTEGER PRIMARY KEY, text TEXT NOT NULL)`)
 	if err != nil {
