@@ -42,7 +42,7 @@ const (
 type StateServiceClient interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
 	// unchanged state answers 304 Not Modified.
-	GetState(context.Context, *connect.Request[v1.GetStateRequest]) (*connect.Response[v1.GetStateResponse], error)
+	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 
 // NewStateServiceClient constructs a client for the api.v1.StateService service. By default, it
@@ -72,15 +72,19 @@ type stateServiceClient struct {
 }
 
 // GetState calls api.v1.StateService.GetState.
-func (c *stateServiceClient) GetState(ctx context.Context, req *connect.Request[v1.GetStateRequest]) (*connect.Response[v1.GetStateResponse], error) {
-	return c.getState.CallUnary(ctx, req)
+func (c *stateServiceClient) GetState(ctx context.Context, req *v1.GetStateRequest) (*v1.GetStateResponse, error) {
+	response, err := c.getState.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
 }
 
 // StateServiceHandler is an implementation of the api.v1.StateService service.
 type StateServiceHandler interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
 	// unchanged state answers 304 Not Modified.
-	GetState(context.Context, *connect.Request[v1.GetStateRequest]) (*connect.Response[v1.GetStateResponse], error)
+	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 
 // NewStateServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -90,7 +94,7 @@ type StateServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewStateServiceHandler(svc StateServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	stateServiceMethods := v1.File_api_v1_state_proto.Services().ByName("StateService").Methods()
-	stateServiceGetStateHandler := connect.NewUnaryHandler(
+	stateServiceGetStateHandler := connect.NewUnaryHandlerSimple(
 		StateServiceGetStateProcedure,
 		svc.GetState,
 		connect.WithSchema(stateServiceMethods.ByName("GetState")),
@@ -110,6 +114,6 @@ func NewStateServiceHandler(svc StateServiceHandler, opts ...connect.HandlerOpti
 // UnimplementedStateServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedStateServiceHandler struct{}
 
-func (UnimplementedStateServiceHandler) GetState(context.Context, *connect.Request[v1.GetStateRequest]) (*connect.Response[v1.GetStateResponse], error) {
+func (UnimplementedStateServiceHandler) GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("api.v1.StateService.GetState is not implemented"))
 }

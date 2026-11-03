@@ -1,5 +1,6 @@
 // Command codegen is our protoc plugin, run by buf generate. Its lang option picks the output:
 //   - go: the core API's dispatcher, beside the core's protoc-gen-go types;
+//   - go-server: the server's handler interfaces, whose requests are plain structs with content in sensitive types;
 //   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.
 //
 // It supports exactly the shapes schema/ uses and fails, naming the field, on anything else.
@@ -17,14 +18,17 @@ import (
 
 func main() {
 	var flags flag.FlagSet
-	lang := flags.String("lang", "", "go, swift or kotlin")
+	lang := flags.String("lang", "", "go, go-server, swift or kotlin")
 	pkg := flags.String("package", "", "kotlin: the package of the generated code")
+	prefix := flags.String("go_package_prefix", "", "go-server: the import path of the output directory")
 	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
 		gen.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
 		files := generated(gen)
 		switch *lang {
 		case "go":
 			return golang(gen, files)
+		case "go-server":
+			return goServer(gen, files, *prefix)
 		case "swift":
 			return emit(gen, files, swift{})
 		case "kotlin":

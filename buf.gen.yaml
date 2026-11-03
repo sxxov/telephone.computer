@@ -12,16 +12,25 @@ managed:
     - file_option: go_package_prefix
       path: core
       value: telephone.computer/core/api/gen
+    - file_option: go_package_prefix
+      path: fixture
+      value: telephone.computer/tools/codegen/fixture/gen
 plugins:
   # Server API, routes and options: Go types in shared/, which the core and the server both import.
   - local: [go, tool, protoc-gen-go]
     out: shared/gen
     opt: paths=source_relative
     types: [api.v1, routes.v1, privacy.v1]
-  # Connect only for the server API: the core API is called in process, never over HTTP.
+  # Connect only for the server API: the core API is called in process, never over HTTP. Handlers take and return
+  # plain messages, and headers travel in the context.
   - local: [go, tool, protoc-gen-connect-go]
     out: shared/gen
-    opt: paths=source_relative
+    opt: [paths=source_relative, simple]
+    types: [api.v1]
+  # The server's handler interfaces: each request is a plain struct, with content in shared/sensitive types.
+  - local: protoc-gen-telephone
+    out: server/api/gen
+    opt: [lang=go-server, go_package_prefix=telephone.computer/server/api/gen]
     types: [api.v1]
   # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
@@ -44,3 +53,18 @@ plugins:
     opt: [lang=kotlin, package=computer.telephone.coreclient]
     strategy: all
     types: [core.v1, routes.v1]
+  # The plugin's fixture: a server API with every shape, served in tools/codegen/fixture's test.
+  - local: [go, tool, protoc-gen-go]
+    out: tools/codegen/fixture/gen
+    opt: paths=source_relative
+    types: [fixture.v1]
+    # Its options file is shared/gen's; leaving it out keeps a second copy of privacy.pb.go from being written here.
+    exclude_types: [privacy.v1]
+  - local: [go, tool, protoc-gen-connect-go]
+    out: tools/codegen/fixture/gen
+    opt: [paths=source_relative, simple]
+    types: [fixture.v1]
+  - local: protoc-gen-telephone
+    out: tools/codegen/fixture/gen
+    opt: [lang=go-server, go_package_prefix=telephone.computer/tools/codegen/fixture/gen]
+    types: [fixture.v1]

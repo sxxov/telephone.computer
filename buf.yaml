@@ -2,6 +2,8 @@
 version: v2
 modules:
   - path: schema
+  # The codegen plugin's test input, never a product API, so tools/breaking compares schema/ alone.
+  - path: tools/codegen/fixture/proto
 lint:
   use:
     - STANDARD

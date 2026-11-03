@@ -1,4 +1,4 @@
-// Command breaking runs buf breaking against the schema at the commit where this branch left main. A branch is judged
+// Command breaking runs buf breaking on schema/ against the schema at the commit where this branch left main. A branch is judged
 // on its own changes, never on schema that reached main after it forked; on main itself the baseline is the last
 // commit. The baseline is read from git directly, so the check needs no clone and no network.
 package main
@@ -37,7 +37,8 @@ func run(dir string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	check := exec.Command("buf", "breaking", "--against", "-#format=tar")
+	// Only the schema module is a contract; other modules in buf.yaml (the codegen plugin's fixture) are test input.
+	check := exec.Command("buf", "breaking", "schema", "--against", "-#format=tar,subdir=schema")
 	check.Dir = dir
 	check.Stdin = bytes.NewReader(against)
 	check.Stdout, check.Stderr = stdout, stderr

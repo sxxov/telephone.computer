@@ -1,0 +1,202 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path"
+
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+)
+
+var (
+	goHTTP      = protogen.GoImportPath("net/http")
+	goTime      = protogen.GoImportPath("time")
+	goConnect   = protogen.GoImportPath("connectrpc.com/connect")
+	goSensitive = protogen.GoImportPath("telephone.computer/shared/sensitive")
+)
+
+// goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
+// interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
+// Connect handler that converts each request before a handler sees it. prefix is the output directory's import path.
+func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
+	if prefix == "" {
+		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
+	}
+	s := &server{seen: map[*protogen.Message]bool{}}
+	for _, f := range files {
+		if len(f.Services) == 0 {
+			continue
+		}
+		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + "server"
+		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go",
+			protogen.GoImportPath(prefix+"/"+dir))
+		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + "connect")
+		if err := s.file(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type server struct {
+	g       *protogen.GeneratedFile
+	connect protogen.GoImportPath
+	seen    map[*protogen.Message]bool // the request structs written so far, for the whole package
+}
+
+func (s *server) file(f *protogen.File) error {
+	g := s.g
+	g.P(header("//"))
+	g.P("// Source: ", f.Desc.Path())
+	g.P()
+	g.P("package ", f.GoPackageName, "server")
+	var requests []*protogen.Message
+	for _, svc := range f.Services {
+		name := svc.GoName
+		if n := len(name) - len("Service"); n > 0 && name[n:] == "Service" {
+			name = name[:n]
+		}
+		g.P()
+		g.P("// ", name, "Server is ", svc.Desc.FullName(), " as its handlers see it. Each request arrives as a plain struct whose")
+		g.P("// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context")
+		g.P("// (connect.CallInfoForHandlerContext).")
+		g.P("type ", name, "Server interface {")
+		for _, m := range svc.Methods {
+			if m.Desc.IsStreamingClient() || m.Desc.IsStreamingServer() {
+				return fmt.Errorf("%s: streaming is not supported in a server API yet", m.Desc.FullName())
+			}
+			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
+				m.Output.GoIdent, ", error)")
+			requests = append(requests, m.Input)
+		}
+		g.P("}")
+		g.P()
+		impl := lowerCamel(svc.GoName)
+		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns.")
+		g.P("func New", svc.GoName, "Handler(srv ", name, "Server, opts ...", goConnect.Ident("HandlerOption"), ") (string, ",
+			goHTTP.Ident("Handler"), ") {")
+		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, opts...)")
+		g.P("}")
+		g.P()
+		g.P("type ", impl, " struct{ srv ", name, "Server }")
+		for _, m := range svc.Methods {
+			g.P()
+			g.P("func (s ", impl, ") ", m.GoName, "(ctx ", goContext.Ident("Context"), ", req *", m.Input.GoIdent, ") (*",
+				m.Output.GoIdent, ", error) {")
+			g.P("return s.srv.", m.GoName, "(ctx, from", m.Input.GoIdent.GoName, "(req))")
+			g.P("}")
+		}
+	}
+	for _, m := range requests {
+		if err := s.request(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// request writes a request message's struct and its converter, then those of the messages it holds.
+func (s *server) request(m *protogen.Message) error {
+	if s.seen[m] {
+		return nil
+	}
+	s.seen[m] = true
+	g, name := s.g, m.GoIdent.GoName
+	if len(m.Oneofs) > 0 {
+		return fmt.Errorf("%s: a oneof is not supported in a server request yet", m.Desc.FullName())
+	}
+	var fields, sets, loops []any
+	var nested []*protogen.Message
+	for _, f := range m.Fields {
+		t, value, err := s.field(f)
+		if err != nil {
+			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
+		}
+		fields = append(append(append(fields, f.Comments.Leading, f.GoName, " "), t...), "\n")
+		if f.Desc.IsList() {
+			loop := []any{"for _, v := range m.Get", f.GoName, "() {\nr.", f.GoName, " = append(r.", f.GoName, ", "}
+			loops = append(append(append(loops, loop...), value...), ")\n}\n")
+		} else {
+			sets = append(append(append(sets, f.GoName, ": "), value...), ",\n")
+		}
+		if f.Message != nil && f.Message.Desc.FullName() != timestamp {
+			nested = append(nested, f.Message)
+		}
+	}
+	g.P()
+	g.P("// ", name, " is ", m.Desc.FullName(), " as a handler receives it.")
+	if len(fields) == 0 {
+		g.P("type ", name, " struct{}")
+	} else {
+		g.P(append(append([]any{"type ", name, " struct {\n"}, fields...), "}")...)
+	}
+	g.P()
+	g.P("func from", name, "(m *", m.GoIdent, ") ", name, " {")
+	if len(loops) == 0 {
+		g.P(append(append([]any{"return ", name, "{\n"}, sets...), "}")...)
+	} else {
+		g.P(append(append([]any{"r := ", name, "{\n"}, sets...), "}")...)
+		loops[len(loops)-1] = ")\n}" // the last loop's close, whose newline P writes
+		g.P(loops...)
+		g.P("return r")
+	}
+	g.P("}")
+	for _, n := range nested {
+		if err := s.request(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// field returns a request field's Go type and the expression that converts one value, v for a list's element.
+func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
+	get := []any{"m.Get", f.GoName, "()"}
+	if f.Desc.IsList() {
+		get = []any{"v"}
+	}
+	list := func(t ...any) []any {
+		if f.Desc.IsList() {
+			return append([]any{"[]"}, t...)
+		}
+		return t
+	}
+	level := proto.GetExtension(f.Desc.Options(), privacyv1.E_Sensitivity).(privacyv1.Sensitivity)
+	kind := f.Desc.Kind()
+	text := kind == protoreflect.StringKind || kind == protoreflect.BytesKind
+	// check:sensitivity fails a string or bytes field that declares nothing; until it is fixed, it is wrapped as content.
+	content := text && level != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER && level != privacyv1.Sensitivity_SENSITIVITY_NONE
+	switch {
+	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
+		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
+	case content && kind == protoreflect.StringKind:
+		return list(goSensitive.Ident("Text")), append([]any{goSensitive.Ident("NewText"), "("}, append(get, ")")...), nil
+	case content:
+		// The converted message is dropped, so its bytes are handed over, as NewMedia requires.
+		return list(goSensitive.Ident("Media")), append([]any{goSensitive.Ident("NewMedia"), "("}, append(get, ")")...), nil
+	case kind == protoreflect.BytesKind:
+		return list("[]byte"), get, nil
+	case f.Message != nil && f.Message.Desc.FullName() == timestamp:
+		return list(goTime.Ident("Time")), append(get, ".AsTime()"), nil
+	case f.Message != nil && f.Message.GoIdent.GoImportPath != f.Parent.GoIdent.GoImportPath:
+		return nil, nil, errors.New("a message from another package is not supported in a server request")
+	case f.Message != nil:
+		return list(f.Message.GoIdent.GoName), append([]any{"from", f.Message.GoIdent.GoName, "("}, append(get, ")")...), nil
+	case f.Enum != nil:
+		return list(f.Enum.GoIdent), get, nil
+	}
+	if t, ok := goScalars[kind]; ok {
+		return list(t), get, nil
+	}
+	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
+}
+
+var goScalars = map[protoreflect.Kind]string{
+	protoreflect.StringKind: "string", protoreflect.BoolKind: "bool", protoreflect.Int32Kind: "int32",
+	protoreflect.Int64Kind: "int64", protoreflect.Uint32Kind: "uint32", protoreflect.Uint64Kind: "uint64",
+	protoreflect.FloatKind: "float32", protoreflect.DoubleKind: "float64",
+}
