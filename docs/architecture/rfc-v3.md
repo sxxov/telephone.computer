@@ -1123,14 +1123,25 @@ buf.yaml, buf.gen.yaml
 **Server API (Go on both ends).**
 - `protoc-gen-go` and `protoc-gen-connect-go` generate the types, server and client, in `shared/`.
 - Protobuf earns its place here through `buf breaking`, Connect's typed clients, and protovalidate rules declared once.
+- Every string or bytes field of the server API declares its `(privacy.v1.sensitivity)`; `check:sensitivity` fails on
+  one that does not. Our plugin (below) writes, per service, the interface its handlers implement. Its requests are
+  plain structs whose content fields are `shared/sensitive` types, converted by the generated Connect handler before a
+  handler runs, so no handler ever holds raw content as a string (§7.4).
 
-**Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own, about 600 lines of Go, emits:
+**Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own (`tools/codegen`, about 1,500 lines of Go) emits:
 - the Go dispatcher;
 - **idiomatic** Swift structs and enums;
-- Kotlin data and sealed classes, with **closed** enums and Compose-stable types.
+- Kotlin data and sealed classes, with **closed** enums and Compose-stable types;
+- the server's handler interfaces (above) and the stored enum names (§8.2).
 
 Swift and Kotlin code never sees `swift-protobuf` or `protobuf-kotlin-lite` runtime types. That avoids `UNRECOGNIZED`
-enum cases and Java message classes in UI code.
+enum cases and Java message classes in UI code. Neither runtime is linked at all: the plugin copies its own small
+runtime into each app's output, with a protobuf wire codec (about 330 lines across both) for exactly the shapes it
+accepts. Both ends come from one schema in one build, so the codec has no older peer to stay compatible with:
+- the plugin refuses every shape the codec lacks (maps, `optional`, repeated scalars, other well-known types);
+- Swift and Kotlin tests decode bytes that Go's protobuf encoded.
+
+A shape the schema comes to need is added with such a test. A codec defect found in use reopens the choice.
 
 **Why protobuf, rather than keeping the ArkType generator or plain JSON:**
 - The current generator is TypeScript, and TypeScript leaves the product.
@@ -1149,7 +1160,10 @@ enum cases and Java message classes in UI code.
   `server/store/tenant/…`, `core/store/…`), embedded in the binaries.
 - **Every schema starts from a fresh baseline.** Nothing has shipped, and staging data is discarded (D14).
 - **sqlc** generates typed Go from the SQL queries. There are no hand-written row types and no mapping code.
-- **Enum CHECK lists** are generated from proto enums into SQL fragments, and an arch test compares them.
+- **Enums in rows.** A row stores an enum case as its lower-case name without the enum's prefix. The plugin generates
+  both halves of that one mapping: the CHECK fragment a migration copies, and, beside the enum's Go type, its stored
+  names with `Scan` and `Value`, so sqlc's rows carry the enum and no store maps one by hand. An arch test compares
+  each tagged CHECK and column with its enum.
 
 ### 8.3 Validate once
 
@@ -1205,10 +1219,18 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
 
 ### 9.2 Record and replay replaces the hand-written fake
 
-1. **Recorder.** Each network package taps its protocol library *below* the upstream connector: whatsmeow's event
-   handler for WhatsApp, messagix's event stream for Meta. A debug-build tag writes type-tagged lines for every inbound
-   event (messages, history chunks, receipts, app state, LID mappings) and for outbound results. Replay therefore runs
-   the upstream connector, bridgev2 and our Matrix side, which is where the defects were.
+1. **Recorder.** Each network package taps its protocol library *below* the upstream connector, recording each event as
+   the library dispatched it, before the connector handles it. For Meta that is messagix's event stream. For WhatsApp it
+   is mautrix-whatsapp's `connector.NewMC` hook, which the connector calls first for every whatsmeow event and after
+   every Matrix event:
+   - a whatsmeow handler of ours would run after the connector's, so it would see events the connector already changed
+     in place, and none after the connector's handler fails;
+   - only the recorder build sets the hook, and the tap never calls its client's `MSend` or `MSave`, which would send
+     stats to WhatsApp or write login metadata.
+
+   A debug-build tag writes type-tagged lines for every inbound event (messages, history chunks, receipts, app state,
+   LID mappings) and for outbound results. Replay therefore runs the upstream connector, bridgev2 and our Matrix side,
+   which is where the defects were.
 2. **Scrubber.**
    - **Never recorded or always dropped:** session material and all key material, including media keys and direct paths,
      `AppStateSyncKeyShare` and `messageSecret`. Cases that need secrets, such as poll votes and encrypted reactions,
@@ -1440,6 +1462,7 @@ reference silently: it is the trigger for that proposal.
   - literals of generated enums, routes and limits outside `gen/`;
   - validation calls outside boundary packages;
   - hand mappers between generated types;
+  - re-implementations of a value §8.4 gives an owner, anywhere but in that owner's package, `shared/` included;
   - catch-alls;
   - files over the size caps;
   - test helpers outside the harness.
@@ -1700,6 +1723,9 @@ and spend.
 
 **2026-11-03:** §5.5, §6.3, §6.4, §7.6, §7.7, §7.8, §7.9 and Appendix A changed to follow the owner's answers on new
 chat (CH-14), join requests (SP-5), billing roles (SP-6) and the history ring (HI-5), recorded in `docs/product.md`.
+The same day §8.1 (the core API's own wire codec, the server's handler request types), §8.2 (stored enum names), §9.2
+(where the WhatsApp recorder taps) and §11.5 (the re-implementation metric's scope) took the chief architect's
+engineering decisions on the conformance reviews' proposals.
 
 **Owner decisions:**
 
