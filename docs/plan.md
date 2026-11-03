@@ -41,11 +41,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-12 | Run the restore drill | server-engineer | — | S1 | in progress |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
-| V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
-| V1-19 | Generate the design tokens | chat-ux-engineer | V1-18 | S1 | todo |
+| V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in progress |
 | V1-27 | Lint every file the products build | tooling-engineer | — | S1 | in progress |
-| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | V1-18 | S1 | todo |
+| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
@@ -70,11 +69,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
 | V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | todo |
-| V2-22 | Spike the Android timeline | chat-ux-engineer | V1-18, V2-06 | G3 | todo |
+| V2-22 | Spike the Android timeline | chat-ux-engineer | V2-06 | G3 | todo |
 | V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | todo |
-| V2-24 | Generate snapshots from previews | app-test-engineer | V1-18, V2-23 | G3 | todo |
+| V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
-| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V1-18 | G2b prep | todo |
+| V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20 | G2b prep | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -156,22 +155,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   owner picks, and ends with `stop-week.sh`, which deletes the stack's data.
 - **Done when.** The rate by reason is reported to the owner, with what it would mean for iOS without the entitlement.
 
-### V1-18 · Create the Android project
-**Role** android-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
-- **Goal.** An Android app that builds and already enforces the feature-module rules.
-- **Notes.** Gradle modules `app`, `core-client` (generated), `designsystem` and `feature/*`, on a side-by-side
-  application id. It links the bound core through the `android/core-binding` module, and `build:android` depends on
-  `build:core:android`; the nightly runs `test:core-binding:android`. `MaterialExpressiveTheme`. ktlint, detekt and
-  Konsist rules with a meta-test, and Roborazzi wired. `mise run dev:android` builds against the local server.
-
-  Android Lint runs in `check:android`'s Gradle invocation over every Android module (RFC §10.1), configured once in
-  build-logic: warnings fail, the version-lookup checks (`AndroidGradlePluginVersion`, `GradleDependency`,
-  `NewerVersionAvailable`) are off, and there is no lint baseline. Fix what it finds: `ChatsScreen`'s unused Scaffold
-  padding; `dataExtractionRules` that exclude everything from cloud backup and device transfer (security engineer,
-  blocking review); a 16 KB-aligned `libgojni.so` from `build:core:android` (with the core engineer); the icon and
-  `tools:targetApi` on `enableOnBackInvokedCallback`.
-- **Done when.** `mise run build:android` builds, and a literal dp in a feature module fails lint.
-
 ### V1-23 · Prove a free-provisioned install on the owner's iPhone
 **Role** device-lab-engineer · **With** ios-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D7)
 - **Goal.** Know exactly what reaches the owner's iPhone before the Apple account exists.
@@ -188,6 +171,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
   ban them, so features draw only from tokens. detekt's MagicNumber then skips the design-system module, where token
   values such as `val Gap = 16.dp` live, and nowhere else.
+
+  detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
+  verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
+  engineer reviews (V1-18's review).
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
 
 ### V1-27 · Lint every file the products build
@@ -707,6 +694,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     and the T1 and NF-3 rows updated.
   - Before the next Robolectric or Roborazzi bump: resolve `android-all-instrumented` through a Gradle configuration
     so verification-metadata pins it, and set `robolectric.offline` and `robolectric.dependency.dir`.
+  - The dependency-verification test also reads every mise config file name at the root, refuses a gradle `-I` or
+    `--init-script` on a run line, and reads a future `buildSrc` as it reads build-logic.
 - **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
   transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
