@@ -3,6 +3,7 @@ module telephone.computer/tools
 go 1.27.0
 
 require (
+	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2
 	connectrpc.com/connect v1.21.1
 	golang.org/x/mod v0.42.0
 	golang.org/x/tools v0.52.0

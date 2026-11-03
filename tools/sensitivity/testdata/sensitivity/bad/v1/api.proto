@@ -1,8 +1,10 @@
 syntax = "proto3";
 
-// tools/sensitivity's test input, never an API: each field below that can carry text or bytes fails the check.
+// tools/sensitivity's test input, never an API: each field below that can carry text or bytes fails the check, by
+// declaring no sensitivity or by testing its content.
 package sensitivity.bad.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/wrappers.proto";
 import "privacy/v1/privacy.proto";
@@ -21,4 +23,36 @@ message Message {
   message Inner {
     string label = 1;
   }
+
+  // Content that a rule tests: each such rule is reported, and a size bound beside one is not.
+  string greeting = 8 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string = {max_len: 64, prefix: "hi"}
+  ];
+  bytes photo = 9 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).cel = {id: "photo.png", message: "not a PNG", expression: "this.startsWith(b'\\x89PNG')"}
+  ];
+  repeated string lines = 10 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).repeated.items.string.in = "yes"
+  ];
+  // A violation's path names the map key, so even a size bound on the values is refused.
+  map<string, string> notes = 11 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).map.values.string.max_len = 3
+  ];
+}
+
+// Ruled reads its content in a message rule, which can echo it.
+message Ruled {
+  option (buf.validate.message).cel = {
+    id: "ruled"
+    expression: "this.text != 'x' ? '' : 'got ' + this.text"
+  };
+
+  string text = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string.max_len = 8
+  ];
 }

@@ -42,6 +42,10 @@ func TestGoodSchemaPasses(t *testing.T) {
 		if field.Level == "" {
 			t.Errorf("%s declares no sensitivity, want one", field.Name)
 		}
+		if len(field.Rules) > 0 {
+			t.Errorf("%s reports content rules %v, want none: size bounds and an identifier's rules pass", field.Name,
+				field.Rules)
+		}
 		names = append(names, field.Name+" "+field.Level)
 	}
 	want := []string{
@@ -52,6 +56,8 @@ func TestGoodSchemaPasses(t *testing.T) {
 		"sensitivity.good.v1.Message.counts SENSITIVITY_NONE",
 		"sensitivity.good.v1.Message.caption SENSITIVITY_CONTENT",
 		"sensitivity.good.v1.Message.reply_text SENSITIVITY_CONTENT",
+		"sensitivity.good.v1.Message.lines SENSITIVITY_CONTENT",
+		"sensitivity.good.v1.Message.notes SENSITIVITY_CONTENT",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("checked\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
@@ -80,10 +86,30 @@ func TestBadSchemaFails(t *testing.T) {
 	}
 }
 
+func TestContentMayBoundOnlyItsSize(t *testing.T) {
+	t.Parallel()
+	var rules []string
+	for _, field := range check(t, "bad") {
+		for _, rule := range field.Rules {
+			rules = append(rules, field.Name+" "+rule)
+		}
+	}
+	want := []string{
+		"sensitivity.bad.v1.Message.greeting (buf.validate.field).string.prefix", // its max_len passes
+		"sensitivity.bad.v1.Message.photo (buf.validate.field).cel",
+		"sensitivity.bad.v1.Message.lines (buf.validate.field).repeated.items.string.in",
+		"sensitivity.bad.v1.Message.notes (buf.validate.field).map.values",
+		"sensitivity.bad.v1.Ruled.text (buf.validate.message).cel",
+	}
+	if !slices.Equal(rules, want) {
+		t.Fatalf("content rules\n%s\nwant\n%s", strings.Join(rules, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // The command's verdict: the bad sample fails naming each field, the good one passes.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	for fixture, want := range map[string]string{"bad": "7 fields without a sensitivity", "good": ""} {
+	for fixture, want := range map[string]string{"bad": "12 fields without a sensitivity or with content rules", "good": ""} {
 		var out strings.Builder
 		err := report(schema(t), prefix(fixture), true, &out)
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
