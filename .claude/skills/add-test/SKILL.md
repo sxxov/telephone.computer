@@ -21,7 +21,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
-4. Kotlin: JUnit 5 (JUnit 4 under Robolectric); `runTest`'s dispatcher replaces the code's; flows: Turbine's `test {}`.
+4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
