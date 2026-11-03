@@ -45,8 +45,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
-| V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in review |
-| V1-26 | Close the lint gaps the first reviews found | tooling-engineer | V1-25 | S1 | todo |
+| V1-26 | Close the lint gaps the first reviews found | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -228,17 +227,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
   ban them, so features draw only from tokens.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
-
-### V1-25 · Run every tool's commands through one runner
-**Role** tooling-engineer · **With** test-architect · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** No tool or test can start a command that git's repository variables point at another repository.
-- **Notes.** From V1-24's review. One runner in `tools/internal` starts every command, with the environment
-  stripped of `git.Local` and errors that carry the command's stderr. `git.Raw`, `mise.Tasks`, `sensitivity`,
-  `workspace`, `steps`, `breaking`, `generate`, `tidy` and `cmd/work` use it, and a depguard rule allows `os/exec`
-  only there, replacing `TestNoToolRunsGitItself`. One hermetic repository helper in `tools/internal/fixture`,
-  isolated per command so its tests run in parallel, replaces `tools/gate/gate_test.go#repo` and
-  `tools/breaking/main_test.go#newRepo`.
-- **Done when.** Importing `os/exec` outside the runner fails `mise run check`, and the tree walk is gone.
 
 ### V1-26 · Close the lint gaps the first reviews found
 **Role** tooling-engineer · **With** security-engineer · **RFC** [§8.3](architecture/rfc-v3.md#83-validate-once) [§10.2](architecture/rfc-v3.md#102-one-task-runner) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
