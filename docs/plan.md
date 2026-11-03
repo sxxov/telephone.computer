@@ -47,13 +47,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-26 | Close the lint gaps the first reviews found | tooling-engineer | — | S1 | in progress |
 | V1-27 | Lint every file the products build | tooling-engineer | V1-26 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
-| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
-| V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
+| V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-06 | Define core API v1 and the lifecycle | core-engineer | V2-01 | G2a | todo |
+| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | todo |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
@@ -289,14 +288,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
-
-### V2-01 · Build `core.sqlite` and the diff engine
-**Role** core-engineer · **RFC** [§5.4](architecture/rfc-v3.md#54-storage-on-the-device) [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
-- **Goal.** One store for everything a screen shows, which answers with a complete snapshot and then keyed diffs.
-- **Notes.** It follows §5.4's schema, including `chat.capabilities`. One writer plus WAL readers. Observed queries
-  return a first snapshot, then insert, update, remove and move diffs. FTS5 uses `shared/searchtext`. The UI never
-  opens the file. Core Start runs `shared/migrate.Up` on `core/store`'s files.
-- **Done when.** L1 tests pass, and the first snapshot of a 50k-message chat is measured.
 
 ### V2-02 · Build the Matrix side
 **Role** mautrix-engineer · **With** core-engineer · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§1.2](architecture/rfc-v3.md#12-five-failure-patterns)
