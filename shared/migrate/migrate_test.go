@@ -71,7 +71,7 @@ func TestUp(t *testing.T) {
 	for name, steps := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := sqlitetest.Open(t)
+			db := sqlitetest.Open(t, nil)
 			for i, s := range steps {
 				n, err := migrate.Up(t.Context(), db, s.files)
 				got := ""

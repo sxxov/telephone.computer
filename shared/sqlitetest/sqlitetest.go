@@ -1,26 +1,97 @@
-// Package sqlitetest opens the SQLite databases tests use, so every test that needs one opens it the same way.
+// Package sqlitetest opens the SQLite databases tests use, so every test that needs one opens it the same way: a real
+// file of its own, copied from a template that the test binary migrates once per set of migrations.
 package sqlitetest
 
 import (
+	"context"
 	"database/sql"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3" // registers the sqlite3 driver
+
+	"telephone.computer/shared/migrate"
 )
 
-// Open returns an empty in-memory database that the test closes when it ends. It holds one connection, because each
-// connection to ":memory:" opens a database of its own.
-func Open(t testing.TB) *sql.DB {
+// Open returns a database file in the test's temporary directory, which the test closes when it ends. The file holds
+// migrations applied, as migrate.Up applies them, or is empty when migrations is nil. Each test gets its own copy of
+// a template file migrated once per test binary, so a test pays for a file copy, not for the schema.
+func Open(t testing.TB, migrations fs.FS) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite3", ":memory:")
+	path := filepath.Join(t.TempDir(), "test.db")
+	if migrations != nil {
+		b, err := template(migrations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Error(err)
 		}
 	})
 	return db
+}
+
+// templates are the template files' bytes, by their migrations' names and digests.
+var templates sync.Map
+
+type templateFile struct {
+	once  sync.Once
+	bytes []byte
+	err   error
+}
+
+// template returns the bytes of a database file that migrations were applied to, migrating it on the first call
+// for that set of files.
+func template(migrations fs.FS) ([]byte, error) {
+	records, err := migrate.Files(migrations)
+	if err != nil {
+		return nil, err
+	}
+	var key strings.Builder
+	for _, r := range records {
+		key.WriteString(r.Name + " " + r.Digest + "\n")
+	}
+	entry, _ := templates.LoadOrStore(key.String(), &templateFile{})
+	tf := entry.(*templateFile)
+	tf.once.Do(func() { tf.bytes, tf.err = migrated(migrations) })
+	return tf.bytes, tf.err
+}
+
+// migrated applies migrations to a new file and returns its bytes. The file is removed: a template lives in memory.
+func migrated(migrations fs.FS) (b []byte, err error) {
+	dir, err := os.MkdirTemp("", "sqlitetest")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if rm := os.RemoveAll(dir); err == nil {
+			err = rm
+		}
+	}()
+	path := filepath.Join(dir, "template.db")
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		return nil, err
+	}
+	_, err = migrate.Up(context.Background(), db, migrations)
+	if closeErr := db.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
 }

@@ -36,15 +36,6 @@ var databases = map[string]fs.FS{
 	"core/store":           corestore.Migrations,
 }
 
-func migrated(t *testing.T, migrations fs.FS) *sql.DB {
-	t.Helper()
-	db := sqlitetest.Open(t)
-	if _, err := migrate.Up(t.Context(), db, migrations); err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
-
 // migrationName is a migration's file name: its four-digit number, then lower-case words, as in 0001_baseline.sql.
 var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
@@ -114,7 +105,7 @@ func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *tes
 			for _, problem := range fileProblems(t, migrations) {
 				t.Error(problem)
 			}
-			for _, problem := range problems(t, migrated(t, migrations), config, dir) {
+			for _, problem := range problems(t, sqlitetest.Open(t, migrations), config, dir) {
 				t.Error(problem)
 			}
 		})
@@ -336,7 +327,7 @@ func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+			db := sqlitetest.Open(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL " + tc.check + ") STRICT;")}})
 			if got := strings.Join(problems(t, db, []byte(tc.config), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
