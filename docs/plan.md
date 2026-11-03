@@ -49,7 +49,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
 | V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
-| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in progress |
+| V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
@@ -593,9 +593,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** ios-engineer · **RFC** [§6.3](architecture/rfc-v3.md#63-state-and-navigation) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background)
 - **Goal.** The app starts the core once, and OS events reach it only through the lifecycle adaptor.
 - **Notes.** `App.init` calls `Core.Start`, and `scenePhase` drives the adaptor. `NavigationStack` uses the generated
-  routes. One `@Observable` view model per screen. The platform host covers keychain, database directory and time zone.
-  Data at rest follows C102: keychain items after first unlock on this device only, backups off, file protection, and
-  no `isProtectedDataAvailable` gate. The security engineer reviews.
+  routes. One `@Observable` view model per screen. The platform host covers keychain and time zone; the data
+  directory goes to `Start`. Data at rest follows C102: keychain items after first unlock on this device only, backups
+  off, file protection, and no `isProtectedDataAvailable` gate. The security engineer reviews.
 - **Done when.** Background, then foreground, then process death reconcile correctly in an L6 journey, and an L1 test
   with a transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 

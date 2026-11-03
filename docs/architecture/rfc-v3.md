@@ -464,23 +464,26 @@ for the owner (§16 D9).
 
 ```text
 account(id, network, login_id, self_id, name, state, last_data_at)
-chat(key, account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts,
-     capabilities)                                   -- the network's RoomFeatures for this chat
-message(rowid, chat_key, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status,
+chat(id, key, account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq,
+     sort_ts, capabilities)                          -- the network's RoomFeatures for this chat
+message(rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status,
         failure, edited_ts, deleted, command_id)
   -- status: pending | waiting_network | sent | delivered | read | failed_retryable | failed_permanent | unknown (CH-4)
-reaction(chat_key, source_id, sender, emoji, ts)      receipt(chat_key, source_id, reader, kind, ts)
+reaction(chat_id, source_id, sender, emoji, ts)       receipt(chat_id, source_id, reader, kind, ts)
 person(network, id, pn, lid, saved_name, push_name, business_name, avatar)   -- ghosts; C122 naming, in one place
 outbox(command_id, message_rowid, attempts, next_at, state)                   -- the only outbox
 media(ref, path, size, pinned_by_command)            -- cache the user can clear; a pending send's files are pinned (CH-9)
-history(account_id, chat_key, progress, state, reason)                     -- the phone import's progress per chat (HI-1)
-upload(window_key, chat_key, kind, range, file, state, accepted_at, next_at) -- memory windows held until their receipt
-draft(chat_key, text, reply_to, revision)            app_state(key, value)   -- first-run progress, recent searches
+history(account_id, chat_id, progress, state, reason)                      -- the phone import's progress per chat (HI-1)
+upload(window_key, chat_id, kind, range, file, state, accepted_at, next_at)  -- memory windows held until their receipt
+draft(chat_id, text, reply_to, revision)             app_state(key, value)   -- first-run progress, recent searches
 setup_fact(id, state, reason, since, budget)         -- C131's checklist, one per device
 server_cache(key, etag, version, body, fetched_at)   -- state, chat state, suggestions, memory marks
 message_fts                                          -- FTS5 with the C105 tokenizer from shared/searchtext
 ```
 
+- **Rows name their chat by `chat.id`**, a local integer that never leaves the device. The core API and the server
+  name a chat by its key, which `chat` maps once. A 64-character key in every message row and its two indexes doubled
+  the file: 22.9 MB against 12.1 MB for a 50k-message chat.
 - **One writer connection and a pool of WAL readers.** The UI never opens the database: two SQLite copies in one
   process corrupt files, and a shared database would couple both UIs to the schema (04 §3.5).
 - **Data at rest** as C102 specifies: OS protection, keychain `AfterFirstUnlockThisDeviceOnly`, backups off. Drop the
@@ -502,10 +505,10 @@ handle`, and a `PlatformHost` callback interface.
 
 | Family | Examples (~60 in all) |
 | --- | --- |
-| Lifecycle (5) | `Start(config)`, `Foreground()`, `Background()`, `Wake(reason, deadline)`, `NetworkChanged()` |
+| Lifecycle (5) | `Start(config)` (the data directory among it), `Foreground()`, `Background()`, `Wake(reason, deadline)`, `NetworkChanged()` |
 | Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLogin(flow)`, `ObserveContacts(login, query)` |
 | Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(login, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLoginStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
-| Platform host (~12, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, database directory, time zone, store purchase hand-off |
+| Platform host (~11, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
   diffs: insert, update, remove, move. This is the model Element X uses over matrix-rust-sdk's timeline.
@@ -1173,7 +1176,9 @@ A shape the schema comes to need is added with such a test. A codec defect found
 - **Migrations** are plain numbered SQL files per database (`server/store/control/NNNN_*.sql`,
   `server/store/tenant/…`, `core/store/…`), embedded in the binaries.
 - **Every schema starts from a fresh baseline.** Nothing has shipped, and staging data is discarded (D14).
-- **sqlc** generates typed Go from the SQL queries. There are no hand-written row types and no mapping code.
+- **sqlc** generates typed Go from the SQL queries. There are no hand-written row types. The one hand-written step
+  between rows and the API is composition: an API message built from store rows, or rows from a request, once per
+  message, in the package that owns its query (§8.4). The audit counts every other copy between generated types.
 - **Enums in rows.** A row stores an enum case as its lower-case name without the enum's prefix. The plugin generates
   both halves of that one mapping: the CHECK fragment a migration copies, and, beside the enum's Go type, its stored
   names with `Scan` and `Value`, so sqlc's rows carry the enum and no store maps one by hand. An arch test compares
@@ -1490,7 +1495,7 @@ reference silently: it is the trigger for that proposal.
 - **The audit** (`tools/audit`, a tested Go tool, run in the gate) counts:
   - literals of generated enums, routes and limits outside `gen/`;
   - validation calls outside boundary packages;
-  - hand mappers between generated types;
+  - hand mappers between generated types, other than §8.2's compositions;
   - re-implementations of a value §8.4 gives an owner, anywhere but in that owner's package, `shared/` included;
   - catch-alls;
   - files over the size caps;
@@ -1766,7 +1771,9 @@ plugin's refusal of a `NO_SIDE_EFFECTS` method whose request holds content or an
 §9.1, §9.3 and §9.4 name each language's fake time (V1-07's harness): `testing/synctest` in Go, with no clock type.
 §8.3 adds the test harness as the boundary where fixture files enter, imported only by tests, and §7.4 says panics
 are recovered only where a call or a deferred job enters (proposals 0001 and 0002). §9.1 puts the on-device tests of
-the core binding in L6.
+the core binding in L6. §5.4's rows name their chat by a local integer id instead of the chat key, which halves
+core.sqlite (proposal 0003). §8.2 and §11.5 make composing an API message from store rows, once per message, the one
+hand-written step the mapper metric does not count (proposal 0004). §5.5 moves the data directory into `Start`.
 
 **Owner decisions:**
 
