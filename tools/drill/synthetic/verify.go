@@ -1,0 +1,126 @@
+package synthetic
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+
+	"telephone.computer/server/replica"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+)
+
+// shown bounds the problems Verified keeps: the first few say what broke.
+const shown = 20
+
+// Verified is what Verify found.
+type Verified struct {
+	// Kept counts the tenant files that hold exactly their rows, and Erased the deleted users with neither a file
+	// nor a copy in the bucket.
+	Kept, Erased int
+	// Problems counts what is wrong, and Shown describes the first of them.
+	Problems int
+	Shown    []string
+}
+
+func (v *Verified) problem(format string, args ...any) {
+	v.Problems++
+	if len(v.Shown) < shown {
+		v.Shown = append(v.Shown, fmt.Sprintf(format, args...))
+	}
+}
+
+// Verify checks the data directory dir and the bucket's keys against the run after a restore: every kept user's
+// tenant file holds exactly its rows; no deleted user has a tenant file or a copy; control.db still logs every
+// deletion. workers files are read at once.
+func (r Run) Verify(ctx context.Context, dir string, keys []string, workers int) (Verified, error) {
+	var v Verified
+	var mu sync.Mutex
+	err := Each(r.Tenants, workers, func(i int) error {
+		problem := r.check(ctx, dir, keys, i)
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case problem != "":
+			v.problem("%s", problem)
+		case i < r.Deleted:
+			v.Erased++
+		default:
+			v.Kept++
+		}
+		return nil
+	})
+	if err != nil {
+		return v, err
+	}
+	control, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.ControlName)+"?mode=ro")
+	if err != nil {
+		return v, err
+	}
+	logged, err := controldb.New(control).DeletedUsers(ctx)
+	if err := errors.Join(err, control.Close()); err != nil {
+		return v, err
+	}
+	for i := range r.Deleted {
+		if !slices.Contains(logged, r.User(i)) {
+			v.problem("control.db does not log the deletion of %s", r.User(i))
+		}
+	}
+	return v, nil
+}
+
+// check describes what is wrong with tenant i: a deleted user's file or copy that survived, or a kept user's file
+// that is missing or holds other rows. It is empty when nothing is.
+func (r Run) check(ctx context.Context, dir string, keys []string, i int) string {
+	user := r.User(i)
+	path := filepath.Join(dir, store.TenantsName, store.TenantName(user))
+	_, err := os.Stat(path)
+	if i < r.Deleted {
+		switch {
+		case !errors.Is(err, fs.ErrNotExist):
+			return fmt.Sprintf("deleted user %s has a tenant file (%v)", user, err)
+		case slices.Contains(keys, replica.TenantKey(user)):
+			return fmt.Sprintf("deleted user %s has a copy in the bucket", user)
+		}
+		return ""
+	}
+	if err != nil {
+		return fmt.Sprintf("user %s has no tenant file: %v", user, err)
+	}
+	got, err := read(ctx, path)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("user %s's tenant file: %v", user, err)
+	case got != digest(r.rows(i)):
+		return fmt.Sprintf("user %s's tenant file holds other rows", user)
+	}
+	return ""
+}
+
+// read returns the digest of the drill_rows in the tenant file at path, in order.
+func read(ctx context.Context, path string) ([sha256.Size]byte, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	rows, err := db.QueryContext(ctx, "SELECT body FROM drill_rows ORDER BY id")
+	if err != nil {
+		return [sha256.Size]byte{}, errors.Join(err, db.Close())
+	}
+	var bodies [][]byte
+	for rows.Next() {
+		var body []byte
+		if err := rows.Scan(&body); err != nil {
+			return [sha256.Size]byte{}, errors.Join(err, rows.Close(), db.Close())
+		}
+		bodies = append(bodies, body)
+	}
+	return digest(bodies), errors.Join(rows.Err(), rows.Close(), db.Close())
+}

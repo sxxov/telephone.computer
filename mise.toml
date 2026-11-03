@@ -131,6 +131,10 @@ run = ["mkdir -p server/.dev/data", "go run ./server/cmd/server"]
 description = "Build the server on Fly's remote builder and deploy it to staging-v3 (server/fly.toml)"
 run = "fly deploy --config server/fly.toml --remote-only --ha=false"
 
+[tasks."drill:restore"]
+description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed 5,000 synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/drill)"
+run = "go run ./tools/drill"
+
 [tasks.gen]
 description = "Generate every gen/ directory from schema/ (buf), the SQL (sqlc) and the design tokens (tools/codegen/tokens); --check writes nothing, fails on drift"
 run = "go run ./tools/generate"

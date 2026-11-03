@@ -1,0 +1,133 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"telephone.computer/tools/drill/synthetic"
+	"telephone.computer/tools/internal/command"
+)
+
+// waited is the agent's wait answer.
+type waited struct {
+	Healthz string
+	Took    time.Duration
+	Memory  struct{ RSS, Peak string }
+}
+
+// boot makes a volume and a machine on it named name, and uploads the agent.
+func boot(ctx context.Context, f *fly, image, name, replica, agent string, ports ...string) (host, error) {
+	volume, err := f.volume(ctx)
+	if err != nil {
+		return host{}, err
+	}
+	machine, err := f.machine(ctx, image, name, volume, replica, ports...)
+	if err != nil {
+		return host{}, err
+	}
+	return host{machine, volume}, f.upload(ctx, machine, agent)
+}
+
+// seed boots the host to be lost, seeds the run on it, and waits until its server has copied everything.
+func seed(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host, error) {
+	h, err := boot(ctx, f, image, run.Name+"-lost", replica, agent)
+	if err != nil {
+		return h, err
+	}
+	var s synthetic.Seeded
+	if err := f.agent(ctx, h.machine, &s, "seed", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
+		"-deleted", strconv.Itoa(run.Deleted)); err != nil {
+		return h, err
+	}
+	seeded := time.Now().UTC()
+	_, _ = fmt.Fprintf(out, "seeded %d tenant files (%d MiB of rows) and %d deletions in %s\n", s.Tenants, s.Bytes>>20,
+		s.Deleted, s.Took.Round(time.Second))
+	var w waited
+	if err := f.agent(ctx, h.machine, &w, "wait", "-after", seeded.Format(time.RFC3339Nano)); err != nil {
+		return h, err
+	}
+	_, _ = fmt.Fprintf(out, "replicated every change in %s; server memory %s, peak %s:\n%s", w.Took.Round(time.Second),
+		w.Memory.RSS, w.Memory.Peak, indent(w.Healthz))
+	return h, nil
+}
+
+// restore boots a new host on the lost one's replica, with the probe's port, and times it until it serves, then
+// verifies it.
+func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent string, out io.Writer) (host, error) {
+	start := time.Now()
+	h, err := boot(ctx, f, image, run.Name+"-restored", replica, agent,
+		fmt.Sprintf("%d:%s/tcp:tls:http", probePort, strings.TrimPrefix(probeAddr, ":")))
+	if err != nil {
+		return h, err
+	}
+	var w waited
+	if err := f.agent(ctx, h.machine, &w, "wait", "-serving"); err != nil {
+		return h, err
+	}
+	_, _ = fmt.Fprintf(out, "restored: serving %s after the new volume was asked for; server memory %s, peak %s:\n%s",
+		time.Since(start).Round(time.Second), w.Memory.RSS, w.Memory.Peak, indent(w.Healthz))
+	var v struct {
+		Kept, Erased, Problems int
+		Shown                  []string
+		Memory                 struct{ RSS, Peak string }
+	}
+	if err := f.agent(ctx, h.machine, &v, "verify", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
+		"-deleted", strconv.Itoa(run.Deleted)); err != nil {
+		return h, err
+	}
+	_, _ = fmt.Fprintf(out, "verified: %d tenant files hold exactly their rows, %d deleted users have no file and no copy, %d problems\n",
+		v.Kept, v.Erased, v.Problems)
+	if v.Problems > 0 || v.Kept != run.Tenants-run.Deleted || v.Erased != run.Deleted {
+		return h, fmt.Errorf("the restore is wrong:\n%s", strings.Join(v.Shown, "\n"))
+	}
+	return h, nil
+}
+
+// probeAddr is where the agent's probe server listens on the restored machine.
+const probeAddr = ":8081"
+
+// measure runs the agent's probe server on machine and probes it through Fly's proxy, printing what each side saw.
+func measure(ctx context.Context, f *fly, machine string, out io.Writer) {
+	probing, stop := context.WithCancel(ctx)
+	var server bytes.Buffer
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_ = command.Run(probing, command.Spec{Stdout: &server}, "fly", "ssh", "console", "--app", f.app.Name,
+			"--machine", machine, "--quiet", "--command", agentPath+" probe -addr "+probeAddr)
+	})
+	host := f.app.Name + ".fly.dev"
+	client := ipv6Client()
+	for range 30 { // the probe server starts over ssh: a route it has not got answers 404 once it listens
+		if send(ctx, client, "ready", fmt.Sprintf("https://%s:%d/", host, probePort), 0).Status == http.StatusNotFound {
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	start := time.Now()
+	results := probeProxy(ctx, host, probePort)
+	took := time.Since(start)
+	time.Sleep(5 * time.Second) // the probe server's last lines cross ssh after its last answer
+	stop()
+	wg.Wait()
+	_, _ = fmt.Fprintf(out, "proxy probes through %s:%d (%s), as this Mac saw them:\n", host, probePort,
+		took.Round(time.Second))
+	for _, r := range results {
+		_, _ = fmt.Fprintf(out, "  %s\n", r)
+	}
+	_, _ = fmt.Fprintf(out, "and as the machine saw them:\n%s", indent(server.String()))
+}
+
+func indent(s string) string {
+	var b strings.Builder
+	for line := range strings.Lines(s) {
+		b.WriteString("  " + line)
+	}
+	return b.String()
+}
