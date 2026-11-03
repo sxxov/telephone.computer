@@ -248,8 +248,9 @@ description = "Check the Android build's Kotlin format with ktlint (android/.edi
 run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'"
 
 [tasks."check:android"]
-description = "Run detekt over the Android build, and the tests of its own detekt and Konsist rules (android/lint)"
-run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check"
+description = "Run detekt and Android Lint over the Android build, and the tests of its own detekt and Konsist rules (android/lint); Lint reads the bound core's library too"
+depends = ["build:core:android"]
+run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"

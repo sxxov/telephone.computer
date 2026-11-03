@@ -17,11 +17,16 @@ internal fun VersionCatalog.library(alias: String): Provider<MinimalExternalModu
 internal fun VersionCatalog.version(alias: String): String = findVersion(alias).get().requiredVersion
 
 // configureAndroid is what every Android module shares: the API levels, the NDK that strips the bound core's library,
-// and warnings as errors. The NDK and the lowest API level are mise.toml's [env], where the core's bind reads them.
+// and warnings as errors, Kotlin's and Android Lint's (RFC 10.1). The NDK and the lowest API level are mise.toml's
+// [env], where the core's bind reads them.
 internal fun Project.configureAndroid(android: CommonExtension) {
     android.compileSdk = libs.version("android-sdk").toInt()
     android.ndkVersion = providers.environmentVariable("ANDROID_NDK_VERSION").get()
     android.defaultConfig.minSdk = providers.environmentVariable("ANDROID_MIN_SDK").get().toInt()
+    android.lint.warningsAsErrors = true
+    android.lint.abortOnError = true
+    // These ask the network whether a newer version exists: the catalog's choice, not a finding, and not repeatable.
+    android.lint.disable += setOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     configureKotlin()
 }
 
