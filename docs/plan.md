@@ -468,14 +468,16 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   plus a `sensitive.Text` body. An analyzer limits where a revealed value may flow in `server/ingest` and
   `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result. Every
   foreign error leaving those two packages is wrapped in a new `sensitive.Err` (prints `[redacted]`, keeps
-  `errors.Is`/`As`), enforced by the `sensitive` analyzer, under the security engineer's review.
+  `errors.Is`/`As`), enforced by the `sensitive` analyzer, under the security engineer's review. Each dependency on
+  the content path gets a log audit when it is adopted; for openai-go, `WithDebugLog` is banned.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
 **Role** server-engineer · **With** memory-ai-engineer · **RFC** [§7.3](architecture/rfc-v3.md#73-work-model-the-device-is-the-durable-queue)
 - **Goal.** One request turns a window into memories, and work is never lost or done twice.
 - **Notes.** It covers:
-  - admission: a per-Space quota reservation under a mutex, a byte budget, and `ResourceExhausted` with a retry time;
+  - admission: a per-Space quota reservation under a mutex, a byte budget, and `ResourceExhausted` with a retry time.
+    The budget counts body bytes up to the read limit, since a full JSON window peaks at about 40 MB in memory;
   - a single-flight map, and `committed_windows`, both keyed by (tenant, `window_key`): a chat's other party knows
     every input of a live window's key, so a global key lets them pre-commit it and drop the victim's window;
   - the boundary recomputes `window_key` from the upload and rejects a mismatch;
@@ -513,8 +515,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - dropping root at boot, before G1, as the security engineer decided: when euid is 0, `umask 077`, chown what
     `DATA_DIR` holds, setgroups/setgid/setuid, `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE` 0, and fail the boot if still root;
   - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
-  - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant
-    and `server/` neither imports `log` nor calls slog's package-level functions.
+  - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
+    `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
+    package-level sentinel error;
+  - output that no analyzer reaches (a dependency's own `log.Logger` or direct writes to stdout and stderr, and the
+    runtime's crash output): the logger writes to its own duplicate of stderr, stdout and stderr go to a filter that
+    logs one constant line, and `debug.SetCrashOutput` keeps only frames.
 
   IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
   "our servers never store or log" copy ships only after this ticket.
