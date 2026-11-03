@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // Local is the list git itself gives for the variables that point it at a repository.
@@ -44,28 +45,21 @@ func TestEnviron(t *testing.T) {
 // hooks export GIT_DIR; once, a check run that way let a test's git init reach a linked worktree's repository and mark
 // it bare.
 func TestGitActsOnItsOwnFolder(t *testing.T) {
-	git := func(dir string, args ...string) string {
-		t.Helper()
-		spec := command.Spec{Dir: dir, Env: []string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1"}}
-		out, err := command.Output(t.Context(), spec, "git", args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	outer := t.TempDir()
-	git(outer, "init", "--quiet")
-	git(outer, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "--quiet", "--allow-empty", "-m", "one")
+	outer := fixture.NewRepo(t)
+	outer.Commit("One", nil)
 	linked := filepath.Join(t.TempDir(), "linked")
-	git(outer, "worktree", "add", "--quiet", "--detach", linked)
-	t.Setenv("GIT_DIR", git(linked, "rev-parse", "--absolute-git-dir"))
-	inner := t.TempDir()
-	git(inner, "init", "--quiet")
-	got, err := filepath.EvalSymlinks(git(inner, "rev-parse", "--absolute-git-dir"))
-	if want, _ := filepath.EvalSymlinks(filepath.Join(inner, ".git")); err != nil || got != want {
-		t.Errorf("git in %s used %s, %v; want its own %s", inner, got, err, want)
+	outer.Git("worktree", "add", "--quiet", "--detach", linked)
+	gitDir, err := command.Output(t.Context(), command.Spec{Dir: linked}, "git", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if bare := git(outer, "config", "--get", "core.bare"); bare != "false" {
+	t.Setenv("GIT_DIR", strings.TrimSpace(string(gitDir)))
+	inner := fixture.NewRepo(t)
+	got, err := filepath.EvalSymlinks(inner.Git("rev-parse", "--absolute-git-dir"))
+	if want, _ := filepath.EvalSymlinks(filepath.Join(inner.Dir, ".git")); err != nil || got != want {
+		t.Errorf("git in %s used %s, %v; want its own %s", inner.Dir, got, err, want)
+	}
+	if bare := outer.Git("config", "--get", "core.bare"); bare != "false" {
 		t.Errorf("the outer repository's core.bare is %q; want false", bare)
 	}
 }

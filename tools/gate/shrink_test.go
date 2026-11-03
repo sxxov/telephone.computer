@@ -8,6 +8,7 @@ import (
 const baseline = "tools/baselines/analyzers.txt"
 
 func TestShrinkOnly(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, before, after, wantErr string
 	}{
@@ -21,11 +22,12 @@ func TestShrinkOnly(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			dir := repo(t)
-			commit(t, dir, baseline, c.before)
-			branch(t, dir, "next", baseline, c.after)
-			run(t, dir, "switch", "--quiet", "next")
-			err := ShrinkOnly("main")(dir)
+			t.Parallel()
+			r := repo(t)
+			commit(r, baseline, c.before)
+			branch(r, "next", baseline, c.after)
+			r.Git("switch", "--quiet", "next")
+			err := ShrinkOnly("main")(r.Dir)
 			switch {
 			case c.wantErr == "" && err != nil:
 				t.Fatalf("ShrinkOnly = %v; want nil", err)
@@ -37,23 +39,25 @@ func TestShrinkOnly(t *testing.T) {
 }
 
 func TestShrinkOnlyTakesANewBaselineWhole(t *testing.T) {
-	dir := repo(t)
-	branch(t, dir, "next", baseline, "rules: a\n4 a x.go#F\n")
-	run(t, dir, "switch", "--quiet", "next")
-	if err := ShrinkOnly("main")(dir); err != nil {
+	t.Parallel()
+	r := repo(t)
+	branch(r, "next", baseline, "rules: a\n4 a x.go#F\n")
+	r.Git("switch", "--quiet", "next")
+	if err := ShrinkOnly("main")(r.Dir); err != nil {
 		t.Fatalf("ShrinkOnly = %v; want a new baseline accepted with its rules", err)
 	}
 }
 
 // The check compares with the commit the tree was built on, even after main moves on during the gate.
 func TestShrinkOnlyComparesWithTheFork(t *testing.T) {
-	dir := repo(t)
-	commit(t, dir, baseline, "rules: a\n2 a x.go#F\n")
-	branch(t, dir, "next", baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n")
-	commit(t, dir, "other.txt", "meanwhile\n")
-	commit(t, dir, baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n") // main gains the same entry meanwhile
-	run(t, dir, "switch", "--quiet", "next")
-	if err := ShrinkOnly("main")(dir); err == nil {
+	t.Parallel()
+	r := repo(t)
+	commit(r, baseline, "rules: a\n2 a x.go#F\n")
+	branch(r, "next", baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n")
+	commit(r, "other.txt", "meanwhile\n")
+	commit(r, baseline, "rules: a\n2 a x.go#F\n1 a y.go#G\n") // main gains the same entry meanwhile
+	r.Git("switch", "--quiet", "next")
+	if err := ShrinkOnly("main")(r.Dir); err == nil {
 		t.Fatal("ShrinkOnly = nil; want the entry next added since its fork")
 	}
 }

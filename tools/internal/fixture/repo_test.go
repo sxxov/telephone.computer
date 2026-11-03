@@ -1,0 +1,49 @@
+package fixture_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
+)
+
+func TestRepo(t *testing.T) {
+	t.Parallel()
+	r := fixture.NewRepo(t)
+	if branch := r.Git("symbolic-ref", "--short", "HEAD"); branch != "main" {
+		t.Errorf("checked out %q; want main", branch)
+	}
+	first := r.Commit("First", map[string]string{"a.txt": "a\n"})
+	fixture.Write(t, r.Dir, map[string]string{"untracked.txt": "u\n"})
+	second := r.Commit("Second", map[string]string{"deep/b.txt": "b\n"})
+	if r.Git("rev-parse", "HEAD~1") != first || r.Git("rev-parse", "HEAD") != second {
+		t.Fatalf("history is not First then Second:\n%s", r.Git("log", "--oneline"))
+	}
+	if files := r.Git("ls-files"); files != "a.txt\ndeep/b.txt\nuntracked.txt" {
+		t.Errorf("committed %q; want every change in the work tree", files)
+	}
+	if empty := r.Commit("Empty", nil); r.Git("rev-parse", "HEAD~1") != second || empty == second {
+		t.Error("Commit with nothing changed made no commit")
+	}
+}
+
+// Code under test runs git with the machine's configuration; the repository's own still gives it an identity and
+// keeps hooks and signing out.
+func TestRepoCommitsForCodeUnderTest(t *testing.T) {
+	t.Parallel()
+	r := fixture.NewRepo(t)
+	hook := filepath.Join(r.Dir, ".git", "hooks", "pre-commit")
+	fixture.Write(t, r.Dir, map[string]string{".git/hooks/pre-commit": "#!/bin/sh\nexit 1\n"})
+	if err := os.Chmod(hook, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := command.Run(t.Context(), command.Spec{Dir: r.Dir}, "git", "commit", "--quiet", "--allow-empty", "-m", "Plain")
+	if err != nil {
+		t.Fatalf("a plain git commit failed: %v", err)
+	}
+	if who := r.Git("log", "-1", "--format=%an <%ae> %G?"); who != "fixture <fixture@example.invalid> N" {
+		t.Errorf("committed as %q; want the fixture's identity, unsigned", who)
+	}
+}
