@@ -196,8 +196,8 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	if form, holds := logtest.Holds(err.Error()); holds {
 		t.Errorf("the refusal quotes the session, %s: %v", form, err)
 	}
-	logtest.Clean(t, log, `"msg":"call","procedure":"/api.v1.AuthService/SignOut"`,
-		`"msg":"call refused","procedure":"/api.v1.DeviceService/List"`)
+	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
+		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
 // SignIn is the one call admitted without a session, so AuthService reads at most authBytesMax of a body: a SignIn as
