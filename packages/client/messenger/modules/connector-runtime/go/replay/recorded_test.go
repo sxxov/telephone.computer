@@ -3,6 +3,7 @@ package replay
 import (
 	"bytes"
 	"encoding/base64"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -52,14 +53,31 @@ func readCase(t *testing.T, path string) ([]byte, []Entry) {
 	return raw, entries
 }
 
-// recordedCases lists every committed recording, by path.
-func recordedCases(t *testing.T) []string {
+// eachCase runs check on every committed recording, one subtest per
+// recording, named by its path under testdata.
+func eachCase(t *testing.T, check func(t *testing.T, path string)) {
 	t.Helper()
 	paths, err := Cases("testdata")
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("recorded cases: %v, %d", err, len(paths))
 	}
-	return paths
+	for _, path := range paths {
+		name, err := filepath.Rel("testdata", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(name, func(t *testing.T) { check(t, path) })
+	}
+}
+
+// sameLine is line i of a case recorded again, as T, the type the line had.
+func sameLine[T any](t *testing.T, again []Entry, i int) T {
+	t.Helper()
+	value, ok := again[i].Decoded.(T)
+	if !ok {
+		t.Fatalf("line %d became %s when recorded again", i, again[i].Type)
+	}
+	return value
 }
 
 // steppingClock reads a quarter second later each time, from Epoch, where a

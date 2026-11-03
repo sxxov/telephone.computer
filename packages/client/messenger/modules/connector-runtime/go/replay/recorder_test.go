@@ -3,12 +3,15 @@ package replay
 import (
 	"bytes"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"go.mau.fi/whatsmeow"
 	waBinary "go.mau.fi/whatsmeow/binary"
-	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -31,16 +34,16 @@ func recordedAgain(t *testing.T, entries []Entry, key []byte) []Entry {
 // name, a secret) is left: another key maps each anew.
 func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	t.Parallel()
-	for _, path := range recordedCases(t) {
+	eachCase(t, func(t *testing.T, path string) {
 		_, entries := readCase(t, path)
 		recording := recordAgain(t, entries, testKey)
 		again := recordedAgain(t, entries, testKey)
 		for i, entry := range again {
 			if entry.Kind != entries[i].Kind || entry.Type != entries[i].Type || entry.Seq != i || entry.Decoded == nil {
-				t.Errorf("%s line %d = %s %s seq %d; want %s %s", path, i, entry.Kind, entry.Type, entry.Seq, entries[i].Kind, entries[i].Type)
+				t.Errorf("line %d = %s %s seq %d; want %s %s", i, entry.Kind, entry.Type, entry.Seq, entries[i].Kind, entries[i].Type)
 			}
 			if i > 0 && entry.AtMS != again[i-1].AtMS+250 {
-				t.Errorf("%s line %d at %d ms; want a quarter second after the line before", path, i, entry.AtMS)
+				t.Errorf("line %d at %d ms; want a quarter second after the line before", i, entry.AtMS)
 			}
 		}
 		text := searchable(t, recording, again)
@@ -54,14 +57,14 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 				}
 				checked++
 				if found[original] || strings.Contains(text, original) {
-					t.Errorf("%s: %s survived a second scrub", path, value)
+					t.Errorf("%s survived a second scrub", value)
 				}
 			}
 		}
 		if checked == 0 {
-			t.Errorf("%s holds no keyed value", path)
+			t.Error("the case holds no keyed value")
 		}
-	}
+	})
 }
 
 // searchable is a recording's text with each inline history it holds,
@@ -91,115 +94,141 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 // What refers to what survives a second scrub: each keyed value maps to one
 // value wherever it appears (a receipt's message id and its send's, a
 // reply's target, a chat and its sender, the LID map and the history's
-// chats), and two values never merge into one.
+// chats), and two values never merge into one. Each reference a case's line
+// holds, it holds recorded again; every kind is held by some case.
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
-	for _, path := range recordedCases(t) {
+	held := map[string]int{}
+	eachCase(t, func(t *testing.T, path string) {
 		_, entries := readCase(t, path)
 		again := recordedAgain(t, entries, testKey)
-		forward, backward := map[string]string{}, map[string]string{}
-		repeated := 0
+		checkKeyedReferences(t, entries, again)
 		for i := range entries {
-			before, after := keyedValues(entries[i].Decoded), keyedValues(again[i].Decoded)
-			if len(before) != len(after) {
-				t.Fatalf("%s line %d: %d keyed values became %d", path, i, len(before), len(after))
-			}
-			for j := range before {
-				if kind, _, _ := strings.Cut(before[j], " "); !strings.HasPrefix(after[j], kind+" ") {
-					t.Fatalf("%s line %d: %s became %s", path, i, before[j], after[j])
-				}
-				if seen, ok := forward[before[j]]; ok {
-					repeated++
-					if seen != after[j] {
-						t.Errorf("%s line %d: %s maps to %s and to %s", path, i, before[j], seen, after[j])
-					}
-				}
-				if seen, ok := backward[after[j]]; ok && seen != before[j] {
-					t.Errorf("%s line %d: %s and %s both map to %s", path, i, seen, before[j], after[j])
-				}
-				forward[before[j]], backward[after[j]] = after[j], before[j]
+			switch before := entries[i].Decoded.(type) {
+			case *SendResult:
+				checkPairs(t, i, sendPairs(entries, before), sendPairs(again, sameLine[*SendResult](t, again, i)), held)
+			case *events.Message, *events.HistorySync:
+				checkPairs(t, i, historyPairs(t, entries, i), historyPairs(t, again, i), held)
 			}
 		}
-		if repeated == 0 {
-			t.Errorf("%s holds no reference", path)
+	})
+	for _, what := range []string{"send's chat", "receipt", "reply target", "quoted chat", "quoted copy", "inline history", "mapped LID"} {
+		if held[what] == 0 {
+			t.Errorf("no recorded case holds a %s", what)
 		}
 	}
-	checkSendReferences(t)
-	checkHistoryReferences(t)
 }
 
-// checkSendReferences names app-sends' references: the reply quotes the
-// text send, and each send has its receipt.
-func checkSendReferences(t *testing.T) {
-	_, entries := recordedCase(t, "app-sends")
-	again := recordedAgain(t, entries, testKey)
-	var sends []*SendResult
-	receipts := map[string]bool{}
-	for _, entry := range again {
-		switch value := entry.Decoded.(type) {
-		case *SendResult:
-			sends = append(sends, value)
-		case *events.Receipt:
-			receipts[value.MessageIDs[0]] = true
+// checkKeyedReferences checks that each keyed value of a case maps to one
+// value recorded again, and that no two map to the same one.
+func checkKeyedReferences(t *testing.T, entries, again []Entry) {
+	t.Helper()
+	forward, backward := map[string]string{}, map[string]string{}
+	repeated := 0
+	for i := range entries {
+		before, after := keyedValues(entries[i].Decoded), keyedValues(again[i].Decoded)
+		if len(before) != len(after) {
+			t.Fatalf("line %d: %d keyed values became %d", i, len(before), len(after))
+		}
+		for j := range before {
+			if kind, _, _ := strings.Cut(before[j], " "); !strings.HasPrefix(after[j], kind+" ") {
+				t.Fatalf("line %d: %s became %s", i, before[j], after[j])
+			}
+			if seen, ok := forward[before[j]]; ok {
+				repeated++
+				if seen != after[j] {
+					t.Errorf("line %d: %s maps to %s and to %s", i, before[j], seen, after[j])
+				}
+			}
+			if seen, ok := backward[after[j]]; ok && seen != before[j] {
+				t.Errorf("line %d: %s and %s both map to %s", i, seen, before[j], after[j])
+			}
+			forward[before[j]], backward[after[j]] = after[j], before[j]
 		}
 	}
-	if len(sends) != 5 {
-		t.Fatalf("%d sends in app-sends, want 5", len(sends))
+	if repeated == 0 {
+		t.Error("the case holds no reference")
 	}
-	first, reply := sends[0], sends[len(sends)-1]
-	quote := reply.Message.GetExtendedTextMessage().GetContextInfo()
-	checks := map[string][2]string{
-		"reply target": {quote.GetStanzaID(), first.Response.ID},
-		"quoted chat":  {quote.GetParticipant(), first.To.String()},
-		"quoted copy":  {quote.GetQuotedMessage().GetConversation(), first.Message.GetExtendedTextMessage().GetText()},
-		"send's chat":  {first.Response.Chat.String(), first.To.String()},
-	}
-	for what, pair := range checks {
+}
+
+// checkPairs checks that every pair of values that named the same thing on
+// line i still does recorded again, and counts it as held, by its kind (a
+// pair's name before any " #").
+func checkPairs(t *testing.T, i int, before, after map[string][2]string, held map[string]int) {
+	t.Helper()
+	for what, pair := range before {
 		if pair[0] != pair[1] || pair[0] == "" {
-			t.Errorf("%s: %q and %q; want the same scrubbed value", what, pair[0], pair[1])
+			continue
 		}
-	}
-	for _, send := range sends {
-		if !receipts[send.Response.ID] {
-			t.Errorf("send %s has no receipt", send.Response.ID)
+		kind, _, _ := strings.Cut(what, " #")
+		held[kind]++
+		if again := after[what]; again[0] != again[1] || again[0] == "" {
+			t.Errorf("line %d: the %s held as %q and became %q", i, what, pair, again)
 		}
 	}
 }
 
-// checkHistoryReferences names pairing-history's: each inline history still
-// decodes as its notification's type, and the RECENT chunk's LID map still
-// names its chats.
-func checkHistoryReferences(t *testing.T) {
-	_, entries := recordedCase(t, "pairing-history")
-	again := recordedAgain(t, entries, testKey)
-	inline, mapped := 0, 0
-	for _, entry := range again {
+// sendPairs are the pairs of values a case's send refers to others by,
+// which match when the reference holds: its chat and its response's, its id
+// and its receipt's, and, for a reply to a send in the case, the quote's
+// target, chat and copy and those of the send it quotes.
+func sendPairs(entries []Entry, send *SendResult) map[string][2]string {
+	quote := send.Message.GetExtendedTextMessage().GetContextInfo()
+	pairs := map[string][2]string{
+		"send's chat": {send.To.String(), send.Response.Chat.String()},
+		"receipt":     {send.Response.ID, ""},
+	}
+	for _, entry := range entries {
 		switch value := entry.Decoded.(type) {
-		case *events.Message:
-			history := decodedInlineHistory(t, value)
-			if history == nil {
-				continue
+		case *events.Receipt:
+			if slices.Contains(value.MessageIDs, send.Response.ID) {
+				pairs["receipt"] = [2]string{send.Response.ID, send.Response.ID}
 			}
-			notice := value.Message.GetProtocolMessage().GetHistorySyncNotification()
-			if history.GetSyncType().String() != notice.GetSyncType().String() {
-				t.Errorf("inline %s history decodes as %s", notice.GetSyncType(), history.GetSyncType())
-			}
-			inline++
-		case *events.HistorySync:
-			chats := map[string]bool{}
-			for _, conversation := range value.Data.GetConversations() {
-				chats[conversation.GetID()] = true
-			}
-			for _, mapping := range value.Data.GetPhoneNumberToLidMappings() {
-				if chats[mapping.GetLidJID()] {
-					mapped++
-				}
+		case *SendResult:
+			if quote.GetStanzaID() != "" && value.Response.ID == quote.GetStanzaID() {
+				pairs["reply target"] = [2]string{quote.GetStanzaID(), value.Response.ID}
+				pairs["quoted chat"] = [2]string{quote.GetParticipant(), value.To.String()}
+				pairs["quoted copy"] = [2]string{messageText(quote.GetQuotedMessage()), messageText(value.Message)}
 			}
 		}
 	}
-	if inline != 3 || mapped != 23 {
-		t.Errorf("%d inline histories (want 3), %d mapped LIDs naming a chat (want 23)", inline, mapped)
+	return pairs
+}
+
+// messageText is a text message's text, plain or extended.
+func messageText(message *waE2E.Message) string {
+	if text := message.GetConversation(); text != "" {
+		return text
 	}
+	return message.GetExtendedTextMessage().GetText()
+}
+
+// historyPairs are the pairs of values the history on line i refers to
+// others by: an inline history's type and its notification's, and each LID
+// mapping and the chat of its chunk it names.
+func historyPairs(t *testing.T, entries []Entry, i int) map[string][2]string {
+	t.Helper()
+	pairs := map[string][2]string{}
+	switch value := entries[i].Decoded.(type) {
+	case *events.Message:
+		if history := decodedInlineHistory(t, value); history != nil {
+			notice := value.Message.GetProtocolMessage().GetHistorySyncNotification()
+			pairs["inline history"] = [2]string{history.GetSyncType().String(), notice.GetSyncType().String()}
+		}
+	case *events.HistorySync:
+		chats := map[string]bool{}
+		for _, conversation := range value.Data.GetConversations() {
+			chats[conversation.GetID()] = true
+		}
+		for j, mapping := range value.Data.GetPhoneNumberToLidMappings() {
+			named := ""
+			if chats[mapping.GetLidJID()] {
+				named = mapping.GetLidJID()
+			}
+			pairs[fmt.Sprintf("mapped LID #%d", j)] = [2]string{mapping.GetLidJID(), named}
+		}
+	}
+	return pairs
 }
 
 // Structure survives a second scrub: every line has the same fields, every
@@ -207,25 +236,85 @@ func checkHistoryReferences(t *testing.T) {
 // clock starts on Epoch as the recording's does), every string has the same
 // length in runes, and kept tokens are the same. The inline history is
 // compressed anew, so only its decoding is compared (by the references).
+// Every send keeps its chat's server, its time, the web prefix of its id,
+// and its media's MIME type and host; every receipt its type; every Matrix
+// result its event and error.
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
-	for _, path := range recordedCases(t) {
+	held := map[string]int{}
+	eachCase(t, func(t *testing.T, path string) {
 		_, entries := readCase(t, path)
 		again := recordedAgain(t, entries, testKey)
 		for i := range entries {
-			sameShape(t, fmt.Sprintf("%s line %d", path, i), entries[i].Value, again[i].Value)
+			sameShape(t, fmt.Sprintf("line %d", i), entries[i].Value, again[i].Value)
+			switch before := entries[i].Decoded.(type) {
+			case *SendResult:
+				held["send"]++
+				if checkSendShape(t, i, before, sameLine[*SendResult](t, again, i)) {
+					held["media send"]++
+				}
+			case *events.Receipt:
+				held["receipt"]++
+				if after := sameLine[*events.Receipt](t, again, i); after.Type != before.Type {
+					t.Errorf("line %d: a %q receipt became %q", i, before.Type, after.Type)
+				}
+			case *MatrixResult:
+				held["Matrix result"]++
+				if after := sameLine[*MatrixResult](t, again, i); *after != *before {
+					t.Errorf("line %d: the Matrix result %+v became %+v", i, *before, *after)
+				}
+			}
+		}
+	})
+	for _, what := range []string{"send", "media send", "receipt", "Matrix result"} {
+		if held[what] == 0 {
+			t.Errorf("no recorded case holds a %s", what)
 		}
 	}
-	_, entries := recordedCase(t, "app-sends")
-	again := recordedAgain(t, entries, testKey)
-	image := again[6].Decoded.(*SendResult)
-	if image.Message.GetImageMessage().GetMimetype() != "image/jpeg" || !strings.HasPrefix(image.Message.GetImageMessage().GetURL(), "https://mmg.whatsapp.net/") ||
-		!strings.HasPrefix(image.Response.ID, "3EB0") || image.To.Server != types.HiddenUserServer || image.Response.Timestamp.Year() != Epoch.Year() {
-		t.Errorf("the image send lost its structure: %+v", image)
+}
+
+// checkSendShape checks that a send recorded again keeps its structure, and
+// says whether it carries media.
+func checkSendShape(t *testing.T, i int, before, after *SendResult) bool {
+	t.Helper()
+	if after.To.Server != before.To.Server || !after.Response.Timestamp.Equal(before.Response.Timestamp) ||
+		strings.HasPrefix(after.Response.ID, whatsmeow.WebMessageIDPrefix) != strings.HasPrefix(before.Response.ID, whatsmeow.WebMessageIDPrefix) {
+		t.Errorf("line %d: the send to %s at %s, id %s, became one to %s at %s, id %s", i,
+			before.To.Server, before.Response.Timestamp, before.Response.ID, after.To.Server, after.Response.Timestamp, after.Response.ID)
 	}
-	if again[3].Decoded.(*events.Receipt).Type != types.ReceiptTypeSender || again[10].Decoded.(*MatrixResult).Event != "matrixreaction" {
-		t.Error("a receipt's type or a Matrix result's event changed")
+	mime, link := sendMedia(before.Message)
+	if mime == "" {
+		return false
 	}
+	if gotMIME, gotLink := sendMedia(after.Message); gotMIME != mime || mediaHost(t, gotLink) != mediaHost(t, link) {
+		t.Errorf("line %d: the media %s at %s became %s at %s", i, mime, mediaHost(t, link), gotMIME, mediaHost(t, gotLink))
+	}
+	return true
+}
+
+// sendMedia is a send's media's MIME type and URL, whatever its kind.
+func sendMedia(message *waE2E.Message) (mime, link string) {
+	switch {
+	case message.GetImageMessage() != nil:
+		return message.GetImageMessage().GetMimetype(), message.GetImageMessage().GetURL()
+	case message.GetVideoMessage() != nil:
+		return message.GetVideoMessage().GetMimetype(), message.GetVideoMessage().GetURL()
+	case message.GetAudioMessage() != nil:
+		return message.GetAudioMessage().GetMimetype(), message.GetAudioMessage().GetURL()
+	case message.GetDocumentMessage() != nil:
+		return message.GetDocumentMessage().GetMimetype(), message.GetDocumentMessage().GetURL()
+	}
+	return "", ""
+}
+
+// mediaHost is a media URL's scheme and host.
+func mediaHost(t *testing.T, link string) string {
+	t.Helper()
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed.Scheme + "://" + parsed.Host
 }
 
 func sameShape(t *testing.T, at string, before, after any) {

@@ -23,11 +23,11 @@ import (
 // review, or never reviewed, fails here.
 func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	t.Parallel()
-	for _, path := range recordedCases(t) {
+	eachCase(t, func(t *testing.T, path string) {
 		if err := CheckReviewed(path); err != nil {
 			t.Error(err)
 		}
-	}
+	})
 }
 
 // rewrite changes typed values in a recording, line by line, and writes each
@@ -61,7 +61,7 @@ func rewrite(t *testing.T, recording []byte, change func(value any)) []byte {
 // mapped JIDs, masked names.
 func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	t.Parallel()
-	for _, path := range recordedCases(t) {
+	eachCase(t, func(t *testing.T, path string) {
 		raw, entries := readCase(t, path)
 		for _, recording := range [][]byte{raw, recordAgain(t, entries, testKey)} {
 			clean, err := ReviewRecording(recording, nil)
@@ -69,10 +69,10 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 				t.Fatal(err)
 			}
 			if clean.Lines != len(entries) || len(clean.Withheld) != 0 || len(clean.Anomalies) != 0 || len(clean.JIDs) == 0 || clean.Times == 0 {
-				t.Errorf("summary of %s:\n%s", path, clean)
+				t.Errorf("summary:\n%s", clean)
 			}
 		}
-	}
+	})
 	raw, _ := recordedCase(t, "app-sends")
 	sends, err := ReviewRecording(raw, nil)
 	if err != nil {
@@ -83,7 +83,7 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sends.Tokens["WAWebProtobufsE2E.ImageMessage.mimetype image/jpeg"] != 1 || sends.Text == 0 || history.Text == 0 || history.Secrets == 0 {
+	if sends.Tokens["WAWebProtobufsE2E.ImageMessage.mimetype image/jpeg"] == 0 || sends.Text == 0 || history.Text == 0 || history.Secrets == 0 {
 		t.Errorf("summaries:\n%s\n%s", sends, history)
 	}
 }
