@@ -13,6 +13,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,10 +28,12 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// requestBytesMax bounds one request message: a window's media (window.MediaBytesMax), which the server holds only in
-// memory, and a mebibyte for its text, participants and framing. Connect reads no further, so a larger body costs no
-// memory.
-const requestBytesMax = window.MediaBytesMax + 1<<20
+// requestBytesMax bounds one request body: a window's media (window.MediaBytesMax), which the server holds only in
+// memory, as JSON carries it, base64-encoded and so a third larger, and a mebibyte for its text, participants and
+// framing. Connect has one read limit for every codec, so a binary protobuf body, whose media is not encoded, gets
+// about 5 MiB more room than it needs; once decoded, the schema's size rules bound each field exactly. Connect reads
+// no further than the limit, so a larger body costs no memory.
+var requestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
 // errInternal is all a call that panicked answers.
 var errInternal = errors.New("internal error")

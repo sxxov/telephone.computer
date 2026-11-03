@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"telephone.computer/server/logging"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/window"
 )
 
 // sentinel stands for raw content, or a URL's secret path and query: no response or log may quote it.
@@ -133,6 +135,43 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	if !strings.Contains(log, `"msg":"panic","frames":[`) || !strings.Contains(log, want) ||
 		!strings.Contains(log, `/server/api/api_test.go:`) {
 		t.Errorf("the log lacks the panic's frames:\n%s", log)
+	}
+}
+
+// JSON carries a window's media base64-encoded, a third larger than the bytes. A JSON body holding a full window's
+// media, padded to the read limit, reaches the handler; one byte more is refused before the handler runs.
+func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
+	t.Parallel()
+	reached := 0
+	ts, _ := serveState(io.Discard, func(context.Context) (*apiv1.GetStateResponse, error) {
+		reached++
+		return &apiv1.GetStateResponse{}, nil
+	})
+	defer ts.Close()
+	media := base64.StdEncoding.EncodeToString(make([]byte, window.MediaBytesMax))
+	frame := `{"media":"` + media + `","text":""}` // fields GetState lacks, which JSON decoding drops
+	if len(frame) > api.RequestBytesMax {
+		t.Fatalf("a window's media as JSON is %d bytes, over the read limit of %d", len(frame), api.RequestBytesMax)
+	}
+	for _, tc := range []struct {
+		size   int
+		status int
+	}{{api.RequestBytesMax, http.StatusOK}, {api.RequestBytesMax + 1, http.StatusTooManyRequests}} {
+		body := frame[:len(frame)-2] + strings.Repeat("a", tc.size-len(frame)) + `"}`
+		res, err := ts.Client().Post(ts.URL+apiv1connect.StateServiceGetStateProcedure, "application/json",
+			strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != tc.status {
+			t.Errorf("a %d-byte body answered %s, want %d", len(body), res.Status, tc.status)
+		}
+	}
+	if reached != 1 {
+		t.Errorf("the handler ran %d times, want once: for the body at the limit", reached)
 	}
 }
 
