@@ -81,8 +81,9 @@ class WireTest {
         fun decoded(hex: String) = ObserveTimelineResponse.read(ProtoReader(bytes(hex)))
         val cases = lines("diff.txt")
         assertTrue(cases.isNotEmpty())
-        for ((name, before, update, after) in cases) {
-            assertEquals(decoded(after).rows, observed(decoded(update)).applyTo(decoded(before).rows), name)
+        for (case in cases) {
+            val (before, update, after) = case.drop(1).map(::decoded)
+            assertEquals(after.rows, observed(update).applyTo(before.rows), case[0])
         }
     }
 
