@@ -16,12 +16,15 @@ import (
 // ErrNotStarted ends a call that needs what Start opens, made before Start.
 var ErrNotStarted = errors.New("the core has not started")
 
-// Core implements the core API.
+// Core implements the core API. Its methods are safe to call concurrently.
 type Core struct {
 	// host is the app, which answers what only it can do: its keychain and its time zone. Sign-in is its first caller.
 	host corev1.PlatformHostService
 	// store is core.sqlite, which Start opens.
 	store atomic.Pointer[store.Store]
+	// links lists the logins' connections, which the lifecycle drives; nil while the core links no network.
+	links func() []Link
+	life  lifecycle
 }
 
 var _ corev1.API = (*Core)(nil)
@@ -42,26 +45,6 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 		return nil, errors.Join(errors.New("start: the core has already started"), s.Close())
 	}
 	return &corev1.StartResponse{}, nil
-}
-
-// Foreground has no login to probe.
-func (c *Core) Foreground(context.Context, *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
-	return &corev1.ForegroundResponse{}, nil
-}
-
-// Background has no outbox to flush.
-func (c *Core) Background(context.Context, *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	return &corev1.BackgroundResponse{}, nil
-}
-
-// Wake has nothing to catch up on, so it returns at once.
-func (c *Core) Wake(context.Context, *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	return &corev1.WakeResponse{}, nil
-}
-
-// NetworkChanged has no connection to remake.
-func (c *Core) NetworkChanged(context.Context, *corev1.NetworkChangedRequest) (*corev1.NetworkChangedResponse, error) {
-	return &corev1.NetworkChangedResponse{}, nil
 }
 
 // ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as

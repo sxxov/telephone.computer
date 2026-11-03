@@ -137,35 +137,44 @@ func TestSinks(t *testing.T) {
 }
 
 // A started core's subscription sends the first snapshot from its own copy of the request, and after the app cancels
-// it ends once, with no error. It runs outside a synctest bubble: Start opens core.sqlite, whose connection pools live
-// as long as the process, and a bubble ends only when its goroutines do.
+// it ends once, with no error. Closing the core at the end ends core.sqlite's connection pools, and with them the
+// bubble.
 func TestASubscriptionEndsWithNoErrorWhenTheAppCancels(t *testing.T) {
 	t.Parallel()
-	bound, started := api.NewCore(host{}), make(sink, 4)
-	bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: t.TempDir()}), started)
-	if e, ok := started.await(); !ok || e.done {
-		t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
-	}
-	if e, ok := started.await(); !ok || !e.done || e.err != nil {
-		t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
-	}
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		bound, started := api.NewCore(host{}), make(sink, 4)
+		bound.Call(corev1.LifecycleServiceStartProcedure, encode(&corev1.StartRequest{DataDirectory: dir}), started)
+		if e, ok := started.await(); !ok || e.done {
+			t.Fatalf("Start's first event %+v (%t); want its answer", e, ok)
+		}
+		if e, ok := started.await(); !ok || !e.done || e.err != nil {
+			t.Fatalf("Start's second event %+v (%t); want Done(nil)", e, ok)
+		}
+		t.Cleanup(func() {
+			if err := api.Close(bound); err != nil {
+				t.Error(err)
+			}
+		})
 
-	s := make(sink, 4)
-	request := encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50})
-	subscription := bound.Subscribe(corev1.ChatServiceObserveTimelineProcedure, request, s)
-	for i := range request {
-		request[i] = 0xff
-	}
-	var first corev1.ObserveTimelineResponse
-	if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &first) != nil || !first.GetSnapshot() {
-		t.Fatalf("first event %+v (%t); want the snapshot", e, ok)
-	}
-	subscription.Cancel()
-	if e, ok := s.await(); !ok || !e.done || e.err != nil {
-		t.Fatalf("event after Cancel %+v (%t); want Done(nil)", e, ok)
-	}
-	subscription.Cancel() // a second Cancel is harmless
-	if len(s) != 0 {
-		t.Fatalf("%d more events after Done", len(s))
-	}
+		s := make(sink, 4)
+		request := encode(&corev1.ObserveTimelineRequest{ChatKey: "c", Limit: 50})
+		subscription := bound.Subscribe(corev1.ChatServiceObserveTimelineProcedure, request, s)
+		for i := range request {
+			request[i] = 0xff
+		}
+		var first corev1.ObserveTimelineResponse
+		if e, ok := s.await(); !ok || e.done || proto.Unmarshal(e.answer, &first) != nil || !first.GetSnapshot() {
+			t.Fatalf("first event %+v (%t); want the snapshot", e, ok)
+		}
+		subscription.Cancel()
+		if e, ok := s.await(); !ok || !e.done || e.err != nil {
+			t.Fatalf("event after Cancel %+v (%t); want Done(nil)", e, ok)
+		}
+		subscription.Cancel() // a second Cancel is harmless
+		synctest.Wait()
+		if len(s) != 0 {
+			t.Fatalf("%d more events after Done", len(s))
+		}
+	})
 }

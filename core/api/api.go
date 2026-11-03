@@ -23,6 +23,9 @@ import (
 
 // Core is the process's one core (RFC §5.1). The app creates it at process start, in App.init or
 // Application.onCreate, and keeps it for the process's life; a screen never creates one.
+//
+// Core's methods, and Subscription's Cancel, are safe to call from any thread, concurrently: neither app confines them
+// to the main thread or orders them, beyond awaiting a lifecycle call's answer before making the next (RFC §5.6).
 type Core struct {
 	core *core.Core
 }
