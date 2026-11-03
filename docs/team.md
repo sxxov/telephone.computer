@@ -90,3 +90,5 @@ tool's ticket lands, use the nearest current equivalent and say which one you us
   summary.
 - **Changing the team.** Adding, merging or retiring a role is a proposal by the agent efficiency consultant, decided
   with the owner.
+- **Tools.** A role file's `tools:` line lists only the tools that role uses. Every tool a role has is resent with every
+  call it makes, and all of them together cost about 50k tokens a call.
