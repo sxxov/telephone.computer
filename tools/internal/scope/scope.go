@@ -4,6 +4,7 @@ package scope
 
 import (
 	"go/ast"
+	"go/types"
 	"slices"
 	"strings"
 
@@ -46,6 +47,28 @@ var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root +
 // the captured log with the content sentinel (the fake clock is the standard library's testing/synctest). They alone
 // hold the tests' shared helpers, and they decode their own fixture files, which is where those enter.
 var Harness = []string{Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest"}
+
+// Elements are the types a value of type t holds through pointers, slices, arrays, channels and maps (key, then value),
+// each followed down to the first type that is none of these: t itself when it is none. A named type is not looked
+// through, whatever its underlying type; nor is a struct. Nil for a nil t.
+func Elements(t types.Type) []types.Type {
+	switch u := types.Unalias(t).(type) {
+	case nil:
+		return nil
+	case *types.Pointer:
+		return Elements(u.Elem())
+	case *types.Slice:
+		return Elements(u.Elem())
+	case *types.Array:
+		return Elements(u.Elem())
+	case *types.Chan:
+		return Elements(u.Elem())
+	case *types.Map:
+		return append(Elements(u.Key()), Elements(u.Elem())...)
+	default:
+		return []types.Type{u}
+	}
+}
 
 // Generated reports whether pkgPath holds generated code: a package under Root with a gen element in its path, since
 // generated code lives under gen/ and is never edited (RFC 8.1). Its types are the schema's or the database's.
