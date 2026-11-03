@@ -3,45 +3,41 @@ package replay
 import (
 	"bytes"
 	"encoding/base64"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"go.mau.fi/whatsmeow/types"
 )
 
-// The seed cases (testdata/whatsapp/<case>), recorded from the test number
+// The seed cases (cases.go), recorded from the test number
 // with the Mac companion and reviewed, are the recorder's test input: real
 // sessions, already scrubbed. A test records a case again with another key,
 // which must map every keyed value anew and keep everything else.
 
-// recordedCase reads one case: its bytes and its typed lines.
+// recordedCase reads the named case: its bytes and its typed lines.
 func recordedCase(t *testing.T, name string) ([]byte, []Entry) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "whatsapp", name, "recording.jsonl"))
+	return readCase(t, CasePath("testdata", name))
+}
+
+// readCase reads the recording at path.
+func readCase(t *testing.T, path string) ([]byte, []Entry) {
+	t.Helper()
+	raw, entries, err := ReadCase(path)
 	if err != nil {
-		t.Fatal(err)
-	}
-	entries, err := ReadRecording(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatalf("%s: %v", name, err)
+		t.Fatalf("%s: %v", path, err)
 	}
 	return raw, entries
 }
 
-// recordedCases names every committed case.
+// recordedCases lists every committed recording, by path.
 func recordedCases(t *testing.T) []string {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join("testdata", "whatsapp", "*", "recording.jsonl"))
+	paths, err := Cases("testdata")
 	if err != nil || len(paths) == 0 {
 		t.Fatalf("recorded cases: %v, %d", err, len(paths))
 	}
-	names := make([]string, len(paths))
-	for i, path := range paths {
-		names[i] = filepath.Base(filepath.Dir(path))
-	}
-	return names
+	return paths
 }
 
 // steppingClock reads a quarter second later each time, from Epoch, where a

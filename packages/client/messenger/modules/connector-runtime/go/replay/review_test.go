@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,19 +23,10 @@ import (
 // review, or never reviewed, fails here.
 func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	t.Parallel()
-	var recordings int
-	err := filepath.WalkDir("testdata", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".jsonl" {
-			return err
-		}
-		recordings++
+	for _, path := range recordedCases(t) {
 		if err := CheckReviewed(path); err != nil {
 			t.Error(err)
 		}
-		return nil
-	})
-	if err != nil || recordings == 0 {
-		t.Fatalf("walk testdata: %v, %d recordings", err, recordings)
 	}
 }
 
@@ -71,15 +61,15 @@ func rewrite(t *testing.T, recording []byte, change func(value any)) []byte {
 // mapped JIDs, masked names.
 func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	t.Parallel()
-	for _, name := range recordedCases(t) {
-		raw, entries := recordedCase(t, name)
+	for _, path := range recordedCases(t) {
+		raw, entries := readCase(t, path)
 		for _, recording := range [][]byte{raw, recordAgain(t, entries, testKey)} {
 			clean, err := ReviewRecording(recording, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if clean.Lines != len(entries) || len(clean.Withheld) != 0 || len(clean.Anomalies) != 0 || len(clean.JIDs) == 0 || clean.Times == 0 {
-				t.Errorf("summary of %s:\n%s", name, clean)
+				t.Errorf("summary of %s:\n%s", path, clean)
 			}
 		}
 	}

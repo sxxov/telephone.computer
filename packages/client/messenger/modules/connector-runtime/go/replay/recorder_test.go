@@ -31,16 +31,16 @@ func recordedAgain(t *testing.T, entries []Entry, key []byte) []Entry {
 // name, a secret) is left: another key maps each anew.
 func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	t.Parallel()
-	for _, name := range recordedCases(t) {
-		_, entries := recordedCase(t, name)
+	for _, path := range recordedCases(t) {
+		_, entries := readCase(t, path)
 		recording := recordAgain(t, entries, testKey)
 		again := recordedAgain(t, entries, testKey)
 		for i, entry := range again {
 			if entry.Kind != entries[i].Kind || entry.Type != entries[i].Type || entry.Seq != i || entry.Decoded == nil {
-				t.Errorf("%s line %d = %s %s seq %d; want %s %s", name, i, entry.Kind, entry.Type, entry.Seq, entries[i].Kind, entries[i].Type)
+				t.Errorf("%s line %d = %s %s seq %d; want %s %s", path, i, entry.Kind, entry.Type, entry.Seq, entries[i].Kind, entries[i].Type)
 			}
 			if i > 0 && entry.AtMS != again[i-1].AtMS+250 {
-				t.Errorf("%s line %d at %d ms; want a quarter second after the line before", name, i, entry.AtMS)
+				t.Errorf("%s line %d at %d ms; want a quarter second after the line before", path, i, entry.AtMS)
 			}
 		}
 		text := searchable(t, recording, again)
@@ -54,12 +54,12 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 				}
 				checked++
 				if found[original] || strings.Contains(text, original) {
-					t.Errorf("%s: %s survived a second scrub", name, value)
+					t.Errorf("%s: %s survived a second scrub", path, value)
 				}
 			}
 		}
 		if checked == 0 {
-			t.Errorf("%s holds no keyed value", name)
+			t.Errorf("%s holds no keyed value", path)
 		}
 	}
 }
@@ -102,34 +102,34 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 // chats), and two values never merge into one.
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
-	for _, name := range recordedCases(t) {
-		_, entries := recordedCase(t, name)
+	for _, path := range recordedCases(t) {
+		_, entries := readCase(t, path)
 		again := recordedAgain(t, entries, testKey)
 		forward, backward := map[string]string{}, map[string]string{}
 		repeated := 0
 		for i := range entries {
 			before, after := keyedValues(entries[i].Decoded), keyedValues(again[i].Decoded)
 			if len(before) != len(after) {
-				t.Fatalf("%s line %d: %d keyed values became %d", name, i, len(before), len(after))
+				t.Fatalf("%s line %d: %d keyed values became %d", path, i, len(before), len(after))
 			}
 			for j := range before {
 				if kind, _, _ := strings.Cut(before[j], " "); !strings.HasPrefix(after[j], kind+" ") {
-					t.Fatalf("%s line %d: %s became %s", name, i, before[j], after[j])
+					t.Fatalf("%s line %d: %s became %s", path, i, before[j], after[j])
 				}
 				if seen, ok := forward[before[j]]; ok {
 					repeated++
 					if seen != after[j] {
-						t.Errorf("%s line %d: %s maps to %s and to %s", name, i, before[j], seen, after[j])
+						t.Errorf("%s line %d: %s maps to %s and to %s", path, i, before[j], seen, after[j])
 					}
 				}
 				if seen, ok := backward[after[j]]; ok && seen != before[j] {
-					t.Errorf("%s line %d: %s and %s both map to %s", name, i, seen, before[j], after[j])
+					t.Errorf("%s line %d: %s and %s both map to %s", path, i, seen, before[j], after[j])
 				}
 				forward[before[j]], backward[after[j]] = after[j], before[j]
 			}
 		}
 		if repeated == 0 {
-			t.Errorf("%s holds no reference", name)
+			t.Errorf("%s holds no reference", path)
 		}
 	}
 	checkSendReferences(t)
@@ -217,11 +217,11 @@ func checkHistoryReferences(t *testing.T) {
 // compressed anew, so only its decoding is compared (by the references).
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
-	for _, name := range recordedCases(t) {
-		_, entries := recordedCase(t, name)
+	for _, path := range recordedCases(t) {
+		_, entries := readCase(t, path)
 		again := recordedAgain(t, entries, testKey)
 		for i := range entries {
-			sameShape(t, fmt.Sprintf("%s line %d", name, i), entries[i].Value, again[i].Value)
+			sameShape(t, fmt.Sprintf("%s line %d", path, i), entries[i].Value, again[i].Value)
 		}
 	}
 	_, entries := recordedCase(t, "app-sends")

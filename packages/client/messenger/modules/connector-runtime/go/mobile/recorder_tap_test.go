@@ -43,12 +43,7 @@ func openRecordingRuntime(t *testing.T, dir string, armed bool) *Runtime {
 // number (the replay package's testdata), as whatsmeow dispatched them.
 func recordedReceipts(t *testing.T, name string) []*events.Receipt {
 	t.Helper()
-	file, err := os.Open(filepath.Join("..", "replay", "testdata", "whatsapp", name, "recording.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	entries, err := replay.ReadRecording(file)
+	_, entries, err := replay.ReadCase(replay.CasePath(filepath.Join("..", "replay", "testdata"), name))
 	if err != nil {
 		t.Fatal(err)
 	}
