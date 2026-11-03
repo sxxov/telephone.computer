@@ -354,7 +354,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `schema/core` under the same sensitivity rules as api.v1: check:sensitivity covers it, and the content analyzer
     links it, so the core's logs rest on the analyzer, not on review (V1-25's security review);
   - `core/api` says in its Go docs that `Core`'s methods and `Subscription.Cancel` are safe from any thread, called
-    concurrently. iOS's CoreBinding relies on it.
+    concurrently. iOS's CoreBinding relies on it;
+  - from V2-01's conformance review, with the contracts engineer:
+    - before the observed queries, the plugin emits Go's side of `observe.proto`'s observed response, a constraint
+      plus a constructor per response, in a schema and codegen commit that lands first. `core/store/diff.go`'s
+      hand-written `Row` and `Update[R]` then go;
+    - `Diff`'s cases (before, update, after) become a golden in `tools/codegen/testdata`, which WireTest.kt and
+      WireTests.swift apply with the real `applyTo`. `core/store/diff_test.go`'s Go port of `applyTo` then goes;
+    - the lifecycle lets a test close the core's store, so `core/api`'s tests run in a synctest bubble.
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
   of `Foreground`.
 
@@ -531,7 +538,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Group-common reply options that are never stale, from memories every member may see.
 - **Notes.** It covers:
   - candidates (FTS BM25, recent memories, the same people) with an exact rerank, across member files with deadlines
-    and coverage;
+    and coverage. The memory index is the second FTS5 table, so `core/store/search_test.go`'s check that the
+    `tokenize` literal is `searchtext.Tokenizer` moves into `tools/storecheck` for every table (V2-01's review);
   - the cache with epochs and conditional writes;
   - Get, Generate and Ask. Ask is private and never cached;
   - insert-only replyable flags, and the watermark;
@@ -657,6 +665,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `add-design-component`;
   - `change-prompt-or-model`, `add-lint-rule`;
   - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` and `add-test` exist.)
+  - `add-test` names the style of Go benchmarks and the task that runs them, with `core/store/bench_test.go` as its
+    reference (V2-01's conformance review).
 - **Done when.** The names-exist test passes, and a fresh agent adds a trivial core query by following its recipe
   alone.
 
