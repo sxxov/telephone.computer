@@ -9,34 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
+
+	"telephone.computer/shared/logtest"
 )
-
-// stubbedT is the test a stub fails: it keeps what the stub reports, and runs the stub's cleanups at end.
-type stubbedT struct {
-	testing.TB
-	mu       sync.Mutex
-	errors   []string
-	cleanups []func()
-}
-
-func (s *stubbedT) Helper() {}
-
-func (s *stubbedT) Errorf(format string, args ...any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.errors = append(s.errors, fmt.Sprintf(format, args...))
-}
-
-func (s *stubbedT) Cleanup(f func()) { s.cleanups = append(s.cleanups, f) }
-
-func (s *stubbedT) end() []string {
-	for _, f := range slices.Backward(s.cleanups) {
-		f()
-	}
-	return s.errors
-}
 
 const api = "https://api.example.test/v1/items"
 
@@ -93,7 +69,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 	for name, tc := range stubCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			stubbed := &stubbedT{TB: t}
+			stubbed := &logtest.T{TB: t}
 			client := New(stubbed, tc.expect...)
 			var answers []string
 			for _, r := range tc.send {
@@ -115,7 +91,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 			if !slices.Equal(answers, tc.answers) {
 				t.Errorf("answers %q; want %q", answers, tc.answers)
 			}
-			errors := stubbed.end()
+			errors := stubbed.End()
 			if len(errors) != len(tc.errors) {
 				t.Fatalf("failed with %q; want %q", errors, tc.errors)
 			}
