@@ -235,7 +235,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   tap that panics leaves a recording that cannot be committed. A lint then holds every `panic(` in the recorder to a
   schema constant, so a panic message can't carry a recorded value (V1-14's security review). devclient's crash
   output keeps only frames, because a tap's traceback shows integer arguments in hex. It promotes
-  `server/logging`'s `frames` to `shared/` for that, rather than copying it (V1-11's conformance review).
+  `server/logging`'s `frames` to `shared/` for that, rather than copying it (V1-11's conformance review). Before the
+  first file with the `recorder` tag lands in `core/`, `workspace.Configurations` gains a recorder build over
+  `core/`, because the analysed check fails any file no build compiles (V1-27's security review).
 
   From V1-14's conformance review: the seed-case readers (`CasePath`, `Cases`, `ReadCase`) move into a package that
   only tests import, listed in `scope.Harness`. devclient takes the login statuses and the linked-account page from
@@ -336,6 +338,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     links it, so the core's logs rest on the analyzer, not on review (V1-25's security review);
   - `core/api` says in its Go docs that `Core`'s methods and `Subscription.Cancel` are safe from any thread, called
     concurrently. iOS's CoreBinding relies on it;
+  - the first core file that only a phone build compiles (`_ios.go`, `_android.go`) comes with a `GOOS=ios` or
+    `GOOS=android` entry in `workspace.Configurations`, or the analysed check fails it (V1-27's security review);
   - from V2-01's conformance review, with the contracts engineer:
     - before the observed queries, the plugin emits Go's side of `observe.proto`'s observed response, a constraint
       plus a constructor per response, in a schema and codegen commit that lands first. `core/store/diff.go`'s
@@ -449,6 +453,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the content path gets a log audit when it is adopted; for openai-go, `WithDebugLog` is banned. Its first cassette
   makes `httpstub` refuse a cassette file with no stamp for its exact bytes, reusing replay's stamp (V2-27), and the
   security engineer adds cassettes to the T8 row.
+
+  From V1-27's security review: with the first code in `server/ingest` and `server/llm`, a rule refuses creating or
+  writing files in them, so the content path stays off disk. `http.ProxyFromEnvironment`, `DefaultTransport`,
+  `DefaultClient` and the package-level `Get`, `Head`, `Post` and `PostForm` join validateonce's environment list,
+  because they read `HTTP_PROXY`; the OpenAI client gets an explicit transport.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
