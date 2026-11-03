@@ -61,7 +61,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
-| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14 | G1 | todo |
+| V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
+| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
 | V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | todo |
@@ -500,7 +501,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the tenant transaction with its receipt, then the idempotent control transaction;
   - a receipt replay after a crash;
   - a receipt stores its commit time and becomes the acknowledgement only once both replica sets' `Through` is past
-    it; until then the answer carries `next_at` (RFC §7.2, §7.3; V1-12's review).
+    it; until then the answer carries `next_at` (RFC §7.2, §7.3; V1-12's review);
+  - from V2-14's security review: a deadline on `ingest.Process`; the gateway gets a client with no Transport; the
+    query embedding `ContextFn` receives is never stored or logged, since it is derived from raw text; and a decision,
+    with the contracts engineer, on the sensitivity of `Window.Names`, since display names go into prompts.
 - **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, a quota refusal, and a
   restore whose tenant copy is older than `control.db`'s.
 
@@ -534,6 +538,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `umask 077` whoever runs the server, since SQLite creates its files 0644 and RFC §7.4's separate-uid option needs
     them unreadable to other uids; a body read deadline, so a slow body can't hold a goroutine; and `MaxHeaderBytes`
     of about 16 KiB, since the session gate hashes the whole Authorization header (V2-12's security review);
+  - the server refuses to boot when `GODEBUG` holds `http2debug`, which makes net/http log the Authorization header
+    and the start of every body (V2-14's security review);
   - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
     keeps no versions and the volume has no scheduled snapshots; the product steward records where Tigris stores and
     caches the data (V1-12's security review);
@@ -551,6 +557,26 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   "our servers never store or log" copy ships only after this ticket.
 - **Done when.** A forced panic reaches Sentry with no content, and each alert has fired once in a drill.
 
+### V2-32 · Close the content path's rule escapes
+**Role** tooling-engineer · **With** security-engineer (blocking; owns `shared/sensitive`) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** Raw content can't leave `server/llm` and `server/ingest` by a route the rules miss, before V2-15 lets it
+  reach the server.
+- **Notes.** V2-14's security review probed its rules; the probes are in the main checkout's ignored
+  `docs/scratch/v2-32-probes/`, and each becomes a `// want` case. flow.go's doc claims only what the rule does.
+  - The flow rule counts as leaving: a revealed value returned from a function literal; named results, params and
+    receivers of exported functions. An error built from a revealed value is revealed. `pure` keeps only functions
+    that return values, and `copy` and `append` mark their destination. The encoder's output stays revealed until the
+    one named sender. Whatever is read from an `http.Response` body is a source.
+  - The error rule counts methods of interfaces the content path declares as foreign, and fields of content-path
+    types as clean only when every assignment to them is. It covers out-params, channels, structs and concrete error
+    types. `Failure.cause` is typed `*sensitive.Err` (memory-ai engineer).
+  - `nodisk` becomes an import allowlist for the content path, so `os/exec`, `x/sys/unix`, `os.NewFile` and `syscall`
+    writes are refused by default.
+  - validateonce refuses an `http.Client` with no Transport outside main.
+  - The security engineer: `sensitive.Err.As` refuses interface targets, with a test, and holds its error in a closure
+    as `Text` does; the package doc is corrected.
+- **Done when.** Every probe from V2-14's review fails `mise run check`, and the security engineer updates T1–T7.
+
 ### V2-31 · Add a secret sensitivity level
 **Role** contracts-engineer · **With** security-engineer (blocking; owns `sensitive.Secret` and the analyzer) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
 - **Goal.** A credential is never logged or printed, and the server still handles it.
@@ -566,8 +592,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
   - makes `goserver.go`'s `unfitForURL` "any level but NONE";
   - has V2-06's redacting Kotlin and Swift printers cover secrets;
-  - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, and the bucket's `SecretAccessKey`,
-    revealed only in `server/replica` (its access key id stays an identifier).
+  - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, the bucket's `SecretAccessKey`, revealed
+    only in `server/replica` (its access key id stays an identifier), and the OpenAI key, held by `server/llm`'s
+    Gateway, which `%+v` prints today.
 
   Codegen also derives each call's read limit from its schema bounds, replacing V2-12's 64 KiB for `AuthService`,
   with a meta-test that every call admitted without a session has one.
