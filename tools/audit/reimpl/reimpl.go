@@ -1,6 +1,6 @@
 // Package reimpl counts second implementations of what the shared module owns, in core/ and server/ (the security
-// engineer's list from V1-21's review): hashing with crypto/sha256 outside a signature check, chat or window keys,
-// versioned digest domains, the search tokenizer, the shared bounds, and redaction.
+// engineer's list from the shared module's review): hashing with crypto/sha256 outside a signature check, chat or
+// window keys, versioned digest domains, the search tokenizer, the shared bounds, and redaction.
 package reimpl
 
 import (

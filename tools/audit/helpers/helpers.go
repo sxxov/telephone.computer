@@ -1,5 +1,5 @@
 // Package helpers counts test helpers outside the harness: functions in product tests that call Helper on a
-// testing.TB. Every tier fakes time, HTTP, databases and the LLM one way (V1-07), so a helper belongs in the harness.
+// testing.TB. Every tier fakes time, HTTP, databases and the LLM one way, the harness's, so a helper belongs there.
 package helpers
 
 import (
@@ -11,7 +11,8 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Harness holds the shared test helpers. V1-07 names its package here when it lands; until then every helper counts.
+// Harness holds the shared test helpers. The harness names its package here once it is built; until then every
+// helper counts.
 var Harness []string
 
 // Analyzer reports each function, outside the harness, that marks itself a test helper.

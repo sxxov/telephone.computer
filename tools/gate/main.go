@@ -20,7 +20,7 @@ import (
 )
 
 // Steps are the gate's: the per-commit check, every test uncached, and the baselines' shrink-only rule. Android L3
-// (V1-18) joins as its task when it exists.
+// joins as its task, test:android-l3, once that task exists.
 func Steps(base string) []steps.Step {
 	return []steps.Step{
 		{Name: "check", Args: []string{"mise", "run", "check"}},
