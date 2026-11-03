@@ -1,6 +1,9 @@
 // Package logtest captures what the code under test logs or prints, from every goroutine, and holds the content
 // sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (Holds) nor
-// the log (Clean), in any form (C21).
+// the log (New and Clean), in any form (C21).
+//
+// T is the test a harness piece fails in the harness's own tests: hand it to the piece in place of the test, and read
+// what the piece reported, and when, from End.
 package logtest
 
 import (

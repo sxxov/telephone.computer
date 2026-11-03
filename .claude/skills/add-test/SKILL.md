@@ -26,8 +26,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    read their marks with `tools/driver/marks.go#ReadMarks`: analysistest reads those only for its own analyzers.
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 8. A tool's test that needs a file tree writes it with `tools/internal/fixture/fixture.go#Write` into `t.TempDir()`.
-9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), never beside them; a
-   store's in `<store>/<store>test`, the core's storetest (V2-01) first. Only tests import the harness.
+9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), never beside them;
+   a store's in `<store>/<store>test`, storetest (V2-01) first. Only tests import one; its own test uses `logtest.T`.
 
 ## Not built yet
 - L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
