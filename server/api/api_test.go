@@ -94,12 +94,13 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeInternal || err.Error() != "internal: internal error" {
 		t.Fatalf("the call answered %v, want Internal with a fixed message", err)
 	}
+	procedure := `"procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`
 	logtest.Clean(t, log,
-		`"msg":"panic","procedure":"/api.v1.StateService/GetState","panic":"*errors.errorString","frames":[`,
+		`"msg":"panic",`+procedure+`,"panic":"*errors.errorString","frames":[`,
 		// tests build without -trimpath, so the file's path is absolute here
 		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 /`,
 		`/server/api/api_test.go:`,
-		`"msg":"call failed","procedure":"/api.v1.StateService/GetState"`,
+		`"msg":"call failed",`+procedure,
 		`"code":"internal","err":"internal: internal error"}`)
 	if strings.Contains(log.String(), "0x") {
 		t.Errorf("the log holds argument words:\n%s", log)
