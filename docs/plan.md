@@ -52,9 +52,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03, V0-04 | S0 | todo |
+| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03's draft | S0 | todo |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
-| V0-04 | Write `docs/product.md` | product-steward | V0-03's draft | S0 | security review |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | — | S1 | in progress |
 | V1-03 | Build the codegen plugin | contracts-engineer | V1-02 | S1 | todo |
@@ -175,15 +174,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   untracked, so read it from the main checkout, not a worktree. Delete superseded rows and keep the ids stable. RFC §16 overrides
   older rows. **The owner ratifies the kinds (O-4)** before the file is final.
 - **Done when.** At most ~60 live rows, each one sentence with a kind, and the owner's ratification recorded.
-
-### V0-04 · Write `docs/product.md`
-**Role** product-steward · **With** security-engineer (the §Privacy threat model) · **RFC** [§2](architecture/rfc-v3.md#2-requirements-this-design-serves) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) [Appendix A](architecture/rfc-v3.md#appendix-a-requirements-traceability)
-- **Goal.** One product spec, by flow, that every ticket and checklist cites.
-- **Notes.** Build it from 01 §3.1 with stable ids (PU, CN, CH, HI, ME, SU, SP, ID, BI, NO, FR, NF), C150 and C151,
-  and the RFC §16 product decisions (the four owner answers verbatim), with no mechanism text. Include the v1 scope and
-  the history ring. Carry over the owner's UI rules R-1…R-13 from `docs/requirements/ui.md`, and the licence
-  obligations from `connector-licensing.md`. Read 01 from the main checkout. At most ~5k words.
-- **Done when.** Every id in RFC Appendix A exists, and each owner decision quotes its source.
 
 ### V0-06 · Create the WhatsApp primary emulator
 **Role** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) (item 7) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D8)
@@ -560,8 +550,9 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** memory-ai-engineer · **RFC** [§7.5](architecture/rfc-v3.md#75-ai-pipeline) [§2.1](architecture/rfc-v3.md#21-threat-model) (T7)
 - **Goal.** Today's extraction quality, in Go, proven by today's evals.
 - **Notes.** `server/llm` handles timeouts, structured outputs, the usage ledger and deferral at the spend limit (C141,
-  C143). Prompts are verbatim, with revision hashes. `ingest.Process` is a pure function. The Go eval runner uses
-  today's thresholds. Eval runs are authorized validation (C92); record their cost.
+  C143). Every request sends `store: false`, and nothing uses OpenAI's Files API (NF-1). Prompts are verbatim, with
+  revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. Eval runs are
+  authorized validation (C92); record their cost.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
@@ -597,7 +588,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** server-engineer · **With** security-engineer (blocking) · **RFC** [§7.10](architecture/rfc-v3.md#710-deployment-and-operations) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
 - **Goal.** We know when staging breaks, and a crash leaks nothing.
 - **Notes.** It covers:
-  - Sentry, scrubbed, with no request bodies or local variables;
+  - Sentry, scrubbed, with no request bodies, headers, user ids or local variables (NF-12);
   - an external uptime check;
   - alerts on replication lag, disk and deferred-queue age;
   - no swap, core dumps off, and `GOTRACEBACK` never `crash`.
