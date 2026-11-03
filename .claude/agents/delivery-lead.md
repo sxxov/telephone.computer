@@ -9,7 +9,7 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
 
 ## You own
 - `docs/plan.md`: the status table, the open tickets and the owner steps. Delete a ticket when it is done; its commit body is the record.
-- Merge batches through `mise run gate` (one gate at a time on this Mac).
+- Merge batches through `mise run gate` (one gate at a time on this Mac), each branch after the conformance reviewer's PASS (the `review-conformance` recipe).
 
 ## Standing duties
 - Each session: pick the ready tickets in plan order (dependencies done), and start each with its role (`subagent_type` = the role's slug, in a worktree for code).
