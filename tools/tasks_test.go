@@ -41,7 +41,8 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:fmt":          "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
 		"check:lint":         "go run ./tools/cmd/work golangci-lint run {patterns}",
 		"check:vet":          "go vet work",
-		"check:test":         "go test work",
+		"check:test":         "go test -timeout=2m work",
+		"test:race":          "go test -race -count=1 -timeout=10m work",
 		"check:analyzers":    "go run ./tools/cmd/analyze",
 		"check:analyzers-v1": "go run ./tools/cmd/analyze -v1",
 		"check:audit":        "go run ./tools/cmd/audit",
@@ -112,7 +113,29 @@ type problem struct {
 }
 
 // taskRules hold every task; each runs on the repository's tasks and on testdata/tasks's.
-var taskRules = []func(map[string]mise.Task) []problem{emulatorsSaveNoSnapshot, oneLiners}
+var taskRules = []func(map[string]mise.Task) []problem{emulatorsSaveNoSnapshot, oneLiners, goTestsStopWhenHung}
+
+// goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests. Without one, a test that waits
+// on what never comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured.
+// The gate and the nightly run go test only through tasks.
+func goTestsStopWhenHung(tasks map[string]mise.Task) []problem {
+	var found []problem
+	for name, task := range tasks {
+		for _, words := range commands(scripts(task)) {
+			if filepath.Base(words[0]) != "go" || len(words) < 2 || words[1] != "test" {
+				continue
+			}
+			if !slices.ContainsFunc(words[2:], func(word string) bool {
+				flag, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
+				return strings.HasPrefix(word, "-") && flag == "timeout"
+			}) {
+				found = append(found, problem{name, "runs go test without -timeout, a stop for hung tests: " +
+					strings.Join(words, " ")})
+			}
+		}
+	}
+	return found
+}
 
 // emulatorsSaveNoSnapshot: every task that starts an emulator passes -no-snapshot. An AVD with
 // fastboot.forceFastBoot=yes (telephone-capture-36) otherwise saves a new 3.8 GB snapshot each time it exits.

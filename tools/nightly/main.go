@@ -19,7 +19,7 @@ import (
 
 // Steps are the nightly's, in RFC 9.1's order of cost.
 var Steps = []steps.Step{
-	{Name: "Go tests under -race", Args: []string{"mise", "exec", "--", "go", "test", "-race", "-count=1", "work"}},
+	{Name: "Go tests under -race", Task: "test:race"},
 	{Name: "iOS L3 snapshots and accessibility", Task: "test:ios-l3"},
 	{Name: "L5 system", Task: "test:l5"},
 	{Name: "iOS L6 device journeys", Task: "test:ios-l6"},

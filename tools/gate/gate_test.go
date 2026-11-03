@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -44,6 +45,22 @@ func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 }
 
 func passes(name string) steps.Step { return steps.Step{Name: name, Args: []string{"true"}} }
+
+// The gate starts go only through mise tasks, whose go test runs stop a hung test (tools/tasks_test.go): its uncached
+// tests are check:test's, uncached.
+func TestStepsRunGoThroughTasks(t *testing.T) {
+	t.Parallel()
+	uncached := false
+	for _, step := range Steps("main") {
+		if slices.Contains(step.Args, "go") {
+			t.Errorf("step %s starts go itself: %q", step.Name, step.Args)
+		}
+		uncached = uncached || slices.Equal(step.Args, []string{"mise", "run", "check:test", "--", "-count=1"})
+	}
+	if !uncached {
+		t.Error("no step runs check:test uncached")
+	}
+}
 
 func TestGreenMergesInTheSameCommand(t *testing.T) {
 	t.Parallel()

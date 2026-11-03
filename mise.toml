@@ -40,9 +40,17 @@ run = "go run ./tools/cmd/work golangci-lint fmt --diff {modules}"
 description = "Vet every package in the Go workspace"
 run = "go vet work"
 
+# Every go test has -timeout, a stop for hung tests: a test that waits on what never comes fails in minutes, not after
+# go test's default 10. It is no budget; RFC 9.1's budgets are measured. Check's packages take seconds today (the
+# slowest under 2 s), so 2 minutes per package stops only a hang.
 [tasks."check:test"]
-description = "Test every package in the Go workspace (the test cache selects what reruns)"
-run = "go test work"
+description = "Test every package in the Go workspace, stopping a hung package after 2 minutes (the test cache selects what reruns)"
+run = "go test -timeout=2m work"
+
+# Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
+[tasks."test:race"]
+description = "Test every package in the Go workspace uncached under the race detector, as the nightly does, stopping a hung package after 10 minutes"
+run = "go test -race -count=1 -timeout=10m work"
 
 [tasks."check:lint"]
 description = "Run golangci-lint (.golangci.yml) over go.work's modules"

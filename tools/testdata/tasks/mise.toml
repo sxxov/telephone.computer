@@ -35,3 +35,9 @@ go run ./tools/gate
 
 [tasks.one-liner]
 run = "go run ./tools/gate"
+
+[tasks."test:unbounded"] # want "runs go test without -timeout, a stop for hung tests: go test -count=1 \./\.\.\."
+run = "go vet ./... && go test -count=1 ./..."
+
+[tasks."test:bounded"]
+run = "go test -timeout=2m ./... && go test -race -timeout 10m ./..."

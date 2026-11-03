@@ -12,13 +12,16 @@ import (
 	"telephone.computer/tools/internal/steps"
 )
 
-// The nightly runs what RFC 9.1 puts there: iOS L3, L5, L6 and -race.
+// The nightly runs what RFC 9.1 puts there: -race, iOS L3, L5 and L6, each a task, which holds its stop for hung tests.
 func TestStepsAreTheNightlyTiers(t *testing.T) {
 	var all strings.Builder
 	for _, step := range Steps {
 		all.WriteString(step.Name + " " + step.Task + " " + strings.Join(step.Args, " ") + "\n")
+		if step.Task == "" {
+			t.Errorf("step %s is not a task", step.Name)
+		}
 	}
-	for _, want := range []string{"-race", "test:ios-l3", "test:l5", "test:ios-l6", "test:android-l6"} {
+	for _, want := range []string{"test:race", "test:ios-l3", "test:l5", "test:ios-l6", "test:android-l6"} {
 		if !strings.Contains(all.String(), want) {
 			t.Errorf("the nightly lacks %s:\n%s", want, all.String())
 		}
