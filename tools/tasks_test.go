@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -120,23 +121,14 @@ var taskRules = []func(map[string]mise.Task) []problem{
 	emulatorsSaveNoSnapshot, oneLiners, goTestsStopWhenHung, gradleVerifiesEveryDependency,
 }
 
-// gradleVerifiesEveryDependency: no task loosens Gradle's dependency verification, which fails a build on any artifact
-// whose sha256 android/gradle/verification-metadata.xml does not hold. The property org.gradle.dependency.verification,
-// by -D, --system-prop or GRADLE_OPTS, and the flag --dependency-verification (-F) make it lenient or off; the flag
-// --write-verification-metadata (-M) writes whatever the run downloads into the metadata.
+// gradleVerifiesEveryDependency: no task's gradle command loosens Gradle's dependency verification, which fails a build
+// on any artifact whose sha256 android/gradle/verification-metadata.xml does not hold. The flag --dependency-verification
+// (-F) makes it lenient or off; --write-verification-metadata (-M) writes whatever the run downloads into the metadata.
+// The property that does the same, org.gradle.dependency.verification, is verificationLoosened's, wherever mise.toml
+// names it.
 func gradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
 	var found []problem
-	loosen := func(name, word string) {
-		found = append(found, problem{name, "loosens Gradle's dependency verification: " + word})
-	}
 	for name, task := range tasks {
-		for _, script := range scripts(task) {
-			for _, word := range strings.Fields(script) {
-				if strings.Contains(word, "org.gradle.dependency.verification") {
-					loosen(name, word)
-				}
-			}
-		}
 		for _, words := range commands(scripts(task)) {
 			at := slices.IndexFunc(words, func(word string) bool {
 				return filepath.Base(word) == "gradle" || filepath.Base(word) == "gradlew"
@@ -148,7 +140,7 @@ func gradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
 				flag, _, _ := strings.Cut(word, "=")
 				if flag == "--dependency-verification" || flag == "--write-verification-metadata" ||
 					strings.HasPrefix(word, "-F") || strings.HasPrefix(word, "-M") {
-					loosen(name, word)
+					found = append(found, problem{name, "loosens Gradle's dependency verification: " + word})
 				}
 			}
 		}
@@ -164,33 +156,107 @@ var reviewedVerification = []string{"<verify-metadata>true</verify-metadata>", "
 
 var xmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 
-// verificationLoosened finds what loosens the Android build's dependency verification in the files under root, a task's
-// command line aside: android/gradle.properties setting org.gradle.dependency.verification, and a configuration in the
-// metadata other than the reviewed one. Comments, blank lines and indentation change nothing Gradle does.
+// verificationProperty is the property that makes dependency verification lenient or off, by -D, --system-prop, an
+// environment variable a JVM reads (GRADLE_OPTS, JAVA_OPTS, JAVA_TOOL_OPTIONS) or a gradle.properties key, systemProp.
+// prefix or not.
+const verificationProperty = "org.gradle.dependency.verification"
+
+// verificationSwitches are what build code calls or sets to switch verification off, lower-cased: a resolution
+// strategy's disableDependencyVerification(), and the start parameter's dependencyVerificationMode, which settings can
+// set.
+var verificationSwitches = []string{"disabledependencyverification", "dependencyverificationmode", verificationProperty}
+
+// verificationLoosened finds what could loosen the Android build's dependency verification in the files under root,
+// beyond a gradle command's flags (gradleVerifiesEveryDependency): mise.toml, android/'s Gradle files and the metadata.
 func verificationLoosened(root string) ([]baselines.Finding, error) {
-	const properties, metadata = "android/gradle.properties", "android/gradle/verification-metadata.xml"
 	var found []baselines.Finding
-	src, err := os.ReadFile(filepath.Join(root, properties))
+	for _, find := range []func(string) ([]baselines.Finding, error){miseLoosens, gradleFilesLoosen, metadataLoosens} {
+		more, err := find(root)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, more...)
+	}
+	return found, nil
+}
+
+// at is a finding at a line of a file under the root.
+func at(file string, line int, message string) baselines.Finding {
+	return baselines.Finding{Pos: file + ":" + strconv.Itoa(line), Message: message}
+}
+
+// miseLoosens: mise.toml names verificationProperty nowhere. It reads the text, so a run line, [env] and a task's env
+// table count alike, whichever variable carries it.
+func miseLoosens(root string) ([]baselines.Finding, error) {
+	src, err := os.ReadFile(filepath.Join(root, "mise.toml"))
 	if err != nil {
 		return nil, err
 	}
+	var found []baselines.Finding
 	for i, line := range strings.Split(string(src), "\n") {
-		line = strings.TrimSpace(line)
-		if end := strings.IndexAny(line, "=: \t"); end >= 0 {
-			line = line[:end]
-		}
-		if line == "org.gradle.dependency.verification" {
-			found = append(found, baselines.Finding{Pos: properties + ":" + strconv.Itoa(i+1), Message: "sets " +
-				"org.gradle.dependency.verification, which makes dependency verification lenient or off: leave it strict"})
+		if strings.Contains(line, verificationProperty) {
+			found = append(found, at("mise.toml", i+1, "names "+verificationProperty+", which a task's flags or "+
+				"environment would pass to Gradle: leave dependency verification strict"))
 		}
 	}
-	if src, err = os.ReadFile(filepath.Join(root, metadata)); err != nil {
+	return found, nil
+}
+
+// gradleFilesLoosen: under android/, no gradle.properties sets a key that ends in verificationProperty, and no build
+// code names a verificationSwitches entry: every .kts or .gradle script, and build-logic's Kotlin and Java. What Gradle
+// writes under build/, .gradle/ and .kotlin/ is not code anyone reviews.
+func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
+	var found []baselines.Finding
+	err := filepath.WalkDir(filepath.Join(root, "android"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && slices.Contains([]string{"build", ".gradle", ".kotlin"}, entry.Name()) {
+			return filepath.SkipDir
+		}
+		rel, err := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		properties := entry.Name() == "gradle.properties"
+		code := strings.HasSuffix(rel, ".kts") || strings.HasSuffix(rel, ".gradle") ||
+			(strings.HasPrefix(rel, "android/build-logic/") && (strings.HasSuffix(rel, ".kt") || strings.HasSuffix(rel, ".java")))
+		if err != nil || entry.IsDir() || !properties && !code {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		for i, line := range strings.Split(string(src), "\n") {
+			key := strings.TrimSpace(line)
+			if end := strings.IndexAny(key, "=: \t"); end >= 0 {
+				key = key[:end]
+			}
+			// A key, not a comment, which starts with # or !.
+			if properties && strings.HasSuffix(key, verificationProperty) && !strings.ContainsAny(key[:1], "#!") {
+				found = append(found, at(rel, i+1, "sets "+key+", which makes dependency verification lenient or "+
+					"off: leave it strict"))
+			}
+			for _, name := range verificationSwitches {
+				if code && strings.Contains(strings.ToLower(line), name) {
+					found = append(found, at(rel, i+1, "switches dependency verification in build code ("+name+
+						"): leave it strict"))
+				}
+			}
+		}
+		return err
+	})
+	return found, err
+}
+
+// metadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
+// nothing Gradle does.
+func metadataLoosens(root string) ([]baselines.Finding, error) {
+	const metadata = "android/gradle/verification-metadata.xml"
+	src, err := os.ReadFile(filepath.Join(root, metadata))
+	if err != nil {
 		return nil, err
 	}
 	text := string(src)
 	start, end := strings.Index(text, "<configuration>"), strings.Index(text, "</configuration>")
 	if strings.Count(text, "<configuration") != 1 || start < 0 || end < start {
-		return append(found, baselines.Finding{Pos: metadata + ":1", Message: "has not one <configuration> block"}), nil
+		return []baselines.Finding{at(metadata, 1, "has not one <configuration> block")}, nil
 	}
 	var lines []string
 	for _, line := range strings.Split(xmlComment.ReplaceAllString(text[start+len("<configuration>"):end], ""), "\n") {
@@ -198,13 +264,11 @@ func verificationLoosened(root string) ([]baselines.Finding, error) {
 			lines = append(lines, line)
 		}
 	}
-	if !slices.Equal(lines, reviewedVerification) {
-		found = append(found, baselines.Finding{
-			Pos:     metadata + ":" + strconv.Itoa(strings.Count(text[:start], "\n")+1),
-			Message: "configures dependency verification other than as reviewed: " + strings.Join(reviewedVerification, ""),
-		})
+	if slices.Equal(lines, reviewedVerification) {
+		return nil, nil
 	}
-	return found, nil
+	return []baselines.Finding{at(metadata, strings.Count(text[:start], "\n")+1,
+		"configures dependency verification other than as reviewed: "+strings.Join(reviewedVerification, ""))}, nil
 }
 
 // goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests. Without one, a test that waits
@@ -273,7 +337,8 @@ func TestTasksKeepTheRules(t *testing.T) {
 }
 
 // Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
-// stops a change that loosens the check itself. No task does (gradleVerifiesEveryDependency), nor android/'s files.
+// stops a change that loosens the check itself. A gradle command's flags could (gradleVerifiesEveryDependency), and so
+// could mise.toml's environment, a gradle.properties, build code or the metadata's configuration (verificationLoosened).
 func TestDependencyVerificationStaysStrict(t *testing.T) {
 	found, err := verificationLoosened("..")
 	if err != nil {
