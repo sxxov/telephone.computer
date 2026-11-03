@@ -1,7 +1,10 @@
 package computer.telephone.lint.detekt
 
+import computer.telephone.lint.detekt.rules.AdHocAnimation
+import computer.telephone.lint.detekt.rules.PlatformCheck
 import computer.telephone.lint.detekt.rules.RawColor
 import computer.telephone.lint.detekt.rules.RawDimension
+import computer.telephone.lint.detekt.rules.RawFont
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.RuleSet
 import io.gitlab.arturbosch.detekt.api.RuleSetProvider
@@ -10,5 +13,15 @@ import io.gitlab.arturbosch.detekt.api.RuleSetProvider
 class TelephoneRuleSetProvider : RuleSetProvider {
     override val ruleSetId = "telephone"
 
-    override fun instance(config: Config) = RuleSet(ruleSetId, listOf(RawColor(config), RawDimension(config)))
+    override fun instance(config: Config) =
+        RuleSet(
+            ruleSetId,
+            listOf(
+                AdHocAnimation(config),
+                PlatformCheck(config),
+                RawColor(config),
+                RawDimension(config),
+                RawFont(config),
+            ),
+        )
 }

@@ -12,7 +12,8 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 
 // RawColor: a feature module takes every colour from the theme, which designsystem's tokens feed (RFC 6.5), so it
-// never makes one: no Color(...), and no Color constant but the two that mean no colour.
+// never makes one: no Color(...), and no Color constant but the two that mean no colour, by its name or written out in
+// full.
 class RawColor(
     config: Config,
 ) : Rule(config) {
@@ -33,7 +34,8 @@ class RawColor(
         super.visitDotQualifiedExpression(expression)
         val selector = expression.selectorExpression ?: return
         val name = (selector as? KtCallExpression)?.calleeExpression?.text ?: selector.text
-        if (expression.receiverExpression.text == "Color" && name !in noColour) report(expression)
+        val receiver = expression.receiverExpression.text
+        if ((receiver == "Color" || receiver.endsWith(".Color")) && name !in noColour) report(expression)
     }
 
     private fun report(expression: KtExpression) =

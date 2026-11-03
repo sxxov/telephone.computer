@@ -19,7 +19,8 @@ fun featurePackage(files: List<KoFileDeclaration>): List<Finding> =
     }
 
 // FeatureImport: a feature module reaches the core only through core-client's CoreAPI and makes no platform check
-// (RFC 6.5), so it imports no other feature, nothing of core-binding or the bound core, and not android.os.Build.
+// (RFC 6.5), so it imports no other feature, nothing of core-binding or the bound core, and not android.os.Build, which
+// an import could rename past detekt's PlatformCheck.
 fun featureImport(files: List<KoFileDeclaration>): List<Finding> =
     files.flatMap { file ->
         val area = area(file.path) ?: return@flatMap emptyList()
@@ -33,7 +34,7 @@ private val forbiddenImports =
     mapOf(
         "computer.telephone.corebinding." to "is the bound core's: call core-client's CoreAPI",
         "computer.telephone.core." to "is the bound core's: call core-client's CoreAPI",
-        "android.os.Build" to "makes a platform check: the core or the app decides",
+        "android.os.Build" to "makes a platform check: designsystem absorbs the difference",
     )
 
 private fun forbidden(
