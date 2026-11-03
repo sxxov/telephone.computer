@@ -284,6 +284,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     of structure fields (V1-13 review items 4b/4c);
   - today's Noise-level fake, ported for sockets.
 
+  It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
+  the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime.
+
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
@@ -320,7 +323,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   2. write the fix and the PR text;
   3. carry it in `third_party/patches/` through a `go.mod` replace to a local patched copy, with no published fork.
 
-  The owner authorizes sending the PR (O-2).
+  The owner authorizes sending the PR (O-2). Two more for the same batch, from V1-13's review: a history-sync parse with
+  no side effects (or an MC callback carrying the decoded chunk), which deletes the recorder's copy of
+  `DownloadHistorySync`'s decode and its second download; and a typed whatsmeow error carrying the server's code,
+  which deletes two parsers of error text.
 - **Done when.** The replay case passes with the patch, and the patch is listed with its PR link (or "awaiting O-2").
 
 ### V2-03 · Package WhatsApp as a network
