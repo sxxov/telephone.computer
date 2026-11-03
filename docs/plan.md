@@ -37,15 +37,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-11 | Build the server skeleton | server-engineer | V1-26 to merge | S1 | in progress |
+| V1-11 | Build the server skeleton | server-engineer | — | S1 | in review |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-18 | S1 | todo |
-| V1-26 | Close the lint gaps the first reviews found | tooling-engineer | — | S1 | in progress |
-| V1-27 | Lint every file the products build | tooling-engineer | V1-26 | S1 | todo |
+| V1-27 | Lint every file the products build | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
@@ -218,18 +217,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   values such as `val Gap = 16.dp` live, and nowhere else.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
 
-### V1-26 · Close the lint gaps the first reviews found
-**Role** tooling-engineer · **With** security-engineer · **RFC** [§8.3](architecture/rfc-v3.md#83-validate-once) [§10.2](architecture/rfc-v3.md#102-one-task-runner) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** Each hole the reviews of V1-11, V1-17, V1-18 and V1-25 found in a rule is closed by a rule, not by review.
-- **Notes.** It lands before V1-11 merges, so V1-11's review reads `server/config` as a boundary.
-  - `scope.Boundaries` gains `server/config`, and `validateonce` reports `os.Getenv`, `LookupEnv`, `Environ` and
-    `ExpandEnv` in product code outside a `main` package (RFC §8.3).
-  - `check:suppressions`: no `swiftlint:` disable or enable in `ios/`, with no baseline.
-  - forbidigo bans `^(syscall|unix)\.(Raw)?Syscall6?$` by package, and depguard refuses a hand-written `import "C"`
-    in `server/` and `shared/` (in `core/`, it takes a proposal).
-  - `mise.toml`'s first line names §10.2's exception: a tool our code compiles against.
-- **Done when.** Each gap has a marked fixture case that fails without its rule.
-
 ### V1-27 · Lint every file the products build
 **Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
 - **Goal.** No product file escapes the rules, whether it is built for Linux, the phones or cgo, or it claims to be
@@ -246,6 +233,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `gen/` by path. Conformance found 13 such sites.
   - cgo in `core/` passes only through an allowlist in scope, empty today, so it takes a proposal. A function declared
     without a body (assembly, `//go:linkname`) and a constant path under `/proc/` are refused in product code.
+  - From V1-26: `os.MkdirTemp` and `os.CreateTemp` with an empty directory read TMPDIR, so product code outside the
+    harness passes a directory. golangci-lint's formatters also exclude generated files `strict`, not `lax`.
   - check stays within its 30 s budget.
 - **Done when.** Each route has a marked case that fails without its rule, and the security engineer updates T3 and
   T5 in `docs/product.md`.
