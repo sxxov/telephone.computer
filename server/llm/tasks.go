@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"time"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // The task registry, ported from v1's server/common/llm/tasks.ts: model, effort, caps and timeouts per task.
@@ -83,11 +85,11 @@ func (o object) MarshalJSON() ([]byte, error) {
 		}
 		key, err := json.Marshal(m.key)
 		if err != nil {
-			return nil, err
+			return nil, sensitive.NewErr(err)
 		}
 		value, err := json.Marshal(m.value)
 		if err != nil {
-			return nil, err
+			return nil, sensitive.NewErr(err)
 		}
 		out.Write(key)
 		out.WriteByte(':')

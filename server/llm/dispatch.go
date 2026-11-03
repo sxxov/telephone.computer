@@ -116,7 +116,7 @@ func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refu
 // readAll reads at most limit bytes and one more, so a longer body shows, then closes body.
 func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(body, limit+1))
-	return out, errors.Join(err, body.Close())
+	return out, sensitive.NewErr(errors.Join(err, body.Close()))
 }
 
 // transportFailure is a request that failed after it may have been sent: it may have run, so it is never sent again.

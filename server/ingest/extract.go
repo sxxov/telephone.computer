@@ -76,8 +76,8 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 			query[i] += value / float32(len(vectors))
 		}
 	}
-	priors, err := recall(ctx, query)
-	return priors, sensitive.NewErr(err)
+	priors, failed := recall(ctx, query)
+	return priors, sensitive.NewErr(failed)
 }
 
 // resolve is an admitted memory under stored identities: messages at their revisions, senders as sender refs, prior

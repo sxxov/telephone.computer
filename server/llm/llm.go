@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // Task names one kind of model call.
@@ -100,7 +102,7 @@ func wait(ctx context.Context, d time.Duration) error {
 	case <-timer.C:
 		return nil
 	case <-ctx.Done():
-		return context.Cause(ctx)
+		return sensitive.NewErr(context.Cause(ctx))
 	}
 }
 
