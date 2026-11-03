@@ -3,6 +3,8 @@ package store
 import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/gen/api/apiserver"
 )
 
 // anchorPosition reads a row through sqlc's handle, which carries no data: no mapping.
@@ -21,11 +23,35 @@ func position(c coredb.Chat) coredb.TimelinePositionRow { // want `position maps
 // kind maps a row to an enum: an enum carries data.
 func kind(c coredb.Chat) coredb.ChatKind { return c.Kind } // want `kind maps between generated types by hand`
 
-// timelineRow composes an API message from rows: no mapping.
-func timelineRow(p coredb.TimelinePositionRow, c *coredb.Chat) *corev1.TimelineRow { return nil }
+// timelineRow composes an API message from this store's rows, and is the one function that builds it: no mapping.
+func timelineRow(p coredb.TimelinePositionRow, c *coredb.Chat) *corev1.TimelineRow {
+	return &corev1.TimelineRow{Position: p.Position}
+}
 
-// timelineWindow composes a window of them: no mapping.
-func timelineWindow(rows []coredb.TimelinePositionRow) []*corev1.TimelineRow { return nil }
+// timelineWindow composes a window of them through timelineRow, building none itself: no mapping.
+func timelineWindow(rows []coredb.TimelinePositionRow) []*corev1.TimelineRow {
+	window := make([]*corev1.TimelineRow, 0, len(rows))
+	for _, row := range rows {
+		window = append(window, timelineRow(row, nil))
+	}
+	return window
+}
+
+// pinnedRow composes the same message a second time.
+func pinnedRow(p coredb.TimelinePositionRow) *corev1.TimelineRow { // want `pinnedRow builds a TimelineRow, which timelineRow composes: compose each message in one function`
+	return &corev1.TimelineRow{Position: p.Position, Kind: 1}
+}
+
+// placeholders builds one too, in a slice literal, from no rows.
+func placeholders() []*corev1.TimelineRow { // want `placeholders builds a TimelineRow, which timelineRow composes`
+	return []*corev1.TimelineRow{{Position: -1}}
+}
+
+// fromServer builds a message from go-server's request, which is no store's row: it maps.
+func fromServer(r apiserver.CreateChatRequest) *corev1.CreateChatRequest { return nil } // want `fromServer maps between generated types by hand`
+
+// fromControl builds a message from another store's rows: only this store's gen/ composes.
+func fromControl(c controldb.Chat) *corev1.TimelineRow { return nil } // want `fromControl maps between generated types by hand`
 
 // createParams composes params from a request, the other way: no mapping.
 func createParams(r *corev1.CreateChatRequest) coredb.CreateChatParams {

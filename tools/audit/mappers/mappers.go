@@ -1,29 +1,42 @@
 // Package mappers counts hand mappers between generated types: a hand-written function that takes one generated type
 // and returns a different one, each a type that carries data. The schema should make the two one type, or generate the
 // mapping. A method of a generated interface, such as a service's, is no mapper: the schema gave it its request and
-// its response. Nor is composing a protobuf message from a store's rows, or rows from a message (composes).
+// its response. Nor is composing a protobuf message from the package's own store rows, which sqlc writes to its gen/,
+// or those rows from a message (composes), in one function per message: a second function in the package that builds
+// a literal of a composed message is counted.
 package mappers
 
 import (
 	"go/ast"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports each function or method whose parameters and results hold two different generated types.
+// Analyzer reports each function or method whose parameters and results hold two different generated types, and each
+// function after the first that builds a message the package composes.
 var Analyzer = &analysis.Analyzer{
 	Name: "mappers",
-	Doc:  "counts hand-written functions that map one generated type to another",
+	Doc:  "counts hand-written functions that map one generated type to another, or compose a message twice",
 	Run:  run,
+}
+
+// builder is a function and the messages it builds literals of.
+type builder struct {
+	fn       *ast.FuncDecl
+	messages []*types.TypeName
 }
 
 func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) || scope.Generated(pass.Pkg.Path()) {
 		return nil, nil
 	}
+	rows := pass.Pkg.Path() + "/gen"
+	composed := map[*types.TypeName]bool{}
+	var builders []builder
 	for _, file := range pass.Files {
 		if ast.IsGenerated(file) {
 			continue
@@ -41,12 +54,50 @@ func run(pass *analysis.Pass) (any, error) {
 			if sig.Recv() != nil {
 				in = append(in, generated(types.NewTuple(sig.Recv()))...)
 			}
-			if mapsBetween(in, out) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
+			if mapsBetween(rows, in, out, composed) && !implementsGenerated(pass.Pkg, sig.Recv(), fn.Name.Name) {
 				pass.Reportf(fn.Name.Pos(), "%s maps between generated types by hand", fn.Name.Name)
+			}
+			if fn.Body != nil && !scope.TestFile(pass, file) {
+				builders = append(builders, builder{fn, literals(pass, fn.Body)})
 			}
 		}
 	}
+	first := map[*types.TypeName]string{}
+	for _, b := range builders {
+		for _, message := range b.messages {
+			if !composed[message] {
+				continue
+			}
+			if one, ok := first[message]; ok {
+				pass.Reportf(b.fn.Name.Pos(), "%s builds a %s, which %s composes: compose each message in one function",
+					b.fn.Name.Name, message.Name(), one)
+				continue
+			}
+			first[message] = b.fn.Name.Name
+		}
+	}
 	return nil, nil
+}
+
+// literals are the generated protobuf messages body builds a literal of, each once, in order.
+func literals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
+	var found []*types.TypeName
+	ast.Inspect(body, func(node ast.Node) bool {
+		lit, ok := node.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+		typ := types.Unalias(pass.TypesInfo.TypeOf(lit))
+		if ptr, ok := typ.(*types.Pointer); ok { // an element of a []*T literal, its &T elided
+			typ = types.Unalias(ptr.Elem())
+		}
+		if named, ok := typ.(*types.Named); ok && named.Obj().Pkg() != nil &&
+			scope.Generated(named.Obj().Pkg().Path()) && message(named.Obj()) && !slices.Contains(found, named.Obj()) {
+			found = append(found, named.Obj())
+		}
+		return true
+	})
+	return found
 }
 
 // implementsGenerated reports whether recv's type implements an interface that a generated package pkg imports
@@ -78,22 +129,22 @@ func implementsGenerated(pkg *types.Package, recv *types.Var, name string) bool 
 	return false
 }
 
-func mapsBetween(in, out []*types.TypeName) bool {
+// mapsBetween reports whether a function from the types in to those out maps between two of them, and adds to composed
+// each message it composes from rows, the import path of the package's own store rows.
+func mapsBetween(rows string, in, out []*types.TypeName, composed map[*types.TypeName]bool) bool {
+	maps := false
 	for _, from := range in {
 		for _, to := range out {
-			if from != to && !composes(from, to) {
-				return true
+			switch {
+			case from == to, message(from) && row(rows, to):
+			case row(rows, from) && message(to):
+				composed[to] = true
+			default:
+				maps = true
 			}
 		}
 	}
-	return false
-}
-
-// composes reports whether a function from one type to the other composes rather than maps: a protobuf message built
-// from a store's rows or params, or those from a message, the one hand-written step between rows and the API (RFC
-// 8.2). Two messages, two rows, and an enum on either side still map.
-func composes(from, to *types.TypeName) bool {
-	return message(from) && row(to) || row(from) && message(to)
+	return maps
 }
 
 // message reports whether t is a protobuf message: its pointer has protoc-gen-go's ProtoReflect method.
@@ -106,10 +157,13 @@ func message(t *types.TypeName) bool {
 	return results.Len() == 1 && results.At(0).Type().String() == "google.golang.org/protobuf/reflect/protoreflect.Message"
 }
 
-// row reports whether t is generated rows or params: a struct that is no protobuf message.
-func row(t *types.TypeName) bool {
+// row reports whether t is the package's own store rows or params: a struct in rows, the gen/ sqlc writes beside the
+// store's code, that is no protobuf message. A composition is the one hand-written step between a store's rows and the
+// API (RFC 8.2); any other struct, such as go-server's requests, maps. Two messages, two rows, and an enum on either
+// side still map.
+func row(rows string, t *types.TypeName) bool {
 	_, ok := t.Type().Underlying().(*types.Struct)
-	return ok && !message(t)
+	return ok && t.Pkg() != nil && t.Pkg().Path() == rows && !message(t)
 }
 
 // generated returns the generated types that carry data (data) a tuple holds, through pointers, slices, arrays,
