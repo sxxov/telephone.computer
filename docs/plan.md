@@ -38,11 +38,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
 | V1-07 | Build the test harness pieces | test-architect | — | S1 | in progress |
-| V1-11 | Build the server skeleton | server-engineer | — | S1 | in progress |
+| V1-11 | Build the server skeleton | server-engineer | — | S1 | in review |
 | V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
-| V1-22 | Bind the core into the apps | core-engineer | — | S1 | in progress |
+| V1-22 | Bind the core into the apps | core-engineer | — | S1 | in review |
 | V1-17 | Create the iOS project | ios-engineer | V1-22 | S1 | todo |
 | V1-18 | Create the Android project | android-engineer | V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
@@ -226,15 +226,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** ios-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
 - **Goal.** An iOS app that builds from `project.yml` and already enforces the feature-module rules.
 - **Notes.** XcodeGen, with `App`, `Packages/CoreClient` (generated), `DesignSystem` and `Features/*`, on a side-by-side
-  bundle id. It links the bound core from V1-22. SwiftLint with literal bans in feature modules, plus a meta-test.
-  iOS 26+, Swift 6 strict concurrency. `mise run dev:ios` builds against the local server.
+  bundle id. It links the bound core through `ios/Packages/CoreBinding` (shared with the Notification Service
+  Extension), and `build:ios` depends on `build:core:ios`. SwiftLint with literal bans in feature modules, plus a
+  meta-test. iOS 26+, Swift 6 strict concurrency. `mise run dev:ios` builds against the local server. The nightly runs
+  `test:core-binding:ios`.
 - **Done when.** `mise run build:ios` builds for the Simulator, and a literal colour in a feature module fails lint.
 
 ### V1-18 · Create the Android project
 **Role** android-engineer · **RFC** [§6.2](architecture/rfc-v3.md#62-layout) [§10.1](architecture/rfc-v3.md#101-toolchain)
 - **Goal.** An Android app that builds and already enforces the feature-module rules.
 - **Notes.** Gradle modules `app`, `core-client` (generated), `designsystem` and `feature/*`, on a side-by-side
-  application id. It links the bound core from V1-22. `MaterialExpressiveTheme`. ktlint, detekt and Konsist rules with
+  application id. It links the bound core through the `android/core-binding` module, and `build:android` depends on
+  `build:core:android`; the nightly runs `test:core-binding:android`. `MaterialExpressiveTheme`. ktlint, detekt and Konsist rules with
   a meta-test, and Roborazzi wired. `mise run dev:android` builds against the local server.
 - **Done when.** `mise run build:android` builds, and a literal dp in a feature module fails lint.
 
@@ -371,7 +374,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `schema/core`: lifecycle; `ObserveInbox`, `ObserveTimeline`, `ObserveChat`, `ObserveLogin`,
     `ObserveSyncStatus` and `ObserveContacts`; the v1 commands, `StartChat` among them (CH-14); write outcomes as closed types;
   - `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`;
-  - a foreground probe that reconnects at once.
+  - a foreground probe that reconnects at once;
+  - with the contracts engineer, the generated platform-host side: its service, the Swift and Kotlin dispatchers and
+    the Go client, none of which exist yet.
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
   of `Foreground`.
 
@@ -436,7 +441,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `GetState` with an etag;
   - `SpaceService.Create` (idempotent), `Assign` and `SetSelectAll`;
   - `authz.Check`, with an arch test that no other package reads membership or assignment;
-  - staging entitlements for dev sign-ins. The phone-number bypass (BI-8) lands with `RegisterChats` in V2-29.
+  - staging entitlements for dev sign-ins. The phone-number bypass (BI-8) lands with `RegisterChats` in V2-29;
+  - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with.
 - **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
 
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
