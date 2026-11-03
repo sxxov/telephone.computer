@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mau.fi/whatsmeow/types"
 )
@@ -136,5 +137,57 @@ func TestTheRecorderFindsTheSelfChatByTheAccountsOwnJIDs(t *testing.T) {
 		if driver.isSelf(summary) != chat.self {
 			t.Errorf("isSelf(%+v) = %t", chat, !chat.self)
 		}
+	}
+}
+
+// printedLines hands each line the driver prints to a test as it is printed.
+type printedLines chan string
+
+func (lines printedLines) Write(p []byte) (int, error) {
+	lines <- string(p)
+	return len(p), nil
+}
+
+// pair links as the app's phone login does: it submits the number when the
+// runtime asks for it, prints the pairing code, and returns linked once the
+// phone has typed the code.
+func TestTheRecorderPairsByCode(t *testing.T) {
+	server := startFakeWhatsApp(t)
+	phone := newFakePhone("60123456891")
+	server.setPhone(phone)
+	t.Cleanup(server.routeWhatsApp())
+	runtime := openWhatsAppSourceRuntime(t)
+	phoneFile := filepath.Join(t.TempDir(), "phone")
+	if err := os.WriteFile(phoneFile, []byte("+60123456891\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	printed := make(printedLines, 8)
+	driver := &recorderDriver{runtime: runtime, phoneFile: phoneFile, out: printed, self: -1}
+	paired := make(chan error, 1)
+	go func() { paired <- driver.pair() }()
+	for code := ""; code == ""; {
+		select {
+		case line := <-printed:
+			if _, shown, ok := strings.Cut(line, "pairing code: "); ok {
+				code = strings.TrimSpace(shown)
+			}
+		case err := <-paired:
+			t.Fatalf("pair returned %v before showing a code", err)
+		case <-time.After(30 * time.Second):
+			t.Fatal("no pairing code was printed")
+		}
+		if code != "" {
+			if err := phone.enterCode(code); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	select {
+	case err := <-paired:
+		if err != nil || driver.account != "60123456891" {
+			t.Fatalf("pair = %v, linked %q", err, driver.account)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("pair did not return once the code was typed")
 	}
 }

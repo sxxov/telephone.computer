@@ -236,32 +236,36 @@ func (d *recorderDriver) pair() error {
 	if err != nil {
 		return err
 	}
-	var status loginStatus
-	if err := json.Unmarshal([]byte(encoded), &status); err != nil {
+	var started loginStatus
+	if err := json.Unmarshal([]byte(encoded), &started); err != nil {
 		return err
 	}
-	attempt := status.AttemptID
 	for {
-		encoded, err := runtime.NextWhatsAppPhoneLoginStep(runtime.connectionID, runtime.generation, attempt)
+		encoded, err := runtime.NextWhatsAppPhoneLoginStep(runtime.connectionID, runtime.generation, started.AttemptID)
 		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal([]byte(encoded), &status); err != nil {
+		// Each step is decoded fresh, so no field outlives its step, and is told
+		// by the field only its variant carries: the account once linked, the
+		// code of a failure, the pairing code to type. The one step with none
+		// asks for the number.
+		var step loginStatus
+		if err := json.Unmarshal([]byte(encoded), &step); err != nil {
 			return err
 		}
-		switch status.Status {
-		case "phone_number_required":
-			if err := runtime.SubmitWhatsAppPhoneNumber(runtime.connectionID, runtime.generation, attempt, number); err != nil {
-				return err
-			}
-		case "pairing_code_ready":
-			d.say("  pairing code: %s", status.PairingCode)
-		case "linked":
-			d.account = status.AccountID
+		switch {
+		case step.AccountID != "":
+			d.account = step.AccountID
 			d.say("  linked")
 			return nil
-		case "failed":
-			return recorderError("login failed: " + status.Code)
+		case step.Code != "":
+			return recorderError("login failed: " + step.Code)
+		case step.PairingCode != "":
+			d.say("  pairing code: %s", step.PairingCode)
+		default:
+			if err := runtime.SubmitWhatsAppPhoneNumber(runtime.connectionID, runtime.generation, started.AttemptID, number); err != nil {
+				return err
+			}
 		}
 	}
 }
