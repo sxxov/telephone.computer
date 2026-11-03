@@ -1,82 +1,93 @@
-// Command server is the one server binary (RFC §7.1). For now it only proves the host: on the first boot with a data
-// volume it writes a marker naming that volume, and /healthz serves the marker, so a deploy that lost or swapped the
-// volume shows a new one. The server skeleton replaces this body and keeps the binary.
+// Command server is the one server binary (RFC §7.1). It reads its configuration, opens the data directory and
+// migrates every file in it, then serves the API and runs the deferred ticker until SIGTERM or SIGINT, when it
+// drains in-flight calls and closes control.db.
 package main
 
 import (
-	"crypto/rand"
+	"context"
 	"errors"
-	"flag"
-	"fmt"
-	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
-	"path/filepath"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
+
+	"telephone.computer/server/api"
+	"telephone.computer/server/config"
+	"telephone.computer/server/deferred"
+	"telephone.computer/server/logging"
+	"telephone.computer/server/store"
 )
 
-// markerName is the marker's file name inside the data directory.
-const markerName = "volume-marker"
+// drainTimeout bounds how long in-flight calls may finish after the signal: under Fly's default kill_timeout of 5 s,
+// leaving time to close control.db.
+const drainTimeout = 4 * time.Second
 
 func main() {
-	dataDir := flag.String("data", "/data", "the data volume's mount point, which must already exist")
-	addr := flag.String("addr", ":8080", "the address to listen on")
-	flag.Parse()
-
-	marker := filepath.Join(*dataDir, markerName)
-	if err := ensureMarker(marker, time.Now()); err != nil {
-		slog.Error("boot failed", "err", err)
+	logger := logging.New(os.Stderr)
+	slog.SetDefault(logger) // a stray slog call keeps only what Attr made, like every other
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	err := run(ctx, os.Getenv, logger, nil)
+	stop()
+	if err != nil {
+		logger.Error("server stopped", logging.Attr.Err(err))
 		os.Exit(1)
 	}
-	srv := &http.Server{Addr: *addr, Handler: routes(marker, time.Now()), ReadHeaderTimeout: 5 * time.Second}
-	slog.Info("serving", "addr", *addr)
-	slog.Error("server stopped", "err", srv.ListenAndServe())
-	os.Exit(1)
 }
 
-// ensureMarker writes the marker if it does not exist and otherwise leaves it alone. The data directory is never
-// created here: the image has no /data, so a machine booted without its volume fails instead of writing to its
-// ephemeral disk.
-func ensureMarker(path string, now time.Time) error {
-	_, err := os.Stat(path)
-	if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	content := fmt.Sprintf("volume %s created %s\n", rand.Text(), now.UTC().Format(time.RFC3339))
-	tmp := path + ".tmp"
-	if err := writeSynced(tmp, content); err != nil {
-		return fmt.Errorf("write the volume marker (is the volume mounted at %s?): %w", filepath.Dir(path), err)
-	}
-	return os.Rename(tmp, path)
-}
-
-func writeSynced(path, content string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+// run boots and serves until ctx ends. ready, unless nil, is told the address once the server is listening, which is
+// after every file is migrated.
+func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, ready func(net.Addr)) (err error) {
+	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(content)
-	if err == nil {
-		err = f.Sync()
+	boot := time.Now()
+	data, err := store.Open(ctx, cfg.DataDir, boot)
+	if err != nil {
+		return err
 	}
-	return errors.Join(err, f.Close())
-}
+	defer func() { err = errors.Join(err, data.Close()) }()
+	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied))
 
-// routes serves GET /healthz: the marker as read from the volume on every request, then the process's boot time.
-func routes(marker string, boot time.Time) http.Handler {
-	booted := fmt.Sprintf("booted %s\n", boot.UTC().Format(time.RFC3339))
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		b, err := os.ReadFile(marker)
-		if err != nil {
-			slog.Error("healthz cannot read the volume marker", "err", err)
-			http.Error(w, "volume unreadable", http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		// A failed write means the client went away; there is nothing to tell it.
-		_, _ = w.Write(append(b, booted...))
-	})
-	return mux
+	mux := api.NewMux(logger)
+	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, logger))
+	// Each Connect service mounts here with its ticket, through its generated server package:
+	// api.Mount(mux, apiv1server.NewStateServiceHandler, state).
+
+	listener, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	// Deferred calls run last first: the ticker is stopped, then waited for, and only then is control.db closed, after
+	// its last tick has recorded its outcome.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ticker := deferred.New(data.Control, nil, logger, time.Now)
+	wg.Go(func() { ticker.Run(ctx) })
+
+	srv := api.NewServer(mux, logger)
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(listener) }()
+	logger.Info("serving", logging.Attr.Listen(listener.Addr()))
+	if ready != nil {
+		ready(listener.Addr())
+	}
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	drain, cancelDrain := context.WithTimeout(context.WithoutCancel(ctx), drainTimeout)
+	defer cancelDrain()
+	err = srv.Shutdown(drain)
+	if served := <-served; !errors.Is(served, http.ErrServerClosed) {
+		err = errors.Join(err, served)
+	}
+	return err
 }

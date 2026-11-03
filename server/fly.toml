@@ -17,6 +17,11 @@ primary_region = "sin"
   dockerfile = "Dockerfile"
   ignorefile = "Dockerfile.dockerignore"
 
+[env]
+  # The server's configuration (server/config, listed in server/.env.example); secrets are the app's Fly secrets.
+  DATA_DIR = "/data"
+  ADDR = ":8080"
+
 [mounts]
   # Every file the server keeps lives here (RFC §7.2). Fly snapshots it daily and keeps five days.
   source = "data"

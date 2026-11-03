@@ -1,67 +1,102 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"telephone.computer/server/logging"
+	"telephone.computer/server/store/control"
+	"telephone.computer/server/store/tenant"
+	"telephone.computer/shared/migrate"
 )
 
-func TestMarkerSurvivesReboot(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), markerName)
-	first := time.Date(2026, 11, 3, 1, 0, 0, 0, time.UTC)
-	if err := ensureMarker(marker, first); err != nil {
+// The boot migrates every tenant file before it listens: the server is ready only after the last one.
+func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
+	t.Parallel()
+	const tenants = 1000
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "tenants"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	written, err := os.ReadFile(marker)
+	for i := range tenants {
+		name := fmt.Sprintf("00000000-0000-4000-8000-%012d.db", i)
+		if err := os.WriteFile(filepath.Join(dir, "tenants", name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	controlFiles, err := migrate.Files(control.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureMarker(marker, first.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-
-	status, body := getHealthz(t, marker, first.Add(time.Hour))
-	if status != http.StatusOK {
-		t.Fatalf("status %d, want 200", status)
-	}
-	want := string(written) + "booted 2026-11-03T02:00:00Z\n"
-	if body != want || !strings.Contains(body, "created 2026-11-03T01:00:00Z") {
-		t.Fatalf("body %q, want %q from the first boot", body, want)
-	}
-}
-
-func TestBootFailsWithoutTheVolume(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "unmounted", markerName)
-	if err := ensureMarker(marker, time.Now()); err == nil {
-		t.Fatal("ensureMarker created the marker without its data directory")
-	}
-}
-
-func TestHealthzFailsWhenTheMarkerIsGone(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), markerName)
-	if err := ensureMarker(marker, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(marker); err != nil {
-		t.Fatal(err)
-	}
-	if status, _ := getHealthz(t, marker, time.Now()); status != http.StatusServiceUnavailable {
-		t.Fatalf("status %d, want 503", status)
-	}
-}
-
-func getHealthz(t *testing.T, marker string, boot time.Time) (int, string) {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	routes(marker, boot).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	body, err := io.ReadAll(rec.Result().Body)
+	tenantFiles, err := migrate.Files(tenant.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rec.Code, string(body)
+
+	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0"}
+	var log strings.Builder
+	ctx, cancel := context.WithCancel(t.Context())
+	addrs := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, func(k string) string { return env[k] }, logging.New(&log), func(a net.Addr) { addrs <- a })
+	}()
+	var addr net.Addr
+	select {
+	case addr = <-addrs:
+	case err := <-done:
+		t.Fatalf("boot failed: %v", err)
+	}
+	res, err := http.Get("http://" + addr.String() + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.Body.Close() != nil || res.StatusCode != http.StatusOK || !strings.HasPrefix(string(body), "volume ") {
+		t.Fatalf("healthz answered %d %q, %v", res.StatusCode, body, err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("the server stopped with %v, want a clean drain", err)
+	}
+
+	migrated := fmt.Sprintf(`"msg":"migrated","files":%d,"applied":%d}`, tenants,
+		len(controlFiles)+tenants*len(tenantFiles))
+	at, serving := strings.Index(log.String(), migrated), strings.Index(log.String(), `"msg":"serving","addr":"127.0.0.1:`)
+	if at < 0 || serving < at {
+		t.Fatalf("the log should say %s, then that it is serving:\n%s", migrated, log.String())
+	}
+}
+
+func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "tenants", "00000000-0000-4000-8000-000000000001.db")
+	if err := os.Mkdir(filepath.Dir(bad), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0"}
+	served := false
+	err := run(t.Context(), func(k string) string { return env[k] }, logging.New(io.Discard), func(net.Addr) { served = true })
+	if err == nil || !strings.Contains(err.Error(), bad) || served {
+		t.Fatalf("boot over a corrupt file: %v (served %v), want a failure naming it, before serving", err, served)
+	}
+}
+
+func TestBootFailsWithoutItsConfiguration(t *testing.T) {
+	t.Parallel()
+	err := run(t.Context(), func(string) string { return "" }, logging.New(io.Discard), nil)
+	if err == nil || !strings.Contains(err.Error(), "DATA_DIR is not set") || !strings.Contains(err.Error(), "ADDR is not set") {
+		t.Fatalf("boot without configuration: %v, want every missing variable named", err)
+	}
 }

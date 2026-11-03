@@ -1,0 +1,217 @@
+package deferred
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"telephone.computer/server/logging"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+)
+
+// t0 is the tests' fixed now.
+var t0 = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
+
+// due reads the rows due at at, through the ticker's own query.
+func due(ctx context.Context, control *sql.DB, at time.Time) ([]controldb.DueDeferredRow, error) {
+	return controldb.New(control).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
+}
+
+func TestDueWorkRunsOnceAndGoes(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	for _, w := range []controldb.ScheduleDeferredParams{
+		{Kind: "recheck", Key: "due", DueAt: t0.Add(-time.Second).UnixMilli(), Payload: []byte("p1")},
+		{Kind: "recheck", Key: "later", DueAt: t0.Add(time.Minute).UnixMilli(), Payload: []byte("p2")},
+	} {
+		if err := q.ScheduleDeferred(t.Context(), w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ran []string
+	ticker := New(data.Control, map[string]Handler{"recheck": func(_ context.Context, key string, payload []byte) error {
+		ran = append(ran, key+" "+string(payload))
+		return nil
+	}}, logging.New(&strings.Builder{}), func() time.Time { return t0 })
+
+	for range 2 {
+		if err := ticker.Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(ran) != 1 || ran[0] != "due p1" {
+		t.Fatalf("ran %q, want the due work once", ran)
+	}
+	rows, err := due(t.Context(), data.Control, t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Key != "later" {
+		t.Fatalf("left %+v, want only the work not yet due", rows)
+	}
+}
+
+func TestFailedWorkWaitsLongerAfterEachFailure(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	if err := q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+		Kind: "email", Key: "invite-1", DueAt: t0.UnixMilli(), Payload: []byte{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := t0
+	calls := 0
+	var log strings.Builder
+	ticker := New(data.Control, map[string]Handler{"email": func(context.Context, string, []byte) error {
+		calls++
+		return errors.New("resend is down")
+	}}, logging.New(&log), func() time.Time { return now })
+
+	// Each tick runs at the time the last failure set; one tick early, nothing runs.
+	for failures, wait := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute} {
+		if err := ticker.Tick(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if calls != failures+1 {
+			t.Fatalf("after %d ticks the handler ran %d times", failures+1, calls)
+		}
+		rows, err := due(t.Context(), data.Control, now.Add(wait-time.Millisecond))
+		if err != nil || len(rows) != 0 {
+			t.Fatalf("work is due again before %v: %+v %v", wait, rows, err)
+		}
+		if rows, err = due(t.Context(), data.Control, now.Add(wait)); err != nil || len(rows) != 1 || rows[0].Attempts != int64(failures+1) {
+			t.Fatalf("after failure %d: due rows at +%v are %+v, %v; want the work with its attempts", failures+1, wait, rows, err)
+		}
+		now = now.Add(wait)
+	}
+	if !strings.Contains(log.String(), `"msg":"deferred work failed","kind":"email","attempts":3,"err":"resend is down"`) {
+		t.Errorf("the failure log lacks its kind, attempts and error:\n%s", log.String())
+	}
+}
+
+func TestBackoffDoublesToAnHour(t *testing.T) {
+	t.Parallel()
+	for failures, want := range map[int64]time.Duration{
+		1: time.Minute, 2: 2 * time.Minute, 6: 32 * time.Minute, 7: time.Hour, 1000: time.Hour,
+	} {
+		if got := Backoff(failures); got != want {
+			t.Errorf("Backoff(%d) = %v, want %v", failures, got, want)
+		}
+	}
+}
+
+func TestWorkWithoutAHandlerStays(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	if err := q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+		Kind: "doorbell", Key: "user-1", DueAt: t0.UnixMilli(), Payload: []byte("PAYLOAD"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	if err := New(data.Control, nil, logging.New(&log), func() time.Time { return t0 }).Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := due(t.Context(), data.Control, t0.Add(time.Minute))
+	if err != nil || len(rows) != 1 || rows[0].Attempts != 1 {
+		t.Fatalf("rows %+v, %v: want the work kept, with one failed attempt", rows, err)
+	}
+	if !strings.Contains(log.String(), `"kind":"doorbell"`) || strings.Contains(log.String(), "PAYLOAD") ||
+		strings.Contains(log.String(), "user-1") {
+		t.Errorf("the log should name the kind and neither key nor payload:\n%s", log.String())
+	}
+}
+
+func TestATickDrainsMoreThanABatch(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	const n = 2*batch + 50
+	for i := range n {
+		if err := q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+			Kind: "recheck", Key: time.Duration(i).String(), DueAt: t0.UnixMilli(), Payload: []byte{},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ran := 0
+	ticker := New(data.Control, map[string]Handler{"recheck": func(context.Context, string, []byte) error {
+		ran++
+		return nil
+	}}, slog.New(slog.DiscardHandler), func() time.Time { return t0 })
+	if err := ticker.Tick(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ran != n {
+		t.Fatalf("one tick ran %d of %d due rows", ran, n)
+	}
+}
+
+// A request may schedule the same kind and key while the ticker runs the old row. The ticker finishes the row it ran,
+// by id, so the new work stays. The handler holds no connection while it runs, so the request's write is not blocked
+// behind control.db's one connection.
+func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
+	t.Parallel()
+	data, err := store.Open(t.Context(), t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = data.Close() })
+	q := controldb.New(data.Control)
+	schedule := func(payload string) error {
+		return q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+			Kind: "doorbell", Key: "user-1", DueAt: t0.Add(-time.Second).UnixMilli(), Payload: []byte(payload),
+		})
+	}
+	if err := schedule("old"); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	ticker := New(data.Control, map[string]Handler{"doorbell": func(_ context.Context, _ string, payload []byte) error {
+		if string(payload) == "old" {
+			close(started)
+			<-release
+		}
+		return nil
+	}}, slog.New(slog.DiscardHandler), func() time.Time { return t0 })
+
+	var wg sync.WaitGroup
+	var tickErr error
+	wg.Go(func() { tickErr = ticker.Tick(t.Context()) })
+	<-started
+	scheduleErr := schedule("new")
+	close(release)
+	wg.Wait()
+	if tickErr != nil || scheduleErr != nil {
+		t.Fatal(tickErr, scheduleErr)
+	}
+	rows, err := due(t.Context(), data.Control, t0)
+	if err != nil || len(rows) != 1 || string(rows[0].Payload) != "new" || rows[0].Attempts != 0 {
+		t.Fatalf("rows %+v, %v: want the work scheduled during the run, untouched", rows, err)
+	}
+}

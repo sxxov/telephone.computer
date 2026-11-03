@@ -19,3 +19,6 @@ packages/client/messenger/modules/connector-runtime/go/.build/
 
 .env
 /.secrets/
+
+# mise run dev:server's data directory.
+/server/.dev/

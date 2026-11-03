@@ -1,0 +1,126 @@
+// Package logging is the server's one logger (RFC §7.4): JSON lines whose attributes are only those the methods of
+// Attr make. Each method takes a type that cannot hold raw content, a request, a URL or a query string, and writes it
+// under its own key. Any other attribute is dropped, key and value alike, since a key can be a value passed in the
+// wrong place, and the line says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
+//
+// Messages are not filtered: they are constant strings. Errors are the one free text logged (Attr.Err), which holds
+// because errors are built without content: content travels in shared/sensitive values, and the generated
+// handlers' codecs fix their decode errors.
+//
+// net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
+// lines, without the arguments Go prints beside them.
+package logging
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"strings"
+)
+
+// New returns a logger that writes JSON lines to w.
+func New(w io.Writer) *slog.Logger {
+	return slog.New(handler{inner: slog.NewJSONHandler(w, nil)})
+}
+
+// handler keeps only the attributes Attr made, and none under a group.
+type handler struct {
+	inner slog.Handler
+	// grouped is set under a group: Attr makes no groups, so everything logged there is dropped.
+	grouped bool
+}
+
+func (h handler) Enabled(ctx context.Context, level slog.Level) bool {
+	return h.inner.Enabled(ctx, level)
+}
+
+func (h handler) Handle(ctx context.Context, r slog.Record) error {
+	out := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	dropped := 0
+	r.Attrs(func(a slog.Attr) bool {
+		if kept, ok := h.allow(a); ok {
+			out.AddAttrs(kept)
+		} else {
+			dropped++
+		}
+		return true
+	})
+	if dropped > 0 {
+		out.AddAttrs(slog.Int("dropped", dropped))
+	}
+	return h.inner.Handle(ctx, out)
+}
+
+func (h handler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	var kept []slog.Attr
+	for _, a := range attrs {
+		if a, ok := h.allow(a); ok {
+			kept = append(kept, a)
+		}
+	}
+	return handler{inner: h.inner.WithAttrs(kept), grouped: h.grouped}
+}
+
+func (h handler) WithGroup(string) slog.Handler { return handler{inner: h.inner, grouped: true} }
+
+// allow unwraps an attribute Attr made, and refuses any other.
+func (h handler) allow(a slog.Attr) (slog.Attr, bool) {
+	if h.grouped || a.Value.Kind() != slog.KindAny {
+		return slog.Attr{}, false
+	}
+	m, ok := a.Value.Any().(made)
+	if !ok {
+		return slog.Attr{}, false
+	}
+	return slog.Attr{Key: a.Key, Value: m.value}, true
+}
+
+// HTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
+// message as a record's text. net/http recovers a panic in a handler and logs it with its value and a stack whose
+// frames show argument words; here it becomes a "panic" line with the frames alone. Its other messages carry code
+// locations, counts and header values, never a URL, and are logged under "line".
+func HTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
+
+type httpErrors struct{ logger *slog.Logger }
+
+// panicPrefix starts net/http's message for a recovered panic: "http: panic serving <addr>: <value>\n<stack>".
+const panicPrefix = "http: panic serving "
+
+func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
+	if strings.HasPrefix(r.Message, panicPrefix) {
+		h.logger.ErrorContext(ctx, "panic", attr("frames", slog.AnyValue(frames([]byte(r.Message)))))
+	} else {
+		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message))))
+	}
+	return nil
+}
+
+func (h httpErrors) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h httpErrors) WithGroup(string) slog.Handler { return h }
+
+// frames returns a goroutine traceback's frames as "function file:line", without the argument words Go prints beside
+// each function or the pc offset beside each line. Everything before the traceback's last goroutine header is
+// dropped: net/http prints the panic's value there, and a value could carry a header and frames of its own.
+func frames(traceback []byte) []string {
+	text := "\n" + string(traceback)
+	start := strings.LastIndex(text, "\ngoroutine ")
+	if start < 0 {
+		return nil
+	}
+	lines := strings.Split(text[start+1:], "\n")[1:] // after the header
+	var out []string
+	for i := 0; i+1 < len(lines) && strings.HasPrefix(lines[i+1], "\t"); i += 2 {
+		fn, at := lines[i], strings.TrimPrefix(lines[i+1], "\t")
+		if open := strings.LastIndexByte(fn, '('); open > 0 && strings.HasSuffix(fn, ")") {
+			fn = fn[:open]
+		}
+		if offset := strings.LastIndex(at, " +0x"); offset >= 0 {
+			at = at[:offset]
+		}
+		out = append(out, fn+" "+at)
+	}
+	return out
+}

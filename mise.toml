@@ -118,6 +118,11 @@ run = "go run ./tools/sensitivity"
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
 run = "go run ./tools/recipes"
 
+[tasks."dev:server"]
+description = "Run the server on this Mac at localhost:8787 (8080 is often taken), over server/.dev/data (gitignored, kept between runs)"
+env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:8787" }
+run = ["mkdir -p server/.dev/data", "go run ./server/cmd/server"]
+
 [tasks."deploy:staging"]
 description = "Build the server on Fly's remote builder and deploy it to staging-v3 (server/fly.toml)"
 run = "fly deploy --config server/fly.toml --remote-only --ha=false"

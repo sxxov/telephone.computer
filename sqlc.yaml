@@ -32,3 +32,11 @@ sql:
             go_type: bool
           - column: chat.marked_unread
             go_type: bool
+  # control.db (RFC §7.2).
+  - engine: sqlite
+    schema: [server/store/control, shared/migrate/schema.sql]
+    queries: server/store/control/queries.sql
+    gen:
+      go:
+        package: controldb
+        out: server/store/control/gen

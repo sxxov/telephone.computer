@@ -1,0 +1,124 @@
+// Package api is the server's HTTP surface (RFC §7.9): the Connect services, each mounted through its generated server
+// package with the options every service shares, and the plain routes. Every call passes, outermost first:
+//   - the call log, which reads only the call's metadata (its procedure, outcome and duration), never the message,
+//     the URL or the query;
+//   - panic recovery, which logs the procedure, the value's type and the frames without their arguments, never the
+//     value, and answers Internal with a fixed message;
+//   - protovalidate, the one place the schema's rules run (RFC §8.3), which refuses a bad request with
+//     InvalidArgument before its handler sees it. A CONTENT field's rules bound only its size (tools/sensitivity),
+//     so a refusal never quotes content.
+//
+// A plain route that panics is recovered by net/http, whose message logging.HTTPErrors reduces to the frames.
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"reflect"
+	"time"
+
+	"connectrpc.com/connect"
+	"connectrpc.com/validate"
+
+	"telephone.computer/server/logging"
+	"telephone.computer/shared/window"
+)
+
+// requestBytesMax bounds one request message: a window's media (window.MediaBytesMax), which the server holds only in
+// memory, and a mebibyte for its text, participants and framing. Connect reads no further, so a larger body costs no
+// memory.
+const requestBytesMax = window.MediaBytesMax + 1<<20
+
+// errInternal is all a call that panicked answers.
+var errInternal = errors.New("internal error")
+
+// Mux routes every request: the Connect services and the plain routes.
+type Mux struct {
+	mux  *http.ServeMux
+	opts []connect.HandlerOption
+}
+
+// NewMux returns a Mux with no routes, whose services log through logger.
+func NewMux(logger *slog.Logger) *Mux {
+	return &Mux{mux: http.NewServeMux(), opts: []connect.HandlerOption{
+		connect.WithInterceptors(callLog(logger)),
+		connect.WithRecover(recovered(logger)),
+		connect.WithInterceptors(validate.NewInterceptor()),
+		connect.WithReadMaxBytes(requestBytesMax),
+	}}
+}
+
+// Mount serves a Connect service with the options every service shares. newHandler is the constructor in the
+// service's generated server package, such as apiv1server.NewStateServiceHandler, which installs the codecs whose
+// decode errors quote nothing; srv implements the service.
+func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S) {
+	m.mux.Handle(newHandler(srv, m.opts...))
+}
+
+// Handle serves a plain route, such as GET /healthz or a store's webhook.
+func (m *Mux) Handle(pattern string, h http.Handler) { m.mux.Handle(pattern, h) }
+
+func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTTP(w, r) }
+
+// NewServer returns the HTTP server for handler. net/http's own messages, a recovered panic among them, go through
+// logging.HTTPErrors.
+func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ErrorLog:          slog.NewLogLogger(logging.HTTPErrors(logger), slog.LevelError),
+	}
+}
+
+// callLog logs each call's procedure, outcome and duration. An error is logged whole only when the server caused it
+// (Internal, Unknown, DataLoss); a refusal is logged by its code alone, since its message describes the request.
+func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
+	return func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			start := time.Now()
+			res, err := next(ctx, req)
+			attrs := []any{logging.Attr.Procedure(req.Spec()), logging.Attr.Elapsed(time.Since(start))}
+			switch code := connect.CodeOf(err); {
+			case err == nil:
+				logger.InfoContext(ctx, "call", attrs...)
+			case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
+				logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
+			default:
+				logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.Code(code))...)
+			}
+			return res, err
+		}
+	}
+}
+
+// recovered logs a panic in a handler and answers errInternal. It runs while the panic unwinds, so the stack it logs
+// holds the frames that panicked.
+func recovered(logger *slog.Logger) func(context.Context, connect.Spec, http.Header, any) error {
+	return func(ctx context.Context, spec connect.Spec, _ http.Header, value any) error {
+		logger.ErrorContext(ctx, "panic", logging.Attr.Procedure(spec), logging.Attr.Panic(reflect.TypeOf(value)),
+			logging.Attr.Stack())
+		return connect.NewError(connect.CodeInternal, errInternal)
+	}
+}
+
+// Healthz serves GET /healthz: the volume marker, read from the volume on every request, then the boot time, so a
+// deploy that lost or swapped the volume shows a new id. A marker that cannot be read answers 503. It reads no
+// database: an idle server's one query a minute is the deferred ticker's.
+func Healthz(marker func() ([]byte, error), boot time.Time, logger *slog.Logger) http.Handler {
+	booted := fmt.Sprintf("booted %s\n", boot.UTC().Format(time.RFC3339))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := marker()
+		if err != nil {
+			logger.ErrorContext(r.Context(), "healthz cannot read the volume marker", logging.Attr.Err(err))
+			http.Error(w, "volume unreadable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if _, err := w.Write(append(b, booted...)); err != nil {
+			logger.DebugContext(r.Context(), "healthz client went away", logging.Attr.Err(err))
+		}
+	})
+}
