@@ -172,12 +172,14 @@ extends = "bind"
 outputs = [".build/core/Core.xcframework/Info.plist"]
 run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -trimpath -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
 
+# Android devices with 16 KB memory pages load only a native library whose segments are 16 KB-aligned, and NDK 27's
+# linker aligns them to 4 KB unless asked, so the bind passes it max-page-size through Go's external linker flags.
 [tasks."build:core:android"]
-description = "Bind the core into .build/core/core.aar: arm64 for phones and the emulators, with the NDK ANDROID_NDK_VERSION names"
+description = "Bind the core into .build/core/core.aar: arm64 for phones and the emulators, with the NDK ANDROID_NDK_VERSION names, 16 KB-aligned"
 extends = "bind"
 outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
-run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -trimpath -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
+run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -trimpath -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
 
 [tasks."test:core-binding:ios"]
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
