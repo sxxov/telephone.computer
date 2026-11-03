@@ -1,20 +1,33 @@
-feature/sample/Motion.kt:15: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:16: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:17: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:18: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:19: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:20: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:21: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:23: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:24: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:26: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:29: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:32: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
-feature/sample/Motion.kt:35: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:16: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:17: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:18: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:19: AdHocAnimation: Animatable animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:20: AdHocAnimation: updateTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:21: AdHocAnimation: rememberTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:22: AdHocAnimation: rememberInfiniteTransition animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:24: AdHocAnimation: animate animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:25: AdHocAnimation: animateDecay animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:27: AdHocAnimation: AnimatedVisibility animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:30: AdHocAnimation: AnimatedContent animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:33: AdHocAnimation: Crossfade animates ad hoc: animate through designsystem's motion
+feature/sample/Motion.kt:36: AdHocAnimation: animateContentSize animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:3: AdHocAnimation: import androidx.compose.animation.* animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:4: AdHocAnimation: import androidx.compose.animation.core.animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:5: AdHocAnimation: import androidx.compose.animation.fadeIn animates ad hoc: animate through designsystem's motion
-feature/sample/Platform.kt:12: PlatformCheck: @RequiresApi(31) checks the platform: designsystem absorbs the difference
+feature/sample/Numbers.kt:13: RawNumber: 2f is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:16: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:17: RawDimension: Gap.dp makes a dimension from a number: take a token from designsystem
+feature/sample/Numbers.kt:18: RawNumber: 2 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:19: RawNumber: 1 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:20: RawNumber: 1 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:21: RawNumber: 1_000 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:22: RawNumber: 0x1F is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:23: RawNumber: 2L is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:24: RawNumber: 0.5f is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:25: RawNumber: 1e3 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:5: RawNumber: 12 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Numbers.kt:9: RawNumber: 3 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Platform.kt:12: PlatformCheck: @RequiresApi(S) checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:14: PlatformCheck: Build.VERSION checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:15: PlatformCheck: android.os.Build.VERSION checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:16: PlatformCheck: SDK_INT checks the platform: designsystem absorbs the difference
@@ -23,28 +36,32 @@ feature/sample/Platform.kt:18: PlatformCheck: SDK_INT checks the platform: desig
 feature/sample/Platform.kt:19: PlatformCheck: BuildCompat.isAtLeastV() checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:20: PlatformCheck: Build.VERSION_CODES checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:21: PlatformCheck: Build.MODEL checks the platform: designsystem absorbs the difference
-feature/sample/Platform.kt:25: PlatformCheck: @TargetApi(31) checks the platform: designsystem absorbs the difference
+feature/sample/Platform.kt:25: PlatformCheck: @TargetApi(S) checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:3: PlatformCheck: import android.os.* checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:4: PlatformCheck: import android.os.Build checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:5: PlatformCheck: import android.os.Build as Device checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:6: PlatformCheck: import android.os.Build.VERSION checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:7: PlatformCheck: import android.os.Build.VERSION.SDK_INT checks the platform: designsystem absorbs the difference
 feature/sample/Platform.kt:9: PlatformCheck: import androidx.core.os.BuildCompat checks the platform: designsystem absorbs the difference
-feature/sample/Sample.kt:10: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
-feature/sample/Sample.kt:11: RawDimension: Dp(4f) makes a dimension from a number: take a token from designsystem
-feature/sample/Sample.kt:24: RawColor: Color(0xFF000000) makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:25: RawColor: Color.Red makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:26: RawColor: Color.hsv(0f, 0f, 0f) makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:27: RawColor: androidx.compose.ui.graphics.Color.Red makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:10: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:11: RawNumber: 4 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:12: RawNumber: 14 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:13: RawNumber: 1.5 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:14: RawNumber: 4f is a number: take it from designsystem's tokens, or a limit from the core
 feature/sample/Sample.kt:28: RawColor: Color(0xFF000000) makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:29: RawColor: android.graphics.Color.parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:30: RawColor: android.graphics.Color.RED makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:31: RawColor: parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:32: RawColor: toColorInt() makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:41: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:42: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:43: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:6: RawDimension: 16.dp makes a dimension from a number: take a token from designsystem
-feature/sample/Sample.kt:7: RawDimension: 4.dp makes a dimension from a number: take a token from designsystem
-feature/sample/Sample.kt:8: RawDimension: 14.sp makes a dimension from a number: take a token from designsystem
-feature/sample/Sample.kt:9: RawDimension: 1.5.em makes a dimension from a number: take a token from designsystem
+feature/sample/Sample.kt:28: RawNumber: 0xFF000000 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:29: RawColor: Color.Red makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:30: RawColor: Color.hsv(0f, 0f, 0f) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:31: RawColor: androidx.compose.ui.graphics.Color.Red makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:32: RawColor: Color(black) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:33: RawColor: android.graphics.Color.parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:34: RawColor: android.graphics.Color.RED makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:35: RawColor: parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:36: RawColor: toColorInt() makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:45: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:46: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:47: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:55: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:6: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
+feature/sample/Sample.kt:7: RawDimension: gap.sp makes a dimension from a number: take a token from designsystem
+feature/sample/Sample.kt:8: RawDimension: Dp(gap) makes a dimension from a number: take a token from designsystem

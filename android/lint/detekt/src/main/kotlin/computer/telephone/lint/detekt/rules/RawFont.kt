@@ -10,7 +10,7 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 
 // RawFont: a feature module takes every font from the theme's type styles, which designsystem's tokens feed (RFC 6.5),
-// so it never makes a Font or a FontFamily. A size from a number is RawDimension's. The system families, such as
+// so it never makes a Font or a FontFamily. A size is RawDimension's or RawNumber's. The system families, such as
 // FontFamily.Monospace, are allowed, as iOS's feature modules may name a system design.
 class RawFont(
     config: Config,

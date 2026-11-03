@@ -5,6 +5,7 @@ import computer.telephone.lint.detekt.rules.PlatformCheck
 import computer.telephone.lint.detekt.rules.RawColor
 import computer.telephone.lint.detekt.rules.RawDimension
 import computer.telephone.lint.detekt.rules.RawFont
+import computer.telephone.lint.detekt.rules.RawNumber
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.RuleSet
 import io.gitlab.arturbosch.detekt.api.RuleSetProvider
@@ -22,6 +23,7 @@ class TelephoneRuleSetProvider : RuleSetProvider {
                 RawColor(config),
                 RawDimension(config),
                 RawFont(config),
+                RawNumber(config),
             ),
         )
 }

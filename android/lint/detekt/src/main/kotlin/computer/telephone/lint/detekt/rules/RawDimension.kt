@@ -14,8 +14,8 @@ import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 
 // RawDimension: a feature module takes every spacing, size and text size from designsystem's tokens (RFC 6.5), so it
-// never makes a dp, sp or em from a number, whether the number is written there or held in a constant. A written 0 is
-// no value, so it is allowed, as on iOS.
+// never makes a dp, sp or em from a number held in a name or worked out. A number written there, such as 16.dp, is
+// RawNumber's finding, once, and a written 0 is no value.
 class RawDimension(
     config: Config,
 ) : Rule(config) {
@@ -30,18 +30,14 @@ class RawDimension(
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
         val unit = (expression.selectorExpression as? KtNameReferenceExpression)?.getReferencedName()
-        if (unit in units && !zero(expression.receiverExpression)) report(expression)
+        if (unit in units && expression.receiverExpression !is KtConstantExpression) report(expression)
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val value = expression.valueArguments.singleOrNull()?.getArgumentExpression()
-        if (expression.calleeExpression?.text == "Dp" && !zero(value)) report(expression)
+        if (expression.calleeExpression?.text == "Dp" && value !is KtConstantExpression) report(expression)
     }
-
-    // zero: the expression is a written 0, such as 0, 0f or 0.0.
-    private fun zero(expression: KtExpression?) =
-        expression is KtConstantExpression && expression.text.trimEnd('f', 'F', 'L').toDoubleOrNull() == 0.0
 
     private fun report(expression: KtExpression) =
         report(

@@ -9,19 +9,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 @Composable
 fun Motion(
     open: Boolean,
+    target: Float,
     rows: List<String>,
     state: LazyListState,
 ) {
-    val alpha by animateFloatAsState(if (open) 1f else 0f) // want "^AdHocAnimation: animateFloatAsState animates ad hoc"
+    val alpha by animateFloatAsState(if (open) target else 0f) // want "^AdHocAnimation: animateFloatAsState animates ad hoc"
     val tint by animateColorAsState(MaterialTheme.colorScheme.primary) // want "^AdHocAnimation: animateColorAsState "
-    val gap by androidx.compose.animation.core.animateIntAsState(1) // want "^AdHocAnimation: animateIntAsState "
+    val gap by androidx.compose.animation.core.animateIntAsState(rows.size) // want "^AdHocAnimation: animateIntAsState "
     val offset = remember { Animatable(0f) } // want "^AdHocAnimation: Animatable "
     val transition = updateTransition(open) // want "^AdHocAnimation: updateTransition "
     val seek = rememberTransition(SeekableTransitionState(open)) // want "^AdHocAnimation: rememberTransition "
     val pulse = rememberInfiniteTransition() // want "^AdHocAnimation: rememberInfiniteTransition "
     LaunchedEffect(open) {
-        animate(0f, 1f) { _, _ -> } // want "^AdHocAnimation: animate "
-        animateDecay(0f, 1f, exponentialDecay()) { _, _ -> } // want "^AdHocAnimation: animateDecay "
+        animate(0f, target) { _, _ -> } // want "^AdHocAnimation: animate "
+        animateDecay(0f, target, exponentialDecay()) { _, _ -> } // want "^AdHocAnimation: animateDecay "
     }
     AnimatedVisibility(open) { // want "^AdHocAnimation: AnimatedVisibility "
         Text("open")
