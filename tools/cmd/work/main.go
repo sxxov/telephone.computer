@@ -33,7 +33,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "work:", err)
 		os.Exit(2)
 	}
-	configurations := []workspace.Configuration{workspace.Host}
+	var configurations []workspace.Configuration // the host's build alone
 	if *each {
 		configurations = workspace.Configurations
 	}

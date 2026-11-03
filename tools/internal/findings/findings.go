@@ -59,7 +59,7 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, firstLine(analyzer.Doc))
 		}
 		_, _ = fmt.Fprintf(stdout, "patterns %s, tests included; baseline %s\n", strings.Join(patterns, " "), c.Baseline)
-		for _, build := range c.builds(patterns) {
+		for _, build := range workspace.Builds(c.Configurations, patterns) {
 			_, _ = fmt.Fprintf(stdout, "build %s [%s] over %s\n", build.Name, strings.Join(build.Env, " "),
 				strings.Join(build.Patterns, " "))
 		}
@@ -103,15 +103,6 @@ func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr 
 	return 0
 }
 
-// builds are the check's builds over patterns, in env: its configurations', or the host's alone.
-func (c Check) builds(patterns []string, env ...string) []workspace.Build {
-	configurations := c.Configurations
-	if configurations == nil {
-		configurations = []workspace.Configuration{workspace.Host}
-	}
-	return workspace.Builds(configurations, patterns, env...)
-}
-
 // Findings runs the check's analyzers in root over patterns, in each of its builds, and its Extra, and returns the rules
 // they hold and what they found, files relative to root.
 func (c Check) Findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
@@ -122,7 +113,7 @@ func (c Check) Findings(root string, patterns []string) ([]string, []baselines.F
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, build := range c.builds(patterns, workspace.Env(gowork)) {
+		for _, build := range workspace.Builds(c.Configurations, patterns, workspace.Env(gowork)) {
 			built, err := driver.Run(dir, build.Env, c.Analyzers, build.Patterns...)
 			if err != nil {
 				return nil, nil, build.Wrap(err)

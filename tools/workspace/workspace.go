@@ -123,8 +123,11 @@ type Build struct {
 }
 
 // Builds returns the build of each configuration over the paths in its modules (Select), its environment after env,
-// skipping a configuration that selects none of them.
+// skipping a configuration that selects none of them. No configurations is the host's build alone.
 func Builds(configurations []Configuration, paths []string, env ...string) []Build {
+	if configurations == nil {
+		configurations = []Configuration{Host}
+	}
 	var builds []Build
 	for _, c := range configurations {
 		if selected := c.Select(paths); len(selected) > 0 {

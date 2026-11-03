@@ -119,7 +119,7 @@ func TestSelect(t *testing.T) {
 }
 
 // Each configuration builds over the paths in its modules, in env and then its own environment; one that selects none
-// is skipped.
+// is skipped. No configurations is the host's build.
 func TestBuilds(t *testing.T) {
 	t.Parallel()
 	configurations := []workspace.Configuration{
@@ -139,6 +139,10 @@ func TestBuilds(t *testing.T) {
 	}
 	if err := got[1].Wrap(errors.New("no")); err.Error() != "the linux build: no" {
 		t.Errorf("Wrap = %v", err)
+	}
+	if host := workspace.Builds(nil, []string{"./core/..."}); len(host) != 1 || host[0].Name != workspace.Host.Name ||
+		len(host[0].Env) != 0 || !slices.Equal(host[0].Patterns, []string{"./core/..."}) {
+		t.Errorf("Builds with no configurations = %v, want the host's build alone", host)
 	}
 }
 
