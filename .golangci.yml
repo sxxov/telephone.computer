@@ -81,7 +81,9 @@ linters:
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: a raw system call can start a process; product code starts no process, and tools start commands through tools/internal/command
   exclusions:
-    generated: lax
+    # Only Go's own header, a line "// Code generated ... DO NOT EDIT.", makes a file generated. lax would also skip a
+    # file whose comments before the package clause merely say "do not edit" or "code generated", as a doc can.
+    generated: strict
 
 formatters:
   enable:
