@@ -162,7 +162,7 @@ run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath {{config_root}}/.build/ios/CoreBinding"
+run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
