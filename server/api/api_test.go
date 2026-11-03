@@ -10,10 +10,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
-	"buf.build/gen/go/bufbuild/protovalidate-testing/protocolbuffers/go/buf/validate/conformance/cases"
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
@@ -33,13 +31,29 @@ func (s state) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*ap
 	return s(ctx)
 }
 
+// open admits every call, as identity's gate admits SignIn.
+func open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (context.Context, error) {
+	return ctx, nil
+}
+
 // serveState starts the server NewServer configures over a mux serving getState as StateService, and returns a client
 // for it. The test closes the server before reading the log it wrote.
 func serveState(out io.Writer, getState state) (*httptest.Server, apiv1connect.StateServiceClient) {
-	mux := api.NewMux(logging.New(out))
+	mux := api.NewMux(logging.New(out), open)
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
 	ts := serve(mux, out)
 	return ts, apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
+}
+
+// signIn serves api.v1.AuthService through its generated handler: SignIn calls the function, and SignOut succeeds.
+type signIn func(context.Context, apiv1server.SignInRequest) (*apiv1.SignInResponse, error)
+
+func (s signIn) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
+	return s(ctx, req)
+}
+
+func (signIn) SignOut(context.Context, apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
+	return &apiv1.SignOutResponse{}, nil
 }
 
 // serve starts the server NewServer configures over mux; the test closes it before reading the log it wrote.
@@ -50,36 +64,117 @@ func serve(mux *api.Mux, out io.Writer) *httptest.Server {
 	return ts
 }
 
-// A request that breaks the schema's rules is refused before its handler, and neither the refusal nor the log quotes
-// it. api.v1 has no rule yet, so protovalidate's conformance message (val at most 5 characters) stands in, passed to
-// the interceptors directly; the first api.v1 rule brings the same proof through a generated handler. The calls are
-// synchronous, so the bubble fails at once if the log never gets its line.
+// A request that breaks the schema's rules is refused before its handler, through the generated handler, and neither
+// the refusal nor the log quotes it: SignIn's nonce is too short, and its token holds the sentinel.
 func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		refused := api.Admit(logging.New(log), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
-			t.Error("a request that breaks its rules reached the handler")
-			return nil, nil
-		})
-		_, err := refused(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: logtest.Sentinel}))
-		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "at most 5 characters") {
-			t.Fatalf("the bad request answered %v, want InvalidArgument naming the bound", err)
-		}
-		if form, holds := logtest.Holds(err.Error()); holds {
-			t.Errorf("the refusal quotes the request, %s: %v", form, err)
-		}
-		logtest.Clean(t, log, `"msg":"call refused"`, `"code":"invalid_argument"}`)
+	log := logtest.New(t)
+	reached := 0
+	mux := api.NewMux(logging.New(log), open)
+	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(signIn(func(context.Context,
+		apiv1server.SignInRequest,
+	) (*apiv1.SignInResponse, error) {
+		reached++
+		return &apiv1.SignInResponse{}, nil
+	})))
+	ts := serve(mux, log)
+	client := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
+	request := func(nonce string) *apiv1.SignInRequest {
+		return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_GOOGLE, IdToken: logtest.Sentinel, Nonce: nonce,
+			Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"}}
+	}
+	_, refused := client.SignIn(t.Context(), request("short"))
+	_, admitted := client.SignIn(t.Context(), request(strings.Repeat("n", 22)))
+	ts.Close()
 
-		reached := 0
-		admitted := api.Admit(logging.New(log), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
-			reached++
-			return connect.NewResponse(&cases.StringMaxLen{}), nil
-		})
-		if _, err := admitted(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: "short"})); err != nil || reached != 1 {
-			t.Fatalf("a good request answered %v and reached the handler %d times, want once", err, reached)
+	if connect.CodeOf(refused) != connect.CodeInvalidArgument || !strings.Contains(refused.Error(), "at least 22 characters") {
+		t.Fatalf("the bad request answered %v, want InvalidArgument naming the bound", refused)
+	}
+	if form, holds := logtest.Holds(refused.Error()); holds {
+		t.Errorf("the refusal quotes the request, %s: %v", form, refused)
+	}
+	if admitted != nil || reached != 1 {
+		t.Fatalf("a good request answered %v, and requests reached the handler %d times; want once", admitted, reached)
+	}
+	logtest.Clean(t, log, `"msg":"call refused","procedure":"`+apiv1connect.AuthServiceSignInProcedure+`"`,
+		`"code":"invalid_argument"}`)
+}
+
+// caller is the key under which the tests' gate puts who it admitted.
+type caller struct{}
+
+// unread is a request body that fails the test if the server reads it.
+type unread struct{ t *testing.T }
+
+func (u unread) Read([]byte) (int, error) {
+	u.t.Error("the server read the body of a call its gate refused")
+	return 0, io.EOF
+}
+
+// The gate admits a call from its headers before Connect reads the body, and the call runs in the context it returns.
+// A refusal never reads the body, and is logged and answered as the call log would: a refusal as the gate wrote it,
+// an error the server caused as "internal error" alone, its text only in the log.
+func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
+	t.Parallel()
+	gate := func(ctx context.Context, _ connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
+		switch header.Get("Authorization") {
+		case "Bearer good":
+			return context.WithValue(ctx, caller{}, "user-1"), nil
+		case "Bearer broken":
+			return nil, errors.New("select from devices: database is locked")
 		}
-	})
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("sign in first"))
+	}
+	for name, tc := range map[string]struct {
+		authorization string
+		status        int
+		body          string // in the answer
+		log           string
+	}{
+		"no session":      {"", http.StatusUnauthorized, `"message":"sign in first"`, `"code":"unauthenticated"}`},
+		"a stale session": {"Bearer " + logtest.Sentinel, http.StatusUnauthorized, `"code":"unauthenticated"`, `"code":"unauthenticated"}`},
+		"the gate fails": {"Bearer broken", http.StatusInternalServerError, `"message":"internal error"`,
+			`"msg":"call failed","procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`},
+		"a live session": {"Bearer good", http.StatusOK, `"stateVersion":"7"`, `"msg":"call","procedure":"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log := logtest.New(t)
+			mux := api.NewMux(logging.New(log), gate)
+			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state(func(ctx context.Context) (
+				*apiv1.GetStateResponse, error,
+			) {
+				if who := ctx.Value(caller{}); who != "user-1" {
+					t.Errorf("the call ran as %v, want the gate's user-1", who)
+				}
+				return &apiv1.GetStateResponse{StateVersion: 7}, nil
+			})))
+			var body io.Reader = unread{t}
+			if tc.status == http.StatusOK {
+				body = strings.NewReader("{}")
+			}
+			req := httptest.NewRequest(http.MethodPost, apiv1connect.StateServiceGetStateProcedure, body)
+			req.Header.Set("Content-Type", "application/json")
+			if tc.authorization != "" {
+				req.Header.Set("Authorization", tc.authorization)
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.body) {
+				t.Errorf("the call answered %d %s, want %d holding %s", rec.Code, rec.Body, tc.status, tc.body)
+			}
+			if strings.Contains(rec.Body.String(), "database is locked") {
+				t.Errorf("the answer holds the server's own error: %s", rec.Body)
+			}
+			if !strings.Contains(log.String(), tc.log) {
+				t.Fatalf("the log lacks %s:\n%s", tc.log, log)
+			}
+			logtest.Clean(t, log, tc.log)
+			if tc.status == http.StatusInternalServerError && !strings.Contains(log.String(), "database is locked") {
+				t.Errorf("the log lost the gate's error:\n%s", log)
+			}
+		})
+	}
 }
 
 func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
@@ -160,7 +255,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
-	mux := api.NewMux(logging.New(log))
+	mux := api.NewMux(logging.New(log), open)
 	mux.Handle("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		panic(logtest.Sentinel + r.PathValue("secret"))
 	}))
@@ -223,7 +318,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	var out strings.Builder
 	marker := []byte("volume ABC created 2026-11-03T12:24:22Z\n")
 	var markerErr error
-	mux := api.NewMux(logging.New(&out))
+	mux := api.NewMux(logging.New(&out), open)
 	replicated := "replicated control.db through never\n"
 	mux.Handle("GET /healthz", api.Healthz(func() ([]byte, error) { return marker, markerErr }, boot,
 		func() string { return replicated }, logging.New(&out)))

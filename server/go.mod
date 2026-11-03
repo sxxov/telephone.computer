@@ -3,7 +3,6 @@ module telephone.computer/server
 go 1.27.0
 
 require (
-	buf.build/gen/go/bufbuild/protovalidate-testing/protocolbuffers/go v1.36.12-20260825204119-204ba352eaf1.2
 	connectrpc.com/connect v1.21.1
 	connectrpc.com/validate v0.7.0
 	github.com/aws/aws-sdk-go-v2 v1.47.5

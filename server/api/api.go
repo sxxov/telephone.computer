@@ -1,5 +1,8 @@
 // Package api is the server's HTTP surface (RFC §7.9): the Connect services, each mounted through its generated server
 // package with the options every service shares, and the plain routes. Every call passes, outermost first:
+//   - the gate, which admits the call from its headers alone, before Connect reads its body: Connect reads up to
+//     RequestBytesMax of body before any interceptor runs, so a call without a live session costs only its headers.
+//     A refusal is logged and answered as the call log does, since the call never reaches it;
 //   - the call log, which reads only the call's metadata (its procedure, outcome and duration), never the message,
 //     the URL or the query, and answers an error the server caused with its code and a fixed message;
 //   - panic recovery, which logs the procedure, the value's type and the frames without their arguments, never the
@@ -44,9 +47,11 @@ type Mux struct {
 	opts []connect.HandlerOption
 }
 
-// NewMux returns a Mux with no routes, whose services log through logger.
-func NewMux(logger *slog.Logger) *Mux {
+// NewMux returns a Mux with no routes, whose services admit each call through gate, such as identity's session check,
+// and log through logger. The context gate returns is the one the call runs in.
+func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	return &Mux{mux: http.NewServeMux(), opts: []connect.HandlerOption{
+		connect.WithRequestGate(admitted(logger, gate)),
 		connect.WithInterceptors(callLog(logger)),
 		connect.WithRecover(recovered(logger)),
 		connect.WithInterceptors(validate.NewInterceptor()),
@@ -86,18 +91,40 @@ func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			start := time.Now()
 			res, err := next(ctx, req)
-			attrs := []any{logging.Attr.Procedure(req.Spec()), logging.Attr.Elapsed(time.Since(start))}
-			switch code := connect.CodeOf(err); {
-			case err == nil:
-				logger.InfoContext(ctx, "call", attrs...)
-			case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
-				logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
-				return nil, connect.NewError(code, errInternal)
-			default:
-				logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.Code(code))...)
+			if err := logged(ctx, logger, req.Spec(), start, err); err != nil {
+				return nil, err
 			}
-			return res, err
+			return res, nil
 		}
+	}
+}
+
+// admitted runs gate before a call's body is read. A call it refuses reaches no interceptor, so its refusal is logged
+// here, as the call log would log it.
+func admitted(logger *slog.Logger, gate connect.RequestGateFunc) connect.RequestGateFunc {
+	return func(ctx context.Context, spec connect.Spec, peer connect.Peer, header http.Header) (context.Context, error) {
+		start := time.Now()
+		admitted, err := gate(ctx, spec, peer, header)
+		if err != nil {
+			return nil, logged(ctx, logger, spec, start, err)
+		}
+		return admitted, nil
+	}
+}
+
+// logged logs a call's outcome and returns the error its client gets, nil when it succeeded.
+func logged(ctx context.Context, logger *slog.Logger, spec connect.Spec, start time.Time, err error) error {
+	attrs := []any{logging.Attr.Procedure(spec), logging.Attr.Elapsed(time.Since(start))}
+	switch code := connect.CodeOf(err); {
+	case err == nil:
+		logger.InfoContext(ctx, "call", attrs...)
+		return nil
+	case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
+		logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
+		return connect.NewError(code, errInternal)
+	default:
+		logger.InfoContext(ctx, "call refused", append(attrs, logging.Attr.Code(code))...)
+		return err
 	}
 }
 
