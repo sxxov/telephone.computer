@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"runtime/debug"
 	"slices"
@@ -93,6 +95,41 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the log lacks %s:\n%s", want, out.String())
 		}
+	}
+}
+
+// Other code logs with text of its own, through the log package or log/slog's default logger. After SetDefault each
+// such line keeps its level and loses its text and attributes. It sets the process's defaults, so it runs alone.
+func TestOtherCodesLinesKeepNoText(t *testing.T) {
+	previous := slog.Default()
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		log.SetOutput(os.Stderr)
+		log.SetFlags(log.LstdFlags)
+	})
+	var out strings.Builder
+	SetDefault(New(&out))
+	log.Printf("dependency failed: %s", sentinel)
+	log.Print(sentinel)
+	slog.Info(sentinel, "k", sentinel)
+	slog.Default().With("k", sentinel).WithGroup(sentinel).Warn(sentinel, sentinel, 1)
+
+	if strings.Contains(out.String(), sentinel) {
+		t.Fatalf("other code's text reached the log:\n%s", out.String())
+	}
+	records, err := lines(out.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var levels []string
+	for _, r := range records {
+		if string(r["msg"]) != `"`+otherMessage+`"` {
+			t.Errorf("a line kept a message of its own: %s", r["msg"])
+		}
+		levels = append(levels, string(r["level"]))
+	}
+	if want := []string{`"INFO"`, `"INFO"`, `"INFO"`, `"WARN"`}; !slices.Equal(levels, want) {
+		t.Errorf("levels %q, want %q", levels, want)
 	}
 }
 

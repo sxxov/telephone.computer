@@ -8,7 +8,8 @@
 // handlers' codecs fix their decode errors.
 //
 // net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
-// lines, without the arguments Go prints beside them.
+// lines, without the arguments Go prints beside them. What other code logs through log/slog's default logger or the
+// log package becomes one constant message (SetDefault).
 package logging
 
 import (
@@ -74,6 +75,36 @@ func (h handler) allow(a slog.Attr) (slog.Attr, bool) {
 	}
 	return slog.Attr{Key: a.Key, Value: m.value}, true
 }
+
+// SetDefault sends what other code logs, through log/slog's default logger or the log package, to logger as one
+// constant message per record, at its level, without its text: that text is free, and a dependency's may hold anything
+// it was handed. Its attributes are dropped, since Attr made none. log/slog routes the log package through the default
+// logger's handler, so neither needs the log package here. The server's own code logs through the *slog.Logger it is
+// given, never the default.
+func SetDefault(logger *slog.Logger) { slog.SetDefault(slog.New(other{logger.Handler()})) }
+
+// otherMessage replaces the text of every record other code logs.
+const otherMessage = "other code logged; its text is dropped"
+
+// other handles a record other code logged.
+type other struct{ inner slog.Handler }
+
+func (o other) Enabled(ctx context.Context, level slog.Level) bool {
+	return o.inner.Enabled(ctx, level)
+}
+
+func (o other) Handle(ctx context.Context, r slog.Record) error {
+	out := slog.NewRecord(r.Time, r.Level, otherMessage, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		out.AddAttrs(a)
+		return true
+	})
+	return o.inner.Handle(ctx, out)
+}
+
+func (o other) WithAttrs(attrs []slog.Attr) slog.Handler { return other{o.inner.WithAttrs(attrs)} }
+
+func (o other) WithGroup(name string) slog.Handler { return other{o.inner.WithGroup(name)} }
 
 // HTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
 // message as a record's text. net/http recovers a panic in a handler and logs it with its value and a stack whose

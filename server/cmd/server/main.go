@@ -28,7 +28,7 @@ const drainTimeout = 4 * time.Second
 
 func main() {
 	logger := logging.New(os.Stderr)
-	slog.SetDefault(logger) // a stray slog call keeps only what Attr made, like every other
+	logging.SetDefault(logger) // a dependency's log or slog line keeps its level, never its text
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	err := run(ctx, os.Getenv, logger, nil)
 	stop()
