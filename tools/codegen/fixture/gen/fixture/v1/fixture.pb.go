@@ -13,6 +13,7 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
+	wrapperspb "google.golang.org/protobuf/types/known/wrapperspb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -260,6 +261,268 @@ func (x *EchoResponse) GetLengths() []uint32 {
 	return nil
 }
 
+// Said holds content in a oneof.
+type Said struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What was said, or that someone joined.
+	//
+	// Types that are valid to be assigned to Body:
+	//
+	//	*Said_Text
+	//	*Said_Joined
+	Body          isSaid_Body `protobuf_oneof:"body"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Said) Reset() {
+	*x = Said{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Said) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Said) ProtoMessage() {}
+
+func (x *Said) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Said.ProtoReflect.Descriptor instead.
+func (*Said) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Said) GetBody() isSaid_Body {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+func (x *Said) GetText() string {
+	if x != nil {
+		if x, ok := x.Body.(*Said_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *Said) GetJoined() int64 {
+	if x != nil {
+		if x, ok := x.Body.(*Said_Joined); ok {
+			return x.Joined
+		}
+	}
+	return 0
+}
+
+type isSaid_Body interface {
+	isSaid_Body()
+}
+
+type Said_Text struct {
+	// Content in a oneof member.
+	Text string `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
+}
+
+type Said_Joined struct {
+	// A scalar member.
+	Joined int64 `protobuf:"varint,2,opt,name=joined,proto3,oneof"`
+}
+
+func (*Said_Text) isSaid_Body() {}
+
+func (*Said_Joined) isSaid_Body() {}
+
+// Notes holds a map of identifiers, whose entries declare nothing, then a map that is content, then maps of text that
+// declare nothing, which count as content until they declare.
+type Notes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Not content: the map field's own option is its level.
+	Keys map[string]string `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Content.
+	Notes map[string]string `protobuf:"bytes,2,rep,name=notes,proto3" json:"notes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Text values that declare nothing.
+	Drafts map[uint32]string `protobuf:"bytes,3,rep,name=drafts,proto3" json:"drafts,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Text keys that declare nothing.
+	Counts        map[string]uint32 `protobuf:"bytes,4,rep,name=counts,proto3" json:"counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Notes) Reset() {
+	*x = Notes{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notes) ProtoMessage() {}
+
+func (x *Notes) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Notes.ProtoReflect.Descriptor instead.
+func (*Notes) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Notes) GetKeys() map[string]string {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+func (x *Notes) GetNotes() map[string]string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
+func (x *Notes) GetDrafts() map[uint32]string {
+	if x != nil {
+		return x.Drafts
+	}
+	return nil
+}
+
+func (x *Notes) GetCounts() map[string]uint32 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+// Captions holds itself, then content in a map's message values.
+type Captions struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The same message again.
+	Next *Captions `protobuf:"bytes,1,opt,name=next,proto3" json:"next,omitempty"`
+	// Each Part holds a caption.
+	Captions      map[uint32]*EchoRequest_Part `protobuf:"bytes,2,rep,name=captions,proto3" json:"captions,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Captions) Reset() {
+	*x = Captions{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Captions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Captions) ProtoMessage() {}
+
+func (x *Captions) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Captions.ProtoReflect.Descriptor instead.
+func (*Captions) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Captions) GetNext() *Captions {
+	if x != nil {
+		return x.Next
+	}
+	return nil
+}
+
+func (x *Captions) GetCaptions() map[uint32]*EchoRequest_Part {
+	if x != nil {
+		return x.Captions
+	}
+	return nil
+}
+
+// Wrapped holds a wrapper that declares itself none: its own string value declares nothing, so it counts as content.
+type Wrapped struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A wrapped string.
+	Label         *wrapperspb.StringValue `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Wrapped) Reset() {
+	*x = Wrapped{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Wrapped) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Wrapped) ProtoMessage() {}
+
+func (x *Wrapped) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Wrapped.ProtoReflect.Descriptor instead.
+func (*Wrapped) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Wrapped) GetLabel() *wrapperspb.StringValue {
+	if x != nil {
+		return x.Label
+	}
+	return nil
+}
+
 // Part is a nested message.
 type EchoRequest_Part struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -271,7 +534,7 @@ type EchoRequest_Part struct {
 
 func (x *EchoRequest_Part) Reset() {
 	*x = EchoRequest_Part{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -283,7 +546,7 @@ func (x *EchoRequest_Part) String() string {
 func (*EchoRequest_Part) ProtoMessage() {}
 
 func (x *EchoRequest_Part) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -311,7 +574,7 @@ var File_fixture_v1_fixture_proto protoreflect.FileDescriptor
 const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\n" +
 	"\x18fixture/v1/fixture.proto\x12\n" +
-	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x02\n" +
+	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"\xf0\x02\n" +
 	"\vEchoRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x14\n" +
 	"\x05media\x18\x02 \x01(\fR\x05media\x12\x19\n" +
@@ -328,7 +591,37 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\acaption\x18\x01 \x01(\tR\acaption\"B\n" +
 	"\fEchoResponse\x12\x18\n" +
 	"\aprinted\x18\x01 \x01(\tR\aprinted\x12\x18\n" +
-	"\alengths\x18\x02 \x03(\rR\alengths*<\n" +
+	"\alengths\x18\x02 \x03(\rR\alengths\">\n" +
+	"\x04Said\x12\x14\n" +
+	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12\x18\n" +
+	"\x06joined\x18\x02 \x01(\x03H\x00R\x06joinedB\x06\n" +
+	"\x04body\"\xc3\x03\n" +
+	"\x05Notes\x12/\n" +
+	"\x04keys\x18\x01 \x03(\v2\x1b.fixture.v1.Notes.KeysEntryR\x04keys\x122\n" +
+	"\x05notes\x18\x02 \x03(\v2\x1c.fixture.v1.Notes.NotesEntryR\x05notes\x125\n" +
+	"\x06drafts\x18\x03 \x03(\v2\x1d.fixture.v1.Notes.DraftsEntryR\x06drafts\x125\n" +
+	"\x06counts\x18\x04 \x03(\v2\x1d.fixture.v1.Notes.CountsEntryR\x06counts\x1a7\n" +
+	"\tKeysEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"NotesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a9\n" +
+	"\vDraftsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\rR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a9\n" +
+	"\vCountsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\xcf\x01\n" +
+	"\bCaptions\x12(\n" +
+	"\x04next\x18\x01 \x01(\v2\x14.fixture.v1.CaptionsR\x04next\x12>\n" +
+	"\bcaptions\x18\x02 \x03(\v2\".fixture.v1.Captions.CaptionsEntryR\bcaptions\x1aY\n" +
+	"\rCaptionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\rR\x03key\x122\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"=\n" +
+	"\aWrapped\x122\n" +
+	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueR\x05label*<\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
@@ -353,26 +646,44 @@ func file_fixture_v1_fixture_proto_rawDescGZIP() []byte {
 }
 
 var file_fixture_v1_fixture_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_fixture_v1_fixture_proto_goTypes = []any{
-	(Kind)(0),                     // 0: fixture.v1.Kind
-	(*EchoRequest)(nil),           // 1: fixture.v1.EchoRequest
-	(*EchoResponse)(nil),          // 2: fixture.v1.EchoResponse
-	(*EchoRequest_Part)(nil),      // 3: fixture.v1.EchoRequest.Part
-	(*timestamppb.Timestamp)(nil), // 4: google.protobuf.Timestamp
+	(Kind)(0),                      // 0: fixture.v1.Kind
+	(*EchoRequest)(nil),            // 1: fixture.v1.EchoRequest
+	(*EchoResponse)(nil),           // 2: fixture.v1.EchoResponse
+	(*Said)(nil),                   // 3: fixture.v1.Said
+	(*Notes)(nil),                  // 4: fixture.v1.Notes
+	(*Captions)(nil),               // 5: fixture.v1.Captions
+	(*Wrapped)(nil),                // 6: fixture.v1.Wrapped
+	(*EchoRequest_Part)(nil),       // 7: fixture.v1.EchoRequest.Part
+	nil,                            // 8: fixture.v1.Notes.KeysEntry
+	nil,                            // 9: fixture.v1.Notes.NotesEntry
+	nil,                            // 10: fixture.v1.Notes.DraftsEntry
+	nil,                            // 11: fixture.v1.Notes.CountsEntry
+	nil,                            // 12: fixture.v1.Captions.CaptionsEntry
+	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
+	(*wrapperspb.StringValue)(nil), // 14: google.protobuf.StringValue
 }
 var file_fixture_v1_fixture_proto_depIdxs = []int32{
-	0, // 0: fixture.v1.EchoRequest.kind:type_name -> fixture.v1.Kind
-	3, // 1: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
-	3, // 2: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
-	4, // 3: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
-	1, // 4: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
-	2, // 5: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0,  // 0: fixture.v1.EchoRequest.kind:type_name -> fixture.v1.Kind
+	7,  // 1: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
+	7,  // 2: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
+	13, // 3: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
+	8,  // 4: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
+	9,  // 5: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
+	10, // 6: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
+	11, // 7: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
+	5,  // 8: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
+	12, // 9: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
+	14, // 10: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
+	7,  // 11: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
+	1,  // 12: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
+	2,  // 13: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
+	13, // [13:14] is the sub-list for method output_type
+	12, // [12:13] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_fixture_v1_fixture_proto_init() }
@@ -380,13 +691,17 @@ func file_fixture_v1_fixture_proto_init() {
 	if File_fixture_v1_fixture_proto != nil {
 		return
 	}
+	file_fixture_v1_fixture_proto_msgTypes[2].OneofWrappers = []any{
+		(*Said_Text)(nil),
+		(*Said_Joined)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fixture_v1_fixture_proto_rawDesc), len(file_fixture_v1_fixture_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   3,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

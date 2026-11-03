@@ -5,6 +5,7 @@ syntax = "proto3";
 package fixture.v1;
 
 import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
 import "privacy/v1/privacy.proto";
 
 // EchoService answers with what its handler received.
@@ -49,6 +50,47 @@ message EchoResponse {
   string printed = 1;
   // The content lengths the handler measured, in field order.
   repeated uint32 lengths = 2;
+}
+
+// Said, Notes, Captions and Wrapped are no request: they hold the shapes a server request may not, for the tests of the
+// tools that classify fields by their sensitivity (tools/internal/privacy and the content analyzer).
+
+// Said holds content in a oneof.
+message Said {
+  // What was said, or that someone joined.
+  oneof body {
+    // Content in a oneof member.
+    string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // A scalar member.
+    int64 joined = 2;
+  }
+}
+
+// Notes holds a map of identifiers, whose entries declare nothing, then a map that is content, then maps of text that
+// declare nothing, which count as content until they declare.
+message Notes {
+  // Not content: the map field's own option is its level.
+  map<string, string> keys = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Content.
+  map<string, string> notes = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Text values that declare nothing.
+  map<uint32, string> drafts = 3;
+  // Text keys that declare nothing.
+  map<string, uint32> counts = 4;
+}
+
+// Captions holds itself, then content in a map's message values.
+message Captions {
+  // The same message again.
+  Captions next = 1;
+  // Each Part holds a caption.
+  map<uint32, EchoRequest.Part> captions = 2;
+}
+
+// Wrapped holds a wrapper that declares itself none: its own string value declares nothing, so it counts as content.
+message Wrapped {
+  // A wrapped string.
+  google.protobuf.StringValue label = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
 // Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change
