@@ -6,6 +6,10 @@ modules:
   # codegen plugin's fixture, and tools/sensitivity's good and bad schemas.
   - path: tools/codegen/fixture/proto
   - path: tools/sensitivity/testdata
+# protovalidate's rules (buf.validate), which the server's Connect interceptor runs on every request (RFC §8.3). buf.lock
+# pins the commit; `buf dep update` moves it.
+deps:
+  - buf.build/bufbuild/protovalidate
 lint:
   use:
     - STANDARD
