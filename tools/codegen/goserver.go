@@ -11,13 +11,14 @@ import (
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/internal/privacy"
+	"telephone.computer/tools/internal/scope"
 )
 
 var (
 	goHTTP      = protogen.GoImportPath("net/http")
 	goTime      = protogen.GoImportPath("time")
 	goSlices    = protogen.GoImportPath("slices")
-	goConnect   = protogen.GoImportPath("connectrpc.com/connect")
+	goConnect   = protogen.GoImportPath(scope.Connect)
 	goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
 	goSensitive = protogen.GoImportPath("telephone.computer/shared/sensitive")
 )

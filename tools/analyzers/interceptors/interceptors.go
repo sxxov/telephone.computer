@@ -30,8 +30,6 @@ var Analyzer = &analysis.Analyzer{
 	Run:  run,
 }
 
-const connect = "connectrpc.com/connect"
-
 // metadata are connect's interceptor types, each with the methods that read only the call's metadata.
 var metadata = map[string]map[string]bool{
 	"AnyRequest":  {"Spec": true, "Peer": true, "Header": true, "HTTPMethod": true},
@@ -78,7 +76,7 @@ func run(pass *analysis.Pass) (any, error) {
 // carrier returns the name of the connect interceptor type t is, or "".
 func carrier(t types.Type) string {
 	named, ok := types.Unalias(t).(*types.Named)
-	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != connect {
+	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != scope.Connect {
 		return ""
 	}
 	if _, ok := metadata[named.Obj().Name()]; !ok {

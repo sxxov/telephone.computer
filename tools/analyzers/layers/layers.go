@@ -34,8 +34,6 @@ const (
 	core   = scope.Root + "/core"
 	server = scope.Root + "/server"
 	tools  = scope.Root + "/tools"
-
-	connect = "connectrpc.com/connect"
 )
 
 // allowed lists, for each module, the v3 modules it may import. Tools may import anything.
@@ -107,9 +105,9 @@ func serving(fn *types.Func) string {
 	path, name := fn.Pkg().Path(), fn.Name()
 	handler := strings.HasPrefix(name, "New") && strings.Contains(name, "Handler")
 	switch {
-	case path == connect && handler:
+	case path == scope.Connect && handler:
 		return "connect"
-	case path == connect && name == "WithCodec",
+	case path == scope.Connect && name == "WithCodec",
 		handler && scope.Generated(path) && strings.HasSuffix(fn.Pkg().Name(), "connect"):
 		return "server"
 	}
