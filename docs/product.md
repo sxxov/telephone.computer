@@ -6,21 +6,31 @@ the next free number in its group, and a retired id is never reused. **Pending**
 which changes in that one line. Where this file is silent on a chat behaviour, WhatsApp on iOS is the reference
 [C150]; Beeper is the benchmark for what networks, stores and users tolerate [C130, D7].
 
-## The owner's words of 2026-11-02
+## The owner's words
 
-Quoted exactly from the RFC review session.
+Quoted exactly: on 2026-11-02 from the RFC review session, and on 2026-11-03 from the follow-up
+questions, where a label in quotes is the option the owner chose.
 
-| Ref | Question or RFC row | The owner's answer |
-| --- | --- | --- |
-| Q1 | "Which incoming messages should raise a notification?" | "Every message (Recommended)" |
-| Q2 | "Can someone with no Space use any AI (memories, suggestions, Remember this)?" | "Space required (Recommended)" |
-| Q3 | "How much WhatsApp history should we pull at link?" | "default to what the phone sends but also offer an option to perform full sync. idea: on the top-right in the chat ui, to the left of the search icon button, show a progress circle (ideally with three arms, the empty "idle" faded background arm describing the total loadable amount, a filled "loaded" arm, & a dashed "discovered" arm describing chats we are aware of & are actively attempting to load in), which when clicked the user can switch to a full sync for this current chat (which if it's a large chat, will also display a confirmation dialog notifying them of credit usage). "study mode" should also be a setting under memories in the chat settings, which allows users to access the same above mentioned drawer switcher" |
-| Q4 | "Which of these must be in v1? Anything you leave unticked ships after v1. Received polls, stickers, locations and contacts display in v1 either way." | "sending text/files/assets/images/videos/audio messages, & reactions" |
-| D4 | Every network through mautrix bridgev2 | "you sure this is a good idea? in my head, the ideal architecture is for everything we do to go through mautrix, so one "layer" we pass through & one "target" the chat ui is written for. however, if you can justify it delivers a better ux (i.e. more supported features, faster, less maintenance burden by me to maintain the whatsapp features if they break) then go ahead" |
-| D6 | WhatsApp releases first | "lgtm, but all three must be first-class platforms, & we expect to add new platforms (i.e. everyting mautrix supports)" |
-| D7 | The Apple Developer Program, and iOS notifications | "does beeper get this? i don't think so right? beeper is our blueprint for what we can/should get away with. i'll get the ADP account at the very end of the development cycle, after we've properly verified everything else works." |
-| D8 | The test number | "i have a test number, the one we made an exception for payments on the db. make a note for me to sign into it on the android emulator's whatsapp (via apk install) so you can test e2e (even on ios, by launching both emulators)" |
-| Rest | Every other RFC decision | "rest lgtm. ... lock it with the default decisions for the rest." |
+| Ref | Date | Question or RFC row | The owner's answer |
+| --- | --- | --- | --- |
+| Q1 | 2026-11-02 | "Which incoming messages should raise a notification?" | "Every message (Recommended)" |
+| Q2 | 2026-11-02 | "Can someone with no Space use any AI (memories, suggestions, Remember this)?" | "Space required (Recommended)" |
+| Q3 | 2026-11-02 | "How much WhatsApp history should we pull at link?" | "default to what the phone sends but also offer an option to perform full sync. idea: on the top-right in the chat ui, to the left of the search icon button, show a progress circle (ideally with three arms, the empty "idle" faded background arm describing the total loadable amount, a filled "loaded" arm, & a dashed "discovered" arm describing chats we are aware of & are actively attempting to load in), which when clicked the user can switch to a full sync for this current chat (which if it's a large chat, will also display a confirmation dialog notifying them of credit usage). "study mode" should also be a setting under memories in the chat settings, which allows users to access the same above mentioned drawer switcher" |
+| Q4 | 2026-11-02 | "Which of these must be in v1? Anything you leave unticked ships after v1. Received polls, stickers, locations and contacts display in v1 either way." | "sending text/files/assets/images/videos/audio messages, & reactions" |
+| D4 | 2026-11-02 | Every network through mautrix bridgev2 | "you sure this is a good idea? in my head, the ideal architecture is for everything we do to go through mautrix, so one "layer" we pass through & one "target" the chat ui is written for. however, if you can justify it delivers a better ux (i.e. more supported features, faster, less maintenance burden by me to maintain the whatsapp features if they break) then go ahead" |
+| D6 | 2026-11-02 | WhatsApp releases first | "lgtm, but all three must be first-class platforms, & we expect to add new platforms (i.e. everyting mautrix supports)" |
+| D7 | 2026-11-02 | The Apple Developer Program, and iOS notifications | "does beeper get this? i don't think so right? beeper is our blueprint for what we can/should get away with. i'll get the ADP account at the very end of the development cycle, after we've properly verified everything else works." |
+| D8 | 2026-11-02 | The test number | "i have a test number, the one we made an exception for payments on the db. make a note for me to sign into it on the android emulator's whatsapp (via apk install) so you can test e2e (even on ios, by launching both emulators)" |
+| Rest | 2026-11-02 | Every other RFC decision | "rest lgtm. ... lock it with the default decisions for the rest." |
+| Region | 2026-11-03 | NF-14: Fly's `sin` (D18) or the earlier `nrt` | "sin" |
+| Ring | 2026-11-03 | HI-5 (O-13): what the history ring's arms count | "This chat's messages" |
+| Sends | 2026-11-03 | PU-4: sending stickers, locations and contacts | "After v1" |
+| Kinds | 2026-11-03 | O-4: the decision kinds | "Ratify as proposed" |
+| Agent calls | 2026-11-03 | The orchestrator's readings in C151, C145 and C147 | "Keep all three" |
+| Deploy | 2026-11-03 | NF-15: a one-command deploy for a non-technical person (C140) | "Drop C140" |
+| New chat | 2026-11-03 | CH-14: where a new chat starts | "Top-right compose" |
+| Join | 2026-11-03 | SP-5: who accepts a request to join | "Owner or admins" |
+| Billing | 2026-11-03 | SP-6: what admins may do with billing | "Admins see usage only" |
 
 Lines citing "Rest" are defaults the owner locked without discussing each; any of them changes in one line.
 
@@ -46,9 +56,8 @@ Lines citing "Rest" are defaults the owner locked without discussing each; any o
   - Q4 offered four options (record voice notes, create polls, Status, Communities), and the owner answered in their
     own words, so "unticked" covers polls, Status and Communities (PU-5). The "also in v1" items were not on that
     list: they are RFC §16 defaults, locked by "rest lgtm".
-  - **Pending (owner):** sending a sticker, location or contact is named nowhere, and "assets" may mean stickers;
-    until the owner answers, these sends ship after v1.
-- **PU-5** After v1: creating polls, status, and communities. [C156]
+- **PU-5** After v1: creating polls, status, and communities; sending stickers, locations and contacts ("Sends": "After
+  v1"). [C156]
 - **PU-6** Release (G5): this file, run as a checklist on real devices on both platforms, G2b (iOS notifications with
   the Apple account) included. iOS and Android release together, with D9's status stated; D9 blocks external
   distribution, not the owner's own cutover. ["Rest"; C28]
@@ -94,8 +103,8 @@ ig, or messager, basically like a normal chat!) but with our additional ai featu
   theirs. Delivered and read ticks show where the source reports them. [C150]
 - **CH-5** A reply shows the message it quotes. A left-to-right drag on any message, incoming or the user's own and
   anywhere on the screen, quotes it in the reply strip above the composer and raises the keyboard. Going back is only
-  the system's far-left edge swipe, app-wide, never a drag from mid screen. [C151]
-  - **Pending (O-4 list):** that the drag never opens the AI reply sheet is the orchestrator's call, not the owner's.
+  the system's far-left edge swipe, app-wide, never a drag from mid screen. The drag never opens the AI reply sheet
+  (the orchestrator's call, which the owner kept: "Agent calls"). [C151]
 - **CH-6** Reactions show the emoji the sender used. The picker offers WhatsApp's six (👍 ❤️ 😂 😮 😢 🙏) plus a full
   emoji picker, on every network. The user can add or remove their own reaction. [C135, C150]
 - **CH-7** Long-press works on every message. On iOS it opens the system menu, previewing the message: reactions;
@@ -117,12 +126,12 @@ ig, or messager, basically like a normal chat!) but with our additional ai featu
   placeholder, at its final size. [C146, C150]
 - **CH-13** Chats, suggestions and memory marks change on screen as events arrive, never because the user refreshed or
   a screen polled. [C92]
-- **CH-14** Chats is the home screen: the large title "Chats" with the user's avatar, which opens Settings; search; the
-  Space pills, each with the unread count of its chats; then the list. There is no tab bar, sidebar or drawer. Tapping
-  a pill or swiping the list sideways switches Spaces. On Android the chats sit in one lighter container with rounded
-  top corners, as the owner kept it (2026-10-21). [C127, C137, C139]
-  - **Pending (owner):** the owner removed Compose, which only started search (2026-10-29), so nothing yet says where
-    a new chat (PU-4) starts.
+- **CH-14** Chats is the home screen: the large title "Chats" with the user's avatar, which opens Settings, and a
+  compose button at the top right, as in WhatsApp on iOS, which opens a contact picker for a linked network to start a
+  new chat ("Top-right compose"); search; the Space pills, each with the unread count of its chats; then the list.
+  There is no tab bar, sidebar or drawer. Tapping a pill or swiping the list sideways switches Spaces. On Android the
+  chats sit in one lighter container with rounded top corners, as the owner kept it (2026-10-21). [C127, C137, C139,
+  C156]
 
 ## History onto the phone
 
@@ -136,10 +145,10 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   - By default a chat keeps the history its source sends, with no cap.
   - A progress circle sits top-right in the conversation bar, left of the search button: a faded arm for the total
     loadable, a filled arm for what is loaded, a dashed arm for what is discovered and loading.
+  - All three arms count this chat's messages ("This chat's messages").
   - Tapping it opens a drawer that switches this chat to full sync; a large chat first confirms the credits it will
-    use. The same drawer opens from Study mode, under Memories in the chat's settings.
-  - **Pending (O-13):** what the arms count. Q3's dashed arm describes "chats we are aware of"; the RFC reads all three
-    arms as this chat's messages, and "credits" as the Space's memory-import quota.
+    use, which are the Space's memory-import quota. The same drawer opens from Study mode, under Memories in the chat's
+    settings.
 
 ## Memories
 
@@ -188,8 +197,8 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   Typing in Ask regenerates the options after a short pause; Ask's options are private to the asker and never shared
   ("Rest"). Dragging down about 300 px, or a tap, shrinks the sheet into the reply strip above the composer and brings
   the inline group back. The strip is the only reply indicator; when suggestions exist it shows their count, and
-  tapping it reopens the sheet. Closing the strip, or sending, ends the reply. **Pending (O-4 list):** no refine button
-  in the composer is the orchestrator's reading of "no edit text icon". [C104, C137]
+  tapping it reopens the sheet. Closing the strip, or sending, ends the reply. The composer has no refine button (the
+  orchestrator's reading of "no edit text icon", which the owner kept: "Agent calls"). [C104, C137]
 - **SU-4** Options are per Space and common to all its members, with no per-sender variants. They may combine memories
   from every member of that Space, never from another Space. They are in the conversation's language, never the
   viewer's. [C104]
@@ -214,15 +223,24 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   shared memories from this phone."); what was already seen or copied cannot be recalled. [C12, C104]
 - **SP-5** Invites go by email when the Space is created or its plan activates, matched to the email the invitee signs
   in with. There is also an invite link, shared through the system share sheet, which suggested contacts get: "Anyone
-  with the link can ask to join". There are no invitation codes. An invite is for one Space, expires, can be revoked,
-  and grants nothing until accepted. [C138, C08]
-  - **Pending (owner):** "ask to join" means a request someone accepts; the proposal is whoever may invite (SP-6).
-- **SP-6** Roles are owner, admin and member, one per person per Space. Owner and admin invite and remove members; only
-  the owner changes roles, removes an admin, transfers ownership or deletes the Space; the last owner cannot be removed
-  or leave. A native Space detail screen manages members, roles, removal and transfer ("Rest"). [C08]
-  - The store subscription is billed to the owner, who alone can change or cancel it (ID-5). **Pending (owner):** the
-    2026-09 role matrix let admins manage billing, which store billing leaves no way to do; and a transfer cannot move
-    the store subscription.
+  with the link can ask to join". The owner and the admins see pending requests and accept or decline them ("Owner or
+  admins"), and the plan's seats still cap joins (BI-3). There are no invitation codes. An invite is for one Space,
+  expires, can be revoked, and grants nothing until accepted. [C138, C08, C134]
+- **SP-6** Roles are owner, admin and member, one per person per Space. A native Space detail screen manages members,
+  roles, removal and transfer ("Rest"). [C08]
+
+  | Action | Owner | Admin | Member |
+  | --- | --- | --- | --- |
+  | Invite; accept or decline join requests; remove members | Yes | Yes | No |
+  | See the Space's usage and seats | Yes | Yes, read-only | — |
+  | Change the plan (the owner holds the store subscription) | Yes | No | No |
+  | Change roles, remove an admin, transfer ownership, delete the Space | Yes | No | No |
+
+  - "Admins see usage only": no one but the owner changes the plan or the subscription (ID-5). What members see of
+    usage is not decided (—).
+  - Before a transfer, the app tells the owner that the new owner must subscribe and the old subscription must be
+    cancelled; the Space keeps running through the current period.
+  - The last owner cannot be removed or leave.
 - **SP-7** The UI says "Space" for a paid group, and "group" only for a source group chat. Screen titles are Title Case;
   everything else is sentence case. [C46]
 
@@ -312,10 +330,7 @@ These are two separate imports: onto the phone (HI-1, HI-5), and into memories (
   chat with. [C111, C21]
 - **NF-13** Legal: builds stay internal until D9 is settled, and no repository is published (L01–L07, C79). Terms and
   Privacy pages are placeholders until launch. [D9]
-- **NF-14** The server runs near Malaysian users, in Fly's `sin`. **Pending (O-4 list):** `sin` (D18) against the
-  owner's earlier `nrt` (C141). [D18]
-- **NF-15** **Pending (O-4 list):** whether a non-technical person must be able to deploy with one interactive
-  command, as the owner asked on 2026-10-23 (retired row C140; the RFC has no deploy CLI). Until then, agents deploy.
+- **NF-14** The server runs near Malaysian users, in Fly's `sin` ("sin"). [D18]
 
 ## Privacy
 
@@ -380,7 +395,7 @@ instead: each is shown to the owner at G3 or G4 with evidence, and changes only 
 | --- | --- |
 | R-1 | A raised surface (list group, card, incoming bubble) is lighter than what it sits on, in light and dark, on both platforms; a sheet holding groups takes the page tone, and its groups are lighter. |
 | R-2 | Greys the app picks are pure greyscale on both platforms; system bars, menus, alerts and the keyboard keep their own. |
-| R-3 | On iOS every control the app draws that floats above the background is Liquid Glass: buttons (the primary in tinted glass), chips, pills, inputs, and the composer's attach, field and send as three shapes. List rows, background surfaces, bubbles with their suggestion rows, and profile pictures are not; the timeline runs under the top bar into a progressive blur [C137]. **Pending (O-4 list):** suggestion rows counting as the bubble is the orchestrator's reading. |
+| R-3 | On iOS every control the app draws that floats above the background is Liquid Glass: buttons (the primary in tinted glass), chips, pills, inputs, and the composer's attach, field and send as three shapes. List rows, background surfaces, bubbles with their suggestion rows, and profile pictures are not; the timeline runs under the top bar into a progressive blur [C137]. Suggestion rows count as the bubble (the orchestrator's reading, which the owner kept: "Agent calls"). |
 | R-4 | Each screen has one primary action, always drawn prominent. |
 | R-5 | Single choice is a radio on both platforms. Multiple choice is a leading round check on iOS and a checkbox on Android. |
 | R-6 | One search field look per platform (48 dp on Android). On list screens it sits under the title, above any filter pills; a picker puts it after the picked chats and help text, above Select All. |
