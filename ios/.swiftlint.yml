@@ -54,7 +54,7 @@ custom_rules:
   bound_core_import:
     name: Bound core import
     included: /Packages/Features/
-    regex: ^\s*([@\w]+\s+)*import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreBinding|Core)\b
+    regex: \bimport\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreBinding|Core)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 6.3)
     severity: error
