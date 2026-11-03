@@ -42,7 +42,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
-| V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in progress |
+| V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in review |
 | V1-27 | Lint every file the products build | tooling-engineer | — | S1 | in progress |
 | V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
@@ -543,6 +543,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
     keeps no versions and the volume has no scheduled snapshots; the product steward records where Tigris stores and
     caches the data (V1-12's security review);
+  - the lag alert fires on the age of each set's "replicated through" time, which runs to the interval plus the pass
+    (passes took up to 89 s in V1-12's drill), and another on the `control.db` pass's own duration, since a pass that
+    outgrows 10 s moves `control.db` to WAL shipping (RFC §7.2; V1-12's systems review);
   - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
   - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
     `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
