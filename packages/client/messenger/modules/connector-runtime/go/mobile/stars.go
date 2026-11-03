@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
@@ -79,7 +80,7 @@ func (runtime *Runtime) nativeStarMessage(request starMessageRequest) (starMessa
 			if err != nil {
 				return refused("the message has no source id")
 			}
-			own := parsed.Sender.User == target.capture.ownPN.User || parsed.Sender.User == target.capture.ownLID.User
+			own := slices.ContainsFunc(target.capture.ownJIDs(), func(jid types.JID) bool { return jid.User == parsed.Sender.User })
 			patch := appstate.BuildStar(parsed.Chat, parsed.Sender, parsed.ID, own, request.Starred)
 			if err := sourceRefusal(target.capture.inner.SendAppState(ctx, patch)); err != nil {
 				return err

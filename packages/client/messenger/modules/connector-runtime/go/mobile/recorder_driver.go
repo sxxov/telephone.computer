@@ -17,8 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"go.mau.fi/whatsmeow/types"
-
 	"telephone.computer/connector-runtime/replay"
 )
 
@@ -309,8 +307,8 @@ func (d *recorderDriver) isSelf(chat chatSummary) bool {
 	if !linked {
 		return false
 	}
-	for _, own := range []types.JID{capture.ownPN, capture.ownLID} {
-		if !own.IsEmpty() && chat.ConversationID == own.String() {
+	for _, own := range capture.ownJIDs() {
+		if chat.ConversationID == own.String() {
 			return true
 		}
 	}

@@ -3,11 +3,11 @@ package mobile
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
-	"go.mau.fi/whatsmeow/types"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	"telephone.computer/connector-runtime/localmatrix"
@@ -129,15 +129,12 @@ func (runtime *Runtime) ownSendIDs(chat chatRef, messageID string) (string, []st
 	capture, ok := runtime.whatsAppSource.captures[chat.AccountID]
 	parsed, err := waid.ParseMessageID(networkid.MessageID(messageID))
 	if !ok || runtime.whatsAppSource.historyClosed || err != nil || parsed.String() != networkid.MessageID(messageID) ||
-		parsed.Chat.String() != chat.ConversationID || parsed.ID == "" ||
-		!((!capture.ownPN.IsEmpty() && parsed.Sender == capture.ownPN) || (!capture.ownLID.IsEmpty() && parsed.Sender == capture.ownLID)) {
+		parsed.Chat.String() != chat.ConversationID || parsed.ID == "" || !slices.Contains(capture.ownJIDs(), parsed.Sender) {
 		return "", nil
 	}
 	var ownIDs []string
-	for _, sender := range []types.JID{capture.ownPN, capture.ownLID} {
-		if !sender.IsEmpty() {
-			ownIDs = append(ownIDs, string(waid.MakeMessageID(parsed.Chat, sender, parsed.ID)))
-		}
+	for _, sender := range capture.ownJIDs() {
+		ownIDs = append(ownIDs, string(waid.MakeMessageID(parsed.Chat, sender, parsed.ID)))
 	}
 	return string(parsed.ID), ownIDs
 }
