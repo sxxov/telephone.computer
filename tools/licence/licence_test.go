@@ -4,11 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"telephone.computer/tools/driver"
 	"telephone.computer/tools/licence"
 )
-
-// fixtureEnv lists a fixture module on its own: no workspace, no network, the local toolchain.
-var fixtureEnv = []string{"GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off", "GOTOOLCHAIN=local"}
 
 func TestServerBuild(t *testing.T) {
 	t.Parallel()
@@ -21,7 +19,7 @@ func TestServerBuild(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			t.Parallel()
-			packages, err := licence.List(t.Context(), tc.fixture, fixtureEnv, "./...")
+			packages, err := licence.List(t.Context(), tc.fixture, driver.FixtureEnv("-mod=mod"), "./...")
 			if err != nil {
 				t.Fatal(err)
 			}

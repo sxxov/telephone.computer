@@ -13,8 +13,8 @@ import (
 	"telephone.computer/tools/driver"
 )
 
-// fixtureEnv loads a fixture module on its own: no workspace, no network, the local toolchain.
-var fixtureEnv = []string{"GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=off", "GOTOOLCHAIN=local"}
+// offline loads a fixture module on its own.
+var offline = driver.FixtureEnv("-mod=mod")
 
 // bad reports every function or method declared under the name Bad.
 var bad = &analysis.Analyzer{
@@ -34,7 +34,7 @@ var bad = &analysis.Analyzer{
 
 func TestRun(t *testing.T) {
 	dir := filepath.Join("testdata", "fixture")
-	findings, err := driver.Run(dir, fixtureEnv, []*analysis.Analyzer{bad}, "./...")
+	findings, err := driver.Run(dir, offline, []*analysis.Analyzer{bad}, "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,14 +51,14 @@ func TestRun(t *testing.T) {
 
 // A package that does not type-check fails the run: an analyzer cannot vouch for code it could not load.
 func TestRunFailsOnALoadError(t *testing.T) {
-	_, err := driver.Run(filepath.Join("testdata", "broken"), fixtureEnv, []*analysis.Analyzer{bad}, "./...")
+	_, err := driver.Run(filepath.Join("testdata", "broken"), offline, []*analysis.Analyzer{bad}, "./...")
 	if err == nil || !strings.Contains(err.Error(), "do not load") {
 		t.Fatalf("Run error = %v, want a load error", err)
 	}
 }
 
 func TestRunFailsOnNoPackage(t *testing.T) {
-	_, err := driver.Run(filepath.Join("testdata", "fixture"), fixtureEnv, []*analysis.Analyzer{bad}, "./nothing/...")
+	_, err := driver.Run(filepath.Join("testdata", "fixture"), offline, []*analysis.Analyzer{bad}, "./nothing/...")
 	if err == nil {
 		t.Fatal("Run on a pattern matching nothing succeeded")
 	}
