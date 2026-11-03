@@ -1,43 +1,52 @@
 // Package sqlitetest opens the SQLite databases tests use, so every test that needs one opens it the same way: a real
-// file of its own, opened as the product opens its files, and copied from a template that the test binary migrates
-// once per opener and set of migrations.
+// file of its own, opened as the product opens its files, and copied from a template file the test binary makes once.
 package sqlitetest
 
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"sync"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3" // registers the sqlite3 driver, for Mattn
-
-	"telephone.computer/shared/migrate"
 )
 
-// Open returns a database file in the test's temporary directory, opened by open, which the test closes when it ends.
-// open is the product's own opener, so the test runs under the product's driver and pragmas; it depends on its path
-// alone. The file holds migrations applied, as migrate.Up applies them, or is empty when migrations is nil. Each test
-// gets its own copy of a template file migrated once per test binary, opener and set of migrations, so a test pays for
-// a file copy, not for the schema.
-func Open(t testing.TB, open func(path string) (*sql.DB, error), migrations fs.FS) *sql.DB {
+// A Template is a database file a test binary makes once, when a test first opens it, by opening an empty file the
+// way the product opens one at start, migrations and all. Each test opens a copy of its own, so it pays for a file
+// copy, not for the schema. Keep a Template in a package variable, so the package's tests share it.
+type Template[T io.Closer] struct {
+	open  func(ctx context.Context, path string) (T, error)
+	bytes func() ([]byte, error)
+}
+
+// New returns the template of the files open makes. open is the product's own opener, such as the core's store.Open,
+// which migrates the file it opens, so a test runs under the product's driver, connection functions and pragmas. What
+// it makes depends on its path alone.
+func New[T io.Closer](open func(ctx context.Context, path string) (T, error)) *Template[T] {
+	return &Template[T]{open: open, bytes: sync.OnceValues(func() ([]byte, error) { return made(open) })}
+}
+
+// Open returns a copy of the template in the test's temporary directory, opened by the template's opener, which the
+// test closes when it ends. A test in a synctest bubble opens it inside the bubble, where its connection pool's
+// goroutines are ones the bubble can wait on.
+func (tmpl *Template[T]) Open(t testing.TB) T {
 	t.Helper()
+	b, err := tmpl.bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), "test.db")
-	if migrations != nil {
-		b, err := template(open, migrations)
-		if err != nil {
-			t.Fatal(err)
-		}
+	if b != nil {
 		if err := os.WriteFile(path, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	db, err := open(path)
+	db, err := tmpl.open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,41 +58,18 @@ func Open(t testing.TB, open func(path string) (*sql.DB, error), migrations fs.F
 	return db
 }
 
-// Mattn opens path with mattn/go-sqlite3 and its defaults. It is the opener of tests whose code has no opener of its
-// own: shared's packages, which both products use, and the tools. A product's tests pass the product's opener.
-func Mattn(path string) (*sql.DB, error) {
+// Mattn opens path with mattn/go-sqlite3 and its defaults, and migrates nothing. It is the opener of tests whose code
+// has no opener of its own: shared's packages, which both products use, and the tools.
+func Mattn(_ context.Context, path string) (*sql.DB, error) {
 	return sql.Open("sqlite3", path)
 }
 
-// templates are the template files' bytes, by their opener and their migrations' names and digests.
-var templates sync.Map
+// Empty is the template of Mattn's empty files.
+var Empty = New(Mattn)
 
-type templateFile struct {
-	once  sync.Once
-	bytes []byte
-	err   error
-}
-
-// template returns the bytes of a database file that open opened and migrations were applied to, migrating it on the
-// first call for that opener and set of files.
-func template(open func(path string) (*sql.DB, error), migrations fs.FS) ([]byte, error) {
-	records, err := migrate.Files(migrations)
-	if err != nil {
-		return nil, err
-	}
-	var key strings.Builder
-	fmt.Fprintf(&key, "%x\n", reflect.ValueOf(open).Pointer())
-	for _, r := range records {
-		key.WriteString(r.Name + " " + r.Digest + "\n")
-	}
-	entry, _ := templates.LoadOrStore(key.String(), &templateFile{})
-	tf := entry.(*templateFile)
-	tf.once.Do(func() { tf.bytes, tf.err = migrated(open, migrations) })
-	return tf.bytes, tf.err
-}
-
-// migrated applies migrations to a new file and returns its bytes. The file is removed: a template lives in memory.
-func migrated(open func(path string) (*sql.DB, error), migrations fs.FS) (b []byte, err error) {
+// made returns the bytes of the file open makes of an empty path, or nil when it makes none. The file is removed: a
+// template lives in memory.
+func made[T io.Closer](open func(ctx context.Context, path string) (T, error)) (b []byte, err error) {
 	dir, err := os.MkdirTemp("", "sqlitetest")
 	if err != nil {
 		return nil, err
@@ -94,16 +80,16 @@ func migrated(open func(path string) (*sql.DB, error), migrations fs.FS) (b []by
 		}
 	}()
 	path := filepath.Join(dir, "template.db")
-	db, err := open(path)
+	db, err := open(context.Background(), path)
 	if err != nil {
 		return nil, err
 	}
-	_, err = migrate.Up(context.Background(), db, migrations)
-	if closeErr := db.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
+	if err := db.Close(); err != nil {
 		return nil, err
 	}
-	return os.ReadFile(path)
+	b, err = os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return b, err
 }

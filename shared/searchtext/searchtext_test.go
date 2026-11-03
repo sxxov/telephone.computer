@@ -14,7 +14,7 @@ import (
 // tokenizer produced, and a documents table holding the original texts.
 func openIndex(t *testing.T) *sql.DB {
 	t.Helper()
-	db := sqlitetest.Open(t, sqlitetest.Mattn, nil)
+	db := sqlitetest.Empty.Open(t)
 	_, err := db.Exec(`CREATE VIRTUAL TABLE probe USING fts5(body, tokenize='` + Tokenizer + `');
 		CREATE VIRTUAL TABLE probe_tokens USING fts5vocab(probe, 'instance');
 		CREATE TABLE documents (id INTEGER PRIMARY KEY, text TEXT NOT NULL)`)

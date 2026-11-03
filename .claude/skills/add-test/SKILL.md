@@ -13,7 +13,7 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
    `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once;
-   - SQLite: `sqlitetest.Open(t, open, migrations)` with the product's own opener (shared and tools: `Mattn`);
+   - SQLite: `sqlitetest.New(open)` in a package variable, over the product's opener; then `Open(t)` per test;
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
      read the cassette's diff, and commit it;
@@ -36,7 +36,7 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
 - `shared/harness/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
   with the stub as its model, its uploads racing, the sentinel in neither answer nor log.
 - `shared/migrate/migrate_test.go#TestUp`: a product table test on SQLite.
-- The harness: `shared/sqlitetest/sqlitetest.go#Open`, `shared/httpstub/httpstub.go#New`,
+- The harness: `shared/sqlitetest/sqlitetest.go#Template` (`Empty` without an opener), `shared/httpstub/httpstub.go#New`,
   `shared/httpstub/httpstub.go#Cassette`, `shared/logtest/logtest.go#Writer` (with `Seen` to wait for a phrase).
 - `tools/codegen/dispatch_test.go#wireHex` over `tools/codegen/testdata/wire.txt`, which
   `android/core-client/src/test/kotlin/WireTest.kt` and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift`
