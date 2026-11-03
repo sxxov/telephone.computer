@@ -27,8 +27,8 @@ description = "The per-commit check: every check:* task"
 depends = ["check:*"]
 
 [tasks."check:fmt"]
-description = "Fail on any Go file in the workspace that is not formatted, showing the diff"
-run = "golangci-lint fmt --diff core server shared tools"
+description = "Fail on any Go file in go.work's modules that is not formatted, showing the diff"
+run = "go run ./tools/cmd/work golangci-lint fmt --diff {modules}"
 
 [tasks."check:vet"]
 description = "Vet every package in the Go workspace"
@@ -39,12 +39,32 @@ description = "Test every package in the Go workspace (the test cache selects wh
 run = "go test work"
 
 [tasks."check:lint"]
-description = "Run golangci-lint (.golangci.yml) over the Go workspace"
-run = "golangci-lint run ./core/... ./server/... ./shared/... ./tools/..."
+description = "Run golangci-lint (.golangci.yml) over go.work's modules"
+run = "go run ./tools/cmd/work golangci-lint run {patterns}"
 
 [tasks."check:analyzers"]
 description = "Run our own analyzers (tools/analyzers) over go.work's modules, tests included, against tools/baselines/analyzers.txt"
 run = "go run ./tools/cmd/analyze"
+
+[tasks."check:audit"]
+description = "Run the shrink-only audit (tools/audit, RFC 11.5) against tools/baselines/audit.txt"
+run = "go run ./tools/cmd/audit"
+
+[tasks."check:links"]
+description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/links)"
+run = "go run ./tools/links"
+
+[tasks.audit]
+description = "The audit's metrics and carried patches (--diff: what moved since the fork from main; --shrink --yes)"
+run = "go run ./tools/cmd/audit"
+
+[tasks.gate]
+description = "The merge gate: machine lock, main plus the named branches rebased, check, tests uncached, baselines only shrink (-merge -yes fast-forwards main on green)"
+run = "go run ./tools/gate"
+
+[tasks.nightly]
+description = "Under the machine lock: Go tests under -race, iOS L3, L5 and L6 (tools/nightly); nothing schedules it"
+run = "go run ./tools/nightly"
 
 [tasks."check:licence"]
 description = "Fail if the server's build links a module that tools/licence forbids, such as a GPL-family one"

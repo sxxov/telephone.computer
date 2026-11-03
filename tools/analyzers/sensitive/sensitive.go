@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 const (

@@ -8,8 +8,7 @@ Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
-- `*/store/*/NNNN_*.sql` and sqlc (V1-04); `mise run gate` (V1-06); `server/authz/` (V2-13). Go meanwhile: `go vet`
-  and `go test` on the packages you change.
+- `*/store/*/NNNN_*.sql` and sqlc (V1-04); `server/authz/` (V2-13).
 - The `add-test` recipe (V1-07) and most others (V3-07): meanwhile, the RFC section your ticket cites.
 
 ## Where truth lives

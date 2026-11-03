@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports Dangerous* upstream APIs, raw SQL or raw handles on go.mau.fi/util/dbutil (the only way into an

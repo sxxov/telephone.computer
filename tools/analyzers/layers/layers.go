@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports an import of a v3 module that the importing module's layer does not allow.

@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports importing unsafe, and using reflect.NewAt, Value.UnsafePointer or Value.UnsafeAddr, in hand-written

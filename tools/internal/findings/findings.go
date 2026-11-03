@@ -1,0 +1,224 @@
+// Package findings is what tools/cmd/analyze and tools/cmd/audit share: run a set of analyzers over go.work's modules,
+// tests included, and hold the findings to a shrink-only baseline.
+package findings
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+
+	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/driver"
+	"telephone.computer/tools/workspace"
+)
+
+// Check is one baselined check.
+type Check struct {
+	Name string
+	// Baseline is the baseline file, relative to the repository root.
+	Baseline string
+	// Header heads a rewritten baseline.
+	Header    string
+	Analyzers []*analysis.Analyzer
+	// Extra adds findings that no analyzer produces, under rules of their own; it may be nil.
+	Extra func(root string) (rules []string, findings []baselines.Finding, err error)
+}
+
+// Options are the flags every baselined check takes.
+type Options struct {
+	DryRun, Verbose, Shrink, Yes bool
+	// Diff, when set, prints how the findings changed since that commit's baseline instead of judging them.
+	Diff string
+}
+
+// Run runs the check in root over patterns (go.work's modules when none), writes its verdict, and returns the exit
+// code: 0 when every finding is in the baseline and no entry is stale, 1 when not, 2 when the check could not run.
+func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr io.Writer) int {
+	if len(patterns) == 0 {
+		modules, err := workspace.Modules(root)
+		if err != nil {
+			return c.fail(stderr, err)
+		}
+		patterns = workspace.Patterns(modules)
+	}
+	if opts.DryRun {
+		for _, analyzer := range c.Analyzers {
+			_, _ = fmt.Fprintf(stdout, "rule %s: %s\n", analyzer.Name, firstLine(analyzer.Doc))
+		}
+		_, _ = fmt.Fprintf(stdout, "patterns %s, tests included; baseline %s\n", strings.Join(patterns, " "), c.Baseline)
+		return 0
+	}
+	file, err := Read(filepath.Join(root, c.Baseline))
+	if err != nil {
+		return c.fail(stderr, err)
+	}
+	rules, found, err := c.findings(root, patterns)
+	if err != nil {
+		return c.fail(stderr, err)
+	}
+	if opts.Verbose {
+		for _, finding := range found {
+			_, _ = fmt.Fprintf(stdout, "%s [%s]\n", finding, finding.Key)
+		}
+	}
+	switch {
+	case opts.Diff != "":
+		return c.diff(root, opts.Diff, found, stdout, stderr)
+	case opts.Shrink:
+		return c.shrink(root, file, found, opts.Yes, stdout, stderr)
+	}
+	problems := file.RuleProblems(rules)
+	over, stale := baselines.Compare(file.Entries, found)
+	for _, finding := range over {
+		problems = append(problems, finding.String())
+	}
+	for _, entry := range stale {
+		problems = append(problems, fmt.Sprintf("%s: stale entry %s: found %d; run `%s -shrink -yes`",
+			c.Baseline, entry.Key, entry.Count, c.Name))
+	}
+	for _, problem := range problems {
+		_, _ = fmt.Fprintln(stderr, problem)
+	}
+	if len(problems) > 0 {
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "%s: %d rules, %d findings, all in %s\n", c.Name, len(rules), len(found), c.Baseline)
+	return 0
+}
+
+func (c Check) findings(root string, patterns []string) ([]string, []baselines.Finding, error) {
+	var rules []string
+	var found []baselines.Finding
+	if len(c.Analyzers) > 0 {
+		var err error
+		if found, err = driver.Run(root, nil, c.Analyzers, patterns...); err != nil {
+			return nil, nil, err
+		}
+		for _, analyzer := range c.Analyzers {
+			rules = append(rules, analyzer.Name)
+		}
+	}
+	if c.Extra != nil {
+		extraRules, extra, err := c.Extra(root)
+		if err != nil {
+			return nil, nil, err
+		}
+		rules = append(rules, extraRules...)
+		found = append(found, extra...)
+	}
+	return rules, found, nil
+}
+
+// diff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed) and
+// the count now, then each key that grew or shrank.
+func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr io.Writer) int {
+	verify := exec.Command("git", "rev-parse", "--verify", "--quiet", base+"^{commit}")
+	verify.Dir = root
+	if err := verify.Run(); err != nil {
+		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
+	}
+	show := exec.Command("git", "show", base+":"+c.Baseline)
+	show.Dir = root
+	var before baselines.File
+	if out, err := show.Output(); err == nil { // a base without the baseline is the check landing: nothing before
+		if before, err = baselines.Parse(bytes.NewReader(out)); err != nil {
+			return c.fail(stderr, fmt.Errorf("%s at %s: %w", c.Baseline, base, err))
+		}
+	}
+	var now []baselines.Entry
+	counts := map[baselines.Key]int{}
+	for _, finding := range found {
+		counts[finding.Key]++
+	}
+	for key, count := range counts {
+		now = append(now, baselines.Entry{Key: key, Count: count})
+	}
+	_, _ = io.WriteString(stdout, Diff(before.Entries, now, base))
+	return 0
+}
+
+// Diff describes how entries moved from before to now: per-rule totals, then each changed key.
+func Diff(before, now []baselines.Entry, base string) string {
+	totals := map[string][2]int{}
+	counts := map[baselines.Key][2]int{}
+	for _, entry := range before {
+		t, k := totals[entry.Rule], counts[entry.Key]
+		t[0] += entry.Count
+		k[0] = entry.Count
+		totals[entry.Rule], counts[entry.Key] = t, k
+	}
+	for _, entry := range now {
+		t, k := totals[entry.Rule], counts[entry.Key]
+		t[1] += entry.Count
+		k[1] = entry.Count
+		totals[entry.Rule], counts[entry.Key] = t, k
+	}
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, "since %s:\n", base)
+	for _, rule := range slices.Sorted(maps.Keys(totals)) {
+		if t := totals[rule]; t[0] != t[1] {
+			_, _ = fmt.Fprintf(&b, "  %s: %d -> %d\n", rule, t[0], t[1])
+		}
+	}
+	var changed []baselines.Entry
+	for key, k := range counts {
+		if k[0] != k[1] {
+			changed = append(changed, baselines.Entry{Key: key, Count: k[1] - k[0]})
+		}
+	}
+	for _, entry := range baselines.Sorted(changed) {
+		_, _ = fmt.Fprintf(&b, "  %+d %s\n", entry.Count, entry.Key)
+	}
+	if len(changed) == 0 {
+		b.WriteString("  no change\n")
+	}
+	return b.String()
+}
+
+func (c Check) shrink(root string, file baselines.File, found []baselines.Finding, yes bool, stdout, stderr io.Writer) int {
+	var out bytes.Buffer
+	shrunk := baselines.File{Rules: file.Rules, Entries: baselines.Shrink(file.Entries, found)}
+	if err := baselines.Format(&out, c.Header, shrunk); err != nil {
+		return c.fail(stderr, err)
+	}
+	if !yes {
+		_, _ = fmt.Fprintf(stdout, "would write %s (run with -yes to write it):\n%s", c.Baseline, out.String())
+		return 0
+	}
+	if err := os.WriteFile(filepath.Join(root, c.Baseline), out.Bytes(), 0o644); err != nil {
+		return c.fail(stderr, err)
+	}
+	_, _ = fmt.Fprintf(stdout, "wrote %s\n", c.Baseline)
+	return 0
+}
+
+// Read parses the baseline at path.
+func Read(path string) (baselines.File, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return baselines.File{}, err
+	}
+	file, err := baselines.Parse(bytes.NewReader(data))
+	if err != nil {
+		return baselines.File{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return file, nil
+}
+
+func (c Check) fail(stderr io.Writer, err error) int {
+	_, _ = fmt.Fprintf(stderr, "%s: %v\n", c.Name, err)
+	return 2
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+	return line
+}

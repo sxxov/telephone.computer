@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports time.Sleep, and a bare receive from time.After or time.Tick, in _test.go files.

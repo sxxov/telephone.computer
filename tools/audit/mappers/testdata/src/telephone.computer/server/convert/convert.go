@@ -1,0 +1,20 @@
+package convert
+
+import "telephone.computer/shared/gen/api"
+
+func Row(c *api.Chat) *api.ChatRow { return &api.ChatRow{ID: c.ID} } // want `Row maps between generated types by hand`
+
+func Rows(chats []*api.Chat) map[string]api.ChatRow { return nil } // want `Rows maps between generated types by hand`
+
+type wrapper struct{}
+
+func (wrapper) Status(c api.Chat) api.Status { return 0 } // want `Status maps between generated types by hand`
+
+// Same returns the type it takes: no mapping.
+func Same(c *api.Chat) *api.Chat { return c }
+
+// Name reads a field into a plain value: no second generated type.
+func Name(c *api.Chat) string { return c.ID }
+
+// FromString builds a generated type from plain values: not a mapper between two.
+func FromString(id string) *api.Chat { return &api.Chat{ID: id} }

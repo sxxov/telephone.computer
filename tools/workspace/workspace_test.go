@@ -47,6 +47,14 @@ func TestPatterns(t *testing.T) {
 	}
 }
 
+func TestExpand(t *testing.T) {
+	got := workspace.Expand([]string{"lint", "{patterns}", "--", "{modules}", "x{modules}"}, []string{"core", "tools"})
+	want := []string{"lint", "./core/...", "./tools/...", "--", "core", "tools", "x{modules}"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Expand = %v, want %v", got, want)
+	}
+}
+
 // The repository's own go.work parses, and lists the modules the checks must cover.
 func TestRepository(t *testing.T) {
 	modules, err := workspace.Modules(filepath.Join("..", ".."))

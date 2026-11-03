@@ -46,3 +46,20 @@ func Patterns(modules []string) []string {
 	}
 	return patterns
 }
+
+// Expand returns args with each argument that is exactly {modules} replaced by the module folders, and each that is
+// exactly {patterns} replaced by their package patterns.
+func Expand(args, modules []string) []string {
+	var out []string
+	for _, arg := range args {
+		switch arg {
+		case "{modules}":
+			out = append(out, modules...)
+		case "{patterns}":
+			out = append(out, Patterns(modules)...)
+		default:
+			out = append(out, arg)
+		}
+	}
+	return out
+}

@@ -10,7 +10,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
-	"telephone.computer/tools/analyzers/internal/scope"
+	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports protovalidate, and JSON decoding into a type of ours, in product code outside the boundaries.
@@ -18,15 +18,6 @@ var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc:  "reports protovalidate and JSON decoding into product types outside the boundary packages",
 	Run:  run,
-}
-
-// boundaries validate what enters: the Connect interceptor, the store webhooks' decoders, the Matrix side, and
-// generated code.
-var boundaries = []string{
-	scope.Root + "/server/api",
-	scope.Root + "/server/billing",
-	scope.Root + "/core/bridge",
-	scope.Root + "/shared/gen",
 }
 
 // validators are the protovalidate modules.
@@ -42,7 +33,7 @@ var decoders = map[string]int{
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), boundaries...) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

@@ -19,8 +19,8 @@ func finding(k baselines.Key) baselines.Finding {
 }
 
 func TestParseAndFormat(t *testing.T) {
-	text := "# header\n\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n1 sizes core/a.go#\n"
-	entries, err := baselines.Parse(strings.NewReader(text))
+	text := "# header\n\nrules: sizes networkname\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n1 sizes core/a.go#\n"
+	file, err := baselines.Parse(strings.NewReader(text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,25 +28,27 @@ func TestParseAndFormat(t *testing.T) {
 		{Key: key("networkname", "shared/chatkey/chatkey.go", "CanonicalID"), Count: 2},
 		{Key: key("sizes", "core/a.go", ""), Count: 1},
 	}
-	if !slices.Equal(entries, want) {
-		t.Fatalf("Parse = %v, want %v", entries, want)
+	if !slices.Equal(file.Entries, want) || !slices.Equal(file.Rules, []string{"sizes", "networkname"}) {
+		t.Fatalf("Parse = %v, want rules [sizes networkname] and %v", file, want)
 	}
 	var out strings.Builder
-	if err := baselines.Format(&out, "header", entries); err != nil {
+	if err := baselines.Format(&out, "header", file); err != nil {
 		t.Fatal(err)
 	}
-	if got := "# header\n1 sizes core/a.go#\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n"; out.String() != got {
-		t.Fatalf("Format = %q, want %q", out.String(), got)
+	formatted := "# header\nrules: networkname sizes\n1 sizes core/a.go#\n2 networkname shared/chatkey/chatkey.go#CanonicalID\n"
+	if out.String() != formatted {
+		t.Fatalf("Format = %q, want %q", out.String(), formatted)
 	}
 }
 
 func TestParseRejects(t *testing.T) {
 	for _, text := range []string{
-		"0 rule a.go#F",                // a zero count is no entry
-		"x rule a.go#F",                // not a count
-		"1 rule a.go",                  // no declaration part
-		"1 rule",                       // no file
-		"1 rule a.go#F\n1 rule a.go#F", // listed twice
+		"rules: rule\n0 rule a.go#F",                // a zero count is no entry
+		"rules: rule\nx rule a.go#F",                // not a count
+		"rules: rule\n1 rule a.go",                  // no declaration part
+		"rules: rule\n1 rule",                       // no file
+		"rules: rule\n1 rule a.go#F\n1 rule a.go#F", // listed twice
+		"1 rule a.go#F",                             // a rule the rules line does not name
 	} {
 		if _, err := baselines.Parse(strings.NewReader(text)); err == nil {
 			t.Errorf("Parse(%q) succeeded, want an error", text)
@@ -87,14 +89,26 @@ func TestShrinkNeverGrows(t *testing.T) {
 }
 
 func TestGrown(t *testing.T) {
-	a, b, c := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H")
-	prev := []baselines.Entry{{Key: a, Count: 2}, {Key: b, Count: 1}}
-	next := []baselines.Entry{{Key: a, Count: 1}, {Key: b, Count: 2}, {Key: c, Count: 1}}
-	if got, want := baselines.Grown(prev, next), next[1:]; !slices.Equal(got, want) {
+	a, b, c, d := key("r", "a.go", "F"), key("r", "b.go", "G"), key("r", "c.go", "H"), key("new", "d.go", "I")
+	prev := baselines.File{Rules: []string{"r"}, Entries: []baselines.Entry{{Key: a, Count: 2}, {Key: b, Count: 1}}}
+	next := baselines.File{Rules: []string{"r", "new"}, Entries: []baselines.Entry{
+		{Key: a, Count: 1}, {Key: b, Count: 2}, {Key: c, Count: 1}, {Key: d, Count: 3},
+	}}
+	// b grew and c is new, under a rule prev covered; d is the new rule landing with its entries.
+	if got, want := baselines.Grown(prev, next), next.Entries[1:3]; !slices.Equal(got, want) {
 		t.Fatalf("Grown = %v, want %v", got, want)
 	}
-	if got := baselines.Grown(prev, prev[:1]); len(got) != 0 {
+	shrunk := baselines.File{Rules: prev.Rules, Entries: prev.Entries[:1]}
+	if got := baselines.Grown(prev, shrunk); len(got) != 0 {
 		t.Fatalf("Grown on a shrink = %v, want none", got)
+	}
+}
+
+func TestRuleProblems(t *testing.T) {
+	file := baselines.File{Rules: []string{"kept", "gone"}}
+	problems := file.RuleProblems([]string{"kept", "added"})
+	if len(problems) != 2 || !strings.Contains(problems[0], "added runs") || !strings.Contains(problems[1], "gone is") {
+		t.Fatalf("RuleProblems = %q, want one for the added rule and one for the gone one", problems)
 	}
 }
 

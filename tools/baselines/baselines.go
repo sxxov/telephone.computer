@@ -1,13 +1,15 @@
 // Package baselines holds the findings a check tolerates today, and fails when they grow or go stale. A baseline only
-// shrinks: the fix of a finding lowers its entry in the same commit, and an entry is added only by the commit that lands
-// its rule, for what the codebase already breaks of it.
+// shrinks: the fix of a finding lowers its entry in the same commit, and entries are added only by the commit that
+// lands their rule, for what the codebase already breaks of it.
 //
 // An entry counts the findings of one rule in one top-level declaration of one file, so moving code inside a
-// declaration keeps it, and a new finding next to an old one still fails. A file holds one entry per line:
+// declaration keeps it, and a new finding next to an old one still fails. A baseline file reads:
 //
+//	# comments
+//	rules: <every rule the check runs>
 //	<count> <rule> <file>#<declaration>
 //
-// with blank lines and lines starting with # skipped.
+// The rules line tells a rule that existed, whose entries may only shrink, from one landing now.
 package baselines
 
 import (
@@ -53,9 +55,15 @@ type Finding struct {
 
 func (f Finding) String() string { return f.Pos + ": " + f.Message + " (" + f.Rule + ")" }
 
+// File is a baseline: the rules it covers and their tolerated findings.
+type File struct {
+	Rules   []string
+	Entries []Entry
+}
+
 // Parse reads a baseline.
-func Parse(r io.Reader) ([]Entry, error) {
-	var entries []Entry
+func Parse(r io.Reader) (File, error) {
+	var file File
 	seen := map[Key]bool{}
 	scanner := bufio.NewScanner(r)
 	for line := 1; scanner.Scan(); line++ {
@@ -63,33 +71,48 @@ func Parse(r io.Reader) ([]Entry, error) {
 		if text == "" || strings.HasPrefix(text, "#") {
 			continue
 		}
-		fields := strings.Fields(text)
-		count, err := strconv.Atoi(fields[0])
-		file, scope, found := "", "", false
-		if len(fields) == 3 {
-			file, scope, found = strings.Cut(fields[2], "#")
+		if rules, ok := strings.CutPrefix(text, "rules:"); ok {
+			file.Rules = append(file.Rules, strings.Fields(rules)...)
+			continue
 		}
-		if err != nil || count < 1 || !found || file == "" {
-			return nil, fmt.Errorf("line %d: want `<count> <rule> <file>#<declaration>`, got %q", line, text)
+		entry, err := parseEntry(text)
+		if err != nil {
+			return File{}, fmt.Errorf("line %d: %w", line, err)
 		}
-		entry := Entry{Key: Key{Rule: fields[1], File: file, Scope: scope}, Count: count}
 		if seen[entry.Key] {
-			return nil, fmt.Errorf("line %d: %s is listed twice", line, entry.Key)
+			return File{}, fmt.Errorf("line %d: %s is listed twice", line, entry.Key)
+		}
+		if !slices.Contains(file.Rules, entry.Rule) {
+			return File{}, fmt.Errorf("line %d: rule %s is not on the rules line above it", line, entry.Rule)
 		}
 		seen[entry.Key] = true
-		entries = append(entries, entry)
+		file.Entries = append(file.Entries, entry)
 	}
-	return entries, scanner.Err()
+	return file, scanner.Err()
 }
 
-// Format writes a baseline: the header as # comments, then the entries in order.
-func Format(w io.Writer, header string, entries []Entry) error {
+func parseEntry(text string) (Entry, error) {
+	fields := strings.Fields(text)
+	count, err := strconv.Atoi(fields[0])
+	path, scope, found := "", "", false
+	if len(fields) == 3 {
+		path, scope, found = strings.Cut(fields[2], "#")
+	}
+	if err != nil || count < 1 || !found || path == "" {
+		return Entry{}, fmt.Errorf("want `<count> <rule> <file>#<declaration>`, got %q", text)
+	}
+	return Entry{Key: Key{Rule: fields[1], File: path, Scope: scope}, Count: count}, nil
+}
+
+// Format writes a baseline: the header as # comments, the rules line, then the entries in order.
+func Format(w io.Writer, header string, file File) error {
 	var b strings.Builder
 	for line := range strings.SplitSeq(strings.TrimSpace(header), "\n") {
 		b.WriteString(strings.TrimSpace("# " + line))
 		b.WriteByte('\n')
 	}
-	for _, entry := range Sorted(entries) {
+	b.WriteString("rules: " + strings.Join(slices.Sorted(slices.Values(file.Rules)), " ") + "\n")
+	for _, entry := range Sorted(file.Entries) {
 		b.WriteString(entry.String())
 		b.WriteByte('\n')
 	}
@@ -100,6 +123,23 @@ func Format(w io.Writer, header string, entries []Entry) error {
 // Sorted returns entries ordered by file, declaration and rule.
 func Sorted(entries []Entry) []Entry {
 	return slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return compareKeys(a.Key, b.Key) })
+}
+
+// RuleProblems returns what is wrong with the rules line for a check that runs ran: a rule it runs that the line
+// leaves out, or one the line lists that it does not run.
+func (f File) RuleProblems(ran []string) []string {
+	var problems []string
+	for _, rule := range slices.Sorted(slices.Values(ran)) {
+		if !slices.Contains(f.Rules, rule) {
+			problems = append(problems, "rule "+rule+" runs but is not on the rules line: add it, with its entries")
+		}
+	}
+	for _, rule := range f.Rules {
+		if !slices.Contains(ran, rule) {
+			problems = append(problems, "rule "+rule+" is on the rules line but does not run: remove it")
+		}
+	}
+	return problems
 }
 
 // Compare returns the findings of every key found more often than its entry allows (all of that key's findings, since
@@ -142,16 +182,16 @@ func Shrink(entries []Entry, findings []Finding) []Entry {
 	return shrunk
 }
 
-// Grown returns the entries of next that prev does not hold or holds with a lower count: a branch whose baseline grew
-// against its base fails.
-func Grown(prev, next []Entry) []Entry {
+// Grown returns the entries of next that grew against prev: new or higher for a rule prev already covered. Entries of
+// a rule that prev's rules line lacks are the rule landing, and may be added.
+func Grown(prev, next File) []Entry {
 	had := map[Key]int{}
-	for _, entry := range prev {
+	for _, entry := range prev.Entries {
 		had[entry.Key] = entry.Count
 	}
 	var grown []Entry
-	for _, entry := range Sorted(next) {
-		if entry.Count > had[entry.Key] {
+	for _, entry := range Sorted(next.Entries) {
+		if slices.Contains(prev.Rules, entry.Rule) && entry.Count > had[entry.Key] {
 			grown = append(grown, entry)
 		}
 	}

@@ -1,0 +1,55 @@
+// Command gate is the merge gate (RFC 9.1, 10.2). It takes the machine-wide lock, so two gates queue instead of
+// racing, then builds a tree of main with the named branches' commits rebased onto it, one after another, and runs
+// the gate's steps there. With -merge -yes, and only when every step passed, it fast-forwards main to that tree in the
+// same command. With no branch it gates the current branch, and never merges.
+//
+//	gate [-dry-run] [-verbose] [-merge] [-yes] [-base main] [branches...]
+//
+// The tree is a worktree of its own, in the repository's git folder, reused from run to run. A branch whose commits do
+// not apply is left out and named, and the gate exits non-zero.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"telephone.computer/tools/internal/lock"
+	"telephone.computer/tools/internal/steps"
+)
+
+// Steps are the gate's: the per-commit check, every test uncached, and the baselines' shrink-only rule. Android L3
+// (V1-18) joins as its task when it exists.
+func Steps(base string) []steps.Step {
+	return []steps.Step{
+		{Name: "check", Args: []string{"mise", "run", "check"}},
+		{Name: "tests, uncached", Args: []string{"mise", "exec", "--", "go", "test", "-count=1", "work"}},
+		{Name: "baselines only shrink", Check: ShrinkOnly(base)},
+		{Name: "Android L3", Task: "test:android-l3"},
+	}
+}
+
+func main() {
+	var opts Options
+	flag.BoolVar(&opts.DryRun, "dry-run", false, "print the plan: lock, tree, branches and steps, and run nothing")
+	flag.BoolVar(&opts.Verbose, "verbose", false, "print every step's output, not only a failed step's")
+	flag.BoolVar(&opts.Merge, "merge", false, "fast-forward main to the gated tree when every step passes (needs -yes)")
+	flag.BoolVar(&opts.Yes, "yes", false, "with -merge, really merge; without it the gate says what it would merge")
+	base := flag.String("base", "main", "the branch the gate builds on and merges into")
+	flag.Parse()
+	gitDir, err := gitOut(".", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gate:", err)
+		os.Exit(2)
+	}
+	gate := Gate{
+		Repo:  ".",
+		Tree:  filepath.Join(gitDir, "gate-tree"),
+		Lock:  filepath.Join(gitDir, lock.File),
+		Base:  *base,
+		Steps: Steps(*base),
+		Out:   os.Stdout,
+	}
+	os.Exit(gate.Run(flag.Args(), opts))
+}
