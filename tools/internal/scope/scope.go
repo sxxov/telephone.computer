@@ -52,9 +52,12 @@ func TestFile(pass *analysis.Pass, file *ast.File) bool {
 	return strings.HasSuffix(pass.Fset.File(file.Pos()).Name(), "_test.go")
 }
 
-// Product reports whether the pass is over product code: the core, the server or the shared module.
+// Products are the product modules: the core, the server and the shared module.
+var Products = []string{Root + "/core", Root + "/server", Root + "/shared"}
+
+// Product reports whether the pass is over product code, in one of Products.
 func Product(pass *analysis.Pass) bool {
-	return Under(pass.Pkg.Path(), Root+"/core", Root+"/server", Root+"/shared")
+	return Under(pass.Pkg.Path(), Products...)
 }
 
 // Config is the import path of server/config, which reads the server's environment once, at boot, into one typed

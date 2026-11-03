@@ -31,7 +31,14 @@ var local = [][2]string{
 // NewRepo makes an empty repository with main checked out, in a temporary folder the test removes.
 func NewRepo(t testing.TB) *Repo {
 	t.Helper()
-	r := &Repo{Dir: t.TempDir(), t: t}
+	return RepoIn(t, t.TempDir())
+}
+
+// RepoIn makes dir, a folder the test owns such as the one Lint gives its linter, an empty repository with main checked
+// out; the files already there are untracked.
+func RepoIn(t testing.TB, dir string) *Repo {
+	t.Helper()
+	r := &Repo{Dir: dir, t: t}
 	r.Git("init", "--quiet", "--initial-branch=main")
 	for _, entry := range local {
 		r.Git("config", "--local", entry[0], entry[1])

@@ -1,7 +1,8 @@
 // Command analyze runs our analyzers (analyzers.All) over every module go.work uses, tests included, in each build
-// workspace.Configurations names. It fails on a finding tools/baselines/analyzers.txt does not hold, and on an entry
-// there found less often than it says. With -v1 it runs analyzers.V1 over v1's connector runtime (packages/go.work)
-// against tools/baselines/analyzers-v1.txt instead, in the host's build alone.
+// workspace.Configurations names, and checks that those builds read every hand-written file of ours (rule analysed).
+// It fails on a finding tools/baselines/analyzers.txt does not hold, and on an entry there found less often than it
+// says. With -v1 it runs analyzers.V1 over v1's connector runtime (packages/go.work) against
+// tools/baselines/analyzers-v1.txt instead, in the host's build alone.
 //
 //	analyze [-v1] [-dry-run] [-verbose] [-shrink [-yes]] [-diff <commit>] [patterns...]
 //
@@ -10,11 +11,16 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"fmt"
 	"os"
+	"strings"
 
 	"telephone.computer/tools/analyzers"
+	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/internal/findings"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/workspace"
 )
 
@@ -26,6 +32,35 @@ mise run check fails on a finding not listed here and on an entry found less oft
 go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.`,
 	Analyzers:      analyzers.All,
 	Configurations: workspace.Configurations,
+	Extra:          analysed,
+}
+
+// analysed reports each hand-written file of ours that the builds the checks load leave unread: a product file none
+// compiles, and a file one links from a package no pattern matches. Neither the lint nor an analyzer reads it, so
+// every rule would pass it by.
+func analysed(root string) ([]string, []baselines.Finding, error) {
+	folders := make([]string, len(scope.Products))
+	for i, product := range scope.Products {
+		folders[i] = strings.TrimPrefix(product, scope.Root+"/")
+	}
+	unread, err := workspace.Unanalysed(context.Background(), root, workspace.Configurations, folders...)
+	if err != nil {
+		return nil, nil, err
+	}
+	found := make([]baselines.Finding, len(unread))
+	for i, file := range unread {
+		message := "no build the checks load (workspace.Configurations) compiles this file, so no rule reads it; " +
+			"add a configuration that does"
+		if file.Linked {
+			message = "a build links this file from a package the checks' patterns do not match (under testdata/, " +
+				"or through a symlink), so no rule reads it; move the package where they reach"
+		}
+		found[i] = baselines.Finding{
+			Key: baselines.Key{Rule: "analysed", File: file.File}, Pos: fmt.Sprintf("%s:%d", file.File, file.Line),
+			Message: message,
+		}
+	}
+	return []string{"analysed"}, found, nil
 }
 
 var v1 = findings.Check{

@@ -29,6 +29,21 @@ func TestRepo(t *testing.T) {
 	}
 }
 
+// A folder the test already filled becomes a repository whose files are untracked.
+func TestRepoIn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	fixture.Write(t, dir, map[string]string{"a.txt": "a\n"})
+	r := fixture.RepoIn(t, dir)
+	if status := r.Git("status", "--porcelain"); status != "?? a.txt" {
+		t.Errorf("status %q; want a.txt untracked", status)
+	}
+	r.Commit("First", nil)
+	if files := r.Git("ls-files"); files != "a.txt" {
+		t.Errorf("committed %q; want the folder's file", files)
+	}
+}
+
 // Code under test runs git with the machine's configuration; the repository's own still gives it an identity and
 // keeps hooks and signing out.
 func TestRepoCommitsForCodeUnderTest(t *testing.T) {
