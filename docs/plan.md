@@ -55,16 +55,15 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03's draft | S0 | in progress |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
-| V1-02 | Start `schema/` with Buf | contracts-engineer | — | S1 | in progress |
-| V1-03 | Build the codegen plugin | contracts-engineer | V1-02 | S1 | todo |
-| V1-04 | Wire sqlc and migrations | contracts-engineer | V1-02 | S1 | todo |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in progress |
+| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | todo |
 | V1-21 | Build the shared Go module | core-engineer | — | S1 | in progress |
 | V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
 | V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06 | S1 | todo |
 | V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | waiting on O-5 |
-| V1-11 | Build the server skeleton | server-engineer | V1-02, V1-04, V1-05, V1-21 | S1 | todo |
+| V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05, V1-21 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
 | V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | in progress |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, V0-06, O-1, O-9 | S1 | todo |
@@ -81,7 +80,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
-| V2-05 | Expose generic login steps | mautrix-engineer | V2-02, V1-02 | G2a | todo |
+| V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
 | V2-06 | Define core API v1 and the lifecycle | core-engineer | V2-01, V1-03 | G2a | todo |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11, O-13 | G2a | todo |
@@ -182,14 +181,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Done when.** The owner has finished O-1, and a test companion has linked and unlinked.
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
-
-### V1-02 · Start `schema/` with Buf
-**Role** contracts-engineer · **RFC** [§8.1](architecture/rfc-v3.md#81-one-schema-generated-everywhere) [§7.9](architecture/rfc-v3.md#79-api) [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
-- **Goal.** One IDL for every boundary, generating Go first.
-- **Notes.** `schema/api`, `schema/core` (lifecycle, one observed query, one command, a write-outcome type) and
-  `routes.proto`. `buf lint` and `buf breaking`, with Go and Connect generated into `shared/gen`. Schema changes land
-  in their own commit.
-- **Done when.** `mise run gen --check` passes and fails on any drift.
 
 ### V1-03 · Build the codegen plugin
 **Role** contracts-engineer · **RFC** [§8.1](architecture/rfc-v3.md#81-one-schema-generated-everywhere)
