@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // The Kotlin rules of android/lint, detekt's and Konsist's, find each marked line of their src/test/fixtures and
@@ -19,28 +21,23 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 		t.Run(set, func(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join("..", "android", "lint", set, "src", "test")
-			marks, err := driver.ReadMarks(filepath.Join(dir, "fixtures"), ".kt", driver.SlashWant)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(marks) == 0 {
-				t.Fatal("the fixtures mark no finding")
-			}
-			listed, err := os.ReadFile(filepath.Join(dir, "findings.txt"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var found []baselines.Finding
-			for line := range strings.Lines(string(listed)) {
-				pos, message, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ": ")
-				if !ok {
-					t.Fatalf("findings.txt: %q is not file:line: message", line)
+			// The list is what the rules found over these fixtures, so it is read where it is, not in the copy.
+			read := func(string) ([]baselines.Finding, error) {
+				listed, err := os.ReadFile(filepath.Join(dir, "findings.txt"))
+				if err != nil {
+					return nil, err
 				}
-				found = append(found, baselines.Finding{Pos: pos, Message: message})
+				var found []baselines.Finding
+				for line := range strings.Lines(string(listed)) {
+					pos, message, ok := strings.Cut(strings.TrimSuffix(line, "\n"), ": ")
+					if !ok {
+						return nil, fmt.Errorf("findings.txt: %q is not file:line: message", line)
+					}
+					found = append(found, baselines.Finding{Pos: pos, Message: message})
+				}
+				return found, nil
 			}
-			for _, problem := range marks.Compare(found) {
-				t.Error(problem)
-			}
+			fixture.Lint(t, filepath.Join(dir, "fixtures"), driver.SlashWant, nil, read)
 		})
 	}
 }
