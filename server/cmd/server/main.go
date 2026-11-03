@@ -68,7 +68,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker := deferred.New(data.Control, nil, logger, time.Now)
+	ticker := deferred.New(data.Control, nil, logger)
 	wg.Go(func() { ticker.Run(ctx) })
 
 	srv := api.NewServer(mux, logger)

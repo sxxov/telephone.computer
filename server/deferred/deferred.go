@@ -39,12 +39,11 @@ type Ticker struct {
 	queries  *controldb.Queries
 	handlers map[string]Handler
 	logger   *slog.Logger
-	now      func() time.Time
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler.
-func New(control *sql.DB, handlers map[string]Handler, logger *slog.Logger, now func() time.Time) *Ticker {
-	return &Ticker{queries: controldb.New(control), handlers: handlers, logger: logger, now: now}
+func New(control *sql.DB, handlers map[string]Handler, logger *slog.Logger) *Ticker {
+	return &Ticker{queries: controldb.New(control), handlers: handlers, logger: logger}
 }
 
 // Run ticks every Interval until ctx ends, then returns once the tick in progress has recorded its outcome. A tick cut
@@ -67,7 +66,7 @@ func (t *Ticker) Run(ctx context.Context) {
 // Tick runs every row due now, oldest first, one at a time.
 func (t *Ticker) Tick(ctx context.Context) error {
 	for {
-		now := t.now()
+		now := time.Now()
 		rows, err := t.queries.DueDeferred(ctx, controldb.DueDeferredParams{DueAt: now.UnixMilli(), Limit: batch})
 		if err != nil {
 			return err

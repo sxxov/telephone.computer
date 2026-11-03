@@ -54,13 +54,20 @@ func Open(ctx context.Context, dir string, now time.Time) (*Data, error) {
 		return nil, err
 	}
 	var err error
-	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, controlName), control.Migrations); err != nil {
+	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, controlName), control.Migrations); err != nil { // OpenControl, counting what it applies
 		return nil, err
 	}
 	if err := d.migrateTenants(ctx, filepath.Join(dir, tenantsName)); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
 	return d, nil
+}
+
+// OpenControl opens and migrates the control.db at path, as Open does: in sqlitetest.New's shape, so the tests of what
+// control.db holds open their files the way the server does.
+func OpenControl(ctx context.Context, path string) (*sql.DB, error) {
+	db, _, err := openFile(ctx, path, control.Migrations)
+	return db, err
 }
 
 // Close closes control.db.
