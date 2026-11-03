@@ -52,7 +52,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03's draft | S0 | todo |
+| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03's draft | S0 | in progress |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | — | S1 | in progress |
@@ -62,8 +62,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
 | V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
-| V1-08 | Set up the recipe framework | agent-efficiency-consultant | — | S1 | in progress |
-| V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06, V1-08 | S1 | todo |
+| V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06 | S1 | todo |
 | V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | in progress |
 | V1-11 | Build the server skeleton | server-engineer | V1-02, V1-04, V1-05, V1-21 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
@@ -254,14 +253,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   - an OpenAI cassette recorder and player whose cassettes are scrubbed;
   - the `add-test` recipe draft, with one template per kind.
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
-
-### V1-08 · Set up the recipe framework
-**Role** agent-efficiency-consultant · **RFC** [§11.3](architecture/rfc-v3.md#113-recipes-skills)
-- **Goal.** Recipes are short, live in the repository, and fail a test when they go stale.
-- **Notes.** `.claude/skills/<name>/SKILL.md`, at most 60 lines each: when to use, steps, the reference paths, the done
-  checks and the anti-patterns. The test checks that every path and symbol a recipe names exists. `.agents/skills`
-  becomes a symlink. The recipes themselves come from the slice (V3-07).
-- **Done when.** A sample recipe passes, and breaking one of its paths fails the test.
 
 ### V1-09 · Put the conformance reviewer in the merge loop
 **Role** chief-architect · **With** delivery-lead · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence)
