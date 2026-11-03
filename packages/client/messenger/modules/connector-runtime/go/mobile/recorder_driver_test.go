@@ -112,8 +112,8 @@ func TestTheRecorderStopsWhenItCannotExcludeItsDirectory(t *testing.T) {
 	}
 }
 
-// The self-chat is the direct chat with the account's own phone number or
-// LID, in that account; no other chat is.
+// The self-chat is the chat with the account's own phone number or LID, in
+// that account; no other chat is.
 func TestTheRecorderFindsTheSelfChatByTheAccountsOwnJIDs(t *testing.T) {
 	server := startFakeWhatsApp(t)
 	runtime := openRecordingRuntime(t, t.TempDir(), false)
@@ -124,16 +124,15 @@ func TestTheRecorderFindsTheSelfChatByTheAccountsOwnJIDs(t *testing.T) {
 	ownLID := types.NewJID(accountID+"99", types.HiddenUserServer).String()
 	driver := &recorderDriver{runtime: runtime}
 	for _, chat := range []struct {
-		account, conversation, kind string
-		self                        bool
+		account, conversation string
+		self                  bool
 	}{
-		{accountID, ownPN, "direct", true},
-		{accountID, ownLID, "direct", true},
-		{accountID, "60123456956@s.whatsapp.net", "direct", false},
-		{accountID, ownPN, "group", false},
-		{"60123456957", ownPN, "direct", false},
+		{accountID, ownPN, true},
+		{accountID, ownLID, true},
+		{accountID, "60123456956@s.whatsapp.net", false},
+		{"60123456957", ownPN, false},
 	} {
-		summary := chatSummary{AccountID: chat.account, ConversationID: chat.conversation, Kind: chat.kind}
+		summary := chatSummary{AccountID: chat.account, ConversationID: chat.conversation}
 		if driver.isSelf(summary) != chat.self {
 			t.Errorf("isSelf(%+v) = %t", chat, !chat.self)
 		}

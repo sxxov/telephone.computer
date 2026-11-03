@@ -298,14 +298,15 @@ func (d *recorderDriver) listChats() error {
 	return nil
 }
 
-// isSelf is whether a chat is the account's chat with itself: a direct chat
-// with the account's own phone number or LID, whichever the chat uses.
+// isSelf is whether a chat is the account's chat with itself: the chat with
+// the account's own phone number or LID, whichever the chat uses. A group's
+// conversation is a group JID, never one of these.
 func (d *recorderDriver) isSelf(chat chatSummary) bool {
 	source := d.runtime.whatsAppSource
 	source.mu.RLock()
 	capture, linked := source.captures[chat.AccountID]
 	source.mu.RUnlock()
-	if !linked || chat.Kind != "direct" {
+	if !linked {
 		return false
 	}
 	for _, own := range []types.JID{capture.ownPN, capture.ownLID} {
