@@ -413,7 +413,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   O-6, so Google and dev come first. Its first api.v1 rule also proves, through a generated handler, that a bad
   request is refused at the interceptor (V1-11 tested the interceptor directly), then deletes `server/api`'s test-only
   `Admit` and server/go.mod's protovalidate-testing require. Connect reads up to about 22 MiB of body before any
-  interceptor runs, so the session is checked before the body is read (V1-11's security review). Before its first
+  interceptor runs, so the session is checked before the body is read (V1-11's security review). The session check is
+  the server's first read path, so it brings RFC §7.2's read pool: `server/store`'s `openFile` gives each file its one
+  writer and a read-only pool, which control.db and the tenant files opened later share. An L4 test shows a read
+  answered while a write transaction is open. Before its first
   messages, the contracts engineer makes check:sensitivity refuse a CONTENT field that isn't text, and `Any`, `Struct`,
   `Value` and `ListValue`; api.v1 uses optional scalars, not wrapper types (V1-25's security review).
 - **Done when.** L4 tests cover every token failure, and the dev provider is absent from production config.
