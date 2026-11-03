@@ -1,6 +1,8 @@
 // Package layers reports imports that cross the workspace's layers. In a go.work workspace every module can import
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
-// import each other, and nothing ships the tools. The test harness is a layer too: only tests import it.
+// import each other, and nothing ships the tools. The test harness is a layer too: only tests import it. A package of
+// ours in no module the layers name, as a new go.work module would hold, is in no layer and no product rule's scope,
+// so the product modules may not import it: a new module comes by proposal, which places it.
 //
 // Serving a Connect service is layered too. Product code mounts a service through its generated server package (a
 // package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
@@ -20,12 +22,14 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports an import of a v3 module that the importing module's layer does not allow, an import of the test
-// harness into a product file that is no test, and a Connect service mounted outside its generated server package.
+// Analyzer reports an import of a v3 module that the importing module's layer does not allow, or of a package of ours
+// in no module it knows, an import of the test harness into a product file that is no test, and a Connect service
+// mounted outside its generated server package.
 var Analyzer = &analysis.Analyzer{
 	Name: "layers",
 	Doc: "reports imports across the workspace's layers: shared, then the core and the server, with tools beside; " +
-		"the test harness outside tests; and Connect handlers or codecs made outside the generated server packages",
+		"of a module in no layer; the test harness outside tests; and Connect handlers or codecs made outside the " +
+		"generated server packages",
 	Run: run,
 }
 
@@ -57,6 +61,9 @@ func run(pass *analysis.Pass) (any, error) {
 				continue
 			}
 			to := module(path)
+			if to == "" && scope.Under(path, scope.Root) {
+				pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
+			}
 			if to != "" && !scope.Under(to, allowed[from]...) {
 				pass.Reportf(spec.Pos(), "%s may not import %s: %s", from, to, reason(to))
 			}
