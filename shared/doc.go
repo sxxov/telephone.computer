@@ -4,5 +4,5 @@
 // ids), window (window keys and window bounds), searchtext (the text-search tokenization) and sensitive (raw content
 // that never prints). A limit both sides apply lives, with its rationale, in the package that owns its subject. No
 // other implementation of these exists, in any language. The test harness lives here too, for every module's tests:
-// sqlitetest, httpstub and logtest, with samples of their use in harness.
+// sqlitetest, httpstub and logtest, with samples of their use in testsamples.
 package shared

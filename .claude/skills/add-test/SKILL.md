@@ -32,8 +32,8 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
 9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), not beside them.
 
 ## Reference
-- `shared/harness/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
-- `shared/harness/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
+- `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
+- `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
   with the stub as its model, its uploads racing, the sentinel in neither answer nor log.
 - `shared/migrate/migrate_test.go#TestUp`: a product table test on SQLite.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (`Empty` without an opener), `shared/httpstub/httpstub.go#New`,

@@ -1,4 +1,4 @@
-package harness_test
+package testsamples_test
 
 import (
 	"context"
