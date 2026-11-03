@@ -13,5 +13,6 @@ func TestValidateOnce(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), validateonce.Analyzer,
 		"telephone.computer/server/api",
 		"telephone.computer/server/ingest",
+		"telephone.computer/shared/httpstub",
 	)
 }

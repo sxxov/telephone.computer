@@ -1,0 +1,228 @@
+package httpstub
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// stubbedT is the test a stub fails: it keeps what the stub reports, and runs the stub's cleanups at end.
+type stubbedT struct {
+	testing.TB
+	mu       sync.Mutex
+	errors   []string
+	cleanups []func()
+}
+
+func (s *stubbedT) Helper() {}
+
+func (s *stubbedT) Errorf(format string, args ...any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.errors = append(s.errors, fmt.Sprintf(format, args...))
+}
+
+func (s *stubbedT) Cleanup(f func()) { s.cleanups = append(s.cleanups, f) }
+
+func (s *stubbedT) end() []string {
+	for _, f := range slices.Backward(s.cleanups) {
+		f()
+	}
+	return s.errors
+}
+
+const api = "https://api.example.test/v1/items"
+
+func exchange(method, url, body string, status int, answer string) Exchange {
+	return Exchange{Request{method, url, Body(body)}, Response{Status: status, Body: Body(answer)}}
+}
+
+var stubCases = map[string]struct {
+	expect  []Exchange
+	send    []Request
+	answers []string // each send's answer, or "error"
+	errors  []string // what the test is failed with, in order
+}{
+	"an expected request is answered": {
+		expect: []Exchange{exchange("GET", api, "", 200, `{"n":1}`)}, send: []Request{{"GET", api, nil}},
+		answers: []string{`200 {"n":1}`},
+	},
+	"a JSON body matches whatever its spacing": {
+		expect: []Exchange{exchange("POST", api, `{"a": 1, "b": [2]}`, 201, "")},
+		send:   []Request{{"POST", api, Body(`{"a":1,"b":[2]}`)}}, answers: []string{"201 "},
+	},
+	"identical requests are answered in order": {
+		expect:  []Exchange{exchange("GET", api, "", 200, "one"), exchange("GET", api, "", 200, "two")},
+		send:    []Request{{"GET", api, nil}, {"GET", api, nil}},
+		answers: []string{"200 one", "200 two"},
+	},
+	"other requests are answered in any order": {
+		expect:  []Exchange{exchange("GET", api+"/1", "", 200, "one"), exchange("GET", api+"/2", "", 200, "two")},
+		send:    []Request{{"GET", api + "/2", nil}, {"GET", api + "/1", nil}},
+		answers: []string{"200 two", "200 one"},
+	},
+	"an unexpected request fails": {
+		expect: []Exchange{exchange("GET", api, "", 200, "")}, send: []Request{{"DELETE", api, nil}},
+		answers: []string{"error"},
+		errors:  []string{"unexpected DELETE " + api, "expected GET " + api + ", which the test never sent"},
+	},
+	"another body fails, showing both": {
+		expect: []Exchange{exchange("POST", api, `{"a":1}`, 200, "")}, send: []Request{{"POST", api, Body(`{"a":2}`)}},
+		answers: []string{"error"},
+		errors:  []string{"POST " + api + " sent the body\n{\"a\":2}\nbut the stub expects\n{\"a\":1}", "never sent"},
+	},
+	"an exchange is answered once": {
+		expect: []Exchange{exchange("GET", api, "", 200, "")}, send: []Request{{"GET", api, nil}, {"GET", api, nil}},
+		answers: []string{"200 ", "error"}, errors: []string{"unexpected GET " + api},
+	},
+	"an exchange never asked for fails at the end": {
+		expect: []Exchange{exchange("GET", api, "", 200, "")},
+		errors: []string{"expected GET " + api + ", which the test never sent"},
+	},
+}
+
+func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
+	t.Parallel()
+	for name, tc := range stubCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stubbed := &stubbedT{TB: t}
+			client := New(stubbed, tc.expect...)
+			var answers []string
+			for _, r := range tc.send {
+				req, err := http.NewRequestWithContext(t.Context(), r.Method, r.URL, strings.NewReader(string(r.Body)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp, err := client.Do(req)
+				if err != nil {
+					answers = append(answers, "error")
+					continue
+				}
+				body, err := read(resp.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				answers = append(answers, fmt.Sprintf("%d %s", resp.StatusCode, body))
+			}
+			if !slices.Equal(answers, tc.answers) {
+				t.Errorf("answers %q; want %q", answers, tc.answers)
+			}
+			errors := stubbed.end()
+			if len(errors) != len(tc.errors) {
+				t.Fatalf("failed with %q; want %q", errors, tc.errors)
+			}
+			for i, want := range tc.errors {
+				if !strings.Contains(errors[i], want) {
+					t.Errorf("failed with %q; want it to say %q", errors[i], want)
+				}
+			}
+		})
+	}
+}
+
+func TestACassetteWritesJSONBodiesAsJSONAndOthersAsText(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ body, encoded, read string }{
+		"a JSON object":       {`{"a": [1, "x"]}`, `{"a":[1,"x"]}`, `{"a":[1,"x"]}`},
+		"text":                {"data: one\n\n", `"data: one\n\n"`, "data: one\n\n"},
+		"a JSON string":       {`"quoted"`, `"\"quoted\""`, `"quoted"`},
+		"a number-like text":  {"42 apples", `"42 apples"`, "42 apples"},
+		"bytes that are text": {"héllo", `"héllo"`, "héllo"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			encoded, err := json.Marshal(Body(tc.body))
+			if err != nil || string(encoded) != tc.encoded {
+				t.Fatalf("Marshal = %s, %v; want %s", encoded, err, tc.encoded)
+			}
+			var read Body
+			if err := json.Unmarshal(encoded, &read); err != nil || string(read) != tc.read {
+				t.Errorf("Unmarshal = %q, %v; want %q", read, err, tc.read)
+			}
+		})
+	}
+	if _, err := json.Marshal(Body{0xff, 0xfe}); err == nil {
+		t.Error("a binary body was written to a cassette")
+	}
+}
+
+// The credentials and account ids that requests carry, and that the upstream echoes or sets.
+const (
+	key     = "sk-test-0123456789abcdef"
+	org     = "org-owner0123"
+	project = "proj_owner0123"
+	cookie  = "__cf_bm=cookie0123"
+	reqID   = "req_0123456789"
+)
+
+const responses = "https://api.openai.example/v1/responses"
+
+// The recorder sends through the strict stub, standing in for the network, and writes a cassette that the player
+// answers the same requests from, with no credential or account id left in it.
+func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
+	t.Parallel()
+	answer := Response{Status: 200, Body: Body(`{"id":"resp_1","output_text":"hello"}`), Header: http.Header{
+		"Content-Type": {"application/json"}, "Set-Cookie": {cookie}, "Openai-Organization": {org},
+		"X-Request-Id": {reqID},
+	}}
+	refusal := Response{Status: 401, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: Body(`{"error":{"message":"Incorrect API key provided: ` + key + `"}}`)}
+	sends := []Request{
+		{"POST", responses, Body(`{"model":"m","input":"hi","store":false}`)},
+		{"GET", "https://api.openai.example/v1/models", nil},
+	}
+	network := New(t, Exchange{sends[0], answer}, Exchange{sends[1], refusal})
+	cassette := filepath.Join(t.TempDir(), "testdata", "responses.json")
+	send := func(t *testing.T, client *http.Client, credentials bool) []string {
+		var got []string
+		for _, r := range sends {
+			req, err := http.NewRequestWithContext(t.Context(), r.Method, r.URL, strings.NewReader(string(r.Body)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if credentials {
+				req.Header.Set("Authorization", "Bearer "+key)
+				req.Header.Set("OpenAI-Organization", org)
+				req.Header.Set("OpenAI-Project", project)
+			}
+			resp, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, fmt.Sprintf("%d %s %s", resp.StatusCode, resp.Header.Get("Content-Type"), body))
+		}
+		return got
+	}
+
+	var recorded []string
+	t.Run("record", func(t *testing.T) { recorded = send(t, recordTo(t, cassette, network.Transport), true) })
+	data, err := os.ReadFile(cassette)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{key, org, project, cookie, reqID} {
+		if strings.Contains(string(data), secret) {
+			t.Errorf("the cassette holds %s:\n%s", secret, data)
+		}
+	}
+	t.Run("play", func(t *testing.T) {
+		played := send(t, Cassette(t, cassette), false)
+		want := slices.Clone(recorded)
+		want[1] = strings.ReplaceAll(want[1], key, scrubbed)
+		if !slices.Equal(played, want) {
+			t.Errorf("played %q; want what was recorded, scrubbed: %q", played, want)
+		}
+	})
+}

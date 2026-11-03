@@ -13,10 +13,11 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports protovalidate, and JSON decoding into a type of ours, in product code outside the boundaries.
+// Analyzer reports protovalidate, and JSON decoding into a type of ours, in product code outside the boundaries and
+// the test harness, which decodes its own fixture files where they enter.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
-	Doc:  "reports protovalidate and JSON decoding into product types outside the boundary packages",
+	Doc:  "reports protovalidate and JSON decoding into product types outside the boundary and harness packages",
 	Run:  run,
 }
 
@@ -33,7 +34,8 @@ var decoders = map[string]int{
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Boundaries...) ||
+		scope.Under(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {

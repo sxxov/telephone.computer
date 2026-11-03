@@ -1,0 +1,283 @@
+// Package httpstub is the tests' HTTP, and so their LLM: a strict stub that answers only the exchanges a test expects,
+// and cassettes, the exchanges an upstream API such as OpenAI's answered once, recorded and scrubbed. The code under
+// test takes the *http.Client either returns as its client.
+package httpstub
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"unicode/utf8"
+)
+
+// Exchange is one request a stub expects, and the response it answers with. A cassette is a JSON array of them.
+type Exchange struct {
+	Request  Request  `json:"request"`
+	Response Response `json:"response"`
+}
+
+// Request is what a request must be to match: its method, its URL and its body. Headers never match, so a cassette
+// needs none of the credentials they carry.
+type Request struct {
+	Method string `json:"method"`
+	URL    string `json:"url"`
+	Body   Body   `json:"body,omitempty"`
+}
+
+// Response is the answer.
+type Response struct {
+	Status int         `json:"status"`
+	Header http.Header `json:"header,omitempty"`
+	Body   Body        `json:"body,omitempty"`
+}
+
+// Body is an HTTP body. In a cassette, a JSON body is written as JSON, so its diff reads as the payload, and any other
+// as a string. Two JSON bodies are equal when their tokens are, whatever their spacing.
+type Body []byte
+
+// MarshalJSON writes a JSON body as itself and any other text as a string. It refuses bytes that are not UTF-8.
+func (b Body) MarshalJSON() ([]byte, error) {
+	if json.Valid(b) && !bytes.HasPrefix(bytes.TrimSpace(b), []byte(`"`)) {
+		return b, nil
+	}
+	if !utf8.Valid(b) {
+		return nil, errors.New("httpstub: a body that is not UTF-8 text")
+	}
+	return json.Marshal(string(b))
+}
+
+// UnmarshalJSON reads a string as the text it holds, and any other JSON value as a compact JSON body.
+func (b *Body) UnmarshalJSON(data []byte) error {
+	if bytes.HasPrefix(data, []byte(`"`)) {
+		var s string
+		err := json.Unmarshal(data, &s)
+		*b = Body(s)
+		return err
+	}
+	var buf bytes.Buffer
+	err := json.Compact(&buf, data)
+	*b = buf.Bytes()
+	return err
+}
+
+func (b Body) equal(other []byte) bool {
+	return bytes.Equal(compact(b), compact(other))
+}
+
+func compact(b []byte) []byte {
+	var buf bytes.Buffer
+	if json.Compact(&buf, b) != nil {
+		return b
+	}
+	return buf.Bytes()
+}
+
+// New returns a client whose transport answers exchanges, each once. A request takes the first unanswered exchange
+// with its method, URL and body, so identical requests are answered in order and others in any order. A request
+// that matches none fails the test and gets an error, and so does, when the test ends, an exchange never asked for.
+func New(t testing.TB, exchanges ...Exchange) *http.Client {
+	t.Helper()
+	s := &stub{t: t, pending: slices.Clone(exchanges)}
+	t.Cleanup(s.unanswered)
+	return &http.Client{Transport: s}
+}
+
+type stub struct {
+	t       testing.TB
+	mu      sync.Mutex
+	pending []Exchange
+}
+
+func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, err := read(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	url := req.URL.String()
+	for i, e := range s.pending {
+		if e.Request.Method == req.Method && e.Request.URL == url && e.Request.Body.equal(body) {
+			s.pending = slices.Delete(s.pending, i, i+1)
+			return e.Response.http(req), nil
+		}
+	}
+	for _, e := range s.pending {
+		if e.Request.Method == req.Method && e.Request.URL == url {
+			s.t.Errorf("httpstub: %s %s sent the body\n%s\nbut the stub expects\n%s", req.Method, url, body, e.Request.Body)
+			return nil, fmt.Errorf("httpstub: unexpected body for %s %s", req.Method, url)
+		}
+	}
+	s.t.Errorf("httpstub: unexpected %s %s", req.Method, url)
+	return nil, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
+}
+
+func (s *stub) unanswered() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.pending {
+		s.t.Errorf("httpstub: expected %s %s, which the test never sent", e.Request.Method, e.Request.URL)
+	}
+}
+
+func (r Response) http(req *http.Request) *http.Response {
+	header := r.Header.Clone()
+	if header == nil {
+		header = http.Header{}
+	}
+	return &http.Response{
+		Status: fmt.Sprintf("%d %s", r.Status, http.StatusText(r.Status)), StatusCode: r.Status,
+		Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1, Header: header,
+		Body: io.NopCloser(bytes.NewReader(r.Body)), ContentLength: int64(len(r.Body)), Request: req,
+	}
+}
+
+// read reads and closes a body, as a transport must a request's.
+func read(body io.ReadCloser) ([]byte, error) {
+	if body == nil {
+		return nil, nil
+	}
+	b, err := io.ReadAll(body)
+	return b, errors.Join(err, body.Close())
+}
+
+var record = flag.Bool("record", false, "httpstub: send each cassette's requests to the network, and rewrite the cassette")
+
+// Cassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
+// sends each request to the network instead and, when the test ends, writes what was sent and answered to file,
+// scrubbed of credentials and of every response header but keptHeaders.
+func Cassette(t testing.TB, file string) *http.Client {
+	t.Helper()
+	if *record {
+		live := http.DefaultTransport.(*http.Transport).Clone()
+		t.Cleanup(live.CloseIdleConnections)
+		return recordTo(t, file, live)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("httpstub: %v: record it with go test -run %s -record", err, t.Name())
+	}
+	var exchanges []Exchange
+	if err := json.Unmarshal(data, &exchanges); err != nil {
+		t.Fatalf("httpstub: %s: %v", file, err)
+	}
+	return New(t, exchanges...)
+}
+
+// credentials are the request headers that carry a credential or name the account. A cassette keeps no request
+// header, and the recorder replaces each of these values, and the token after an auth scheme, wherever an upstream
+// echoes it: in a URL, a body or a kept header.
+var credentials = []string{"Authorization", "Proxy-Authorization", "Cookie", "Openai-Organization", "Openai-Project"}
+
+// keptHeaders are the only response headers a cassette keeps: what a client acts on. The rest (cookies, request
+// and organization ids, rate limits) never reach it.
+var keptHeaders = []string{"Content-Type", "Retry-After"}
+
+// scrubbed replaces a credential.
+const scrubbed = "[scrubbed]"
+
+// recorder sends each request to next, and keeps what was sent and answered.
+type recorder struct {
+	next      http.RoundTripper
+	mu        sync.Mutex
+	exchanges []Exchange
+	secrets   []string
+}
+
+// recordTo returns a client that sends through next, and writes the exchanges, scrubbed, to file when the test ends.
+func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
+	r := &recorder{next: next}
+	t.Cleanup(func() {
+		if err := r.write(file); err != nil {
+			t.Error(err)
+		}
+	})
+	return &http.Client{Transport: r}
+}
+
+func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, err := read(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	out := req.Clone(req.Context())
+	out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+	resp, err := r.next.RoundTrip(out)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := read(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(answer))
+	header := http.Header{}
+	for _, name := range keptHeaders {
+		if v := resp.Header.Values(name); len(v) > 0 {
+			header[name] = slices.Clone(v)
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, name := range credentials {
+		for _, v := range req.Header.Values(name) {
+			fields := strings.Fields(v)
+			r.secrets = append(r.secrets, v)
+			if len(fields) > 1 {
+				r.secrets = append(r.secrets, fields[len(fields)-1])
+			}
+		}
+	}
+	r.exchanges = append(r.exchanges, Exchange{
+		Request:  Request{Method: req.Method, URL: req.URL.String(), Body: body},
+		Response: Response{Status: resp.StatusCode, Header: header, Body: answer},
+	})
+	return resp, nil
+}
+
+// write writes the exchanges to file with every credential replaced, longest first, so none survives in part.
+func (r *recorder) write(file string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	secrets := slices.Clone(r.secrets)
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
+	scrub := func(s string) string {
+		for _, secret := range secrets {
+			if secret != "" {
+				s = strings.ReplaceAll(s, secret, scrubbed)
+			}
+		}
+		return s
+	}
+	exchanges := make([]Exchange, len(r.exchanges))
+	for i, e := range r.exchanges {
+		header := http.Header{}
+		for name, values := range e.Response.Header {
+			for _, v := range values {
+				header.Add(name, scrub(v))
+			}
+		}
+		exchanges[i] = Exchange{
+			Request:  Request{Method: e.Request.Method, URL: scrub(e.Request.URL), Body: Body(scrub(string(e.Request.Body)))},
+			Response: Response{Status: e.Response.Status, Header: header, Body: Body(scrub(string(e.Response.Body)))},
+		}
+	}
+	data, err := json.MarshalIndent(exchanges, "", "  ")
+	if err != nil {
+		return fmt.Errorf("httpstub: %s: %w", file, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, append(data, '\n'), 0o644)
+}
