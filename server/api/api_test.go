@@ -224,12 +224,14 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	marker := []byte("volume ABC created 2026-11-03T12:24:22Z\n")
 	var markerErr error
 	mux := api.NewMux(logging.New(&out))
+	replicated := "replicated control.db through never\n"
 	mux.Handle("GET /healthz", api.Healthz(func() ([]byte, error) { return marker, markerErr }, boot,
-		logging.New(&out)))
+		func() string { return replicated }, logging.New(&out)))
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if want := string(marker) + "booted 2026-11-04T09:00:00Z\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
+	if want := string(marker) + "booted 2026-11-04T09:00:00Z\n" + replicated; rec.Code != http.StatusOK ||
+		rec.Body.String() != want {
 		t.Fatalf("healthz answered %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
 	}
 	markerErr = errors.New("open /data/volume-marker: no such file or directory")

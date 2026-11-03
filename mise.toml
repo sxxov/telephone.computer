@@ -123,8 +123,8 @@ description = "Check the recipes, agents.md and the role files: format, line cap
 run = "go run ./tools/recipes"
 
 [tasks."dev:server"]
-description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data (gitignored, kept between runs)"
-env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}" }
+description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica (gitignored, kept between runs)"
+env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica" }
 run = ["mkdir -p server/.dev/data", "go run ./server/cmd/server"]
 
 [tasks."deploy:staging"]

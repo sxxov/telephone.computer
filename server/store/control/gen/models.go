@@ -13,6 +13,11 @@ type Deferred struct {
 	Payload  []byte
 }
 
+type DeletionLog struct {
+	UserID    string
+	DeletedAt int64
+}
+
 type SchemaMigration struct {
 	Version   int64
 	Name      string

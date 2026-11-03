@@ -28,6 +28,34 @@ func (q *Queries) ClaimDeferred(ctx context.Context, arg ClaimDeferredParams) (i
 	return result.RowsAffected()
 }
 
+const deletedUsers = `-- name: DeletedUsers :many
+SELECT user_id FROM deletion_log ORDER BY user_id
+`
+
+// Every deleted account, for the boot to erase what a restore brought back.
+func (q *Queries) DeletedUsers(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deletedUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dueDeferred = `-- name: DueDeferred :many
 SELECT id, kind, key, attempts, payload FROM deferred WHERE due_at <= ? ORDER BY due_at, id LIMIT ?
 `
@@ -81,6 +109,21 @@ DELETE FROM deferred WHERE id = ?
 
 func (q *Queries) FinishDeferred(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, finishDeferred, id)
+	return err
+}
+
+const logDeletion = `-- name: LogDeletion :exec
+INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING
+`
+
+type LogDeletionParams struct {
+	UserID    string
+	DeletedAt int64
+}
+
+// Records a deleted account, in the transaction that deletes it. Logging it again keeps the first time.
+func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error {
+	_, err := q.db.ExecContext(ctx, logDeletion, arg.UserID, arg.DeletedAt)
 	return err
 }
 

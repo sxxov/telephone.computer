@@ -65,6 +65,12 @@ func (Attrs) Stack() slog.Attr { return attr("frames", slog.AnyValue(frames(debu
 // Files is a count of database files.
 func (Attrs) Files(n int) slog.Attr { return attr("files", slog.IntValue(n)) }
 
+// Bytes is a count of bytes, such as files copied.
+func (Attrs) Bytes(n int64) slog.Attr { return attr("bytes", slog.Int64Value(n)) }
+
+// Erased is a count of deleted users' files erased.
+func (Attrs) Erased(n int) slog.Attr { return attr("erased", slog.IntValue(n)) }
+
 // Applied is a count of migrations applied.
 func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n)) }
 

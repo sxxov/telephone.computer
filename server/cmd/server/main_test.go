@@ -40,7 +40,7 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0"}
+	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + t.TempDir()}
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs := make(chan net.Addr, 1)
@@ -67,7 +67,7 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 		t.Fatalf("the server stopped with %v, want a clean drain", err)
 	}
 
-	migrated := fmt.Sprintf(`"msg":"migrated","files":%d,"applied":%d}`, tenants,
+	migrated := fmt.Sprintf(`"msg":"migrated","files":%d,"applied":%d,"erased":0}`, tenants,
 		len(controlFiles)+tenants*len(tenantFiles))
 	at, serving := strings.Index(log.String(), migrated), strings.Index(log.String(), `"msg":"serving","addr":"127.0.0.1:`)
 	if at < 0 || serving < at {
@@ -85,7 +85,7 @@ func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0"}
+	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + t.TempDir()}
 	served := false
 	err := run(t.Context(), func(k string) string { return env[k] }, logging.New(io.Discard), func(net.Addr) { served = true })
 	if err == nil || !strings.Contains(err.Error(), bad) || served {

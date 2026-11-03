@@ -1,5 +1,6 @@
 // Package store opens the server's data directory (RFC §7.2): control.db, a SQLite file per tenant under tenants/,
-// and the volume marker. Open migrates every file before the server serves, and any failure fails the boot.
+// and the volume marker. Open re-applies the deletion log and migrates every file before the server serves, and any
+// failure fails the boot. server/replica copies the files out and back.
 //
 // Reads share the one writer connection for now: only the boot and the deferred ticker read. The first read path adds
 // RFC §7.2's read pool beside it.
@@ -26,6 +27,7 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 
 	"telephone.computer/server/store/control"
+	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
 	"telephone.computer/shared/migrate"
 )
@@ -33,11 +35,14 @@ import (
 const (
 	// markerName is the volume marker's file name in the data directory.
 	markerName = "volume-marker"
-	// controlName is control.db's file name in the data directory.
-	controlName = "control.db"
-	// tenantsName is the directory of tenant files, each <uuid>.db.
-	tenantsName = "tenants"
+	// ControlName is control.db's file name in the data directory.
+	ControlName = "control.db"
+	// TenantsName is the directory of tenant files in the data directory.
+	TenantsName = "tenants"
 )
+
+// TenantName is the file name of user's tenant file in TenantsName.
+func TenantName(user string) string { return user + ".db" }
 
 // Data is the opened data directory.
 type Data struct {
@@ -46,21 +51,35 @@ type Data struct {
 	// Tenants is how many tenant files the boot migrated, and Applied how many migrations it applied to them and to
 	// control.db.
 	Tenants, Applied int
-	marker           string
+	// Erased is how many tenant files of deleted accounts the boot erased: files a restore brought back.
+	Erased int
+	marker string
 }
 
+// Erase removes a deleted user's copy outside the volume: their tenant file's replica.
+type Erase func(ctx context.Context, user string) error
+
 // Open opens the data directory dir, which must exist: it writes the volume marker on the first boot, then opens and
-// migrates control.db and migrates every tenant file, one after another. now is the boot time, for the marker.
-func Open(ctx context.Context, dir string, now time.Time) (*Data, error) {
+// migrates control.db, re-applies its deletion log, and migrates every tenant file, one after another. now is the
+// boot time, for the marker.
+//
+// The deletion log is re-applied at every boot, so after any restore a deleted user's tenant file is erased before the
+// server serves (RFC §7.7): erase first removes its replica, then the file goes, so a boot that dies between the two
+// finds the file again and finishes. Erasing a file nobody restored costs a stat.
+func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, error) {
 	d := &Data{marker: filepath.Join(dir, markerName)}
 	if err := ensureMarker(d.marker, now); err != nil {
 		return nil, err
 	}
 	var err error
-	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, controlName), control.Migrations); err != nil { // OpenControl, counting what it applies
+	if d.Control, d.Applied, err = openFile(ctx, filepath.Join(dir, ControlName), control.Migrations); err != nil { // OpenControl, counting what it applies
 		return nil, err
 	}
-	if err := d.migrateTenants(ctx, filepath.Join(dir, tenantsName)); err != nil {
+	tenants := filepath.Join(dir, TenantsName)
+	if err := d.eraseDeleted(ctx, tenants, erase); err != nil {
+		return nil, errors.Join(err, d.Close())
+	}
+	if err := d.migrateTenants(ctx, tenants); err != nil {
 		return nil, errors.Join(err, d.Close())
 	}
 	return d, nil
@@ -78,6 +97,32 @@ func (d *Data) Close() error { return d.Control.Close() }
 
 // Marker returns the volume marker, read from the volume.
 func (d *Data) Marker() ([]byte, error) { return os.ReadFile(d.marker) }
+
+// eraseDeleted erases the tenant file of every deleted user that has one in dir, with its WAL.
+func (d *Data) eraseDeleted(ctx context.Context, dir string, erase Erase) error {
+	users, err := controldb.New(d.Control).DeletedUsers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, user := range users {
+		path := filepath.Join(dir, TenantName(user))
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if err := erase(ctx, user); err != nil {
+			return fmt.Errorf("erase a deleted user's replica: %w", err)
+		}
+		for _, p := range []string{path + "-wal", path + "-shm", path} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+		d.Erased++
+	}
+	return nil
+}
 
 func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -118,6 +163,40 @@ func openFile(ctx context.Context, path string, migrations fs.FS) (*sql.DB, int,
 		return nil, 0, errors.Join(fmt.Errorf("migrate %s: %w", path, err), db.Close())
 	}
 	return db, applied, nil
+}
+
+// Snapshot writes a consistent copy of the SQLite file at path into dst, which must not exist, with VACUUM INTO: it
+// reads in one transaction, so writers carry on, and copies no free pages. It never creates path: a file that is gone
+// is fs.ErrNotExist. The copy is in WAL mode, as every file here is kept, so opening a restored copy writes nothing.
+func Snapshot(ctx context.Context, path, dst string) error {
+	if err := vacuumInto(ctx, path, dst); err != nil {
+		return err
+	}
+	// VACUUM INTO writes a rollback-journal file; opening it in WAL mode sets the mode in its header.
+	copied, err := sql.Open("sqlite", "file:"+dst+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		return err
+	}
+	return errors.Join(copied.PingContext(ctx), copied.Close())
+}
+
+func vacuumInto(ctx context.Context, path, dst string) error {
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(1)
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", dst)
+	if err := errors.Join(err, db.Close()); err != nil {
+		if _, gone := os.Stat(path); errors.Is(gone, fs.ErrNotExist) {
+			return gone
+		}
+		return err
+	}
+	return nil
 }
 
 // ensureMarker writes the marker if it does not exist and otherwise leaves it alone, so /healthz shows a new volume

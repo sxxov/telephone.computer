@@ -15,7 +15,7 @@ var boot = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
 func TestTheMarkerSurvivesAReboot(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	first, err := store.Open(t.Context(), dir, boot)
+	first, err := store.Open(t.Context(), dir, boot, keep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestTheMarkerSurvivesAReboot(t *testing.T) {
 	if err != nil || first.Close() != nil {
 		t.Fatal(err)
 	}
-	second, err := store.Open(t.Context(), dir, boot.Add(time.Hour))
+	second, err := store.Open(t.Context(), dir, boot.Add(time.Hour), keep)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestTheMarkerSurvivesAReboot(t *testing.T) {
 
 func TestBootFailsWithoutTheVolume(t *testing.T) {
 	t.Parallel()
-	_, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "unmounted"), boot)
+	_, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "unmounted"), boot, keep)
 	if err == nil || !strings.Contains(err.Error(), "is the volume mounted") {
 		t.Fatalf("Open without the data directory: %v, want a failure naming the volume", err)
 	}
@@ -57,7 +57,7 @@ func TestBootFailsOnAFileItCannotMigrate(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := store.Open(t.Context(), dir, boot)
+	_, err := store.Open(t.Context(), dir, boot, keep)
 	if err == nil || !strings.Contains(err.Error(), bad) {
 		t.Fatalf("Open over a corrupt tenant file: %v, want a failure naming it", err)
 	}
@@ -75,11 +75,11 @@ func TestASecondBootAppliesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := store.Open(t.Context(), dir, boot)
+	first, err := store.Open(t.Context(), dir, boot, keep)
 	if err != nil || first.Close() != nil {
 		t.Fatal(err)
 	}
-	second, err := store.Open(t.Context(), dir, boot)
+	second, err := store.Open(t.Context(), dir, boot, keep)
 	if err != nil {
 		t.Fatal(err)
 	}

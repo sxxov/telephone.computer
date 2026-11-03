@@ -7,8 +7,10 @@
 # `fly storage create --name telephone-computer-staging-v3-backups --app telephone-computer-staging-v3 --org personal`
 # makes the backup bucket (Tigris, global) and sets its credentials as this app's secrets only: AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION and BUCKET_NAME. It may print the keys: copy nothing from it.
-# A region move: change primary_region, destroy the machine and its volume (only while staging holds nothing worth
-# keeping; otherwise restore into the new volume), then deploy. The bucket stays.
+# The server reads the first four; REPLICA below names the bucket and the prefix of the data directory's copy.
+# Losing the host, or a region move: destroy the machine and its volume (change primary_region for a move), then
+# deploy. The new machine's first boot finds an empty volume and restores the copy before it serves (server/replica),
+# re-applying the deletion log; `mise run drill:restore` rehearses it on machines of its own. The bucket stays.
 app = "telephone-computer-staging-v3"
 # The one region line (D18). The first deploy creates the volume here, and the machine follows its volume.
 primary_region = "sin"
@@ -21,9 +23,12 @@ primary_region = "sin"
   # The server's configuration (server/config, listed in server/config/gen/.env.example); secrets are the app's Fly secrets.
   DATA_DIR = "/data"
   ADDR = ":8080"
+  # The bucket `fly storage create` made, and the prefix the data directory's copy lives under.
+  REPLICA = "s3://telephone-computer-staging-v3-backups/data"
 
 [mounts]
-  # Every file the server keeps lives here (RFC §7.2). Fly snapshots it daily and keeps five days.
+  # Every file the server keeps lives here (RFC §7.2), copied to the bucket within a minute. Fly also snapshots it
+  # daily and keeps five days.
   source = "data"
   destination = "/data"
   initial_size = "1gb"

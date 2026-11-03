@@ -1,11 +1,13 @@
-// Command server is the one server binary (RFC §7.1). It reads its configuration, opens the data directory and
-// migrates every file in it, then serves the API and runs the deferred ticker until SIGTERM or SIGINT, when it
-// drains in-flight calls and closes control.db.
+// Command server is the one server binary (RFC §7.1). It reads its configuration, restores the data directory from
+// its replica if the volume is new, opens it, re-applying the deletion log and migrating every file, then serves the
+// API and runs the deferred ticker and the replica until SIGTERM or SIGINT, when it drains in-flight calls and closes
+// control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,6 +21,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 )
 
@@ -46,15 +49,27 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 		return err
 	}
 	boot := time.Now()
-	data, err := store.Open(ctx, cfg.DataDir, boot)
+	copies := replica.New(cfg.Replica, cfg.DataDir, logger)
+	restored, err := copies.Restore(ctx)
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	if restored.Files > 0 {
+		logger.Info("restored", logging.Attr.Files(restored.Files), logging.Attr.Bytes(restored.Bytes),
+			logging.Attr.Elapsed(restored.Took))
+	}
+	data, err := store.Open(ctx, cfg.DataDir, boot, func(ctx context.Context, user string) error {
+		return copies.Remove(ctx, replica.TenantKey(user))
+	})
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, data.Close()) }()
-	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied))
+	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
+		logging.Attr.Erased(data.Erased))
 
 	mux := api.NewMux(logger)
-	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, logger))
+	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	// Each Connect service mounts here with its ticket, through its generated server package:
 	// api.Mount(mux, apiv1server.NewStateServiceHandler, state).
 
@@ -70,6 +85,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	defer cancel()
 	ticker := deferred.New(data.Control, nil, logger)
 	wg.Go(func() { ticker.Run(ctx) })
+	wg.Go(func() { copies.Run(ctx) })
 
 	srv := api.NewServer(mux, logger)
 	served := make(chan error, 1)
