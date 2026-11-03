@@ -1,6 +1,7 @@
 package workspace_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -35,6 +36,37 @@ func TestModules(t *testing.T) {
 				t.Fatalf("Modules = %v, %v; want %v", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// A go.work below the root gives its modules relative to the root.
+func TestOf(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"packages/go.work": "go 1.27.0\nuse ./client/runtime/go\n"})
+	got, err := workspace.Of(root, "packages/go.work")
+	if want := []string{"packages/client/runtime/go"}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Of = %v, %v; want %v", got, err, want)
+	}
+}
+
+// Resolve sees a root reached through a symlink as the go command does, at its real path, and defaults to go.work.
+func TestResolve(t *testing.T) {
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	for work, want := range map[string]string{"": "go.work", "packages/go.work": filepath.Join("packages", "go.work")} {
+		dir, gowork, err := workspace.Resolve(link, work)
+		if err != nil || dir != real || gowork != filepath.Join(real, want) {
+			t.Errorf("Resolve(link, %q) = %s, %s, %v; want %s, %s", work, dir, gowork, err, real, filepath.Join(real, want))
+		}
+	}
+	if got := workspace.Env("off"); got != "GOWORK=off" {
+		t.Errorf("Env(off) = %s", got)
 	}
 }
 

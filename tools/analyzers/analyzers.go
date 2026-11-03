@@ -1,5 +1,5 @@
-// Package analyzers lists the repository's own Go analyzers. Every analyzer in a subdirectory belongs in All, and
-// tools/cmd/analyze runs All in the check; the meta-test fails when one is missing.
+// Package analyzers lists the repository's own Go analyzers. Every analyzer in a subdirectory belongs in All or V1, and
+// tools/cmd/analyze runs each in the check; the meta-test fails when one is missing.
 package analyzers
 
 import (
@@ -7,6 +7,7 @@ import (
 
 	"telephone.computer/tools/analyzers/layers"
 	"telephone.computer/tools/analyzers/networkname"
+	"telephone.computer/tools/analyzers/newmc"
 	"telephone.computer/tools/analyzers/nodocs"
 	"telephone.computer/tools/analyzers/nosleep"
 	"telephone.computer/tools/analyzers/nosuppress"
@@ -16,7 +17,7 @@ import (
 	"telephone.computer/tools/analyzers/validateonce"
 )
 
-// All is every analyzer the check runs.
+// All is every analyzer the check runs over the root go.work's modules.
 var All = []*analysis.Analyzer{
 	layers.Analyzer,
 	networkname.Analyzer,
@@ -27,4 +28,11 @@ var All = []*analysis.Analyzer{
 	sensitive.Analyzer,
 	upstream.Analyzer,
 	validateonce.Analyzer,
+}
+
+// V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules
+// that guard the owner's build, not v3's shape. newmc is here alone until the recorder moves into v3, where its tap
+// lives at another path and the rule joins All.
+var V1 = []*analysis.Analyzer{
+	newmc.Analyzer,
 }

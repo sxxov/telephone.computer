@@ -52,16 +52,17 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		t.Errorf("check depends on %s; want every check:* task", got)
 	}
 	for name, run := range map[string]string{
-		"check:fmt":       `"go run ./tools/cmd/work golangci-lint fmt --diff {modules}"`,
-		"check:lint":      `"go run ./tools/cmd/work golangci-lint run {patterns}"`,
-		"check:vet":       `"go vet work"`,
-		"check:test":      `"go test work"`,
-		"check:analyzers": `"go run ./tools/cmd/analyze"`,
-		"check:audit":     `"go run ./tools/cmd/audit"`,
-		"check:links":     `"go run ./tools/links"`,
-		"audit":           `"go run ./tools/cmd/audit"`,
-		"gate":            `"go run ./tools/gate"`,
-		"nightly":         `"go run ./tools/nightly"`,
+		"check:fmt":          `"go run ./tools/cmd/work golangci-lint fmt --diff {modules}"`,
+		"check:lint":         `"go run ./tools/cmd/work golangci-lint run {patterns}"`,
+		"check:vet":          `"go vet work"`,
+		"check:test":         `"go test work"`,
+		"check:analyzers":    `"go run ./tools/cmd/analyze"`,
+		"check:analyzers-v1": `"go run ./tools/cmd/analyze -v1"`,
+		"check:audit":        `"go run ./tools/cmd/audit"`,
+		"check:links":        `"go run ./tools/links"`,
+		"audit":              `"go run ./tools/cmd/audit"`,
+		"gate":               `"go run ./tools/gate"`,
+		"nightly":            `"go run ./tools/nightly"`,
 	} {
 		if got := all[name]["run"]; got != run {
 			t.Errorf("task %s runs %s; want %s", name, got, run)

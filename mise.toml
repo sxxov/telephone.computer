@@ -46,6 +46,10 @@ run = "go run ./tools/cmd/work golangci-lint run {patterns}"
 description = "Run our own analyzers (tools/analyzers) over go.work's modules, tests included, against tools/baselines/analyzers.txt"
 run = "go run ./tools/cmd/analyze"
 
+[tasks."check:analyzers-v1"]
+description = "Run the analyzers that also hold v1's connector runtime (analyzers.V1, packages/go.work) against tools/baselines/analyzers-v1.txt"
+run = "go run ./tools/cmd/analyze -v1"
+
 [tasks."check:audit"]
 description = "Run the shrink-only audit (tools/audit, RFC 11.5) against tools/baselines/audit.txt"
 run = "go run ./tools/cmd/audit"

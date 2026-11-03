@@ -30,6 +30,8 @@ type Check struct {
 	Analyzers []*analysis.Analyzer
 	// Extra adds findings that no analyzer produces, under rules of their own; it may be nil.
 	Extra func(root string) (rules []string, findings []baselines.Finding, err error)
+	// Workspace is the go.work file, relative to the root, whose modules the check loads; empty is workspace.Default.
+	Workspace string
 }
 
 // Options are the flags every baselined check takes.
@@ -43,7 +45,7 @@ type Options struct {
 // code: 0 when every finding is in the baseline and no entry is stale, 1 when not, 2 when the check could not run.
 func (c Check) Run(root string, patterns []string, opts Options, stdout, stderr io.Writer) int {
 	if len(patterns) == 0 {
-		modules, err := workspace.Modules(root)
+		modules, err := workspace.Of(root, c.Workspace)
 		if err != nil {
 			return c.fail(stderr, err)
 		}
@@ -98,8 +100,11 @@ func (c Check) findings(root string, patterns []string) ([]string, []baselines.F
 	var rules []string
 	var found []baselines.Finding
 	if len(c.Analyzers) > 0 {
-		var err error
-		if found, err = driver.Run(root, nil, c.Analyzers, patterns...); err != nil {
+		dir, gowork, err := workspace.Resolve(root, c.Workspace)
+		if err != nil {
+			return nil, nil, err
+		}
+		if found, err = driver.Run(dir, []string{workspace.Env(gowork)}, c.Analyzers, patterns...); err != nil {
 			return nil, nil, err
 		}
 		for _, analyzer := range c.Analyzers {
