@@ -33,8 +33,8 @@ Test the seam that breaks, with real data, in the one template for its kind. Tie
 
 ## Reference
 - `shared/harness/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
-- `shared/harness/sample_test.go#TestSampleL4RacingUploadsOfOneWindowStoreOneMemory`: L4, a handler in process
-  on a template file, its uploads racing, the sentinel in neither answer nor log.
+- `shared/harness/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
+  with the stub as its model, its uploads racing, the sentinel in neither answer nor log.
 - `shared/migrate/migrate_test.go#TestUp`: a product table test on SQLite.
 - The harness: `shared/sqlitetest/sqlitetest.go#Open`, `shared/httpstub/httpstub.go#New`,
   `shared/httpstub/httpstub.go#Cassette`, `shared/logtest/logtest.go#Writer` (with `Seen` to wait for a phrase).

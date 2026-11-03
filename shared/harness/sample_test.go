@@ -2,14 +2,15 @@ package harness_test
 
 import (
 	"context"
-	"database/sql"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"testing/synctest"
 	"time"
 
@@ -19,7 +20,6 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/sqlitetest"
 )
 
 // stateCache stands in for core code under an L1 test: it answers the server's state version, and asks the server
@@ -92,75 +92,108 @@ func TestSampleL1AStaleStateIsAskedForAgain(t *testing.T) {
 	}
 }
 
-// memories stands in for a server handler under an L4 test: POST /memories?key=&text= stores a memory once per key,
-// stamped with the time, and refuses one without a key. Neither its answers nor its log hold the text.
-func memories(db *sql.DB, logger *slog.Logger) http.Handler {
+const modelURL = "https://model.example.test/v1/memories"
+
+// memories stands in for a server handler under an L4 test: POST /memories?window= with the window's text as its body
+// asks the model for the window's memory once, however many devices upload the window at once, and answers 204, or
+// 503 when the model failed. Neither its answers nor its log hold the text, nor the model's answer, which may quote it.
+func memories(model *http.Client, logger *slog.Logger) http.Handler {
+	type making struct {
+		done chan struct{}
+		err  error
+	}
+	var mu sync.Mutex
+	made := map[string]*making{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.FormValue("key") == "" {
-			logger.Warn("refused an upload without a key")
-			http.Error(w, "an upload needs a key", http.StatusBadRequest)
-			return
+		window := r.URL.Query().Get("window")
+		mu.Lock()
+		m, first := made[window], false
+		if m == nil {
+			m, first = &making{done: make(chan struct{})}, true
+			made[window] = m
 		}
-		_, err := db.ExecContext(r.Context(), `INSERT INTO memory VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING`,
-			r.FormValue("key"), r.FormValue("text"), time.Now().Unix())
-		if err != nil {
-			logger.Error("store a memory", "err", err)
-			http.Error(w, "the memory was not stored", http.StatusInternalServerError)
+		mu.Unlock()
+		if first {
+			if m.err = ask(r.Context(), model, r.Body); m.err != nil {
+				mu.Lock()
+				delete(made, window) // the next upload asks again
+				mu.Unlock()
+			}
+			close(m.done)
+		}
+		<-m.done
+		if m.err != nil {
+			logger.Error("a window's memory was not made", "window", window, "err", m.err)
+			http.Error(w, "the memory was not made; send the window again", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 }
 
-// schema stands in for a store's migrations, such as a tenant file's.
-var schema = fstest.MapFS{"0001_baseline.sql": {Data: []byte(
-	"CREATE TABLE memory (key TEXT PRIMARY KEY, text TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;")}}
+// ask sends a window's text to the model. Its error holds the model's status alone.
+func ask(ctx context.Context, model *http.Client, text io.Reader) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, modelURL, text)
+	if err != nil {
+		return err
+	}
+	resp, err := model.Do(req)
+	if err != nil {
+		return err
+	}
+	if err := resp.Body.Close(); err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the model answered %d", resp.StatusCode)
+	}
+	return nil
+}
 
-// The L4 sample: the handler runs in process on a template copy of the schema, the uploads of each case race, and
-// their content, the sentinel, reaches neither an answer nor the log (C21).
-func TestSampleL4RacingUploadsOfOneWindowStoreOneMemory(t *testing.T) {
+// text is the content a device uploads for window: the sentinel, told apart by its window.
+func text(window string) string { return window + ": " + logtest.Sentinel }
+
+// The L4 sample: the handler runs in process, the uploads of each case race in a bubble, which fails at once if one
+// never returns, the strict stub is the model and answers each window once, and the content, the sentinel, reaches
+// neither an answer nor the log (C21).
+func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		keys    []string // "" is an upload without a key
-		stored  int
-		refused int
+		uploads []string // each upload's window
+		model   int      // the model's status
+		want    int      // each upload's
 	}{
-		"one upload":                       {keys: []string{"w1"}, stored: 1},
-		"two devices racing one window":    {keys: []string{"w1", "w1"}, stored: 1},
-		"two windows at once":              {keys: []string{"w1", "w2"}, stored: 2},
-		"an upload without a key":          {keys: []string{""}, refused: 1},
-		"many devices racing many windows": {keys: []string{"w1", "w2", "", "w1", "w3", "w2", "w1"}, stored: 3, refused: 1},
+		"one upload":                    {uploads: []string{"w1"}, model: http.StatusOK, want: http.StatusNoContent},
+		"two devices racing one window": {uploads: []string{"w1", "w1"}, model: http.StatusOK, want: http.StatusNoContent},
+		"many devices racing many windows": {uploads: []string{"w1", "w2", "w1", "w3", "w2", "w1"},
+			model: http.StatusOK, want: http.StatusNoContent},
+		"the model fails, quoting the text": {uploads: []string{"w1"},
+			model: http.StatusTooManyRequests, want: http.StatusServiceUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				db, log := sqlitetest.Open(t, sqlitetest.Mattn, schema), &logtest.Writer{}
-				handler := memories(db, slog.New(slog.NewTextHandler(log, nil)))
-				time.Sleep(time.Hour)
+				var exchanges []httpstub.Exchange
+				for _, window := range slices.Compact(slices.Sorted(slices.Values(tc.uploads))) {
+					exchanges = append(exchanges, httpstub.Exchange{
+						Request:  httpstub.Request{Method: http.MethodPost, URL: modelURL, Body: httpstub.Body(text(window))},
+						Response: httpstub.Response{Status: tc.model, Body: httpstub.Body(text(window))},
+					})
+				}
+				log := &logtest.Writer{}
+				handler := memories(httpstub.New(t, exchanges...), slog.New(slog.NewTextHandler(log, nil)))
 				var uploads sync.WaitGroup
-				refused := make(chan int, len(tc.keys))
-				for _, key := range tc.keys {
+				for _, window := range tc.uploads {
 					uploads.Go(func() {
 						rec := httptest.NewRecorder()
-						handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
-							"/memories?key="+key+"&text="+logtest.Sentinel, nil))
-						if rec.Code == http.StatusBadRequest {
-							refused <- 1
-						}
-						if rec.Code != http.StatusNoContent && rec.Code != http.StatusBadRequest ||
-							strings.Contains(rec.Body.String(), logtest.Sentinel) {
-							t.Errorf("upload of %q: %d %s", key, rec.Code, rec.Body)
+						handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/memories?window="+window,
+							strings.NewReader(text(window))))
+						if rec.Code != tc.want || strings.Contains(rec.Body.String(), logtest.Sentinel) {
+							t.Errorf("upload of %s: %d %q; want %d without the content", window, rec.Code, rec.Body, tc.want)
 						}
 					})
 				}
 				uploads.Wait()
-				var stored int
-				var at int64
-				err := db.QueryRow(`SELECT count(*), coalesce(max(created_at), ?) FROM memory`, time.Now().Unix()).Scan(&stored, &at)
-				if err != nil || stored != tc.stored || len(refused) != tc.refused || !time.Unix(at, 0).Equal(time.Now()) {
-					t.Errorf("stored %d at %v, refused %d (%v); want %d at %v, %d refused", stored, time.Unix(at, 0).UTC(),
-						len(refused), err, tc.stored, time.Now(), tc.refused)
-				}
 				if strings.Contains(log.String(), logtest.Sentinel) {
 					t.Errorf("the log holds the content:\n%s", log)
 				}
