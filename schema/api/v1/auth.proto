@@ -53,6 +53,7 @@ message SignInRequest {
   string nonce = 3 [
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
+      // At least 128 bits, base64url.
       min_len: 22
       max_len: 128
     }
