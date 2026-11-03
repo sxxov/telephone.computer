@@ -34,7 +34,7 @@ func run(dir string, stdout, stderr io.Writer) error {
 		_, err = fmt.Fprintf(stdout, "breaking: %.12s has no schema, so nothing can break\n", base)
 		return err
 	}
-	against, err := git.Raw(dir, "archive", "--format=tar", base, "buf.yaml", "schema")
+	against, err := git.Raw(dir, nil, "archive", "--format=tar", base, "buf.yaml", "schema")
 	if err != nil {
 		return err
 	}

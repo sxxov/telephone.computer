@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/git"
 )
 
 // Repo is a git repository a test owns, in a folder of its own with main checked out. Its own configuration gives it an
@@ -42,7 +42,7 @@ func NewRepo(t testing.TB) *Repo {
 // Git runs git with args in the repository and returns its output, trimmed. It fails the test on any error.
 func (r *Repo) Git(args ...string) string {
 	r.t.Helper()
-	out, err := command.Output(r.t.Context(), command.Spec{Dir: r.Dir, Env: isolated}, "git", args...)
+	out, err := git.Raw(r.Dir, isolated, args...)
 	if err != nil {
 		r.t.Fatal(err)
 	}

@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 )
 
 func TestRepo(t *testing.T) {
@@ -39,8 +39,7 @@ func TestRepoCommitsForCodeUnderTest(t *testing.T) {
 	if err := os.Chmod(hook, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := command.Run(t.Context(), command.Spec{Dir: r.Dir}, "git", "commit", "--quiet", "--allow-empty", "-m", "Plain")
-	if err != nil {
+	if err := git.Run(r.Dir, "commit", "--quiet", "--allow-empty", "-m", "Plain"); err != nil {
 		t.Fatalf("a plain git commit failed: %v", err)
 	}
 	if who := r.Git("log", "-1", "--format=%an <%ae> %G?"); who != "fixture <fixture@example.invalid> N" {

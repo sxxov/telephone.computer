@@ -129,7 +129,7 @@ func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr
 		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
 	}
 	var before baselines.File
-	if out, err := git.Raw(root, "show", base+":"+c.Baseline); err == nil { // a base without the baseline is the check landing: nothing before
+	if out, err := git.Raw(root, nil, "show", base+":"+c.Baseline); err == nil { // a base without the baseline is the check landing: nothing before
 		if before, err = baselines.Parse(bytes.NewReader(out)); err != nil {
 			return c.fail(stderr, fmt.Errorf("%s at %s: %w", c.Baseline, base, err))
 		}

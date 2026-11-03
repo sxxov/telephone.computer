@@ -144,7 +144,7 @@ func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
 // testdata, where analyzers keep stubs of generated packages.
 func lsFiles(pathspecs ...string) ([]string, error) {
 	args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)
-	out, err := git.Raw("", append(args, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
+	out, err := git.Raw("", nil, append(args, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
 	if err != nil {
 		return nil, err
 	}

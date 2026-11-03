@@ -69,7 +69,7 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 
 // tracked lists the tracked .md files.
 func tracked(root string) ([]string, error) {
-	out, err := git.Raw(root, "ls-files", "-z", "--", "*.md")
+	out, err := git.Raw(root, nil, "ls-files", "-z", "--", "*.md")
 	if err != nil {
 		return nil, err
 	}
