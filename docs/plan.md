@@ -55,13 +55,12 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-01 | Write the new `agents.md` and freeze v1 | agent-efficiency-consultant | — | S0 | todo |
-| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-01, V0-03, V0-04 | S0 | todo |
+| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03, V0-04 | S0 | todo |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | todo |
 | V0-04 | Write `docs/product.md` | product-steward | V0-03 | S0 | todo |
-| V0-05 | Rewrite auto-memory to owner preferences | agent-efficiency-consultant | V0-01 | S0 | todo |
+| V0-05 | Rewrite auto-memory to owner preferences | agent-efficiency-consultant | — | S0 | todo |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | todo |
-| V1-01 | Lay out the monorepo and `mise` | tooling-engineer | V0-01 | S1 | todo |
+| V1-01 | Lay out the monorepo and `mise` | tooling-engineer | — | S1 | todo |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | V1-01 | S1 | todo |
 | V1-03 | Build the codegen plugin | contracts-engineer | V1-02 | S1 | todo |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | V1-02 | S1 | todo |
@@ -162,20 +161,11 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 
 ## Sprint 0: settle (exit: the tree describes only v3, and agents read the new instructions)
 
-### V0-01 · Write the new `agents.md` and freeze v1
-**Role** agent-efficiency-consultant · **With** chief-architect · **RFC** [§11.2](architecture/rfc-v3.md#112-agentsmd-draft-replaces-the-current-file-and-docsagents) [§11.7](architecture/rfc-v3.md#117-docs-and-memory)
-- **Goal.** Every agent that opens this repository gets the v3 operating model in at most 60 lines.
-- **Notes.** Start from the RFC's draft. Add the transition: v1 (`packages/`, the RN app, the TS server) is frozen, and
-  takes only crash and data-loss fixes to the owner's v0.x build until cutover; new work goes in v3 paths. Replace
-  `docs/agents/*` and `docs-and-skills.md` with pointers to the manifesto, team and plan. Keep the product invariants
-  and the owner-only list.
-- **Done when.** `agents.md` is at most 60 lines, and the manifesto, team and plan are linked. Every path it names
-  exists, or is marked pending with the ticket that creates it. Until V5-04, it points at the RFC for the architecture.
-
 ### V0-02 · Archive history and clear the tree
 **Role** agent-efficiency-consultant · **RFC** [§11.7](architecture/rfc-v3.md#117-docs-and-memory) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D10)
 - **Goal.** Docs describe only the present, and the past is one git tag away.
-- **Notes.** Create the local tag `archive/2026-11` (never pushed). Remove plans 000–064, the ledger,
+- **Notes.** Create the local tag `archive/2026-11` (never pushed) on `f5529c5d`, the last commit before V0-01 turned
+  `docs/agents/*` into pointers. Remove plans 000–064, the ledger,
   `ui-library-ledger`, the superseded requirement text, `target.md`, `anti-patterns.md`, `ui-library.md` and
   `.agents/skills`. Keep `docs/research/`. A v1 fix that needs old text reads it from the tag. Update every role file
   that cites a moved file (the art director's and the chat UX design engineer's do).
