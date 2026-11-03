@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"telephone.computer/core/api"
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -134,6 +135,41 @@ func TestSinks(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The app sends Foreground at once, even while a Background it sent before has not reached the core, and each call
+// runs on a goroutine of its own. Call counts each call before it returns, so that Background answers at once,
+// whichever goroutine runs first, rather than keep its grace and disconnect the app in the foreground.
+func TestABackgroundSentBeforeAForegroundNeverOutlastsIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		bound := api.NewCore(host{})
+		call := func(method string, request proto.Message) sink {
+			s := make(sink, 2)
+			bound.Call(method, encode(request), s)
+			return s
+		}
+		answered := func(name string, s sink) {
+			if e, ok := s.await(); !ok || e.done {
+				t.Fatalf("%s's first event %+v (%t); want its answer", name, e, ok)
+			}
+			if e, ok := s.await(); !ok || !e.done || e.err != nil {
+				t.Fatalf("%s's second event %+v (%t); want Done(nil)", name, e, ok)
+			}
+		}
+		answered("the first Foreground", call(corev1.LifecycleServiceForegroundProcedure, &corev1.ForegroundRequest{}))
+		for range 20 {
+			begin := time.Now()
+			deadline := timestamppb.New(begin.Add(time.Minute))
+			away := call(corev1.LifecycleServiceBackgroundProcedure, &corev1.BackgroundRequest{Deadline: deadline})
+			back := call(corev1.LifecycleServiceForegroundProcedure, &corev1.ForegroundRequest{})
+			answered("Background", away)
+			answered("Foreground", back)
+			if took := time.Since(begin); took != 0 {
+				t.Fatalf("the Background sent first answered after %s; want at once", took)
+			}
+		}
+	})
 }
 
 // A started core's subscription sends the first snapshot from its own copy of the request, and after the app cancels

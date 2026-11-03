@@ -329,6 +329,37 @@ func TestWakeFailsWithAPassThatFailed(t *testing.T) {
 	})
 }
 
+// The adapter sends Foreground at once, and each call runs on a goroutine of its own, so a Background the adapter sent
+// first can reach the core after the Foreground. The order the adapter sent them in decides, not the scheduler: that
+// Background does nothing, and the app in the foreground keeps its connections and its foreground.
+func TestTheOrderTheAppSentCallsInDecidesNotTheScheduler(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		l := newLink(closed)
+		c := started(l)
+		foreground(t, c)
+		away := c.Sent(t.Context(), corev1.LifecycleServiceBackgroundProcedure)
+		back := c.Sent(t.Context(), corev1.LifecycleServiceForegroundProcedure)
+		if _, err := c.Foreground(back, &corev1.ForegroundRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		begin := time.Now()
+		if _, err := c.Background(away, &corev1.BackgroundRequest{Deadline: in(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(begin); took != 0 {
+			t.Errorf("the Background sent first answered after %s; want at once", took)
+		}
+		wake(t, c, l.doorbell(), time.Minute)
+		expect(t, "a Background that reached the core after the Foreground sent after it", map[*link][]string{
+			l: {"connect@0s", "probe@0s"},
+		})
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 // A connection made on the old network is dead, so back online in the foreground the core replaces every connection at
 // once. Offline, Foreground connects but probes nothing; in the background, the core waits.
 func TestNetworkChangedReconnectsInTheForegroundOnceBackOnline(t *testing.T) {

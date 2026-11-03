@@ -58,11 +58,14 @@ func NewCore(host PlatformHost) *Core {
 }
 
 // Call starts a unary method and returns at once. Its answer reaches sink.Next, then sink.Done(nil); a failure reaches
-// sink.Done alone. Nothing cancels it: a command runs to its end, whether or not the screen that sent it remains.
+// sink.Done alone. Nothing cancels it: a command runs to its end, whether or not the screen that sent it remains. The
+// core counts the call before Call returns, so the order the app sends lifecycle calls in decides how they meet, not
+// the order their goroutines run in.
 func (c *Core) Call(method string, request []byte, sink Sink) {
 	request = bytes.Clone(request)
+	ctx := c.core.Sent(context.Background(), method)
 	go func() {
-		answer, err := corev1.Call(context.Background(), c.core, method, request)
+		answer, err := corev1.Call(ctx, c.core, method, request)
 		if err == nil {
 			sink.Next(answer)
 		}
