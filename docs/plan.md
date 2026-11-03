@@ -241,7 +241,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From V1-14's conformance review: the seed-case readers (`CasePath`, `Cases`, `ReadCase`) move into a package that
   only tests import, listed in `scope.Harness`. devclient takes the login statuses and the linked-account page from
   the generated core API, not from string literals and JSON. The three test helpers that write and approve a seed
-  case (`approved`, `toApprove`, review's `main_test`) become one there.
+  case (`approved`, `toApprove`, review's `main_test`) become one there. A capture holds its `*wa.WhatsAppClient`,
+  set once, so no site type-checks the client again. The audit switches on the rules' own `zeroValue` and `mapID`
+  results, so the order `isZeroed` before `isIDName` lives in one place (V1-14's last conformance review, declined
+  in frozen v1).
 
   From V1-14's last security review:
   - The id map becomes one-to-one at every width: a keyed permutation that keeps the format, so a number maps the
@@ -250,6 +253,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - Above MaxInt64, `unsignedRule` and the review honour `isZeroed`.
   - `msgOrderID` is the phone's message counter and stays zeroed. If a reader ever needs it, write each order's rank
     among the recording's orders, never the value.
+  - The leak check walks every folder that holds recordings waiting for a stamp, not only the cases and held ones,
+    so the summary the reviewer reads covers everything that will be stamped.
 
   The harness's checks only ever get stricter (V1-07's security review): `logtest.Holds` squeezes every
   non-alphanumeric run to one space and drops `0x`, catching `% #x`, `%c`, `%o`, `%U`, `%b` and comma-separated
