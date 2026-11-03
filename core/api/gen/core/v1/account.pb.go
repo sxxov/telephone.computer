@@ -23,6 +23,54 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// LoginStepRefusal is why the core refused a submission.
+type LoginStepRefusal int32
+
+const (
+	LoginStepRefusal_LOGIN_STEP_REFUSAL_UNSPECIFIED LoginStepRefusal = 0
+	// The login has moved past this step, or ended.
+	LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED LoginStepRefusal = 1
+)
+
+// Enum value maps for LoginStepRefusal.
+var (
+	LoginStepRefusal_name = map[int32]string{
+		0: "LOGIN_STEP_REFUSAL_UNSPECIFIED",
+		1: "LOGIN_STEP_REFUSAL_STEP_PASSED",
+	}
+	LoginStepRefusal_value = map[string]int32{
+		"LOGIN_STEP_REFUSAL_UNSPECIFIED": 0,
+		"LOGIN_STEP_REFUSAL_STEP_PASSED": 1,
+	}
+)
+
+func (x LoginStepRefusal) Enum() *LoginStepRefusal {
+	p := new(LoginStepRefusal)
+	*p = x
+	return p
+}
+
+func (x LoginStepRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LoginStepRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_account_proto_enumTypes[0].Descriptor()
+}
+
+func (LoginStepRefusal) Type() protoreflect.EnumType {
+	return &file_core_v1_account_proto_enumTypes[0]
+}
+
+func (x LoginStepRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LoginStepRefusal.Descriptor instead.
+func (LoginStepRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
+}
+
 // LoginDisplay is what a display-and-wait step shows.
 type LoginDisplay int32
 
@@ -63,11 +111,11 @@ func (x LoginDisplay) String() string {
 }
 
 func (LoginDisplay) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[0].Descriptor()
+	return file_core_v1_account_proto_enumTypes[1].Descriptor()
 }
 
 func (LoginDisplay) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[0]
+	return &file_core_v1_account_proto_enumTypes[1]
 }
 
 func (x LoginDisplay) Number() protoreflect.EnumNumber {
@@ -76,7 +124,7 @@ func (x LoginDisplay) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LoginDisplay.Descriptor instead.
 func (LoginDisplay) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
 }
 
 // LoginFieldType is the kind of value a login field holds.
@@ -135,11 +183,11 @@ func (x LoginFieldType) String() string {
 }
 
 func (LoginFieldType) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[1].Descriptor()
+	return file_core_v1_account_proto_enumTypes[2].Descriptor()
 }
 
 func (LoginFieldType) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[1]
+	return &file_core_v1_account_proto_enumTypes[2]
 }
 
 func (x LoginFieldType) Number() protoreflect.EnumNumber {
@@ -148,7 +196,7 @@ func (x LoginFieldType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LoginFieldType.Descriptor instead.
 func (LoginFieldType) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
 }
 
 // SyncState is how a login's connection stands, from bridgev2's bridge state.
@@ -207,11 +255,11 @@ func (x SyncState) String() string {
 }
 
 func (SyncState) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_account_proto_enumTypes[2].Descriptor()
+	return file_core_v1_account_proto_enumTypes[3].Descriptor()
 }
 
 func (SyncState) Type() protoreflect.EnumType {
-	return &file_core_v1_account_proto_enumTypes[2]
+	return &file_core_v1_account_proto_enumTypes[3]
 }
 
 func (x SyncState) Number() protoreflect.EnumNumber {
@@ -220,7 +268,627 @@ func (x SyncState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SyncState.Descriptor instead.
 func (SyncState) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
+}
+
+// LoginFlowsRequest is empty.
+type LoginFlowsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginFlowsRequest) Reset() {
+	*x = LoginFlowsRequest{}
+	mi := &file_core_v1_account_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginFlowsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginFlowsRequest) ProtoMessage() {}
+
+func (x *LoginFlowsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginFlowsRequest.ProtoReflect.Descriptor instead.
+func (*LoginFlowsRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
+}
+
+// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
+type LoginFlowsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The flows.
+	Flows         []*LoginFlow `protobuf:"bytes,1,rep,name=flows,proto3" json:"flows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginFlowsResponse) Reset() {
+	*x = LoginFlowsResponse{}
+	mi := &file_core_v1_account_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginFlowsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginFlowsResponse) ProtoMessage() {}
+
+func (x *LoginFlowsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginFlowsResponse.ProtoReflect.Descriptor instead.
+func (*LoginFlowsResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LoginFlowsResponse) GetFlows() []*LoginFlow {
+	if x != nil {
+		return x.Flows
+	}
+	return nil
+}
+
+// LoginFlow is one way to link a network.
+type LoginFlow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The flow's key, which StartLogin takes.
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// The network's name, as its connector gives it.
+	NetworkName string `protobuf:"bytes,2,opt,name=network_name,json=networkName,proto3" json:"network_name,omitempty"`
+	// The flow's name, as the connector gives it: "Pairing code", say.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// What the flow asks of the user, as the connector gives it.
+	Description   string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginFlow) Reset() {
+	*x = LoginFlow{}
+	mi := &file_core_v1_account_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginFlow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginFlow) ProtoMessage() {}
+
+func (x *LoginFlow) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginFlow.ProtoReflect.Descriptor instead.
+func (*LoginFlow) Descriptor() ([]byte, []int) {
 	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *LoginFlow) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *LoginFlow) GetNetworkName() string {
+	if x != nil {
+		return x.NetworkName
+	}
+	return ""
+}
+
+func (x *LoginFlow) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LoginFlow) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+// StartLoginRequest names the flow to start.
+type StartLoginRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The flow, as LoginFlows names it.
+	FlowKey       string `protobuf:"bytes,1,opt,name=flow_key,json=flowKey,proto3" json:"flow_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartLoginRequest) Reset() {
+	*x = StartLoginRequest{}
+	mi := &file_core_v1_account_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartLoginRequest) ProtoMessage() {}
+
+func (x *StartLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartLoginRequest.ProtoReflect.Descriptor instead.
+func (*StartLoginRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *StartLoginRequest) GetFlowKey() string {
+	if x != nil {
+		return x.FlowKey
+	}
+	return ""
+}
+
+// StartLoginResponse names the new login, whose first step ObserveLogin streams.
+type StartLoginResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login's key.
+	LoginKey      string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartLoginResponse) Reset() {
+	*x = StartLoginResponse{}
+	mi := &file_core_v1_account_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartLoginResponse) ProtoMessage() {}
+
+func (x *StartLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartLoginResponse.ProtoReflect.Descriptor instead.
+func (*StartLoginResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *StartLoginResponse) GetLoginKey() string {
+	if x != nil {
+		return x.LoginKey
+	}
+	return ""
+}
+
+// SubmitLoginStepRequest answers one step of a login.
+type SubmitLoginStepRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login.
+	LoginKey string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	// The step answered, as its row names it.
+	StepKey string `protobuf:"bytes,2,opt,name=step_key,json=stepKey,proto3" json:"step_key,omitempty"`
+	// A value for each of the step's fields.
+	Inputs        []*LoginInput `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitLoginStepRequest) Reset() {
+	*x = SubmitLoginStepRequest{}
+	mi := &file_core_v1_account_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitLoginStepRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitLoginStepRequest) ProtoMessage() {}
+
+func (x *SubmitLoginStepRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitLoginStepRequest.ProtoReflect.Descriptor instead.
+func (*SubmitLoginStepRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SubmitLoginStepRequest) GetLoginKey() string {
+	if x != nil {
+		return x.LoginKey
+	}
+	return ""
+}
+
+func (x *SubmitLoginStepRequest) GetStepKey() string {
+	if x != nil {
+		return x.StepKey
+	}
+	return ""
+}
+
+func (x *SubmitLoginStepRequest) GetInputs() []*LoginInput {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
+// LoginInput is one field's value.
+type LoginInput struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The field's id.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// What the user typed, or the cookie the web view read.
+	Value         string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginInput) Reset() {
+	*x = LoginInput{}
+	mi := &file_core_v1_account_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginInput) ProtoMessage() {}
+
+func (x *LoginInput) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginInput.ProtoReflect.Descriptor instead.
+func (*LoginInput) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *LoginInput) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LoginInput) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+// SubmitLoginStepResponse is a submission's closed outcome.
+type SubmitLoginStepResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What became of the tap.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*SubmitLoginStepResponse_Accepted_
+	//	*SubmitLoginStepResponse_Refused_
+	Outcome       isSubmitLoginStepResponse_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitLoginStepResponse) Reset() {
+	*x = SubmitLoginStepResponse{}
+	mi := &file_core_v1_account_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitLoginStepResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitLoginStepResponse) ProtoMessage() {}
+
+func (x *SubmitLoginStepResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitLoginStepResponse.ProtoReflect.Descriptor instead.
+func (*SubmitLoginStepResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SubmitLoginStepResponse) GetOutcome() isSubmitLoginStepResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *SubmitLoginStepResponse) GetAccepted() *SubmitLoginStepResponse_Accepted {
+	if x != nil {
+		if x, ok := x.Outcome.(*SubmitLoginStepResponse_Accepted_); ok {
+			return x.Accepted
+		}
+	}
+	return nil
+}
+
+func (x *SubmitLoginStepResponse) GetRefused() *SubmitLoginStepResponse_Refused {
+	if x != nil {
+		if x, ok := x.Outcome.(*SubmitLoginStepResponse_Refused_); ok {
+			return x.Refused
+		}
+	}
+	return nil
+}
+
+type isSubmitLoginStepResponse_Outcome interface {
+	isSubmitLoginStepResponse_Outcome()
+}
+
+type SubmitLoginStepResponse_Accepted_ struct {
+	// The connector has the values; the login's next step, or this one with its error, follows in ObserveLogin.
+	Accepted *SubmitLoginStepResponse_Accepted `protobuf:"bytes,1,opt,name=accepted,proto3,oneof"`
+}
+
+type SubmitLoginStepResponse_Refused_ struct {
+	// Nothing was submitted.
+	Refused *SubmitLoginStepResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
+}
+
+func (*SubmitLoginStepResponse_Accepted_) isSubmitLoginStepResponse_Outcome() {}
+
+func (*SubmitLoginStepResponse_Refused_) isSubmitLoginStepResponse_Outcome() {}
+
+// CancelLoginRequest names the login to cancel.
+type CancelLoginRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login.
+	LoginKey      string `protobuf:"bytes,1,opt,name=login_key,json=loginKey,proto3" json:"login_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelLoginRequest) Reset() {
+	*x = CancelLoginRequest{}
+	mi := &file_core_v1_account_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelLoginRequest) ProtoMessage() {}
+
+func (x *CancelLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelLoginRequest.ProtoReflect.Descriptor instead.
+func (*CancelLoginRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CancelLoginRequest) GetLoginKey() string {
+	if x != nil {
+		return x.LoginKey
+	}
+	return ""
+}
+
+// CancelLoginResponse is empty: the login is over, if it was in progress.
+type CancelLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelLoginResponse) Reset() {
+	*x = CancelLoginResponse{}
+	mi := &file_core_v1_account_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelLoginResponse) ProtoMessage() {}
+
+func (x *CancelLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelLoginResponse.ProtoReflect.Descriptor instead.
+func (*CancelLoginResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{9}
+}
+
+// LogoutRequest names the login to unlink.
+type LogoutRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login, as ObserveSyncStatus names it.
+	AccountKey    string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutRequest) Reset() {
+	*x = LogoutRequest{}
+	mi := &file_core_v1_account_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutRequest) ProtoMessage() {}
+
+func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
+func (*LogoutRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *LogoutRequest) GetAccountKey() string {
+	if x != nil {
+		return x.AccountKey
+	}
+	return ""
+}
+
+// LogoutResponse is empty: the login is unlinked, and its rows are gone.
+type LogoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutResponse) Reset() {
+	*x = LogoutResponse{}
+	mi := &file_core_v1_account_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutResponse) ProtoMessage() {}
+
+func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
+func (*LogoutResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{11}
 }
 
 // ObserveLoginRequest names the login in progress.
@@ -234,7 +902,7 @@ type ObserveLoginRequest struct {
 
 func (x *ObserveLoginRequest) Reset() {
 	*x = ObserveLoginRequest{}
-	mi := &file_core_v1_account_proto_msgTypes[0]
+	mi := &file_core_v1_account_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -246,7 +914,7 @@ func (x *ObserveLoginRequest) String() string {
 func (*ObserveLoginRequest) ProtoMessage() {}
 
 func (x *ObserveLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[0]
+	mi := &file_core_v1_account_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -259,7 +927,7 @@ func (x *ObserveLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveLoginRequest.ProtoReflect.Descriptor instead.
 func (*ObserveLoginRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ObserveLoginRequest) GetLoginKey() string {
@@ -284,7 +952,7 @@ type ObserveLoginResponse struct {
 
 func (x *ObserveLoginResponse) Reset() {
 	*x = ObserveLoginResponse{}
-	mi := &file_core_v1_account_proto_msgTypes[1]
+	mi := &file_core_v1_account_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -296,7 +964,7 @@ func (x *ObserveLoginResponse) String() string {
 func (*ObserveLoginResponse) ProtoMessage() {}
 
 func (x *ObserveLoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[1]
+	mi := &file_core_v1_account_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -309,7 +977,7 @@ func (x *ObserveLoginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveLoginResponse.ProtoReflect.Descriptor instead.
 func (*ObserveLoginResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ObserveLoginResponse) GetSnapshot() bool {
@@ -350,7 +1018,7 @@ type LoginStep struct {
 
 func (x *LoginStep) Reset() {
 	*x = LoginStep{}
-	mi := &file_core_v1_account_proto_msgTypes[2]
+	mi := &file_core_v1_account_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -362,7 +1030,7 @@ func (x *LoginStep) String() string {
 func (*LoginStep) ProtoMessage() {}
 
 func (x *LoginStep) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[2]
+	mi := &file_core_v1_account_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -375,7 +1043,7 @@ func (x *LoginStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStep.ProtoReflect.Descriptor instead.
 func (*LoginStep) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{2}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *LoginStep) GetKey() string {
@@ -424,7 +1092,7 @@ type LoginStepKind struct {
 
 func (x *LoginStepKind) Reset() {
 	*x = LoginStepKind{}
-	mi := &file_core_v1_account_proto_msgTypes[3]
+	mi := &file_core_v1_account_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -436,7 +1104,7 @@ func (x *LoginStepKind) String() string {
 func (*LoginStepKind) ProtoMessage() {}
 
 func (x *LoginStepKind) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[3]
+	mi := &file_core_v1_account_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -449,7 +1117,7 @@ func (x *LoginStepKind) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStepKind.ProtoReflect.Descriptor instead.
 func (*LoginStepKind) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *LoginStepKind) GetKind() isLoginStepKind_Kind {
@@ -542,7 +1210,7 @@ type LoginField struct {
 
 func (x *LoginField) Reset() {
 	*x = LoginField{}
-	mi := &file_core_v1_account_proto_msgTypes[4]
+	mi := &file_core_v1_account_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -554,7 +1222,7 @@ func (x *LoginField) String() string {
 func (*LoginField) ProtoMessage() {}
 
 func (x *LoginField) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[4]
+	mi := &file_core_v1_account_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -567,7 +1235,7 @@ func (x *LoginField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginField.ProtoReflect.Descriptor instead.
 func (*LoginField) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{4}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LoginField) GetId() string {
@@ -614,7 +1282,7 @@ type ObserveSyncStatusRequest struct {
 
 func (x *ObserveSyncStatusRequest) Reset() {
 	*x = ObserveSyncStatusRequest{}
-	mi := &file_core_v1_account_proto_msgTypes[5]
+	mi := &file_core_v1_account_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +1294,7 @@ func (x *ObserveSyncStatusRequest) String() string {
 func (*ObserveSyncStatusRequest) ProtoMessage() {}
 
 func (x *ObserveSyncStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[5]
+	mi := &file_core_v1_account_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +1307,7 @@ func (x *ObserveSyncStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveSyncStatusRequest.ProtoReflect.Descriptor instead.
 func (*ObserveSyncStatusRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{5}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{17}
 }
 
 // ObserveSyncStatusResponse is one update to the observed logins, in the shape RowChange describes.
@@ -657,7 +1325,7 @@ type ObserveSyncStatusResponse struct {
 
 func (x *ObserveSyncStatusResponse) Reset() {
 	*x = ObserveSyncStatusResponse{}
-	mi := &file_core_v1_account_proto_msgTypes[6]
+	mi := &file_core_v1_account_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +1337,7 @@ func (x *ObserveSyncStatusResponse) String() string {
 func (*ObserveSyncStatusResponse) ProtoMessage() {}
 
 func (x *ObserveSyncStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[6]
+	mi := &file_core_v1_account_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +1350,7 @@ func (x *ObserveSyncStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveSyncStatusResponse.ProtoReflect.Descriptor instead.
 func (*ObserveSyncStatusResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{6}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ObserveSyncStatusResponse) GetSnapshot() bool {
@@ -725,7 +1393,7 @@ type SyncStatusRow struct {
 
 func (x *SyncStatusRow) Reset() {
 	*x = SyncStatusRow{}
-	mi := &file_core_v1_account_proto_msgTypes[7]
+	mi := &file_core_v1_account_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -737,7 +1405,7 @@ func (x *SyncStatusRow) String() string {
 func (*SyncStatusRow) ProtoMessage() {}
 
 func (x *SyncStatusRow) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[7]
+	mi := &file_core_v1_account_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -750,7 +1418,7 @@ func (x *SyncStatusRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncStatusRow.ProtoReflect.Descriptor instead.
 func (*SyncStatusRow) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{7}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SyncStatusRow) GetKey() string {
@@ -788,6 +1456,89 @@ func (x *SyncStatusRow) GetMessage() string {
 	return ""
 }
 
+// Accepted says the connector has the values.
+type SubmitLoginStepResponse_Accepted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitLoginStepResponse_Accepted) Reset() {
+	*x = SubmitLoginStepResponse_Accepted{}
+	mi := &file_core_v1_account_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitLoginStepResponse_Accepted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitLoginStepResponse_Accepted) ProtoMessage() {}
+
+func (x *SubmitLoginStepResponse_Accepted) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitLoginStepResponse_Accepted.ProtoReflect.Descriptor instead.
+func (*SubmitLoginStepResponse_Accepted) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{7, 0}
+}
+
+// Refused says why nothing was submitted.
+type SubmitLoginStepResponse_Refused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why.
+	Reason        LoginStepRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.LoginStepRefusal" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubmitLoginStepResponse_Refused) Reset() {
+	*x = SubmitLoginStepResponse_Refused{}
+	mi := &file_core_v1_account_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubmitLoginStepResponse_Refused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubmitLoginStepResponse_Refused) ProtoMessage() {}
+
+func (x *SubmitLoginStepResponse_Refused) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_account_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubmitLoginStepResponse_Refused.ProtoReflect.Descriptor instead.
+func (*SubmitLoginStepResponse_Refused) Descriptor() ([]byte, []int) {
+	return file_core_v1_account_proto_rawDescGZIP(), []int{7, 1}
+}
+
+func (x *SubmitLoginStepResponse_Refused) GetReason() LoginStepRefusal {
+	if x != nil {
+		return x.Reason
+	}
+	return LoginStepRefusal_LOGIN_STEP_REFUSAL_UNSPECIFIED
+}
+
 // DisplayAndWait shows something and waits for the network: WhatsApp's pairing code, or a QR code.
 type LoginStepKind_DisplayAndWait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -803,7 +1554,7 @@ type LoginStepKind_DisplayAndWait struct {
 
 func (x *LoginStepKind_DisplayAndWait) Reset() {
 	*x = LoginStepKind_DisplayAndWait{}
-	mi := &file_core_v1_account_proto_msgTypes[8]
+	mi := &file_core_v1_account_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -815,7 +1566,7 @@ func (x *LoginStepKind_DisplayAndWait) String() string {
 func (*LoginStepKind_DisplayAndWait) ProtoMessage() {}
 
 func (x *LoginStepKind_DisplayAndWait) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[8]
+	mi := &file_core_v1_account_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -828,7 +1579,7 @@ func (x *LoginStepKind_DisplayAndWait) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStepKind_DisplayAndWait.ProtoReflect.Descriptor instead.
 func (*LoginStepKind_DisplayAndWait) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3, 0}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 0}
 }
 
 func (x *LoginStepKind_DisplayAndWait) GetDisplay() LoginDisplay {
@@ -863,7 +1614,7 @@ type LoginStepKind_UserInput struct {
 
 func (x *LoginStepKind_UserInput) Reset() {
 	*x = LoginStepKind_UserInput{}
-	mi := &file_core_v1_account_proto_msgTypes[9]
+	mi := &file_core_v1_account_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +1626,7 @@ func (x *LoginStepKind_UserInput) String() string {
 func (*LoginStepKind_UserInput) ProtoMessage() {}
 
 func (x *LoginStepKind_UserInput) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[9]
+	mi := &file_core_v1_account_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +1639,7 @@ func (x *LoginStepKind_UserInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStepKind_UserInput.ProtoReflect.Descriptor instead.
 func (*LoginStepKind_UserInput) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3, 1}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 1}
 }
 
 func (x *LoginStepKind_UserInput) GetFields() []*LoginField {
@@ -916,7 +1667,7 @@ type LoginStepKind_Cookies struct {
 
 func (x *LoginStepKind_Cookies) Reset() {
 	*x = LoginStepKind_Cookies{}
-	mi := &file_core_v1_account_proto_msgTypes[10]
+	mi := &file_core_v1_account_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -928,7 +1679,7 @@ func (x *LoginStepKind_Cookies) String() string {
 func (*LoginStepKind_Cookies) ProtoMessage() {}
 
 func (x *LoginStepKind_Cookies) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[10]
+	mi := &file_core_v1_account_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -941,7 +1692,7 @@ func (x *LoginStepKind_Cookies) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStepKind_Cookies.ProtoReflect.Descriptor instead.
 func (*LoginStepKind_Cookies) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3, 2}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 2}
 }
 
 func (x *LoginStepKind_Cookies) GetUrl() string {
@@ -983,7 +1734,7 @@ type LoginStepKind_Complete struct {
 
 func (x *LoginStepKind_Complete) Reset() {
 	*x = LoginStepKind_Complete{}
-	mi := &file_core_v1_account_proto_msgTypes[11]
+	mi := &file_core_v1_account_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1746,7 @@ func (x *LoginStepKind_Complete) String() string {
 func (*LoginStepKind_Complete) ProtoMessage() {}
 
 func (x *LoginStepKind_Complete) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_account_proto_msgTypes[11]
+	mi := &file_core_v1_account_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1759,7 @@ func (x *LoginStepKind_Complete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStepKind_Complete.ProtoReflect.Descriptor instead.
 func (*LoginStepKind_Complete) Descriptor() ([]byte, []int) {
-	return file_core_v1_account_proto_rawDescGZIP(), []int{3, 3}
+	return file_core_v1_account_proto_rawDescGZIP(), []int{15, 3}
 }
 
 func (x *LoginStepKind_Complete) GetAccountKey() string {
@@ -1022,7 +1773,42 @@ var File_core_v1_account_proto protoreflect.FileDescriptor
 
 const file_core_v1_account_proto_rawDesc = "" +
 	"\n" +
-	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"8\n" +
+	"\x15core/v1/account.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\x13\n" +
+	"\x11LoginFlowsRequest\">\n" +
+	"\x12LoginFlowsResponse\x12(\n" +
+	"\x05flows\x18\x01 \x03(\v2\x12.core.v1.LoginFlowR\x05flows\"\x8e\x01\n" +
+	"\tLoginFlow\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x03key\x12'\n" +
+	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12\x18\n" +
+	"\x04name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x03R\x04name\x12&\n" +
+	"\vdescription\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\vdescription\"4\n" +
+	"\x11StartLoginRequest\x12\x1f\n" +
+	"\bflow_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\aflowKey\"7\n" +
+	"\x12StartLoginResponse\x12!\n" +
+	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x89\x01\n" +
+	"\x16SubmitLoginStepRequest\x12!\n" +
+	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\x12\x1f\n" +
+	"\bstep_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\astepKey\x12+\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x13.core.v1.LoginInputR\x06inputs\">\n" +
+	"\n" +
+	"LoginInput\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12\x1a\n" +
+	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05value\"\xfd\x01\n" +
+	"\x17SubmitLoginStepResponse\x12G\n" +
+	"\baccepted\x18\x01 \x01(\v2).core.v1.SubmitLoginStepResponse.AcceptedH\x00R\baccepted\x12D\n" +
+	"\arefused\x18\x02 \x01(\v2(.core.v1.SubmitLoginStepResponse.RefusedH\x00R\arefused\x1a\n" +
+	"\n" +
+	"\bAccepted\x1a<\n" +
+	"\aRefused\x121\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x19.core.v1.LoginStepRefusalR\x06reasonB\t\n" +
+	"\aoutcome\"7\n" +
+	"\x12CancelLoginRequest\x12!\n" +
+	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x15\n" +
+	"\x13CancelLoginResponse\"6\n" +
+	"\rLogoutRequest\x12%\n" +
+	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"accountKey\"\x10\n" +
+	"\x0eLogoutResponse\"8\n" +
 	"\x13ObserveLoginRequest\x12!\n" +
 	"\tlogin_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\bloginKey\"\x88\x01\n" +
 	"\x14ObserveLoginResponse\x12\x1a\n" +
@@ -1074,7 +1860,10 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\fnetwork_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\vnetworkName\x12'\n" +
 	"\faccount_name\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\vaccountName\x12(\n" +
 	"\x05state\x18\x04 \x01(\x0e2\x12.core.v1.SyncStateR\x05state\x12\x1e\n" +
-	"\amessage\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\amessage*v\n" +
+	"\amessage\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\amessage*Z\n" +
+	"\x10LoginStepRefusal\x12\"\n" +
+	"\x1eLOGIN_STEP_REFUSAL_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eLOGIN_STEP_REFUSAL_STEP_PASSED\x10\x01*v\n" +
 	"\fLoginDisplay\x12\x1d\n" +
 	"\x19LOGIN_DISPLAY_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12LOGIN_DISPLAY_CODE\x10\x01\x12\x14\n" +
@@ -1097,8 +1886,15 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x1eSYNC_STATE_WAITING_FOR_NETWORK\x10\x04\x12\x1b\n" +
 	"\x17SYNC_STATE_RECONNECTING\x10\x05\x12\x19\n" +
 	"\x15SYNC_STATE_LOGGED_OUT\x10\x06\x12\x15\n" +
-	"\x11SYNC_STATE_PAUSED\x10\a2\xbd\x01\n" +
-	"\x0eAccountService\x12M\n" +
+	"\x11SYNC_STATE_PAUSED\x10\a2\xa6\x04\n" +
+	"\x0eAccountService\x12E\n" +
+	"\n" +
+	"LoginFlows\x12\x1a.core.v1.LoginFlowsRequest\x1a\x1b.core.v1.LoginFlowsResponse\x12E\n" +
+	"\n" +
+	"StartLogin\x12\x1a.core.v1.StartLoginRequest\x1a\x1b.core.v1.StartLoginResponse\x12T\n" +
+	"\x0fSubmitLoginStep\x12\x1f.core.v1.SubmitLoginStepRequest\x1a .core.v1.SubmitLoginStepResponse\x12H\n" +
+	"\vCancelLogin\x12\x1b.core.v1.CancelLoginRequest\x1a\x1c.core.v1.CancelLoginResponse\x129\n" +
+	"\x06Logout\x12\x16.core.v1.LogoutRequest\x1a\x17.core.v1.LogoutResponse\x12M\n" +
 	"\fObserveLogin\x12\x1c.core.v1.ObserveLoginRequest\x1a\x1d.core.v1.ObserveLoginResponse0\x01\x12\\\n" +
 	"\x11ObserveSyncStatus\x12!.core.v1.ObserveSyncStatusRequest\x1a\".core.v1.ObserveSyncStatusResponse0\x01B\x88\x01\n" +
 	"\vcom.core.v1B\fAccountProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
@@ -1115,52 +1911,82 @@ func file_core_v1_account_proto_rawDescGZIP() []byte {
 	return file_core_v1_account_proto_rawDescData
 }
 
-var file_core_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_core_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_core_v1_account_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_core_v1_account_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_core_v1_account_proto_goTypes = []any{
-	(LoginDisplay)(0),                    // 0: core.v1.LoginDisplay
-	(LoginFieldType)(0),                  // 1: core.v1.LoginFieldType
-	(SyncState)(0),                       // 2: core.v1.SyncState
-	(*ObserveLoginRequest)(nil),          // 3: core.v1.ObserveLoginRequest
-	(*ObserveLoginResponse)(nil),         // 4: core.v1.ObserveLoginResponse
-	(*LoginStep)(nil),                    // 5: core.v1.LoginStep
-	(*LoginStepKind)(nil),                // 6: core.v1.LoginStepKind
-	(*LoginField)(nil),                   // 7: core.v1.LoginField
-	(*ObserveSyncStatusRequest)(nil),     // 8: core.v1.ObserveSyncStatusRequest
-	(*ObserveSyncStatusResponse)(nil),    // 9: core.v1.ObserveSyncStatusResponse
-	(*SyncStatusRow)(nil),                // 10: core.v1.SyncStatusRow
-	(*LoginStepKind_DisplayAndWait)(nil), // 11: core.v1.LoginStepKind.DisplayAndWait
-	(*LoginStepKind_UserInput)(nil),      // 12: core.v1.LoginStepKind.UserInput
-	(*LoginStepKind_Cookies)(nil),        // 13: core.v1.LoginStepKind.Cookies
-	(*LoginStepKind_Complete)(nil),       // 14: core.v1.LoginStepKind.Complete
-	(*RowChange)(nil),                    // 15: core.v1.RowChange
-	(*timestamppb.Timestamp)(nil),        // 16: google.protobuf.Timestamp
+	(LoginStepRefusal)(0),                    // 0: core.v1.LoginStepRefusal
+	(LoginDisplay)(0),                        // 1: core.v1.LoginDisplay
+	(LoginFieldType)(0),                      // 2: core.v1.LoginFieldType
+	(SyncState)(0),                           // 3: core.v1.SyncState
+	(*LoginFlowsRequest)(nil),                // 4: core.v1.LoginFlowsRequest
+	(*LoginFlowsResponse)(nil),               // 5: core.v1.LoginFlowsResponse
+	(*LoginFlow)(nil),                        // 6: core.v1.LoginFlow
+	(*StartLoginRequest)(nil),                // 7: core.v1.StartLoginRequest
+	(*StartLoginResponse)(nil),               // 8: core.v1.StartLoginResponse
+	(*SubmitLoginStepRequest)(nil),           // 9: core.v1.SubmitLoginStepRequest
+	(*LoginInput)(nil),                       // 10: core.v1.LoginInput
+	(*SubmitLoginStepResponse)(nil),          // 11: core.v1.SubmitLoginStepResponse
+	(*CancelLoginRequest)(nil),               // 12: core.v1.CancelLoginRequest
+	(*CancelLoginResponse)(nil),              // 13: core.v1.CancelLoginResponse
+	(*LogoutRequest)(nil),                    // 14: core.v1.LogoutRequest
+	(*LogoutResponse)(nil),                   // 15: core.v1.LogoutResponse
+	(*ObserveLoginRequest)(nil),              // 16: core.v1.ObserveLoginRequest
+	(*ObserveLoginResponse)(nil),             // 17: core.v1.ObserveLoginResponse
+	(*LoginStep)(nil),                        // 18: core.v1.LoginStep
+	(*LoginStepKind)(nil),                    // 19: core.v1.LoginStepKind
+	(*LoginField)(nil),                       // 20: core.v1.LoginField
+	(*ObserveSyncStatusRequest)(nil),         // 21: core.v1.ObserveSyncStatusRequest
+	(*ObserveSyncStatusResponse)(nil),        // 22: core.v1.ObserveSyncStatusResponse
+	(*SyncStatusRow)(nil),                    // 23: core.v1.SyncStatusRow
+	(*SubmitLoginStepResponse_Accepted)(nil), // 24: core.v1.SubmitLoginStepResponse.Accepted
+	(*SubmitLoginStepResponse_Refused)(nil),  // 25: core.v1.SubmitLoginStepResponse.Refused
+	(*LoginStepKind_DisplayAndWait)(nil),     // 26: core.v1.LoginStepKind.DisplayAndWait
+	(*LoginStepKind_UserInput)(nil),          // 27: core.v1.LoginStepKind.UserInput
+	(*LoginStepKind_Cookies)(nil),            // 28: core.v1.LoginStepKind.Cookies
+	(*LoginStepKind_Complete)(nil),           // 29: core.v1.LoginStepKind.Complete
+	(*RowChange)(nil),                        // 30: core.v1.RowChange
+	(*timestamppb.Timestamp)(nil),            // 31: google.protobuf.Timestamp
 }
 var file_core_v1_account_proto_depIdxs = []int32{
-	5,  // 0: core.v1.ObserveLoginResponse.rows:type_name -> core.v1.LoginStep
-	15, // 1: core.v1.ObserveLoginResponse.changes:type_name -> core.v1.RowChange
-	6,  // 2: core.v1.LoginStep.kind:type_name -> core.v1.LoginStepKind
-	11, // 3: core.v1.LoginStepKind.display_and_wait:type_name -> core.v1.LoginStepKind.DisplayAndWait
-	12, // 4: core.v1.LoginStepKind.user_input:type_name -> core.v1.LoginStepKind.UserInput
-	13, // 5: core.v1.LoginStepKind.cookies:type_name -> core.v1.LoginStepKind.Cookies
-	14, // 6: core.v1.LoginStepKind.complete:type_name -> core.v1.LoginStepKind.Complete
-	1,  // 7: core.v1.LoginField.type:type_name -> core.v1.LoginFieldType
-	10, // 8: core.v1.ObserveSyncStatusResponse.rows:type_name -> core.v1.SyncStatusRow
-	15, // 9: core.v1.ObserveSyncStatusResponse.changes:type_name -> core.v1.RowChange
-	2,  // 10: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
-	0,  // 11: core.v1.LoginStepKind.DisplayAndWait.display:type_name -> core.v1.LoginDisplay
-	16, // 12: core.v1.LoginStepKind.DisplayAndWait.expires_at:type_name -> google.protobuf.Timestamp
-	7,  // 13: core.v1.LoginStepKind.UserInput.fields:type_name -> core.v1.LoginField
-	7,  // 14: core.v1.LoginStepKind.Cookies.fields:type_name -> core.v1.LoginField
-	3,  // 15: core.v1.AccountService.ObserveLogin:input_type -> core.v1.ObserveLoginRequest
-	8,  // 16: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
-	4,  // 17: core.v1.AccountService.ObserveLogin:output_type -> core.v1.ObserveLoginResponse
-	9,  // 18: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
-	17, // [17:19] is the sub-list for method output_type
-	15, // [15:17] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	6,  // 0: core.v1.LoginFlowsResponse.flows:type_name -> core.v1.LoginFlow
+	10, // 1: core.v1.SubmitLoginStepRequest.inputs:type_name -> core.v1.LoginInput
+	24, // 2: core.v1.SubmitLoginStepResponse.accepted:type_name -> core.v1.SubmitLoginStepResponse.Accepted
+	25, // 3: core.v1.SubmitLoginStepResponse.refused:type_name -> core.v1.SubmitLoginStepResponse.Refused
+	18, // 4: core.v1.ObserveLoginResponse.rows:type_name -> core.v1.LoginStep
+	30, // 5: core.v1.ObserveLoginResponse.changes:type_name -> core.v1.RowChange
+	19, // 6: core.v1.LoginStep.kind:type_name -> core.v1.LoginStepKind
+	26, // 7: core.v1.LoginStepKind.display_and_wait:type_name -> core.v1.LoginStepKind.DisplayAndWait
+	27, // 8: core.v1.LoginStepKind.user_input:type_name -> core.v1.LoginStepKind.UserInput
+	28, // 9: core.v1.LoginStepKind.cookies:type_name -> core.v1.LoginStepKind.Cookies
+	29, // 10: core.v1.LoginStepKind.complete:type_name -> core.v1.LoginStepKind.Complete
+	2,  // 11: core.v1.LoginField.type:type_name -> core.v1.LoginFieldType
+	23, // 12: core.v1.ObserveSyncStatusResponse.rows:type_name -> core.v1.SyncStatusRow
+	30, // 13: core.v1.ObserveSyncStatusResponse.changes:type_name -> core.v1.RowChange
+	3,  // 14: core.v1.SyncStatusRow.state:type_name -> core.v1.SyncState
+	0,  // 15: core.v1.SubmitLoginStepResponse.Refused.reason:type_name -> core.v1.LoginStepRefusal
+	1,  // 16: core.v1.LoginStepKind.DisplayAndWait.display:type_name -> core.v1.LoginDisplay
+	31, // 17: core.v1.LoginStepKind.DisplayAndWait.expires_at:type_name -> google.protobuf.Timestamp
+	20, // 18: core.v1.LoginStepKind.UserInput.fields:type_name -> core.v1.LoginField
+	20, // 19: core.v1.LoginStepKind.Cookies.fields:type_name -> core.v1.LoginField
+	4,  // 20: core.v1.AccountService.LoginFlows:input_type -> core.v1.LoginFlowsRequest
+	7,  // 21: core.v1.AccountService.StartLogin:input_type -> core.v1.StartLoginRequest
+	9,  // 22: core.v1.AccountService.SubmitLoginStep:input_type -> core.v1.SubmitLoginStepRequest
+	12, // 23: core.v1.AccountService.CancelLogin:input_type -> core.v1.CancelLoginRequest
+	14, // 24: core.v1.AccountService.Logout:input_type -> core.v1.LogoutRequest
+	16, // 25: core.v1.AccountService.ObserveLogin:input_type -> core.v1.ObserveLoginRequest
+	21, // 26: core.v1.AccountService.ObserveSyncStatus:input_type -> core.v1.ObserveSyncStatusRequest
+	5,  // 27: core.v1.AccountService.LoginFlows:output_type -> core.v1.LoginFlowsResponse
+	8,  // 28: core.v1.AccountService.StartLogin:output_type -> core.v1.StartLoginResponse
+	11, // 29: core.v1.AccountService.SubmitLoginStep:output_type -> core.v1.SubmitLoginStepResponse
+	13, // 30: core.v1.AccountService.CancelLogin:output_type -> core.v1.CancelLoginResponse
+	15, // 31: core.v1.AccountService.Logout:output_type -> core.v1.LogoutResponse
+	17, // 32: core.v1.AccountService.ObserveLogin:output_type -> core.v1.ObserveLoginResponse
+	22, // 33: core.v1.AccountService.ObserveSyncStatus:output_type -> core.v1.ObserveSyncStatusResponse
+	27, // [27:34] is the sub-list for method output_type
+	20, // [20:27] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_account_proto_init() }
@@ -1169,7 +1995,11 @@ func file_core_v1_account_proto_init() {
 		return
 	}
 	file_core_v1_observe_proto_init()
-	file_core_v1_account_proto_msgTypes[3].OneofWrappers = []any{
+	file_core_v1_account_proto_msgTypes[7].OneofWrappers = []any{
+		(*SubmitLoginStepResponse_Accepted_)(nil),
+		(*SubmitLoginStepResponse_Refused_)(nil),
+	}
+	file_core_v1_account_proto_msgTypes[15].OneofWrappers = []any{
 		(*LoginStepKind_DisplayAndWait_)(nil),
 		(*LoginStepKind_UserInput_)(nil),
 		(*LoginStepKind_Cookies_)(nil),
@@ -1180,8 +2010,8 @@ func file_core_v1_account_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_account_proto_rawDesc), len(file_core_v1_account_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   12,
+			NumEnums:      4,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

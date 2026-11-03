@@ -5,6 +5,24 @@ package computer.telephone.coreclient
 
 import java.time.Instant
 
+// PinRefusal is why the core refused a pin.
+enum class PinRefusal(override val number: Int) : ProtoEnum {
+    // The login already has as many pinned chats as its source allows: three on WhatsApp.
+    TOO_MANY(1),
+}
+
+// MuteDuration is how long a mute lasts, as WhatsApp offers it.
+enum class MuteDuration(override val number: Int) : ProtoEnum {
+    // Unmute the chat.
+    OFF(1),
+    // Eight hours.
+    EIGHT_HOURS(2),
+    // One week.
+    ONE_WEEK(3),
+    // Until the user unmutes it.
+    ALWAYS(4),
+}
+
 // InboxFilter is which chats a list holds, as the source app's filters pick them.
 enum class InboxFilter(override val number: Int) : ProtoEnum {
     // Every chat that is not archived.
@@ -23,6 +41,204 @@ enum class ChatKind(override val number: Int) : ProtoEnum {
     DIRECT(1),
     // A group chat.
     GROUP(2),
+}
+
+// SetPinnedRequest is whether a chat is pinned.
+data class SetPinnedRequest(
+    // The chat.
+    val chatKey: String = "",
+    // Set to pin it, cleared to unpin it.
+    val pinned: Boolean = false,
+) {
+    companion object : ProtoCodec<SetPinnedRequest> {
+        override fun read(r: ProtoReader): SetPinnedRequest {
+            var chatKey = ""
+            var pinned = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> pinned = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return SetPinnedRequest(chatKey = chatKey, pinned = pinned)
+        }
+
+        override fun write(w: ProtoWriter, value: SetPinnedRequest) {
+            w.string(1, value.chatKey)
+            w.bool(2, value.pinned)
+        }
+    }
+}
+
+// SetPinnedResponse is a pin's closed outcome.
+sealed interface SetPinnedResponse {
+    // Queued says the list shows the change.
+    data object Queued : SetPinnedResponse
+
+    // Refused says why nothing changed.
+    data class Refused(
+        // Why.
+        val reason: PinRefusal,
+    ) : SetPinnedResponse {
+        companion object : ProtoCodec<SetPinnedResponse.Refused> {
+            override fun read(r: ProtoReader): SetPinnedResponse.Refused {
+                var reason: PinRefusal? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> reason = r.enumValue(PinRefusal.entries)
+                        else -> r.skip(tag)
+                    }
+                }
+                return SetPinnedResponse.Refused(reason = required(reason, "core.v1.SetPinnedResponse.Refused.reason"))
+            }
+
+            override fun write(w: ProtoWriter, value: SetPinnedResponse.Refused) {
+                w.enumValue(1, value.reason)
+            }
+        }
+    }
+
+    companion object : ProtoCodec<SetPinnedResponse> {
+        override fun read(r: ProtoReader): SetPinnedResponse {
+            var value: SetPinnedResponse? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> { r.skip(tag); value = SetPinnedResponse.Queued }
+                    2 -> value = r.message(SetPinnedResponse.Refused)
+                    else -> r.skip(tag)
+                }
+            }
+            return required(value, "core.v1.SetPinnedResponse.outcome")
+        }
+
+        override fun write(w: ProtoWriter, value: SetPinnedResponse) {
+            when (value) {
+                SetPinnedResponse.Queued -> w.empty(1)
+                is SetPinnedResponse.Refused -> w.message(2, value, SetPinnedResponse.Refused)
+            }
+        }
+    }
+}
+
+// SetArchivedRequest is whether a chat is archived.
+data class SetArchivedRequest(
+    // The chat.
+    val chatKey: String = "",
+    // Set to archive it, cleared to bring it back.
+    val archived: Boolean = false,
+) {
+    companion object : ProtoCodec<SetArchivedRequest> {
+        override fun read(r: ProtoReader): SetArchivedRequest {
+            var chatKey = ""
+            var archived = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> archived = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return SetArchivedRequest(chatKey = chatKey, archived = archived)
+        }
+
+        override fun write(w: ProtoWriter, value: SetArchivedRequest) {
+            w.string(1, value.chatKey)
+            w.bool(2, value.archived)
+        }
+    }
+}
+
+// SetArchivedResponse is empty: the list shows the change, and the outbox sends it.
+data object SetArchivedResponse : ProtoCodec<SetArchivedResponse> {
+    override fun read(r: ProtoReader): SetArchivedResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: SetArchivedResponse) {}
+}
+
+// SetMutedRequest is how long a chat stays muted.
+data class SetMutedRequest(
+    // The chat.
+    val chatKey: String = "",
+    // How long, from now.
+    val duration: MuteDuration,
+) {
+    companion object : ProtoCodec<SetMutedRequest> {
+        override fun read(r: ProtoReader): SetMutedRequest {
+            var chatKey = ""
+            var duration: MuteDuration? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> duration = r.enumValue(MuteDuration.entries)
+                    else -> r.skip(tag)
+                }
+            }
+            return SetMutedRequest(chatKey = chatKey, duration = required(duration, "core.v1.SetMutedRequest.duration"))
+        }
+
+        override fun write(w: ProtoWriter, value: SetMutedRequest) {
+            w.string(1, value.chatKey)
+            w.enumValue(2, value.duration)
+        }
+    }
+}
+
+// SetMutedResponse is empty: the list and the chat show the change, and the outbox sends it.
+data object SetMutedResponse : ProtoCodec<SetMutedResponse> {
+    override fun read(r: ProtoReader): SetMutedResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: SetMutedResponse) {}
+}
+
+// SetMarkedUnreadRequest is whether a chat is marked unread.
+data class SetMarkedUnreadRequest(
+    // The chat.
+    val chatKey: String = "",
+    // Set to mark it unread, cleared to clear the mark.
+    val markedUnread: Boolean = false,
+) {
+    companion object : ProtoCodec<SetMarkedUnreadRequest> {
+        override fun read(r: ProtoReader): SetMarkedUnreadRequest {
+            var chatKey = ""
+            var markedUnread = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> markedUnread = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return SetMarkedUnreadRequest(chatKey = chatKey, markedUnread = markedUnread)
+        }
+
+        override fun write(w: ProtoWriter, value: SetMarkedUnreadRequest) {
+            w.string(1, value.chatKey)
+            w.bool(2, value.markedUnread)
+        }
+    }
+}
+
+// SetMarkedUnreadResponse is empty: the list shows the change, and the outbox sends it.
+data object SetMarkedUnreadResponse : ProtoCodec<SetMarkedUnreadResponse> {
+    override fun read(r: ProtoReader): SetMarkedUnreadResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: SetMarkedUnreadResponse) {}
 }
 
 // ObserveInboxRequest picks the list and how much of it to observe.

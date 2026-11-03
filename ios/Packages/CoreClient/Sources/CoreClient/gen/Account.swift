@@ -3,6 +3,12 @@
 
 import Foundation
 
+/// LoginStepRefusal is why the core refused a submission.
+public enum LoginStepRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// The login has moved past this step, or ended.
+    case stepPassed = 1
+}
+
 /// LoginDisplay is what a display-and-wait step shows.
 public enum LoginDisplay: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// A code the user types into the network's app: WhatsApp's pairing code.
@@ -47,6 +53,137 @@ public enum SyncState: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case loggedOut = 6
     /// The app is in the background, so the connection is closed until it returns or a push wakes it.
     case paused = 7
+}
+
+/// LoginFlowsRequest is empty.
+public struct LoginFlowsRequest: Hashable, Sendable {
+    public init() {}
+}
+
+/// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
+public struct LoginFlowsResponse: Hashable, Sendable {
+    /// The flows.
+    public var flows: [LoginFlow]
+
+    public init(flows: [LoginFlow] = []) {
+        self.flows = flows
+    }
+}
+
+/// LoginFlow is one way to link a network.
+public struct LoginFlow: Hashable, Sendable {
+    /// The flow's key, which StartLogin takes.
+    public var key: String
+    /// The network's name, as its connector gives it.
+    public var networkName: String
+    /// The flow's name, as the connector gives it: "Pairing code", say.
+    public var name: String
+    /// What the flow asks of the user, as the connector gives it.
+    public var description: String
+
+    public init(key: String = "", networkName: String = "", name: String = "", description: String = "") {
+        self.key = key
+        self.networkName = networkName
+        self.name = name
+        self.description = description
+    }
+}
+
+/// StartLoginRequest names the flow to start.
+public struct StartLoginRequest: Hashable, Sendable {
+    /// The flow, as LoginFlows names it.
+    public var flowKey: String
+
+    public init(flowKey: String = "") {
+        self.flowKey = flowKey
+    }
+}
+
+/// StartLoginResponse names the new login, whose first step ObserveLogin streams.
+public struct StartLoginResponse: Hashable, Sendable {
+    /// The login's key.
+    public var loginKey: String
+
+    public init(loginKey: String = "") {
+        self.loginKey = loginKey
+    }
+}
+
+/// SubmitLoginStepRequest answers one step of a login.
+public struct SubmitLoginStepRequest: Hashable, Sendable {
+    /// The login.
+    public var loginKey: String
+    /// The step answered, as its row names it.
+    public var stepKey: String
+    /// A value for each of the step's fields.
+    public var inputs: [LoginInput]
+
+    public init(loginKey: String = "", stepKey: String = "", inputs: [LoginInput] = []) {
+        self.loginKey = loginKey
+        self.stepKey = stepKey
+        self.inputs = inputs
+    }
+}
+
+/// LoginInput is one field's value.
+public struct LoginInput: Hashable, Sendable {
+    /// The field's id.
+    public var id: String
+    /// What the user typed, or the cookie the web view read.
+    public var value: String
+
+    public init(id: String = "", value: String = "") {
+        self.id = id
+        self.value = value
+    }
+}
+
+/// SubmitLoginStepResponse is a submission's closed outcome.
+public enum SubmitLoginStepResponse: Hashable, Sendable {
+    /// The connector has the values; the login's next step, or this one with its error, follows in ObserveLogin.
+    case accepted
+    /// Nothing was submitted.
+    case refused(Refused)
+
+    /// Refused says why nothing was submitted.
+    public struct Refused: Hashable, Sendable {
+        /// Why.
+        public var reason: LoginStepRefusal
+
+        public init(reason: LoginStepRefusal) {
+            self.reason = reason
+        }
+    }
+}
+
+/// CancelLoginRequest names the login to cancel.
+public struct CancelLoginRequest: Hashable, Sendable {
+    /// The login.
+    public var loginKey: String
+
+    public init(loginKey: String = "") {
+        self.loginKey = loginKey
+    }
+}
+
+/// CancelLoginResponse is empty: the login is over, if it was in progress.
+public struct CancelLoginResponse: Hashable, Sendable {
+    public init() {}
+}
+
+/// LogoutRequest names the login to unlink.
+public struct LogoutRequest: Hashable, Sendable {
+    /// The login, as ObserveSyncStatus names it.
+    public var accountKey: String
+
+    public init(accountKey: String = "") {
+        self.accountKey = accountKey
+    }
+}
+
+/// LogoutResponse is empty: the login is unlinked, and its rows are gone.
+public struct LogoutResponse: Hashable, Sendable {
+    public init() {}
 }
 
 /// ObserveLoginRequest names the login in progress.
@@ -226,6 +363,225 @@ public struct SyncStatusRow: ObservedRow {
         self.state = state
         self.message = message
     }
+}
+
+extension LoginFlowsRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension LoginFlowsResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var flows: [LoginFlow] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: flows.append(try r.message(LoginFlow.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(flows: flows)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        for v in flows { w.message(1, v) }
+    }
+}
+
+extension LoginFlow: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var key: String = ""
+        var networkName: String = ""
+        var name: String = ""
+        var description: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: key = try r.string()
+            case 2: networkName = try r.string()
+            case 3: name = try r.string()
+            case 4: description = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(key: key, networkName: networkName, name: name, description: description)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, key)
+        w.string(2, networkName)
+        w.string(3, name)
+        w.string(4, description)
+    }
+}
+
+extension StartLoginRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var flowKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: flowKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(flowKey: flowKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, flowKey)
+    }
+}
+
+extension StartLoginResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var loginKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: loginKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(loginKey: loginKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, loginKey)
+    }
+}
+
+extension SubmitLoginStepRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var loginKey: String = ""
+        var stepKey: String = ""
+        var inputs: [LoginInput] = []
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: loginKey = try r.string()
+            case 2: stepKey = try r.string()
+            case 3: inputs.append(try r.message(LoginInput.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(loginKey: loginKey, stepKey: stepKey, inputs: inputs)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, loginKey)
+        w.string(2, stepKey)
+        for v in inputs { w.message(3, v) }
+    }
+}
+
+extension LoginInput: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var id: String = ""
+        var value: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: id = try r.string()
+            case 2: value = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(id: id, value: value)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, id)
+        w.string(2, value)
+    }
+}
+
+extension SubmitLoginStepResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: try r.skip(tag.wire); value = .accepted
+            case 2: value = .refused(try r.message(SubmitLoginStepResponse.Refused.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.SubmitLoginStepResponse.outcome")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .accepted: w.empty(1)
+        case .refused(let v): w.message(2, v)
+        }
+    }
+}
+
+extension SubmitLoginStepResponse.Refused: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var reason: LoginStepRefusal? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: reason = try r.enumValue(LoginStepRefusal.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(reason: try required(reason, "core.v1.SubmitLoginStepResponse.Refused.reason"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, reason)
+    }
+}
+
+extension CancelLoginRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var loginKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: loginKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(loginKey: loginKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, loginKey)
+    }
+}
+
+extension CancelLoginResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension LogoutRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var accountKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: accountKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(accountKey: accountKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, accountKey)
+    }
+}
+
+extension LogoutResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
 }
 
 extension ObserveLoginRequest: ProtoMessage {

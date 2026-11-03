@@ -3,6 +3,24 @@
 
 import Foundation
 
+/// PinRefusal is why the core refused a pin.
+public enum PinRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// The login already has as many pinned chats as its source allows: three on WhatsApp.
+    case tooMany = 1
+}
+
+/// MuteDuration is how long a mute lasts, as WhatsApp offers it.
+public enum MuteDuration: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// Unmute the chat.
+    case off = 1
+    /// Eight hours.
+    case eightHours = 2
+    /// One week.
+    case oneWeek = 3
+    /// Until the user unmutes it.
+    case always = 4
+}
+
 /// InboxFilter is which chats a list holds, as the source app's filters pick them.
 public enum InboxFilter: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     /// Every chat that is not archived.
@@ -21,6 +39,91 @@ public enum ChatKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case direct = 1
     /// A group chat.
     case group = 2
+}
+
+/// SetPinnedRequest is whether a chat is pinned.
+public struct SetPinnedRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// Set to pin it, cleared to unpin it.
+    public var pinned: Bool
+
+    public init(chatKey: String = "", pinned: Bool = false) {
+        self.chatKey = chatKey
+        self.pinned = pinned
+    }
+}
+
+/// SetPinnedResponse is a pin's closed outcome.
+public enum SetPinnedResponse: Hashable, Sendable {
+    /// The list shows the change, and the outbox sends it.
+    case queued
+    /// Nothing changed.
+    case refused(Refused)
+
+    /// Refused says why nothing changed.
+    public struct Refused: Hashable, Sendable {
+        /// Why.
+        public var reason: PinRefusal
+
+        public init(reason: PinRefusal) {
+            self.reason = reason
+        }
+    }
+}
+
+/// SetArchivedRequest is whether a chat is archived.
+public struct SetArchivedRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// Set to archive it, cleared to bring it back.
+    public var archived: Bool
+
+    public init(chatKey: String = "", archived: Bool = false) {
+        self.chatKey = chatKey
+        self.archived = archived
+    }
+}
+
+/// SetArchivedResponse is empty: the list shows the change, and the outbox sends it.
+public struct SetArchivedResponse: Hashable, Sendable {
+    public init() {}
+}
+
+/// SetMutedRequest is how long a chat stays muted.
+public struct SetMutedRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// How long, from now.
+    public var duration: MuteDuration
+
+    public init(chatKey: String = "", duration: MuteDuration) {
+        self.chatKey = chatKey
+        self.duration = duration
+    }
+}
+
+/// SetMutedResponse is empty: the list and the chat show the change, and the outbox sends it.
+public struct SetMutedResponse: Hashable, Sendable {
+    public init() {}
+}
+
+/// SetMarkedUnreadRequest is whether a chat is marked unread.
+public struct SetMarkedUnreadRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// Set to mark it unread, cleared to clear the mark.
+    public var markedUnread: Bool
+
+    public init(chatKey: String = "", markedUnread: Bool = false) {
+        self.chatKey = chatKey
+        self.markedUnread = markedUnread
+    }
+}
+
+/// SetMarkedUnreadResponse is empty: the list shows the change, and the outbox sends it.
+public struct SetMarkedUnreadResponse: Hashable, Sendable {
+    public init() {}
 }
 
 /// ObserveInboxRequest picks the list and how much of it to observe.
@@ -123,6 +226,151 @@ public enum InboxPreview: Hashable, Sendable {
             self.status = status
         }
     }
+}
+
+extension SetPinnedRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var pinned: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: pinned = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, pinned: pinned)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.bool(2, pinned)
+    }
+}
+
+extension SetPinnedResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: try r.skip(tag.wire); value = .queued
+            case 2: value = .refused(try r.message(SetPinnedResponse.Refused.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.SetPinnedResponse.outcome")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .queued: w.empty(1)
+        case .refused(let v): w.message(2, v)
+        }
+    }
+}
+
+extension SetPinnedResponse.Refused: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var reason: PinRefusal? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: reason = try r.enumValue(PinRefusal.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(reason: try required(reason, "core.v1.SetPinnedResponse.Refused.reason"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, reason)
+    }
+}
+
+extension SetArchivedRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var archived: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: archived = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, archived: archived)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.bool(2, archived)
+    }
+}
+
+extension SetArchivedResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension SetMutedRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var duration: MuteDuration? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: duration = try r.enumValue(MuteDuration.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, duration: try required(duration, "core.v1.SetMutedRequest.duration"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.enumValue(2, duration)
+    }
+}
+
+extension SetMutedResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension SetMarkedUnreadRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var markedUnread: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: markedUnread = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, markedUnread: markedUnread)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.bool(2, markedUnread)
+    }
+}
+
+extension SetMarkedUnreadResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
 }
 
 extension ObserveInboxRequest: ProtoMessage {

@@ -10,6 +10,49 @@ service ContactService {
   // ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
   // ordered by name. A query that is a phone number or a username the network knows brings that person too.
   rpc ObserveContacts(ObserveContactsRequest) returns (stream ObserveContactsResponse);
+  // StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
+  // ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
+  rpc StartChat(StartChatRequest) returns (StartChatResponse);
+}
+
+// StartChatRequest is the contact the user picked.
+message StartChatRequest {
+  // The login to start the chat on.
+  string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The contact, as its row names it.
+  string contact_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// StartChatResponse is a new chat's closed outcome.
+message StartChatResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The chat exists, and the inbox has its row.
+    Started started = 1;
+    // No chat was opened.
+    Refused refused = 2;
+  }
+
+  // Started names the chat.
+  message Started {
+    // The chat's key, which the conversation takes.
+    string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+
+  // Refused says why no chat was opened.
+  message Refused {
+    // Why.
+    StartChatRefusal reason = 1;
+  }
+}
+
+// StartChatRefusal is why the core opened no chat.
+enum StartChatRefusal {
+  START_CHAT_REFUSAL_UNSPECIFIED = 0;
+  // The network has no account for the contact.
+  START_CHAT_REFUSAL_NOT_ON_NETWORK = 1;
+  // The network could not be reached in time, so the user may try again.
+  START_CHAT_REFUSAL_UNREACHABLE = 2;
 }
 
 // ObserveContactsRequest names the login and what the user typed.

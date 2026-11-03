@@ -3,6 +3,55 @@
 
 import Foundation
 
+/// StartChatRefusal is why the core opened no chat.
+public enum StartChatRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// The network has no account for the contact.
+    case notOnNetwork = 1
+    /// The network could not be reached in time, so the user may try again.
+    case unreachable = 2
+}
+
+/// StartChatRequest is the contact the user picked.
+public struct StartChatRequest: Hashable, Sendable {
+    /// The login to start the chat on.
+    public var accountKey: String
+    /// The contact, as its row names it.
+    public var contactKey: String
+
+    public init(accountKey: String = "", contactKey: String = "") {
+        self.accountKey = accountKey
+        self.contactKey = contactKey
+    }
+}
+
+/// StartChatResponse is a new chat's closed outcome.
+public enum StartChatResponse: Hashable, Sendable {
+    /// The chat exists, and the inbox has its row.
+    case started(Started)
+    /// No chat was opened.
+    case refused(Refused)
+
+    /// Started names the chat.
+    public struct Started: Hashable, Sendable {
+        /// The chat's key, which the conversation takes.
+        public var chatKey: String
+
+        public init(chatKey: String = "") {
+            self.chatKey = chatKey
+        }
+    }
+
+    /// Refused says why no chat was opened.
+    public struct Refused: Hashable, Sendable {
+        /// Why.
+        public var reason: StartChatRefusal
+
+        public init(reason: StartChatRefusal) {
+            self.reason = reason
+        }
+    }
+}
+
 /// ObserveContactsRequest names the login and what the user typed.
 public struct ObserveContactsRequest: Hashable, Sendable {
     /// The login whose contacts to list.
@@ -51,6 +100,81 @@ public struct ContactRow: ObservedRow {
         self.name = name
         self.detail = detail
         self.avatar = avatar
+    }
+}
+
+extension StartChatRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var accountKey: String = ""
+        var contactKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: accountKey = try r.string()
+            case 2: contactKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(accountKey: accountKey, contactKey: contactKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, accountKey)
+        w.string(2, contactKey)
+    }
+}
+
+extension StartChatResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: value = .started(try r.message(StartChatResponse.Started.self))
+            case 2: value = .refused(try r.message(StartChatResponse.Refused.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.StartChatResponse.outcome")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .started(let v): w.message(1, v)
+        case .refused(let v): w.message(2, v)
+        }
+    }
+}
+
+extension StartChatResponse.Started: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+    }
+}
+
+extension StartChatResponse.Refused: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var reason: StartChatRefusal? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: reason = try r.enumValue(StartChatRefusal.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(reason: try required(reason, "core.v1.StartChatResponse.Refused.reason"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, reason)
     }
 }
 

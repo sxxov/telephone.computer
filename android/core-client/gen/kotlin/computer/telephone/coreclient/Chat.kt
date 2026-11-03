@@ -9,6 +9,24 @@ enum class SendRefusal(override val number: Int) : ProtoEnum {
     CHAT_READ_ONLY(1),
     // The text is longer than the network allows in this chat.
     TOO_LONG(2),
+    // The file is larger than the network allows in this chat.
+    TOO_LARGE(3),
+    // The chat does not take this kind of attachment.
+    KIND_NOT_ALLOWED(4),
+}
+
+// AttachmentKind is what a file is sent as, which decides how the chat shows it.
+enum class AttachmentKind(override val number: Int) : ProtoEnum {
+    // A document, shown as a file.
+    FILE(1),
+    // An image.
+    IMAGE(2),
+    // A video.
+    VIDEO(3),
+    // An audio file.
+    AUDIO(4),
+    // An audio message recorded in the app: WhatsApp's voice message.
+    VOICE(5),
 }
 
 // ObserveChatRequest names the chat to observe.
@@ -391,4 +409,210 @@ sealed interface SendResponse {
             }
         }
     }
+}
+
+// SendAttachmentRequest is a file the user tapped send on, which the app has written where the core reads it.
+data class SendAttachmentRequest(
+    // The chat to send to.
+    val chatKey: String = "",
+    // What the file is sent as.
+    val kind: AttachmentKind,
+    // The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
+    // for good.
+    val path: String = "",
+    // The file's MIME type.
+    val mimeType: String = "",
+    // The file's name as the user knows it, sent with a file.
+    val fileName: String = "",
+    // The caption, or empty.
+    val caption: String = "",
+    // The key of the row this message replies to, or empty.
+    val replyToKey: String = "",
+) {
+    companion object : ProtoCodec<SendAttachmentRequest> {
+        override fun read(r: ProtoReader): SendAttachmentRequest {
+            var chatKey = ""
+            var kind: AttachmentKind? = null
+            var path = ""
+            var mimeType = ""
+            var fileName = ""
+            var caption = ""
+            var replyToKey = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> kind = r.enumValue(AttachmentKind.entries)
+                    3 -> path = r.string()
+                    4 -> mimeType = r.string()
+                    5 -> fileName = r.string()
+                    6 -> caption = r.string()
+                    7 -> replyToKey = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return SendAttachmentRequest(chatKey = chatKey, kind = required(kind, "core.v1.SendAttachmentRequest.kind"), path = path, mimeType = mimeType, fileName = fileName, caption = caption, replyToKey = replyToKey)
+        }
+
+        override fun write(w: ProtoWriter, value: SendAttachmentRequest) {
+            w.string(1, value.chatKey)
+            w.enumValue(2, value.kind)
+            w.string(3, value.path)
+            w.string(4, value.mimeType)
+            w.string(5, value.fileName)
+            w.string(6, value.caption)
+            w.string(7, value.replyToKey)
+        }
+    }
+}
+
+// SendAttachmentResponse is an attachment's closed outcome, as SendResponse is a text's.
+sealed interface SendAttachmentResponse {
+    // Queued names the new row.
+    data class Queued(
+        // The key of the new row.
+        val key: String = "",
+    ) : SendAttachmentResponse {
+        companion object : ProtoCodec<SendAttachmentResponse.Queued> {
+            override fun read(r: ProtoReader): SendAttachmentResponse.Queued {
+                var key = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> key = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return SendAttachmentResponse.Queued(key = key)
+            }
+
+            override fun write(w: ProtoWriter, value: SendAttachmentResponse.Queued) {
+                w.string(1, value.key)
+            }
+        }
+    }
+
+    // Refused says why the core wrote nothing.
+    data class Refused(
+        // Why.
+        val reason: SendRefusal,
+    ) : SendAttachmentResponse {
+        companion object : ProtoCodec<SendAttachmentResponse.Refused> {
+            override fun read(r: ProtoReader): SendAttachmentResponse.Refused {
+                var reason: SendRefusal? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> reason = r.enumValue(SendRefusal.entries)
+                        else -> r.skip(tag)
+                    }
+                }
+                return SendAttachmentResponse.Refused(reason = required(reason, "core.v1.SendAttachmentResponse.Refused.reason"))
+            }
+
+            override fun write(w: ProtoWriter, value: SendAttachmentResponse.Refused) {
+                w.enumValue(1, value.reason)
+            }
+        }
+    }
+
+    companion object : ProtoCodec<SendAttachmentResponse> {
+        override fun read(r: ProtoReader): SendAttachmentResponse {
+            var value: SendAttachmentResponse? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> value = r.message(SendAttachmentResponse.Queued)
+                    2 -> value = r.message(SendAttachmentResponse.Refused)
+                    else -> r.skip(tag)
+                }
+            }
+            return required(value, "core.v1.SendAttachmentResponse.outcome")
+        }
+
+        override fun write(w: ProtoWriter, value: SendAttachmentResponse) {
+            when (value) {
+                is SendAttachmentResponse.Queued -> w.message(1, value, SendAttachmentResponse.Queued)
+                is SendAttachmentResponse.Refused -> w.message(2, value, SendAttachmentResponse.Refused)
+            }
+        }
+    }
+}
+
+// MarkReadRequest names the newest message the user has seen in a chat.
+data class MarkReadRequest(
+    // The chat.
+    val chatKey: String = "",
+    // The newest row the conversation showed.
+    val messageKey: String = "",
+) {
+    companion object : ProtoCodec<MarkReadRequest> {
+        override fun read(r: ProtoReader): MarkReadRequest {
+            var chatKey = ""
+            var messageKey = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> messageKey = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return MarkReadRequest(chatKey = chatKey, messageKey = messageKey)
+        }
+
+        override fun write(w: ProtoWriter, value: MarkReadRequest) {
+            w.string(1, value.chatKey)
+            w.string(2, value.messageKey)
+        }
+    }
+}
+
+// MarkReadResponse is empty: the chat's unread count and its marked-unread flag are cleared.
+data object MarkReadResponse : ProtoCodec<MarkReadResponse> {
+    override fun read(r: ProtoReader): MarkReadResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: MarkReadResponse) {}
+}
+
+// SetTypingRequest is whether the user is typing in a chat.
+data class SetTypingRequest(
+    // The chat.
+    val chatKey: String = "",
+    // Set while the user types; cleared when they stop or leave the chat.
+    val typing: Boolean = false,
+) {
+    companion object : ProtoCodec<SetTypingRequest> {
+        override fun read(r: ProtoReader): SetTypingRequest {
+            var chatKey = ""
+            var typing = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> chatKey = r.string()
+                    2 -> typing = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return SetTypingRequest(chatKey = chatKey, typing = typing)
+        }
+
+        override fun write(w: ProtoWriter, value: SetTypingRequest) {
+            w.string(1, value.chatKey)
+            w.bool(2, value.typing)
+        }
+    }
+}
+
+// SetTypingResponse is empty: typing is sent at most once a few seconds, and never queued.
+data object SetTypingResponse : ProtoCodec<SetTypingResponse> {
+    override fun read(r: ProtoReader): SetTypingResponse {
+        while (true) r.skip(r.next() ?: break)
+        return this
+    }
+
+    override fun write(w: ProtoWriter, value: SetTypingResponse) {}
 }

@@ -16,6 +16,13 @@ service ChatService {
   rpc ObserveTimeline(ObserveTimelineRequest) returns (stream ObserveTimelineResponse);
   // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
   rpc Send(SendRequest) returns (SendResponse);
+  // SendAttachment sends a file, an image, a video or an audio message as Send sends text.
+  rpc SendAttachment(SendAttachmentRequest) returns (SendAttachmentResponse);
+  // MarkRead marks the chat read up to a message the user has seen, and sends a read receipt where the source
+  // account's own setting sends them.
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  // SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
+  rpc SetTyping(SetTypingRequest) returns (SetTypingResponse);
 }
 
 // ObserveChatRequest names the chat to observe.
@@ -144,4 +151,87 @@ enum SendRefusal {
   SEND_REFUSAL_CHAT_READ_ONLY = 1;
   // The text is longer than the network allows in this chat.
   SEND_REFUSAL_TOO_LONG = 2;
+  // The file is larger than the network allows in this chat.
+  SEND_REFUSAL_TOO_LARGE = 3;
+  // The chat does not take this kind of attachment.
+  SEND_REFUSAL_KIND_NOT_ALLOWED = 4;
 }
+
+// AttachmentKind is what a file is sent as, which decides how the chat shows it.
+enum AttachmentKind {
+  ATTACHMENT_KIND_UNSPECIFIED = 0;
+  // A document, shown as a file.
+  ATTACHMENT_KIND_FILE = 1;
+  // An image.
+  ATTACHMENT_KIND_IMAGE = 2;
+  // A video.
+  ATTACHMENT_KIND_VIDEO = 3;
+  // An audio file.
+  ATTACHMENT_KIND_AUDIO = 4;
+  // An audio message recorded in the app: WhatsApp's voice message.
+  ATTACHMENT_KIND_VOICE = 5;
+}
+
+// SendAttachmentRequest is a file the user tapped send on, which the app has written where the core reads it.
+message SendAttachmentRequest {
+  // The chat to send to.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // What the file is sent as.
+  AttachmentKind kind = 2;
+  // The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
+  // for good.
+  string path = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The file's MIME type.
+  string mime_type = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The file's name as the user knows it, sent with a file.
+  string file_name = 5 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The caption, or empty.
+  string caption = 6 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The key of the row this message replies to, or empty.
+  string reply_to_key = 7 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// SendAttachmentResponse is an attachment's closed outcome, as SendResponse is a text's.
+message SendAttachmentResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The message is a pending row in the timeline, and its status moves from there.
+    Queued queued = 1;
+    // The core wrote nothing, and the file stays where the app wrote it.
+    Refused refused = 2;
+  }
+
+  // Queued names the new row.
+  message Queued {
+    // The key of the new row.
+    string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+
+  // Refused says why the core wrote nothing.
+  message Refused {
+    // Why.
+    SendRefusal reason = 1;
+  }
+}
+
+// MarkReadRequest names the newest message the user has seen in a chat.
+message MarkReadRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The newest row the conversation showed.
+  string message_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// MarkReadResponse is empty: the chat's unread count and its marked-unread flag are cleared.
+message MarkReadResponse {}
+
+// SetTypingRequest is whether the user is typing in a chat.
+message SetTypingRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set while the user types; cleared when they stop or leave the chat.
+  bool typing = 2;
+}
+
+// SetTypingResponse is empty: typing is sent at most once a few seconds, and never queued.
+message SetTypingResponse {}

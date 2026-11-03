@@ -1,0 +1,209 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/chat.proto";
+import "privacy/v1/privacy.proto";
+
+// MessageService acts on one message: the long-press menu's actions and a failed send's Retry. Each writes the change
+// to the row at once and queues it in the outbox, as Send does, and each answers with a closed outcome.
+service MessageService {
+  // Retry sends a failed message again.
+  rpc Retry(RetryRequest) returns (RetryResponse);
+  // React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
+  rpc React(ReactRequest) returns (ReactResponse);
+  // Unreact removes one of the user's reactions.
+  rpc Unreact(UnreactRequest) returns (UnreactResponse);
+  // Edit replaces the text of one of the user's messages.
+  rpc Edit(EditRequest) returns (EditResponse);
+  // Delete deletes a message for the user alone, or one of the user's messages for everyone.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
+  rpc Forward(ForwardRequest) returns (ForwardResponse);
+}
+
+// RetryRequest names a failed message.
+message RetryRequest {
+  // The message's row.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// RetryResponse is a retry's closed outcome.
+message RetryResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The message is pending again.
+    Queued queued = 1;
+    // Nothing changed.
+    Refused refused = 2;
+  }
+
+  // Queued says the message is pending again.
+  message Queued {}
+
+  // Refused says why nothing changed.
+  message Refused {
+    // Why.
+    RetryRefusal reason = 1;
+  }
+}
+
+// RetryRefusal is why the core refused a retry.
+enum RetryRefusal {
+  RETRY_REFUSAL_UNSPECIFIED = 0;
+  // The message is not a send that failed and may succeed: it was sent meanwhile, or it failed for good.
+  RETRY_REFUSAL_NOT_RETRYABLE = 1;
+}
+
+// ReactRequest is a reaction the user picked.
+message ReactRequest {
+  // The message reacted to.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The emoji.
+  string emoji = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// ReactResponse is a reaction's closed outcome.
+message ReactResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The reaction shows on the message, and the outbox sends it.
+    Queued queued = 1;
+    // Nothing changed.
+    Refused refused = 2;
+  }
+
+  // Queued says the reaction shows on the message.
+  message Queued {}
+
+  // Refused says why nothing changed.
+  message Refused {
+    // Why.
+    ReactRefusal reason = 1;
+  }
+}
+
+// ReactRefusal is why the core refused a reaction.
+enum ReactRefusal {
+  REACT_REFUSAL_UNSPECIFIED = 0;
+  // The chat takes no reactions, or not this emoji.
+  REACT_REFUSAL_NOT_ALLOWED = 1;
+}
+
+// UnreactRequest is a reaction the user took back.
+message UnreactRequest {
+  // The message reacted to.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The emoji.
+  string emoji = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// UnreactResponse is empty: the reaction is gone from the message, if the user had it.
+message UnreactResponse {}
+
+// EditRequest is a message's new text.
+message EditRequest {
+  // The message, one of the user's own.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The new text.
+  string text = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// EditResponse is an edit's closed outcome.
+message EditResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The row shows the new text, marked edited, and the outbox sends it.
+    Queued queued = 1;
+    // Nothing changed.
+    Refused refused = 2;
+  }
+
+  // Queued says the row shows the new text.
+  message Queued {}
+
+  // Refused says why nothing changed.
+  message Refused {
+    // Why.
+    EditRefusal reason = 1;
+  }
+}
+
+// EditRefusal is why the core refused an edit.
+enum EditRefusal {
+  EDIT_REFUSAL_UNSPECIFIED = 0;
+  // The chat takes no edits, or this message is not the user's.
+  EDIT_REFUSAL_NOT_ALLOWED = 1;
+  // The source's window for editing this message has passed.
+  EDIT_REFUSAL_TOO_OLD = 2;
+  // The text is longer than the network allows in this chat.
+  EDIT_REFUSAL_TOO_LONG = 3;
+}
+
+// DeleteRequest is a message to delete.
+message DeleteRequest {
+  // The message.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set to delete one of the user's messages for everyone; cleared to delete it from this account alone.
+  bool for_everyone = 2;
+}
+
+// DeleteResponse is a delete's closed outcome.
+message DeleteResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The row shows the message deleted, and the outbox sends the deletion.
+    Queued queued = 1;
+    // Nothing changed.
+    Refused refused = 2;
+  }
+
+  // Queued says the row shows the message deleted.
+  message Queued {}
+
+  // Refused says why nothing changed.
+  message Refused {
+    // Why.
+    DeleteRefusal reason = 1;
+  }
+}
+
+// DeleteRefusal is why the core refused a delete.
+enum DeleteRefusal {
+  DELETE_REFUSAL_UNSPECIFIED = 0;
+  // The chat does not let this account delete this message as asked.
+  DELETE_REFUSAL_NOT_ALLOWED = 1;
+  // The source's window for deleting this message for everyone has passed.
+  DELETE_REFUSAL_TOO_OLD = 2;
+}
+
+// ForwardRequest is a message and the one chat to forward it to.
+message ForwardRequest {
+  // The message.
+  string message_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The chat it goes to.
+  string to_chat_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// ForwardResponse is a forward's closed outcome, as SendResponse is a send's.
+message ForwardResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The copy is a pending row in the other chat's timeline.
+    Queued queued = 1;
+    // The core wrote nothing.
+    Refused refused = 2;
+  }
+
+  // Queued names the new row.
+  message Queued {
+    // The key of the new row.
+    string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  }
+
+  // Refused says why the core wrote nothing.
+  message Refused {
+    // Why.
+    SendRefusal reason = 1;
+  }
+}

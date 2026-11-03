@@ -31,6 +31,10 @@ const (
 	SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY SendRefusal = 1
 	// The text is longer than the network allows in this chat.
 	SendRefusal_SEND_REFUSAL_TOO_LONG SendRefusal = 2
+	// The file is larger than the network allows in this chat.
+	SendRefusal_SEND_REFUSAL_TOO_LARGE SendRefusal = 3
+	// The chat does not take this kind of attachment.
+	SendRefusal_SEND_REFUSAL_KIND_NOT_ALLOWED SendRefusal = 4
 )
 
 // Enum value maps for SendRefusal.
@@ -39,11 +43,15 @@ var (
 		0: "SEND_REFUSAL_UNSPECIFIED",
 		1: "SEND_REFUSAL_CHAT_READ_ONLY",
 		2: "SEND_REFUSAL_TOO_LONG",
+		3: "SEND_REFUSAL_TOO_LARGE",
+		4: "SEND_REFUSAL_KIND_NOT_ALLOWED",
 	}
 	SendRefusal_value = map[string]int32{
-		"SEND_REFUSAL_UNSPECIFIED":    0,
-		"SEND_REFUSAL_CHAT_READ_ONLY": 1,
-		"SEND_REFUSAL_TOO_LONG":       2,
+		"SEND_REFUSAL_UNSPECIFIED":      0,
+		"SEND_REFUSAL_CHAT_READ_ONLY":   1,
+		"SEND_REFUSAL_TOO_LONG":         2,
+		"SEND_REFUSAL_TOO_LARGE":        3,
+		"SEND_REFUSAL_KIND_NOT_ALLOWED": 4,
 	}
 )
 
@@ -72,6 +80,70 @@ func (x SendRefusal) Number() protoreflect.EnumNumber {
 // Deprecated: Use SendRefusal.Descriptor instead.
 func (SendRefusal) EnumDescriptor() ([]byte, []int) {
 	return file_core_v1_chat_proto_rawDescGZIP(), []int{0}
+}
+
+// AttachmentKind is what a file is sent as, which decides how the chat shows it.
+type AttachmentKind int32
+
+const (
+	AttachmentKind_ATTACHMENT_KIND_UNSPECIFIED AttachmentKind = 0
+	// A document, shown as a file.
+	AttachmentKind_ATTACHMENT_KIND_FILE AttachmentKind = 1
+	// An image.
+	AttachmentKind_ATTACHMENT_KIND_IMAGE AttachmentKind = 2
+	// A video.
+	AttachmentKind_ATTACHMENT_KIND_VIDEO AttachmentKind = 3
+	// An audio file.
+	AttachmentKind_ATTACHMENT_KIND_AUDIO AttachmentKind = 4
+	// An audio message recorded in the app: WhatsApp's voice message.
+	AttachmentKind_ATTACHMENT_KIND_VOICE AttachmentKind = 5
+)
+
+// Enum value maps for AttachmentKind.
+var (
+	AttachmentKind_name = map[int32]string{
+		0: "ATTACHMENT_KIND_UNSPECIFIED",
+		1: "ATTACHMENT_KIND_FILE",
+		2: "ATTACHMENT_KIND_IMAGE",
+		3: "ATTACHMENT_KIND_VIDEO",
+		4: "ATTACHMENT_KIND_AUDIO",
+		5: "ATTACHMENT_KIND_VOICE",
+	}
+	AttachmentKind_value = map[string]int32{
+		"ATTACHMENT_KIND_UNSPECIFIED": 0,
+		"ATTACHMENT_KIND_FILE":        1,
+		"ATTACHMENT_KIND_IMAGE":       2,
+		"ATTACHMENT_KIND_VIDEO":       3,
+		"ATTACHMENT_KIND_AUDIO":       4,
+		"ATTACHMENT_KIND_VOICE":       5,
+	}
+)
+
+func (x AttachmentKind) Enum() *AttachmentKind {
+	p := new(AttachmentKind)
+	*p = x
+	return p
+}
+
+func (x AttachmentKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AttachmentKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_chat_proto_enumTypes[1].Descriptor()
+}
+
+func (AttachmentKind) Type() protoreflect.EnumType {
+	return &file_core_v1_chat_proto_enumTypes[1]
+}
+
+func (x AttachmentKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AttachmentKind.Descriptor instead.
+func (AttachmentKind) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{1}
 }
 
 // ObserveChatRequest names the chat to observe.
@@ -738,6 +810,378 @@ func (*SendResponse_Queued_) isSendResponse_Outcome() {}
 
 func (*SendResponse_Refused_) isSendResponse_Outcome() {}
 
+// SendAttachmentRequest is a file the user tapped send on, which the app has written where the core reads it.
+type SendAttachmentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat to send to.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// What the file is sent as.
+	Kind AttachmentKind `protobuf:"varint,2,opt,name=kind,proto3,enum=core.v1.AttachmentKind" json:"kind,omitempty"`
+	// The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
+	// for good.
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// The file's MIME type.
+	MimeType string `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	// The file's name as the user knows it, sent with a file.
+	FileName string `protobuf:"bytes,5,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	// The caption, or empty.
+	Caption string `protobuf:"bytes,6,opt,name=caption,proto3" json:"caption,omitempty"`
+	// The key of the row this message replies to, or empty.
+	ReplyToKey    string `protobuf:"bytes,7,opt,name=reply_to_key,json=replyToKey,proto3" json:"reply_to_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendAttachmentRequest) Reset() {
+	*x = SendAttachmentRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendAttachmentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendAttachmentRequest) ProtoMessage() {}
+
+func (x *SendAttachmentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendAttachmentRequest.ProtoReflect.Descriptor instead.
+func (*SendAttachmentRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SendAttachmentRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SendAttachmentRequest) GetKind() AttachmentKind {
+	if x != nil {
+		return x.Kind
+	}
+	return AttachmentKind_ATTACHMENT_KIND_UNSPECIFIED
+}
+
+func (x *SendAttachmentRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SendAttachmentRequest) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *SendAttachmentRequest) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *SendAttachmentRequest) GetCaption() string {
+	if x != nil {
+		return x.Caption
+	}
+	return ""
+}
+
+func (x *SendAttachmentRequest) GetReplyToKey() string {
+	if x != nil {
+		return x.ReplyToKey
+	}
+	return ""
+}
+
+// SendAttachmentResponse is an attachment's closed outcome, as SendResponse is a text's.
+type SendAttachmentResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What became of the tap.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*SendAttachmentResponse_Queued_
+	//	*SendAttachmentResponse_Refused_
+	Outcome       isSendAttachmentResponse_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendAttachmentResponse) Reset() {
+	*x = SendAttachmentResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendAttachmentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendAttachmentResponse) ProtoMessage() {}
+
+func (x *SendAttachmentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendAttachmentResponse.ProtoReflect.Descriptor instead.
+func (*SendAttachmentResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SendAttachmentResponse) GetOutcome() isSendAttachmentResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *SendAttachmentResponse) GetQueued() *SendAttachmentResponse_Queued {
+	if x != nil {
+		if x, ok := x.Outcome.(*SendAttachmentResponse_Queued_); ok {
+			return x.Queued
+		}
+	}
+	return nil
+}
+
+func (x *SendAttachmentResponse) GetRefused() *SendAttachmentResponse_Refused {
+	if x != nil {
+		if x, ok := x.Outcome.(*SendAttachmentResponse_Refused_); ok {
+			return x.Refused
+		}
+	}
+	return nil
+}
+
+type isSendAttachmentResponse_Outcome interface {
+	isSendAttachmentResponse_Outcome()
+}
+
+type SendAttachmentResponse_Queued_ struct {
+	// The message is a pending row in the timeline, and its status moves from there.
+	Queued *SendAttachmentResponse_Queued `protobuf:"bytes,1,opt,name=queued,proto3,oneof"`
+}
+
+type SendAttachmentResponse_Refused_ struct {
+	// The core wrote nothing, and the file stays where the app wrote it.
+	Refused *SendAttachmentResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
+}
+
+func (*SendAttachmentResponse_Queued_) isSendAttachmentResponse_Outcome() {}
+
+func (*SendAttachmentResponse_Refused_) isSendAttachmentResponse_Outcome() {}
+
+// MarkReadRequest names the newest message the user has seen in a chat.
+type MarkReadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// The newest row the conversation showed.
+	MessageKey    string `protobuf:"bytes,2,opt,name=message_key,json=messageKey,proto3" json:"message_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkReadRequest) Reset() {
+	*x = MarkReadRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkReadRequest) ProtoMessage() {}
+
+func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
+func (*MarkReadRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MarkReadRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *MarkReadRequest) GetMessageKey() string {
+	if x != nil {
+		return x.MessageKey
+	}
+	return ""
+}
+
+// MarkReadResponse is empty: the chat's unread count and its marked-unread flag are cleared.
+type MarkReadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkReadResponse) Reset() {
+	*x = MarkReadResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkReadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkReadResponse) ProtoMessage() {}
+
+func (x *MarkReadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkReadResponse.ProtoReflect.Descriptor instead.
+func (*MarkReadResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{12}
+}
+
+// SetTypingRequest is whether the user is typing in a chat.
+type SetTypingRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// Set while the user types; cleared when they stop or leave the chat.
+	Typing        bool `protobuf:"varint,2,opt,name=typing,proto3" json:"typing,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTypingRequest) Reset() {
+	*x = SetTypingRequest{}
+	mi := &file_core_v1_chat_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTypingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTypingRequest) ProtoMessage() {}
+
+func (x *SetTypingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTypingRequest.ProtoReflect.Descriptor instead.
+func (*SetTypingRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SetTypingRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetTypingRequest) GetTyping() bool {
+	if x != nil {
+		return x.Typing
+	}
+	return false
+}
+
+// SetTypingResponse is empty: typing is sent at most once a few seconds, and never queued.
+type SetTypingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetTypingResponse) Reset() {
+	*x = SetTypingResponse{}
+	mi := &file_core_v1_chat_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetTypingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetTypingResponse) ProtoMessage() {}
+
+func (x *SetTypingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetTypingResponse.ProtoReflect.Descriptor instead.
+func (*SetTypingResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{14}
+}
+
 // Queued names the new row.
 type SendResponse_Queued struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -749,7 +1193,7 @@ type SendResponse_Queued struct {
 
 func (x *SendResponse_Queued) Reset() {
 	*x = SendResponse_Queued{}
-	mi := &file_core_v1_chat_proto_msgTypes[9]
+	mi := &file_core_v1_chat_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -761,7 +1205,7 @@ func (x *SendResponse_Queued) String() string {
 func (*SendResponse_Queued) ProtoMessage() {}
 
 func (x *SendResponse_Queued) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[9]
+	mi := &file_core_v1_chat_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -795,7 +1239,7 @@ type SendResponse_Refused struct {
 
 func (x *SendResponse_Refused) Reset() {
 	*x = SendResponse_Refused{}
-	mi := &file_core_v1_chat_proto_msgTypes[10]
+	mi := &file_core_v1_chat_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +1251,7 @@ func (x *SendResponse_Refused) String() string {
 func (*SendResponse_Refused) ProtoMessage() {}
 
 func (x *SendResponse_Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_chat_proto_msgTypes[10]
+	mi := &file_core_v1_chat_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -824,6 +1268,98 @@ func (*SendResponse_Refused) Descriptor() ([]byte, []int) {
 }
 
 func (x *SendResponse_Refused) GetReason() SendRefusal {
+	if x != nil {
+		return x.Reason
+	}
+	return SendRefusal_SEND_REFUSAL_UNSPECIFIED
+}
+
+// Queued names the new row.
+type SendAttachmentResponse_Queued struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The key of the new row.
+	Key           string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendAttachmentResponse_Queued) Reset() {
+	*x = SendAttachmentResponse_Queued{}
+	mi := &file_core_v1_chat_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendAttachmentResponse_Queued) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendAttachmentResponse_Queued) ProtoMessage() {}
+
+func (x *SendAttachmentResponse_Queued) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendAttachmentResponse_Queued.ProtoReflect.Descriptor instead.
+func (*SendAttachmentResponse_Queued) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 0}
+}
+
+func (x *SendAttachmentResponse_Queued) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+// Refused says why the core wrote nothing.
+type SendAttachmentResponse_Refused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why.
+	Reason        SendRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.SendRefusal" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SendAttachmentResponse_Refused) Reset() {
+	*x = SendAttachmentResponse_Refused{}
+	mi := &file_core_v1_chat_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendAttachmentResponse_Refused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendAttachmentResponse_Refused) ProtoMessage() {}
+
+func (x *SendAttachmentResponse_Refused) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_chat_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendAttachmentResponse_Refused.ProtoReflect.Descriptor instead.
+func (*SendAttachmentResponse_Refused) Descriptor() ([]byte, []int) {
+	return file_core_v1_chat_proto_rawDescGZIP(), []int{10, 1}
+}
+
+func (x *SendAttachmentResponse_Refused) GetReason() SendRefusal {
 	if x != nil {
 		return x.Reason
 	}
@@ -884,15 +1420,53 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x1a7\n" +
 	"\aRefused\x12,\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x14.core.v1.SendRefusalR\x06reasonB\t\n" +
-	"\aoutcome*g\n" +
+	"\aoutcome\"\x8d\x02\n" +
+	"\x15SendAttachmentRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12+\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x17.core.v1.AttachmentKindR\x04kind\x12\x18\n" +
+	"\x04path\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\x04path\x12!\n" +
+	"\tmime_type\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\bmimeType\x12!\n" +
+	"\tfile_name\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\bfileName\x12\x1e\n" +
+	"\acaption\x18\x06 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\x12&\n" +
+	"\freply_to_key\x18\a \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"replyToKey\"\x85\x02\n" +
+	"\x16SendAttachmentResponse\x12@\n" +
+	"\x06queued\x18\x01 \x01(\v2&.core.v1.SendAttachmentResponse.QueuedH\x00R\x06queued\x12C\n" +
+	"\arefused\x18\x02 \x01(\v2'.core.v1.SendAttachmentResponse.RefusedH\x00R\arefused\x1a \n" +
+	"\x06Queued\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x1a7\n" +
+	"\aRefused\x12,\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x14.core.v1.SendRefusalR\x06reasonB\t\n" +
+	"\aoutcome\"Y\n" +
+	"\x0fMarkReadRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12%\n" +
+	"\vmessage_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"messageKey\"\x12\n" +
+	"\x10MarkReadResponse\"K\n" +
+	"\x10SetTypingRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x16\n" +
+	"\x06typing\x18\x02 \x01(\bR\x06typing\"\x13\n" +
+	"\x11SetTypingResponse*\xa6\x01\n" +
 	"\vSendRefusal\x12\x1c\n" +
 	"\x18SEND_REFUSAL_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bSEND_REFUSAL_CHAT_READ_ONLY\x10\x01\x12\x19\n" +
-	"\x15SEND_REFUSAL_TOO_LONG\x10\x022\xe6\x01\n" +
+	"\x15SEND_REFUSAL_TOO_LONG\x10\x02\x12\x1a\n" +
+	"\x16SEND_REFUSAL_TOO_LARGE\x10\x03\x12!\n" +
+	"\x1dSEND_REFUSAL_KIND_NOT_ALLOWED\x10\x04*\xb7\x01\n" +
+	"\x0eAttachmentKind\x12\x1f\n" +
+	"\x1bATTACHMENT_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14ATTACHMENT_KIND_FILE\x10\x01\x12\x19\n" +
+	"\x15ATTACHMENT_KIND_IMAGE\x10\x02\x12\x19\n" +
+	"\x15ATTACHMENT_KIND_VIDEO\x10\x03\x12\x19\n" +
+	"\x15ATTACHMENT_KIND_AUDIO\x10\x04\x12\x19\n" +
+	"\x15ATTACHMENT_KIND_VOICE\x10\x052\xbe\x03\n" +
 	"\vChatService\x12J\n" +
 	"\vObserveChat\x12\x1b.core.v1.ObserveChatRequest\x1a\x1c.core.v1.ObserveChatResponse0\x01\x12V\n" +
 	"\x0fObserveTimeline\x12\x1f.core.v1.ObserveTimelineRequest\x1a .core.v1.ObserveTimelineResponse0\x01\x123\n" +
-	"\x04Send\x12\x14.core.v1.SendRequest\x1a\x15.core.v1.SendResponseB\x85\x01\n" +
+	"\x04Send\x12\x14.core.v1.SendRequest\x1a\x15.core.v1.SendResponse\x12Q\n" +
+	"\x0eSendAttachment\x12\x1e.core.v1.SendAttachmentRequest\x1a\x1f.core.v1.SendAttachmentResponse\x12?\n" +
+	"\bMarkRead\x12\x18.core.v1.MarkReadRequest\x1a\x19.core.v1.MarkReadResponse\x12B\n" +
+	"\tSetTyping\x12\x19.core.v1.SetTypingRequest\x1a\x1a.core.v1.SetTypingResponseB\x85\x01\n" +
 	"\vcom.core.v1B\tChatProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
@@ -907,47 +1481,66 @@ func file_core_v1_chat_proto_rawDescGZIP() []byte {
 	return file_core_v1_chat_proto_rawDescData
 }
 
-var file_core_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_core_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_core_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_core_v1_chat_proto_goTypes = []any{
-	(SendRefusal)(0),                // 0: core.v1.SendRefusal
-	(*ObserveChatRequest)(nil),      // 1: core.v1.ObserveChatRequest
-	(*ObserveChatResponse)(nil),     // 2: core.v1.ObserveChatResponse
-	(*ChatRow)(nil),                 // 3: core.v1.ChatRow
-	(*Typist)(nil),                  // 4: core.v1.Typist
-	(*ChatCapabilities)(nil),        // 5: core.v1.ChatCapabilities
-	(*ObserveTimelineRequest)(nil),  // 6: core.v1.ObserveTimelineRequest
-	(*ObserveTimelineResponse)(nil), // 7: core.v1.ObserveTimelineResponse
-	(*SendRequest)(nil),             // 8: core.v1.SendRequest
-	(*SendResponse)(nil),            // 9: core.v1.SendResponse
-	(*SendResponse_Queued)(nil),     // 10: core.v1.SendResponse.Queued
-	(*SendResponse_Refused)(nil),    // 11: core.v1.SendResponse.Refused
-	(*RowChange)(nil),               // 12: core.v1.RowChange
-	(ChatKind)(0),                   // 13: core.v1.ChatKind
-	(*TimelineRow)(nil),             // 14: core.v1.TimelineRow
+	(SendRefusal)(0),                       // 0: core.v1.SendRefusal
+	(AttachmentKind)(0),                    // 1: core.v1.AttachmentKind
+	(*ObserveChatRequest)(nil),             // 2: core.v1.ObserveChatRequest
+	(*ObserveChatResponse)(nil),            // 3: core.v1.ObserveChatResponse
+	(*ChatRow)(nil),                        // 4: core.v1.ChatRow
+	(*Typist)(nil),                         // 5: core.v1.Typist
+	(*ChatCapabilities)(nil),               // 6: core.v1.ChatCapabilities
+	(*ObserveTimelineRequest)(nil),         // 7: core.v1.ObserveTimelineRequest
+	(*ObserveTimelineResponse)(nil),        // 8: core.v1.ObserveTimelineResponse
+	(*SendRequest)(nil),                    // 9: core.v1.SendRequest
+	(*SendResponse)(nil),                   // 10: core.v1.SendResponse
+	(*SendAttachmentRequest)(nil),          // 11: core.v1.SendAttachmentRequest
+	(*SendAttachmentResponse)(nil),         // 12: core.v1.SendAttachmentResponse
+	(*MarkReadRequest)(nil),                // 13: core.v1.MarkReadRequest
+	(*MarkReadResponse)(nil),               // 14: core.v1.MarkReadResponse
+	(*SetTypingRequest)(nil),               // 15: core.v1.SetTypingRequest
+	(*SetTypingResponse)(nil),              // 16: core.v1.SetTypingResponse
+	(*SendResponse_Queued)(nil),            // 17: core.v1.SendResponse.Queued
+	(*SendResponse_Refused)(nil),           // 18: core.v1.SendResponse.Refused
+	(*SendAttachmentResponse_Queued)(nil),  // 19: core.v1.SendAttachmentResponse.Queued
+	(*SendAttachmentResponse_Refused)(nil), // 20: core.v1.SendAttachmentResponse.Refused
+	(*RowChange)(nil),                      // 21: core.v1.RowChange
+	(ChatKind)(0),                          // 22: core.v1.ChatKind
+	(*TimelineRow)(nil),                    // 23: core.v1.TimelineRow
 }
 var file_core_v1_chat_proto_depIdxs = []int32{
-	3,  // 0: core.v1.ObserveChatResponse.rows:type_name -> core.v1.ChatRow
-	12, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
-	13, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
-	4,  // 3: core.v1.ChatRow.typing:type_name -> core.v1.Typist
-	5,  // 4: core.v1.ChatRow.capabilities:type_name -> core.v1.ChatCapabilities
-	14, // 5: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
-	12, // 6: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
-	10, // 7: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
-	11, // 8: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
-	0,  // 9: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
-	1,  // 10: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
-	6,  // 11: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
-	8,  // 12: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
-	2,  // 13: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
-	7,  // 14: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
-	9,  // 15: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
-	13, // [13:16] is the sub-list for method output_type
-	10, // [10:13] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	4,  // 0: core.v1.ObserveChatResponse.rows:type_name -> core.v1.ChatRow
+	21, // 1: core.v1.ObserveChatResponse.changes:type_name -> core.v1.RowChange
+	22, // 2: core.v1.ChatRow.kind:type_name -> core.v1.ChatKind
+	5,  // 3: core.v1.ChatRow.typing:type_name -> core.v1.Typist
+	6,  // 4: core.v1.ChatRow.capabilities:type_name -> core.v1.ChatCapabilities
+	23, // 5: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
+	21, // 6: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
+	17, // 7: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
+	18, // 8: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
+	1,  // 9: core.v1.SendAttachmentRequest.kind:type_name -> core.v1.AttachmentKind
+	19, // 10: core.v1.SendAttachmentResponse.queued:type_name -> core.v1.SendAttachmentResponse.Queued
+	20, // 11: core.v1.SendAttachmentResponse.refused:type_name -> core.v1.SendAttachmentResponse.Refused
+	0,  // 12: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	0,  // 13: core.v1.SendAttachmentResponse.Refused.reason:type_name -> core.v1.SendRefusal
+	2,  // 14: core.v1.ChatService.ObserveChat:input_type -> core.v1.ObserveChatRequest
+	7,  // 15: core.v1.ChatService.ObserveTimeline:input_type -> core.v1.ObserveTimelineRequest
+	9,  // 16: core.v1.ChatService.Send:input_type -> core.v1.SendRequest
+	11, // 17: core.v1.ChatService.SendAttachment:input_type -> core.v1.SendAttachmentRequest
+	13, // 18: core.v1.ChatService.MarkRead:input_type -> core.v1.MarkReadRequest
+	15, // 19: core.v1.ChatService.SetTyping:input_type -> core.v1.SetTypingRequest
+	3,  // 20: core.v1.ChatService.ObserveChat:output_type -> core.v1.ObserveChatResponse
+	8,  // 21: core.v1.ChatService.ObserveTimeline:output_type -> core.v1.ObserveTimelineResponse
+	10, // 22: core.v1.ChatService.Send:output_type -> core.v1.SendResponse
+	12, // 23: core.v1.ChatService.SendAttachment:output_type -> core.v1.SendAttachmentResponse
+	14, // 24: core.v1.ChatService.MarkRead:output_type -> core.v1.MarkReadResponse
+	16, // 25: core.v1.ChatService.SetTyping:output_type -> core.v1.SetTypingResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_chat_proto_init() }
@@ -962,13 +1555,17 @@ func file_core_v1_chat_proto_init() {
 		(*SendResponse_Queued_)(nil),
 		(*SendResponse_Refused_)(nil),
 	}
+	file_core_v1_chat_proto_msgTypes[10].OneofWrappers = []any{
+		(*SendAttachmentResponse_Queued_)(nil),
+		(*SendAttachmentResponse_Refused_)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_chat_proto_rawDesc), len(file_core_v1_chat_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   11,
+			NumEnums:      2,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

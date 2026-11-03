@@ -16,11 +16,24 @@ type API interface {
 	ChatService
 	ContactService
 	LifecycleService
+	MessageService
 }
 
 // AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
 // so the apps draw each step type once (RFC 5.3).
 type AccountService interface {
+	// LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+	// fixed for the build.
+	LoginFlows(ctx context.Context, req *LoginFlowsRequest) (*LoginFlowsResponse, error)
+	// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+	// had in progress.
+	StartLogin(ctx context.Context, req *StartLoginRequest) (*StartLoginResponse, error)
+	// SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+	SubmitLoginStep(ctx context.Context, req *SubmitLoginStepRequest) (*SubmitLoginStepResponse, error)
+	// CancelLogin ends a login in progress, which leaves nothing linked.
+	CancelLogin(ctx context.Context, req *CancelLoginRequest) (*CancelLoginResponse, error)
+	// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
+	Logout(ctx context.Context, req *LogoutRequest) (*LogoutResponse, error)
 	// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
 	// completes, fails or is canceled.
 	ObserveLogin(ctx context.Context, req *ObserveLoginRequest, send func(*ObserveLoginResponse) error) error
@@ -33,6 +46,14 @@ type InboxService interface {
 	// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
 	// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
 	ObserveInbox(ctx context.Context, req *ObserveInboxRequest, send func(*ObserveInboxResponse) error) error
+	// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
+	SetPinned(ctx context.Context, req *SetPinnedRequest) (*SetPinnedResponse, error)
+	// SetArchived archives a chat, or brings it back, in the source too.
+	SetArchived(ctx context.Context, req *SetArchivedRequest) (*SetArchivedResponse, error)
+	// SetMuted mutes a chat's notifications for a while, or for good, or unmutes it, in the source too.
+	SetMuted(ctx context.Context, req *SetMutedRequest) (*SetMutedResponse, error)
+	// SetMarkedUnread marks a chat unread, or clears the mark, in the source too.
+	SetMarkedUnread(ctx context.Context, req *SetMarkedUnreadRequest) (*SetMarkedUnreadResponse, error)
 }
 
 // ChatService reads and writes one chat.
@@ -44,6 +65,13 @@ type ChatService interface {
 	ObserveTimeline(ctx context.Context, req *ObserveTimelineRequest, send func(*ObserveTimelineResponse) error) error
 	// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
 	Send(ctx context.Context, req *SendRequest) (*SendResponse, error)
+	// SendAttachment sends a file, an image, a video or an audio message as Send sends text.
+	SendAttachment(ctx context.Context, req *SendAttachmentRequest) (*SendAttachmentResponse, error)
+	// MarkRead marks the chat read up to a message the user has seen, and sends a read receipt where the source
+	// account's own setting sends them.
+	MarkRead(ctx context.Context, req *MarkReadRequest) (*MarkReadResponse, error)
+	// SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
+	SetTyping(ctx context.Context, req *SetTypingRequest) (*SetTypingResponse, error)
 }
 
 // ContactService starts new chats (CH-14) through bridgev2, so no network adds code for it (RFC 5.5).
@@ -51,6 +79,9 @@ type ContactService interface {
 	// ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
 	// ordered by name. A query that is a phone number or a username the network knows brings that person too.
 	ObserveContacts(ctx context.Context, req *ObserveContactsRequest, send func(*ObserveContactsResponse) error) error
+	// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
+	// ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
+	StartChat(ctx context.Context, req *StartChatRequest) (*StartChatResponse, error)
 }
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
@@ -74,20 +105,56 @@ type LifecycleService interface {
 	NetworkChanged(ctx context.Context, req *NetworkChangedRequest) (*NetworkChangedResponse, error)
 }
 
+// MessageService acts on one message: the long-press menu's actions and a failed send's Retry. Each writes the change
+// to the row at once and queues it in the outbox, as Send does, and each answers with a closed outcome.
+type MessageService interface {
+	// Retry sends a failed message again.
+	Retry(ctx context.Context, req *RetryRequest) (*RetryResponse, error)
+	// React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
+	React(ctx context.Context, req *ReactRequest) (*ReactResponse, error)
+	// Unreact removes one of the user's reactions.
+	Unreact(ctx context.Context, req *UnreactRequest) (*UnreactResponse, error)
+	// Edit replaces the text of one of the user's messages.
+	Edit(ctx context.Context, req *EditRequest) (*EditResponse, error)
+	// Delete deletes a message for the user alone, or one of the user's messages for everyone.
+	Delete(ctx context.Context, req *DeleteRequest) (*DeleteResponse, error)
+	// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
+	Forward(ctx context.Context, req *ForwardRequest) (*ForwardResponse, error)
+}
+
 // The procedure names of Call and Subscribe, as Connect spells them.
 const (
+	AccountServiceLoginFlowsProcedure        = "/core.v1.AccountService/LoginFlows"
+	AccountServiceStartLoginProcedure        = "/core.v1.AccountService/StartLogin"
+	AccountServiceSubmitLoginStepProcedure   = "/core.v1.AccountService/SubmitLoginStep"
+	AccountServiceCancelLoginProcedure       = "/core.v1.AccountService/CancelLogin"
+	AccountServiceLogoutProcedure            = "/core.v1.AccountService/Logout"
 	AccountServiceObserveLoginProcedure      = "/core.v1.AccountService/ObserveLogin"
 	AccountServiceObserveSyncStatusProcedure = "/core.v1.AccountService/ObserveSyncStatus"
 	InboxServiceObserveInboxProcedure        = "/core.v1.InboxService/ObserveInbox"
+	InboxServiceSetPinnedProcedure           = "/core.v1.InboxService/SetPinned"
+	InboxServiceSetArchivedProcedure         = "/core.v1.InboxService/SetArchived"
+	InboxServiceSetMutedProcedure            = "/core.v1.InboxService/SetMuted"
+	InboxServiceSetMarkedUnreadProcedure     = "/core.v1.InboxService/SetMarkedUnread"
 	ChatServiceObserveChatProcedure          = "/core.v1.ChatService/ObserveChat"
 	ChatServiceObserveTimelineProcedure      = "/core.v1.ChatService/ObserveTimeline"
 	ChatServiceSendProcedure                 = "/core.v1.ChatService/Send"
+	ChatServiceSendAttachmentProcedure       = "/core.v1.ChatService/SendAttachment"
+	ChatServiceMarkReadProcedure             = "/core.v1.ChatService/MarkRead"
+	ChatServiceSetTypingProcedure            = "/core.v1.ChatService/SetTyping"
 	ContactServiceObserveContactsProcedure   = "/core.v1.ContactService/ObserveContacts"
+	ContactServiceStartChatProcedure         = "/core.v1.ContactService/StartChat"
 	LifecycleServiceStartProcedure           = "/core.v1.LifecycleService/Start"
 	LifecycleServiceForegroundProcedure      = "/core.v1.LifecycleService/Foreground"
 	LifecycleServiceBackgroundProcedure      = "/core.v1.LifecycleService/Background"
 	LifecycleServiceWakeProcedure            = "/core.v1.LifecycleService/Wake"
 	LifecycleServiceNetworkChangedProcedure  = "/core.v1.LifecycleService/NetworkChanged"
+	MessageServiceRetryProcedure             = "/core.v1.MessageService/Retry"
+	MessageServiceReactProcedure             = "/core.v1.MessageService/React"
+	MessageServiceUnreactProcedure           = "/core.v1.MessageService/Unreact"
+	MessageServiceEditProcedure              = "/core.v1.MessageService/Edit"
+	MessageServiceDeleteProcedure            = "/core.v1.MessageService/Delete"
+	MessageServiceForwardProcedure           = "/core.v1.MessageService/Forward"
 )
 
 // ErrUnknownProcedure is the error for a procedure name that no method of the right kind has.
@@ -96,8 +163,34 @@ var ErrUnknownProcedure = errors.New("unknown procedure")
 // Call runs a unary method of api: it decodes request, calls the method and encodes its answer.
 func Call(ctx context.Context, api API, procedure string, request []byte) ([]byte, error) {
 	switch procedure {
+	case AccountServiceLoginFlowsProcedure:
+		return unary(ctx, request, &LoginFlowsRequest{}, api.LoginFlows)
+	case AccountServiceStartLoginProcedure:
+		return unary(ctx, request, &StartLoginRequest{}, api.StartLogin)
+	case AccountServiceSubmitLoginStepProcedure:
+		return unary(ctx, request, &SubmitLoginStepRequest{}, api.SubmitLoginStep)
+	case AccountServiceCancelLoginProcedure:
+		return unary(ctx, request, &CancelLoginRequest{}, api.CancelLogin)
+	case AccountServiceLogoutProcedure:
+		return unary(ctx, request, &LogoutRequest{}, api.Logout)
+	case InboxServiceSetPinnedProcedure:
+		return unary(ctx, request, &SetPinnedRequest{}, api.SetPinned)
+	case InboxServiceSetArchivedProcedure:
+		return unary(ctx, request, &SetArchivedRequest{}, api.SetArchived)
+	case InboxServiceSetMutedProcedure:
+		return unary(ctx, request, &SetMutedRequest{}, api.SetMuted)
+	case InboxServiceSetMarkedUnreadProcedure:
+		return unary(ctx, request, &SetMarkedUnreadRequest{}, api.SetMarkedUnread)
 	case ChatServiceSendProcedure:
 		return unary(ctx, request, &SendRequest{}, api.Send)
+	case ChatServiceSendAttachmentProcedure:
+		return unary(ctx, request, &SendAttachmentRequest{}, api.SendAttachment)
+	case ChatServiceMarkReadProcedure:
+		return unary(ctx, request, &MarkReadRequest{}, api.MarkRead)
+	case ChatServiceSetTypingProcedure:
+		return unary(ctx, request, &SetTypingRequest{}, api.SetTyping)
+	case ContactServiceStartChatProcedure:
+		return unary(ctx, request, &StartChatRequest{}, api.StartChat)
 	case LifecycleServiceStartProcedure:
 		return unary(ctx, request, &StartRequest{}, api.Start)
 	case LifecycleServiceForegroundProcedure:
@@ -108,6 +201,18 @@ func Call(ctx context.Context, api API, procedure string, request []byte) ([]byt
 		return unary(ctx, request, &WakeRequest{}, api.Wake)
 	case LifecycleServiceNetworkChangedProcedure:
 		return unary(ctx, request, &NetworkChangedRequest{}, api.NetworkChanged)
+	case MessageServiceRetryProcedure:
+		return unary(ctx, request, &RetryRequest{}, api.Retry)
+	case MessageServiceReactProcedure:
+		return unary(ctx, request, &ReactRequest{}, api.React)
+	case MessageServiceUnreactProcedure:
+		return unary(ctx, request, &UnreactRequest{}, api.Unreact)
+	case MessageServiceEditProcedure:
+		return unary(ctx, request, &EditRequest{}, api.Edit)
+	case MessageServiceDeleteProcedure:
+		return unary(ctx, request, &DeleteRequest{}, api.Delete)
+	case MessageServiceForwardProcedure:
+		return unary(ctx, request, &ForwardRequest{}, api.Forward)
 	}
 	return nil, fmt.Errorf("%w %s", ErrUnknownProcedure, procedure)
 }

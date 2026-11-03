@@ -9,12 +9,120 @@ import "privacy/v1/privacy.proto";
 // AccountService links chat apps and reports each login's connection. Logins are bridgev2's, for every network alike,
 // so the apps draw each step type once (RFC 5.3).
 service AccountService {
+  // LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+  // fixed for the build.
+  rpc LoginFlows(LoginFlowsRequest) returns (LoginFlowsResponse);
+  // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+  // had in progress.
+  rpc StartLogin(StartLoginRequest) returns (StartLoginResponse);
+  // SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+  rpc SubmitLoginStep(SubmitLoginStepRequest) returns (SubmitLoginStepResponse);
+  // CancelLogin ends a login in progress, which leaves nothing linked.
+  rpc CancelLogin(CancelLoginRequest) returns (CancelLoginResponse);
+  // Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
   // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
   // completes, fails or is canceled.
   rpc ObserveLogin(ObserveLoginRequest) returns (stream ObserveLoginResponse);
   // ObserveSyncStatus streams each linked login's connection and sync state, in the order the logins were linked.
   rpc ObserveSyncStatus(ObserveSyncStatusRequest) returns (stream ObserveSyncStatusResponse);
 }
+
+// LoginFlowsRequest is empty.
+message LoginFlowsRequest {}
+
+// LoginFlowsResponse is every login flow, by network, in the connectors' own order.
+message LoginFlowsResponse {
+  // The flows.
+  repeated LoginFlow flows = 1;
+}
+
+// LoginFlow is one way to link a network.
+message LoginFlow {
+  // The flow's key, which StartLogin takes.
+  string key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The network's name, as its connector gives it.
+  string network_name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // The flow's name, as the connector gives it: "Pairing code", say.
+  string name = 3 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // What the flow asks of the user, as the connector gives it.
+  string description = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// StartLoginRequest names the flow to start.
+message StartLoginRequest {
+  // The flow, as LoginFlows names it.
+  string flow_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+}
+
+// StartLoginResponse names the new login, whose first step ObserveLogin streams.
+message StartLoginResponse {
+  // The login's key.
+  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// SubmitLoginStepRequest answers one step of a login.
+message SubmitLoginStepRequest {
+  // The login.
+  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The step answered, as its row names it.
+  string step_key = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // A value for each of the step's fields.
+  repeated LoginInput inputs = 3;
+}
+
+// LoginInput is one field's value.
+message LoginInput {
+  // The field's id.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // What the user typed, or the cookie the web view read.
+  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// SubmitLoginStepResponse is a submission's closed outcome.
+message SubmitLoginStepResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The connector has the values; the login's next step, or this one with its error, follows in ObserveLogin.
+    Accepted accepted = 1;
+    // Nothing was submitted.
+    Refused refused = 2;
+  }
+
+  // Accepted says the connector has the values.
+  message Accepted {}
+
+  // Refused says why nothing was submitted.
+  message Refused {
+    // Why.
+    LoginStepRefusal reason = 1;
+  }
+}
+
+// LoginStepRefusal is why the core refused a submission.
+enum LoginStepRefusal {
+  LOGIN_STEP_REFUSAL_UNSPECIFIED = 0;
+  // The login has moved past this step, or ended.
+  LOGIN_STEP_REFUSAL_STEP_PASSED = 1;
+}
+
+// CancelLoginRequest names the login to cancel.
+message CancelLoginRequest {
+  // The login.
+  string login_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// CancelLoginResponse is empty: the login is over, if it was in progress.
+message CancelLoginResponse {}
+
+// LogoutRequest names the login to unlink.
+message LogoutRequest {
+  // The login, as ObserveSyncStatus names it.
+  string account_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}
+
+// LogoutResponse is empty: the login is unlinked, and its rows are gone.
+message LogoutResponse {}
 
 // ObserveLoginRequest names the login in progress.
 message ObserveLoginRequest {

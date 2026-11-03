@@ -2,6 +2,9 @@
 -- The CHECK for a column holding each enum of core.v1. A migration that adds the column copies
 -- the line and replaces <column>; tools/storecheck compares every tagged column with the enum.
 
+-- core.v1.LoginStepRefusal
+CHECK (<column> IN ('step_passed') /* enum core.v1.LoginStepRefusal */)
+
 -- core.v1.LoginDisplay
 CHECK (<column> IN ('code', 'qr', 'nothing') /* enum core.v1.LoginDisplay */)
 
@@ -14,6 +17,12 @@ CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network',
 -- core.v1.MessageStatus
 CHECK (<column> IN ('pending', 'waiting_network', 'sent', 'delivered', 'read', 'failed_retryable', 'failed_permanent', 'unknown') /* enum core.v1.MessageStatus */)
 
+-- core.v1.PinRefusal
+CHECK (<column> IN ('too_many') /* enum core.v1.PinRefusal */)
+
+-- core.v1.MuteDuration
+CHECK (<column> IN ('off', 'eight_hours', 'one_week', 'always') /* enum core.v1.MuteDuration */)
+
 -- core.v1.InboxFilter
 CHECK (<column> IN ('all', 'unread', 'groups', 'archived') /* enum core.v1.InboxFilter */)
 
@@ -21,10 +30,28 @@ CHECK (<column> IN ('all', 'unread', 'groups', 'archived') /* enum core.v1.Inbox
 CHECK (<column> IN ('direct', 'group') /* enum core.v1.ChatKind */)
 
 -- core.v1.SendRefusal
-CHECK (<column> IN ('chat_read_only', 'too_long') /* enum core.v1.SendRefusal */)
+CHECK (<column> IN ('chat_read_only', 'too_long', 'too_large', 'kind_not_allowed') /* enum core.v1.SendRefusal */)
+
+-- core.v1.AttachmentKind
+CHECK (<column> IN ('file', 'image', 'video', 'audio', 'voice') /* enum core.v1.AttachmentKind */)
+
+-- core.v1.StartChatRefusal
+CHECK (<column> IN ('not_on_network', 'unreachable') /* enum core.v1.StartChatRefusal */)
 
 -- core.v1.Secret
 CHECK (<column> IN ('session_token') /* enum core.v1.Secret */)
 
 -- core.v1.WakeReason
 CHECK (<column> IN ('push', 'refresh') /* enum core.v1.WakeReason */)
+
+-- core.v1.RetryRefusal
+CHECK (<column> IN ('not_retryable') /* enum core.v1.RetryRefusal */)
+
+-- core.v1.ReactRefusal
+CHECK (<column> IN ('not_allowed') /* enum core.v1.ReactRefusal */)
+
+-- core.v1.EditRefusal
+CHECK (<column> IN ('not_allowed', 'too_old', 'too_long') /* enum core.v1.EditRefusal */)
+
+-- core.v1.DeleteRefusal
+CHECK (<column> IN ('not_allowed', 'too_old') /* enum core.v1.DeleteRefusal */)

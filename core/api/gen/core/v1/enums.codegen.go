@@ -35,6 +35,19 @@ func scanStored[E ~int32](x *E, src any, names map[E]string) error {
 	return fmt.Errorf("%q is no stored name of %T", name, *x)
 }
 
+// loginStepRefusalStored is each LoginStepRefusal case's stored name, as the CHECK in enums.sql lists them.
+var loginStepRefusalStored = map[LoginStepRefusal]string{
+	LoginStepRefusal_LOGIN_STEP_REFUSAL_STEP_PASSED: "step_passed",
+}
+
+// Value is x's stored name.
+func (x LoginStepRefusal) Value() (driver.Value, error) {
+	return storedValue(x, loginStepRefusalStored)
+}
+
+// Scan sets x from its stored name.
+func (x *LoginStepRefusal) Scan(src any) error { return scanStored(x, src, loginStepRefusalStored) }
+
 // loginDisplayStored is each LoginDisplay case's stored name, as the CHECK in enums.sql lists them.
 var loginDisplayStored = map[LoginDisplay]string{
 	LoginDisplay_LOGIN_DISPLAY_CODE:    "code",
@@ -100,6 +113,31 @@ func (x MessageStatus) Value() (driver.Value, error) { return storedValue(x, mes
 // Scan sets x from its stored name.
 func (x *MessageStatus) Scan(src any) error { return scanStored(x, src, messageStatusStored) }
 
+// pinRefusalStored is each PinRefusal case's stored name, as the CHECK in enums.sql lists them.
+var pinRefusalStored = map[PinRefusal]string{
+	PinRefusal_PIN_REFUSAL_TOO_MANY: "too_many",
+}
+
+// Value is x's stored name.
+func (x PinRefusal) Value() (driver.Value, error) { return storedValue(x, pinRefusalStored) }
+
+// Scan sets x from its stored name.
+func (x *PinRefusal) Scan(src any) error { return scanStored(x, src, pinRefusalStored) }
+
+// muteDurationStored is each MuteDuration case's stored name, as the CHECK in enums.sql lists them.
+var muteDurationStored = map[MuteDuration]string{
+	MuteDuration_MUTE_DURATION_OFF:         "off",
+	MuteDuration_MUTE_DURATION_EIGHT_HOURS: "eight_hours",
+	MuteDuration_MUTE_DURATION_ONE_WEEK:    "one_week",
+	MuteDuration_MUTE_DURATION_ALWAYS:      "always",
+}
+
+// Value is x's stored name.
+func (x MuteDuration) Value() (driver.Value, error) { return storedValue(x, muteDurationStored) }
+
+// Scan sets x from its stored name.
+func (x *MuteDuration) Scan(src any) error { return scanStored(x, src, muteDurationStored) }
+
 // inboxFilterStored is each InboxFilter case's stored name, as the CHECK in enums.sql lists them.
 var inboxFilterStored = map[InboxFilter]string{
 	InboxFilter_INBOX_FILTER_ALL:      "all",
@@ -128,8 +166,10 @@ func (x *ChatKind) Scan(src any) error { return scanStored(x, src, chatKindStore
 
 // sendRefusalStored is each SendRefusal case's stored name, as the CHECK in enums.sql lists them.
 var sendRefusalStored = map[SendRefusal]string{
-	SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY: "chat_read_only",
-	SendRefusal_SEND_REFUSAL_TOO_LONG:       "too_long",
+	SendRefusal_SEND_REFUSAL_CHAT_READ_ONLY:   "chat_read_only",
+	SendRefusal_SEND_REFUSAL_TOO_LONG:         "too_long",
+	SendRefusal_SEND_REFUSAL_TOO_LARGE:        "too_large",
+	SendRefusal_SEND_REFUSAL_KIND_NOT_ALLOWED: "kind_not_allowed",
 }
 
 // Value is x's stored name.
@@ -137,6 +177,35 @@ func (x SendRefusal) Value() (driver.Value, error) { return storedValue(x, sendR
 
 // Scan sets x from its stored name.
 func (x *SendRefusal) Scan(src any) error { return scanStored(x, src, sendRefusalStored) }
+
+// attachmentKindStored is each AttachmentKind case's stored name, as the CHECK in enums.sql lists them.
+var attachmentKindStored = map[AttachmentKind]string{
+	AttachmentKind_ATTACHMENT_KIND_FILE:  "file",
+	AttachmentKind_ATTACHMENT_KIND_IMAGE: "image",
+	AttachmentKind_ATTACHMENT_KIND_VIDEO: "video",
+	AttachmentKind_ATTACHMENT_KIND_AUDIO: "audio",
+	AttachmentKind_ATTACHMENT_KIND_VOICE: "voice",
+}
+
+// Value is x's stored name.
+func (x AttachmentKind) Value() (driver.Value, error) { return storedValue(x, attachmentKindStored) }
+
+// Scan sets x from its stored name.
+func (x *AttachmentKind) Scan(src any) error { return scanStored(x, src, attachmentKindStored) }
+
+// startChatRefusalStored is each StartChatRefusal case's stored name, as the CHECK in enums.sql lists them.
+var startChatRefusalStored = map[StartChatRefusal]string{
+	StartChatRefusal_START_CHAT_REFUSAL_NOT_ON_NETWORK: "not_on_network",
+	StartChatRefusal_START_CHAT_REFUSAL_UNREACHABLE:    "unreachable",
+}
+
+// Value is x's stored name.
+func (x StartChatRefusal) Value() (driver.Value, error) {
+	return storedValue(x, startChatRefusalStored)
+}
+
+// Scan sets x from its stored name.
+func (x *StartChatRefusal) Scan(src any) error { return scanStored(x, src, startChatRefusalStored) }
 
 // secretStored is each Secret case's stored name, as the CHECK in enums.sql lists them.
 var secretStored = map[Secret]string{
@@ -160,3 +229,50 @@ func (x WakeReason) Value() (driver.Value, error) { return storedValue(x, wakeRe
 
 // Scan sets x from its stored name.
 func (x *WakeReason) Scan(src any) error { return scanStored(x, src, wakeReasonStored) }
+
+// retryRefusalStored is each RetryRefusal case's stored name, as the CHECK in enums.sql lists them.
+var retryRefusalStored = map[RetryRefusal]string{
+	RetryRefusal_RETRY_REFUSAL_NOT_RETRYABLE: "not_retryable",
+}
+
+// Value is x's stored name.
+func (x RetryRefusal) Value() (driver.Value, error) { return storedValue(x, retryRefusalStored) }
+
+// Scan sets x from its stored name.
+func (x *RetryRefusal) Scan(src any) error { return scanStored(x, src, retryRefusalStored) }
+
+// reactRefusalStored is each ReactRefusal case's stored name, as the CHECK in enums.sql lists them.
+var reactRefusalStored = map[ReactRefusal]string{
+	ReactRefusal_REACT_REFUSAL_NOT_ALLOWED: "not_allowed",
+}
+
+// Value is x's stored name.
+func (x ReactRefusal) Value() (driver.Value, error) { return storedValue(x, reactRefusalStored) }
+
+// Scan sets x from its stored name.
+func (x *ReactRefusal) Scan(src any) error { return scanStored(x, src, reactRefusalStored) }
+
+// editRefusalStored is each EditRefusal case's stored name, as the CHECK in enums.sql lists them.
+var editRefusalStored = map[EditRefusal]string{
+	EditRefusal_EDIT_REFUSAL_NOT_ALLOWED: "not_allowed",
+	EditRefusal_EDIT_REFUSAL_TOO_OLD:     "too_old",
+	EditRefusal_EDIT_REFUSAL_TOO_LONG:    "too_long",
+}
+
+// Value is x's stored name.
+func (x EditRefusal) Value() (driver.Value, error) { return storedValue(x, editRefusalStored) }
+
+// Scan sets x from its stored name.
+func (x *EditRefusal) Scan(src any) error { return scanStored(x, src, editRefusalStored) }
+
+// deleteRefusalStored is each DeleteRefusal case's stored name, as the CHECK in enums.sql lists them.
+var deleteRefusalStored = map[DeleteRefusal]string{
+	DeleteRefusal_DELETE_REFUSAL_NOT_ALLOWED: "not_allowed",
+	DeleteRefusal_DELETE_REFUSAL_TOO_OLD:     "too_old",
+}
+
+// Value is x's stored name.
+func (x DeleteRefusal) Value() (driver.Value, error) { return storedValue(x, deleteRefusalStored) }
+
+// Scan sets x from its stored name.
+func (x *DeleteRefusal) Scan(src any) error { return scanStored(x, src, deleteRefusalStored) }

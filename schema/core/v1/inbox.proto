@@ -12,7 +12,96 @@ service InboxService {
   // ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
   // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
   rpc ObserveInbox(ObserveInboxRequest) returns (stream ObserveInboxResponse);
+  // SetPinned pins a chat to the top of the list, or unpins it, in the source too.
+  rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
+  // SetArchived archives a chat, or brings it back, in the source too.
+  rpc SetArchived(SetArchivedRequest) returns (SetArchivedResponse);
+  // SetMuted mutes a chat's notifications for a while, or for good, or unmutes it, in the source too.
+  rpc SetMuted(SetMutedRequest) returns (SetMutedResponse);
+  // SetMarkedUnread marks a chat unread, or clears the mark, in the source too.
+  rpc SetMarkedUnread(SetMarkedUnreadRequest) returns (SetMarkedUnreadResponse);
 }
+
+// SetPinnedRequest is whether a chat is pinned.
+message SetPinnedRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set to pin it, cleared to unpin it.
+  bool pinned = 2;
+}
+
+// SetPinnedResponse is a pin's closed outcome.
+message SetPinnedResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The list shows the change, and the outbox sends it.
+    Queued queued = 1;
+    // Nothing changed.
+    Refused refused = 2;
+  }
+
+  // Queued says the list shows the change.
+  message Queued {}
+
+  // Refused says why nothing changed.
+  message Refused {
+    // Why.
+    PinRefusal reason = 1;
+  }
+}
+
+// PinRefusal is why the core refused a pin.
+enum PinRefusal {
+  PIN_REFUSAL_UNSPECIFIED = 0;
+  // The login already has as many pinned chats as its source allows: three on WhatsApp.
+  PIN_REFUSAL_TOO_MANY = 1;
+}
+
+// SetArchivedRequest is whether a chat is archived.
+message SetArchivedRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set to archive it, cleared to bring it back.
+  bool archived = 2;
+}
+
+// SetArchivedResponse is empty: the list shows the change, and the outbox sends it.
+message SetArchivedResponse {}
+
+// SetMutedRequest is how long a chat stays muted.
+message SetMutedRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // How long, from now.
+  MuteDuration duration = 2;
+}
+
+// MuteDuration is how long a mute lasts, as WhatsApp offers it.
+enum MuteDuration {
+  MUTE_DURATION_UNSPECIFIED = 0;
+  // Unmute the chat.
+  MUTE_DURATION_OFF = 1;
+  // Eight hours.
+  MUTE_DURATION_EIGHT_HOURS = 2;
+  // One week.
+  MUTE_DURATION_ONE_WEEK = 3;
+  // Until the user unmutes it.
+  MUTE_DURATION_ALWAYS = 4;
+}
+
+// SetMutedResponse is empty: the list and the chat show the change, and the outbox sends it.
+message SetMutedResponse {}
+
+// SetMarkedUnreadRequest is whether a chat is marked unread.
+message SetMarkedUnreadRequest {
+  // The chat.
+  string chat_key = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set to mark it unread, cleared to clear the mark.
+  bool marked_unread = 2;
+}
+
+// SetMarkedUnreadResponse is empty: the list shows the change, and the outbox sends it.
+message SetMarkedUnreadResponse {}
 
 // ObserveInboxRequest picks the list and how much of it to observe.
 message ObserveInboxRequest {

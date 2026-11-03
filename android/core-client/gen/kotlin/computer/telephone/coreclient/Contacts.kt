@@ -3,6 +3,116 @@
 
 package computer.telephone.coreclient
 
+// StartChatRefusal is why the core opened no chat.
+enum class StartChatRefusal(override val number: Int) : ProtoEnum {
+    // The network has no account for the contact.
+    NOT_ON_NETWORK(1),
+    // The network could not be reached in time, so the user may try again.
+    UNREACHABLE(2),
+}
+
+// StartChatRequest is the contact the user picked.
+data class StartChatRequest(
+    // The login to start the chat on.
+    val accountKey: String = "",
+    // The contact, as its row names it.
+    val contactKey: String = "",
+) {
+    companion object : ProtoCodec<StartChatRequest> {
+        override fun read(r: ProtoReader): StartChatRequest {
+            var accountKey = ""
+            var contactKey = ""
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> accountKey = r.string()
+                    2 -> contactKey = r.string()
+                    else -> r.skip(tag)
+                }
+            }
+            return StartChatRequest(accountKey = accountKey, contactKey = contactKey)
+        }
+
+        override fun write(w: ProtoWriter, value: StartChatRequest) {
+            w.string(1, value.accountKey)
+            w.string(2, value.contactKey)
+        }
+    }
+}
+
+// StartChatResponse is a new chat's closed outcome.
+sealed interface StartChatResponse {
+    // Started names the chat.
+    data class Started(
+        // The chat's key, which the conversation takes.
+        val chatKey: String = "",
+    ) : StartChatResponse {
+        companion object : ProtoCodec<StartChatResponse.Started> {
+            override fun read(r: ProtoReader): StartChatResponse.Started {
+                var chatKey = ""
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> chatKey = r.string()
+                        else -> r.skip(tag)
+                    }
+                }
+                return StartChatResponse.Started(chatKey = chatKey)
+            }
+
+            override fun write(w: ProtoWriter, value: StartChatResponse.Started) {
+                w.string(1, value.chatKey)
+            }
+        }
+    }
+
+    // Refused says why no chat was opened.
+    data class Refused(
+        // Why.
+        val reason: StartChatRefusal,
+    ) : StartChatResponse {
+        companion object : ProtoCodec<StartChatResponse.Refused> {
+            override fun read(r: ProtoReader): StartChatResponse.Refused {
+                var reason: StartChatRefusal? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> reason = r.enumValue(StartChatRefusal.entries)
+                        else -> r.skip(tag)
+                    }
+                }
+                return StartChatResponse.Refused(reason = required(reason, "core.v1.StartChatResponse.Refused.reason"))
+            }
+
+            override fun write(w: ProtoWriter, value: StartChatResponse.Refused) {
+                w.enumValue(1, value.reason)
+            }
+        }
+    }
+
+    companion object : ProtoCodec<StartChatResponse> {
+        override fun read(r: ProtoReader): StartChatResponse {
+            var value: StartChatResponse? = null
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> value = r.message(StartChatResponse.Started)
+                    2 -> value = r.message(StartChatResponse.Refused)
+                    else -> r.skip(tag)
+                }
+            }
+            return required(value, "core.v1.StartChatResponse.outcome")
+        }
+
+        override fun write(w: ProtoWriter, value: StartChatResponse) {
+            when (value) {
+                is StartChatResponse.Started -> w.message(1, value, StartChatResponse.Started)
+                is StartChatResponse.Refused -> w.message(2, value, StartChatResponse.Refused)
+            }
+        }
+    }
+}
+
 // ObserveContactsRequest names the login and what the user typed.
 data class ObserveContactsRequest(
     // The login whose contacts to list.

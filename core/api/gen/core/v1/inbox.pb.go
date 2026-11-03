@@ -23,6 +23,114 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// PinRefusal is why the core refused a pin.
+type PinRefusal int32
+
+const (
+	PinRefusal_PIN_REFUSAL_UNSPECIFIED PinRefusal = 0
+	// The login already has as many pinned chats as its source allows: three on WhatsApp.
+	PinRefusal_PIN_REFUSAL_TOO_MANY PinRefusal = 1
+)
+
+// Enum value maps for PinRefusal.
+var (
+	PinRefusal_name = map[int32]string{
+		0: "PIN_REFUSAL_UNSPECIFIED",
+		1: "PIN_REFUSAL_TOO_MANY",
+	}
+	PinRefusal_value = map[string]int32{
+		"PIN_REFUSAL_UNSPECIFIED": 0,
+		"PIN_REFUSAL_TOO_MANY":    1,
+	}
+)
+
+func (x PinRefusal) Enum() *PinRefusal {
+	p := new(PinRefusal)
+	*p = x
+	return p
+}
+
+func (x PinRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PinRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_inbox_proto_enumTypes[0].Descriptor()
+}
+
+func (PinRefusal) Type() protoreflect.EnumType {
+	return &file_core_v1_inbox_proto_enumTypes[0]
+}
+
+func (x PinRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PinRefusal.Descriptor instead.
+func (PinRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{0}
+}
+
+// MuteDuration is how long a mute lasts, as WhatsApp offers it.
+type MuteDuration int32
+
+const (
+	MuteDuration_MUTE_DURATION_UNSPECIFIED MuteDuration = 0
+	// Unmute the chat.
+	MuteDuration_MUTE_DURATION_OFF MuteDuration = 1
+	// Eight hours.
+	MuteDuration_MUTE_DURATION_EIGHT_HOURS MuteDuration = 2
+	// One week.
+	MuteDuration_MUTE_DURATION_ONE_WEEK MuteDuration = 3
+	// Until the user unmutes it.
+	MuteDuration_MUTE_DURATION_ALWAYS MuteDuration = 4
+)
+
+// Enum value maps for MuteDuration.
+var (
+	MuteDuration_name = map[int32]string{
+		0: "MUTE_DURATION_UNSPECIFIED",
+		1: "MUTE_DURATION_OFF",
+		2: "MUTE_DURATION_EIGHT_HOURS",
+		3: "MUTE_DURATION_ONE_WEEK",
+		4: "MUTE_DURATION_ALWAYS",
+	}
+	MuteDuration_value = map[string]int32{
+		"MUTE_DURATION_UNSPECIFIED": 0,
+		"MUTE_DURATION_OFF":         1,
+		"MUTE_DURATION_EIGHT_HOURS": 2,
+		"MUTE_DURATION_ONE_WEEK":    3,
+		"MUTE_DURATION_ALWAYS":      4,
+	}
+)
+
+func (x MuteDuration) Enum() *MuteDuration {
+	p := new(MuteDuration)
+	*p = x
+	return p
+}
+
+func (x MuteDuration) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MuteDuration) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_inbox_proto_enumTypes[1].Descriptor()
+}
+
+func (MuteDuration) Type() protoreflect.EnumType {
+	return &file_core_v1_inbox_proto_enumTypes[1]
+}
+
+func (x MuteDuration) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MuteDuration.Descriptor instead.
+func (MuteDuration) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1}
+}
+
 // InboxFilter is which chats a list holds, as the source app's filters pick them.
 type InboxFilter int32
 
@@ -67,11 +175,11 @@ func (x InboxFilter) String() string {
 }
 
 func (InboxFilter) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_inbox_proto_enumTypes[0].Descriptor()
+	return file_core_v1_inbox_proto_enumTypes[2].Descriptor()
 }
 
 func (InboxFilter) Type() protoreflect.EnumType {
-	return &file_core_v1_inbox_proto_enumTypes[0]
+	return &file_core_v1_inbox_proto_enumTypes[2]
 }
 
 func (x InboxFilter) Number() protoreflect.EnumNumber {
@@ -80,7 +188,7 @@ func (x InboxFilter) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InboxFilter.Descriptor instead.
 func (InboxFilter) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{2}
 }
 
 // ChatKind is whether a chat is with one person or a group.
@@ -119,11 +227,11 @@ func (x ChatKind) String() string {
 }
 
 func (ChatKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_inbox_proto_enumTypes[1].Descriptor()
+	return file_core_v1_inbox_proto_enumTypes[3].Descriptor()
 }
 
 func (ChatKind) Type() protoreflect.EnumType {
-	return &file_core_v1_inbox_proto_enumTypes[1]
+	return &file_core_v1_inbox_proto_enumTypes[3]
 }
 
 func (x ChatKind) Number() protoreflect.EnumNumber {
@@ -132,7 +240,425 @@ func (x ChatKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChatKind.Descriptor instead.
 func (ChatKind) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{3}
+}
+
+// SetPinnedRequest is whether a chat is pinned.
+type SetPinnedRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// Set to pin it, cleared to unpin it.
+	Pinned        bool `protobuf:"varint,2,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedRequest) Reset() {
+	*x = SetPinnedRequest{}
+	mi := &file_core_v1_inbox_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedRequest) ProtoMessage() {}
+
+func (x *SetPinnedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedRequest.ProtoReflect.Descriptor instead.
+func (*SetPinnedRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *SetPinnedRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetPinnedRequest) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+// SetPinnedResponse is a pin's closed outcome.
+type SetPinnedResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What became of the tap.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*SetPinnedResponse_Queued_
+	//	*SetPinnedResponse_Refused_
+	Outcome       isSetPinnedResponse_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedResponse) Reset() {
+	*x = SetPinnedResponse{}
+	mi := &file_core_v1_inbox_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedResponse) ProtoMessage() {}
+
+func (x *SetPinnedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedResponse.ProtoReflect.Descriptor instead.
+func (*SetPinnedResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SetPinnedResponse) GetOutcome() isSetPinnedResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *SetPinnedResponse) GetQueued() *SetPinnedResponse_Queued {
+	if x != nil {
+		if x, ok := x.Outcome.(*SetPinnedResponse_Queued_); ok {
+			return x.Queued
+		}
+	}
+	return nil
+}
+
+func (x *SetPinnedResponse) GetRefused() *SetPinnedResponse_Refused {
+	if x != nil {
+		if x, ok := x.Outcome.(*SetPinnedResponse_Refused_); ok {
+			return x.Refused
+		}
+	}
+	return nil
+}
+
+type isSetPinnedResponse_Outcome interface {
+	isSetPinnedResponse_Outcome()
+}
+
+type SetPinnedResponse_Queued_ struct {
+	// The list shows the change, and the outbox sends it.
+	Queued *SetPinnedResponse_Queued `protobuf:"bytes,1,opt,name=queued,proto3,oneof"`
+}
+
+type SetPinnedResponse_Refused_ struct {
+	// Nothing changed.
+	Refused *SetPinnedResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
+}
+
+func (*SetPinnedResponse_Queued_) isSetPinnedResponse_Outcome() {}
+
+func (*SetPinnedResponse_Refused_) isSetPinnedResponse_Outcome() {}
+
+// SetArchivedRequest is whether a chat is archived.
+type SetArchivedRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// Set to archive it, cleared to bring it back.
+	Archived      bool `protobuf:"varint,2,opt,name=archived,proto3" json:"archived,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetArchivedRequest) Reset() {
+	*x = SetArchivedRequest{}
+	mi := &file_core_v1_inbox_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetArchivedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetArchivedRequest) ProtoMessage() {}
+
+func (x *SetArchivedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetArchivedRequest.ProtoReflect.Descriptor instead.
+func (*SetArchivedRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SetArchivedRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetArchivedRequest) GetArchived() bool {
+	if x != nil {
+		return x.Archived
+	}
+	return false
+}
+
+// SetArchivedResponse is empty: the list shows the change, and the outbox sends it.
+type SetArchivedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetArchivedResponse) Reset() {
+	*x = SetArchivedResponse{}
+	mi := &file_core_v1_inbox_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetArchivedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetArchivedResponse) ProtoMessage() {}
+
+func (x *SetArchivedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetArchivedResponse.ProtoReflect.Descriptor instead.
+func (*SetArchivedResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{3}
+}
+
+// SetMutedRequest is how long a chat stays muted.
+type SetMutedRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// How long, from now.
+	Duration      MuteDuration `protobuf:"varint,2,opt,name=duration,proto3,enum=core.v1.MuteDuration" json:"duration,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMutedRequest) Reset() {
+	*x = SetMutedRequest{}
+	mi := &file_core_v1_inbox_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMutedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMutedRequest) ProtoMessage() {}
+
+func (x *SetMutedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMutedRequest.ProtoReflect.Descriptor instead.
+func (*SetMutedRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetMutedRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetMutedRequest) GetDuration() MuteDuration {
+	if x != nil {
+		return x.Duration
+	}
+	return MuteDuration_MUTE_DURATION_UNSPECIFIED
+}
+
+// SetMutedResponse is empty: the list and the chat show the change, and the outbox sends it.
+type SetMutedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMutedResponse) Reset() {
+	*x = SetMutedResponse{}
+	mi := &file_core_v1_inbox_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMutedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMutedResponse) ProtoMessage() {}
+
+func (x *SetMutedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMutedResponse.ProtoReflect.Descriptor instead.
+func (*SetMutedResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{5}
+}
+
+// SetMarkedUnreadRequest is whether a chat is marked unread.
+type SetMarkedUnreadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat.
+	ChatKey string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	// Set to mark it unread, cleared to clear the mark.
+	MarkedUnread  bool `protobuf:"varint,2,opt,name=marked_unread,json=markedUnread,proto3" json:"marked_unread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMarkedUnreadRequest) Reset() {
+	*x = SetMarkedUnreadRequest{}
+	mi := &file_core_v1_inbox_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMarkedUnreadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMarkedUnreadRequest) ProtoMessage() {}
+
+func (x *SetMarkedUnreadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMarkedUnreadRequest.ProtoReflect.Descriptor instead.
+func (*SetMarkedUnreadRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetMarkedUnreadRequest) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+func (x *SetMarkedUnreadRequest) GetMarkedUnread() bool {
+	if x != nil {
+		return x.MarkedUnread
+	}
+	return false
+}
+
+// SetMarkedUnreadResponse is empty: the list shows the change, and the outbox sends it.
+type SetMarkedUnreadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMarkedUnreadResponse) Reset() {
+	*x = SetMarkedUnreadResponse{}
+	mi := &file_core_v1_inbox_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMarkedUnreadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMarkedUnreadResponse) ProtoMessage() {}
+
+func (x *SetMarkedUnreadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMarkedUnreadResponse.ProtoReflect.Descriptor instead.
+func (*SetMarkedUnreadResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{7}
 }
 
 // ObserveInboxRequest picks the list and how much of it to observe.
@@ -148,7 +674,7 @@ type ObserveInboxRequest struct {
 
 func (x *ObserveInboxRequest) Reset() {
 	*x = ObserveInboxRequest{}
-	mi := &file_core_v1_inbox_proto_msgTypes[0]
+	mi := &file_core_v1_inbox_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -160,7 +686,7 @@ func (x *ObserveInboxRequest) String() string {
 func (*ObserveInboxRequest) ProtoMessage() {}
 
 func (x *ObserveInboxRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[0]
+	mi := &file_core_v1_inbox_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -173,7 +699,7 @@ func (x *ObserveInboxRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveInboxRequest.ProtoReflect.Descriptor instead.
 func (*ObserveInboxRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ObserveInboxRequest) GetFilter() InboxFilter {
@@ -205,7 +731,7 @@ type ObserveInboxResponse struct {
 
 func (x *ObserveInboxResponse) Reset() {
 	*x = ObserveInboxResponse{}
-	mi := &file_core_v1_inbox_proto_msgTypes[1]
+	mi := &file_core_v1_inbox_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -217,7 +743,7 @@ func (x *ObserveInboxResponse) String() string {
 func (*ObserveInboxResponse) ProtoMessage() {}
 
 func (x *ObserveInboxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[1]
+	mi := &file_core_v1_inbox_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -230,7 +756,7 @@ func (x *ObserveInboxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveInboxResponse.ProtoReflect.Descriptor instead.
 func (*ObserveInboxResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ObserveInboxResponse) GetSnapshot() bool {
@@ -289,7 +815,7 @@ type InboxRow struct {
 
 func (x *InboxRow) Reset() {
 	*x = InboxRow{}
-	mi := &file_core_v1_inbox_proto_msgTypes[2]
+	mi := &file_core_v1_inbox_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -301,7 +827,7 @@ func (x *InboxRow) String() string {
 func (*InboxRow) ProtoMessage() {}
 
 func (x *InboxRow) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[2]
+	mi := &file_core_v1_inbox_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -314,7 +840,7 @@ func (x *InboxRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxRow.ProtoReflect.Descriptor instead.
 func (*InboxRow) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{2}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *InboxRow) GetKey() string {
@@ -424,7 +950,7 @@ type InboxPreview struct {
 
 func (x *InboxPreview) Reset() {
 	*x = InboxPreview{}
-	mi := &file_core_v1_inbox_proto_msgTypes[3]
+	mi := &file_core_v1_inbox_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -436,7 +962,7 @@ func (x *InboxPreview) String() string {
 func (*InboxPreview) ProtoMessage() {}
 
 func (x *InboxPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[3]
+	mi := &file_core_v1_inbox_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -449,7 +975,7 @@ func (x *InboxPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview.ProtoReflect.Descriptor instead.
 func (*InboxPreview) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{3}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *InboxPreview) GetPreview() isInboxPreview_Preview {
@@ -493,6 +1019,89 @@ func (*InboxPreview_Message_) isInboxPreview_Preview() {}
 
 func (*InboxPreview_Empty_) isInboxPreview_Preview() {}
 
+// Queued says the list shows the change.
+type SetPinnedResponse_Queued struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedResponse_Queued) Reset() {
+	*x = SetPinnedResponse_Queued{}
+	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedResponse_Queued) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedResponse_Queued) ProtoMessage() {}
+
+func (x *SetPinnedResponse_Queued) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedResponse_Queued.ProtoReflect.Descriptor instead.
+func (*SetPinnedResponse_Queued) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1, 0}
+}
+
+// Refused says why nothing changed.
+type SetPinnedResponse_Refused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why.
+	Reason        PinRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.PinRefusal" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedResponse_Refused) Reset() {
+	*x = SetPinnedResponse_Refused{}
+	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedResponse_Refused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedResponse_Refused) ProtoMessage() {}
+
+func (x *SetPinnedResponse_Refused) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_inbox_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedResponse_Refused.ProtoReflect.Descriptor instead.
+func (*SetPinnedResponse_Refused) Descriptor() ([]byte, []int) {
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{1, 1}
+}
+
+func (x *SetPinnedResponse_Refused) GetReason() PinRefusal {
+	if x != nil {
+		return x.Reason
+	}
+	return PinRefusal_PIN_REFUSAL_UNSPECIFIED
+}
+
 // Message is the newest message.
 type InboxPreview_Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -510,7 +1119,7 @@ type InboxPreview_Message struct {
 
 func (x *InboxPreview_Message) Reset() {
 	*x = InboxPreview_Message{}
-	mi := &file_core_v1_inbox_proto_msgTypes[4]
+	mi := &file_core_v1_inbox_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -522,7 +1131,7 @@ func (x *InboxPreview_Message) String() string {
 func (*InboxPreview_Message) ProtoMessage() {}
 
 func (x *InboxPreview_Message) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[4]
+	mi := &file_core_v1_inbox_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -535,7 +1144,7 @@ func (x *InboxPreview_Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview_Message.ProtoReflect.Descriptor instead.
 func (*InboxPreview_Message) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{3, 0}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11, 0}
 }
 
 func (x *InboxPreview_Message) GetSenderName() string {
@@ -575,7 +1184,7 @@ type InboxPreview_Empty struct {
 
 func (x *InboxPreview_Empty) Reset() {
 	*x = InboxPreview_Empty{}
-	mi := &file_core_v1_inbox_proto_msgTypes[5]
+	mi := &file_core_v1_inbox_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -587,7 +1196,7 @@ func (x *InboxPreview_Empty) String() string {
 func (*InboxPreview_Empty) ProtoMessage() {}
 
 func (x *InboxPreview_Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_inbox_proto_msgTypes[5]
+	mi := &file_core_v1_inbox_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -600,14 +1209,36 @@ func (x *InboxPreview_Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxPreview_Empty.ProtoReflect.Descriptor instead.
 func (*InboxPreview_Empty) Descriptor() ([]byte, []int) {
-	return file_core_v1_inbox_proto_rawDescGZIP(), []int{3, 1}
+	return file_core_v1_inbox_proto_rawDescGZIP(), []int{11, 1}
 }
 
 var File_core_v1_inbox_proto protoreflect.FileDescriptor
 
 const file_core_v1_inbox_proto_rawDesc = "" +
 	"\n" +
-	"\x13core/v1/inbox.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"Y\n" +
+	"\x13core/v1/inbox.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"K\n" +
+	"\x10SetPinnedRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x16\n" +
+	"\x06pinned\x18\x02 \x01(\bR\x06pinned\"\xdd\x01\n" +
+	"\x11SetPinnedResponse\x12;\n" +
+	"\x06queued\x18\x01 \x01(\v2!.core.v1.SetPinnedResponse.QueuedH\x00R\x06queued\x12>\n" +
+	"\arefused\x18\x02 \x01(\v2\".core.v1.SetPinnedResponse.RefusedH\x00R\arefused\x1a\b\n" +
+	"\x06Queued\x1a6\n" +
+	"\aRefused\x12+\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x13.core.v1.PinRefusalR\x06reasonB\t\n" +
+	"\aoutcome\"Q\n" +
+	"\x12SetArchivedRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12\x1a\n" +
+	"\barchived\x18\x02 \x01(\bR\barchived\"\x15\n" +
+	"\x13SetArchivedResponse\"e\n" +
+	"\x0fSetMutedRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x121\n" +
+	"\bduration\x18\x02 \x01(\x0e2\x15.core.v1.MuteDurationR\bduration\"\x12\n" +
+	"\x10SetMutedResponse\"^\n" +
+	"\x16SetMarkedUnreadRequest\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12#\n" +
+	"\rmarked_unread\x18\x02 \x01(\bR\fmarkedUnread\"\x19\n" +
+	"\x17SetMarkedUnreadResponse\"Y\n" +
 	"\x13ObserveInboxRequest\x12,\n" +
 	"\x06filter\x18\x01 \x01(\x0e2\x14.core.v1.InboxFilterR\x06filter\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\rR\x05limit\"\x87\x01\n" +
@@ -641,7 +1272,17 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12.\n" +
 	"\x06status\x18\x04 \x01(\x0e2\x16.core.v1.MessageStatusR\x06status\x1a\a\n" +
 	"\x05EmptyB\t\n" +
-	"\apreview*\x8e\x01\n" +
+	"\apreview*C\n" +
+	"\n" +
+	"PinRefusal\x12\x1b\n" +
+	"\x17PIN_REFUSAL_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14PIN_REFUSAL_TOO_MANY\x10\x01*\x99\x01\n" +
+	"\fMuteDuration\x12\x1d\n" +
+	"\x19MUTE_DURATION_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11MUTE_DURATION_OFF\x10\x01\x12\x1d\n" +
+	"\x19MUTE_DURATION_EIGHT_HOURS\x10\x02\x12\x1a\n" +
+	"\x16MUTE_DURATION_ONE_WEEK\x10\x03\x12\x18\n" +
+	"\x14MUTE_DURATION_ALWAYS\x10\x04*\x8e\x01\n" +
 	"\vInboxFilter\x12\x1c\n" +
 	"\x18INBOX_FILTER_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10INBOX_FILTER_ALL\x10\x01\x12\x17\n" +
@@ -651,9 +1292,13 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\bChatKind\x12\x19\n" +
 	"\x15CHAT_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CHAT_KIND_DIRECT\x10\x01\x12\x13\n" +
-	"\x0fCHAT_KIND_GROUP\x10\x022]\n" +
+	"\x0fCHAT_KIND_GROUP\x10\x022\x82\x03\n" +
 	"\fInboxService\x12M\n" +
-	"\fObserveInbox\x12\x1c.core.v1.ObserveInboxRequest\x1a\x1d.core.v1.ObserveInboxResponse0\x01B\x86\x01\n" +
+	"\fObserveInbox\x12\x1c.core.v1.ObserveInboxRequest\x1a\x1d.core.v1.ObserveInboxResponse0\x01\x12B\n" +
+	"\tSetPinned\x12\x19.core.v1.SetPinnedRequest\x1a\x1a.core.v1.SetPinnedResponse\x12H\n" +
+	"\vSetArchived\x12\x1b.core.v1.SetArchivedRequest\x1a\x1c.core.v1.SetArchivedResponse\x12?\n" +
+	"\bSetMuted\x12\x18.core.v1.SetMutedRequest\x1a\x19.core.v1.SetMutedResponse\x12T\n" +
+	"\x0fSetMarkedUnread\x12\x1f.core.v1.SetMarkedUnreadRequest\x1a .core.v1.SetMarkedUnreadResponseB\x86\x01\n" +
 	"\vcom.core.v1B\n" +
 	"InboxProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
@@ -669,38 +1314,62 @@ func file_core_v1_inbox_proto_rawDescGZIP() []byte {
 	return file_core_v1_inbox_proto_rawDescData
 }
 
-var file_core_v1_inbox_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_core_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_core_v1_inbox_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_core_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_core_v1_inbox_proto_goTypes = []any{
-	(InboxFilter)(0),              // 0: core.v1.InboxFilter
-	(ChatKind)(0),                 // 1: core.v1.ChatKind
-	(*ObserveInboxRequest)(nil),   // 2: core.v1.ObserveInboxRequest
-	(*ObserveInboxResponse)(nil),  // 3: core.v1.ObserveInboxResponse
-	(*InboxRow)(nil),              // 4: core.v1.InboxRow
-	(*InboxPreview)(nil),          // 5: core.v1.InboxPreview
-	(*InboxPreview_Message)(nil),  // 6: core.v1.InboxPreview.Message
-	(*InboxPreview_Empty)(nil),    // 7: core.v1.InboxPreview.Empty
-	(*RowChange)(nil),             // 8: core.v1.RowChange
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(MessageStatus)(0),            // 10: core.v1.MessageStatus
+	(PinRefusal)(0),                   // 0: core.v1.PinRefusal
+	(MuteDuration)(0),                 // 1: core.v1.MuteDuration
+	(InboxFilter)(0),                  // 2: core.v1.InboxFilter
+	(ChatKind)(0),                     // 3: core.v1.ChatKind
+	(*SetPinnedRequest)(nil),          // 4: core.v1.SetPinnedRequest
+	(*SetPinnedResponse)(nil),         // 5: core.v1.SetPinnedResponse
+	(*SetArchivedRequest)(nil),        // 6: core.v1.SetArchivedRequest
+	(*SetArchivedResponse)(nil),       // 7: core.v1.SetArchivedResponse
+	(*SetMutedRequest)(nil),           // 8: core.v1.SetMutedRequest
+	(*SetMutedResponse)(nil),          // 9: core.v1.SetMutedResponse
+	(*SetMarkedUnreadRequest)(nil),    // 10: core.v1.SetMarkedUnreadRequest
+	(*SetMarkedUnreadResponse)(nil),   // 11: core.v1.SetMarkedUnreadResponse
+	(*ObserveInboxRequest)(nil),       // 12: core.v1.ObserveInboxRequest
+	(*ObserveInboxResponse)(nil),      // 13: core.v1.ObserveInboxResponse
+	(*InboxRow)(nil),                  // 14: core.v1.InboxRow
+	(*InboxPreview)(nil),              // 15: core.v1.InboxPreview
+	(*SetPinnedResponse_Queued)(nil),  // 16: core.v1.SetPinnedResponse.Queued
+	(*SetPinnedResponse_Refused)(nil), // 17: core.v1.SetPinnedResponse.Refused
+	(*InboxPreview_Message)(nil),      // 18: core.v1.InboxPreview.Message
+	(*InboxPreview_Empty)(nil),        // 19: core.v1.InboxPreview.Empty
+	(*RowChange)(nil),                 // 20: core.v1.RowChange
+	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(MessageStatus)(0),                // 22: core.v1.MessageStatus
 }
 var file_core_v1_inbox_proto_depIdxs = []int32{
-	0,  // 0: core.v1.ObserveInboxRequest.filter:type_name -> core.v1.InboxFilter
-	4,  // 1: core.v1.ObserveInboxResponse.rows:type_name -> core.v1.InboxRow
-	8,  // 2: core.v1.ObserveInboxResponse.changes:type_name -> core.v1.RowChange
-	1,  // 3: core.v1.InboxRow.kind:type_name -> core.v1.ChatKind
-	5,  // 4: core.v1.InboxRow.preview:type_name -> core.v1.InboxPreview
-	9,  // 5: core.v1.InboxRow.last_activity_at:type_name -> google.protobuf.Timestamp
-	6,  // 6: core.v1.InboxPreview.message:type_name -> core.v1.InboxPreview.Message
-	7,  // 7: core.v1.InboxPreview.empty:type_name -> core.v1.InboxPreview.Empty
-	10, // 8: core.v1.InboxPreview.Message.status:type_name -> core.v1.MessageStatus
-	2,  // 9: core.v1.InboxService.ObserveInbox:input_type -> core.v1.ObserveInboxRequest
-	3,  // 10: core.v1.InboxService.ObserveInbox:output_type -> core.v1.ObserveInboxResponse
-	10, // [10:11] is the sub-list for method output_type
-	9,  // [9:10] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	16, // 0: core.v1.SetPinnedResponse.queued:type_name -> core.v1.SetPinnedResponse.Queued
+	17, // 1: core.v1.SetPinnedResponse.refused:type_name -> core.v1.SetPinnedResponse.Refused
+	1,  // 2: core.v1.SetMutedRequest.duration:type_name -> core.v1.MuteDuration
+	2,  // 3: core.v1.ObserveInboxRequest.filter:type_name -> core.v1.InboxFilter
+	14, // 4: core.v1.ObserveInboxResponse.rows:type_name -> core.v1.InboxRow
+	20, // 5: core.v1.ObserveInboxResponse.changes:type_name -> core.v1.RowChange
+	3,  // 6: core.v1.InboxRow.kind:type_name -> core.v1.ChatKind
+	15, // 7: core.v1.InboxRow.preview:type_name -> core.v1.InboxPreview
+	21, // 8: core.v1.InboxRow.last_activity_at:type_name -> google.protobuf.Timestamp
+	18, // 9: core.v1.InboxPreview.message:type_name -> core.v1.InboxPreview.Message
+	19, // 10: core.v1.InboxPreview.empty:type_name -> core.v1.InboxPreview.Empty
+	0,  // 11: core.v1.SetPinnedResponse.Refused.reason:type_name -> core.v1.PinRefusal
+	22, // 12: core.v1.InboxPreview.Message.status:type_name -> core.v1.MessageStatus
+	12, // 13: core.v1.InboxService.ObserveInbox:input_type -> core.v1.ObserveInboxRequest
+	4,  // 14: core.v1.InboxService.SetPinned:input_type -> core.v1.SetPinnedRequest
+	6,  // 15: core.v1.InboxService.SetArchived:input_type -> core.v1.SetArchivedRequest
+	8,  // 16: core.v1.InboxService.SetMuted:input_type -> core.v1.SetMutedRequest
+	10, // 17: core.v1.InboxService.SetMarkedUnread:input_type -> core.v1.SetMarkedUnreadRequest
+	13, // 18: core.v1.InboxService.ObserveInbox:output_type -> core.v1.ObserveInboxResponse
+	5,  // 19: core.v1.InboxService.SetPinned:output_type -> core.v1.SetPinnedResponse
+	7,  // 20: core.v1.InboxService.SetArchived:output_type -> core.v1.SetArchivedResponse
+	9,  // 21: core.v1.InboxService.SetMuted:output_type -> core.v1.SetMutedResponse
+	11, // 22: core.v1.InboxService.SetMarkedUnread:output_type -> core.v1.SetMarkedUnreadResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_inbox_proto_init() }
@@ -710,7 +1379,11 @@ func file_core_v1_inbox_proto_init() {
 	}
 	file_core_v1_observe_proto_init()
 	file_core_v1_timeline_proto_init()
-	file_core_v1_inbox_proto_msgTypes[3].OneofWrappers = []any{
+	file_core_v1_inbox_proto_msgTypes[1].OneofWrappers = []any{
+		(*SetPinnedResponse_Queued_)(nil),
+		(*SetPinnedResponse_Refused_)(nil),
+	}
+	file_core_v1_inbox_proto_msgTypes[11].OneofWrappers = []any{
 		(*InboxPreview_Message_)(nil),
 		(*InboxPreview_Empty_)(nil),
 	}
@@ -719,8 +1392,8 @@ func file_core_v1_inbox_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_inbox_proto_rawDesc), len(file_core_v1_inbox_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   6,
+			NumEnums:      4,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

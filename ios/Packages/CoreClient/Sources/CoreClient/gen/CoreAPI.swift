@@ -5,6 +5,18 @@ import Foundation
 /// CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
 /// CoreTransport; FakeCoreAPI answers from closures, for previews and tests.
 public protocol CoreAPI: Sendable {
+    /// LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+    /// fixed for the build.
+    func loginFlows() async throws -> LoginFlowsResponse
+    /// StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+    /// had in progress.
+    func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse
+    /// SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+    func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse
+    /// CancelLogin ends a login in progress, which leaves nothing linked.
+    func cancelLogin(_ request: CancelLoginRequest) async throws
+    /// Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
+    func logout(_ request: LogoutRequest) async throws
     /// ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
     /// completes, fails or is canceled.
     func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error>
@@ -13,6 +25,14 @@ public protocol CoreAPI: Sendable {
     /// ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
     /// rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
     func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error>
+    /// SetPinned pins a chat to the top of the list, or unpins it, in the source too.
+    func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse
+    /// SetArchived archives a chat, or brings it back, in the source too.
+    func setArchived(_ request: SetArchivedRequest) async throws
+    /// SetMuted mutes a chat's notifications for a while, or for good, or unmutes it, in the source too.
+    func setMuted(_ request: SetMutedRequest) async throws
+    /// SetMarkedUnread marks a chat unread, or clears the mark, in the source too.
+    func setMarkedUnread(_ request: SetMarkedUnreadRequest) async throws
     /// ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
     /// once it is gone, so the conversation closes.
     func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error>
@@ -20,9 +40,19 @@ public protocol CoreAPI: Sendable {
     func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error>
     /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     func send(_ request: SendRequest) async throws -> SendResponse
+    /// SendAttachment sends a file, an image, a video or an audio message as Send sends text.
+    func sendAttachment(_ request: SendAttachmentRequest) async throws -> SendAttachmentResponse
+    /// MarkRead marks the chat read up to a message the user has seen, and sends a read receipt where the source
+    /// account's own setting sends them.
+    func markRead(_ request: MarkReadRequest) async throws
+    /// SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
+    func setTyping(_ request: SetTypingRequest) async throws
     /// ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
     /// ordered by name. A query that is a phone number or a username the network knows brings that person too.
     func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error>
+    /// StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
+    /// ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
+    func startChat(_ request: StartChatRequest) async throws -> StartChatResponse
     /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     func start(_ request: StartRequest) async throws
     /// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
@@ -38,6 +68,18 @@ public protocol CoreAPI: Sendable {
     /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
     /// once, since a connection made on the old network is dead; offline, it waits for the next report.
     func networkChanged(_ request: NetworkChangedRequest) async throws
+    /// Retry sends a failed message again.
+    func retry(_ request: RetryRequest) async throws -> RetryResponse
+    /// React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
+    func react(_ request: ReactRequest) async throws -> ReactResponse
+    /// Unreact removes one of the user's reactions.
+    func unreact(_ request: UnreactRequest) async throws
+    /// Edit replaces the text of one of the user's messages.
+    func edit(_ request: EditRequest) async throws -> EditResponse
+    /// Delete deletes a message for the user alone, or one of the user's messages for everyone.
+    func delete(_ request: DeleteRequest) async throws -> DeleteResponse
+    /// Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
+    func forward(_ request: ForwardRequest) async throws -> ForwardResponse
 }
 
 /// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -46,6 +88,26 @@ public struct CoreAPIClient: CoreAPI {
 
     public init(transport: any CoreTransport) {
         self.transport = transport
+    }
+
+    public func loginFlows() async throws -> LoginFlowsResponse {
+        try await transport.unary("/core.v1.AccountService/LoginFlows", LoginFlowsRequest(), LoginFlowsResponse.self)
+    }
+
+    public func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse {
+        try await transport.unary("/core.v1.AccountService/StartLogin", request, StartLoginResponse.self)
+    }
+
+    public func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse {
+        try await transport.unary("/core.v1.AccountService/SubmitLoginStep", request, SubmitLoginStepResponse.self)
+    }
+
+    public func cancelLogin(_ request: CancelLoginRequest) async throws {
+        _ = try await transport.unary("/core.v1.AccountService/CancelLogin", request, CancelLoginResponse.self)
+    }
+
+    public func logout(_ request: LogoutRequest) async throws {
+        _ = try await transport.unary("/core.v1.AccountService/Logout", request, LogoutResponse.self)
     }
 
     public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> {
@@ -60,6 +122,22 @@ public struct CoreAPIClient: CoreAPI {
         transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxResponse.self)
     }
 
+    public func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse {
+        try await transport.unary("/core.v1.InboxService/SetPinned", request, SetPinnedResponse.self)
+    }
+
+    public func setArchived(_ request: SetArchivedRequest) async throws {
+        _ = try await transport.unary("/core.v1.InboxService/SetArchived", request, SetArchivedResponse.self)
+    }
+
+    public func setMuted(_ request: SetMutedRequest) async throws {
+        _ = try await transport.unary("/core.v1.InboxService/SetMuted", request, SetMutedResponse.self)
+    }
+
+    public func setMarkedUnread(_ request: SetMarkedUnreadRequest) async throws {
+        _ = try await transport.unary("/core.v1.InboxService/SetMarkedUnread", request, SetMarkedUnreadResponse.self)
+    }
+
     public func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> {
         transport.observe("/core.v1.ChatService/ObserveChat", request, ObserveChatResponse.self)
     }
@@ -72,8 +150,24 @@ public struct CoreAPIClient: CoreAPI {
         try await transport.unary("/core.v1.ChatService/Send", request, SendResponse.self)
     }
 
+    public func sendAttachment(_ request: SendAttachmentRequest) async throws -> SendAttachmentResponse {
+        try await transport.unary("/core.v1.ChatService/SendAttachment", request, SendAttachmentResponse.self)
+    }
+
+    public func markRead(_ request: MarkReadRequest) async throws {
+        _ = try await transport.unary("/core.v1.ChatService/MarkRead", request, MarkReadResponse.self)
+    }
+
+    public func setTyping(_ request: SetTypingRequest) async throws {
+        _ = try await transport.unary("/core.v1.ChatService/SetTyping", request, SetTypingResponse.self)
+    }
+
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> {
         transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsResponse.self)
+    }
+
+    public func startChat(_ request: StartChatRequest) async throws -> StartChatResponse {
+        try await transport.unary("/core.v1.ContactService/StartChat", request, StartChatResponse.self)
     }
 
     public func start(_ request: StartRequest) async throws {
@@ -95,11 +189,50 @@ public struct CoreAPIClient: CoreAPI {
     public func networkChanged(_ request: NetworkChangedRequest) async throws {
         _ = try await transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedResponse.self)
     }
+
+    public func retry(_ request: RetryRequest) async throws -> RetryResponse {
+        try await transport.unary("/core.v1.MessageService/Retry", request, RetryResponse.self)
+    }
+
+    public func react(_ request: ReactRequest) async throws -> ReactResponse {
+        try await transport.unary("/core.v1.MessageService/React", request, ReactResponse.self)
+    }
+
+    public func unreact(_ request: UnreactRequest) async throws {
+        _ = try await transport.unary("/core.v1.MessageService/Unreact", request, UnreactResponse.self)
+    }
+
+    public func edit(_ request: EditRequest) async throws -> EditResponse {
+        try await transport.unary("/core.v1.MessageService/Edit", request, EditResponse.self)
+    }
+
+    public func delete(_ request: DeleteRequest) async throws -> DeleteResponse {
+        try await transport.unary("/core.v1.MessageService/Delete", request, DeleteResponse.self)
+    }
+
+    public func forward(_ request: ForwardRequest) async throws -> ForwardResponse {
+        try await transport.unary("/core.v1.MessageService/Forward", request, ForwardResponse.self)
+    }
 }
 
 /// FakeCoreAPI answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
+
+    public var onLoginFlows: @Sendable () async throws -> LoginFlowsResponse = { throw CoreAPIError.unimplemented("loginFlows") }
+    public func loginFlows() async throws -> LoginFlowsResponse { try await onLoginFlows() }
+
+    public var onStartLogin: @Sendable (StartLoginRequest) async throws -> StartLoginResponse = { _ in throw CoreAPIError.unimplemented("startLogin") }
+    public func startLogin(_ request: StartLoginRequest) async throws -> StartLoginResponse { try await onStartLogin(request) }
+
+    public var onSubmitLoginStep: @Sendable (SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse = { _ in throw CoreAPIError.unimplemented("submitLoginStep") }
+    public func submitLoginStep(_ request: SubmitLoginStepRequest) async throws -> SubmitLoginStepResponse { try await onSubmitLoginStep(request) }
+
+    public var onCancelLogin: @Sendable (CancelLoginRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("cancelLogin") }
+    public func cancelLogin(_ request: CancelLoginRequest) async throws { try await onCancelLogin(request) }
+
+    public var onLogout: @Sendable (LogoutRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("logout") }
+    public func logout(_ request: LogoutRequest) async throws { try await onLogout(request) }
 
     public var onObserveLogin: @Sendable (ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeLogin")) }
     public func observeLogin(_ request: ObserveLoginRequest) -> AsyncThrowingStream<Observed<LoginStep>, any Error> { onObserveLogin(request) }
@@ -110,6 +243,18 @@ public struct FakeCoreAPI: CoreAPI {
     public var onObserveInbox: @Sendable (ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeInbox")) }
     public func observeInbox(_ request: ObserveInboxRequest) -> AsyncThrowingStream<Observed<InboxRow>, any Error> { onObserveInbox(request) }
 
+    public var onSetPinned: @Sendable (SetPinnedRequest) async throws -> SetPinnedResponse = { _ in throw CoreAPIError.unimplemented("setPinned") }
+    public func setPinned(_ request: SetPinnedRequest) async throws -> SetPinnedResponse { try await onSetPinned(request) }
+
+    public var onSetArchived: @Sendable (SetArchivedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setArchived") }
+    public func setArchived(_ request: SetArchivedRequest) async throws { try await onSetArchived(request) }
+
+    public var onSetMuted: @Sendable (SetMutedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setMuted") }
+    public func setMuted(_ request: SetMutedRequest) async throws { try await onSetMuted(request) }
+
+    public var onSetMarkedUnread: @Sendable (SetMarkedUnreadRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setMarkedUnread") }
+    public func setMarkedUnread(_ request: SetMarkedUnreadRequest) async throws { try await onSetMarkedUnread(request) }
+
     public var onObserveChat: @Sendable (ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeChat")) }
     public func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error> { onObserveChat(request) }
 
@@ -119,8 +264,20 @@ public struct FakeCoreAPI: CoreAPI {
     public var onSend: @Sendable (SendRequest) async throws -> SendResponse = { _ in throw CoreAPIError.unimplemented("send") }
     public func send(_ request: SendRequest) async throws -> SendResponse { try await onSend(request) }
 
+    public var onSendAttachment: @Sendable (SendAttachmentRequest) async throws -> SendAttachmentResponse = { _ in throw CoreAPIError.unimplemented("sendAttachment") }
+    public func sendAttachment(_ request: SendAttachmentRequest) async throws -> SendAttachmentResponse { try await onSendAttachment(request) }
+
+    public var onMarkRead: @Sendable (MarkReadRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("markRead") }
+    public func markRead(_ request: MarkReadRequest) async throws { try await onMarkRead(request) }
+
+    public var onSetTyping: @Sendable (SetTypingRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("setTyping") }
+    public func setTyping(_ request: SetTypingRequest) async throws { try await onSetTyping(request) }
+
     public var onObserveContacts: @Sendable (ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> = { _ in .failed(CoreAPIError.unimplemented("observeContacts")) }
     public func observeContacts(_ request: ObserveContactsRequest) -> AsyncThrowingStream<Observed<ContactRow>, any Error> { onObserveContacts(request) }
+
+    public var onStartChat: @Sendable (StartChatRequest) async throws -> StartChatResponse = { _ in throw CoreAPIError.unimplemented("startChat") }
+    public func startChat(_ request: StartChatRequest) async throws -> StartChatResponse { try await onStartChat(request) }
 
     public var onStart: @Sendable (StartRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("start") }
     public func start(_ request: StartRequest) async throws { try await onStart(request) }
@@ -136,6 +293,24 @@ public struct FakeCoreAPI: CoreAPI {
 
     public var onNetworkChanged: @Sendable (NetworkChangedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("networkChanged") }
     public func networkChanged(_ request: NetworkChangedRequest) async throws { try await onNetworkChanged(request) }
+
+    public var onRetry: @Sendable (RetryRequest) async throws -> RetryResponse = { _ in throw CoreAPIError.unimplemented("retry") }
+    public func retry(_ request: RetryRequest) async throws -> RetryResponse { try await onRetry(request) }
+
+    public var onReact: @Sendable (ReactRequest) async throws -> ReactResponse = { _ in throw CoreAPIError.unimplemented("react") }
+    public func react(_ request: ReactRequest) async throws -> ReactResponse { try await onReact(request) }
+
+    public var onUnreact: @Sendable (UnreactRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("unreact") }
+    public func unreact(_ request: UnreactRequest) async throws { try await onUnreact(request) }
+
+    public var onEdit: @Sendable (EditRequest) async throws -> EditResponse = { _ in throw CoreAPIError.unimplemented("edit") }
+    public func edit(_ request: EditRequest) async throws -> EditResponse { try await onEdit(request) }
+
+    public var onDelete: @Sendable (DeleteRequest) async throws -> DeleteResponse = { _ in throw CoreAPIError.unimplemented("delete") }
+    public func delete(_ request: DeleteRequest) async throws -> DeleteResponse { try await onDelete(request) }
+
+    public var onForward: @Sendable (ForwardRequest) async throws -> ForwardResponse = { _ in throw CoreAPIError.unimplemented("forward") }
+    public func forward(_ request: ForwardRequest) async throws -> ForwardResponse { try await onForward(request) }
 }
 
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

@@ -9,6 +9,24 @@ public enum SendRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
     case chatReadOnly = 1
     /// The text is longer than the network allows in this chat.
     case tooLong = 2
+    /// The file is larger than the network allows in this chat.
+    case tooLarge = 3
+    /// The chat does not take this kind of attachment.
+    case kindNotAllowed = 4
+}
+
+/// AttachmentKind is what a file is sent as, which decides how the chat shows it.
+public enum AttachmentKind: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
+    /// A document, shown as a file.
+    case file = 1
+    /// An image.
+    case image = 2
+    /// A video.
+    case video = 3
+    /// An audio file.
+    case audio = 4
+    /// An audio message recorded in the app: WhatsApp's voice message.
+    case voice = 5
 }
 
 /// ObserveChatRequest names the chat to observe.
@@ -188,6 +206,99 @@ public enum SendResponse: Hashable, Sendable {
             self.reason = reason
         }
     }
+}
+
+/// SendAttachmentRequest is a file the user tapped send on, which the app has written where the core reads it.
+public struct SendAttachmentRequest: Hashable, Sendable {
+    /// The chat to send to.
+    public var chatKey: String
+    /// What the file is sent as.
+    public var kind: AttachmentKind
+    /// The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
+    /// for good.
+    public var path: String
+    /// The file's MIME type.
+    public var mimeType: String
+    /// The file's name as the user knows it, sent with a file.
+    public var fileName: String
+    /// The caption, or empty.
+    public var caption: String
+    /// The key of the row this message replies to, or empty.
+    public var replyToKey: String
+
+    public init(chatKey: String = "", kind: AttachmentKind, path: String = "", mimeType: String = "", fileName: String = "", caption: String = "", replyToKey: String = "") {
+        self.chatKey = chatKey
+        self.kind = kind
+        self.path = path
+        self.mimeType = mimeType
+        self.fileName = fileName
+        self.caption = caption
+        self.replyToKey = replyToKey
+    }
+}
+
+/// SendAttachmentResponse is an attachment's closed outcome, as SendResponse is a text's.
+public enum SendAttachmentResponse: Hashable, Sendable {
+    /// The message is a pending row in the timeline, and its status moves from there.
+    case queued(Queued)
+    /// The core wrote nothing, and the file stays where the app wrote it.
+    case refused(Refused)
+
+    /// Queued names the new row.
+    public struct Queued: Hashable, Sendable {
+        /// The key of the new row.
+        public var key: String
+
+        public init(key: String = "") {
+            self.key = key
+        }
+    }
+
+    /// Refused says why the core wrote nothing.
+    public struct Refused: Hashable, Sendable {
+        /// Why.
+        public var reason: SendRefusal
+
+        public init(reason: SendRefusal) {
+            self.reason = reason
+        }
+    }
+}
+
+/// MarkReadRequest names the newest message the user has seen in a chat.
+public struct MarkReadRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// The newest row the conversation showed.
+    public var messageKey: String
+
+    public init(chatKey: String = "", messageKey: String = "") {
+        self.chatKey = chatKey
+        self.messageKey = messageKey
+    }
+}
+
+/// MarkReadResponse is empty: the chat's unread count and its marked-unread flag are cleared.
+public struct MarkReadResponse: Hashable, Sendable {
+    public init() {}
+}
+
+/// SetTypingRequest is whether the user is typing in a chat.
+public struct SetTypingRequest: Hashable, Sendable {
+    /// The chat.
+    public var chatKey: String
+    /// Set while the user types; cleared when they stop or leave the chat.
+    public var typing: Bool
+
+    public init(chatKey: String = "", typing: Bool = false) {
+        self.chatKey = chatKey
+        self.typing = typing
+    }
+}
+
+/// SetTypingResponse is empty: typing is sent at most once a few seconds, and never queued.
+public struct SetTypingResponse: Hashable, Sendable {
+    public init() {}
 }
 
 extension ObserveChatRequest: ProtoMessage {
@@ -448,4 +559,152 @@ extension SendResponse.Refused: ProtoMessage {
     func write(to w: inout ProtoWriter) {
         w.enumValue(1, reason)
     }
+}
+
+extension SendAttachmentRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var kind: AttachmentKind? = nil
+        var path: String = ""
+        var mimeType: String = ""
+        var fileName: String = ""
+        var caption: String = ""
+        var replyToKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: kind = try r.enumValue(AttachmentKind.self)
+            case 3: path = try r.string()
+            case 4: mimeType = try r.string()
+            case 5: fileName = try r.string()
+            case 6: caption = try r.string()
+            case 7: replyToKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, kind: try required(kind, "core.v1.SendAttachmentRequest.kind"), path: path, mimeType: mimeType, fileName: fileName, caption: caption, replyToKey: replyToKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.enumValue(2, kind)
+        w.string(3, path)
+        w.string(4, mimeType)
+        w.string(5, fileName)
+        w.string(6, caption)
+        w.string(7, replyToKey)
+    }
+}
+
+extension SendAttachmentResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var value: Self? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: value = .queued(try r.message(SendAttachmentResponse.Queued.self))
+            case 2: value = .refused(try r.message(SendAttachmentResponse.Refused.self))
+            default: try r.skip(tag.wire)
+            }
+        }
+        self = try required(value, "core.v1.SendAttachmentResponse.outcome")
+    }
+
+    func write(to w: inout ProtoWriter) {
+        switch self {
+        case .queued(let v): w.message(1, v)
+        case .refused(let v): w.message(2, v)
+        }
+    }
+}
+
+extension SendAttachmentResponse.Queued: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var key: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: key = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(key: key)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, key)
+    }
+}
+
+extension SendAttachmentResponse.Refused: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var reason: SendRefusal? = nil
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: reason = try r.enumValue(SendRefusal.self)
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(reason: try required(reason, "core.v1.SendAttachmentResponse.Refused.reason"))
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.enumValue(1, reason)
+    }
+}
+
+extension MarkReadRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var messageKey: String = ""
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: messageKey = try r.string()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, messageKey: messageKey)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.string(2, messageKey)
+    }
+}
+
+extension MarkReadResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
+}
+
+extension SetTypingRequest: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        var chatKey: String = ""
+        var typing: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: chatKey = try r.string()
+            case 2: typing = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(chatKey: chatKey, typing: typing)
+    }
+
+    func write(to w: inout ProtoWriter) {
+        w.string(1, chatKey)
+        w.bool(2, typing)
+    }
+}
+
+extension SetTypingResponse: ProtoMessage {
+    init(proto r: inout ProtoReader) throws {
+        while let tag = try r.next() { try r.skip(tag.wire) }
+        self.init()
+    }
+
+    func write(to w: inout ProtoWriter) {}
 }

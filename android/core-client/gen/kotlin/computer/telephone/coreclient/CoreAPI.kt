@@ -8,6 +8,18 @@ import kotlinx.coroutines.flow.flow
 // CoreAPI is everything the apps call on the core, in process. CoreAPIClient calls the real core through a
 // CoreTransport; FakeCoreAPI answers from functions, for previews and tests.
 interface CoreAPI {
+    // LoginFlows lists the ways to link a chat app: each network's connector, and each of its login flows. The list is
+    // fixed for the build.
+    suspend fun loginFlows(): LoginFlowsResponse
+    // StartLogin starts a login on a flow, which ObserveLogin then follows. Starting a flow again cancels the login it
+    // had in progress.
+    suspend fun startLogin(request: StartLoginRequest): StartLoginResponse
+    // SubmitLoginStep answers the login's current step: the user's input, or the cookies the web view read.
+    suspend fun submitLoginStep(request: SubmitLoginStepRequest): SubmitLoginStepResponse
+    // CancelLogin ends a login in progress, which leaves nothing linked.
+    suspend fun cancelLogin(request: CancelLoginRequest)
+    // Logout unlinks a login: the network forgets this device, and its chats and messages leave the phone.
+    suspend fun logout(request: LogoutRequest)
     // ObserveLogin streams a login in progress: its current step, as one row that each new step replaces, until the login
     // completes, fails or is canceled.
     fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>>
@@ -16,6 +28,14 @@ interface CoreAPI {
     // ObserveInbox streams the chat list across every login, in the sources' own order: pinned chats first, by their
     // rank, then the rest by last activity. A snapshot comes first, then keyed diffs as chats change.
     fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>>
+    // SetPinned pins a chat to the top of the list, or unpins it, in the source too.
+    suspend fun setPinned(request: SetPinnedRequest): SetPinnedResponse
+    // SetArchived archives a chat, or brings it back, in the source too.
+    suspend fun setArchived(request: SetArchivedRequest)
+    // SetMuted mutes a chat's notifications for a while, or for good, or unmutes it, in the source too.
+    suspend fun setMuted(request: SetMutedRequest)
+    // SetMarkedUnread marks a chat unread, or clears the mark, in the source too.
+    suspend fun setMarkedUnread(request: SetMarkedUnreadRequest)
     // ObserveChat streams one chat's header and what its source allows in it: one row while the chat exists, and none
     // once it is gone, so the conversation closes.
     fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>>
@@ -23,9 +43,19 @@ interface CoreAPI {
     fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>>
     // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     suspend fun send(request: SendRequest): SendResponse
+    // SendAttachment sends a file, an image, a video or an audio message as Send sends text.
+    suspend fun sendAttachment(request: SendAttachmentRequest): SendAttachmentResponse
+    // MarkRead marks the chat read up to a message the user has seen, and sends a read receipt where the source
+    // account's own setting sends them.
+    suspend fun markRead(request: MarkReadRequest)
+    // SetTyping tells the chat the user is typing, or has stopped, where the chat shows typing.
+    suspend fun setTyping(request: SetTypingRequest)
     // ObserveContacts streams a login's contacts that match a query, from the connector's contact list and user search,
     // ordered by name. A query that is a phone number or a username the network knows brings that person too.
     fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>>
+    // StartChat opens the chat with a contact, creating it on the network when there is none yet (bridgev2's
+    // ResolveIdentifier with createChat). The picker then opens the conversation its outcome names.
+    suspend fun startChat(request: StartChatRequest): StartChatResponse
     // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     suspend fun start(request: StartRequest)
     // Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
@@ -41,10 +71,39 @@ interface CoreAPI {
     // NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
     // once, since a connection made on the old network is dead; offline, it waits for the next report.
     suspend fun networkChanged(request: NetworkChangedRequest)
+    // Retry sends a failed message again.
+    suspend fun retry(request: RetryRequest): RetryResponse
+    // React adds the user's reaction to a message, replacing their earlier one where the source allows only one.
+    suspend fun react(request: ReactRequest): ReactResponse
+    // Unreact removes one of the user's reactions.
+    suspend fun unreact(request: UnreactRequest)
+    // Edit replaces the text of one of the user's messages.
+    suspend fun edit(request: EditRequest): EditResponse
+    // Delete deletes a message for the user alone, or one of the user's messages for everyone.
+    suspend fun delete(request: DeleteRequest): DeleteResponse
+    // Forward sends a copy of a message to one other chat (CN-5), as a new pending row there.
+    suspend fun forward(request: ForwardRequest): ForwardResponse
 }
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
 class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
+    override suspend fun loginFlows(): LoginFlowsResponse =
+        transport.unary("/core.v1.AccountService/LoginFlows", LoginFlowsRequest, LoginFlowsRequest, LoginFlowsResponse)
+
+    override suspend fun startLogin(request: StartLoginRequest): StartLoginResponse =
+        transport.unary("/core.v1.AccountService/StartLogin", request, StartLoginRequest, StartLoginResponse)
+
+    override suspend fun submitLoginStep(request: SubmitLoginStepRequest): SubmitLoginStepResponse =
+        transport.unary("/core.v1.AccountService/SubmitLoginStep", request, SubmitLoginStepRequest, SubmitLoginStepResponse)
+
+    override suspend fun cancelLogin(request: CancelLoginRequest) {
+        transport.unary("/core.v1.AccountService/CancelLogin", request, CancelLoginRequest, CancelLoginResponse)
+    }
+
+    override suspend fun logout(request: LogoutRequest) {
+        transport.unary("/core.v1.AccountService/Logout", request, LogoutRequest, LogoutResponse)
+    }
+
     override fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>> =
         transport.observe("/core.v1.AccountService/ObserveLogin", request, ObserveLoginRequest, ObserveLoginResponse)
 
@@ -53,6 +112,21 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
 
     override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> =
         transport.observe("/core.v1.InboxService/ObserveInbox", request, ObserveInboxRequest, ObserveInboxResponse)
+
+    override suspend fun setPinned(request: SetPinnedRequest): SetPinnedResponse =
+        transport.unary("/core.v1.InboxService/SetPinned", request, SetPinnedRequest, SetPinnedResponse)
+
+    override suspend fun setArchived(request: SetArchivedRequest) {
+        transport.unary("/core.v1.InboxService/SetArchived", request, SetArchivedRequest, SetArchivedResponse)
+    }
+
+    override suspend fun setMuted(request: SetMutedRequest) {
+        transport.unary("/core.v1.InboxService/SetMuted", request, SetMutedRequest, SetMutedResponse)
+    }
+
+    override suspend fun setMarkedUnread(request: SetMarkedUnreadRequest) {
+        transport.unary("/core.v1.InboxService/SetMarkedUnread", request, SetMarkedUnreadRequest, SetMarkedUnreadResponse)
+    }
 
     override fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>> =
         transport.observe("/core.v1.ChatService/ObserveChat", request, ObserveChatRequest, ObserveChatResponse)
@@ -63,8 +137,22 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
     override suspend fun send(request: SendRequest): SendResponse =
         transport.unary("/core.v1.ChatService/Send", request, SendRequest, SendResponse)
 
+    override suspend fun sendAttachment(request: SendAttachmentRequest): SendAttachmentResponse =
+        transport.unary("/core.v1.ChatService/SendAttachment", request, SendAttachmentRequest, SendAttachmentResponse)
+
+    override suspend fun markRead(request: MarkReadRequest) {
+        transport.unary("/core.v1.ChatService/MarkRead", request, MarkReadRequest, MarkReadResponse)
+    }
+
+    override suspend fun setTyping(request: SetTypingRequest) {
+        transport.unary("/core.v1.ChatService/SetTyping", request, SetTypingRequest, SetTypingResponse)
+    }
+
     override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> =
         transport.observe("/core.v1.ContactService/ObserveContacts", request, ObserveContactsRequest, ObserveContactsResponse)
+
+    override suspend fun startChat(request: StartChatRequest): StartChatResponse =
+        transport.unary("/core.v1.ContactService/StartChat", request, StartChatRequest, StartChatResponse)
 
     override suspend fun start(request: StartRequest) {
         transport.unary("/core.v1.LifecycleService/Start", request, StartRequest, StartResponse)
@@ -85,10 +173,49 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
     override suspend fun networkChanged(request: NetworkChangedRequest) {
         transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedRequest, NetworkChangedResponse)
     }
+
+    override suspend fun retry(request: RetryRequest): RetryResponse =
+        transport.unary("/core.v1.MessageService/Retry", request, RetryRequest, RetryResponse)
+
+    override suspend fun react(request: ReactRequest): ReactResponse =
+        transport.unary("/core.v1.MessageService/React", request, ReactRequest, ReactResponse)
+
+    override suspend fun unreact(request: UnreactRequest) {
+        transport.unary("/core.v1.MessageService/Unreact", request, UnreactRequest, UnreactResponse)
+    }
+
+    override suspend fun edit(request: EditRequest): EditResponse =
+        transport.unary("/core.v1.MessageService/Edit", request, EditRequest, EditResponse)
+
+    override suspend fun delete(request: DeleteRequest): DeleteResponse =
+        transport.unary("/core.v1.MessageService/Delete", request, DeleteRequest, DeleteResponse)
+
+    override suspend fun forward(request: ForwardRequest): ForwardResponse =
+        transport.unary("/core.v1.MessageService/Forward", request, ForwardRequest, ForwardResponse)
 }
 
 // FakeCoreAPI answers each call with its function. A function left unset fails with CoreAPIException.Unimplemented.
 class FakeCoreAPI : CoreAPI {
+    var onLoginFlows: suspend () -> LoginFlowsResponse = { throw CoreAPIException.Unimplemented("loginFlows") }
+
+    override suspend fun loginFlows(): LoginFlowsResponse = onLoginFlows()
+
+    var onStartLogin: suspend (StartLoginRequest) -> StartLoginResponse = { throw CoreAPIException.Unimplemented("startLogin") }
+
+    override suspend fun startLogin(request: StartLoginRequest): StartLoginResponse = onStartLogin(request)
+
+    var onSubmitLoginStep: suspend (SubmitLoginStepRequest) -> SubmitLoginStepResponse = { throw CoreAPIException.Unimplemented("submitLoginStep") }
+
+    override suspend fun submitLoginStep(request: SubmitLoginStepRequest): SubmitLoginStepResponse = onSubmitLoginStep(request)
+
+    var onCancelLogin: suspend (CancelLoginRequest) -> Unit = { throw CoreAPIException.Unimplemented("cancelLogin") }
+
+    override suspend fun cancelLogin(request: CancelLoginRequest) = onCancelLogin(request)
+
+    var onLogout: suspend (LogoutRequest) -> Unit = { throw CoreAPIException.Unimplemented("logout") }
+
+    override suspend fun logout(request: LogoutRequest) = onLogout(request)
+
     var onObserveLogin: (ObserveLoginRequest) -> Flow<Observed<LoginStep>> = { flow { throw CoreAPIException.Unimplemented("observeLogin") } }
 
     override fun observeLogin(request: ObserveLoginRequest): Flow<Observed<LoginStep>> = onObserveLogin(request)
@@ -100,6 +227,22 @@ class FakeCoreAPI : CoreAPI {
     var onObserveInbox: (ObserveInboxRequest) -> Flow<Observed<InboxRow>> = { flow { throw CoreAPIException.Unimplemented("observeInbox") } }
 
     override fun observeInbox(request: ObserveInboxRequest): Flow<Observed<InboxRow>> = onObserveInbox(request)
+
+    var onSetPinned: suspend (SetPinnedRequest) -> SetPinnedResponse = { throw CoreAPIException.Unimplemented("setPinned") }
+
+    override suspend fun setPinned(request: SetPinnedRequest): SetPinnedResponse = onSetPinned(request)
+
+    var onSetArchived: suspend (SetArchivedRequest) -> Unit = { throw CoreAPIException.Unimplemented("setArchived") }
+
+    override suspend fun setArchived(request: SetArchivedRequest) = onSetArchived(request)
+
+    var onSetMuted: suspend (SetMutedRequest) -> Unit = { throw CoreAPIException.Unimplemented("setMuted") }
+
+    override suspend fun setMuted(request: SetMutedRequest) = onSetMuted(request)
+
+    var onSetMarkedUnread: suspend (SetMarkedUnreadRequest) -> Unit = { throw CoreAPIException.Unimplemented("setMarkedUnread") }
+
+    override suspend fun setMarkedUnread(request: SetMarkedUnreadRequest) = onSetMarkedUnread(request)
 
     var onObserveChat: (ObserveChatRequest) -> Flow<Observed<ChatRow>> = { flow { throw CoreAPIException.Unimplemented("observeChat") } }
 
@@ -113,9 +256,25 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun send(request: SendRequest): SendResponse = onSend(request)
 
+    var onSendAttachment: suspend (SendAttachmentRequest) -> SendAttachmentResponse = { throw CoreAPIException.Unimplemented("sendAttachment") }
+
+    override suspend fun sendAttachment(request: SendAttachmentRequest): SendAttachmentResponse = onSendAttachment(request)
+
+    var onMarkRead: suspend (MarkReadRequest) -> Unit = { throw CoreAPIException.Unimplemented("markRead") }
+
+    override suspend fun markRead(request: MarkReadRequest) = onMarkRead(request)
+
+    var onSetTyping: suspend (SetTypingRequest) -> Unit = { throw CoreAPIException.Unimplemented("setTyping") }
+
+    override suspend fun setTyping(request: SetTypingRequest) = onSetTyping(request)
+
     var onObserveContacts: (ObserveContactsRequest) -> Flow<Observed<ContactRow>> = { flow { throw CoreAPIException.Unimplemented("observeContacts") } }
 
     override fun observeContacts(request: ObserveContactsRequest): Flow<Observed<ContactRow>> = onObserveContacts(request)
+
+    var onStartChat: suspend (StartChatRequest) -> StartChatResponse = { throw CoreAPIException.Unimplemented("startChat") }
+
+    override suspend fun startChat(request: StartChatRequest): StartChatResponse = onStartChat(request)
 
     var onStart: suspend (StartRequest) -> Unit = { throw CoreAPIException.Unimplemented("start") }
 
@@ -136,6 +295,30 @@ class FakeCoreAPI : CoreAPI {
     var onNetworkChanged: suspend (NetworkChangedRequest) -> Unit = { throw CoreAPIException.Unimplemented("networkChanged") }
 
     override suspend fun networkChanged(request: NetworkChangedRequest) = onNetworkChanged(request)
+
+    var onRetry: suspend (RetryRequest) -> RetryResponse = { throw CoreAPIException.Unimplemented("retry") }
+
+    override suspend fun retry(request: RetryRequest): RetryResponse = onRetry(request)
+
+    var onReact: suspend (ReactRequest) -> ReactResponse = { throw CoreAPIException.Unimplemented("react") }
+
+    override suspend fun react(request: ReactRequest): ReactResponse = onReact(request)
+
+    var onUnreact: suspend (UnreactRequest) -> Unit = { throw CoreAPIException.Unimplemented("unreact") }
+
+    override suspend fun unreact(request: UnreactRequest) = onUnreact(request)
+
+    var onEdit: suspend (EditRequest) -> EditResponse = { throw CoreAPIException.Unimplemented("edit") }
+
+    override suspend fun edit(request: EditRequest): EditResponse = onEdit(request)
+
+    var onDelete: suspend (DeleteRequest) -> DeleteResponse = { throw CoreAPIException.Unimplemented("delete") }
+
+    override suspend fun delete(request: DeleteRequest): DeleteResponse = onDelete(request)
+
+    var onForward: suspend (ForwardRequest) -> ForwardResponse = { throw CoreAPIException.Unimplemented("forward") }
+
+    override suspend fun forward(request: ForwardRequest): ForwardResponse = onForward(request)
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

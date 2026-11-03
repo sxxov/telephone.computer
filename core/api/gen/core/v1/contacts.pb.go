@@ -22,6 +22,200 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// StartChatRefusal is why the core opened no chat.
+type StartChatRefusal int32
+
+const (
+	StartChatRefusal_START_CHAT_REFUSAL_UNSPECIFIED StartChatRefusal = 0
+	// The network has no account for the contact.
+	StartChatRefusal_START_CHAT_REFUSAL_NOT_ON_NETWORK StartChatRefusal = 1
+	// The network could not be reached in time, so the user may try again.
+	StartChatRefusal_START_CHAT_REFUSAL_UNREACHABLE StartChatRefusal = 2
+)
+
+// Enum value maps for StartChatRefusal.
+var (
+	StartChatRefusal_name = map[int32]string{
+		0: "START_CHAT_REFUSAL_UNSPECIFIED",
+		1: "START_CHAT_REFUSAL_NOT_ON_NETWORK",
+		2: "START_CHAT_REFUSAL_UNREACHABLE",
+	}
+	StartChatRefusal_value = map[string]int32{
+		"START_CHAT_REFUSAL_UNSPECIFIED":    0,
+		"START_CHAT_REFUSAL_NOT_ON_NETWORK": 1,
+		"START_CHAT_REFUSAL_UNREACHABLE":    2,
+	}
+)
+
+func (x StartChatRefusal) Enum() *StartChatRefusal {
+	p := new(StartChatRefusal)
+	*p = x
+	return p
+}
+
+func (x StartChatRefusal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (StartChatRefusal) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_contacts_proto_enumTypes[0].Descriptor()
+}
+
+func (StartChatRefusal) Type() protoreflect.EnumType {
+	return &file_core_v1_contacts_proto_enumTypes[0]
+}
+
+func (x StartChatRefusal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use StartChatRefusal.Descriptor instead.
+func (StartChatRefusal) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{0}
+}
+
+// StartChatRequest is the contact the user picked.
+type StartChatRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login to start the chat on.
+	AccountKey string `protobuf:"bytes,1,opt,name=account_key,json=accountKey,proto3" json:"account_key,omitempty"`
+	// The contact, as its row names it.
+	ContactKey    string `protobuf:"bytes,2,opt,name=contact_key,json=contactKey,proto3" json:"contact_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChatRequest) Reset() {
+	*x = StartChatRequest{}
+	mi := &file_core_v1_contacts_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChatRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChatRequest) ProtoMessage() {}
+
+func (x *StartChatRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_contacts_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChatRequest.ProtoReflect.Descriptor instead.
+func (*StartChatRequest) Descriptor() ([]byte, []int) {
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *StartChatRequest) GetAccountKey() string {
+	if x != nil {
+		return x.AccountKey
+	}
+	return ""
+}
+
+func (x *StartChatRequest) GetContactKey() string {
+	if x != nil {
+		return x.ContactKey
+	}
+	return ""
+}
+
+// StartChatResponse is a new chat's closed outcome.
+type StartChatResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What became of the tap.
+	//
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*StartChatResponse_Started_
+	//	*StartChatResponse_Refused_
+	Outcome       isStartChatResponse_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChatResponse) Reset() {
+	*x = StartChatResponse{}
+	mi := &file_core_v1_contacts_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChatResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChatResponse) ProtoMessage() {}
+
+func (x *StartChatResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_contacts_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChatResponse.ProtoReflect.Descriptor instead.
+func (*StartChatResponse) Descriptor() ([]byte, []int) {
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *StartChatResponse) GetOutcome() isStartChatResponse_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *StartChatResponse) GetStarted() *StartChatResponse_Started {
+	if x != nil {
+		if x, ok := x.Outcome.(*StartChatResponse_Started_); ok {
+			return x.Started
+		}
+	}
+	return nil
+}
+
+func (x *StartChatResponse) GetRefused() *StartChatResponse_Refused {
+	if x != nil {
+		if x, ok := x.Outcome.(*StartChatResponse_Refused_); ok {
+			return x.Refused
+		}
+	}
+	return nil
+}
+
+type isStartChatResponse_Outcome interface {
+	isStartChatResponse_Outcome()
+}
+
+type StartChatResponse_Started_ struct {
+	// The chat exists, and the inbox has its row.
+	Started *StartChatResponse_Started `protobuf:"bytes,1,opt,name=started,proto3,oneof"`
+}
+
+type StartChatResponse_Refused_ struct {
+	// No chat was opened.
+	Refused *StartChatResponse_Refused `protobuf:"bytes,2,opt,name=refused,proto3,oneof"`
+}
+
+func (*StartChatResponse_Started_) isStartChatResponse_Outcome() {}
+
+func (*StartChatResponse_Refused_) isStartChatResponse_Outcome() {}
+
 // ObserveContactsRequest names the login and what the user typed.
 type ObserveContactsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -37,7 +231,7 @@ type ObserveContactsRequest struct {
 
 func (x *ObserveContactsRequest) Reset() {
 	*x = ObserveContactsRequest{}
-	mi := &file_core_v1_contacts_proto_msgTypes[0]
+	mi := &file_core_v1_contacts_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -49,7 +243,7 @@ func (x *ObserveContactsRequest) String() string {
 func (*ObserveContactsRequest) ProtoMessage() {}
 
 func (x *ObserveContactsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_contacts_proto_msgTypes[0]
+	mi := &file_core_v1_contacts_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -62,7 +256,7 @@ func (x *ObserveContactsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveContactsRequest.ProtoReflect.Descriptor instead.
 func (*ObserveContactsRequest) Descriptor() ([]byte, []int) {
-	return file_core_v1_contacts_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ObserveContactsRequest) GetAccountKey() string {
@@ -101,7 +295,7 @@ type ObserveContactsResponse struct {
 
 func (x *ObserveContactsResponse) Reset() {
 	*x = ObserveContactsResponse{}
-	mi := &file_core_v1_contacts_proto_msgTypes[1]
+	mi := &file_core_v1_contacts_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -113,7 +307,7 @@ func (x *ObserveContactsResponse) String() string {
 func (*ObserveContactsResponse) ProtoMessage() {}
 
 func (x *ObserveContactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_contacts_proto_msgTypes[1]
+	mi := &file_core_v1_contacts_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -126,7 +320,7 @@ func (x *ObserveContactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObserveContactsResponse.ProtoReflect.Descriptor instead.
 func (*ObserveContactsResponse) Descriptor() ([]byte, []int) {
-	return file_core_v1_contacts_proto_rawDescGZIP(), []int{1}
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ObserveContactsResponse) GetSnapshot() bool {
@@ -167,7 +361,7 @@ type ContactRow struct {
 
 func (x *ContactRow) Reset() {
 	*x = ContactRow{}
-	mi := &file_core_v1_contacts_proto_msgTypes[2]
+	mi := &file_core_v1_contacts_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -179,7 +373,7 @@ func (x *ContactRow) String() string {
 func (*ContactRow) ProtoMessage() {}
 
 func (x *ContactRow) ProtoReflect() protoreflect.Message {
-	mi := &file_core_v1_contacts_proto_msgTypes[2]
+	mi := &file_core_v1_contacts_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -192,7 +386,7 @@ func (x *ContactRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContactRow.ProtoReflect.Descriptor instead.
 func (*ContactRow) Descriptor() ([]byte, []int) {
-	return file_core_v1_contacts_proto_rawDescGZIP(), []int{2}
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ContactRow) GetKey() string {
@@ -223,11 +417,116 @@ func (x *ContactRow) GetAvatar() string {
 	return ""
 }
 
+// Started names the chat.
+type StartChatResponse_Started struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat's key, which the conversation takes.
+	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChatResponse_Started) Reset() {
+	*x = StartChatResponse_Started{}
+	mi := &file_core_v1_contacts_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChatResponse_Started) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChatResponse_Started) ProtoMessage() {}
+
+func (x *StartChatResponse_Started) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_contacts_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChatResponse_Started.ProtoReflect.Descriptor instead.
+func (*StartChatResponse_Started) Descriptor() ([]byte, []int) {
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{1, 0}
+}
+
+func (x *StartChatResponse_Started) GetChatKey() string {
+	if x != nil {
+		return x.ChatKey
+	}
+	return ""
+}
+
+// Refused says why no chat was opened.
+type StartChatResponse_Refused struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Why.
+	Reason        StartChatRefusal `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.StartChatRefusal" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartChatResponse_Refused) Reset() {
+	*x = StartChatResponse_Refused{}
+	mi := &file_core_v1_contacts_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartChatResponse_Refused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartChatResponse_Refused) ProtoMessage() {}
+
+func (x *StartChatResponse_Refused) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_contacts_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartChatResponse_Refused.ProtoReflect.Descriptor instead.
+func (*StartChatResponse_Refused) Descriptor() ([]byte, []int) {
+	return file_core_v1_contacts_proto_rawDescGZIP(), []int{1, 1}
+}
+
+func (x *StartChatResponse_Refused) GetReason() StartChatRefusal {
+	if x != nil {
+		return x.Reason
+	}
+	return StartChatRefusal_START_CHAT_REFUSAL_UNSPECIFIED
+}
+
 var File_core_v1_contacts_proto protoreflect.FileDescriptor
 
 const file_core_v1_contacts_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/contacts.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"q\n" +
+	"\x16core/v1/contacts.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x18privacy/v1/privacy.proto\"`\n" +
+	"\x10StartChatRequest\x12%\n" +
+	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"accountKey\x12%\n" +
+	"\vcontact_key\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
+	"contactKey\"\x88\x02\n" +
+	"\x11StartChatResponse\x12>\n" +
+	"\astarted\x18\x01 \x01(\v2\".core.v1.StartChatResponse.StartedH\x00R\astarted\x12>\n" +
+	"\arefused\x18\x02 \x01(\v2\".core.v1.StartChatResponse.RefusedH\x00R\arefused\x1a*\n" +
+	"\aStarted\x12\x1f\n" +
+	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x1a<\n" +
+	"\aRefused\x121\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x19.core.v1.StartChatRefusalR\x06reasonB\t\n" +
+	"\aoutcome\"q\n" +
 	"\x16ObserveContactsRequest\x12%\n" +
 	"\vaccount_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\n" +
 	"accountKey\x12\x1a\n" +
@@ -242,9 +541,14 @@ const file_core_v1_contacts_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x18\n" +
 	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\x12\x1c\n" +
 	"\x06detail\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x06detail\x12\x1c\n" +
-	"\x06avatar\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\x06avatar2h\n" +
+	"\x06avatar\x18\x04 \x01(\tB\x04\x88\xb5\x18\x02R\x06avatar*\x81\x01\n" +
+	"\x10StartChatRefusal\x12\"\n" +
+	"\x1eSTART_CHAT_REFUSAL_UNSPECIFIED\x10\x00\x12%\n" +
+	"!START_CHAT_REFUSAL_NOT_ON_NETWORK\x10\x01\x12\"\n" +
+	"\x1eSTART_CHAT_REFUSAL_UNREACHABLE\x10\x022\xac\x01\n" +
 	"\x0eContactService\x12V\n" +
-	"\x0fObserveContacts\x12\x1f.core.v1.ObserveContactsRequest\x1a .core.v1.ObserveContactsResponse0\x01B\x89\x01\n" +
+	"\x0fObserveContacts\x12\x1f.core.v1.ObserveContactsRequest\x1a .core.v1.ObserveContactsResponse0\x01\x12B\n" +
+	"\tStartChat\x12\x19.core.v1.StartChatRequest\x1a\x1a.core.v1.StartChatResponseB\x89\x01\n" +
 	"\vcom.core.v1B\rContactsProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
@@ -259,23 +563,34 @@ func file_core_v1_contacts_proto_rawDescGZIP() []byte {
 	return file_core_v1_contacts_proto_rawDescData
 }
 
-var file_core_v1_contacts_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_core_v1_contacts_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_core_v1_contacts_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_core_v1_contacts_proto_goTypes = []any{
-	(*ObserveContactsRequest)(nil),  // 0: core.v1.ObserveContactsRequest
-	(*ObserveContactsResponse)(nil), // 1: core.v1.ObserveContactsResponse
-	(*ContactRow)(nil),              // 2: core.v1.ContactRow
-	(*RowChange)(nil),               // 3: core.v1.RowChange
+	(StartChatRefusal)(0),             // 0: core.v1.StartChatRefusal
+	(*StartChatRequest)(nil),          // 1: core.v1.StartChatRequest
+	(*StartChatResponse)(nil),         // 2: core.v1.StartChatResponse
+	(*ObserveContactsRequest)(nil),    // 3: core.v1.ObserveContactsRequest
+	(*ObserveContactsResponse)(nil),   // 4: core.v1.ObserveContactsResponse
+	(*ContactRow)(nil),                // 5: core.v1.ContactRow
+	(*StartChatResponse_Started)(nil), // 6: core.v1.StartChatResponse.Started
+	(*StartChatResponse_Refused)(nil), // 7: core.v1.StartChatResponse.Refused
+	(*RowChange)(nil),                 // 8: core.v1.RowChange
 }
 var file_core_v1_contacts_proto_depIdxs = []int32{
-	2, // 0: core.v1.ObserveContactsResponse.rows:type_name -> core.v1.ContactRow
-	3, // 1: core.v1.ObserveContactsResponse.changes:type_name -> core.v1.RowChange
-	0, // 2: core.v1.ContactService.ObserveContacts:input_type -> core.v1.ObserveContactsRequest
-	1, // 3: core.v1.ContactService.ObserveContacts:output_type -> core.v1.ObserveContactsResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 0: core.v1.StartChatResponse.started:type_name -> core.v1.StartChatResponse.Started
+	7, // 1: core.v1.StartChatResponse.refused:type_name -> core.v1.StartChatResponse.Refused
+	5, // 2: core.v1.ObserveContactsResponse.rows:type_name -> core.v1.ContactRow
+	8, // 3: core.v1.ObserveContactsResponse.changes:type_name -> core.v1.RowChange
+	0, // 4: core.v1.StartChatResponse.Refused.reason:type_name -> core.v1.StartChatRefusal
+	3, // 5: core.v1.ContactService.ObserveContacts:input_type -> core.v1.ObserveContactsRequest
+	1, // 6: core.v1.ContactService.StartChat:input_type -> core.v1.StartChatRequest
+	4, // 7: core.v1.ContactService.ObserveContacts:output_type -> core.v1.ObserveContactsResponse
+	2, // 8: core.v1.ContactService.StartChat:output_type -> core.v1.StartChatResponse
+	7, // [7:9] is the sub-list for method output_type
+	5, // [5:7] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_contacts_proto_init() }
@@ -284,18 +599,23 @@ func file_core_v1_contacts_proto_init() {
 		return
 	}
 	file_core_v1_observe_proto_init()
+	file_core_v1_contacts_proto_msgTypes[1].OneofWrappers = []any{
+		(*StartChatResponse_Started_)(nil),
+		(*StartChatResponse_Refused_)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_contacts_proto_rawDesc), len(file_core_v1_contacts_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   3,
+			NumEnums:      1,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_core_v1_contacts_proto_goTypes,
 		DependencyIndexes: file_core_v1_contacts_proto_depIdxs,
+		EnumInfos:         file_core_v1_contacts_proto_enumTypes,
 		MessageInfos:      file_core_v1_contacts_proto_msgTypes,
 	}.Build()
 	File_core_v1_contacts_proto = out.File
