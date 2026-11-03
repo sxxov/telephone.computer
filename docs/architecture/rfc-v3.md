@@ -1137,9 +1137,12 @@ buf.yaml, buf.gen.yaml
 - `protoc-gen-go` and `protoc-gen-connect-go` generate the types, server and client, in `shared/`.
 - Protobuf earns its place here through `buf breaking`, Connect's typed clients, and protovalidate rules declared once.
 - Every string or bytes field of the server API declares its `(privacy.v1.sensitivity)`; `check:sensitivity` fails on
-  one that does not. Our plugin (below) writes, per service, the interface its handlers implement. Its requests are
-  plain structs whose content fields are `shared/sensitive` types, converted by the generated Connect handler before a
-  handler runs, so no handler ever holds raw content as a string (§7.4).
+  one that does not. A protovalidate violation holds the value it tested, and its verdict reaches the client, so a
+  `CONTENT` field may only be required or bounded in size: the check fails every other rule on content, and every CEL
+  or predefined rule that can read it, including content held in another message. Our plugin (below) writes, per
+  service, the interface its handlers implement. Its requests are plain structs whose content fields are
+  `shared/sensitive` types, converted by the generated Connect handler before a handler runs, so no handler ever holds
+  raw content as a string (§7.4).
 - Our plugin refuses a method marked `NO_SIDE_EFFECTS` whose request holds content or an identifier, at any depth:
   Connect also serves such a method over GET, with the request in the URL, which proxy and access logs record. A read
   that carries either is marked `IDEMPOTENT`, which Connect serves over POST only.
@@ -1190,14 +1193,16 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | --- | --- | --- |
 | Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
 | Webhooks | One decoder per store, with signature verification | Typed events |
+| Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; nothing else reads the environment |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
-| Core ↔ UI (in process) | None: both sides use generated types | Trusted |
+| Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
 | Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
 
 A Go analyzer forbids protovalidate calls, `json.Unmarshal` into product types and re-checks of generated invariants
-outside the boundary packages. A meta-test proves the analyzer is on, and the audit (§11.5) counts any regressions.
+outside the boundary packages, and reading the environment outside a `main` package. A meta-test proves the analyzer
+is on, and the audit (§11.5) counts any regressions.
 
 ### 8.4 Derived values have one owner
 
@@ -1349,8 +1354,10 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
 
 ### 10.2 One task runner
 
-`mise.toml` pins every tool version and defines every task. **Tasks are one-liners.** Any logic (the machine lock, the
-audit, the recorder) is a tested Go tool in `tools/`, never shell inside `mise`.
+`mise.toml` pins every tool version and defines every task. The exception is a tool our code compiles against: it is
+pinned once, beside that code's other dependencies, and runs from that pin (gomobile in `core/go.mod`, detekt and
+Konsist in `android/gradle/libs.versions.toml`). **Tasks are one-liners.** Any logic (the machine lock, the audit, the
+recorder) is a tested Go tool in `tools/`, never shell inside `mise`.
 
 | Task | Contents | Budget |
 | --- | --- | --- |
@@ -1591,10 +1598,10 @@ shared/                   Go: generated server-API types, searchtext, chat key, 
 core/                     Go: the on-device core (§5.2)
 server/                   Go: cmd/server, api/, ingest/, llm/ (+ prompts/*.md), authz/, spaces/, billing/, push/,
                           store/{control,tenant}/ (SQL + sqlc), system/ (L5)
-ios/                      §6.2
-android/                  §6.2
+ios/                      §6.2; .swiftlint.yml holds the SwiftLint rules
+android/                  §6.2; lint/ holds the detekt and Konsist rules and their tests, which Gradle compiles
 evals/                    datasets, graders, a Go runner (`mise run eval`)
-tools/                    Go analyzers, SwiftLint/detekt/Konsist rules, baselines, audit, codegen plugin, gate lock,
+tools/                    Go analyzers, the SwiftLint rules' fixture test, baselines, audit, codegen plugin, gate lock,
                           quarantine.json (the recorder and scrubber live in core/replay)
 third_party/patches/      carried upstream patches, each with its upstream PR link
 docs/                     manifesto.md, team.md, product.md, architecture.md, decisions.md, plan.md, proposals/,
@@ -1773,7 +1780,11 @@ plugin's refusal of a `NO_SIDE_EFFECTS` method whose request holds content or an
 are recovered only where a call or a deferred job enters (proposals 0001 and 0002). §9.1 puts the on-device tests of
 the core binding in L6. §5.4's rows name their chat by a local integer id instead of the chat key, which halves
 core.sqlite (proposal 0003). §8.2 and §11.5 make composing an API message from store rows, once per message, the one
-hand-written step the mapper metric does not count (proposal 0004). §5.5 moves the data directory into `Start`.
+hand-written step the mapper metric does not count (proposal 0004). §5.5 moves the data directory into `Start`. On
+the chief architect's decisions on V1-11's, V1-17's and V1-18's reviews: §8.3 makes the environment the server's
+boundary, read once by `server/config`, and puts `Start`'s config under the in-process row; §8.1 lets a protovalidate
+rule on content only require it or bound its size; §10.2 pins a tool our code compiles against beside that code's
+dependencies; §12 puts the Kotlin rules in `android/lint/` and the SwiftLint rules in `ios/.swiftlint.yml`.
 
 **Owner decisions:**
 
