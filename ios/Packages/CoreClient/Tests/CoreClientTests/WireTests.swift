@@ -127,6 +127,8 @@ struct Transport: CoreTransport {
     host.onWriteSecret = { _ in }
     let method = "/core.v1.PlatformHostService/"
     #expect(try host.answer(method + "ReadSecret", Golden.wire("secret_request")) == Golden.wire("secret_found"))
+    host.onReadSecret = { _ in .missing }
+    #expect(try host.answer(method + "ReadSecret", Golden.wire("secret_request")) == Golden.wire("secret_missing"))
     #expect(try host.answer(method + "TimeZone", Data()) == Golden.wire("time_zone"))
     #expect(try host.answer(method + "WriteSecret", Golden.wire("secret_request")).isEmpty)
     #expect(throws: CoreAPIError.malformed("unknown method " + method + "Nope")) {

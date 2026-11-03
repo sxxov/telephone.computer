@@ -137,6 +137,8 @@ class WireTest {
         host.onWriteSecret = {}
         val method = "/core.v1.PlatformHostService/"
         assertContentEquals(wire("secret_found"), host.answer(method + "ReadSecret", wire("secret_request")))
+        host.onReadSecret = { ReadSecretResponse.Missing }
+        assertContentEquals(wire("secret_missing"), host.answer(method + "ReadSecret", wire("secret_request")))
         assertContentEquals(wire("time_zone"), host.answer(method + "TimeZone", ByteArray(0)))
         assertContentEquals(ByteArray(0), host.answer(method + "WriteSecret", wire("secret_request")))
         val unknown = assertFailsWith<CoreAPIException.Malformed> { host.answer(method + "Nope", ByteArray(0)) }

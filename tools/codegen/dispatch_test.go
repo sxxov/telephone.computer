@@ -69,7 +69,10 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		// The platform host's: the core's call, and the app's answers.
 		"secret_request": &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN},
 		"secret_found":   found("t"),
-		"time_zone":      &corev1.TimeZoneResponse{Name: "UTC"},
+		"secret_missing": &corev1.ReadSecretResponse{
+			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
+		},
+		"time_zone": &corev1.TimeZoneResponse{Name: "UTC"},
 	} {
 		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
 		if err != nil {
