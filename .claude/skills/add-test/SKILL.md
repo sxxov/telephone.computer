@@ -13,8 +13,9 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
    - SQLite: a package variable `sqlitetest.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
-   - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
-     read the cassette's diff, and commit it;
+   - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`, its inputs synthetic (the test's own literals or stamped
+     replay fixtures), never a real chat. Record it once with `-record` (paid, owner-authorized), read its diff, and
+     commit it once the security engineer has reviewed it, as a T8 recording;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
    - C21: send `logtest.Sentinel` as the content and log to a `logtest.Writer`. Once the server is closed and its
      goroutines have returned, check each answer with `logtest.Holds` and the log with `logtest.Clean(t, w, lines...)`.
@@ -30,15 +31,14 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 
 ## Not built yet
 - L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
-- L3 snapshots and accessibility audits, generated from previews (V2-24).
-- L5 system tests (V4-09).
+- L3 snapshots and accessibility audits, generated from previews (V2-24); L5 system tests (V4-09).
+- A product's opener in `sqlitetest.New`: the first comes with V1-11, which exports the server's per-file opener.
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
   `android/core-binding/src/androidTest`) and run on demand; V1-17 and V1-18 wire them into the nightly.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
-- `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
-  with the stub as its model, its uploads racing, the sentinel in neither answer nor log.
+- `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template`, `shared/httpstub/httpstub.go#Cassette`,
   `shared/logtest/logtest.go#Clean` (and `Holds`); `shared/migrate/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` (JUnit 5, `runTest`, Turbine) and
