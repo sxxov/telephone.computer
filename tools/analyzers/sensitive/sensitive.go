@@ -1,6 +1,8 @@
-// Package sensitive reports unwrapping raw content outside the two packages allowed to read it. Raw content lives in
-// shared/sensitive values, which print as [redacted]; only server/ingest and server/llm may reveal what they hold,
-// through sensitive.RevealText and sensitive.RevealMedia. Reflection's way around them is nounsafe's to report.
+// Package sensitive keeps raw content in shared/sensitive values. Raw content lives in them, and they print as
+// [redacted]; only server/ingest and server/llm may reveal what they hold, through sensitive.RevealText and
+// sensitive.RevealMedia, so a reveal anywhere else is reported. In those two packages, an error made outside them may
+// print what it was given, so each must leave them wrapped in sensitive.NewErr: a return of one that may not be is
+// reported (errs.go). Reflection's way around the values is nounsafe's to report.
 package sensitive
 
 import (
@@ -15,18 +17,21 @@ import (
 // Reveal is the name prefix of every function or method of shared/sensitive that hands out the raw value.
 const Reveal = "Reveal"
 
-// readers may reveal a sensitive value: the content path, and the sensitive package itself, which defines how.
-var readers = append([]string{scope.Sensitive}, scope.ContentPath...)
-
-// Analyzer reports any use of a Reveal function or method of shared/sensitive outside server/ingest and server/llm.
+// Analyzer reports any use of a Reveal function or method of shared/sensitive outside server/ingest and server/llm,
+// and in them, each return of an error that may have been made outside them, unwrapped.
 var Analyzer = &analysis.Analyzer{
 	Name: "sensitive",
-	Doc:  "reports revealing a shared/sensitive value outside server/ingest and server/llm",
-	Run:  run,
+	Doc: "reports revealing a shared/sensitive value outside server/ingest and server/llm, and an error made outside " +
+		"them leaving them without sensitive.NewErr",
+	Run: run,
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if scope.Under(pass.Pkg.Path(), readers...) {
+	switch {
+	case scope.Under(pass.Pkg.Path(), scope.ContentPath...):
+		checkErrors(pass)
+		return nil, nil
+	case scope.Under(pass.Pkg.Path(), scope.Sensitive): // it defines how a value is revealed
 		return nil, nil
 	}
 	for _, file := range pass.Files {
