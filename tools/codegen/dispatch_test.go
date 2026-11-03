@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+)
+
+// wireHex is a value's bytes in testdata/wire.txt, in hex: what the Go core encodes, and what the Swift and Kotlin
+// tests decode from the same file, so the three codecs agree on the wire.
+func wireHex(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/wire.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if key, value, _ := strings.Cut(line, " "); key == name {
+			return value
+		}
+	}
+	t.Fatalf("testdata/wire.txt has no %s", name)
+	return ""
+}
+
+// refusal is a refused send: SendResponse{refused: {reason}}.
+func refusal(reason corev1.SendRefusal) *corev1.SendResponse {
+	return &corev1.SendResponse{Outcome: &corev1.SendResponse_Refused_{Refused: &corev1.SendResponse_Refused{Reason: reason}}}
+}
+
+// changes is an observed update: one row inserted first, then the row "b" removed.
+func changes() *corev1.ObserveTimelineResponse {
+	return &corev1.ObserveTimelineResponse{
+		Rows: []*corev1.TimelineRow{{
+			Key: "a", SenderName: "A", SentAt: timestamppb.New(time.Unix(1234, 5)),
+			Status: corev1.MessageStatus_MESSAGE_STATUS_SENT, FromMe: true,
+		}},
+		Changes: []*corev1.RowChange{
+			{Change: &corev1.RowChange_Insert_{Insert: &corev1.RowChange_Insert{Row: 0}}},
+			{Change: &corev1.RowChange_Remove_{Remove: &corev1.RowChange_Remove{Key: "b"}}},
+		},
+	}
+}
+
+func TestWireBytesTheAppsDecode(t *testing.T) {
+	t.Parallel()
+	for name, m := range map[string]proto.Message{
+		"refused": refusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG),
+		// The apps refuse both: a refusal names its reason, and one they do not know means another schema.
+		"refused_no_reason":      refusal(0),
+		"refused_unknown_reason": refusal(9),
+		"changes":                changes(),
+	} {
+		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := hex.EncodeToString(b), wireHex(t, name); got != want {
+			t.Errorf("%s encodes as %s, but testdata/wire.txt has %s", name, got, want)
+		}
+	}
+}
+
+// core answers Send with a refusal and streams two updates for any timeline.
+type core struct{ corev1.LifecycleService }
+
+func (core) Send(_ context.Context, req *corev1.SendRequest) (*corev1.SendResponse, error) {
+	if req.GetText() == "" {
+		return nil, errors.New("empty")
+	}
+	return refusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG), nil
+}
+
+func (core) ObserveTimeline(_ context.Context, req *corev1.ObserveTimelineRequest,
+	send func(*corev1.ObserveTimelineResponse) error) error {
+	for range 2 {
+		if err := send(changes()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestCallDecodesDispatchesAndEncodes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	req, _ := proto.Marshal(&corev1.SendRequest{ChatKey: "c", Text: "hi"})
+	b, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, req)
+	if want := wireHex(t, "refused"); err != nil || hex.EncodeToString(b) != want {
+		t.Fatalf("Call = %x, %v; want %s", b, err, want)
+	}
+	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, nil); err == nil || err.Error() != "empty" {
+		t.Errorf("a method's error = %v, want it returned as is", err)
+	}
+	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceSendProcedure, []byte{0xff}); err == nil {
+		t.Error("a request that does not decode was dispatched")
+	}
+	if _, err := corev1.Call(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil); !errors.Is(err, corev1.ErrUnknownProcedure) {
+		t.Errorf("Call on a streaming method = %v, want ErrUnknownProcedure", err)
+	}
+}
+
+func TestSubscribeStreamsEncodedUpdatesUntilSendFails(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	var got []string
+	err := corev1.Subscribe(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil, func(b []byte) error {
+		got = append(got, hex.EncodeToString(b))
+		return nil
+	})
+	if err != nil || len(got) != 2 || got[0] != wireHex(t, "changes") {
+		t.Fatalf("Subscribe = %v, %v", got, err)
+	}
+	stop := errors.New("stop")
+	err = corev1.Subscribe(ctx, core{}, corev1.ChatServiceObserveTimelineProcedure, nil, func([]byte) error { return stop })
+	if !errors.Is(err, stop) {
+		t.Errorf("Subscribe after send failed = %v, want the send error", err)
+	}
+	err = corev1.Subscribe(ctx, core{}, corev1.ChatServiceSendProcedure, nil, func([]byte) error { return nil })
+	if !errors.Is(err, corev1.ErrUnknownProcedure) {
+		t.Errorf("Subscribe on a unary method = %v, want ErrUnknownProcedure", err)
+	}
+}

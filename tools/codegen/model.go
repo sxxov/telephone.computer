@@ -1,0 +1,236 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// api is what the app languages share: every method of the generated files, checked against the conventions.
+type api struct {
+	methods   []*method
+	rows      map[protoreflect.FullName]bool              // the rows of observed queries
+	responses map[protoreflect.FullName]*protogen.Message // observed queries' responses, with their rows
+}
+
+// method is one RPC. An observed one streams snapshots and changes of row, in the shape core.v1.RowChange describes.
+type method struct {
+	*protogen.Method
+	name string // lowerCamel
+	row  *protogen.Message
+}
+
+func newAPI(files []*protogen.File) (*api, error) {
+	a := &api{rows: map[protoreflect.FullName]bool{}, responses: map[protoreflect.FullName]*protogen.Message{}}
+	names := map[string]string{}
+	for _, f := range files {
+		for _, s := range f.Services {
+			for _, m := range s.Methods {
+				if m.Desc.IsStreamingClient() {
+					return nil, fmt.Errorf("%s: client streaming is not supported", m.Desc.FullName())
+				}
+				x := &method{Method: m, name: lowerCamel(string(m.Desc.Name()))}
+				if other, ok := names[x.name]; ok {
+					return nil, fmt.Errorf("%s and %s share the client name %s", m.Desc.FullName(), other, x.name)
+				}
+				names[x.name] = string(m.Desc.FullName())
+				if m.Desc.IsStreamingServer() {
+					row, err := observedRow(m.Output)
+					if err != nil {
+						return nil, fmt.Errorf("%s: %w", m.Desc.FullName(), err)
+					}
+					x.row, a.rows[row.Desc.FullName()], a.responses[m.Output.Desc.FullName()] = row, true, row
+				}
+				a.methods = append(a.methods, x)
+			}
+		}
+		if err := eachMessage(f.Messages, check); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+// observedRow checks an observed query's response against the convention and returns its row.
+func observedRow(m *protogen.Message) (*protogen.Message, error) {
+	f := m.Fields
+	if len(f) != 3 || f[0].Desc.Name() != "snapshot" || f[0].Desc.Kind() != protoreflect.BoolKind ||
+		f[1].Desc.Name() != "rows" || !f[1].Desc.IsList() || f[1].Message == nil ||
+		f[2].Desc.Name() != "changes" || f[2].Message == nil || f[2].Message.Desc.FullName() != "core.v1.RowChange" ||
+		f[0].Desc.Number() != 1 || f[1].Desc.Number() != 2 || f[2].Desc.Number() != 3 {
+		return nil, fmt.Errorf("%s must be `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`",
+			m.Desc.Name())
+	}
+	row := f[1].Message
+	if len(row.Fields) == 0 || row.Fields[0].Desc.Name() != "key" || row.Fields[0].Desc.Number() != 1 ||
+		row.Fields[0].Desc.Kind() != protoreflect.StringKind {
+		return nil, fmt.Errorf("observed row %s must start with `string key = 1`", row.Desc.Name())
+	}
+	return row, nil
+}
+
+func eachMessage(ms []*protogen.Message, fn func(*protogen.Message) error) error {
+	for _, m := range ms {
+		if err := fn(m); err != nil {
+			return err
+		}
+		if err := eachMessage(m.Messages, fn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// check holds a message to the shapes the app languages support: a oneof is a message of its own whose cases are
+// messages nested in it, and fields are strings, bools, 32- and 64-bit integers, enums, messages and timestamps.
+func check(m *protogen.Message) error {
+	for _, f := range m.Fields {
+		if err := supported(f); err != nil {
+			return fmt.Errorf("%s: %w", f.Desc.FullName(), err)
+		}
+	}
+	if len(m.Oneofs) > 0 && !sealed(m.Desc) {
+		return fmt.Errorf("%s: a oneof must be the message's only member", m.Desc.FullName())
+	}
+	for _, f := range m.Fields {
+		if sealed(m.Desc) && (f.Message == nil || f.Message.Desc.Parent() != m.Desc) {
+			return fmt.Errorf("%s: each case of a oneof must be a message nested in %s", f.Desc.FullName(), m.Desc.Name())
+		}
+	}
+	return nil
+}
+
+func supported(f *protogen.Field) error {
+	switch {
+	case f.Desc.IsMap():
+		return fmt.Errorf("maps are not supported")
+	case f.Desc.HasOptionalKeyword():
+		return fmt.Errorf("optional is not supported")
+	case f.Message != nil:
+		if f.Message.Desc.FullName().Parent() == "google.protobuf" && f.Message.Desc.FullName() != timestamp {
+			return fmt.Errorf("only google.protobuf.Timestamp is supported")
+		}
+		return nil
+	case f.Desc.IsList():
+		return fmt.Errorf("repeated %s is not supported; repeat a message", f.Desc.Kind())
+	case f.Enum != nil:
+		return nil
+	}
+	if _, ok := scalars[f.Desc.Kind()]; !ok {
+		return fmt.Errorf("%s is not supported", f.Desc.Kind())
+	}
+	return nil
+}
+
+const timestamp = "google.protobuf.Timestamp"
+
+// scalar is how each app language spells a scalar kind; read names the runtime's reader and writer.
+type scalar struct{ swift, kotlin, swiftZero, kotlinZero, read string }
+
+var scalars = map[protoreflect.Kind]scalar{
+	protoreflect.StringKind: {"String", "String", `""`, `""`, "string"},
+	protoreflect.BoolKind:   {"Bool", "Boolean", "false", "false", "bool"},
+	protoreflect.Int32Kind:  {"Int32", "Int", "0", "0", "int32"},
+	protoreflect.Int64Kind:  {"Int64", "Long", "0", "0L", "int64"},
+	protoreflect.Uint32Kind: {"UInt32", "Int", "0", "0", "uint32"},
+	protoreflect.Uint64Kind: {"UInt64", "Long", "0", "0L", "uint64"},
+}
+
+// sealed reports a message that is a single oneof, which becomes a Swift enum or a Kotlin sealed interface.
+func sealed(m protoreflect.MessageDescriptor) bool {
+	return m.Oneofs().Len() == 1 && m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
+}
+
+// payloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.
+func payloadless(f *protogen.Field) bool { return len(f.Message.Fields) == 0 }
+
+// caseDoc is a oneof case's comment, or its message's when the case has none.
+func caseDoc(f *protogen.Field) protogen.Comments {
+	if f.Comments.Leading != "" {
+		return f.Comments.Leading
+	}
+	return f.Message.Comments.Leading
+}
+
+// typeName is a message's or enum's name, qualified by the messages it nests in.
+func typeName(d protoreflect.Descriptor) string {
+	name := string(d.Name())
+	for p := d.Parent(); p != nil; p = p.Parent() {
+		if _, ok := p.(protoreflect.MessageDescriptor); !ok {
+			break
+		}
+		name = string(p.Name()) + "." + name
+	}
+	return name
+}
+
+// cases returns an enum's values without the zero value, so the apps' enums are closed: an unset enum fails decoding.
+func cases(e *protogen.Enum) []*protogen.EnumValue {
+	return e.Values[1:]
+}
+
+// caseName is a value's name without its enum's prefix, in UPPER_SNAKE.
+func caseName(e *protogen.Enum, v *protogen.EnumValue) string {
+	return strings.TrimPrefix(string(v.Desc.Name()), screamingSnake(string(e.Desc.Name()))+"_")
+}
+
+func screamingSnake(pascal string) string {
+	var b strings.Builder
+	for i, r := range pascal {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			b.WriteByte('_')
+		}
+		b.WriteRune(r)
+	}
+	return strings.ToUpper(b.String())
+}
+
+// lowerCamel turns UpperCamel or UPPER_SNAKE into lowerCamel.
+func lowerCamel(s string) string {
+	if strings.Contains(s, "_") || strings.ToUpper(s) == s {
+		parts := strings.Split(strings.ToLower(s), "_")
+		for i := 1; i < len(parts); i++ {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+		return strings.Join(parts, "")
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
+// doc renders a leading comment with prefix on every line, or nothing.
+func doc(c protogen.Comments, indent, prefix string) string {
+	text := strings.TrimSpace(string(c))
+	if text == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(text, "\n") {
+		b.WriteString(strings.TrimRight(indent+prefix+" "+strings.TrimSpace(line), " ") + "\n")
+	}
+	return b.String()
+}
+
+// dropped reports a case message with no fields, which becomes a case without a value instead of a type.
+func (a *api) dropped(m *protogen.Message) bool {
+	parent, ok := m.Desc.Parent().(protoreflect.MessageDescriptor)
+	return ok && len(m.Fields) == 0 && sealed(parent)
+}
+
+func header(comment string) string { return comment + " Code generated by tools/codegen. DO NOT EDIT." }
+
+// pascal names a schema file's output: core/v1/chat.proto is Chat.
+func pascal(f *protogen.File) string {
+	path := f.Desc.Path()
+	base := lowerCamel(strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".proto"))
+	return strings.ToUpper(base[:1]) + base[1:]
+}
+
+func set(words string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		m[w] = true
+	}
+	return m
+}

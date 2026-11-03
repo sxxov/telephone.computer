@@ -1,5 +1,7 @@
 # Every gen/ directory generated from schema/. protoc-gen-go and protoc-gen-connect-go are the `tool` lines in
 # shared/go.mod, so they build from the same module versions the generated code imports, and never fetch at run time.
+# protoc-gen-telephone is ours, tools/codegen: the core's dispatcher and the apps' Swift and Kotlin. Run it through
+# `mise run gen`, which builds it first.
 version: v2
 clean: true
 managed:
@@ -21,8 +23,24 @@ plugins:
     out: shared/gen
     opt: paths=source_relative
     types: [api.v1]
-  # The core API, called in process: its Go types belong to the core.
+  # The core API, called in process: Go types and the dispatcher in the core.
   - local: [go, tool, protoc-gen-go]
     out: core/api/gen
     opt: paths=source_relative
     types: [core.v1]
+  - local: protoc-gen-telephone
+    out: core/api/gen
+    opt: lang=go
+    strategy: all
+    types: [core.v1]
+  # The apps' client of the core API, with the route table. One run sees every file, so it writes one client.
+  - local: protoc-gen-telephone
+    out: ios/Packages/CoreClient/Sources/CoreClient/gen
+    opt: lang=swift
+    strategy: all
+    types: [core.v1, routes.v1]
+  - local: protoc-gen-telephone
+    out: android/core-client/gen
+    opt: [lang=kotlin, package=computer.telephone.coreclient]
+    strategy: all
+    types: [core.v1, routes.v1]

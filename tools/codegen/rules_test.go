@@ -1,0 +1,194 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/pluginpb"
+
+	routesv1 "telephone.computer/shared/gen/routes/v1"
+)
+
+// plugin builds the request buf would send for one file of package t.v1, given in text format after its package.
+func plugin(t *testing.T, body string) *protogen.Plugin {
+	t.Helper()
+	return pluginOf(t, "t.v1", body, nil)
+}
+
+// pluginOf builds the request for one file of package pkg; edit, when set, changes the file before the request.
+func pluginOf(t *testing.T, pkg, body string, edit func(*descriptorpb.FileDescriptorProto)) *protogen.Plugin {
+	t.Helper()
+	var f descriptorpb.FileDescriptorProto
+	text := `name: "t/v1/t.proto" package: "` + pkg + `" syntax: "proto3" options { go_package: "t/v1" } ` + body
+	if err := prototext.Unmarshal([]byte(text), &f); err != nil {
+		t.Fatal(err)
+	}
+	if edit != nil {
+		edit(&f)
+	}
+	// The request crosses the wire, as from buf, so the options decode as they do there: through the extensions the
+	// plugin links.
+	b, err := proto.Marshal(&pluginpb.CodeGeneratorRequest{
+		FileToGenerate: []string{f.GetName()},
+		ProtoFile:      []*descriptorpb.FileDescriptorProto{protodesc.ToFileDescriptorProto(descriptorpb.File_google_protobuf_descriptor_proto), &f},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req pluginpb.CodeGeneratorRequest
+	if err := proto.Unmarshal(b, &req); err != nil {
+		t.Fatal(err)
+	}
+	gen, err := protogen.Options{}.New(&req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gen
+}
+
+func field(name string, number int, kind string) string {
+	return `field { name: "` + name + `" json_name: "` + name + `" number: ` + string(rune('0'+number)) +
+		` label: LABEL_OPTIONAL type: ` + kind + ` }`
+}
+
+const (
+	row    = `message_type { name: "Row" field { name: "key" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING } }`
+	change = `message_type { name: "RowChange" }`
+)
+
+func observed(fields string) string {
+	return row + ` message_type { name: "Req" } message_type { name: "Res" ` + fields + ` }` +
+		` service { name: "S" method { name: "Watch" input_type: ".t.v1.Req" output_type: ".t.v1.Res" server_streaming: true } }`
+}
+
+// The plugin supports only the shapes schema/ uses; anything else fails, naming the element and the rule.
+func TestUnsupportedShapesFailNamingTheRule(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ body, want string }{
+		"oneof beside a field": {
+			`message_type { name: "M" ` + field("a", 1, "TYPE_STRING") +
+				` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_STRING oneof_index: 0 } oneof_decl { name: "o" } }`,
+			"t.v1.M: a oneof must be the message's only member",
+		},
+		"oneof case that is not a nested message": {
+			`message_type { name: "M" field { name: "b" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING oneof_index: 0 }` +
+				` oneof_decl { name: "o" } }`,
+			"t.v1.M.b: each case of a oneof must be a message nested in M",
+		},
+		"double": {`message_type { name: "M" ` + field("a", 1, "TYPE_DOUBLE") + ` }`, "t.v1.M.a: double is not supported"},
+		"bytes":  {`message_type { name: "M" ` + field("a", 1, "TYPE_BYTES") + ` }`, "t.v1.M.a: bytes is not supported"},
+		"repeated scalar": {
+			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_REPEATED type: TYPE_STRING } }`,
+			"t.v1.M.a: repeated string is not supported; repeat a message",
+		},
+		"optional": {
+			`message_type { name: "M" field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_STRING oneof_index: 0` +
+				` proto3_optional: true } oneof_decl { name: "_a" } }`,
+			"t.v1.M.a: optional is not supported",
+		},
+		"client streaming": {
+			`message_type { name: "M" } service { name: "S" method { name: "Up" input_type: ".t.v1.M" output_type: ".t.v1.M"` +
+				` client_streaming: true } }`,
+			"t.v1.S.Up: client streaming is not supported",
+		},
+		"two methods with one client name": {
+			`message_type { name: "M" } service { name: "S" method { name: "Get" input_type: ".t.v1.M" output_type: ".t.v1.M" } }` +
+				` service { name: "T" method { name: "Get" input_type: ".t.v1.M" output_type: ".t.v1.M" } }`,
+			"t.v1.T.Get and t.v1.S.Get share the client name get",
+		},
+		"observed response of another shape": {
+			observed(field("snapshot", 1, "TYPE_BOOL")),
+			"t.v1.S.Watch: Res must be `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gen := plugin(t, tc.body)
+			_, err := newAPI(generated(gen))
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("got %v\nwant %s", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEveryGeneratorRefusesWhatTheModelRefuses(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, `message_type { name: "M" `+field("a", 1, "TYPE_DOUBLE")+` }`)
+	for name, run := range map[string]func() error{
+		"go":     func() error { return golang(gen, generated(gen)) },
+		"swift":  func() error { return emit(gen, generated(gen), swift{}) },
+		"kotlin": func() error { return emit(gen, generated(gen), kotlin{pkg: "p"}) },
+	} {
+		if err := run(); err == nil || !strings.Contains(err.Error(), "double is not supported") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
+	t.Parallel()
+	gen := plugin(t, `enum_type { name: "MessageStatus" value { name: "MESSAGE_STATUS_UNSPECIFIED" number: 0 }`+
+		` value { name: "MESSAGE_STATUS_WAITING_NETWORK" number: 2 } }`)
+	if err := emit(gen, generated(gen), swift{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := emit(gen, generated(gen), kotlin{pkg: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range gen.Response().File {
+		out[f.GetName()] = f.GetContent()
+	}
+	for name, want := range map[string]string{
+		"T.swift":             "public enum MessageStatus: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {\n    case waitingNetwork = 2\n}",
+		"kotlin/p/T.kt":       "enum class MessageStatus(override val number: Int) : ProtoEnum {\n    WAITING_NETWORK(2),\n}",
+		"Runtime.swift":       "public enum Observed<Row: ObservedRow>",
+		"kotlin/p/CoreAPI.kt": "interface CoreAPI {\n}",
+	} {
+		if !strings.Contains(out[name], want) {
+			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
+		}
+	}
+}
+
+func TestDeepLinksNameEveryFieldOnceAndEveryCaseOrNone(t *testing.T) {
+	t.Parallel()
+	const route = `message_type { name: "Route"` +
+		` field { name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".routes.v1.Route.A" oneof_index: 0 }` +
+		` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".routes.v1.Route.B" oneof_index: 0 }` +
+		` nested_type { name: "A" } nested_type { name: "B" field { name: "id" json_name: "id" number: 1` +
+		` label: LABEL_OPTIONAL type: TYPE_STRING } } oneof_decl { name: "route" } }`
+	// links sets each case's (routes.v1.deep_link).
+	links := func(paths ...string) func(*descriptorpb.FileDescriptorProto) {
+		return func(f *descriptorpb.FileDescriptorProto) {
+			for i, path := range paths {
+				o := &descriptorpb.MessageOptions{}
+				proto.SetExtension(o, routesv1.E_DeepLink, path)
+				f.MessageType[0].NestedType[i].Options = o
+			}
+		}
+	}
+	for path, want := range map[string]string{
+		"/b":           `routes.v1.Route.B: "/b" must name every field`,
+		"/b/{id}/{id}": `routes.v1.Route.B: {id} in "/b/{id}/{id}" is not a string field used once`,
+		"/b/{nope}":    `routes.v1.Route.B: {nope} in "/b/{nope}" is not a string field used once`,
+		"/b/{id}":      "",
+	} {
+		gen := pluginOf(t, "routes.v1", route, links("/a", path))
+		err := emit(gen, generated(gen), swift{})
+		if (err == nil) != (want == "") || err != nil && err.Error() != want {
+			t.Errorf("%s: got %v, want %q", path, err, want)
+		}
+	}
+	gen := pluginOf(t, "routes.v1", route, links("/a"))
+	err := emit(gen, generated(gen), kotlin{pkg: "p"})
+	if err == nil || err.Error() != "routes.v1.Route: every case needs a deep link, or none" {
+		t.Errorf("a route with one link: %v", err)
+	}
+}

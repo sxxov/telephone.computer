@@ -1,0 +1,96 @@
+// Command codegen is our protoc plugin, run by buf generate. Its lang option picks the output:
+//   - go: the core API's dispatcher, beside the core's protoc-gen-go types;
+//   - swift and kotlin: the apps' idiomatic types, client and fake, with no protobuf runtime.
+//
+// It supports exactly the shapes schema/ uses and fails, naming the field, on anything else.
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"strings"
+
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/types/pluginpb"
+)
+
+func main() {
+	var flags flag.FlagSet
+	lang := flags.String("lang", "", "go, swift or kotlin")
+	pkg := flags.String("package", "", "kotlin: the package of the generated code")
+	protogen.Options{ParamFunc: flags.Set}.Run(func(gen *protogen.Plugin) error {
+		gen.SupportedFeatures = uint64(pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL)
+		files := generated(gen)
+		switch *lang {
+		case "go":
+			return golang(gen, files)
+		case "swift":
+			return emit(gen, files, swift{})
+		case "kotlin":
+			return emit(gen, files, kotlin{pkg: *pkg})
+		}
+		return fmt.Errorf("codegen: unknown lang %q", *lang)
+	})
+}
+
+// generated returns the files buf asked for, in request order.
+func generated(gen *protogen.Plugin) []*protogen.File {
+	var files []*protogen.File
+	for _, f := range gen.Files {
+		if f.Generate {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// language is one app language's emitter.
+type language interface {
+	file(api *api, f *protogen.File) (name, body string, err error)
+	client(api *api) (name, body string)
+	runtime() map[string]string // the files every output shares, by name
+}
+
+// emit writes one app-language file per schema file, the client and fake, and the runtime they share.
+func emit(gen *protogen.Plugin, files []*protogen.File, lang language) error {
+	api, err := newAPI(files)
+	if err != nil {
+		return err
+	}
+	seen := map[string]string{}
+	for _, f := range files {
+		name, body, err := lang.file(api, f)
+		if err != nil {
+			return err
+		}
+		if other, ok := seen[name]; ok {
+			return fmt.Errorf("%s and %s both generate %s: rename one", f.Desc.Path(), other, name)
+		}
+		seen[name] = f.Desc.Path()
+		write(gen, name, body)
+	}
+	name, body := lang.client(api)
+	write(gen, name, body)
+	for name, body := range lang.runtime() {
+		write(gen, name, body)
+	}
+	return nil
+}
+
+func write(gen *protogen.Plugin, name, body string) {
+	g := gen.NewGeneratedFile(name, "")
+	_, _ = g.Write([]byte(strings.TrimLeft(body, "\n")))
+}
+
+//go:embed runtime
+var runtimes embed.FS
+
+// runtimeFile is one of the hand-written runtime files that every app-language output shares, headed as generated.
+func runtimeFile(name string) string {
+	b, err := runtimes.ReadFile("runtime/" + name)
+	if err != nil {
+		panic(err) // embedded at build time, so a missing name is a bug in this plugin
+	}
+	return header("//") + "\n" + string(b)
+}

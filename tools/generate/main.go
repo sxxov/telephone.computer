@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"telephone.computer/tools/internal/git"
@@ -52,15 +53,31 @@ func run(check bool) (err error) {
 }
 
 // generate runs every generator, rooting its output at dir, or in the tree when dir is empty.
-func generate(dir string) error {
+func generate(dir string) (err error) {
+	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
+	// option types in shared/gen, which buf's clean deletes before any plugin starts.
+	bin, err := os.MkdirTemp("", "generate-plugin-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(bin)) }()
+	if err := command(nil, "go", "build", "-o", filepath.Join(bin, "protoc-gen-telephone"), "./tools/codegen"); err != nil {
+		return err
+	}
 	args := []string{"generate"}
 	if dir != "" {
 		args = append(args, "--output", dir)
 	}
-	cmd := exec.Command("buf", args...)
+	return command([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")}, "buf", args...)
+}
+
+// command runs name in the tree, with env added to the environment.
+func command(env []string, name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("buf generate: %w", err)
+		return fmt.Errorf("%s %s: %w", name, args[0], err)
 	}
 	return nil
 }

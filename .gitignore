@@ -1,6 +1,9 @@
 /docs/scratch/
 node_modules/
 .build/
+/android/**/build/
+/android/**/.gradle/
+/android/**/.kotlin/
 packages/*/*/dist/
 packages/client/messenger/.expo/
 packages/client/messenger/ios/

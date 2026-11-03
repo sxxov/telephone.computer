@@ -98,6 +98,14 @@ run = "go run ./tools/generate"
 description = "Fail when any gen/ directory differs from what schema/ generates"
 run = "go run ./tools/generate --check"
 
+[tasks."test:core-client:ios"]
+description = "Build the generated Swift client (ios/Packages/CoreClient) with the installed Xcode toolchain, and test it"
+run = "swift test --package-path ios/Packages/CoreClient"
+
+[tasks."test:core-client:android"]
+description = "Build the generated Kotlin client (android/core-client) with the pinned Gradle and JDK, and test it"
+run = "gradle --no-daemon -p android/core-client test"
+
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
 run = ["buf lint", "go run ./tools/breaking"]

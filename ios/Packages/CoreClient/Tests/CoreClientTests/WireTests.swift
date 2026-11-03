@@ -1,0 +1,98 @@
+import Foundation
+import Testing
+@testable import CoreClient
+
+/// The golden files in tools/codegen/testdata, which the Kotlin tests read too: lines of a name and a value. wire.txt
+/// holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path segments,
+/// in UTF-8 hex, with their escaped form.
+enum Golden {
+    static func pairs(_ file: String) -> [(String, String)] {
+        let url = URL(filePath: #filePath).appending(path: "../../../../../../tools/codegen/testdata/" + file)
+        return try! String(contentsOf: url.standardizedFileURL, encoding: .utf8).split(separator: "\n").map { line in
+            let pair = line.split(separator: " ")
+            return (String(pair[0]), String(pair[1]))
+        }
+    }
+
+    static let wireHex = Dictionary(uniqueKeysWithValues: pairs("wire.txt"))
+
+    /// The bytes wire.txt names.
+    static func wire(_ name: String) -> Data { bytes(wireHex[name]!) }
+
+    static func bytes(_ hex: String) -> Data {
+        Data(stride(from: 0, to: hex.count, by: 2).map {
+            let start = hex.index(hex.startIndex, offsetBy: $0)
+            return UInt8(hex[start..<hex.index(start, offsetBy: 2)], radix: 16)!
+        })
+    }
+}
+
+struct Transport: CoreTransport {
+    func call(_ method: String, _ request: Data) async throws -> Data {
+        var r = ProtoReader(request)
+        let send = try SendRequest(proto: &r)
+        #expect(method == "/core.v1.ChatService/Send" && send.text == "hi")
+        return Golden.wire("refused")
+    }
+
+    func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
+        AsyncThrowingStream { $0.yield(Golden.wire("changes")); $0.finish() }
+    }
+}
+
+@Test func sendDecodesTheCoresAnswer() async throws {
+    let client = CoreAPIClient(transport: Transport())
+    #expect(try await client.send(SendRequest(chatKey: "c", text: "hi")) == .refused(.init(reason: .tooLong)))
+    #expect(SendResponse.refused(.init(reason: .tooLong)).encoded() == Golden.wire("refused"))
+}
+
+@Test func observedChangesApplyInOrder() async throws {
+    var rows = [TimelineRow(key: "b", sentAt: Date(), status: .read)]
+    for try await update in CoreAPIClient(transport: Transport()).observeTimeline(.init(chatKey: "c")) {
+        update.apply(to: &rows)
+    }
+    #expect(rows.map(\.key) == ["a"])
+    #expect(rows[0].senderName == "A" && rows[0].fromMe && rows[0].status == .sent)
+    #expect(rows[0].sentAt == Date(timeIntervalSince1970: 1234 + 5e-9))
+}
+
+@Test func aChangeOutsideTheRowsFailsDecoding() {
+    let response = ObserveTimelineResponse(changes: [.update(.init(row: 0))])
+    #expect(throws: CoreAPIError.malformed("core.v1.RowChange row")) { try Observed(response) }
+}
+
+@Test func aMissingEnumOrCaseFailsDecoding() {
+    var missingReason = ProtoReader(Golden.wire("refused_no_reason"))
+    #expect(throws: CoreAPIError.malformed("missing core.v1.SendResponse.Refused.reason")) {
+        try SendResponse(proto: &missingReason)
+    }
+    var unknownReason = ProtoReader(Golden.wire("refused_unknown_reason"))
+    #expect(throws: CoreAPIError.self) { try SendResponse(proto: &unknownReason) }
+    var empty = ProtoReader(Data())
+    #expect(throws: CoreAPIError.self) { try SendResponse(proto: &empty) }
+}
+
+@Test func routesRoundTripThroughDeepLinks() throws {
+    let conversation = Route.conversation(.init(chatKey: "a b/c"))
+    #expect(conversation.deepLink == "/chats/a%20b%2Fc")
+    #expect(Route(deepLink: conversation.deepLink) == conversation)
+    #expect(Route(deepLink: "/chats") == .chats)
+    #expect(Route(deepLink: "/settings") == nil)
+    var r = ProtoReader(Route.chats.encoded())
+    #expect(try Route(proto: &r) == .chats)
+}
+
+@Test func deepLinkSegmentsEscapeAsTheGoldenSays() {
+    for (hex, escaped) in Golden.pairs("deeplinks.txt") {
+        let segment = String(decoding: Golden.bytes(hex), as: UTF8.self)
+        #expect(DeepLink.escape(segment) == escaped)
+        #expect(DeepLink.segments("/x/" + escaped) == ["x", segment])
+    }
+}
+
+@Test func theFakeFailsUntilAClosureIsSet() async throws {
+    var fake = FakeCoreAPI()
+    await #expect(throws: CoreAPIError.unimplemented("start")) { try await fake.start() }
+    fake.onSend = { _ in .queued(.init(key: "k")) }
+    #expect(try await fake.send(SendRequest()) == .queued(.init(key: "k")))
+}
