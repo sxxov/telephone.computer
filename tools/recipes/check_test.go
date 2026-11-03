@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -68,7 +70,10 @@ func TestCheckPassesWithPendingNamesAndRecipes(t *testing.T) {
 	}
 }
 
-const roleOwner = `# Owner
+// roleFront is a role file's frontmatter, five lines with its tools line.
+const roleFront = "---\nname: role\ndescription: Use for things.\ntools: Bash, Read\n---\n"
+
+const roleOwner = roleFront + `# Owner
 
 ## You own
 - 'core/thing/' and 'mise run audit'.
@@ -78,7 +83,7 @@ const roleOwner = `# Owner
 `
 
 func TestRoleFilesMayNameUnbuiltTerritory(t *testing.T) {
-	other := "# Other\n\n## How you work\n- Ask about 'core/thing/' and run 'mise run audit'.\n"
+	other := roleFront + "# Other\n\n## How you work\n- Ask about 'core/thing/' and run 'mise run audit'.\n"
 	got := problems(t, repo(".claude/agents/owner.md", roleOwner, ".claude/agents/other.md", other))
 	if len(got) != 0 {
 		t.Errorf("unbuilt territory named by role files: %v", got)
@@ -88,12 +93,12 @@ func TestRoleFilesMayNameUnbuiltTerritory(t *testing.T) {
 		fsys  fstest.MapFS
 		wants string
 	}{
-		{"a role file names something nobody owns", repo(".claude/agents/owner.md", roleOwner,
-			".claude/agents/other.md", "## How you work\n- See 'core/other/'.\n"), ".claude/agents/other.md:2: core/other does not exist"},
+		{"a role file names something nobody owns", repo(".claude/agents/owner.md", roleOwner, ".claude/agents/other.md",
+			roleFront+"## How you work\n- See 'core/other/'.\n"), ".claude/agents/other.md:7: core/other does not exist"},
 		{"agents.md names territory that is not pending", repo(".claude/agents/owner.md", roleOwner,
 			agentsFile, agentsOK+"Also 'core/thing/'.\n"), "agents.md:8: core/thing does not exist"},
 		{"a role file names a missing path outside territory", repo(".claude/agents/owner.md",
-			strings.Replace(roleOwner, "read 'lib/thing.go'", "read 'lib/gone.go'", 1)), "owner.md:7: lib/gone.go does not exist"},
+			strings.Replace(roleOwner, "read 'lib/thing.go'", "read 'lib/gone.go'", 1)), "owner.md:12: lib/gone.go does not exist"},
 	}
 	for _, c := range cases {
 		if got := problems(t, c.fsys); !strings.Contains(fmt.Sprint(got), c.wants) {
@@ -133,6 +138,38 @@ func TestCheckFails(t *testing.T) {
 		got := problems(t, c.fsys)
 		if !strings.Contains(fmt.Sprint(got), c.wants) {
 			t.Errorf("%s: got %v, want a problem containing %q", c.why, got, c.wants)
+		}
+	}
+}
+
+// A role file lists its tools, or it loads every tool; only the roles in everyTool keep every tool.
+func TestRoleFilesListTheirTools(t *testing.T) {
+	file := ".claude/agents/owner.md"
+	noTools := strings.Replace(roleOwner, "tools: Bash, Read\n", "", 1)
+	cases := []struct {
+		why, text, wants string
+	}{
+		{"no tools line", noTools, file + ":1: has no tools: line"},
+		{"an empty tools line", strings.Replace(roleOwner, "tools: Bash, Read", "tools:", 1), file + ":1: has no tools: line"},
+		{"no frontmatter", roleOwner[len(roleFront):], file + ":1: does not start with --- frontmatter"},
+	}
+	for _, c := range cases {
+		if got := problems(t, repo(file, c.text)); !strings.Contains(fmt.Sprint(got), c.wants) {
+			t.Errorf("%s: got %v, want a problem containing %q", c.why, got, c.wants)
+		}
+	}
+	for _, role := range everyTool {
+		if got := problems(t, repo(".claude/agents/"+role+".md", noTools)); len(got) != 0 {
+			t.Errorf("%s keeps every tool, yet: %v", role, got)
+		}
+	}
+}
+
+// everyTool names role files that exist, so the exemption goes with its role.
+func TestEveryToolRolesExist(t *testing.T) {
+	for _, role := range everyTool {
+		if _, err := os.Stat(filepath.Join(repoRoot(t), rolesDir, role+".md")); err != nil {
+			t.Errorf("everyTool names %s: %v", role, err)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -19,6 +20,10 @@ const (
 
 // requiredSections are the headings every recipe has. Its frontmatter description says when to use it.
 var requiredSections = []string{"## Steps", "## Reference", "## Done when"}
+
+// everyTool lists the roles that keep every tool, so need no tools line: the delivery lead, the principal session,
+// which starts and continues the others.
+var everyTool = []string{"delivery-lead"}
 
 var ticket = regexp.MustCompile(`\bV[0-9]+-[0-9]+\b`)
 
@@ -154,6 +159,19 @@ func (c *checker) recipe(dir string) error {
 	return nil
 }
 
+// role checks a role file's frontmatter lists its tools: a role without a tools line loads every tool, and each
+// tool's schema rides on every call it makes. The roles in everyTool are exempt.
+func (c *checker) role(file, text string) {
+	front, ok := frontmatter(text)
+	switch {
+	case !ok:
+		c.report(file, 1, "does not start with --- frontmatter (name, description, tools)")
+	case slices.Contains(everyTool, strings.TrimSuffix(path.Base(file), ".md")):
+	case front["tools"] == "":
+		c.report(file, 1, "has no tools: line: list the tools the role uses, or it loads every tool")
+	}
+}
+
 // check runs every check on the repository in fsys: agents.md and the role files, then each recipe.
 func check(fsys fs.FS) (*checker, error) {
 	c, err := newChecker(fsys)
@@ -175,6 +193,7 @@ func check(fsys fs.FS) (*checker, error) {
 		texts[file] = string(src)
 	}
 	for _, file := range roles {
+		c.role(file, texts[file])
 		for _, n := range extract(section(texts[file], "## You own"), path.Dir(file)) {
 			c.owned[n.key()] = true
 		}
