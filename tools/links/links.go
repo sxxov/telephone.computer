@@ -32,7 +32,8 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every link checked")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := tracked(".")
+	// Tracked files alone: a checkout may hold untracked, unignored folders of other tools' notes.
+	files, err := git.Tracked(".", "*.md")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "links:", err)
 		os.Exit(2)
@@ -65,21 +66,6 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 	}
 	_, _ = fmt.Fprintf(stdout, "links: %d relative links in %d files, all resolve\n", len(links), len(files))
 	return 0
-}
-
-// tracked lists the tracked .md files.
-func tracked(root string) ([]string, error) {
-	out, err := git.Raw(root, nil, "ls-files", "-z", "--", "*.md")
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for file := range strings.SplitSeq(strings.TrimRight(string(out), "\x00"), "\x00") {
-		if file != "" {
-			files = append(files, file)
-		}
-	}
-	return files, nil
 }
 
 // Link is one relative link.

@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/git"
@@ -143,10 +142,5 @@ func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
 // lsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
 func lsFiles(pathspecs ...string) ([]string, error) {
-	args := append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)
-	out, err := git.Raw("", nil, append(args, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
-	if err != nil {
-		return nil, err
-	}
-	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
+	return git.Files("", append(pathspecs, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
 }

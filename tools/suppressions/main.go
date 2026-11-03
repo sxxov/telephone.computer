@@ -46,7 +46,7 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print every file read")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	flag.Parse()
-	files, err := Files(".")
+	files, err := git.Files(".", roots()...)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "suppressions:", err)
 		os.Exit(2)
@@ -84,25 +84,14 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 	return 0
 }
 
-// Files lists, in order, the files git knows under the bans' folders in the repository at root, slash-separated from
-// it: tracked, or new and not ignored.
-func Files(root string) ([]string, error) {
-	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}
+// roots are the bans' folders, each once.
+func roots() []string {
+	var all []string
 	for _, ban := range Bans {
-		args = append(args, ban.Root)
+		all = append(all, ban.Root)
 	}
-	out, err := git.Raw(root, nil, args...)
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for file := range strings.SplitSeq(strings.TrimRight(string(out), "\x00"), "\x00") {
-		if file != "" {
-			files = append(files, file)
-		}
-	}
-	slices.Sort(files)
-	return files, nil
+	slices.Sort(all)
+	return slices.Compact(all)
 }
 
 // Find returns a finding, at file:line, for each line holding the marker of a ban whose folder holds the file, in files

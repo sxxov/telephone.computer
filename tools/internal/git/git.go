@@ -3,6 +3,7 @@ package git
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"telephone.computer/tools/internal/command"
@@ -25,4 +26,27 @@ func Output(dir string, args ...string) (string, error) {
 func Run(dir string, args ...string) error {
 	_, err := Raw(dir, nil, args...)
 	return err
+}
+
+// Files lists, in order, the files in dir's work tree that match pathspecs (every file when there are none), as git
+// names them from dir: tracked files, and untracked files that git does not ignore. A tracked file deleted from the
+// work tree is listed until its deletion is staged.
+func Files(dir string, pathspecs ...string) ([]string, error) {
+	return list(dir, []string{"--cached", "--others", "--exclude-standard"}, pathspecs)
+}
+
+// Tracked lists, in order, the tracked files in dir's work tree that match pathspecs, as Files does.
+func Tracked(dir string, pathspecs ...string) ([]string, error) {
+	return list(dir, []string{"--cached"}, pathspecs)
+}
+
+func list(dir string, flags, pathspecs []string) ([]string, error) {
+	args := slices.Concat([]string{"ls-files", "-z"}, flags, []string{"--"}, pathspecs)
+	out, err := Raw(dir, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+	files := strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
+	slices.Sort(files)
+	return files, nil
 }

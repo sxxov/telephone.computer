@@ -10,6 +10,7 @@ import (
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 )
 
 // The bans report each marked line of testdata/suppressions, a tree laid out like the repository, and nothing else:
@@ -42,7 +43,7 @@ func TestRun(t *testing.T) {
 	repo.Commit("no ios", map[string]string{"android/ChatList.kt": "// swiftlint:disable all\n"})
 	check := func() (int, string, []string) {
 		t.Helper()
-		files, err := Files(repo.Dir)
+		files, err := git.Files(repo.Dir, roots()...)
 		if err != nil {
 			t.Fatal(err)
 		}
