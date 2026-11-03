@@ -37,7 +37,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | fixing conformance findings |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in review |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | merges with V1-03 |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
@@ -49,7 +49,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
-| V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | todo |
+| V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | merges after V1-03 |
+| V1-25 | Run every tool's commands through one runner | tooling-engineer | V1-24 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -174,7 +175,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the Connect mux with the protovalidate interceptor. From V1-03's security review: Connect's decode errors quote
     request values, so the generated handlers install codecs that return a fixed error (with a fixture test that
     sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
-    `String()` prints every field; CONTENT stays out of responses unless response converters are generated; and
+    `String()` prints every field (`tools/analyzers/interceptors` enforces it; build no second guard); CONTENT stays out of responses unless response converters are generated; and
     CONTENT fields get size rules only, with a check, because protovalidate's violations carry the value;
   - before the first api.v1 enum is stored in a row: a codegen mode that writes stored names (`Value`, `Scan`) next to
     `shared/gen/api/v1`, because `lang=sql` writes its CHECKs into `server/api/gen` and storecheck needs both;
@@ -266,9 +267,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** From V1-09's seeded run, where both reviews proposed it. `reimpl` reports any other domain reaching
   `digest.Sum` from `core/` or `server/`. `reimpl`'s scope becomes `core/`, `server/` and `shared/`, each rule
   exempting only its owner package (RFC §8.4, §11.5); the upstream analyzer also bans `WhatsAppClient.MSend` and
-  `MSave`, which send "w:stats" IQs through `DangerousInternals`. Cheapest now: neither calls `digest.Sum` yet. Move `search_page.v1` out of
-  the `reimpl` testdata into the constants.
+  `MSave`, which send "w:stats" IQs through `DangerousInternals`. Cheapest now: neither calls `digest.Sum` yet. A
+  domain is declared in the commit that first hashes it, so `search_page.v1` stays reimpl testdata.
 - **Done when.** A literal domain passed to `digest.Sum` outside `shared/` fails `mise run check`, and domains are unique.
+
+### V1-25 · Run every tool's commands through one runner
+**Role** tooling-engineer · **With** test-architect · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No tool or test can start a command that git's repository variables point at another repository.
+- **Notes.** From V1-24's review. One runner in `tools/internal` starts every command, with the environment
+  stripped of `git.Local` and errors that carry the command's stderr. `git.Raw`, `mise.Tasks`, `sensitivity`,
+  `workspace`, `steps`, `breaking`, `generate`, `tidy` and `cmd/work` use it, and a depguard rule allows `os/exec`
+  only there, replacing `TestNoToolRunsGitItself`. One hermetic repository helper in `tools/internal/fixture`,
+  isolated per command so its tests run in parallel, replaces `tools/gate/gate_test.go#repo` and
+  `tools/breaking/main_test.go#newRepo`.
+- **Done when.** Importing `os/exec` outside the runner fails `mise run check`, and the tree walk is gone.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
