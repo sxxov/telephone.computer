@@ -54,13 +54,9 @@ func (Attrs) Elapsed(d time.Duration) slog.Attr { return attr("ms", slog.Int64Va
 // Listen is the address the server listens on.
 func (Attrs) Listen(addr net.Addr) slog.Attr { return attr("addr", slog.StringValue(addr.String())) }
 
-// Panic is a recovered panic value's type, as reflect.TypeOf gives it: never the value.
-func (Attrs) Panic(t reflect.Type) slog.Attr {
-	if t == nil {
-		return attr("panic", slog.StringValue("nil"))
-	}
-	return attr("panic", slog.StringValue(t.String()))
-}
+// Panic is a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is never
+// nil, since panic(nil) recovers as *runtime.PanicNilError.
+func (Attrs) Panic(t reflect.Type) slog.Attr { return attr("panic", slog.StringValue(t.String())) }
 
 // Stack is the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
