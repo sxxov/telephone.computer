@@ -44,13 +44,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-18 | S1 | todo |
 | V1-27 | Lint every file the products build | tooling-engineer | — | S1 | in progress |
+| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | V1-18 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in progress |
+| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in review |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
@@ -209,6 +210,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - check stays within its 30 s budget.
 - **Done when.** Each route has a marked case that fails without its rule, and the security engineer updates T3 and
   T5 in `docs/product.md`.
+
+### V1-28 · Run the generated clients' tests in the gate
+**Role** tooling-engineer · **With** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** A change that breaks the Swift or Kotlin client cannot merge.
+- **Notes.** `test:core-client:ios` and `test:core-client:android` hold the codec golden and, since V2-06, the order
+  in which an observed diff applies, but neither check nor the gate runs them. The gate runs both, beside Android L3,
+  within §9.1's budget. A client change that fails either test is refused at the gate.
+- **Done when.** A deliberately broken `applyTo` in either client fails `mise run gate`.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
@@ -790,7 +799,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - attachments in and out, with a clearable cache in which pending files are pinned (CH-9);
   - chat info and admin actions from the source (CH-10);
   - search (CH-11, C105);
-  - display of polls, stickers, locations and contacts.
+  - display of polls, stickers, locations and contacts;
+  - Star and starred messages (product.md lists both). bridgev2 has no generic path for them, so core API v1 has no
+    Star command (V2-06). whatsmeow builds the app-state star mutation, so the mautrix engineer finds the route
+    through bridgev2, upstream if needed, before this ticket starts.
 - **Done when.** CH-9 to CH-11 are evidenced on both platforms.
 
 ### V4-09 · Run the L5 system suite
