@@ -46,7 +46,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-17, V1-18 | S1 | todo |
-| V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in progress |
+| V1-25 | Run every tool's commands through one runner | tooling-engineer | — | S1 | in review |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -281,7 +281,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   It adopts V1-13's harness pieces (`compareGolden` with `-update`, the reflective planter in `fill_test.go`), and
   the tap moves into the WhatsApp network package (§9.2 step 1), out of the shared runtime. The `newmc` analyzer then
   joins `analyzers.All`, allowing that package's `recorder_tap.go`. The tap's `recover()` goes (proposal 0002): a
-  tap that panics leaves a recording that cannot be committed.
+  tap that panics leaves a recording that cannot be committed. A lint then holds every `panic(` in the recorder to a
+  schema constant, so a panic message can't carry a recorded value (V1-14's security review).
 
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
@@ -786,7 +787,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** The system holds under kills, restores and Company volume.
 - **Notes.** `kill -9` mid-window; restore plus the deletion log; a 50k-message import; Space search at Company volume
   within the p95 budget. Its `kill -9` test in `server/system` may add a test-file exemption to depguard's
-  `processes` rule in its own commit, with no new proposal (proposal 0001).
+  `processes` rule in its own commit, with no new proposal (decided in V1-25's depguard split).
 - **Done when.** It runs nightly in at most 10 minutes, green.
 
 ### V4-12 · Stand up production
