@@ -495,8 +495,8 @@ clients. The transport is three gomobile functions: `Call(method, bytes) → byt
 | Family | Examples (~60 in all) |
 | --- | --- |
 | Lifecycle (5) | `Start(config)`, `Foreground()`, `Background()`, `Wake(reason, deadline)`, `NetworkChanged()` |
-| Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLogin(flow)` |
-| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLoginStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, role changes, plan actions, settings, erase |
+| Observed queries (~15) | `ObserveInbox(filter)` (all networks merged in the core), `ObserveTimeline(chat, anchor, window)`, `ObserveChat`, `ObserveChatInfo`, `ObserveSetup`, `ObserveSyncStatus`, `ObserveAccount`, `ObserveSpaces`, `ObserveSpace`, `ObserveSuggestions(chat)`, `ObserveMemories`, `ObserveSearch(query, scope)`, `ObserveDraft`, `ObserveGallery`, `ObserveLogin(flow)`, `ObserveContacts(login, query)` |
+| Commands (~35) | send, send attachment, retry, react, star, mark read, forward (one chat), `StartChat(login, contact)`, edit, delete, pin/archive/mute, leave/report/chat admin, link/unlink, `SubmitLoginStep` (any network), Remember this, Ask, memory import pause/resume/cancel/continue, create Space, assign chats, Select All, invite, join, ask to join, accept or decline a join request, role changes, plan actions, settings, erase |
 | Platform host (~12, answered by Swift/Kotlin) | keychain, push token, notification post, background scheduling, open file, device security, database directory, time zone, store purchase hand-off |
 
 - **Observed queries** return a complete first snapshot (a page read from WAL readers in milliseconds), then keyed
@@ -507,6 +507,9 @@ clients. The transport is three gomobile functions: `Call(method, bytes) → byt
   (in the Matrix side) or from our server.
 - **Limits and capabilities reach the UI from the core** (`ObserveAccount`, `ObserveChat` with the network's per-chat
   capabilities), so no constant and no network name is copied into Swift or Kotlin.
+- **New chat goes through bridgev2** (CH-14). `ObserveContacts` lists a login's contacts from the connector's
+  `GetContactList` and `SearchUsers`, and `StartChat` calls `ResolveIdentifier` with `createChat`, so no network adds
+  code for it. The compose button shows only for logins whose connector implements them.
 
 ### 5.6 Lifecycle and background
 
@@ -638,6 +641,9 @@ android/
   - iOS: `NavigationStack` with a typed path.
   - Android: type-safe Navigation Compose or Navigation 3, with predictive back.
   - C151's back-gesture rule is one stack-level setting.
+- **New chat (CH-14).** The compose button at the top right of Chats opens the contact picker, a route over
+  `ObserveContacts` for a linked login. Picking a contact sends `StartChat`, whose outcome names the chat the picker
+  replaces itself with.
 - **Write outcomes are a closed type per command** (for example `Sent | Refused(code) | Unconfirmed | Denied`). It is
   classified once in the core, and each screen has one exhaustive `switch`/`when` (the sibling's `WriteOutcome`). This
   removes the reason to write defensive code.
@@ -667,10 +673,10 @@ The highest-risk screen is built first, as a measured spike (gate G3).
   - a filled arm: what is loaded;
   - a dashed arm: what is discovered and being loaded.
 
-  Tapping it opens a drawer that switches this chat between the default and full sync. For a large chat, a confirmation
-  states the credit usage. The same drawer opens from **Study mode**, under Memories in the chat's settings. The core
-  supplies the three numbers through `ObserveChat`, and the UI only draws them. *Interpretation to confirm with the
-  owner:* the arms count this chat's messages, and "credits" means the Space's memory-import quota.
+  All three count this chat's messages (owner, 2026-11-03). Tapping it opens a drawer that switches this chat between
+  the default and full sync. For a large chat, a confirmation states the credits it will use, which are the Space's
+  memory-import quota. The same drawer opens from **Study mode**, under Memories in the chat's settings. The core
+  supplies the three numbers through `ObserveChat`, and the UI only draws them.
 - **Long-press.** The system `contextMenu` where the design allows. The reaction palette is an overlay in the same view
   tree.
 - **Motion is owned by the design system:** one `ContentSwitch` (SwiftUI `.transition` on a `switch`, Compose
@@ -938,13 +944,17 @@ It cost a great deal, measured:
   - assign or unassign a chat;
   - set Select All;
   - invite;
+  - accept or decline a join request;
   - remove a member;
   - set a role;
   - transfer ownership;
   - delete the Space;
-  - manage billing.
-- **Rules (SP-6).** Owner and admin may invite, remove and manage billing. Only the owner may transfer or delete. The
-  last owner cannot be removed or leave.
+  - see usage and seats;
+  - change the plan.
+- **Rules (SP-5, SP-6).** Owner and admin may invite, accept or decline join requests, remove members, and see usage
+  and seats. Only the owner, who holds the store subscription, may change the plan, set a role, remove an admin,
+  transfer ownership (§7.7) or delete. Accepting a request, like joining by invite, needs a free seat (BI-3). The last
+  owner cannot be removed or leave.
 - **Reads** require membership, an active entitlement, and the chat assigned to the Space by its owner (C17, C45).
 - **Enforcement.** An arch test fails if any other package reads `space_members` or `space_assignments`.
 
@@ -1010,6 +1020,10 @@ yet" from "no reply needed" (SU-6, S11).
     stores' APIs for rechecks.
   - `store_subscriptions` and `store_events` are ported from today's state machine.
   - Plans, seats, quotas, the import gift and the history share follow C134 and BP-03/04.
+  - Only the Space's owner changes the plan, since they hold the store subscription; admins see usage and seats,
+    read-only (SP-6).
+  - A transfer does not move the subscription. Before `TransferOwnership`, the app tells the owner that the new owner
+    must subscribe and the old subscription must be cancelled; the Space runs through the current period.
   - The staging-only payment bypass by phone number (BI-8) is a configuration flag absent from production config. It
     checks the account's own id, which `RegisterChats` carries.
 - **Push relay.** `POST /push/<secret>` receives a source's web push, finds the registration and queues a doorbell.
@@ -1019,7 +1033,8 @@ yet" from "no reply needed" (SU-6, S11).
 ### 7.8 How devices learn of server changes
 
 - **`StateService.GetState(etag)`** returns the caller's user-level state: Spaces, roles, members, assignments
-  (including Select All), entitlements, usage *states*, devices. It is tens of KB at ≤ 100 members, or a `304`.
+  (including Select All), pending join requests (to owners and admins), entitlements, usage *states*, devices. It is
+  tens of KB at ≤ 100 members, or a `304`.
   - `state_version` bumps only when that state changes.
   - Usage counters do not bump it; only usage-state edges do (live work possible or not, history possible or not).
 - **`ChatService.GetChatState(chats, versions)`** returns per-chat derived data for the chats whose `chat_version`
@@ -1055,11 +1070,11 @@ typed detail message from the schema.
 | `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
 | `MemoryService` | `List`, `Search`, `BySources`, `Delete` |
 | `SuggestionService` | `Get`, `Generate` (miss, with the context bundle), `Ask` |
-| `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `Invite`, `CreateLink`, `Join`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership`, `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
+| `SpaceService` | `Create` (idempotent, with its selection), `Update`, `Assign`, `Unassign`, `SetSelectAll`, `Invite`, `CreateLink`, `Join` (an invite), `RequestToJoin` (a link), `AcceptJoinRequest`, `DeclineJoinRequest`, `Leave`, `RemoveMember`, `SetRole`, `TransferOwnership` (the subscription stays, §7.7), `Delete`, `Usage`, `PauseHistory`, `ResumeHistory`, `ContinueHistory` |
 | `BillingService` | `VerifyPurchase`, `Restore` |
 | Plain HTTP | `/webhooks/apple`, `/webhooks/google`, `/push/<secret>`, `/healthz` |
 
-That is about 45 methods, against 78 routes plus an internal worker API today.
+That is about 48 methods, against 78 routes plus an internal worker API today.
 
 ### 7.10 Deployment and operations
 
@@ -1683,6 +1698,9 @@ The owner reviewed this RFC on 2026-11-02: four decisions changed by the owner's
 default decisions for the rest". Each row is locked. A change needs a proposal (§11.6), or the owner's word for product
 and spend.
 
+**2026-11-03:** §5.5, §6.3, §6.4, §7.6, §7.7, §7.8, §7.9 and Appendix A changed to follow the owner's answers on new
+chat (CH-14), join requests (SP-5), billing roles (SP-6) and the history ring (HI-5), recorded in `docs/product.md`.
+
 **Owner decisions:**
 
 | # | Decision | Locked as |
@@ -1764,6 +1782,7 @@ a real platform. Ids are from `01-requirements.md` §3.1 (to become `docs/produc
 | CH-11 (search, C105) | §5.4 FTS, `shared/searchtext` | L1 | G5 |
 | CH-12 (motion, no jumps) | §6.4, §6.5 | the jank harness, L3, L6 | G3, G4 |
 | CH-13 (event-driven updates) | §5.5 observed queries, §7.8 | L4, L6 | G4 |
+| CH-14 (the home screen, new chat) | §5.5 `StartChat`, §6.3 | L2, L3, L6 | G4 |
 | CN-1…CN-7 (linking any network through generic login steps, identity, policy, multiple accounts, replacement phone) | §5.3, §5.8, §6.6 | L2 protocol, L6, L7 | G5 (Instagram and Messenger parity: Phase 6) |
 | HI-1 (phone import, re-requests, progress per app) | §5.3 the backfill queue and per-chat full sync, §5.4 `history`, §6.4 the history ring | L2 | G2a, G5 |
 | HI-2…HI-4 (memory import, quota, gift, share, pause/resume/cancel, coverage) | §5.7, §7.3, §7.8 | L4, L5 | G1, G5 |
