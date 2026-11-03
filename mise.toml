@@ -81,6 +81,10 @@ run = "go run ./tools/cmd/audit"
 description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/links)"
 run = "go run ./tools/links"
 
+[tasks."check:suppressions"]
+description = "Fail on a SwiftLint command (swiftlint:disable or enable) in any file under ios/, which SwiftLint cannot refuse itself (tools/suppressions)"
+run = "go run ./tools/suppressions"
+
 [tasks."check:tidy"]
 description = "Fail when tidy (tools/tidy) would change a workspace module's go.mod or go.sum, or go.work.sum lacked a sum"
 run = "go run ./tools/tidy -check"

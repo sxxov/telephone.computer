@@ -1,0 +1,2 @@
+# Any file under ios/ counts, not only Swift.
+name: Probe # swiftlint:disable all // want "a SwiftLint command"
