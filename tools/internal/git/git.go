@@ -28,6 +28,10 @@ func Run(dir string, args ...string) error {
 	return err
 }
 
+// NoTestdata is the pathspec that leaves out every file under a testdata folder, where tests keep their fixtures and
+// the go command builds nothing a package does not link.
+const NoTestdata = ":(exclude,glob)**/testdata/**"
+
 // Files lists, in order, the files in dir's work tree that match pathspecs (every file when there are none), as git
 // names them from dir: tracked files, and untracked files that git does not ignore. A tracked file deleted from the
 // work tree is listed until its deletion is staged.

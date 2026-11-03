@@ -158,5 +158,5 @@ func genFiles() ([]string, error) { return lsFiles(":(glob)**/gen/**") }
 // lsFiles lists the tree's files matching the pathspecs, tracked or not, outside the frozen v1 tree and outside
 // testdata, where analyzers keep stubs of generated packages.
 func lsFiles(pathspecs ...string) ([]string, error) {
-	return git.Files("", append(pathspecs, ":(exclude)packages", ":(exclude,glob)**/testdata/**")...)
+	return git.Files("", append(pathspecs, ":(exclude)packages", git.NoTestdata)...)
 }

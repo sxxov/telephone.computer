@@ -91,7 +91,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 			unread = append(unread, Unread{File: file, Line: packageLine(path), Linked: true})
 		}
 	}
-	pathspecs := []string{":(exclude,glob)**/testdata/**"}
+	pathspecs := []string{git.NoTestdata}
 	for _, folder := range folders {
 		pathspecs = append(pathspecs, ":(glob)"+folder+"/**/*.go")
 	}

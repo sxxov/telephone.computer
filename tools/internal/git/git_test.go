@@ -19,7 +19,9 @@ func TestFilesAndTracked(t *testing.T) {
 	repo.Commit("tracked", map[string]string{
 		".gitignore": "build/\n", "ios/b.swift": "", "ios/a.swift": "", "ios/gone.swift": "", "readme.md": "",
 	})
-	fixture.Write(t, repo.Dir, map[string]string{"ios/new.swift": "", "ios/build/out.swift": ""})
+	fixture.Write(t, repo.Dir, map[string]string{
+		"ios/new.swift": "", "ios/build/out.swift": "", "ios/testdata/stub.swift": "", "ios/deep/testdata/x/y.swift": "",
+	})
 	if err := os.Remove(filepath.Join(repo.Dir, "ios", "gone.swift")); err != nil {
 		t.Fatal(err)
 	}
@@ -29,10 +31,11 @@ func TestFilesAndTracked(t *testing.T) {
 		pathspecs []string
 		want      []string
 	}{
-		{"files", git.Files, []string{"ios"}, []string{"ios/a.swift", "ios/b.swift", "ios/gone.swift", "ios/new.swift"}},
-		{"files, every one", git.Files, nil,
-			[]string{".gitignore", "ios/a.swift", "ios/b.swift", "ios/gone.swift", "ios/new.swift", "readme.md"}},
-		{"files, excluding", git.Files, []string{"ios", ":(exclude)ios/b.swift"},
+		{"files", git.Files, []string{"ios", git.NoTestdata},
+			[]string{"ios/a.swift", "ios/b.swift", "ios/gone.swift", "ios/new.swift"}},
+		{"files, every one", git.Files, nil, []string{".gitignore", "ios/a.swift", "ios/b.swift",
+			"ios/deep/testdata/x/y.swift", "ios/gone.swift", "ios/new.swift", "ios/testdata/stub.swift", "readme.md"}},
+		{"files, excluding", git.Files, []string{"ios", ":(exclude)ios/b.swift", git.NoTestdata},
 			[]string{"ios/a.swift", "ios/gone.swift", "ios/new.swift"}},
 		{"tracked", git.Tracked, []string{"*.swift"}, []string{"ios/a.swift", "ios/b.swift", "ios/gone.swift"}},
 		{"none", git.Files, []string{"android"}, nil},
