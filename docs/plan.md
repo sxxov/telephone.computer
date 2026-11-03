@@ -63,7 +63,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06 | S1 | todo |
-| V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | in progress |
+| V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | waiting on O-5 |
 | V1-11 | Build the server skeleton | server-engineer | V1-02, V1-04, V1-05, V1-21 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
 | V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | in progress |
@@ -265,7 +265,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 ### V1-10 · Stand up staging-v3 on Fly
 **Role** server-engineer · **RFC** [§7.10](architecture/rfc-v3.md#710-deployment-and-operations) [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant)
 - **Goal.** One Fly app, one machine, one volume, one bucket, deployed with `fly deploy`.
-- **Notes.** `telephone-computer-staging-v3` in `sin` (D18). Only the bucket waits for O-5. Secrets are Fly secrets. Touch
+- **Notes.** Live since 36f1518e: one machine and one volume in `sin` (D18), about US$2.93 a month. Only the bucket
+  is left, and it waits for O-5. Secrets are Fly secrets. Touch
   only `telephone-computer-staging-v3*`, never the owner's other apps.
 - **Done when.** A hello-world binary serves `/healthz` from the volume-backed machine, and a redeploy keeps the volume.
 
@@ -283,7 +284,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   - the `deferred` table and its one-minute ticker;
   - `mise run dev:server`, with seeded SQLite.
 
-  It uses `shared/` from V1-21.
+  It uses `shared/` from V1-21. The process runs as root today, because Fly mounts the volume as root: the security
+  engineer decides on dropping privileges here.
 - **Done when.** L4 tests prove that a bad request is refused at the interceptor, a `sensitive` value logs as
   `[redacted]`, and boot migrates 1,000 tenant files.
 
