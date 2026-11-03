@@ -1,0 +1,24 @@
+# One schema for every boundary (RFC §8.1). `mise run check` runs buf lint and buf breaking; `mise run gen` generates.
+version: v2
+modules:
+  - path: schema
+lint:
+  use:
+    - STANDARD
+    # The schema is the contract every role reads, so each service, method, message and enum says what it is for.
+    - COMMENT_SERVICE
+    - COMMENT_RPC
+    - COMMENT_MESSAGE
+    - COMMENT_ENUM
+breaking:
+  # What an older app build, calling a newer server, would notice: binary and JSON encoding, and a missing service
+  # or method. Renames that keep both encodings are free, since every consumer regenerates from this tree.
+  use:
+    - WIRE_JSON
+    - SERVICE_NO_DELETE
+    - RPC_NO_DELETE
+  # The core API and the route table stay inside one app binary, so no other build ever decodes them. A core type
+  # that gets persisted leaves this list in the same commit. Paths are relative to this file.
+  ignore:
+    - schema/core
+    - schema/routes

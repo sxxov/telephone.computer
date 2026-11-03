@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "core/v1/timeline.proto";
+
+// ChatService reads and writes one chat.
+service ChatService {
+  // ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
+  rpc ObserveTimeline(ObserveTimelineRequest) returns (stream ObserveTimelineResponse);
+  // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
+  rpc Send(SendRequest) returns (SendResponse);
+}
+
+// ObserveTimelineRequest names the chat and the window of rows to observe.
+message ObserveTimelineRequest {
+  // The chat to observe.
+  string chat_key = 1;
+  // The key of the row the window centres on, or empty for the newest rows.
+  string anchor_key = 2;
+  // How many rows the window holds.
+  uint32 limit = 3;
+}
+
+// ObserveTimelineResponse is one update to the observed window: a snapshot first, then diffs.
+message ObserveTimelineResponse {
+  // The update.
+  oneof update {
+    // The whole window. Always the first update, and sent again whenever a diff would be larger.
+    TimelineSnapshot snapshot = 1;
+    // Changes to the window the screen holds.
+    TimelineDiff diff = 2;
+  }
+}
+
+// SendRequest is a text message the user tapped send on.
+message SendRequest {
+  // The chat to send to.
+  string chat_key = 1;
+  // The message text.
+  string text = 2;
+  // The key of the row this message replies to, or empty.
+  string reply_to_key = 3;
+}
+
+// SendResponse is a send's closed outcome. Each screen handles every case in one exhaustive switch.
+message SendResponse {
+  // What became of the tap.
+  oneof outcome {
+    // The message is a pending row in the timeline, and its status moves from there.
+    Queued queued = 1;
+    // The core wrote nothing.
+    Refused refused = 2;
+  }
+
+  // Queued names the new row.
+  message Queued {
+    // The key of the new row.
+    string key = 1;
+  }
+
+  // Refused says why the core wrote nothing.
+  message Refused {
+    // Why.
+    SendRefusal reason = 1;
+  }
+}
+
+// SendRefusal is why the core refused a send before writing it.
+enum SendRefusal {
+  SEND_REFUSAL_UNSPECIFIED = 0;
+  // The chat does not accept messages from this account: it left the group, or only admins may send.
+  SEND_REFUSAL_CHAT_READ_ONLY = 1;
+  // The text is longer than the network allows in this chat.
+  SEND_REFUSAL_TOO_LONG = 2;
+}

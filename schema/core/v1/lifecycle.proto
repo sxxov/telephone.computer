@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+// The core API: what the iOS and Android apps call in process. Our codegen plugin turns it into the Go dispatcher and
+// idiomatic Swift and Kotlin; neither app sees a protobuf runtime type.
+package core.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
+// calls, and no screen starts or stops machinery.
+service LifecycleService {
+  // Start opens the core, once per process and before any other call.
+  rpc Start(StartRequest) returns (StartResponse);
+  // Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
+  rpc Foreground(ForegroundRequest) returns (ForegroundResponse);
+  // Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
+  rpc Background(BackgroundRequest) returns (BackgroundResponse);
+  // Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline.
+  rpc Wake(WakeRequest) returns (WakeResponse);
+  // NetworkChanged reports that the device's connectivity changed, so the core reconnects now.
+  rpc NetworkChanged(NetworkChangedRequest) returns (NetworkChangedResponse);
+}
+
+// StartRequest carries the process's configuration.
+message StartRequest {}
+
+// StartResponse is empty: the core is ready when Start returns.
+message StartResponse {}
+
+// ForegroundRequest is empty: the app became visible.
+message ForegroundRequest {}
+
+// ForegroundResponse is empty.
+message ForegroundResponse {}
+
+// BackgroundRequest is empty: the app left the screen.
+message BackgroundRequest {}
+
+// BackgroundResponse is empty.
+message BackgroundResponse {}
+
+// WakeRequest says why the OS woke the app and when it suspends the app again.
+message WakeRequest {
+  // Why the OS woke the app.
+  WakeReason reason = 1;
+  // When the OS suspends the app again. The core finishes its pass before then.
+  google.protobuf.Timestamp deadline = 2;
+}
+
+// WakeResponse is empty.
+message WakeResponse {}
+
+// WakeReason is the OS event behind a Wake.
+enum WakeReason {
+  WAKE_REASON_UNSPECIFIED = 0;
+  // A push doorbell: connect, wait for offline sync, run the notification pass, plan memory windows, stop.
+  WAKE_REASON_PUSH = 1;
+  // A scheduled background refresh that catches up.
+  WAKE_REASON_REFRESH = 2;
+}
+
+// NetworkChangedRequest is empty: the OS reported a connectivity change.
+message NetworkChangedRequest {}
+
+// NetworkChangedResponse is empty.
+message NetworkChangedResponse {}

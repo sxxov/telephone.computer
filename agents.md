@@ -9,8 +9,8 @@ Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
 - A new worktree runs `mise trust` once before any `mise` task.
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
-- `schema/` and `mise run gen` (V1-02); `*/store/*/NNNN_*.sql` and sqlc (V1-04); `mise run gate` (V1-06);
-  `shared/sensitive/` (V1-21); `server/authz/` (V2-13). Go meanwhile: `go vet` and `go test` on the packages you change.
+- `mise run gen` (V1-02); `*/store/*/NNNN_*.sql` and sqlc (V1-04); `mise run gate` (V1-06); `shared/sensitive/`
+  (V1-21); `server/authz/` (V2-13). Go meanwhile: `go vet` and `go test` on the packages you change.
 - The `add-test` recipe (V1-07) and most others (V3-07): meanwhile, the RFC section your ticket cites.
 
 ## Where truth lives

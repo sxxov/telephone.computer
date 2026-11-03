@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+// The server API, served over Connect: JSON or binary over HTTP POST, and GET where a method has no side effects.
+package api.v1;
+
+// StateService serves the user-level state every device of a user shares.
+service StateService {
+  // GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
+  // unchanged state answers 304 Not Modified.
+  rpc GetState(GetStateRequest) returns (GetStateResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// GetStateRequest is empty: the session names the caller, and the ETag travels as an HTTP header.
+message GetStateRequest {}
+
+// GetStateResponse is the caller's user-level state.
+message GetStateResponse {
+  // Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do.
+  uint64 state_version = 1;
+}

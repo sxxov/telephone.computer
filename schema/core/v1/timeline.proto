@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package core.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// TimelineRow is one message as the conversation draws it. It carries everything its cell needs, so the first frame
+// is complete and no screen waits on a flag.
+message TimelineRow {
+  // The row's identity for its whole life, so the list animates it instead of redrawing it.
+  string key = 1;
+  // The sender's display name, resolved by the core. Empty when from_me is set.
+  string sender_name = 2;
+  // Set when this account sent the message.
+  bool from_me = 3;
+  // The text, or a media message's caption.
+  string text = 4;
+  // When the message was sent.
+  google.protobuf.Timestamp sent_at = 5;
+  // Where the message stands; for this account's messages, its ticks.
+  MessageStatus status = 6;
+}
+
+// MessageStatus is where a message stands, from the tap to the recipient reading it.
+enum MessageStatus {
+  MESSAGE_STATUS_UNSPECIFIED = 0;
+  // Written from the tap; not yet handed to the network.
+  MESSAGE_STATUS_PENDING = 1;
+  // Held in the outbox until a connection exists.
+  MESSAGE_STATUS_WAITING_NETWORK = 2;
+  // The network accepted it: one tick.
+  MESSAGE_STATUS_SENT = 3;
+  // It reached the recipient's device: two ticks.
+  MESSAGE_STATUS_DELIVERED = 4;
+  // The recipient read it: blue ticks.
+  MESSAGE_STATUS_READ = 5;
+  // Sending failed, and a retry may succeed.
+  MESSAGE_STATUS_FAILED_RETRYABLE = 6;
+  // Sending failed for good.
+  MESSAGE_STATUS_FAILED_PERMANENT = 7;
+  // Dispatch had started when the process died, so whether the network has it is unknown.
+  MESSAGE_STATUS_UNKNOWN = 8;
+}
+
+// TimelineSnapshot is the whole observed window, oldest row first. It replaces whatever the screen held.
+message TimelineSnapshot {
+  // The rows, oldest first.
+  repeated TimelineRow rows = 1;
+}
+
+// TimelineDiff is a batch of keyed changes, applied in order and drawn as one update.
+message TimelineDiff {
+  // The changes, in order.
+  repeated TimelineChange changes = 1;
+}
+
+// TimelineChange is one keyed change to the observed window. A position is the key of the row to follow; an empty
+// after_key means the oldest end.
+message TimelineChange {
+  // The change.
+  oneof change {
+    Insert insert = 1;
+    Update update = 2;
+    Remove remove = 3;
+    Move move = 4;
+  }
+
+  // Insert adds a row after the row keyed after_key.
+  message Insert {
+    // The new row.
+    TimelineRow row = 1;
+    // The key of the row it follows, or empty for the oldest end.
+    string after_key = 2;
+  }
+
+  // Update replaces the row with the same key, in place.
+  message Update {
+    // The row's new content.
+    TimelineRow row = 1;
+  }
+
+  // Remove deletes a row.
+  message Remove {
+    // The key of the row removed.
+    string key = 1;
+  }
+
+  // Move puts an existing row after the row keyed after_key.
+  message Move {
+    // The key of the row moved.
+    string key = 1;
+    // The key of the row it now follows, or empty for the oldest end.
+    string after_key = 2;
+  }
+}

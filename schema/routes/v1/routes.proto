@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+// The app's route table: every screen, its parameters and its deep link. Our codegen plugin turns it into a Swift enum
+// and a Kotlin sealed type, each with deep-link parsing.
+package routes.v1;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.MessageOptions {
+  // The route's deep-link path. Each {field} segment is that field's value.
+  string deep_link = 50000;
+}
+
+// Route is one screen the app can show. A navigation stack is a list of routes.
+message Route {
+  // The screen.
+  oneof route {
+    Chats chats = 1;
+    Conversation conversation = 2;
+  }
+}
+
+// Chats is the list of chats, every network merged.
+message Chats {
+  option (deep_link) = "/chats";
+}
+
+// Conversation is one chat's timeline and composer.
+message Conversation {
+  option (deep_link) = "/chats/{chat_key}";
+
+  // The chat shown.
+  string chat_key = 1;
+}
