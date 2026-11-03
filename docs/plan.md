@@ -134,14 +134,16 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V1-03 · Build the codegen plugin
 **Role** contracts-engineer · **RFC** [§8.1](architecture/rfc-v3.md#81-one-schema-generated-everywhere)
 - **Goal.** Swift and Kotlin code use idiomatic generated types, never protobuf runtime classes.
-- **Notes.** One Go plugin, about 600 lines. It emits the Go dispatcher, Swift structs and enums, and Kotlin data and
+- **Notes.** One Go plugin, about 1,500 lines, with its own ~330-line wire codec and no protobuf runtime (RFC §8.1). It emits the Go dispatcher, Swift structs and enums, and Kotlin data and
   sealed classes with closed enums and Compose-stable types, plus a generated fake client for previews and tests.
 - **Done when.** Golden tests pass, and the output compiles in an empty Swift package and an empty Gradle module.
 
 ### V1-04 · Wire sqlc and migrations
 **Role** contracts-engineer · **With** server-engineer, core-engineer · **RFC** [§8.2](architecture/rfc-v3.md#82-database) [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant)
 - **Goal.** Each database's schema is plain SQL, and every row type is generated.
-- **Notes.** Numbered SQL per database (control, tenant, core), embedded, with a fresh baseline (D14). The runner
+- **Notes.** Numbered SQL per database (control, tenant, core), embedded, with a fresh baseline (D14). The plugin emits
+  each enum's stored names with `Scan` and `Value`, used through sqlc `overrides`, so no store maps an enum by hand
+  (RFC §8.2). The runner
   migrates every file at boot. Enum CHECK lists are generated from proto enums, with an arch test.
 - **Done when.** An empty baseline for each database migrates in a test, and sqlc output is in `gen/`.
 
@@ -193,7 +195,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V1-13 · Build the recorder and scrubber into today's core
 **Role** mautrix-engineer · **With** security-engineer (blocking review) · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
 - **Goal.** Real WhatsApp traffic becomes safe, replayable fixtures.
-- **Notes.** A debug-build tap at whatsmeow's event handler, *below* mautrix-whatsapp, in
+- **Notes.** A debug-build tap at mautrix-whatsapp's `NewMC` hook, which sees each whatsmeow event before the
+  connector changes it (RFC §9.2), in
   `packages/client/messenger/modules/connector-runtime/go`; it is an allowed edit under the freeze. The scrubber
   follows §9.2. Its tests prove that no key material and no original identifier survive. A diff summary is reviewed
   before anything is committed.
@@ -262,7 +265,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** tooling-engineer · **With** core-engineer, security-engineer (review) · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence)
 - **Goal.** A second hash of the same identity cannot be written: every `digest.Sum` domain is one constant in `shared/`.
 - **Notes.** From V1-09's seeded run, where both reviews proposed it. `reimpl` reports any other domain reaching
-  `digest.Sum` from `core/` or `server/`. Cheapest now: neither calls `digest.Sum` yet. Move `search_page.v1` out of
+  `digest.Sum` from `core/` or `server/`. `reimpl`'s scope becomes `core/`, `server/` and `shared/`, each rule
+  exempting only its owner package (RFC §8.4, §11.5); the upstream analyzer also bans `WhatsAppClient.MSend` and
+  `MSave`, which send "w:stats" IQs through `DangerousInternals`. Cheapest now: neither calls `digest.Sum` yet. Move `search_page.v1` out of
   the `reimpl` testdata into the constants.
 - **Done when.** A literal domain passed to `digest.Sum` outside `shared/` fails `mise run check`, and domains are unique.
 
