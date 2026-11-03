@@ -382,7 +382,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `ResetNetworkConnections`. `Wake` runs `ConnectBackground` for the doorbell's login, or connects every login for a
   refresh. lifecycle.proto says "resets every connection" again in the same commit. V2-06's parked stash is reworked
   onto the doorbell `Wake` and the send-order fix. Any ticket that adds a caller of `Link` or drives a login's
-  connection waits for this one.
+  connection waits for this one. From V2-06's last security review:
+  - if core code can call zerolog before V2-02 lands, zerolog's event methods join the content analyzer's sinks in
+    this branch;
+  - it names which SQLite driver opens `networks/*.sqlite`, since ncruces/go-sqlite3 arrives beside the core's mattn
+    driver and one file is never opened by two SQLite copies in one process (§5.4);
+  - its go.sum goes to the security engineer.
 - **Done when.** No `Link` remains in core/, and the lifecycle tests drive a test connector that implements bridgev2's
   `NetworkAPI` and `BackgroundSyncingNetworkAPI`.
 
@@ -621,6 +626,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
   - makes `goserver.go`'s `unfitForURL` "any level but NONE";
   - adds a secret sentinel to WireTest.kt and WireTests.swift. V2-06's printers already redact every level but NONE;
+  - has the rule that holds `deferred` payloads and the doorbell to no CONTENT field refuse SECRET too;
   - with the tooling engineer: each app logs only through one allowlisted logger, and a Swift and a Kotlin rule refuse
     `print`, `NSLog`, `os_log`, `Log.*` and `println` everywhere else. A printer can't cover a field read
     (V2-06's second security review);
