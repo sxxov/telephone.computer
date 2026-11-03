@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer or arch test, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. Replay, snapshot, system and journey tests have no template yet.
+description: Write a test: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer, Kotlin rule or arch test, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. Replay, snapshot, system and journey tests have no template yet.
 ---
 
 # Add a test
@@ -33,9 +33,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    returns an error, so `mise run audit` counts no helper.
 
 ## Not built yet
-- L2 replay: player and v3 recorder (V2-27). L3 snapshots and accessibility audits (V2-24). L5 system tests (V4-09).
-- L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
-  `android/core-binding/src/androidTest`), and the nightly runs them (`test:ios-l6`, `test:android-l6`).
+- L2 replay (V2-27); L3 snapshots and accessibility audits (V2-24); L5 system tests (V4-09); L6 journeys (V3-09).
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
@@ -47,10 +45,12 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
   decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
+- Kotlin rules: `android/lint/detekt/src/test/kotlin/computer/telephone/lint/detekt/RulesTest.kt` and Konsist's
+  `android/lint/konsist/src/test/kotlin/computer/telephone/lint/konsist/RulesTest.kt`; marks: `android/lint/marks`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
-- Kotlin: `mise run test:core-client:android`. Swift: `mise run test:core-client:ios`.
+- Kotlin: `mise run test:core-client:android`, a rule `mise run check:android`. Swift: `mise run test:core-client:ios`.
 
 ## Anti-patterns
 - A retry, or a longer timeout, for a flaky test: fix it or delete it within a day.
