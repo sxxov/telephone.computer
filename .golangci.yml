@@ -81,6 +81,12 @@ linters:
         - pattern: ^(syscall|unix)\.((Raw)?Syscall(6|9|NoError)?|AllThreadsSyscall6?)$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
           msg: a raw system call can start a process; product code starts no process, and tools start commands through tools/internal/command
+        # Raw content never reaches disk (C21), and GOTRACEBACK is never crash (RFC 7.4). A heap dump writes all memory,
+        # content included, to a file, and SetTraceback overrides GOTRACEBACK, whose "crash" dumps core. No tool needs
+        # either, so the ban holds everywhere.
+        - pattern: ^debug\.(WriteHeapDump|SetTraceback)$
+          pkg: ^runtime/debug$
+          msg: a heap dump or core dump writes memory, raw content included, to disk (C21); leave tracebacks to the environment
   # Generated code lives under gen/ (RFC 8.1). The lint skips every file there by its path alone. Our analyzers skip one
   # only when it also carries Go's "// Code generated ... DO NOT EDIT." header (tools/internal/scope.GeneratedFile); any
   # hand-written file can carry the header, so outside gen/ it is checked like the rest by both. check:gen closes the
