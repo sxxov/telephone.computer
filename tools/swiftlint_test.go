@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
+	"telephone.computer/tools/internal/command"
 )
 
 var swiftWant = regexp.MustCompile(`// want "([^"]*)"`)
@@ -22,6 +22,9 @@ var swiftWant = regexp.MustCompile(`// want "([^"]*)"`)
 // lints only the configuration's own included folders.
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
+	if !command.Installed("swiftlint") {
+		t.Fatal("swiftlint is not on PATH; run the tests through mise")
+	}
 	dir, err := filepath.EvalSymlinks(t.TempDir()) // SwiftLint names files by their real path
 	if err != nil {
 		t.Fatal(err)
@@ -43,15 +46,11 @@ func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	if len(marks) == 0 {
 		t.Fatal("testdata/swiftlint marks no finding")
 	}
-	lint := exec.CommandContext(t.Context(), "swiftlint", "lint", "--strict", "--quiet", "--no-cache",
-		"--reporter", "json", "--config", filepath.Join(dir, ".swiftlint.yml"))
-	lint.Dir = dir
-	out, err := lint.Output()
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 2 {
-		err = nil // SwiftLint exits 2 when it found a serious violation, as the marks expect
-	}
-	if err != nil {
-		t.Fatalf("swiftlint: %v (run the test through mise, which puts the pinned swiftlint on PATH)", err)
+	out, err := command.Output(t.Context(), command.Spec{Dir: dir}, "swiftlint", "lint", "--strict", "--quiet",
+		"--no-cache", "--reporter", "json", "--config", filepath.Join(dir, ".swiftlint.yml")) // beside check:swiftlint
+	var failed *command.Error
+	if err != nil && (!errors.As(err, &failed) || failed.ExitCode() != 2) { // 2: it found a serious violation
+		t.Fatal(err)
 	}
 	var violations []struct {
 		File   string `json:"file"`
