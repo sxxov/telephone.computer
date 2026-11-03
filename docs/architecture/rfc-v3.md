@@ -1018,7 +1018,9 @@ yet" from "no reply needed" (SU-6, S11).
 - **Sign-in.**
   - The server verifies an Apple or Google ID token: JWKS cached; issuer, audience, expiry and issue time checked; the
     nonce accepted once.
-  - It issues an opaque 256-bit session token, stored hashed and bound to the device. Better Auth goes.
+  - In the transaction that takes the token's nonce, it registers the calling device and issues an opaque 256-bit
+    session token, kept hashed in the device's row. A session is its device's: signing out or revoking deletes both.
+    Better Auth goes.
   - A `dev` provider exists only in dev and staging configuration, for the dev client, e2e and gate G1 (fake sign-in is
     allowed there).
 - **Account deletion** re-confirms with a fresh provider token (C126). It then:
@@ -1081,8 +1083,8 @@ typed detail message from the schema.
 
 | Service | Methods |
 | --- | --- |
-| `AuthService` | `SignIn`, `SignOut`, `DeleteAccount` |
-| `DeviceService` | `Register`, `List`, `Revoke`, `SetPushRegistration`, `ReportSetup` |
+| `AuthService` | `SignIn` (registers the device), `SignOut`, `DeleteAccount` |
+| `DeviceService` | `List`, `Revoke`, `SetPushRegistration`, `ReportSetup` |
 | `StateService` | `GetState` |
 | `ChatService` | `RegisterChats`, `UploadWindow`, `DeleteSource`, `GetChatState`, `Remember`, `ClearMemories` |
 | `MemoryService` | `List`, `Search`, `BySources`, `Delete` |
@@ -1197,6 +1199,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | --- | --- | --- |
 | Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
 | Webhooks | One decoder per store, with signature verification | Typed events |
+| Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; nothing else reads the environment |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
@@ -1792,7 +1795,9 @@ rule on content only require it or bound its size; §10.2 pins a tool our code c
 dependencies; §12 puts the Kotlin rules in `android/lint/` and the SwiftLint rules in `ios/.swiftlint.yml`. §10.3
 says that closing another route to what a rule already forbids is not a lint configuration change (the chief
 architect's decision on V1-25's review). §6.2 lists both apps' projects as they are, the core binding, build-logic
-and the lint rules included, and §12 points to it.
+and the lint rules included, and §12 points to it. §7.7 and §7.9 make `SignIn` register the device, whose row holds
+its session, so `DeviceService` has no `Register` (proposal 0006); §8.3 adds identity providers' tokens, verified by
+`server/identity/idtoken`.
 
 **Owner decisions:**
 
