@@ -369,7 +369,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`;
   - a foreground probe that reconnects at once;
   - with the contracts engineer, the generated platform-host side: its service, the Swift and Kotlin dispatchers and
-    the Go client, none of which exist yet.
+    the Go client, none of which exist yet;
+  - `schema/core` under the same sensitivity rules as api.v1: check:sensitivity covers it, and the content analyzer
+    links it, so the core's logs rest on the analyzer, not on review (V1-25's security review).
 - **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
   of `Foreground`.
 
@@ -425,7 +427,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** ID-token checks: JWKS cache, issuer, audience, expiry, issue time, and a nonce accepted once. Sessions are
   opaque, stored hashed and bound to the device. `DeviceService` is complete. Sign in with Apple is live only after
   O-6, so Google and dev come first. Its first api.v1 rule also proves, through a generated handler, that a bad
-  request is refused at the interceptor (V1-11 tested the interceptor directly).
+  request is refused at the interceptor (V1-11 tested the interceptor directly). Before its first messages, the
+  contracts engineer makes check:sensitivity refuse a CONTENT field that isn't text, and `Any`, `Struct`, `Value` and
+  `ListValue`; api.v1 uses optional scalars, not wrapper types (V1-25's security review).
 - **Done when.** L4 tests cover every token failure, and the dev provider is absent from production config.
 
 ### V2-13 · Build state, minimal Spaces and `authz`
