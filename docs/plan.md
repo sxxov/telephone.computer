@@ -643,8 +643,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V2-20 · Tell devices about changes
 **Role** server-engineer · **RFC** [§7.8](architecture/rfc-v3.md#78-how-devices-learn-of-server-changes) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** Devices learn of server changes without polling, and no doorbell is lost to a restart.
-- **Notes.** `GetChatState` with versions. Durable, coalesced doorbells through `deferred`: at most one per device per
-  10 s, with a collapse id. The `/push/<secret>` relay, its secret stored hashed and looked up by hash. The FCM sender
+- **Notes.** `GetChatState` with versions. Durable, coalesced doorbells through `deferred`: at most one per device and
+  login per 10 s, each with its own collapse id. The `/push/<secret>` relay keeps nothing of the push, and its
+  secret is stored hashed and looked up by hash. A generated `Doorbell` message in `schema/` names the login reference,
+  or none for the server's changes, under one key in both APNs's and FCM's payloads. That key is not `data`, which
+  mautrix-whatsapp decodes as an object. With the core engineer: the core's push registration mints each login's
+  reference at random, never from the network's account id, and keeps the mapping in `core.sqlite`. The FCM sender
   now; the APNs sender in V4-14. As the first `deferred` kind lands, `kind` becomes a stored enum (§8.2) with a
   generated CHECK, and each kind's payload a generated message that `tools/sensitivity` holds to no CONTENT field.
 
@@ -707,14 +711,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** core-engineer · **With** systems-debugger, ios-engineer · **RFC** [§5.8](architecture/rfc-v3.md#58-notifications) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background)
 - **Goal.** Everything about push that can be proved before the Apple account, is.
 - **Notes.** It covers:
-  - `Wake("push")` from FCM on Android, and in the dev client. A doorbell names one login, and `Wake` runs only that
-    login, because bridgev2's `RunOnce` and each connector's push handling belong to one login. Handing account A's
-    push to account B would show WhatsApp that the two are linked. Under §2.1 T6, §5.8 and NO-4, nothing from a
-    network's push reaches `RawData`. §5.6's "with the push's parameters" waits on the chief architect. Relaying
-    Meta's push ciphertext unchanged would change NO-4, so that is the owner's call (V2-06's security reviews);
-  - with the mautrix engineer: mautrix-whatsapp fails `ConnectBackground` when `RawData` is empty, so every
-    refresh `Wake` fails for WhatsApp. The fix is drafted upstream; sending it is the owner's call, as for V2-28. Pushed
-    bytes on Android never go into WorkManager's `Data`, which is saved to disk;
+  - a doorbell `Wake` from FCM on Android, and in the dev client (§5.6, §5.8): it runs only the login the doorbell
+    names, and nothing of a network's push reaches the phone. Relaying Meta's push ciphertext unchanged would change
+    NO-4, so that is the owner's call. A doorbell on Android never goes into WorkManager's `Data`, which is saved to
+    disk (V2-06's security reviews);
+  - with the mautrix engineer, track N's count of pushes WhatsApp redelivers or delays once no `pn` is answered.
+    mautrix-whatsapp's `ConnectBackground` fails on empty `RawData`; no refresh calls it, and sending the fix
+    upstream is the owner's call, as for V2-28;
   - a desktop harness, held to about 24 MB, that measures `Wake` on the full bridge stack;
   - the extension target building;
   - simulated pushes on the Simulator, where Xcode supports them;
@@ -800,6 +803,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `refactor-proposal`, `deploy-and-operate`. (`review-conformance` and `add-test` exist.)
   - `add-test` names the style of Go benchmarks and the task that runs them, with `core/store/bench_test.go` as its
     reference (V2-01's conformance review).
+  - `add-server-method` gets a step: if the method reads an input no §8.3 row covers (an outside service's token, a
+    webhook), stop and write a proposal. Once it is decided, the §8.3 row and the `scope.Boundaries` entry land
+    first, in their own commit.
 - **Done when.** The names-exist test passes, and a fresh agent adds a trivial core query by following its recipe
   alone.
 
@@ -858,7 +864,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `BGContinuedProcessingTask` and `BGProcessingTask` for long imports;
   - a background `URLSession` for window files already written.
 
-  On Android, WorkManager. Both reach `Wake("refresh", deadline)` only through the lifecycle adaptor.
+  On Android, WorkManager. Both reach `Wake(deadline)` only through the lifecycle adaptor.
 - **Done when.** A long import advances across backgrounding on both platforms, with the numbers recorded.
 
 ### V4-01 · Build first run
