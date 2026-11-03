@@ -52,7 +52,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03's draft | S0 | in progress |
+| V0-02 | Archive history and clear the tree | agent-efficiency-consultant, then product-steward | V0-03's draft | S0 | 3 held files left |
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in progress |
@@ -160,6 +160,9 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   `ui-library-ledger`, the superseded requirement text, `target.md`, `anti-patterns.md`, `ui-library.md` and
   `.agents/skills`. Keep `docs/research/`. A v1 fix that needs old text reads it from the tag. Update every role file
   that cites a moved file (the art director's and the chat UX design engineer's do).
+- **Left.** Landed in e3c0dc87 (tag on f5529c5d). `docs/requirements/{ui,identity-and-billing,suggest}.md` hold items
+  that neither product.md nor decisions.md carries; the product steward carries or drops each, then deletes the folder
+  and its agents.md line.
 - **Done when.** `docs/` holds the manifesto, team, plan, decisions, product, the RFC, `research/` and `proposals/`,
   and a link check passes.
 
