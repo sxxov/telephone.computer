@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"buf.build/gen/go/bufbuild/protovalidate-testing/protocolbuffers/go/buf/validate/conformance/cases"
@@ -20,11 +21,10 @@ import (
 	"telephone.computer/server/logging"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
-
-// sentinel stands for raw content, or a URL's secret path and query: no response or log may quote it.
-const sentinel = "SENTINEL-raw-content"
 
 // state serves api.v1.StateService through its generated handler: GetState calls the function.
 type state func(context.Context) (*apiv1.GetStateResponse, error)
@@ -52,40 +52,41 @@ func serve(mux *api.Mux, out io.Writer) *httptest.Server {
 
 // A request that breaks the schema's rules is refused before its handler, and neither the refusal nor the log quotes
 // it. api.v1 has no rule yet, so protovalidate's conformance message (val at most 5 characters) stands in, passed to
-// the interceptors directly; the first api.v1 rule brings the same proof through a generated handler.
+// the interceptors directly; the first api.v1 rule brings the same proof through a generated handler. The calls are
+// synchronous, so the bubble fails at once if the log never gets its line.
 func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	t.Parallel()
-	var out strings.Builder
-	refused := api.Admit(logging.New(&out), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
-		t.Error("a request that breaks its rules reached the handler")
-		return nil, nil
-	})
-	_, err := refused(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: sentinel}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "at most 5 characters") {
-		t.Fatalf("the bad request answered %v, want InvalidArgument naming the bound", err)
-	}
-	if strings.Contains(err.Error(), sentinel) || strings.Contains(out.String(), sentinel) {
-		t.Fatalf("the refusal or the log quotes the request:\n%v\n%s", err, out.String())
-	}
-	if !strings.Contains(out.String(), `"msg":"call refused"`) || !strings.Contains(out.String(), `"code":"invalid_argument"}`) {
-		t.Errorf("the log lacks the refusal and its code:\n%s", out.String())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		refused := api.Admit(logging.New(log), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+			t.Error("a request that breaks its rules reached the handler")
+			return nil, nil
+		})
+		_, err := refused(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: logtest.Sentinel}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "at most 5 characters") {
+			t.Fatalf("the bad request answered %v, want InvalidArgument naming the bound", err)
+		}
+		if form, holds := logtest.Holds(err.Error()); holds {
+			t.Errorf("the refusal quotes the request, %s: %v", form, err)
+		}
+		logtest.Clean(t, log, `"msg":"call refused"`, `"code":"invalid_argument"}`)
 
-	reached := 0
-	admitted := api.Admit(logging.New(&out), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
-		reached++
-		return connect.NewResponse(&cases.StringMaxLen{}), nil
+		reached := 0
+		admitted := api.Admit(logging.New(log), func(context.Context, connect.AnyRequest) (connect.AnyResponse, error) {
+			reached++
+			return connect.NewResponse(&cases.StringMaxLen{}), nil
+		})
+		if _, err := admitted(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: "short"})); err != nil || reached != 1 {
+			t.Fatalf("a good request answered %v and reached the handler %d times, want once", err, reached)
+		}
 	})
-	if _, err := admitted(t.Context(), connect.NewRequest(&cases.StringMaxLen{Val: "short"})); err != nil || reached != 1 {
-		t.Fatalf("a good request answered %v and reached the handler %d times, want once", err, reached)
-	}
 }
 
 func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	t.Parallel()
-	var out strings.Builder
-	ts, client := serveState(&out, func(context.Context) (*apiv1.GetStateResponse, error) {
-		panic(errors.New(sentinel))
+	log := logtest.New(t)
+	ts, client := serveState(log, func(context.Context) (*apiv1.GetStateResponse, error) {
+		panic(errors.New(logtest.Sentinel))
 	})
 	_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
 	ts.Close()
@@ -93,46 +94,54 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeInternal || err.Error() != "internal: internal error" {
 		t.Fatalf("the call answered %v, want Internal with a fixed message", err)
 	}
-	log := out.String()
-	if strings.Contains(log, sentinel) || strings.Contains(log, "0x") {
-		t.Fatalf("the log holds the panic's value or argument words:\n%s", log)
-	}
-	for _, want := range []string{
+	logtest.Clean(t, log,
 		`"msg":"panic","procedure":"/api.v1.StateService/GetState","panic":"*errors.errorString","frames":[`,
 		// tests build without -trimpath, so the file's path is absolute here
 		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 /`,
 		`/server/api/api_test.go:`,
 		`"msg":"call failed","procedure":"/api.v1.StateService/GetState"`,
-		`"code":"internal","err":"internal: internal error"}`,
-	} {
-		if !strings.Contains(log, want) {
-			t.Errorf("the log lacks %s:\n%s", want, log)
-		}
+		`"code":"internal","err":"internal: internal error"}`)
+	if strings.Contains(log.String(), "0x") {
+		t.Errorf("the log holds argument words:\n%s", log)
 	}
 }
 
 // An error the server caused reaches the client as its code and "internal error" alone, never its text, which may be
-// SQL, a tenant file's path or an upstream body echoing input; the log keeps it. A refusal reaches the client as the
-// handler wrote it.
+// SQL or a tenant file's path; the log keeps it, holding content only in a sensitive value, redacted. A refusal
+// reaches the client as the handler wrote it.
 func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 	t.Parallel()
+	const file = "tenants/5f0c9a3e.db" // the server's own, which the client must not learn
 	for name, tc := range map[string]struct {
 		err  error
-		want string
+		want string // the client's error
+		log  string // the log's line, which keeps what the client did not get
 	}{
 		"a plain error, which Connect makes Unknown": {
-			fmt.Errorf("select from tenants/%s.db: %w", sentinel, errors.New("disk I/O error")), "unknown: internal error",
+			fmt.Errorf("select from %s: %w", file, errors.New("disk I/O error")), "unknown: internal error",
+			`"code":"unknown","err":"select from ` + file + `: disk I/O error"}`,
 		},
-		"internal":  {connect.NewError(connect.CodeInternal, errors.New(sentinel)), "internal: internal error"},
-		"data loss": {connect.NewError(connect.CodeDataLoss, errors.New(sentinel)), "data_loss: internal error"},
+		"internal": {
+			connect.NewError(connect.CodeInternal, errors.New(file)), "internal: internal error",
+			`"code":"internal","err":"internal: ` + file + `"}`,
+		},
+		"data loss": {
+			connect.NewError(connect.CodeDataLoss, errors.New(file)), "data_loss: internal error",
+			`"code":"data_loss","err":"data_loss: ` + file + `"}`,
+		},
+		"content in a sensitive value": {
+			fmt.Errorf("upstream answered %v", sensitive.NewText(logtest.Sentinel)), "unknown: internal error",
+			`"code":"unknown","err":"upstream answered [redacted]"}`,
+		},
 		"a refusal": {
 			connect.NewError(connect.CodeNotFound, errors.New("no such chat")), "not_found: no such chat",
+			`"msg":"call refused"`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var out strings.Builder
-			ts, client := serveState(&out, func(context.Context) (*apiv1.GetStateResponse, error) {
+			log := logtest.New(t)
+			ts, client := serveState(log, func(context.Context) (*apiv1.GetStateResponse, error) {
 				return nil, tc.err
 			})
 			_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
@@ -140,9 +149,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("the client got %v, want %q", err, tc.want)
 			}
-			if tc.want != "not_found: no such chat" && !strings.Contains(out.String(), sentinel) {
-				t.Errorf("the log lacks the error the client did not get:\n%s", out.String())
-			}
+			logtest.Clean(t, log, tc.log)
 		})
 	}
 }
@@ -151,27 +158,24 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 // value, the client's address and the URL never reach the log.
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
-	var out strings.Builder
-	mux := api.NewMux(logging.New(&out))
+	log := logtest.New(t)
+	mux := api.NewMux(logging.New(log))
 	mux.Handle("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		panic(sentinel + r.PathValue("secret"))
+		panic(logtest.Sentinel + r.PathValue("secret"))
 	}))
-	ts := serve(mux, &out)
-	res, err := ts.Client().Get(ts.URL + "/boom/" + sentinel + "?q=" + sentinel)
+	ts := serve(mux, log)
+	res, err := ts.Client().Get(ts.URL + "/boom/" + logtest.Sentinel + "?q=" + logtest.Sentinel)
 	if err == nil {
 		t.Errorf("the panicking route answered %s, want the connection closed", res.Status)
 		_ = res.Body.Close()
 	}
 	ts.Close()
 
-	log := out.String()
-	if strings.Contains(log, sentinel) || strings.Contains(log, "127.0.0.1") || strings.Contains(log, "0x") {
-		t.Fatalf("the log holds the value, the URL, the client's address or argument words:\n%s", log)
-	}
-	want := `"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 /`
-	if !strings.Contains(log, `"msg":"panic","frames":[`) || !strings.Contains(log, want) ||
-		!strings.Contains(log, `/server/api/api_test.go:`) {
-		t.Errorf("the log lacks the panic's frames:\n%s", log)
+	logtest.Clean(t, log, `"msg":"panic","frames":[`,
+		`"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 /`,
+		`/server/api/api_test.go:`)
+	if out := log.String(); strings.Contains(out, "127.0.0.1") || strings.Contains(out, "0x") {
+		t.Errorf("the log holds the client's address or argument words:\n%s", out)
 	}
 }
 

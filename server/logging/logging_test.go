@@ -15,12 +15,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
+	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )
 
-// sentinel stands for raw content, or a URL's secret path and query: no log may hold it.
-const sentinel = "SENTINEL-raw-content"
+// The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails logtest.Clean at
+// once.
 
 // lines returns each JSON line of out as a map, failing on one that is not JSON.
 func lines(out string) ([]map[string]json.RawMessage, error) {
@@ -37,65 +39,59 @@ func lines(out string) ([]map[string]json.RawMessage, error) {
 
 func TestASensitiveValueLogsAsRedacted(t *testing.T) {
 	t.Parallel()
-	var out strings.Builder
-	logger := New(&out)
-	text := sensitive.NewText(sentinel)
-	logger.Error("wrapped", Attr.Err(fmt.Errorf("upstream answered %v", text)))
-	logger.Error("struct", Attr.Err(fmt.Errorf("upstream answered %+v", struct{ Body sensitive.Text }{text})))
-	logger.Error("media", Attr.Err(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(sentinel)))))
-	logger.Error("bare", slog.Any("err", text)) // not made by Attr: dropped whatever it holds
+	synctest.Test(t, func(t *testing.T) {
+		out := logtest.New(t)
+		logger := New(out)
+		text := sensitive.NewText(logtest.Sentinel)
+		logger.Error("wrapped", Attr.Err(fmt.Errorf("upstream answered %v", text)))
+		logger.Error("struct", Attr.Err(fmt.Errorf("upstream answered %+v", struct{ Body sensitive.Text }{text})))
+		logger.Error("media", Attr.Err(fmt.Errorf("upload %v", sensitive.NewMedia([]byte(logtest.Sentinel)))))
+		logger.Error("bare", slog.Any("err", text)) // not made by Attr: dropped whatever it holds
 
-	if strings.Contains(out.String(), sentinel) {
-		t.Fatalf("the log holds raw content:\n%s", out.String())
-	}
-	records, err := lines(out.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var errs []string
-	for _, r := range records {
-		errs = append(errs, string(r["err"]))
-	}
-	want := []string{`"upstream answered [redacted]"`, `"upstream answered {Body:[redacted]}"`, `"upload [redacted]"`, ``}
-	if !slices.Equal(errs, want) {
-		t.Fatalf("err values %q, want %q", errs, want)
-	}
+		logtest.Clean(t, out, `"msg":"bare"`)
+		records, err := lines(out.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errs []string
+		for _, r := range records {
+			errs = append(errs, string(r["err"]))
+		}
+		want := []string{`"upstream answered [redacted]"`, `"upstream answered {Body:[redacted]}"`, `"upload [redacted]"`, ``}
+		if !slices.Equal(errs, want) {
+			t.Fatalf("err values %q, want %q", errs, want)
+		}
+	})
 }
 
 // Every attribute that Attr did not make is dropped, whatever its key: the "procedure" and "err" keys Attr uses
 // included, so no request URL or query string reaches a log under them either.
 func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 	t.Parallel()
-	req := httptest.NewRequest(http.MethodGet, "/push/"+sentinel+"?q="+sentinel, nil)
-	var out strings.Builder
-	logger := New(&out)
-	logger.Info("request", "procedure", req.URL.Path, "err", req.URL.RawQuery, slog.Any("url", req.URL))
-	logger.Info("whole", slog.Any("err", req), "headers", req.Header)
-	logger.Info("as a key", sentinel, 1)                   // a value passed where a key goes
-	odd := []any{Attr.Files(2), sentinel}                  // vet refuses this written out; slog keys the lone value
-	logger.Info("odd", odd...)                             // !BADKEY
-	logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
-	logger.WithGroup("g").Info("under a group", Attr.Files(1))
-	logger.With("text", sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
-	logger.Info("forged", slog.Any("err", made{slog.StringValue("ok")}), slog.String("err", sentinel))
+	synctest.Test(t, func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/push/"+logtest.Sentinel+"?q="+logtest.Sentinel, nil)
+		out := logtest.New(t)
+		logger := New(out)
+		logger.Info("request", "procedure", req.URL.Path, "err", req.URL.RawQuery, slog.Any("url", req.URL))
+		logger.Info("whole", slog.Any("err", req), "headers", req.Header)
+		logger.Info("as a key", logtest.Sentinel, 1)           // a value passed where a key goes
+		odd := []any{Attr.Files(2), logtest.Sentinel}          // vet refuses this written out; slog keys the lone value
+		logger.Info("odd", odd...)                             // !BADKEY
+		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
+		logger.WithGroup("g").Info("under a group", Attr.Files(1))
+		logger.With("text", logtest.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
+		logger.Info("forged", slog.Any("err", made{slog.StringValue("ok")}), slog.String("err", logtest.Sentinel))
 
-	if strings.Contains(out.String(), sentinel) {
-		t.Fatalf("the log holds an attribute Attr did not make:\n%s", out.String())
-	}
-	for _, want := range []string{
-		`"msg":"request","dropped":3}`,
-		`"msg":"whole","dropped":2}`,
-		`"msg":"as a key","dropped":1}`,
-		`"msg":"odd","files":2,"dropped":1}`,
-		`"msg":"group","dropped":1}`,
-		`"msg":"under a group","dropped":1}`,
-		`"applied":3,"files":4}`,
-		`"msg":"forged","err":"ok","dropped":1}`, // made is unexported: only this package's test can forge one
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("the log lacks %s:\n%s", want, out.String())
-		}
-	}
+		logtest.Clean(t, out,
+			`"msg":"request","dropped":3}`,
+			`"msg":"whole","dropped":2}`,
+			`"msg":"as a key","dropped":1}`,
+			`"msg":"odd","files":2,"dropped":1}`,
+			`"msg":"group","dropped":1}`,
+			`"msg":"under a group","dropped":1}`,
+			`"applied":3,"files":4}`,
+			`"msg":"forged","err":"ok","dropped":1}`) // made is unexported: only this package's test can forge one
+	})
 }
 
 // Other code logs with text of its own, through the log package or log/slog's default logger. After SetDefault each
@@ -107,42 +103,42 @@ func TestOtherCodesLinesKeepNoText(t *testing.T) {
 		log.SetOutput(os.Stderr)
 		log.SetFlags(log.LstdFlags)
 	})
-	var out strings.Builder
-	SetDefault(New(&out))
-	log.Printf("dependency failed: %s", sentinel)
-	log.Print(sentinel)
-	slog.Info(sentinel, "k", sentinel)
-	slog.Default().With("k", sentinel).WithGroup(sentinel).Warn(sentinel, sentinel, 1)
+	synctest.Test(t, func(t *testing.T) {
+		out := logtest.New(t)
+		SetDefault(New(out))
+		log.Printf("dependency failed: %s", logtest.Sentinel)
+		log.Print(logtest.Sentinel)
+		slog.Info(logtest.Sentinel, "k", logtest.Sentinel)
+		slog.Default().With("k", logtest.Sentinel).WithGroup(logtest.Sentinel).Warn(logtest.Sentinel, logtest.Sentinel, 1)
 
-	if strings.Contains(out.String(), sentinel) {
-		t.Fatalf("other code's text reached the log:\n%s", out.String())
-	}
-	records, err := lines(out.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var levels []string
-	for _, r := range records {
-		if string(r["msg"]) != `"`+otherMessage+`"` {
-			t.Errorf("a line kept a message of its own: %s", r["msg"])
+		logtest.Clean(t, out, `"level":"WARN","msg":"`+otherMessage)
+		records, err := lines(out.String())
+		if err != nil {
+			t.Fatal(err)
 		}
-		levels = append(levels, string(r["level"]))
-	}
-	if want := []string{`"INFO"`, `"INFO"`, `"INFO"`, `"WARN"`}; !slices.Equal(levels, want) {
-		t.Errorf("levels %q, want %q", levels, want)
-	}
+		var levels []string
+		for _, r := range records {
+			if string(r["msg"]) != `"`+otherMessage+`"` {
+				t.Errorf("a line kept a message of its own: %s", r["msg"])
+			}
+			levels = append(levels, string(r["level"]))
+		}
+		if want := []string{`"INFO"`, `"INFO"`, `"INFO"`, `"WARN"`}; !slices.Equal(levels, want) {
+			t.Errorf("levels %q, want %q", levels, want)
+		}
+	})
 }
 
 // An HTTP client's error quotes the URL it called, query included; Attr.Err keeps only the operation and the cause.
 func TestAnErrorKeepsNoURL(t *testing.T) {
 	t.Parallel()
-	called := &url.Error{Op: "Get", URL: "https://api.example/v1/" + sentinel + "?key=" + sentinel,
-		Err: errors.New("connection refused")}
-	var out strings.Builder
-	New(&out).Error("upstream failed", Attr.Err(fmt.Errorf("ask %s: %w", sentinel, called)))
-	if strings.Contains(out.String(), sentinel) || !strings.Contains(out.String(), `"err":"Get: connection refused"`) {
-		t.Fatalf("the error kept its URL or lost its cause:\n%s", out.String())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		called := &url.Error{Op: "Get", URL: "https://api.example/v1/" + logtest.Sentinel + "?key=" + logtest.Sentinel,
+			Err: errors.New("connection refused")}
+		out := logtest.New(t)
+		New(out).Error("upstream failed", Attr.Err(fmt.Errorf("ask %s: %w", logtest.Sentinel, called)))
+		logtest.Clean(t, out, `"msg":"upstream failed","err":"Get: connection refused"}`)
+	})
 }
 
 // forbidden are the types no Attr method may take: text, and the request parts that hold its URL, path or query.
@@ -193,14 +189,14 @@ func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 //go:noinline
 func traceback(_ string, n int) []byte {
 	if n > 0 {
-		return traceback(sentinel, n-1)
+		return traceback(logtest.Sentinel, n-1)
 	}
 	return debug.Stack()
 }
 
 func TestFramesKeepFunctionsAndLinesWithoutArguments(t *testing.T) {
 	t.Parallel()
-	got := frames(traceback(sentinel, 2))
+	got := frames(traceback(logtest.Sentinel, 2))
 	var ours int
 	for _, frame := range got {
 		if strings.Contains(frame, "0x") || strings.HasSuffix(frame, ")") {
@@ -220,13 +216,13 @@ func TestFramesKeepFunctionsAndLinesWithoutArguments(t *testing.T) {
 // is read.
 func TestFramesIgnoreATracebackForgedByThePanicValue(t *testing.T) {
 	t.Parallel()
-	forged := "goroutine 1 [running]:\nmain." + sentinel + "()\n\t" + sentinel + ".go:1 +0x1\n"
+	forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
 	message := "http: panic serving 10.0.0.1:5: " + forged + "\n" + string(traceback("", 0))
 	got := frames([]byte(message))
-	if len(got) == 0 || strings.Contains(strings.Join(got, "\n"), sentinel) {
-		t.Fatalf("frames %q hold the panic value's forgery, or nothing", got)
+	if form, holds := logtest.Holds(strings.Join(got, "\n")); len(got) == 0 || holds {
+		t.Fatalf("frames %q hold the panic value's forgery (%s), or nothing", got, form)
 	}
-	if frames([]byte(sentinel)) != nil {
+	if frames([]byte(logtest.Sentinel)) != nil {
 		t.Error("a message without a traceback gave frames")
 	}
 }
