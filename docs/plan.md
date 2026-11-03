@@ -65,7 +65,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | waiting on O-5 |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05, V1-21 | S1 | todo |
 | V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | in progress |
+| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security review |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, V0-06, O-1, O-9 | S1 | todo |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-1, O-9 | S1 | todo |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03, V1-21 | S1 | todo |
