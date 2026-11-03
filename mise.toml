@@ -28,6 +28,10 @@ ANDROID_MIN_SDK = "24"
 # SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
 GOFLAGS = "-tags=sqlite_fts5"
 
+[vars]
+# build:ios and dev:ios build the one scheme alike, and differ only in the server.
+xcodebuild_ios = "xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
+
 [tasks.check]
 description = "The per-commit check: every check:* task"
 depends = ["check:*"]
@@ -149,7 +153,31 @@ run = "PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17'"
+run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath {{config_root}}/.build/ios/CoreBinding"
+
+# The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
+# its derived data in .build/ios.
+[tasks."build:ios:project"]
+description = "Generate ios/Telephone.xcodeproj and its Info.plist from ios/project.yml with XcodeGen, to build it or open it in Xcode"
+run = "xcodegen generate --quiet --spec ios/project.yml --use-cache --cache-path .build/ios/xcodegen.cache"
+
+[tasks."build:ios"]
+description = "Build the iOS app for the Simulator, against staging-v3"
+depends = ["build:core:ios", "build:ios:project"]
+run = "{{vars.xcodebuild_ios}}"
+
+[tasks."dev:ios"]
+description = "Build the iOS app for the Simulator against the local server, mise run dev:server's localhost:8787"
+depends = ["build:core:ios", "build:ios:project"]
+run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=http://localhost:8787"
+
+[tasks."test:ios-l6"]
+description = "iOS L6 (RFC 9.1) on the Simulator: the core binding through gomobile's glue; the device journeys join it"
+depends = ["test:core-binding:ios"]
+
+[tasks."check:swiftlint"]
+description = "Lint the iOS app's Swift (ios/.swiftlint.yml): the stock rules, and the literal bans in feature modules"
+run = "swiftlint lint --strict --quiet --config ios/.swiftlint.yml"
 
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"

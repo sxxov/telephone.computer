@@ -1,0 +1,51 @@
+# The iOS app (RFC 6.2). XcodeGen writes Telephone.xcodeproj and App/Info.plist from this file, so both are ignored
+# and nothing edits them by hand. mise run build:ios builds for the Simulator against staging-v3; mise run dev:ios
+# builds against the local server.
+name: Telephone
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    # build:core:ios binds the core for arm64 alone, on devices and on the Simulator, so the app builds for it alone.
+    ARCHS: arm64
+    # Swift 6 checks concurrency strictly. UI code runs on the main actor unless it says otherwise, as in DesignSystem
+    # and Features.
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+packages:
+  CoreBinding:
+    path: Packages/CoreBinding
+  CoreClient:
+    path: Packages/CoreClient
+  DesignSystem:
+    path: Packages/DesignSystem
+  Features:
+    path: Packages/Features
+targets:
+  Telephone:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: CoreBinding
+      - package: CoreClient
+      - package: Features
+    scheme: {}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: $(DISPLAY_NAME)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # The server the core talks to (RFC 5.7), which nothing reads until the core has a server client.
+        TelephoneServer: $(TELEPHONE_SERVER)
+    settings:
+      base:
+        # Side by side with v0.x (computer.telephone.messenger, "telephone.computer") until cutover takes its ids.
+        PRODUCT_BUNDLE_IDENTIFIER: computer.telephone.messenger.v3
+        DISPLAY_NAME: telephone v3
+        TARGETED_DEVICE_FAMILY: "1"
+        TELEPHONE_SERVER: https://telephone-computer-staging-v3.fly.dev

@@ -6,18 +6,18 @@ import Testing
 /// holds the bytes the Go core encodes, as tools/codegen/dispatch_test.go checks; deeplinks.txt holds path segments,
 /// in UTF-8 hex, with their escaped form.
 enum Golden {
-    static func pairs(_ file: String) -> [(String, String)] {
+    static func pairs(_ file: String) throws -> [(String, String)] {
         let url = URL(filePath: #filePath).appending(path: "../../../../../../tools/codegen/testdata/" + file)
-        return try! String(contentsOf: url.standardizedFileURL, encoding: .utf8).split(separator: "\n").map { line in
+        return try String(contentsOf: url.standardizedFileURL, encoding: .utf8).split(separator: "\n").map { line in
             let pair = line.split(separator: " ")
             return (String(pair[0]), String(pair[1]))
         }
     }
 
-    static let wireHex = Dictionary(uniqueKeysWithValues: pairs("wire.txt"))
+    static let wireHex = Result { Dictionary(uniqueKeysWithValues: try pairs("wire.txt")) }
 
     /// The bytes wire.txt names.
-    static func wire(_ name: String) -> Data { bytes(wireHex[name]!) }
+    static func wire(_ name: String) throws -> Data { try bytes(wireHex.get()[name]!) }
 
     static func bytes(_ hex: String) -> Data {
         Data(stride(from: 0, to: hex.count, by: 2).map {
@@ -29,21 +29,21 @@ enum Golden {
 
 struct Transport: CoreTransport {
     func call(_ method: String, _ request: Data) async throws -> Data {
-        var r = ProtoReader(request)
-        let send = try SendRequest(proto: &r)
+        var reader = ProtoReader(request)
+        let send = try SendRequest(proto: &reader)
         #expect(method == "/core.v1.ChatService/Send" && send.text == "hi")
-        return Golden.wire("refused")
+        return try Golden.wire("refused")
     }
 
     func subscribe(_ method: String, _ request: Data) -> AsyncThrowingStream<Data, any Error> {
-        AsyncThrowingStream { $0.yield(Golden.wire("changes")); $0.finish() }
+        AsyncThrowingStream { $0.yield(with: Result { try Golden.wire("changes") }); $0.finish() }
     }
 }
 
 @Test func sendDecodesTheCoresAnswer() async throws {
     let client = CoreAPIClient(transport: Transport())
     #expect(try await client.send(SendRequest(chatKey: "c", text: "hi")) == .refused(.init(reason: .tooLong)))
-    #expect(SendResponse.refused(.init(reason: .tooLong)).encoded() == Golden.wire("refused"))
+    #expect(try SendResponse.refused(.init(reason: .tooLong)).encoded() == Golden.wire("refused"))
 }
 
 @Test func observedChangesApplyInOrder() async throws {
@@ -61,12 +61,12 @@ struct Transport: CoreTransport {
     #expect(throws: CoreAPIError.malformed("core.v1.RowChange row")) { try Observed(response) }
 }
 
-@Test func aMissingEnumOrCaseFailsDecoding() {
-    var missingReason = ProtoReader(Golden.wire("refused_no_reason"))
+@Test func aMissingEnumOrCaseFailsDecoding() throws {
+    var missingReason = try ProtoReader(Golden.wire("refused_no_reason"))
     #expect(throws: CoreAPIError.malformed("missing core.v1.SendResponse.Refused.reason")) {
         try SendResponse(proto: &missingReason)
     }
-    var unknownReason = ProtoReader(Golden.wire("refused_unknown_reason"))
+    var unknownReason = try ProtoReader(Golden.wire("refused_unknown_reason"))
     #expect(throws: CoreAPIError.self) { try SendResponse(proto: &unknownReason) }
     var empty = ProtoReader(Data())
     #expect(throws: CoreAPIError.self) { try SendResponse(proto: &empty) }
@@ -78,13 +78,13 @@ struct Transport: CoreTransport {
     #expect(Route(deepLink: conversation.deepLink) == conversation)
     #expect(Route(deepLink: "/chats") == .chats)
     #expect(Route(deepLink: "/settings") == nil)
-    var r = ProtoReader(Route.chats.encoded())
-    #expect(try Route(proto: &r) == .chats)
+    var reader = ProtoReader(Route.chats.encoded())
+    #expect(try Route(proto: &reader) == .chats)
 }
 
-@Test func deepLinkSegmentsEscapeAsTheGoldenSays() {
-    for (hex, escaped) in Golden.pairs("deeplinks.txt") {
-        let segment = String(decoding: Golden.bytes(hex), as: UTF8.self)
+@Test func deepLinkSegmentsEscapeAsTheGoldenSays() throws {
+    for (hex, escaped) in try Golden.pairs("deeplinks.txt") {
+        let segment = try #require(String(bytes: Golden.bytes(hex), encoding: .utf8))
         #expect(DeepLink.escape(segment) == escaped)
         #expect(DeepLink.segments("/x/" + escaped) == ["x", segment])
     }

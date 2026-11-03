@@ -4,6 +4,8 @@ node_modules/
 /android/**/build/
 /android/**/.gradle/
 /android/**/.kotlin/
+/ios/*.xcodeproj/
+/ios/App/Info.plist
 packages/*/*/dist/
 packages/client/messenger/.expo/
 packages/client/messenger/ios/
