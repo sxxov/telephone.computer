@@ -1,0 +1,32 @@
+import com.android.build.api.dsl.CommonExtension
+import org.gradle.api.Project
+import org.gradle.api.artifacts.MinimalExternalModuleDependency
+import org.gradle.api.artifacts.VersionCatalog
+import org.gradle.api.artifacts.VersionCatalogsExtension
+import org.gradle.api.provider.Provider
+import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.withType
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+
+// The one version catalog, gradle/libs.versions.toml.
+internal val Project.libs: VersionCatalog
+    get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
+
+internal fun VersionCatalog.library(alias: String): Provider<MinimalExternalModuleDependency> = findLibrary(alias).get()
+
+internal fun VersionCatalog.version(alias: String): String = findVersion(alias).get().requiredVersion
+
+// configureAndroid is what every Android module shares: the API levels, the NDK that strips the bound core's library,
+// and warnings as errors. The NDK and the lowest API level are mise.toml's [env], where the core's bind reads them.
+internal fun Project.configureAndroid(android: CommonExtension) {
+    android.compileSdk = libs.version("android-sdk").toInt()
+    android.ndkVersion = providers.environmentVariable("ANDROID_NDK_VERSION").get()
+    android.defaultConfig.minSdk = providers.environmentVariable("ANDROID_MIN_SDK").get().toInt()
+    configureKotlin()
+}
+
+internal fun Project.configureKotlin() {
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+        compilerOptions.allWarningsAsErrors.set(true)
+    }
+}

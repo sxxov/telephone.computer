@@ -1,25 +1,11 @@
-// The Kotlin plugin is declared here, at core-client's version, so the Android plugin's built-in Kotlin and core-client
-// share one Kotlin Gradle plugin. The NDK and the API level come from mise.toml's [env], where the bind reads them too.
+// core-binding is core-client's transport over the bound Go core: core.aar, which `mise run build:core:android` writes
+// into .build/core. `mise run test:core-binding:android` proves the binding on a device; the app links it.
 plugins {
-    alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.jvm) apply false
+    id("telephone.android.library")
 }
 
 android {
     namespace = "computer.telephone.corebinding"
-    compileSdk = 36
-    // The NDK the core is bound with, which also strips libgojni.so when an APK is packaged.
-    ndkVersion = providers.environmentVariable("ANDROID_NDK_VERSION").get()
-    defaultConfig {
-        minSdk = providers.environmentVariable("ANDROID_MIN_SDK").get().toInt()
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-}
-
-kotlin {
-    compilerOptions {
-        allWarningsAsErrors = true
-    }
 }
 
 dependencies {

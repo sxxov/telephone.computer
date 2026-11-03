@@ -12,10 +12,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// These run the real Go core, bound into core.aar, on a device: the seam gomobile adds. AndroidJUnitRunner runs JUnit 4.
+// These run the real Go core, bound into core.aar, on a device: the seam gomobile adds. AndroidJUnitRunner runs
+// JUnit 4.
 class GoCoreTransportTest {
     private val core = CoreAPIClient(GoCoreTransport { method, _ -> error("no platform host method $method") })
-    private val dataDirectory = InstrumentationRegistry.getInstrumentation().targetContext.filesDir.path
+    private val dataDirectory =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .targetContext.filesDir.path
 
     @Test
     fun startsTheCoreAndReceivesTheFirstSnapshot() =

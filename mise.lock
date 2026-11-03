@@ -24,19 +24,6 @@ checksum_source = "mise-versions"
 url = "https://github.com/superfly/flyctl/releases/download/v0.4.118/flyctl_0.4.118_macOS_arm64.tar.gz"
 url_api = "https://api.github.com/repos/superfly/flyctl/releases/assets/641378520"
 
-[[tools."github:detekt/detekt"]]
-version = "1.23.8"
-backend = "github:detekt/detekt"
-specifiers = ["1.23.8"]
-
-[tools."github:detekt/detekt".options]
-asset_pattern = "detekt-cli-*.zip"
-
-[tools."github:detekt/detekt"."platforms.macos-arm64"]
-checksum = "sha256:ff9f9258879ff2ec4349114740221498afec46a85cf6302c9f80b06eb4429501"
-url = "https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8.zip"
-url_api = "https://api.github.com/repos/detekt/detekt/releases/assets/231650829"
-
 [[tools.go]]
 version = "1.27.1"
 backend = "core:go"

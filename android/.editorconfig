@@ -1,0 +1,8 @@
+# ktlint's settings for the Android build: its own ktlint_official style, at the repository's width, which detekt's
+# MaxLineLength also holds.
+root = true
+
+[*.{kt,kts}]
+max_line_length = 120
+# Compose names a composable like a type.
+ktlint_function_naming_ignore_when_annotated_with = Composable

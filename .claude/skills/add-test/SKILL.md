@@ -35,16 +35,16 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 ## Not built yet
 - L2 replay: player and v3 recorder (V2-27). L3 snapshots and accessibility audits (V2-24). L5 system tests (V4-09).
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
-  `android/core-binding/src/androidTest`); the nightly runs iOS's (`test:ios-l6`), and V1-18 wires in Android's.
+  `android/core-binding/src/androidTest`), and the nightly runs them (`test:ios-l6`, `test:android-l6`).
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
   (and `Holds`), `shared/httpstub/httpstub.go#Cassette`; `shared/migrate/migrate_test.go#TestUp` on SQLite.
-- `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` (JUnit 5, `runTest`, Turbine) and
-  `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing) decode
-  `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
+- `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
+  Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
+  decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 

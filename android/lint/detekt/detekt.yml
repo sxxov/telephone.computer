@@ -1,0 +1,20 @@
+# detekt over the Android build, on top of detekt's defaults (--build-upon-default-config). A change here goes through a
+# proposal (RFC 10.3), never to get past a finding.
+
+# Our rule set (lint/detekt): what a feature module may not write (RFC 6.5).
+telephone:
+  active: true
+  RawColor:
+    active: true
+    includes: ['**/feature/**']
+  RawDimension:
+    active: true
+    includes: ['**/feature/**']
+
+# Compose names a composable like a type, and the tooling, not code, calls a preview.
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+style:
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview', 'PreviewLightDark']

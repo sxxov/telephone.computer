@@ -13,7 +13,7 @@ xcodegen = "2.46.0"
 java = "jetbrains-21.0.10-b1163.108"
 gradle = "9.8.2"
 ktlint = "1.8.0"
-"github:detekt/detekt" = { version = "1.23.8", asset_pattern = "detekt-cli-*.zip" }
+# detekt is not here: android/lint/detekt runs it from the version catalog, at the version its rules compile against.
 # The version staging-v3 was first deployed with (deploy:staging).
 flyctl = "0.4.118"
 
@@ -141,7 +141,7 @@ run = "swift test --package-path ios/Packages/CoreClient"
 
 [tasks."test:core-client:android"]
 description = "Build the generated Kotlin client (android/core-client) with the pinned Gradle and JDK, and test it"
-run = "gradle --no-daemon -p android/core-client test"
+run = "gradle --no-daemon -p android :core-client:test"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -217,7 +217,37 @@ run = "swift format lint --strict --recursive --parallel ios"
 [tasks."test:core-binding:android"]
 description = "Run android/core-binding's tests on the device ANDROID_SERIAL names: the Go core through core.aar"
 depends = ["build:core:android"]
-run = "gradle --no-daemon -p android/core-binding connectedDebugAndroidTest"
+run = "gradle --no-daemon -p android :core-binding:connectedDebugAndroidTest"
+
+# The Android app (RFC 6.2): one Gradle build in android/ of app, core-client, core-binding, designsystem, feature/*
+# and lint/, every version in android/gradle/libs.versions.toml and the modules' conventions in android/build-logic.
+# Each run is a single-use daemon, so no Gradle process stays resident; the configuration and build caches stay warm.
+[tasks."build:android"]
+description = "Build the debug Android app (android/app) over the core build:core:android binds, against TELEPHONE_SERVER (staging-v3)"
+depends = ["build:core:android"]
+run = "gradle --no-daemon -p android :app:assembleDebug"
+
+[tasks."dev:android"]
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, through the emulator's alias for this Mac"
+depends = ["build:core:android"]
+env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
+run = "gradle --no-daemon -p android :app:launchDebug"
+
+[tasks."test:android-l3"]
+description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares every feature module's previews with its src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
+run = "gradle --no-daemon -p android verifyRoborazziDebug"
+
+[tasks."test:android-l6"]
+description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
+depends = ["test:core-binding:android"]
+
+[tasks."check:ktlint"]
+description = "Check the Android build's Kotlin format with ktlint (android/.editorconfig), leaving out generated code and the rules' fixtures"
+run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'"
+
+[tasks."check:android"]
+description = "Run detekt over the Android build, and the tests of its own detekt and Konsist rules (android/lint)"
+run = "gradle --no-daemon -p android :lint:detekt:check :lint:konsist:check :lint:marks:check"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"
