@@ -32,6 +32,9 @@ adb -s emulator-5584 shell monkey -p com.whatsapp -c android.intent.category.LAU
 adb -s emulator-5584 shell svc power shutdown; adb -s emulator-5584 wait-for-disconnect
 ```
 
+- **Link a companion** (one link-state owner at a time): the companion asks for a pairing code for the test number
+  (whatsmeow's `PairPhone`). On the primary, open WhatsApp > More options > Linked devices > Link a device > Link with
+  phone number instead, and type the code. To unlink, log out from the companion, or tap the device on that screen.
 - **Every 10 days at most:** start it, open WhatsApp, leave it 10 minutes, stop it. WhatsApp logs companions out after
   14 days without the primary.
 - **Cold boot only.** A quickboot snapshot restored after a crash would roll WhatsApp's encryption state back, and each
@@ -39,7 +42,7 @@ adb -s emulator-5584 shell svc power shutdown; adb -s emulator-5584 wait-for-dis
   from Android Studio.
 - **Headless unless a person needs the screen.** macOS throttles an emulator whose window is hidden.
 - **Disk.** Data is capped at 6 GB, the image's minimum (a 4 GB setting was raised on boot). The overlay never returns
-  space to the host, so expect it to grow toward 6 GB from 1.4 GB. Keep WhatsApp's media auto-download off here:
+  space to the host, so expect it to grow toward 6 GB. Keep WhatsApp's media auto-download off here:
   companions fetch media themselves.
 - Never `adb kill-server`: it drops other projects' reverse mappings.
 
