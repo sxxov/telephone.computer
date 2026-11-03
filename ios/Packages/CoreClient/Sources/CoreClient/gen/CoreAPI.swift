@@ -9,16 +9,21 @@ public protocol CoreAPI: Sendable {
     func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error>
     /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     func send(_ request: SendRequest) async throws -> SendResponse
-    /// Start opens the core, once per process and before any other call.
+    /// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     func start(_ request: StartRequest) async throws
-    /// Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
+    /// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
+    /// fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
     func foreground() async throws
-    /// Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
+    /// Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
+    /// a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
+    /// before that, and the next Foreground's probe finds the connections dead.
     func background() async throws
-    /// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline.
+    /// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
+    /// foreground the connections are live already, so it has nothing to connect.
     func wake(_ request: WakeRequest) async throws
-    /// NetworkChanged reports that the device's connectivity changed, so the core reconnects now.
-    func networkChanged() async throws
+    /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
+    /// once, since a connection made on the old network is dead; offline, it waits for the next report.
+    func networkChanged(_ request: NetworkChangedRequest) async throws
 }
 
 /// CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -53,8 +58,8 @@ public struct CoreAPIClient: CoreAPI {
         _ = try await transport.unary("/core.v1.LifecycleService/Wake", request, WakeResponse.self)
     }
 
-    public func networkChanged() async throws {
-        _ = try await transport.unary("/core.v1.LifecycleService/NetworkChanged", NetworkChangedRequest(), NetworkChangedResponse.self)
+    public func networkChanged(_ request: NetworkChangedRequest) async throws {
+        _ = try await transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedResponse.self)
     }
 }
 
@@ -80,8 +85,8 @@ public struct FakeCoreAPI: CoreAPI {
     public var onWake: @Sendable (WakeRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("wake") }
     public func wake(_ request: WakeRequest) async throws { try await onWake(request) }
 
-    public var onNetworkChanged: @Sendable () async throws -> Void = { throw CoreAPIError.unimplemented("networkChanged") }
-    public func networkChanged() async throws { try await onNetworkChanged() }
+    public var onNetworkChanged: @Sendable (NetworkChangedRequest) async throws -> Void = { _ in throw CoreAPIError.unimplemented("networkChanged") }
+    public func networkChanged(_ request: NetworkChangedRequest) async throws { try await onNetworkChanged(request) }
 }
 
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

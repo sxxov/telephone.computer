@@ -12,16 +12,21 @@ interface CoreAPI {
     fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>>
     // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
     suspend fun send(request: SendRequest): SendResponse
-    // Start opens the core, once per process and before any other call.
+    // Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
     suspend fun start(request: StartRequest)
-    // Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
+    // Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
+    // fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
     suspend fun foreground()
-    // Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
+    // Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
+    // a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
+    // before that, and the next Foreground's probe finds the connections dead.
     suspend fun background()
-    // Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline.
+    // Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
+    // foreground the connections are live already, so it has nothing to connect.
     suspend fun wake(request: WakeRequest)
-    // NetworkChanged reports that the device's connectivity changed, so the core reconnects now.
-    suspend fun networkChanged()
+    // NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
+    // once, since a connection made on the old network is dead; offline, it waits for the next report.
+    suspend fun networkChanged(request: NetworkChangedRequest)
 }
 
 // CoreAPIClient calls the core through a transport, encoding each request and decoding each answer.
@@ -48,8 +53,8 @@ class CoreAPIClient(private val transport: CoreTransport) : CoreAPI {
         transport.unary("/core.v1.LifecycleService/Wake", request, WakeRequest, WakeResponse)
     }
 
-    override suspend fun networkChanged() {
-        transport.unary("/core.v1.LifecycleService/NetworkChanged", NetworkChangedRequest, NetworkChangedRequest, NetworkChangedResponse)
+    override suspend fun networkChanged(request: NetworkChangedRequest) {
+        transport.unary("/core.v1.LifecycleService/NetworkChanged", request, NetworkChangedRequest, NetworkChangedResponse)
     }
 }
 
@@ -79,9 +84,9 @@ class FakeCoreAPI : CoreAPI {
 
     override suspend fun wake(request: WakeRequest) = onWake(request)
 
-    var onNetworkChanged: suspend () -> Unit = { throw CoreAPIException.Unimplemented("networkChanged") }
+    var onNetworkChanged: suspend (NetworkChangedRequest) -> Unit = { throw CoreAPIException.Unimplemented("networkChanged") }
 
-    override suspend fun networkChanged() = onNetworkChanged()
+    override suspend fun networkChanged(request: NetworkChangedRequest) = onNetworkChanged(request)
 }
 
 // PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from

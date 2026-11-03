@@ -66,9 +66,15 @@ public struct WakeResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// NetworkChangedRequest is empty: the OS reported a connectivity change.
+/// NetworkChangedRequest is the connectivity the OS reported: on iOS NWPathMonitor's path, on Android the default
+/// network's callbacks.
 public struct NetworkChangedRequest: Hashable, Sendable {
-    public init() {}
+    /// Set when the device has a usable network now.
+    public var online: Bool
+
+    public init(online: Bool = false) {
+        self.online = online
+    }
 }
 
 /// NetworkChangedResponse is empty.
@@ -169,11 +175,19 @@ extension WakeResponse: ProtoMessage {
 
 extension NetworkChangedRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        while let tag = try r.next() { try r.skip(tag.wire) }
-        self.init()
+        var online: Bool = false
+        while let tag = try r.next() {
+            switch tag.field {
+            case 1: online = try r.bool()
+            default: try r.skip(tag.wire)
+            }
+        }
+        self.init(online: online)
     }
 
-    func write(to w: inout ProtoWriter) {}
+    func write(to w: inout ProtoWriter) {
+        w.bool(1, online)
+    }
 }
 
 extension NetworkChangedResponse: ProtoMessage {

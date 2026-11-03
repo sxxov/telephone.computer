@@ -24,17 +24,23 @@ type ChatService interface {
 }
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
-// calls, and no screen starts or stops machinery.
+// calls, in order, awaiting each answer before it makes the next call, and no screen starts or stops machinery. The
+// core runs one lifecycle call at a time.
 type LifecycleService interface {
-	// Start opens the core, once per process and before any other call.
+	// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
 	Start(ctx context.Context, req *StartRequest) (*StartResponse, error)
-	// Foreground probes each login, reconnecting at once on failure, then wakes the outbox and sync.
+	// Foreground probes each login's connection, with a deadline of 3 s, and reconnects at once each login whose probe
+	// fails; then it wakes the outbox and sync. It answers once every probe has passed or its reconnect has begun.
 	Foreground(ctx context.Context, req *ForegroundRequest) (*ForegroundResponse, error)
-	// Background flushes the outbox, ends write transactions and disconnects when the grace period ends.
+	// Background flushes the outbox, ends write transactions and answers. The connections stay up for a grace period, so
+	// a quick return keeps them, and close when it ends unless Foreground comes first. On iOS the app is suspended long
+	// before that, and the next Foreground's probe finds the connections dead.
 	Background(ctx context.Context, req *BackgroundRequest) (*BackgroundResponse, error)
-	// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline.
+	// Wake runs one bounded pass for a push doorbell or a background refresh, and returns before the deadline. In the
+	// foreground the connections are live already, so it has nothing to connect.
 	Wake(ctx context.Context, req *WakeRequest) (*WakeResponse, error)
-	// NetworkChanged reports that the device's connectivity changed, so the core reconnects now.
+	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core reconnects every login at
+	// once, since a connection made on the old network is dead; offline, it waits for the next report.
 	NetworkChanged(ctx context.Context, req *NetworkChangedRequest) (*NetworkChangedResponse, error)
 }
 

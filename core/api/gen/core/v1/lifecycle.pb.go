@@ -404,9 +404,12 @@ func (*WakeResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{7}
 }
 
-// NetworkChangedRequest is empty: the OS reported a connectivity change.
+// NetworkChangedRequest is the connectivity the OS reported: on iOS NWPathMonitor's path, on Android the default
+// network's callbacks.
 type NetworkChangedRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set when the device has a usable network now.
+	Online        bool `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -439,6 +442,13 @@ func (x *NetworkChangedRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use NetworkChangedRequest.ProtoReflect.Descriptor instead.
 func (*NetworkChangedRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *NetworkChangedRequest) GetOnline() bool {
+	if x != nil {
+		return x.Online
+	}
+	return false
 }
 
 // NetworkChangedResponse is empty.
@@ -493,8 +503,9 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\vWakeRequest\x12+\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x13.core.v1.WakeReasonR\x06reason\x126\n" +
 	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"\x0e\n" +
-	"\fWakeResponse\"\x17\n" +
-	"\x15NetworkChangedRequest\"\x18\n" +
+	"\fWakeResponse\"/\n" +
+	"\x15NetworkChangedRequest\x12\x16\n" +
+	"\x06online\x18\x01 \x01(\bR\x06online\"\x18\n" +
 	"\x16NetworkChangedResponse*X\n" +
 	"\n" +
 	"WakeReason\x12\x1b\n" +

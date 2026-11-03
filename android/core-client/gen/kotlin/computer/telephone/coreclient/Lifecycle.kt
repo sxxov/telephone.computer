@@ -128,14 +128,29 @@ data object WakeResponse : ProtoCodec<WakeResponse> {
     override fun write(w: ProtoWriter, value: WakeResponse) {}
 }
 
-// NetworkChangedRequest is empty: the OS reported a connectivity change.
-data object NetworkChangedRequest : ProtoCodec<NetworkChangedRequest> {
-    override fun read(r: ProtoReader): NetworkChangedRequest {
-        while (true) r.skip(r.next() ?: break)
-        return this
-    }
+// NetworkChangedRequest is the connectivity the OS reported: on iOS NWPathMonitor's path, on Android the default
+// network's callbacks.
+data class NetworkChangedRequest(
+    // Set when the device has a usable network now.
+    val online: Boolean = false,
+) {
+    companion object : ProtoCodec<NetworkChangedRequest> {
+        override fun read(r: ProtoReader): NetworkChangedRequest {
+            var online = false
+            while (true) {
+                val tag = r.next() ?: break
+                when (tag ushr 3) {
+                    1 -> online = r.bool()
+                    else -> r.skip(tag)
+                }
+            }
+            return NetworkChangedRequest(online = online)
+        }
 
-    override fun write(w: ProtoWriter, value: NetworkChangedRequest) {}
+        override fun write(w: ProtoWriter, value: NetworkChangedRequest) {
+            w.bool(1, value.online)
+        }
+    }
 }
 
 // NetworkChangedResponse is empty.
