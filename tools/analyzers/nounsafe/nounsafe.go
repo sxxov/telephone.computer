@@ -63,14 +63,11 @@ func checkSensitive(pass *analysis.Pass) {
 		if scope.GeneratedFile(pass, file) {
 			continue
 		}
-		cgo := scope.CgoCopy(pass, file)
 		for _, spec := range file.Imports {
-			if path, err := strconv.Unquote(spec.Path.Value); err != nil || path != "unsafe" {
-				continue
-			}
-			if cgo && spec.Name != nil && spec.Name.Name == "_" { // import "C", or a blank import of unsafe
+			switch {
+			case importsC(pass, file, spec):
 				pass.Reportf(spec.Pos(), "imports C or unsafe, which %s", why)
-			} else {
+			case importsUnsafe(spec):
 				pass.Reportf(spec.Pos(), "imports unsafe, which %s", why)
 			}
 		}
@@ -111,16 +108,27 @@ func checkBodyless(pass *analysis.Pass) {
 // checkCgo reports each file of a core package outside scope.Cgo that imports C, at the import.
 func checkCgo(pass *analysis.Pass) {
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) || !scope.CgoCopy(pass, file) {
+		if scope.GeneratedFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
-			if path, err := strconv.Unquote(spec.Path.Value); err == nil && path == "unsafe" && spec.Name != nil &&
-				spec.Name.Name == "_" {
+			if importsC(pass, file, spec) {
 				pass.Reportf(spec.Pos(), "imports C, which the core takes only by proposal, in a package scope.Cgo "+
 					"names: C code reads any Go memory and links native code into both apps")
 				break
 			}
 		}
 	}
+}
+
+// importsUnsafe reports whether spec imports unsafe.
+func importsUnsafe(spec *ast.ImportSpec) bool {
+	path, err := strconv.Unquote(spec.Path.Value)
+	return err == nil && path == "unsafe"
+}
+
+// importsC reports whether spec may be file's import of C: cgo's copy of the file (scope.CgoCopy) turns import "C"
+// into a blank import of unsafe, which a blank import of unsafe written by hand looks like there.
+func importsC(pass *analysis.Pass, file *ast.File, spec *ast.ImportSpec) bool {
+	return importsUnsafe(spec) && spec.Name != nil && spec.Name.Name == "_" && scope.CgoCopy(pass, file)
 }
