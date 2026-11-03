@@ -267,7 +267,7 @@ func TestANonceIsForgottenOnceNoTokenCouldCarryIt(t *testing.T) {
 		if _, err := signIn(t.Context(), s, "ana", 1); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(5 * time.Minute) // the dev token expires five minutes after it is issued, and its nonce with it
+		time.Sleep(idtoken.MaxAge) // the dev token expires MaxAge after it is issued, and its nonce with it
 		if _, err := signIn(t.Context(), s, "ana", 2); err != nil {
 			t.Fatal(err)
 		}

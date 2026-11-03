@@ -123,8 +123,9 @@ func (tc checkCase) signed() (string, map[string]any, error) {
 func checkCases(now time.Time) []checkCase {
 	return []checkCase{
 		{name: "a token that passes"},
-		{name: "expired within the clock skew", change: map[string]any{"exp": now.Add(-29 * time.Second).Unix()}},
-		{name: "issued ahead within the clock skew", change: map[string]any{"iat": now.Add(29 * time.Second).Unix()}},
+		{name: "expired within the clock skew", change: map[string]any{"exp": now.Add(-idtoken.Leeway + time.Second).Unix()}},
+		{name: "issued ahead within the clock skew", change: map[string]any{"iat": now.Add(idtoken.Leeway - time.Second).Unix()}},
+		{name: "valid soon, within the clock skew", change: map[string]any{"nbf": now.Add(idtoken.Leeway - time.Second).Unix()}},
 		{name: "a provider the server does not offer", provider: apiv1.Provider_PROVIDER_APPLE, want: idtoken.ErrNotOffered},
 		{name: "not a JWT", token: "not.a.jwt", want: idtoken.ErrMalformed},
 		{name: "signed with HMAC over the public key", alg: jose.HS256, key: k1.N.Bytes(),
@@ -135,11 +136,14 @@ func checkCases(now time.Time) []checkCase {
 		{name: "another app", change: map[string]any{"aud": "client-2.apps.googleusercontent.com"},
 			want: idtoken.ErrAudience},
 		{name: "no audience", change: map[string]any{"aud": nil}, want: idtoken.ErrAudience},
-		{name: "expired", change: map[string]any{"exp": now.Add(-31 * time.Second).Unix()}, want: idtoken.ErrExpired},
+		{name: "not valid yet", change: map[string]any{"nbf": now.Add(idtoken.Leeway + time.Second).Unix()},
+			want: idtoken.ErrNotYetValid},
+		{name: "expired", change: map[string]any{"exp": now.Add(-idtoken.Leeway - time.Second).Unix()},
+			want: idtoken.ErrExpired},
 		{name: "no expiry", change: map[string]any{"exp": nil}, want: idtoken.ErrExpired},
-		{name: "issued ahead", change: map[string]any{"iat": now.Add(31 * time.Second).Unix()},
+		{name: "issued ahead", change: map[string]any{"iat": now.Add(idtoken.Leeway + time.Second).Unix()},
 			want: idtoken.ErrIssuedAt},
-		{name: "issued over five minutes ago", change: map[string]any{"iat": now.Add(-5*time.Minute - time.Second).Unix()},
+		{name: "issued over MaxAge ago", change: map[string]any{"iat": now.Add(-idtoken.MaxAge - time.Second).Unix()},
 			want: idtoken.ErrIssuedAt},
 		{name: "no issue time", change: map[string]any{"iat": nil}, want: idtoken.ErrIssuedAt},
 		{name: "another device's nonce", change: map[string]any{"nonce": digest.Sum(digest.SignInNonce, "another")},
@@ -159,7 +163,8 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 		log := logtest.New(t)
 		checker := idtoken.New(config.Identity{Google: []string{client}, DevKey: []byte(logtest.Sentinel)},
 			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))), logging.New(log))
-		for _, tc := range checkCases(time.Now()) {
+		now := time.Now()
+		for _, tc := range checkCases(now) {
 			token, claims, err := tc.signed()
 			if err != nil {
 				t.Fatal(err)
@@ -168,7 +173,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 			if tc.provider != apiv1.Provider_PROVIDER_UNSPECIFIED {
 				provider = tc.provider
 			}
-			who, err := checker.Check(t.Context(), provider, token, nonce)
+			who, err := checker.Check(t.Context(), provider, token, nonce, now)
 			if !errors.Is(err, tc.want) {
 				t.Errorf("%s: Check = %v, want %v", tc.name, err, tc.want)
 				continue
@@ -179,8 +184,8 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 				}
 				continue
 			}
-			exp := time.Unix(claims["exp"].(int64), 0).Add(30 * time.Second)
-			if aged := time.Unix(claims["iat"].(int64), 0).Add(5 * time.Minute); aged.Before(exp) {
+			exp := time.Unix(claims["exp"].(int64), 0).Add(idtoken.Leeway)
+			if aged := time.Unix(claims["iat"].(int64), 0).Add(idtoken.MaxAge); aged.Before(exp) {
 				exp = aged
 			}
 			if want := (idtoken.Identity{Subject: logtest.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
@@ -200,24 +205,24 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce); err != nil || who.Subject != "agent-1" {
+		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); err != nil || who.Subject != "agent-1" {
 			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
 		}
 		other, err := idtoken.SignDev([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, other, nonce); !errors.Is(err, idtoken.ErrSignature) {
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, other, nonce, time.Now()); !errors.Is(err, idtoken.ErrSignature) {
 			t.Errorf("a dev token signed with another key = %v, want %v", err, idtoken.ErrSignature)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrNotOffered) {
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
 		}
 		production := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t), logging.New(logtest.New(t)))
-		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce); !errors.Is(err, idtoken.ErrNotOffered) {
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token where no dev key is configured = %v, want %v", err, idtoken.ErrNotOffered)
 		}
-		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrMalformed) {
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrMalformed) {
 			t.Errorf("a dev token sent as Google's = %v, want %v", err, idtoken.ErrMalformed)
 		}
 	})
@@ -241,7 +246,7 @@ func TestTheKeysAreFetchedHourlyAndForANewKeyAtMostEach30Seconds(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce)
+			_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now())
 			return err
 		}
 		for _, step := range []struct {
@@ -250,14 +255,14 @@ func TestTheKeysAreFetchedHourlyAndForANewKeyAtMostEach30Seconds(t *testing.T) {
 			key   *rsa.PrivateKey
 			want  error
 		}{
-			{0, "k1", k1, nil},                                      // the first fetch
-			{0, "k2", k2, idtoken.ErrUnknownKey},                    // fetched under 30 s ago
-			{30 * time.Second, "k2", k2, nil},                       // the second fetch
-			{0, "k9", forged, idtoken.ErrUnknownKey},                // fetched under 30 s ago
-			{29 * time.Second, "k9", forged, idtoken.ErrUnknownKey}, // still
-			{time.Hour, "k1", k1, idtoken.ErrUnavailable},           // stale; the third fetch fails
-			{0, "k1", k1, idtoken.ErrUnavailable},                   // tried under 30 s ago
-			{30 * time.Second, "k1", k1, idtoken.ErrUnknownKey},     // the fourth fetch: k1 is gone
+			{0, "k1", k1, nil},                                                        // the first fetch
+			{0, "k2", k2, idtoken.ErrUnknownKey},                                      // fetched under 30 s ago
+			{idtoken.RefetchAfter, "k2", k2, nil},                                     // the second fetch
+			{0, "k9", forged, idtoken.ErrUnknownKey},                                  // fetched under 30 s ago
+			{idtoken.RefetchAfter - time.Second, "k9", forged, idtoken.ErrUnknownKey}, // still
+			{idtoken.KeysFresh, "k1", k1, idtoken.ErrUnavailable},                     // stale; the third fetch fails
+			{0, "k1", k1, idtoken.ErrUnavailable},                                     // tried under 30 s ago
+			{idtoken.RefetchAfter, "k1", k1, idtoken.ErrUnknownKey},                   // the fourth fetch: k1 is gone
 			{0, "k2", k2, nil},
 		} {
 			time.Sleep(step.after)
@@ -293,7 +298,7 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrUnavailable) {
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrUnavailable) {
 					t.Errorf("Check = %v, want %v", err, idtoken.ErrUnavailable)
 				}
 				logtest.Clean(t, log, `"msg":"provider keys out of reach"`)
@@ -316,7 +321,7 @@ func TestSignInsAtOnceShareOneFetch(t *testing.T) {
 		var checks sync.WaitGroup
 		for range 8 {
 			checks.Go(func() {
-				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); err != nil {
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); err != nil {
 					t.Errorf("Check = %v", err)
 				}
 			})

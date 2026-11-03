@@ -21,9 +21,11 @@ var errSignedIn = errors.New("the ID token has signed in already: sign in with t
 
 // SignIn checks the request's ID token and signs its device in: the person the token names, created at their first
 // sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
-// pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable.
+// pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable. The
+// clock is read once: the token is checked, the taken nonces forgotten and the device signed in at the same now.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
-	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce)
+	now := time.Now()
+	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce, now)
 	if errors.Is(err, idtoken.ErrUnavailable) {
 		return nil, connect.NewError(connect.CodeUnavailable,
 			errors.New("the provider's signing keys are out of reach: sign in again in a minute"))
@@ -35,7 +37,6 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
 	err = s.control.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {

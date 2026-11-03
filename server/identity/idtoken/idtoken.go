@@ -1,7 +1,8 @@
 // Package idtoken checks the ID tokens identity providers sign (RFC §7.7): Sign in with Apple's and Google's, whose
 // signing keys each provider publishes as a JWKS, and the dev provider's, which a dev or staging server's
 // configuration names the key of. A token passes when its signature verifies with its provider's key, and its issuer,
-// audience, expiry, issue time and nonce are what the server expects. That the nonce is accepted once is the caller's
+// audience, time claims and nonce are what the server expects. go-jose checks the audience and the time claims it
+// carries; Check adds what go-jose leaves optional or does not know. That the nonce is accepted once is the caller's
 // to record, until the time Check returns. A refusal's text names what failed and quotes nothing of the token.
 package idtoken
 
@@ -22,12 +23,11 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
-// What a token's time claims must be. A token signs in only within maxAge of being issued, which bounds how long its
-// nonce is kept, and leeway is the clock skew allowed between the provider and the server.
-const (
-	maxAge = 5 * time.Minute
-	leeway = 30 * time.Second
-)
+// MaxAge is how long after it was issued a token signs in, which bounds how long its nonce is kept.
+const MaxAge = 5 * time.Minute
+
+// leeway is the clock skew allowed between a provider and the server, either way.
+const leeway = 30 * time.Second
 
 // The dev provider's tokens name this issuer and this audience.
 const (
@@ -48,16 +48,17 @@ var (
 
 // Why a token does not pass. Each text names the check alone.
 var (
-	ErrNotOffered = errors.New("this server does not offer that provider")
-	ErrMalformed  = errors.New("the ID token is not a JWT signed as its provider signs")
-	ErrUnknownKey = errors.New("the ID token names a key its provider does not sign with")
-	ErrSignature  = errors.New("the ID token's signature does not verify")
-	ErrIssuer     = errors.New("the ID token's issuer is not its provider")
-	ErrAudience   = errors.New("the ID token is for another app")
-	ErrExpired    = errors.New("the ID token has expired")
-	ErrIssuedAt   = errors.New("the ID token was not issued in the last five minutes")
-	ErrNonce      = errors.New("the ID token does not carry the digest of the nonce")
-	ErrSubject    = errors.New("the ID token names no account")
+	ErrNotOffered  = errors.New("this server does not offer that provider")
+	ErrMalformed   = errors.New("the ID token is not a JWT signed as its provider signs")
+	ErrUnknownKey  = errors.New("the ID token names a key its provider does not sign with")
+	ErrSignature   = errors.New("the ID token's signature does not verify")
+	ErrIssuer      = errors.New("the ID token's issuer is not its provider")
+	ErrAudience    = errors.New("the ID token is for another app")
+	ErrNotYetValid = errors.New("the ID token is not valid yet")
+	ErrExpired     = errors.New("the ID token has expired")
+	ErrIssuedAt    = errors.New("the ID token's issue time is missing, ahead, or too long ago")
+	ErrNonce       = errors.New("the ID token does not carry the digest of the nonce")
+	ErrSubject     = errors.New("the ID token names no account")
 	// ErrUnavailable is no refusal: the provider's keys are out of reach, so the token cannot be checked yet.
 	ErrUnavailable = errors.New("the provider's signing keys are out of reach")
 )
@@ -78,9 +79,10 @@ type Checker struct {
 }
 
 type provider struct {
-	issuers, audiences []string
-	algorithm          jose.SignatureAlgorithm
-	key                func(ctx context.Context, kid string) (any, error)
+	issuers   []string
+	audiences jwt.Audience
+	algorithm jose.SignatureAlgorithm
+	key       func(ctx context.Context, kid string) (any, error)
 }
 
 // New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
@@ -109,9 +111,9 @@ type claims struct {
 	Nonce string `json:"nonce"`
 }
 
-// Check returns who token names, when it passes every check for provider now, as the token of the device that made
-// nonce. Its error is one of the Err values, ErrUnavailable among them.
-func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce string) (Identity, error) {
+// Check returns who token names, when it passes every check for provider at now, as the token of the device that
+// made nonce. Its error is one of the Err values, ErrUnavailable among them.
+func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce string, now time.Time) (Identity, error) {
 	prov, ok := c.providers[p]
 	if !ok {
 		return Identity{}, ErrNotOffered
@@ -128,15 +130,16 @@ func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce stri
 	if tok.Claims(key, &cl) != nil {
 		return Identity{}, ErrSignature
 	}
-	now := time.Now()
-	switch {
-	case !slices.Contains(prov.issuers, cl.Issuer):
+	if !slices.Contains(prov.issuers, cl.Issuer) {
 		return Identity{}, ErrIssuer
-	case !slices.ContainsFunc(prov.audiences, cl.Audience.Contains):
-		return Identity{}, ErrAudience
-	case cl.Expiry == nil || now.After(cl.Expiry.Time().Add(leeway)):
+	}
+	if err := cl.ValidateWithLeeway(jwt.Expected{AnyAudience: prov.audiences, Time: now}, leeway); err != nil {
+		return Identity{}, refusal(err)
+	}
+	switch {
+	case cl.Expiry == nil:
 		return Identity{}, ErrExpired
-	case cl.IssuedAt == nil || cl.IssuedAt.Time().After(now.Add(leeway)) || now.After(cl.IssuedAt.Time().Add(maxAge)):
+	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)):
 		return Identity{}, ErrIssuedAt
 	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(digest.Sum(digest.SignInNonce, nonce))) != 1:
 		return Identity{}, ErrNonce
@@ -144,10 +147,27 @@ func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce stri
 		return Identity{}, ErrSubject
 	}
 	until := cl.Expiry.Time().Add(leeway)
-	if aged := cl.IssuedAt.Time().Add(maxAge); aged.Before(until) {
+	if aged := cl.IssuedAt.Time().Add(MaxAge); aged.Before(until) {
 		until = aged
 	}
 	return Identity{Subject: cl.Subject, Nonce: cl.Nonce, Until: until}, nil
+}
+
+// refusal is the Err value for go-jose's refusal of a token's claims. Check expects an audience and a time alone, so
+// go-jose refuses for no other reason.
+func refusal(err error) error {
+	switch {
+	case errors.Is(err, jwt.ErrInvalidAudience):
+		return ErrAudience
+	case errors.Is(err, jwt.ErrNotValidYet):
+		return ErrNotYetValid
+	case errors.Is(err, jwt.ErrExpired):
+		return ErrExpired
+	case errors.Is(err, jwt.ErrIssuedInTheFuture):
+		return ErrIssuedAt
+	default:
+		return err
+	}
 }
 
 // SignDev returns a dev provider token for subject, signed with key, issued at now, carrying the digest of nonce: what
@@ -160,7 +180,7 @@ func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
 	return jwt.Signed(signer).Claims(claims{
 		Claims: jwt.Claims{
 			Issuer: DevIssuer, Audience: jwt.Audience{DevAudience}, Subject: subject,
-			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(maxAge)),
+			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(MaxAge)),
 		},
 		Nonce: digest.Sum(digest.SignInNonce, nonce),
 	}).Serialize()
