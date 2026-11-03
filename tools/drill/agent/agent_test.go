@@ -6,7 +6,32 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"telephone.computer/server/config"
 )
+
+// The agent acts only on a server whose replica is a drill's own prefix in a bucket: never the serving machine's copy,
+// nor a directory.
+func TestTheAgentActsOnADrillsPrefixAlone(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		replica string
+		allowed bool
+	}{
+		{"s3://telephone-computer-staging-v3-backups/drill-20261104-090000", true},
+		{"s3://telephone-computer-staging-v3-backups/data", false},
+		{"s3://telephone-computer-staging-v3-backups/data/drill-20261104-090000", false},
+		{"file:///srv/drill-20261104-090000", false},
+	} {
+		r, err := config.ParseReplica(tc.replica)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := drillsOnly(r); (err == nil) != tc.allowed {
+			t.Errorf("drillsOnly(%s) = %v, want allowed %v", tc.replica, err, tc.allowed)
+		}
+	}
+}
 
 // The probes answer what arrived: a body's size, and a hold once its time has passed.
 func TestProbesAnswerWhatArrived(t *testing.T) {

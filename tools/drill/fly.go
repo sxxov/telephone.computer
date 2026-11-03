@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
+	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
 )
 
@@ -151,17 +152,13 @@ const registryLag = 2 * time.Minute
 // launch runs fly machine run with args, again every 10 s while the image has not reached the region's registry.
 func (f *fly) launch(ctx context.Context, args []string) error {
 	start := time.Now()
-	for {
+	return synthetic.Poll(ctx, 10*time.Second, func() (bool, error) {
 		_, err := f.run(ctx, args...)
-		if err == nil || !strings.Contains(err.Error(), "MANIFEST_UNKNOWN") || time.Since(start) > registryLag {
-			return err
+		if err != nil && strings.Contains(err.Error(), "MANIFEST_UNKNOWN") && time.Since(start) <= registryLag {
+			return false, nil
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Second):
-		}
-	}
+		return true, err
+	})
 }
 
 // upload puts the agent built at local onto machine.

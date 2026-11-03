@@ -1,6 +1,7 @@
 // Command agent is the restore drill's hands on a Fly machine (tools/drill uploads it and runs it over fly ssh). It
 // reads the configuration of the server running beside it from /proc, so it acts on exactly that server's data
-// directory and replica, and prints one JSON object per command:
+// directory and replica, and only if that replica is a drill's own prefix, and prints one JSON object per command
+// (tools/drill/synthetic's answers):
 //
 //	agent seed -run R -tenants N -deleted D   write the run's synthetic tenant files and deletion log
 //	agent wait -after T                       wait until the server has copied every change made before T
@@ -21,7 +22,6 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -30,9 +30,6 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/tools/drill/synthetic"
 )
-
-// PurgePrefix starts every prefix purge may empty: a drill's own, never the server's.
-const PurgePrefix = "drill-"
 
 // workers is how many files seed and verify handle at once.
 const workers = 8
@@ -58,11 +55,11 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	var run synthetic.Run
 	flags.StringVar(&run.Name, "run", "", "the drill's run name")
-	flags.IntVar(&run.Tenants, "tenants", 5000, "synthetic tenant files")
-	flags.IntVar(&run.Deleted, "deleted", 50, "of which belong to deleted users")
+	flags.IntVar(&run.Tenants, "tenants", synthetic.Tenants, "synthetic tenant files")
+	flags.IntVar(&run.Deleted, "deleted", synthetic.Deleted, "of which belong to deleted users")
 	after := flags.String("after", "", "wait: until every change before this time (RFC 3339) is copied")
 	serving := flags.Bool("serving", false, "wait: until the server serves")
-	addr := flags.String("addr", ":8081", "probe: the address to listen on")
+	addr := flags.String("addr", synthetic.ProbeAddr, "probe: the address to listen on")
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
@@ -71,6 +68,9 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	}
 	server, err := findServer()
 	if err != nil {
+		return nil, err
+	}
+	if err := drillsOnly(server.config.Replica); err != nil {
 		return nil, err
 	}
 	switch command {
@@ -86,44 +86,38 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	return nil, fmt.Errorf("no command %q", command)
 }
 
-// Verified is verify's answer: the run's check and the server's memory.
-type Verified struct {
-	synthetic.Verified
-	Memory Memory
+// drillsOnly refuses a server whose replica is not a drill's own prefix in a bucket: the agent writes, waits on,
+// checks and purges a drill's copy, never the serving machine's.
+func drillsOnly(r config.Replica) error {
+	if r.Bucket == "" || !strings.HasPrefix(r.Prefix, synthetic.Prefix) {
+		return fmt.Errorf("refusing a server whose replica is %s: only a bucket prefix starting %q is a drill's", r,
+			synthetic.Prefix)
+	}
+	return nil
 }
 
-func verify(ctx context.Context, s server, run synthetic.Run) (Verified, error) {
+func verify(ctx context.Context, s server, run synthetic.Run) (synthetic.Verified, error) {
 	keys, err := s.replica().Keys(ctx)
 	if err != nil {
-		return Verified{}, err
+		return synthetic.Verified{}, err
 	}
 	v, err := run.Verify(ctx, s.config.DataDir, keys, workers)
 	if err != nil {
-		return Verified{}, err
+		return synthetic.Verified{}, err
 	}
-	m, err := s.memory()
-	return Verified{Verified: v, Memory: m}, err
-}
-
-// Purged is purge's answer: the prefix, how many copies it removed, and how many the bucket lists under it after.
-type Purged struct {
-	Prefix       string
-	Copies, Left int
+	v.Memory, err = s.memory()
+	return v, err
 }
 
 // removers is how many copies purge removes at once.
 const removers = 16
 
-// purge removes every key under the server's prefix, which must be a drill's, then lists the prefix again.
-func purge(ctx context.Context, s server) (Purged, error) {
-	prefix := s.config.Replica.Prefix
-	if s.config.Replica.Bucket == "" || !strings.HasPrefix(prefix, PurgePrefix) {
-		return Purged{}, fmt.Errorf("refusing to purge %q: only a prefix starting %q is a drill's", prefix, PurgePrefix)
-	}
+// purge removes every key under the server's prefix, a drill's, then lists the prefix again.
+func purge(ctx context.Context, s server) (synthetic.Purged, error) {
 	copies := s.replica()
 	keys, err := copies.Keys(ctx)
 	if err != nil {
-		return Purged{}, err
+		return synthetic.Purged{}, err
 	}
 	var g errgroup.Group
 	g.SetLimit(removers)
@@ -132,7 +126,7 @@ func purge(ctx context.Context, s server) (Purged, error) {
 	}
 	err = g.Wait()
 	left, listErr := copies.Keys(ctx)
-	return Purged{Prefix: prefix, Copies: len(keys), Left: len(left)}, errors.Join(err, listErr)
+	return synthetic.Purged{Prefix: s.config.Replica.Prefix, Copies: len(keys), Left: len(left)}, errors.Join(err, listErr)
 }
 
 // server is the server process beside the agent.
@@ -145,14 +139,9 @@ func (s server) replica() *replica.Replica {
 	return replica.New(s.config.Replica, s.config.DataDir, logging.New(io.Discard))
 }
 
-// Memory is the server's resident memory now and at its peak, from /proc/<pid>/status.
-type Memory struct {
-	RSS, Peak string
-}
-
-func (s server) memory() (Memory, error) {
+func (s server) memory() (synthetic.Memory, error) {
 	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", s.pid))
-	var m Memory
+	var m synthetic.Memory
 	for line := range strings.Lines(string(status)) {
 		if value, ok := strings.CutPrefix(line, "VmRSS:"); ok {
 			m.RSS = strings.TrimSpace(value)
@@ -161,6 +150,19 @@ func (s server) memory() (Memory, error) {
 		}
 	}
 	return m, err
+}
+
+// volume reads the /proc/mounts line of the server's data directory and the kernel's release.
+func (s server) volume() (synthetic.Volume, error) {
+	mounts, err := os.ReadFile("/proc/mounts")
+	release, releaseErr := os.ReadFile("/proc/sys/kernel/osrelease")
+	v := synthetic.Volume{Kernel: strings.TrimSpace(string(release))}
+	for line := range strings.Lines(string(mounts)) {
+		if fields := strings.Fields(line); len(fields) > 1 && fields[1] == s.config.DataDir {
+			v.Mount = strings.TrimSpace(line)
+		}
+	}
+	return v, errors.Join(err, releaseErr)
 }
 
 // findServer finds the process running /server and loads its configuration from its environment.
@@ -191,19 +193,4 @@ func findServer() (server, error) {
 		return server{pid: pid, config: c}, err
 	}
 	return server{}, errors.New("no /server process: is the server running?")
-}
-
-// poll calls done every interval until it reports true, fails, or ctx ends.
-func poll(ctx context.Context, interval time.Duration, done func() (bool, error)) error {
-	for {
-		ok, err := done()
-		if ok || err != nil {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(interval):
-		}
-	}
 }

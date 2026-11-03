@@ -22,7 +22,7 @@ import (
 // shown bounds the problems Verified keeps: the first few say what broke.
 const shown = 20
 
-// Verified is what Verify found.
+// Verified is what Verify found, and the agent's verify answer.
 type Verified struct {
 	// Kept counts the tenant files that hold exactly their rows, and Erased the deleted users with neither a file
 	// nor a copy in the bucket.
@@ -30,6 +30,8 @@ type Verified struct {
 	// Problems counts what is wrong, and Shown describes the first of them.
 	Problems int
 	Shown    []string
+	// Memory is the server's memory once the agent verified, which Verify leaves empty.
+	Memory Memory
 }
 
 func (v *Verified) problem(format string, args ...any) {

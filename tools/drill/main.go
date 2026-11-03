@@ -37,13 +37,14 @@ import (
 const probePort = 8443
 
 func main() {
-	tenants := flag.Int("tenants", 5000, "synthetic tenant files")
-	deleted := flag.Int("deleted", 50, "of which belong to deleted users")
+	tenants := flag.Int("tenants", synthetic.Tenants, "synthetic tenant files")
+	deleted := flag.Int("deleted", synthetic.Deleted, "of which belong to deleted users")
 	probes := flag.Bool("probes", true, "measure Fly's proxy limits on the restored machine")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	run := synthetic.Run{Name: "drill-" + time.Now().UTC().Format("20060102-150405"), Tenants: *tenants, Deleted: *deleted}
+	name := synthetic.Prefix + time.Now().UTC().Format("20060102-150405")
+	run := synthetic.Run{Name: name, Tenants: *tenants, Deleted: *deleted}
 	err := drill(ctx, run, *probes, os.Stdout)
 	if err != nil {
 		fmt.Println("drill: FAILED:", err)
@@ -100,10 +101,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	if probes {
 		measure(ctx, f, restored.machine, out)
 	}
-	var p struct {
-		Prefix       string
-		Copies, Left int
-	}
+	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
 		return err
 	}

@@ -9,14 +9,20 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"telephone.computer/server/api"
+	"telephone.computer/shared/window"
 )
 
 // Holds are how long a probe keeps a request silent, in seconds: beyond a call's 60 s client deadline (RFC §7.3),
 // up to five minutes.
 var Holds = []int{30, 60, 75, 90, 120, 180, 300}
 
-// Bodies are the request bodies a probe sends, in MiB: a window's 16 MiB of media as JSON, and beyond.
-var Bodies = []int64{1, 16, 32, 64, 128}
+// Bodies are the request bodies a probe sends, in bytes: a window's media, the largest request the server reads (a
+// window's media as JSON carries it, with its framing), and two and four times that.
+var Bodies = []int64{
+	window.MediaBytesMax, int64(api.RequestBytesMax), 2 * int64(api.RequestBytesMax), 4 * int64(api.RequestBytesMax),
+}
 
 // probeResult is one probe as this Mac saw it: the status the proxy answered, or the error, and how long it took.
 type probeResult struct {
@@ -59,8 +65,8 @@ func probeProxy(ctx context.Context, host string, port int) []probeResult {
 		})
 	}
 	wg.Go(func() {
-		for i, mib := range Bodies {
-			results[len(Holds)+i] = send(ctx, ipv6Client(), fmt.Sprintf("body %dMiB", mib), base+"/body", mib<<20)
+		for i, size := range Bodies {
+			results[len(Holds)+i] = send(ctx, ipv6Client(), fmt.Sprintf("body %dB", size), base+"/body", size)
 		}
 	})
 	wg.Wait()

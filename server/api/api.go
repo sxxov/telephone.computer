@@ -28,12 +28,12 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// requestBytesMax bounds one request body: a window's media (window.MediaBytesMax), which the server holds only in
+// RequestBytesMax bounds one request body: a window's media (window.MediaBytesMax), which the server holds only in
 // memory, as JSON carries it, base64-encoded and so a third larger, and a mebibyte for its text, participants and
 // framing. Connect has one read limit for every codec, so a binary protobuf body, whose media is not encoded, gets
 // about 5 MiB more room than it needs; once decoded, the schema's size rules bound each field exactly. Connect reads
-// no further than the limit, so a larger body costs no memory.
-var requestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
+// no further than the limit, so a larger body costs no memory. The restore drill probes that Fly's proxy passes it.
+var RequestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
 // errInternal is all a call answers that panicked or failed on the server's side.
 var errInternal = errors.New("internal error")
@@ -50,7 +50,7 @@ func NewMux(logger *slog.Logger) *Mux {
 		connect.WithInterceptors(callLog(logger)),
 		connect.WithRecover(recovered(logger)),
 		connect.WithInterceptors(validate.NewInterceptor()),
-		connect.WithReadMaxBytes(requestBytesMax),
+		connect.WithReadMaxBytes(RequestBytesMax),
 	}}
 }
 
