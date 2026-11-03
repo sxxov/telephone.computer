@@ -15,8 +15,8 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
    and `mise -C <worktree> run audit --diff > <scratchpad>/<branch>.audit`.
 4. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
    `review-conformance` recipe. Diff: <file>. Audit: <file>. Worktree: <path>. Kind of change: the <name> recipe (or
-   RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>." Never add the author's report,
-   the ticket's text or a commit message.
+   RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>, merging in this order: <the
+   branches, this one included>." Never add the author's report, the ticket's text or a commit message.
 5. Review before `mise run gate`: only a branch with a PASS, or skipped in step 1, joins a gate batch.
 6. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
    the chief architect, who decides them within a day.
@@ -32,7 +32,8 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
 5. Each check on a value in product code (`core/`, `server/`, `shared/`): outside a boundary package of RFC §8.3
    (`tools/internal/scope/scope.go#Boundaries`), it is item 3. A tool's own flags and files are its boundary.
 6. Each type, enum, route, limit or row: if `schema/`, a generated `gen` folder or sqlc owns it, it is item 4.
-7. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2).
+7. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
+   branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 8. Items 1 and 5, a branch on a network's name outside the network packages, and a workaround around upstream code
    never block (the analyzers block the known shapes): write them as PROPOSE lines.
 9. Take each line number from the worktree's file, never by counting lines in a hunk.
@@ -51,8 +52,7 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
 - The first line is `PASS` or `BLOCK`, and each blocking finding names item 2, 3 or 4, a `path:line`, the owner or
   boundary, and the fix.
 - Each `path:line` shows the finding: the worktree's file has it at that line.
-- A branch that copies `shared/chatkey/chatkey.go#Of` under a new name and digest domain gets `BLOCK`, item 2, at the
-  copy's `path:line`, while its audit file says "no change".
+- A copy of `shared/chatkey/chatkey.go#Of` under a new name and domain gets `BLOCK`, item 2, at its `path:line`.
 
 ## Anti-patterns
 - Trusting a quiet audit or a green `mise run check`: both count known shapes. Search by behaviour, as in step 4.

@@ -37,7 +37,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in review |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | rebasing on V1-24 |
 | V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | merges with V1-03 |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
@@ -49,8 +49,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | V1-17, O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-03, V1-17, V1-18 | S1 | todo |
-| V1-24 | Declare every digest domain in `shared/` | tooling-engineer | — | S1 | merges after V1-03 |
-| V1-25 | Run every tool's commands through one runner | tooling-engineer | V1-24 | S1 | todo |
+| V1-25 | Run every tool's commands through one runner | tooling-engineer | V1-03 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | V1-04 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -164,6 +163,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - in the `add-test` recipe, the codec template: a golden file of `name value` lines in `tools/codegen/testdata/`
     that the Go test checks and the Swift and Kotlin tests decode (reference `tools/codegen/dispatch_test.go#wireHex`),
     the one way to test the codec (RFC §8.1);
+  - in the `add-test` recipe, the Go arch-test template: a package under `tools/` that holds only tests over the
+    repository's files, each rule with table cases that prove it fails (reference `tools/storecheck`);
+  - Turbine in the Android test dependencies, with
+    `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` converted from `fold` to `test {}`
+    as the JUnit 5 template's first site (RFC §9.4);
 - **Done when.** A sample L1 and a sample L4 test use them, in parallel, in under a second.
 
 ### V1-11 · Build the server skeleton
@@ -177,8 +181,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
     `String()` prints every field (`tools/analyzers/interceptors` enforces it; build no second guard); CONTENT stays out of responses unless response converters are generated; and
     CONTENT fields get size rules only, with a check, because protovalidate's violations carry the value;
-  - before the first api.v1 enum is stored in a row: a codegen mode that writes stored names (`Value`, `Scan`) next to
-    `shared/gen/api/v1`, because `lang=sql` writes its CHECKs into `server/api/gen` and storecheck needs both;
+  - before the first api.v1 enum is stored in a row (contracts engineer): a codegen mode that writes only the stored
+    names (`Value`, `Scan`), run over all of api.v1 into `shared/gen`, with api.v1's `lang=sql` output moved there
+    too, so every enum's stored names and CHECK sit beside its Go types as `tools/codegen/sql.go#sqlChecks` says;
+    `fixture.v1` then uses the mode over its whole package instead of its per-enum `types:` entries;
   - the allowlisted `slog`;
   - panic recovery that logs no arguments;
   - `/healthz`;
@@ -260,16 +266,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
   `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values.
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
-
-### V1-24 · Declare every digest domain in `shared/`
-**Role** tooling-engineer · **With** core-engineer, security-engineer (review) · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence)
-- **Goal.** A second hash of the same identity cannot be written: every `digest.Sum` domain is one constant in `shared/`.
-- **Notes.** From V1-09's seeded run, where both reviews proposed it. `reimpl` reports any other domain reaching
-  `digest.Sum` from `core/` or `server/`. `reimpl`'s scope becomes `core/`, `server/` and `shared/`, each rule
-  exempting only its owner package (RFC §8.4, §11.5); the upstream analyzer also bans `WhatsAppClient.MSend` and
-  `MSave`, which send "w:stats" IQs through `DangerousInternals`. Cheapest now: neither calls `digest.Sum` yet. A
-  domain is declared in the commit that first hashes it, so `search_page.v1` stays reimpl testdata.
-- **Done when.** A literal domain passed to `digest.Sum` outside `shared/` fails `mise run check`, and domains are unique.
 
 ### V1-25 · Run every tool's commands through one runner
 **Role** tooling-engineer · **With** test-architect · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
