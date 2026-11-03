@@ -1,0 +1,36 @@
+# Tasks for tools/tasks_test.go's rules, shaped like mise.toml: a want mark (# want, then a quoted pattern) names the
+# problem a rule must report at its line, and a line without one must have none.
+
+[tasks."emulator:plain"] # want "starts an emulator without -no-snapshot: emulator -avd capture -no-window"
+run = "emulator -avd capture -no-window"
+
+[tasks."emulator:no-snapshot"]
+run = "A=1 emulator -avd capture -no-snapshot && adb wait-for-device"
+
+[tasks."emulator:in-an-array"] # want "starts an emulator without -no-snapshot"
+run = ["adb kill-server", "$ANDROID_HOME/emulator/emulator -avd capture"]
+
+[tasks.adb]
+run = "adb devices"
+
+[tasks.script] # want "runs a multi-line script"
+run = """
+go run ./tools/gate
+"""
+
+[tasks.file] # want "runs a file, .scripts/build.sh."
+file = "scripts/build.sh"
+
+[tasks.spread] # want "spreads its run array over lines"
+run = [
+  "go vet ./...",
+]
+
+[tasks.inline-table] # want "has a run these rules cannot read"
+run = { task = "check" }
+
+[tasks.one-liner]
+run = "go run ./tools/gate"
+
+[tasks] # want "a .tasks. table"
+inline = "echo hidden from the rules"

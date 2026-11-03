@@ -10,6 +10,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"telephone.computer/tools/internal/mise"
 )
 
 const skillsDir = ".claude/skills"
@@ -211,8 +213,6 @@ func textDeclares(fsys fs.FS, p, symbol string) (bool, error) {
 	return decl.Match(src), nil
 }
 
-var taskHeader = regexp.MustCompile(`(?m)^\[tasks\.(?:"([^"]+)"|([A-Za-z0-9_-]+))\]`)
-
 // miseTasks returns the task names mise.toml defines.
 func miseTasks(fsys fs.FS) (map[string]bool, error) {
 	src, err := fs.ReadFile(fsys, "mise.toml")
@@ -223,8 +223,8 @@ func miseTasks(fsys fs.FS) (map[string]bool, error) {
 		return nil, err
 	}
 	tasks := map[string]bool{}
-	for _, m := range taskHeader.FindAllSubmatch(src, -1) {
-		tasks[string(m[1])+string(m[2])] = true
+	for name := range mise.Parse(src).Tasks {
+		tasks[name] = true
 	}
 	return tasks, nil
 }
