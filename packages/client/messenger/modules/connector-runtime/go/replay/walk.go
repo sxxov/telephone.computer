@@ -24,12 +24,15 @@ type leaves interface {
 	integer(n int64, f field, limit uint64) int64
 	unsigned(n uint64, f field, limit uint64) uint64
 	float(n float64, f field) float64
-	bytes(w walker, value []byte, f field, depth int) []byte
+	bytes(value []byte, f field) []byte
 	time(at time.Time, f field) time.Time
 	jid(jid types.JID, f field) types.JID
 	err(err error, f field) error
 	mapKey(key string, path string) string
 	drop(path string)
+	// history hears that the inline history at path was walked as the
+	// history it holds, its values handed to these leaves one by one.
+	history(path string)
 }
 
 // walker copies a value field by field, handing each leaf to its leaves.
@@ -146,13 +149,30 @@ func (w walker) byteSequence(v reflect.Value, f field, depth int) reflect.Value 
 	t := v.Type()
 	raw := make([]byte, v.Len())
 	reflect.Copy(reflect.ValueOf(raw), v)
-	scrubbed := w.leaf.bytes(w, raw, f, depth)
+	scrubbed := w.bytes(raw, f, depth)
 	if t.Kind() == reflect.Slice {
 		return reflect.ValueOf(scrubbed).Convert(t)
 	}
 	out := reflect.New(t).Elem()
 	reflect.Copy(out, reflect.ValueOf(scrubbed))
 	return out
+}
+
+// bytes hands a byte value to the leaves, except the inline history blob,
+// which is walked as the history it holds and compressed again: a replay
+// still has the history, and the leaves see each of its values. A blob that
+// does not decode is bytes like any other.
+func (w walker) bytes(value []byte, f field, depth int) []byte {
+	if f.path == inlineHistoryPath && len(value) > 0 {
+		if history, err := DecodeHistory(value); err == nil {
+			w.message(history.ProtoReflect(), depth+1)
+			if encoded, err := EncodeHistory(history); err == nil {
+				w.leaf.history(f.path)
+				return encoded
+			}
+		}
+	}
+	return w.leaf.bytes(value, f)
 }
 
 // mapping walks keys and values. A value is classified by its key when the
@@ -366,7 +386,7 @@ func (w walker) protoScalar(fd protoreflect.FieldDescriptor, v protoreflect.Valu
 	case protoreflect.StringKind:
 		return protoreflect.ValueOfString(w.leaf.str(v.String(), f))
 	case protoreflect.BytesKind:
-		return protoreflect.ValueOfBytes(w.leaf.bytes(w, v.Bytes(), f, depth))
+		return protoreflect.ValueOfBytes(w.bytes(v.Bytes(), f, depth))
 	case protoreflect.FloatKind:
 		return protoreflect.ValueOfFloat32(float32(w.leaf.float(v.Float(), f)))
 	case protoreflect.DoubleKind:

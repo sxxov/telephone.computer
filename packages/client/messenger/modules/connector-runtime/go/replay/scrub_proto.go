@@ -21,20 +21,18 @@ var inlineHistoryPath = fieldPath(&waE2E.HistorySyncNotification{}, "initialHist
 // hundred kilobytes; a larger blob is treated as opaque bytes.
 const maxInlineHistory = 64 << 20
 
-// bytes scrubs bytes, in a slice or an array: always as a secret, except
-// the inline history blob, which is scrubbed as the history it holds.
-func (s *Scrubber) bytes(w walker, value []byte, f field, depth int) []byte {
+// bytes scrubs bytes as a secret. The walker scrubs the inline history blob
+// as the history it holds instead, and history notes it.
+func (s *Scrubber) bytes(value []byte, f field) []byte {
 	if len(value) == 0 {
 		return value
 	}
-	if f.path == inlineHistoryPath {
-		if out, ok := inlineHistory(w, value, depth); ok {
-			s.note(nestedSync, f.path)
-			return out
-		}
-	}
 	s.note(mapSecret, f.path)
 	return s.secretBytes(value)
+}
+
+func (s *Scrubber) history(path string) {
+	s.note(nestedSync, path)
 }
 
 // DecodeHistory decodes a history sync blob as whatsmeow's
@@ -76,18 +74,6 @@ func EncodeHistory(history *waHistorySync.HistorySync) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
-}
-
-// inlineHistory walks an inline history blob as the history it holds and
-// encodes it again.
-func inlineHistory(w walker, blob []byte, depth int) ([]byte, bool) {
-	history, err := DecodeHistory(blob)
-	if err != nil {
-		return nil, false
-	}
-	w.message(history.ProtoReflect(), depth+1)
-	scrubbed, err := EncodeHistory(history)
-	return scrubbed, err == nil
 }
 
 func parseDecimal(value string) (int64, bool) {

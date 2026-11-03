@@ -111,12 +111,7 @@ func (k *keyed) jid(jid types.JID, f field) types.JID {
 	return jid
 }
 
-func (k *keyed) bytes(w walker, value []byte, f field, depth int) []byte {
-	if f.path == inlineHistoryPath && len(value) > 0 {
-		if _, ok := inlineHistory(w, value, depth); ok {
-			return value
-		}
-	}
+func (k *keyed) bytes(value []byte, f field) []byte {
 	if len(value) > 0 {
 		k.add(mapSecret, base64.StdEncoding.EncodeToString(value))
 	}
@@ -130,3 +125,4 @@ func (k *keyed) time(at time.Time, f field) time.Time            { return at }
 func (k *keyed) err(err error, f field) error                    { return err }
 func (k *keyed) mapKey(key, path string) string                  { return key }
 func (k *keyed) drop(path string)                                {}
+func (k *keyed) history(path string)                             {}

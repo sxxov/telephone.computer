@@ -141,17 +141,14 @@ func (a *audit) float(n float64, f field) float64 {
 	return n
 }
 
-// bytes are keyed bytes, which say nothing, except the inline history,
-// which is walked as the history it holds.
-func (a *audit) bytes(w walker, value []byte, f field, depth int) []byte {
-	if f.path == inlineHistoryPath && len(value) > 0 {
-		if _, ok := inlineHistory(w, value, depth); ok {
-			return value
-		}
-	}
+// bytes are keyed bytes, which say nothing. The walker hands the inline
+// history's values over one by one instead.
+func (a *audit) bytes(value []byte, f field) []byte {
 	a.secrets++
 	return value
 }
+
+func (a *audit) history(path string) {}
 
 func (a *audit) time(at time.Time, f field) time.Time {
 	if at.IsZero() {
