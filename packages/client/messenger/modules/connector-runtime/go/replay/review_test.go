@@ -66,19 +66,46 @@ func rewrite(t *testing.T, recording []byte, change func(value any)) []byte {
 	return out.Bytes()
 }
 
-// The review finds nothing in a clean session, and lists what a person must
-// still judge: values kept verbatim, mapped JIDs, masked names.
-func TestTheReviewOfACleanSessionHasNoAnomaly(t *testing.T) {
+// The review finds nothing in a recorded case, as recorded or recorded
+// again, and lists what a person must still judge: values kept verbatim,
+// mapped JIDs, masked names.
+func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	t.Parallel()
-	clean, err := ReviewRecording(recordSession(t, testKey), nil)
+	for _, name := range recordedCases(t) {
+		raw, entries := recordedCase(t, name)
+		for _, recording := range [][]byte{raw, recordAgain(t, entries, testKey)} {
+			clean, err := ReviewRecording(recording, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if clean.Lines != len(entries) || len(clean.Withheld) != 0 || len(clean.Anomalies) != 0 || len(clean.JIDs) == 0 || clean.Times == 0 {
+				t.Errorf("summary of %s:\n%s", name, clean)
+			}
+		}
+	}
+	raw, _ := recordedCase(t, "app-sends")
+	sends, err := ReviewRecording(raw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if clean.Lines != len(fakeSession(t)) || len(clean.Withheld) != 0 || len(clean.Anomalies) != 0 ||
-		clean.Tokens["WAWebProtobufsE2E.ImageMessage.mimetype image/jpeg"] != 1 || len(clean.JIDs) == 0 ||
-		len(clean.Names) == 0 || clean.Text == 0 || clean.Times == 0 {
-		t.Fatalf("summary of the clean session:\n%s", clean)
+	raw, _ = recordedCase(t, "pairing-history")
+	history, err := ReviewRecording(raw, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if sends.Tokens["WAWebProtobufsE2E.ImageMessage.mimetype image/jpeg"] != 1 || sends.Text == 0 || history.Text == 0 || history.Secrets == 0 {
+		t.Errorf("summaries:\n%s\n%s", sends, history)
+	}
+}
+
+// leakable is a recording that holds every kind of value a scrubber bug
+// could leave: the history case's messages and the sends, recorded again
+// as one.
+func leakable(t *testing.T) []byte {
+	t.Helper()
+	_, history := recordedCase(t, "pairing-history")
+	_, sends := recordedCase(t, "app-sends")
+	return recordAgain(t, append(history, sends...), testKey)
 }
 
 // Each value a scrub cannot have written is an anomaly, listed in full: a
@@ -89,24 +116,29 @@ func TestTheReviewOfACleanSessionHasNoAnomaly(t *testing.T) {
 // for a person to judge. Approve refuses the recording.
 func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	t.Parallel()
-	recording := recordSession(t, testKey)
+	recording := leakable(t)
 	real := time.Date(2026, 11, 3, 9, 30, 10, 0, time.UTC)
 	leaked := rewrite(t, recording, func(value any) {
-		message, ok := value.(*events.Message)
-		if !ok {
-			return
-		}
-		switch {
-		case message.Message.GetReactionMessage() != nil:
-			message.Message.ReactionMessage.Text = proto.String("ⒿⓄⒽⓃ")
-		case message.Message.GetExtendedTextMessage() != nil:
-			message.Message.ExtendedTextMessage.Text = proto.String("Hello Alice, see you at 8")
-			message.Info.PushName = "Alice Tan"
-			message.Info.Timestamp = real
-			message.RetryCount = int(real.Unix())
-		case message.Message.GetImageMessage() != nil:
-			message.Info.PushName = "ⓐⓛⓘⓒⓔ"
-			message.Info.Sender = types.JID{User: "Alice Tan", Server: types.DefaultUserServer}
+		switch value := value.(type) {
+		case *SendResult:
+			text := value.Message.GetExtendedTextMessage()
+			switch {
+			case text != nil && text.GetContextInfo().GetStanzaID() == "":
+				text.Text = proto.String("Hello Alice, see you at 8")
+				value.Response.Timestamp = real
+			case value.Message.GetImageMessage() != nil:
+				value.To = types.JID{User: "Alice Tan", Server: types.DefaultUserServer}
+			case value.Message.GetVideoMessage() != nil:
+				value.Message.ReactionMessage = &waE2E.ReactionMessage{Text: proto.String("ⒿⓄⒽⓃ")}
+			}
+		case *events.Message:
+			switch value.Message.GetProtocolMessage().GetType() {
+			case waE2E.ProtocolMessage_APP_STATE_SYNC_KEY_SHARE:
+				value.Info.PushName = "Alice Tan"
+				value.RetryCount = int(real.Unix())
+			case waE2E.ProtocolMessage_INITIAL_SECURITY_NOTIFICATION_SETTING_SYNC:
+				value.Info.PushName = "ⓐⓛⓘⓒⓔ"
+			}
 		}
 	})
 	leaked = bytes.Replace(leaked, []byte(`{"v":1,"seq":0,`), []byte(`{"v":1, "seq":0,`), 1)
@@ -152,7 +184,8 @@ func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {
 func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recording.jsonl")
-	if err := os.WriteFile(path, recordSession(t, testKey), 0o600); err != nil {
+	recording, _ := recordedCase(t, "app-send-audio")
+	if err := os.WriteFile(path, recording, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if CheckReviewed(path) == nil {
@@ -188,7 +221,7 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "recording.jsonl")
-	recording := recordSession(t, testKey)
+	recording, _ := recordedCase(t, "app-send-audio")
 	if err := os.WriteFile(path, recording, 0o600); err != nil {
 		t.Fatal(err)
 	}
