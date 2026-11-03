@@ -87,10 +87,13 @@ message Captions {
   map<uint32, EchoRequest.Part> captions = 2;
 }
 
-// Wrapped holds a wrapper that declares itself none: its own string value declares nothing, so it counts as content.
+// Wrapped holds a wrapper that declares itself none, then one that declares nothing. A wrapper's own string declares
+// nothing, so the field that holds it declares for it.
 message Wrapped {
-  // A wrapped string.
+  // A wrapped string that is not content.
   google.protobuf.StringValue label = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
+  // A wrapped string that declares nothing.
+  google.protobuf.StringValue draft = 2;
 }
 
 // Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change

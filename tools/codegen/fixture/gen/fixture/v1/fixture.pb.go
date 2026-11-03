@@ -478,11 +478,14 @@ func (x *Captions) GetCaptions() map[uint32]*EchoRequest_Part {
 	return nil
 }
 
-// Wrapped holds a wrapper that declares itself none: its own string value declares nothing, so it counts as content.
+// Wrapped holds a wrapper that declares itself none, then one that declares nothing. A wrapper's own string declares
+// nothing, so the field that holds it declares for it.
 type Wrapped struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// A wrapped string.
-	Label         *wrapperspb.StringValue `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// A wrapped string that is not content.
+	Label *wrapperspb.StringValue `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// A wrapped string that declares nothing.
+	Draft         *wrapperspb.StringValue `protobuf:"bytes,2,opt,name=draft,proto3" json:"draft,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -520,6 +523,13 @@ func (*Wrapped) Descriptor() ([]byte, []int) {
 func (x *Wrapped) GetLabel() *wrapperspb.StringValue {
 	if x != nil {
 		return x.Label
+	}
+	return nil
+}
+
+func (x *Wrapped) GetDraft() *wrapperspb.StringValue {
+	if x != nil {
+		return x.Draft
 	}
 	return nil
 }
@@ -620,9 +630,10 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\bcaptions\x18\x02 \x03(\v2\".fixture.v1.Captions.CaptionsEntryR\bcaptions\x1aY\n" +
 	"\rCaptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\rR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"C\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"w\n" +
 	"\aWrapped\x128\n" +
-	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueB\x04\x88\xb5\x18\x03R\x05label*<\n" +
+	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueB\x04\x88\xb5\x18\x03R\x05label\x122\n" +
+	"\x05draft\x18\x02 \x01(\v2\x1c.google.protobuf.StringValueR\x05draft*<\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
@@ -677,14 +688,15 @@ var file_fixture_v1_fixture_proto_depIdxs = []int32{
 	5,  // 8: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
 	12, // 9: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
 	14, // 10: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
-	7,  // 11: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
-	1,  // 12: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
-	2,  // 13: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
-	13, // [13:14] is the sub-list for method output_type
-	12, // [12:13] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	14, // 11: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
+	7,  // 12: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
+	1,  // 13: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
+	2,  // 14: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
+	14, // [14:15] is the sub-list for method output_type
+	13, // [13:14] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_fixture_v1_fixture_proto_init() }
