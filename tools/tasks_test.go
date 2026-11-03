@@ -46,6 +46,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:analyzers-v1": "go run ./tools/cmd/analyze -v1",
 		"check:audit":        "go run ./tools/cmd/audit",
 		"check:links":        "go run ./tools/links",
+		"check:binaries":     "go run ./tools/binaries",
 		"check:suppressions": "go run ./tools/suppressions",
 		"check:tidy":         "go run ./tools/tidy -check",
 		"check:swiftlint":    "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",

@@ -1,0 +1,1 @@
+MZ starts a DOS header, and this text, which holds no PE signature where a DOS header would say one is.

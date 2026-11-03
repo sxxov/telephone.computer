@@ -82,6 +82,10 @@ run = "go run ./tools/cmd/audit"
 description = "Fail on a relative link in a tracked markdown file that does not resolve (tools/links)"
 run = "go run ./tools/links"
 
+[tasks."check:binaries"]
+description = "Fail on compiled code or an archive in the tree, tracked or new: a Mach-O, ELF or PE executable, an ar or zip archive, or a WebAssembly module (tools/binaries)"
+run = "go run ./tools/binaries"
+
 [tasks."check:suppressions"]
 description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore or noinspection under android/"
 run = "go run ./tools/suppressions"

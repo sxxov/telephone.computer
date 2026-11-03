@@ -1,0 +1,1 @@
+"\x00asm" // want "a WebAssembly module"
