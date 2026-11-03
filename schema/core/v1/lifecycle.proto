@@ -24,9 +24,10 @@ service LifecycleService {
   // and answers once no login is connected and no transaction is open. Foreground ends the grace early, and the
   // connections stay.
   rpc Background(BackgroundRequest) returns (BackgroundResponse);
-  // Wake runs one bounded pass for a push doorbell or a background refresh: each login's background sync, with the
-  // push's payload. It answers before the deadline, once no login is connected and no transaction is open. In the
-  // foreground the connections are live already, so it does nothing.
+  // Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
+  // and nothing when it names none the core knows. A refresh, which has no doorbell, connects every login for a short
+  // while. It answers before the deadline, once no login is connected and no transaction is open. In the foreground
+  // the connections are live already, so it does nothing.
   rpc Wake(WakeRequest) returns (WakeResponse);
   // NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
   // at once, since a connection made on the old network is dead; offline, it waits for the next report.
@@ -60,28 +61,18 @@ message BackgroundRequest {
 // BackgroundResponse is empty.
 message BackgroundResponse {}
 
-// WakeRequest says why the OS woke the app and when it suspends the app again.
+// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 message WakeRequest {
-  // Why the OS woke the app.
-  WakeReason reason = 1;
   // When the OS suspends the app again. The core finishes its pass before then.
   google.protobuf.Timestamp deadline = 2;
-  // A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
-  // sync reads. Empty for a refresh.
-  string push = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+  // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
+  // The core decodes it; the app never parses it. Empty for a refresh.
+  string doorbell = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // WakeResponse is empty.
 message WakeResponse {}
-
-// WakeReason is the OS event behind a Wake.
-enum WakeReason {
-  WAKE_REASON_UNSPECIFIED = 0;
-  // A push doorbell: connect, wait for offline sync, run the notification pass, plan memory windows, stop.
-  WAKE_REASON_PUSH = 1;
-  // A scheduled background refresh that catches up.
-  WAKE_REASON_REFRESH = 2;
-}
 
 // NetworkChangedRequest is the connectivity the OS reported: on iOS NWPathMonitor's path, on Android the default
 // network's callbacks.

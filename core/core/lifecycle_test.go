@@ -141,8 +141,8 @@ func background(t *testing.T, c *Core, deadline time.Duration) {
 	}
 }
 
-func wake(t *testing.T, c *Core, reason corev1.WakeReason, deadline time.Duration) {
-	if _, err := c.Wake(t.Context(), &corev1.WakeRequest{Reason: reason, Deadline: in(deadline)}); err != nil {
+func wake(t *testing.T, c *Core, doorbell string, deadline time.Duration) {
+	if _, err := c.Wake(t.Context(), &corev1.WakeRequest{Deadline: in(deadline), Doorbell: doorbell}); err != nil {
 		t.Error(err)
 	}
 }
@@ -213,7 +213,7 @@ func TestWakeRunsItsPassWhateverTheSocketSeemed(t *testing.T) {
 		background(t, c, 10*time.Second)
 		time.Sleep(10 * time.Second)
 		l.set(halfOpen)
-		wake(t, c, corev1.WakeReason_WAKE_REASON_REFRESH, 10*time.Second)
+		wake(t, c, "", 10*time.Second)
 		expect(t, "a refresh", map[*link][]string{
 			l: {"connect@0s", "disconnect@9s", "background@19s", "background ended@28s"},
 		})
@@ -227,16 +227,16 @@ func TestWakeCatchesUpBeforeItsDeadlineAndYieldsToForeground(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := newLink(closed)
 		c := started(l)
-		wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
+		wake(t, c, "a doorbell", 30*time.Second)
 		expect(t, "a wake", map[*link][]string{l: {"background@0s", "background ended@29s"}})
 
-		go wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
+		go wake(t, c, "a doorbell", 30*time.Second)
 		time.Sleep(5 * time.Second)
 		foreground(t, c)
 		expect(t, "a wake the app interrupts", map[*link][]string{
 			l: {"background@29s", "background ended@34s", "connect@34s"},
 		})
-		wake(t, c, corev1.WakeReason_WAKE_REASON_PUSH, 30*time.Second)
+		wake(t, c, "a doorbell", 30*time.Second)
 		expect(t, "a wake in the foreground", map[*link][]string{l: nil})
 		if err := c.Close(); err != nil {
 			t.Fatal(err)
@@ -252,7 +252,7 @@ func TestWakeFailsWithAPassThatFailed(t *testing.T) {
 		broken, l := newLink(closed), newLink(closed)
 		broken.broken = errors.New("logged out of 15551234567@s.whatsapp.net")
 		c := started(broken, l)
-		req := &corev1.WakeRequest{Reason: corev1.WakeReason_WAKE_REASON_REFRESH, Deadline: in(10 * time.Second)}
+		req := &corev1.WakeRequest{Deadline: in(10 * time.Second)}
 		_, err := c.Wake(t.Context(), req)
 		if !errors.Is(err, errPass) || strings.Contains(err.Error(), "15551234567") {
 			t.Errorf("Wake = %v; want errPass, without the connector's text", err)

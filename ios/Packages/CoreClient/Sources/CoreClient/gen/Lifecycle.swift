@@ -3,14 +3,6 @@
 
 import Foundation
 
-/// WakeReason is the OS event behind a Wake.
-public enum WakeReason: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
-    /// A push doorbell: connect, wait for offline sync, run the notification pass, plan memory windows, stop.
-    case push = 1
-    /// A scheduled background refresh that catches up.
-    case refresh = 2
-}
-
 /// StartRequest carries the process's configuration.
 public struct StartRequest: Hashable, Sendable {
     /// The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -54,20 +46,18 @@ public struct BackgroundResponse: Hashable, Sendable {
     public init() {}
 }
 
-/// WakeRequest says why the OS woke the app and when it suspends the app again.
+/// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 public struct WakeRequest: Hashable, Sendable {
-    /// Why the OS woke the app.
-    public var reason: WakeReason
     /// When the OS suspends the app again. The core finishes its pass before then.
     public var deadline: Date
-    /// A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
-    /// sync reads. Empty for a refresh.
-    public var push: String
+    /// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+    /// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
+    /// The core decodes it; the app never parses it. Empty for a refresh.
+    public var doorbell: String
 
-    public init(reason: WakeReason, deadline: Date, push: String = "") {
-        self.reason = reason
+    public init(deadline: Date, doorbell: String = "") {
         self.deadline = deadline
-        self.push = push
+        self.doorbell = doorbell
     }
 }
 
@@ -170,30 +160,27 @@ extension BackgroundResponse: ProtoMessage {
 
 extension WakeRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
-        var reason: WakeReason? = nil
         var deadline: Date? = nil
-        var push: String = ""
+        var doorbell: String = ""
         while let tag = try r.next() {
             switch tag.field {
-            case 1: reason = try r.enumValue(WakeReason.self)
             case 2: deadline = try r.message(Date.self)
-            case 3: push = try r.string()
+            case 3: doorbell = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(reason: try required(reason, "core.v1.WakeRequest.reason"), deadline: try required(deadline, "core.v1.WakeRequest.deadline"), push: push)
+        self.init(deadline: try required(deadline, "core.v1.WakeRequest.deadline"), doorbell: doorbell)
     }
 
     func write(to w: inout ProtoWriter) {
-        w.enumValue(1, reason)
         w.message(2, deadline)
-        w.string(3, push)
+        w.string(3, doorbell)
     }
 }
 
 extension WakeRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["reason": reason, "deadline": deadline, "push": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["deadline": deadline, "doorbell": Redacted()], displayStyle: .struct)
     }
 }
 

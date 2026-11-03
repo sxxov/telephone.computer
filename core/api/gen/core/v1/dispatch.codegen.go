@@ -101,9 +101,10 @@ type LifecycleService interface {
 	// and answers once no login is connected and no transaction is open. Foreground ends the grace early, and the
 	// connections stay.
 	Background(ctx context.Context, req *BackgroundRequest) (*BackgroundResponse, error)
-	// Wake runs one bounded pass for a push doorbell or a background refresh: each login's background sync, with the
-	// push's payload. It answers before the deadline, once no login is connected and no transaction is open. In the
-	// foreground the connections are live already, so it does nothing.
+	// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
+	// and nothing when it names none the core knows. A refresh, which has no doorbell, connects every login for a short
+	// while. It answers before the deadline, once no login is connected and no transaction is open. In the foreground
+	// the connections are live already, so it does nothing.
 	Wake(ctx context.Context, req *WakeRequest) (*WakeResponse, error)
 	// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
 	// at once, since a connection made on the old network is dead; offline, it waits for the next report.

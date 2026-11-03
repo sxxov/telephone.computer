@@ -217,18 +217,6 @@ func (x Secret) Value() (driver.Value, error) { return storedValue(x, secretStor
 // Scan sets x from its stored name.
 func (x *Secret) Scan(src any) error { return scanStored(x, src, secretStored) }
 
-// wakeReasonStored is each WakeReason case's stored name, as the CHECK in enums.sql lists them.
-var wakeReasonStored = map[WakeReason]string{
-	WakeReason_WAKE_REASON_PUSH:    "push",
-	WakeReason_WAKE_REASON_REFRESH: "refresh",
-}
-
-// Value is x's stored name.
-func (x WakeReason) Value() (driver.Value, error) { return storedValue(x, wakeReasonStored) }
-
-// Scan sets x from its stored name.
-func (x *WakeReason) Scan(src any) error { return scanStored(x, src, wakeReasonStored) }
-
 // retryRefusalStored is each RetryRefusal case's stored name, as the CHECK in enums.sql lists them.
 var retryRefusalStored = map[RetryRefusal]string{
 	RetryRefusal_RETRY_REFUSAL_NOT_RETRYABLE: "not_retryable",

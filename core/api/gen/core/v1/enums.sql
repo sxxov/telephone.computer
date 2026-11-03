@@ -41,9 +41,6 @@ CHECK (<column> IN ('not_on_network', 'unreachable') /* enum core.v1.StartChatRe
 -- core.v1.Secret
 CHECK (<column> IN ('session_token') /* enum core.v1.Secret */)
 
--- core.v1.WakeReason
-CHECK (<column> IN ('push', 'refresh') /* enum core.v1.WakeReason */)
-
 -- core.v1.RetryRefusal
 CHECK (<column> IN ('not_retryable') /* enum core.v1.RetryRefusal */)
 

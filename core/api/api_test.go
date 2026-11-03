@@ -70,7 +70,7 @@ func TestSinks(t *testing.T) {
 	for name, c := range map[string]sinkCase{
 		"a call answers, then ends": {
 			method:  corev1.LifecycleServiceWakeProcedure,
-			request: encode(&corev1.WakeRequest{Reason: corev1.WakeReason_WAKE_REASON_PUSH}),
+			request: encode(&corev1.WakeRequest{Doorbell: "a doorbell"}),
 			answer:  &corev1.WakeResponse{},
 		},
 		"an empty answer still reaches Next": {

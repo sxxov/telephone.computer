@@ -27,58 +27,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// WakeReason is the OS event behind a Wake.
-type WakeReason int32
-
-const (
-	WakeReason_WAKE_REASON_UNSPECIFIED WakeReason = 0
-	// A push doorbell: connect, wait for offline sync, run the notification pass, plan memory windows, stop.
-	WakeReason_WAKE_REASON_PUSH WakeReason = 1
-	// A scheduled background refresh that catches up.
-	WakeReason_WAKE_REASON_REFRESH WakeReason = 2
-)
-
-// Enum value maps for WakeReason.
-var (
-	WakeReason_name = map[int32]string{
-		0: "WAKE_REASON_UNSPECIFIED",
-		1: "WAKE_REASON_PUSH",
-		2: "WAKE_REASON_REFRESH",
-	}
-	WakeReason_value = map[string]int32{
-		"WAKE_REASON_UNSPECIFIED": 0,
-		"WAKE_REASON_PUSH":        1,
-		"WAKE_REASON_REFRESH":     2,
-	}
-)
-
-func (x WakeReason) Enum() *WakeReason {
-	p := new(WakeReason)
-	*p = x
-	return p
-}
-
-func (x WakeReason) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (WakeReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_lifecycle_proto_enumTypes[0].Descriptor()
-}
-
-func (WakeReason) Type() protoreflect.EnumType {
-	return &file_core_v1_lifecycle_proto_enumTypes[0]
-}
-
-func (x WakeReason) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use WakeReason.Descriptor instead.
-func (WakeReason) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{0}
-}
-
 // StartRequest carries the process's configuration.
 type StartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -322,16 +270,15 @@ func (*BackgroundResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{5}
 }
 
-// WakeRequest says why the OS woke the app and when it suspends the app again.
+// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 type WakeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Why the OS woke the app.
-	Reason WakeReason `protobuf:"varint,1,opt,name=reason,proto3,enum=core.v1.WakeReason" json:"reason,omitempty"`
 	// When the OS suspends the app again. The core finishes its pass before then.
 	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3" json:"deadline,omitempty"`
-	// A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
-	// sync reads. Empty for a refresh.
-	Push          string `protobuf:"bytes,3,opt,name=push,proto3" json:"push,omitempty"`
+	// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+	// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
+	// The core decodes it; the app never parses it. Empty for a refresh.
+	Doorbell      string `protobuf:"bytes,3,opt,name=doorbell,proto3" json:"doorbell,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -366,13 +313,6 @@ func (*WakeRequest) Descriptor() ([]byte, []int) {
 	return file_core_v1_lifecycle_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *WakeRequest) GetReason() WakeReason {
-	if x != nil {
-		return x.Reason
-	}
-	return WakeReason_WAKE_REASON_UNSPECIFIED
-}
-
 func (x *WakeRequest) GetDeadline() *timestamppb.Timestamp {
 	if x != nil {
 		return x.Deadline
@@ -380,9 +320,9 @@ func (x *WakeRequest) GetDeadline() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *WakeRequest) GetPush() string {
+func (x *WakeRequest) GetDoorbell() string {
 	if x != nil {
-		return x.Push
+		return x.Doorbell
 	}
 	return ""
 }
@@ -520,20 +460,14 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\x12ForegroundResponse\"K\n" +
 	"\x11BackgroundRequest\x126\n" +
 	"\bdeadline\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\"\x14\n" +
-	"\x12BackgroundResponse\"\x8c\x01\n" +
-	"\vWakeRequest\x12+\n" +
-	"\x06reason\x18\x01 \x01(\x0e2\x13.core.v1.WakeReasonR\x06reason\x126\n" +
-	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\x18\n" +
-	"\x04push\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04push\"\x0e\n" +
+	"\x12BackgroundResponse\"g\n" +
+	"\vWakeRequest\x126\n" +
+	"\bdeadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12 \n" +
+	"\bdoorbell\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\bdoorbell\"\x0e\n" +
 	"\fWakeResponse\"/\n" +
 	"\x15NetworkChangedRequest\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\"\x18\n" +
-	"\x16NetworkChangedResponse*X\n" +
-	"\n" +
-	"WakeReason\x12\x1b\n" +
-	"\x17WAKE_REASON_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10WAKE_REASON_PUSH\x10\x01\x12\x17\n" +
-	"\x13WAKE_REASON_REFRESH\x10\x022\xe0\x02\n" +
+	"\x16NetworkChangedResponse2\xe0\x02\n" +
 	"\x10LifecycleService\x126\n" +
 	"\x05Start\x12\x15.core.v1.StartRequest\x1a\x16.core.v1.StartResponse\x12E\n" +
 	"\n" +
@@ -556,41 +490,38 @@ func file_core_v1_lifecycle_proto_rawDescGZIP() []byte {
 	return file_core_v1_lifecycle_proto_rawDescData
 }
 
-var file_core_v1_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_core_v1_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_core_v1_lifecycle_proto_goTypes = []any{
-	(WakeReason)(0),                // 0: core.v1.WakeReason
-	(*StartRequest)(nil),           // 1: core.v1.StartRequest
-	(*StartResponse)(nil),          // 2: core.v1.StartResponse
-	(*ForegroundRequest)(nil),      // 3: core.v1.ForegroundRequest
-	(*ForegroundResponse)(nil),     // 4: core.v1.ForegroundResponse
-	(*BackgroundRequest)(nil),      // 5: core.v1.BackgroundRequest
-	(*BackgroundResponse)(nil),     // 6: core.v1.BackgroundResponse
-	(*WakeRequest)(nil),            // 7: core.v1.WakeRequest
-	(*WakeResponse)(nil),           // 8: core.v1.WakeResponse
-	(*NetworkChangedRequest)(nil),  // 9: core.v1.NetworkChangedRequest
-	(*NetworkChangedResponse)(nil), // 10: core.v1.NetworkChangedResponse
-	(*timestamppb.Timestamp)(nil),  // 11: google.protobuf.Timestamp
+	(*StartRequest)(nil),           // 0: core.v1.StartRequest
+	(*StartResponse)(nil),          // 1: core.v1.StartResponse
+	(*ForegroundRequest)(nil),      // 2: core.v1.ForegroundRequest
+	(*ForegroundResponse)(nil),     // 3: core.v1.ForegroundResponse
+	(*BackgroundRequest)(nil),      // 4: core.v1.BackgroundRequest
+	(*BackgroundResponse)(nil),     // 5: core.v1.BackgroundResponse
+	(*WakeRequest)(nil),            // 6: core.v1.WakeRequest
+	(*WakeResponse)(nil),           // 7: core.v1.WakeResponse
+	(*NetworkChangedRequest)(nil),  // 8: core.v1.NetworkChangedRequest
+	(*NetworkChangedResponse)(nil), // 9: core.v1.NetworkChangedResponse
+	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
 }
 var file_core_v1_lifecycle_proto_depIdxs = []int32{
-	11, // 0: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
-	0,  // 1: core.v1.WakeRequest.reason:type_name -> core.v1.WakeReason
-	11, // 2: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
-	1,  // 3: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
-	3,  // 4: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
-	5,  // 5: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
-	7,  // 6: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
-	9,  // 7: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
-	2,  // 8: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
-	4,  // 9: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
-	6,  // 10: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
-	8,  // 11: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
-	10, // 12: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
-	8,  // [8:13] is the sub-list for method output_type
-	3,  // [3:8] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	10, // 0: core.v1.BackgroundRequest.deadline:type_name -> google.protobuf.Timestamp
+	10, // 1: core.v1.WakeRequest.deadline:type_name -> google.protobuf.Timestamp
+	0,  // 2: core.v1.LifecycleService.Start:input_type -> core.v1.StartRequest
+	2,  // 3: core.v1.LifecycleService.Foreground:input_type -> core.v1.ForegroundRequest
+	4,  // 4: core.v1.LifecycleService.Background:input_type -> core.v1.BackgroundRequest
+	6,  // 5: core.v1.LifecycleService.Wake:input_type -> core.v1.WakeRequest
+	8,  // 6: core.v1.LifecycleService.NetworkChanged:input_type -> core.v1.NetworkChangedRequest
+	1,  // 7: core.v1.LifecycleService.Start:output_type -> core.v1.StartResponse
+	3,  // 8: core.v1.LifecycleService.Foreground:output_type -> core.v1.ForegroundResponse
+	5,  // 9: core.v1.LifecycleService.Background:output_type -> core.v1.BackgroundResponse
+	7,  // 10: core.v1.LifecycleService.Wake:output_type -> core.v1.WakeResponse
+	9,  // 11: core.v1.LifecycleService.NetworkChanged:output_type -> core.v1.NetworkChangedResponse
+	7,  // [7:12] is the sub-list for method output_type
+	2,  // [2:7] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_lifecycle_proto_init() }
@@ -603,14 +534,13 @@ func file_core_v1_lifecycle_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_lifecycle_proto_rawDesc), len(file_core_v1_lifecycle_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      0,
 			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_core_v1_lifecycle_proto_goTypes,
 		DependencyIndexes: file_core_v1_lifecycle_proto_depIdxs,
-		EnumInfos:         file_core_v1_lifecycle_proto_enumTypes,
 		MessageInfos:      file_core_v1_lifecycle_proto_msgTypes,
 	}.Build()
 	File_core_v1_lifecycle_proto = out.File

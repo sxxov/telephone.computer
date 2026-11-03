@@ -5,14 +5,6 @@ package computer.telephone.coreclient
 
 import java.time.Instant
 
-// WakeReason is the OS event behind a Wake.
-enum class WakeReason(override val number: Int) : ProtoEnum {
-    // A push doorbell: connect, wait for offline sync, run the notification pass, plan memory windows, stop.
-    PUSH(1),
-    // A scheduled background refresh that catches up.
-    REFRESH(2),
-}
-
 // StartRequest carries the process's configuration.
 data class StartRequest(
     // The absolute path of the directory the core keeps its files in, core.sqlite among them: the app's private data
@@ -106,39 +98,35 @@ data object BackgroundResponse : ProtoCodec<BackgroundResponse> {
     override fun write(w: ProtoWriter, value: BackgroundResponse) {}
 }
 
-// WakeRequest says why the OS woke the app and when it suspends the app again.
+// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 data class WakeRequest(
-    // Why the OS woke the app.
-    val reason: WakeReason,
     // When the OS suspends the app again. The core finishes its pass before then.
     val deadline: Instant,
-    // A doorbell's payload as the OS delivered it, in JSON: APNs's userInfo or FCM's data, which each login's background
-    // sync reads. Empty for a refresh.
-    val push: String = "",
+    // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
+    // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.
+    // The core decodes it; the app never parses it. Empty for a refresh.
+    val doorbell: String = "",
 ) {
-    override fun toString(): String = "WakeRequest(reason=${reason}, deadline=${deadline}, push=[redacted])"
+    override fun toString(): String = "WakeRequest(deadline=${deadline}, doorbell=[redacted])"
 
     companion object : ProtoCodec<WakeRequest> {
         override fun read(r: ProtoReader): WakeRequest {
-            var reason: WakeReason? = null
             var deadline: Instant? = null
-            var push = ""
+            var doorbell = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
-                    1 -> reason = r.enumValue(WakeReason.entries)
                     2 -> deadline = r.message(TimestampCodec)
-                    3 -> push = r.string()
+                    3 -> doorbell = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return WakeRequest(reason = required(reason, "core.v1.WakeRequest.reason"), deadline = required(deadline, "core.v1.WakeRequest.deadline"), push = push)
+            return WakeRequest(deadline = required(deadline, "core.v1.WakeRequest.deadline"), doorbell = doorbell)
         }
 
         override fun write(w: ProtoWriter, value: WakeRequest) {
-            w.enumValue(1, value.reason)
             w.message(2, value.deadline, TimestampCodec)
-            w.string(3, value.push)
+            w.string(3, value.doorbell)
         }
     }
 }
