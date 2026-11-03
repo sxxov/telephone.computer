@@ -7,9 +7,9 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"regexp"
-	"strings"
 	"time"
+
+	"telephone.computer/server/replica"
 )
 
 // Waited is wait's answer: the server's last /healthz, how long the wait took, and the server's memory then.
@@ -19,8 +19,8 @@ type Waited struct {
 	Memory  Memory
 }
 
-// wait polls the server's /healthz every second until it answers, if serving, or else until it says every set's
-// last complete pass started after after.
+// wait polls the server's /healthz every second until it answers, if serving, or else until the replica's markers in
+// the data directory say every change made before after is in the bucket (replica.Through).
 func wait(ctx context.Context, s server, after string, serving bool) (Waited, error) {
 	start := time.Now()
 	var cutoff time.Time
@@ -47,27 +47,15 @@ func wait(ctx context.Context, s server, after string, serving bool) (Waited, er
 			return false, err
 		}
 		body = string(b)
-		return serving || replicatedAfter(body, cutoff), nil
+		if serving {
+			return true, nil
+		}
+		through, err := replica.Through(s.config.DataDir)
+		return through.After(cutoff), err
 	})
 	if err != nil {
 		return Waited{}, err
 	}
 	m, err := s.memory()
 	return Waited{Healthz: body, Took: time.Since(start), Memory: m}, err
-}
-
-// replicatedLine is a /healthz line saying how far a set of files is copied (replica.Status.String).
-var replicatedLine = regexp.MustCompile(`(?m)^replicated (.+) through (\S+), last copying`)
-
-// replicatedAfter reports whether healthz shows at least one set and says of every set that its last complete pass
-// started after cutoff, so every change made before cutoff is in the bucket.
-func replicatedAfter(healthz string, cutoff time.Time) bool {
-	lines := replicatedLine.FindAllStringSubmatch(healthz, -1)
-	for _, line := range lines {
-		through, err := time.Parse(time.RFC3339Nano, line[2])
-		if err != nil || !through.After(cutoff) {
-			return false
-		}
-	}
-	return len(lines) > 0 && !strings.Contains(healthz, "through never")
 }

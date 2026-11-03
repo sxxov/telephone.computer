@@ -77,5 +77,8 @@ func (Attrs) Applied(n int) slog.Attr { return attr("applied", slog.IntValue(n))
 // Kind is a deferred row's kind.
 func (Attrs) Kind(kind Name) slog.Attr { return attr("kind", slog.StringValue(string(kind))) }
 
+// Set is the name of files the replica copies together, such as control.db or tenant files.
+func (Attrs) Set(set Name) slog.Attr { return attr("set", slog.StringValue(string(set))) }
+
 // Attempts is how many times deferred work has failed.
 func (Attrs) Attempts(n int64) slog.Attr { return attr("attempts", slog.Int64Value(n)) }

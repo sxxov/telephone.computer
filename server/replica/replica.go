@@ -1,16 +1,22 @@
 // Package replica keeps a copy of the data directory in object storage and restores it on a new volume (RFC §7.2),
 // so losing the host loses at most ControlEvery of control.db and TenantsEvery of a tenant file.
 //
-// A pass copies each file that changed since the last complete pass whole: a VACUUM INTO snapshot, one PUT. The
-// bucket mirrors the data directory: control.db and tenants/<user>.db, under the replica's prefix. A pass finds what
-// changed by the files' modification times against the start of the last complete pass, which a marker file's time
-// keeps across restarts, so a restart copies what changed while it was down and nothing else. An idle server stats its
-// files and makes no request; a tenant file costs one PUT a minute while it changes.
+// A pass copies each file that changed since the last pass whole: a VACUUM INTO snapshot, one PUT. The bucket mirrors
+// the data directory: control.db and tenants/<user>.db, under the replica's prefix. A pass finds what changed by the
+// files' modification times against the start of the last pass, which a marker file's time keeps across restarts, so
+// a restart copies what changed while it was down and nothing else. The files a pass fails to copy are kept beside its
+// marker, and the next pass tries them again. An idle server stats its files and makes no request; a tenant file costs
+// one PUT a minute while it changes.
 //
-// Litestream was measured first and does not fit: replicating a directory of 5,000 tenant files, it held 2.2 GB of
-// memory and 55,000 file descriptors and kept 1.4 cores busy while nothing changed, since it watches every file
-// continuously, against a 256 MB machine. Whole copies cost a file's size per change, which tenant files, small and
-// mostly idle, can afford; control.db can while VACUUM INTO and a PUT take well under ControlEvery.
+// Measured by the restore drill on staging-v3's machine size (shared-cpu-1x, 256 MB) with 5,000 tenant files: a pass
+// copied the 2,541 that had changed, 195 MB, in 49 s, and the server peaked at 45 MB; a boot restored all 5,001 files,
+// about 410 MB, in 36.5 to 37.6 s, and served 47 to 49 s after its machine started.
+//
+// Litestream was measured first and does not fit. On Linux it holds 7 file descriptors and about 0.73 MiB of memory
+// per database it watches, measured at 256 to 768 idle files, so 5,000 tenant files would need some 3.6 GB against a
+// 256 MB machine; at its default one-second monitor, 768 idle files kept 0.4 to 0.5 of a core busy. Whole copies cost
+// a file's size per change, which tenant files, small and mostly idle, can afford; control.db can while VACUUM INTO
+// and a PUT take well under ControlEvery.
 //
 // Nothing here deletes a copy because its file is gone: an empty volume would otherwise erase the bucket. A user's copy
 // goes only through Erase (RFC §7.7), with their file.
@@ -24,10 +30,10 @@ import (
 	"hash/crc32"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,20 +50,22 @@ const (
 	ControlEvery = 10 * time.Second
 	// TenantsEvery is how often a pass copies the tenant files that changed: theirs.
 	TenantsEvery = time.Minute
-	// margin is how much earlier than the last complete pass's start a change still counts as new, so a file whose
-	// modification time the file system rounded down is copied again rather than missed.
+	// margin is how much earlier than the last pass's start a change still counts as new, so a file whose modification
+	// time the file system rounded down is copied again rather than missed.
 	margin = 2 * time.Second
 	// copiers is how many files a pass copies at once: each holds one snapshot on the volume and one request.
 	copiers = 8
 	// tmpName is the directory in the data directory where snapshots wait for their PUT.
 	tmpName = ".replica-tmp"
+	// failedName ends the name of the file, beside a set's marker, listing the keys its last pass failed to copy.
+	failedName = ".failed"
 )
 
 // set is files a pass copies together, on its own schedule.
 type set struct {
 	// name is what the log and the status call the files.
 	name string
-	// marker is the file, in the data directory, whose modification time is the start of the last complete pass.
+	// marker is the file, in the data directory, whose modification time is the start of the last pass.
 	marker string
 	every  time.Duration
 	// keys lists the set's files in the data directory dir.
@@ -86,68 +94,16 @@ type Replica struct {
 	bucket bucket
 	dir    string
 	logger *slog.Logger
-	// locks serialize a key's copy with its removal, so a removed copy does not come back from a pass in flight.
+	// locks serialize a key's copy with its erasure, so an erased copy does not come back from a pass in flight.
 	locks [64]sync.Mutex
 
 	mu     sync.Mutex
 	status Status
 }
 
-// Status is what the replica has done since the boot.
-type Status struct {
-	// Restored is what the boot restored.
-	Restored Copied
-	// Passes is, by set name, its last complete pass: Through is when it started, so every change before it is in
-	// the bucket, and Copied what the last pass that copied anything copied.
-	Passes map[string]Pass
-}
-
-// Pass is a set's replication.
-type Pass struct {
-	Through time.Time
-	Copied  Copied
-}
-
-// Copied is files copied, their bytes, and how long it took.
-type Copied struct {
-	Files int
-	Bytes int64
-	Took  time.Duration
-}
-
 // New returns the replica of the data directory dir that c describes. It touches neither.
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	return &Replica{bucket: newBucket(c), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}}}
-}
-
-// Status returns what the replica has done since the boot.
-func (r *Replica) Status() Status {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	s := r.status
-	s.Passes = maps.Clone(s.Passes)
-	return s
-}
-
-// String is the status as /healthz shows it, a line per set and one for the restore, if the boot restored.
-func (s Status) String() string {
-	var b strings.Builder
-	for _, set := range sets {
-		p := s.Passes[set.name]
-		through := "never"
-		if !p.Through.IsZero() {
-			through = p.Through.UTC().Format("2006-01-02T15:04:05.000Z07:00")
-		}
-		fmt.Fprintf(&b, "replicated %s through %s, last copying %s\n", set.name, through, p.Copied)
-	}
-	if s.Restored.Files > 0 {
-		fmt.Fprintf(&b, "restored %s\n", s.Restored)
-	}
-	return b.String()
-}
-
-func (c Copied) String() string {
-	return fmt.Sprintf("%d files, %d bytes in %s", c.Files, c.Bytes, c.Took.Round(time.Millisecond))
 }
 
 // Run copies each set's changed files every set.every, the first time at once, until ctx ends.
@@ -159,7 +115,7 @@ func (r *Replica) Run(ctx context.Context) {
 			defer ticker.Stop()
 			for {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
-					r.logger.Error("replication failed", logging.Attr.Err(err))
+					r.logger.Error("replication failed", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Err(err))
 				}
 				select {
 				case <-ctx.Done():
@@ -220,24 +176,28 @@ func (r *Replica) lock(key string) *sync.Mutex {
 	return &r.locks[crc32.ChecksumIEEE([]byte(key))%uint32(len(r.locks))]
 }
 
-// pass copies the files of s that changed since its last complete pass, then moves the marker to the pass's start. A
-// pass that fails to copy a file copies the rest and leaves the marker, so the next pass copies them all again.
+// pass copies the files of s that changed since its last pass, and those the last pass failed to copy, then moves
+// the marker to the pass's start. It keeps the files it fails to copy beside the marker, for the next pass to try
+// again, so one failing file holds back no other. A pass that ctx ends moves nothing, so the next copies whatever it
+// did not reach.
 func (r *Replica) pass(ctx context.Context, s set) error {
 	start := time.Now()
 	marker := filepath.Join(r.dir, s.marker)
-	since := time.Time{}
-	if fi, err := os.Stat(marker); err == nil {
-		since = fi.ModTime().Add(-margin)
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	since, err := changedSince(marker, start)
+	if err != nil {
+		return err
+	}
+	retry, err := readFailed(marker)
+	if err != nil {
 		return err
 	}
 	keys, err := s.keys(r.dir)
 	if err != nil {
 		return err
 	}
-	var changed []string
+	changed := slices.Clone(retry)
 	for _, key := range keys {
-		if modified(filepath.Join(r.dir, filepath.FromSlash(key)), since) {
+		if !slices.Contains(retry, key) && modified(filepath.Join(r.dir, filepath.FromSlash(key)), since) {
 			changed = append(changed, key)
 		}
 	}
@@ -245,9 +205,26 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
 	}
-	copied, err := each(ctx, changed, copiers, func(key string) (int64, error) { return r.copy(ctx, tmp, key) })
-	if err != nil {
-		return fmt.Errorf("copy %s: %w", s.name, err)
+	var (
+		mu      sync.Mutex
+		failing []string
+	)
+	copied, copyErr := each(ctx, changed, copiers, func(key string) (int64, error) {
+		n, err := r.copy(ctx, tmp, key)
+		if err != nil {
+			mu.Lock()
+			defer mu.Unlock()
+			failing = append(failing, key)
+		}
+		return n, err
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if len(retry) > 0 || len(failing) > 0 {
+		if err := keepFailed(marker, failing); err != nil {
+			return err
+		}
 	}
 	if err := touch(marker, start); err != nil {
 		return err
@@ -255,17 +232,64 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	copied.Took = time.Since(start)
 	r.mu.Lock()
 	p := r.status.Passes[s.name]
-	p.Through = start
+	if len(failing) == 0 {
+		p.Through = start
+	}
 	if copied.Files > 0 {
 		p.Copied = copied
 	}
 	r.status.Passes[s.name] = p
 	r.mu.Unlock()
 	if copied.Files > 0 {
-		r.logger.Info("replicated "+s.name, logging.Attr.Files(copied.Files), logging.Attr.Bytes(copied.Bytes),
-			logging.Attr.Elapsed(copied.Took))
+		r.logger.Info("replicated", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Files(copied.Files),
+			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
+	}
+	if copyErr != nil {
+		return fmt.Errorf("copy %s: %w", s.name, copyErr)
 	}
 	return nil
+}
+
+// changedSince is when a change starts to count as new for a pass that starts at start: the last pass's start, from
+// its marker, less the margin. With no last pass every file is new, and also with one that started after start: the
+// clock stepped back, so a change since may be dated before the marker.
+func changedSince(marker string, start time.Time) (time.Time, error) {
+	fi, err := os.Stat(marker)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return time.Time{}, nil
+	case err != nil:
+		return time.Time{}, err
+	case fi.ModTime().After(start):
+		return time.Time{}, nil
+	}
+	return fi.ModTime().Add(-margin), nil
+}
+
+// readFailed returns the keys the last pass of the set whose marker is marker failed to copy.
+func readFailed(marker string) ([]string, error) {
+	b, err := os.ReadFile(marker + failedName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return strings.Fields(string(b)), err
+}
+
+// keepFailed records keys, which a pass failed to copy, beside marker, durably, before the marker moves past them; or
+// removes the record when there are none.
+func keepFailed(marker string, keys []string) error {
+	p := marker + failedName
+	if len(keys) == 0 {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	slices.Sort(keys)
+	if _, err := store.WriteFile(p, strings.NewReader(strings.Join(keys, "\n")+"\n")); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(p))
 }
 
 // copy snapshots key's file into tmp and puts it, returning the copy's size: none if the file is gone. A snapshot a
