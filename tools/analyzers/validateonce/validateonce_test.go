@@ -17,5 +17,7 @@ func TestValidateOnce(t *testing.T) {
 		"telephone.computer/server/config",
 		"telephone.computer/server/ingest",
 		"telephone.computer/shared/httpstub",
+		"telephone.computer/server/proc",
+		"telephone.computer/tools/probe",
 	)
 }

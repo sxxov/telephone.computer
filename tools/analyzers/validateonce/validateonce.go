@@ -2,11 +2,18 @@
 // and typed values are trusted after that; a second check elsewhere means the first one cannot be trusted. The
 // environment enters the same way: server/config reads the server's once, at boot, and a main package may read its
 // own; everything else takes its values from the configuration they pass in.
+//
+// No product code names a path under /proc, where it reads what the rules keep it from with no function they list:
+// /proc/self/environ is the environment, past the one read server/config makes; /proc/self/mem is any Go memory, a
+// shared/sensitive value's hidden content included; and another process's entries are its secrets. A need comes by
+// proposal.
 package validateonce
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/types"
+	"path"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -16,12 +23,12 @@ import (
 )
 
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
-// the boundaries and the test harness, which decodes its own fixture files where they enter; and reading the
-// environment outside server/config and main packages.
+// the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
+// outside server/config and main packages; and anywhere, a constant path under /proc.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
-		"harness, and reading the environment outside server/config and main packages",
+		"harness, reading the environment outside server/config and main packages, and constant paths under /proc",
 	Run: run,
 }
 
@@ -71,8 +78,72 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 			return true
 		})
+		checkProc(pass, file)
 	}
 	return nil, nil
+}
+
+// checkProc reports each constant path under /proc, however it is spelled: a literal, a named constant, a sum of
+// constants, or what filepath.Join or path.Join makes of constant leading arguments.
+func checkProc(pass *analysis.Pass, file *ast.File) {
+	ast.Inspect(file, func(node ast.Node) bool {
+		expr, ok := node.(ast.Expr)
+		if !ok {
+			return true
+		}
+		if value, ok := joined(pass, expr); ok && underProc(value) {
+			reportProc(pass, expr, value)
+			return false
+		}
+		value := pass.TypesInfo.Types[expr].Value
+		if value == nil || value.Kind() != constant.String {
+			return true
+		}
+		if underProc(constant.StringVal(value)) {
+			reportProc(pass, expr, constant.StringVal(value))
+		}
+		return false // the outermost constant expression holds the path; its operands are reported with it
+	})
+}
+
+func reportProc(pass *analysis.Pass, expr ast.Expr, value string) {
+	pass.Reportf(expr.Pos(), "%q is under /proc, which reads the environment and any memory past the rules: take "+
+		"the value from the configuration, or propose the need", value)
+}
+
+// joined returns the path that a call of filepath.Join or path.Join makes of its leading constant arguments, the
+// path's start when a later argument is not constant.
+func joined(pass *analysis.Pass, expr ast.Expr) (string, bool) {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return "", false
+	}
+	if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok ||
+		fn.FullName() != "path/filepath.Join" && fn.FullName() != "path.Join" {
+		return "", false
+	}
+	var elements []string
+	for _, arg := range call.Args { // a spread slice is not constant
+		value := pass.TypesInfo.Types[arg].Value
+		if value == nil || value.Kind() != constant.String {
+			break
+		}
+		elements = append(elements, constant.StringVal(value))
+	}
+	return path.Join(elements...), len(elements) > 0
+}
+
+// underProc reports whether p names /proc or a path under it, however it is spelled ("//proc", "/./proc",
+// "/tmp/../proc"). A relative path reaches it too, by climbing, or from a working directory of / (systemd's default for
+// a service); proc alone, relative, is a word.
+func underProc(p string) bool {
+	p = path.Clean(p)
+	rooted := strings.HasPrefix(p, "/")
+	for strings.HasPrefix(p, "../") {
+		p, rooted = strings.TrimPrefix(p, "../"), true
+	}
+	p = strings.TrimPrefix(p, "/")
+	return strings.HasPrefix(p, "proc/") || p == "proc" && rooted
 }
 
 func checkDecode(pass *analysis.Pass, call *ast.CallExpr) {
