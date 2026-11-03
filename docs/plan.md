@@ -533,12 +533,14 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Done when.** L4 tests cover every SP-6 rule, including that the last owner cannot leave.
 
 ### V2-14 · Port the pipeline and the evals
-**Role** memory-ai-engineer · **RFC** [§7.5](architecture/rfc-v3.md#75-ai-pipeline) [§2.1](architecture/rfc-v3.md#21-threat-model) (T7)
+**Role** memory-ai-engineer · **With** tooling-engineer (the taint analyzer) · **RFC** [§7.5](architecture/rfc-v3.md#75-ai-pipeline) [§2.1](architecture/rfc-v3.md#21-threat-model) (T7)
 - **Goal.** Today's extraction quality, in Go, proven by today's evals.
 - **Notes.** `server/llm` handles timeouts, structured outputs, the usage ledger and deferral at the spend limit (C141,
   C143). Every request sends `store: false`, and nothing uses OpenAI's Files API (NF-1). Prompts are verbatim, with
   revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. Eval runs are
-  authorized validation (C92); record their cost.
+  authorized validation (C92); record their cost. The OpenAI SDK's own errors never escape: they become a status
+  plus a `sensitive.Text` body. An analyzer limits where a revealed value may flow in `server/ingest` and
+  `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
@@ -546,7 +548,9 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Goal.** One request turns a window into memories, and work is never lost or done twice.
 - **Notes.** It covers:
   - admission: a per-Space quota reservation under a mutex, a byte budget, and `ResourceExhausted` with a retry time;
-  - a single-flight map;
+  - a single-flight map, and `committed_windows`, both keyed by (tenant, `window_key`): a chat's other party knows
+    every input of a live window's key, so a global key lets them pre-commit it and drop the victim's window;
+  - the boundary recomputes `window_key` from the upload and rejects a mismatch;
   - detached processing per (tenant, chat) lane;
   - the processed set and `deleted_source`;
   - the tenant transaction with its receipt, then the idempotent control transaction;
