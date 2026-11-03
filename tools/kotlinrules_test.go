@@ -3,15 +3,12 @@ package tools_test
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
 )
-
-var kotlinWant = regexp.MustCompile(`// want "([^"]*)"`)
 
 // The Kotlin rules of android/lint, detekt's and Konsist's, find each marked line of their src/test/fixtures and
 // nothing else. Each set's RulesTest, which check:android runs, holds what its rules find there to its
@@ -22,7 +19,7 @@ func TestKotlinRulesFindTheMarks(t *testing.T) {
 		t.Run(set, func(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join("..", "android", "lint", set, "src", "test")
-			marks, err := driver.ReadMarks(filepath.Join(dir, "fixtures"), ".kt", kotlinWant)
+			marks, err := driver.ReadMarks(filepath.Join(dir, "fixtures"), ".kt", driver.SlashWant)
 			if err != nil {
 				t.Fatal(err)
 			}
