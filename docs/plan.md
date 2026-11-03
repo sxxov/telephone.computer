@@ -448,6 +448,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     unassignment, converting V2-12's device revocation in the same effort (RFC §7.2);
   - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
     an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
+    Mount's per-service options narrow to a `server/api` option that can only lower the read limit: Connect's is
+    last-wins and 0 means unlimited (V2-12's security review).
 - **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
 
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
@@ -530,8 +532,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - dropping root at boot, before G1, as the security engineer decided: when euid is 0, `umask 077`, chown what
     `DATA_DIR` holds, setgroups/setgid/setuid, `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE` 0, and fail the boot if still root;
   - `umask 077` whoever runs the server, since SQLite creates its files 0644 and RFC §7.4's separate-uid option needs
-    them unreadable to other uids; and a body read deadline, so a slow body can't hold a goroutine (V2-12's security
-    review);
+    them unreadable to other uids; a body read deadline, so a slow body can't hold a goroutine; and `MaxHeaderBytes`
+    of about 16 KiB, since the session gate hashes the whole Authorization header (V2-12's security review);
   - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
     keeps no versions and the volume has no scheduled snapshots; the product steward records where Tigris stores and
     caches the data (V1-12's security review);
