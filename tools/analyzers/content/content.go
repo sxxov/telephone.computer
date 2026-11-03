@@ -12,9 +12,6 @@
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all, which codegen writes
 // to import every package of the server API, matched to their Go types by the protobuf runtime: nothing here repeats
 // the schema, and a new package is linked when it is generated.
-//
-// sinks, a list of packages, and the interceptors analyzer's any-typed argument slots are two definitions of where a
-// value gets printed. They are not one yet; a later rule may unify them.
 package content
 
 import (
