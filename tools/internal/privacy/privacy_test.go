@@ -1,0 +1,87 @@
+package privacy_test
+
+import (
+	"testing"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
+	"telephone.computer/tools/internal/privacy"
+)
+
+func field(md protoreflect.MessageDescriptor, name string) protoreflect.FieldDescriptor {
+	return md.Fields().ByName(protoreflect.Name(name))
+}
+
+func TestContent(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want bool
+	}{
+		{field(request, "text"), true},  // CONTENT string
+		{field(request, "media"), true}, // CONTENT bytes
+		{field(request, "lines"), true}, // repeated CONTENT
+		{field((&fixturev1.EchoResponse{}).ProtoReflect().Descriptor(), "printed"), true}, // a string that declares nothing
+		{field((&fixturev1.Said{}).ProtoReflect().Descriptor(), "text"), true},            // a oneof member
+		{field(notes, "notes"), true},                                               // a CONTENT map
+		{field(notes, "keys"), false},                                               // an IDENTIFIER map
+		{field(notes, "drafts"), true},                                              // text values that declare nothing
+		{field(notes, "counts"), true},                                              // text keys that declare nothing
+		{field(request, "chat_key"), false},                                         // IDENTIFIER
+		{field(request, "digest"), false},                                           // bytes that declare NONE
+		{field(request, "limit"), false},                                            // a scalar
+		{field(request, "part"), false},                                             // a message: what it holds is Holds'
+		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), false}, // a wrapper that declares NONE
+		{field(notes, "keys").MapValue(), true},                                     // an entry's value declares nothing
+	} {
+		if got := privacy.Content(tc.fd); got != tc.want {
+			t.Errorf("Content(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}
+
+func TestHolds(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		md   protoreflect.MessageDescriptor
+		want protoreflect.FullName
+	}{
+		{(&fixturev1.EchoRequest{}).ProtoReflect().Descriptor(), "fixture.v1.EchoRequest.text"},
+		{(&fixturev1.EchoRequest_Part{}).ProtoReflect().Descriptor(), "fixture.v1.EchoRequest.Part.caption"},
+		{(&fixturev1.Said{}).ProtoReflect().Descriptor(), "fixture.v1.Said.text"},
+		// The identifier map comes first and is not counted through its entry.
+		{(&fixturev1.Notes{}).ProtoReflect().Descriptor(), "fixture.v1.Notes.notes"},
+		// Through itself, once, then a map's message values.
+		{(&fixturev1.Captions{}).ProtoReflect().Descriptor(), "fixture.v1.EchoRequest.Part.caption"},
+		// The over-count, on the safe side: a wrapper declared NONE holds its own undeclared string.
+		{(&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "google.protobuf.StringValue.value"},
+		{(&timestamppb.Timestamp{}).ProtoReflect().Descriptor(), ""},
+	} {
+		got := protoreflect.FullName("")
+		if fd := privacy.Holds(tc.md); fd != nil {
+			got = fd.FullName()
+		}
+		if got != tc.want {
+			t.Errorf("Holds(%s) = %q; want %q", tc.md.FullName(), got, tc.want)
+		}
+	}
+}
+
+func TestFind(t *testing.T) {
+	t.Parallel()
+	identifier := func(fd protoreflect.FieldDescriptor) bool {
+		return privacy.Level(fd) == privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
+	}
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	if fd := privacy.Find(request, identifier); fd == nil || fd.FullName() != "fixture.v1.EchoRequest.chat_key" {
+		t.Errorf("Find(EchoRequest, identifier) = %v; want chat_key", fd)
+	}
+	if fd := privacy.Find((&fixturev1.Captions{}).ProtoReflect().Descriptor(), identifier); fd != nil {
+		t.Errorf("Find(Captions, identifier) = %s; want none", fd.FullName())
+	}
+}
