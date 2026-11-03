@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package core.v1;
+
+// RowChange is one keyed change to an observed query's rows. Every observed query streams the same shape: its response
+// is `bool snapshot = 1; repeated <Row> rows = 2; repeated RowChange changes = 3;`, and its row's first field is
+// `string key = 1`. A snapshot replaces the rows with `rows`, in order; otherwise `changes` apply in order, and an
+// insert or update takes its row from `rows` by index. The codegen plugin enforces the shape and gives each app one
+// generic Observed<Row>.
+message RowChange {
+  // The change.
+  oneof change {
+    Insert insert = 1;
+    Update update = 2;
+    Remove remove = 3;
+    Move move = 4;
+  }
+
+  // Insert adds a row after the row keyed after_key.
+  message Insert {
+    // The index of the new row in the update's rows.
+    uint32 row = 1;
+    // The key of the row it follows, or empty for the first position.
+    string after_key = 2;
+  }
+
+  // Update replaces the row with the same key, in place.
+  message Update {
+    // The index of the row's new content in the update's rows.
+    uint32 row = 1;
+  }
+
+  // Remove deletes a row.
+  message Remove {
+    // The key of the row removed.
+    string key = 1;
+  }
+
+  // Move puts an existing row after the row keyed after_key.
+  message Move {
+    // The key of the row moved.
+    string key = 1;
+    // The key of the row it now follows, or empty for the first position.
+    string after_key = 2;
+  }
+}

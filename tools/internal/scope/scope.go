@@ -4,6 +4,7 @@ package scope
 
 import (
 	"go/ast"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -38,8 +39,8 @@ func Product(pass *analysis.Pass) bool {
 // Matrix side, and generated code (RFC 8.3).
 var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root + "/core/bridge", Root + "/shared/gen"}
 
-// generatedRoots hold generated code only. The core API (core/api) joins when it is generated.
-var generatedRoots = []string{Root + "/shared/gen"}
-
-// Generated reports whether pkgPath holds generated code: its types are the schema's.
-func Generated(pkgPath string) bool { return Under(pkgPath, generatedRoots...) }
+// Generated reports whether pkgPath holds generated code: a package under Root with a gen element in its path, since
+// generated code lives under gen/ and is never edited (RFC 8.1). Its types are the schema's or the database's.
+func Generated(pkgPath string) bool {
+	return Under(pkgPath, Root) && slices.Contains(strings.Split(strings.TrimSuffix(pkgPath, "_test"), "/"), "gen")
+}

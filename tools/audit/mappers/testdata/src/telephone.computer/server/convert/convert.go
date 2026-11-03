@@ -1,6 +1,9 @@
 package convert
 
-import "telephone.computer/shared/gen/api"
+import (
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/gen/api"
+)
 
 func Row(c *api.Chat) *api.ChatRow { return &api.ChatRow{ID: c.ID} } // want `Row maps between generated types by hand`
 
@@ -9,6 +12,9 @@ func Rows(chats []*api.Chat) map[string]api.ChatRow { return nil } // want `Rows
 type wrapper struct{}
 
 func (wrapper) Status(c api.Chat) api.Status { return 0 } // want `Status maps between generated types by hand`
+
+// A store's rows are generated too, under its gen/.
+func FromStore(r controldb.Chat) *api.Chat { return &api.Chat{ID: r.ID} } // want `FromStore maps between generated types by hand`
 
 // Same returns the type it takes: no mapping.
 func Same(c *api.Chat) *api.Chat { return c }

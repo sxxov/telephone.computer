@@ -137,16 +137,16 @@ func (x *ObserveTimelineRequest) GetLimit() uint32 {
 	return 0
 }
 
-// ObserveTimelineResponse is one update to the observed window: a snapshot first, then diffs.
+// ObserveTimelineResponse is one update to the observed window, in the shape RowChange describes. The first update is
+// a snapshot, oldest row first, and a snapshot comes again whenever changes would be larger.
 type ObserveTimelineResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The update.
-	//
-	// Types that are valid to be assigned to Update:
-	//
-	//	*ObserveTimelineResponse_Snapshot
-	//	*ObserveTimelineResponse_Diff
-	Update        isObserveTimelineResponse_Update `protobuf_oneof:"update"`
+	// Set when rows replace the whole window.
+	Snapshot bool `protobuf:"varint,1,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
+	// The window's rows for a snapshot; otherwise the rows that changes insert or update.
+	Rows []*TimelineRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	// The changes, in order. Empty for a snapshot.
+	Changes       []*RowChange `protobuf:"bytes,3,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -181,48 +181,26 @@ func (*ObserveTimelineResponse) Descriptor() ([]byte, []int) {
 	return file_core_v1_chat_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *ObserveTimelineResponse) GetUpdate() isObserveTimelineResponse_Update {
+func (x *ObserveTimelineResponse) GetSnapshot() bool {
 	if x != nil {
-		return x.Update
+		return x.Snapshot
+	}
+	return false
+}
+
+func (x *ObserveTimelineResponse) GetRows() []*TimelineRow {
+	if x != nil {
+		return x.Rows
 	}
 	return nil
 }
 
-func (x *ObserveTimelineResponse) GetSnapshot() *TimelineSnapshot {
+func (x *ObserveTimelineResponse) GetChanges() []*RowChange {
 	if x != nil {
-		if x, ok := x.Update.(*ObserveTimelineResponse_Snapshot); ok {
-			return x.Snapshot
-		}
+		return x.Changes
 	}
 	return nil
 }
-
-func (x *ObserveTimelineResponse) GetDiff() *TimelineDiff {
-	if x != nil {
-		if x, ok := x.Update.(*ObserveTimelineResponse_Diff); ok {
-			return x.Diff
-		}
-	}
-	return nil
-}
-
-type isObserveTimelineResponse_Update interface {
-	isObserveTimelineResponse_Update()
-}
-
-type ObserveTimelineResponse_Snapshot struct {
-	// The whole window. Always the first update, and sent again whenever a diff would be larger.
-	Snapshot *TimelineSnapshot `protobuf:"bytes,1,opt,name=snapshot,proto3,oneof"`
-}
-
-type ObserveTimelineResponse_Diff struct {
-	// Changes to the window the screen holds.
-	Diff *TimelineDiff `protobuf:"bytes,2,opt,name=diff,proto3,oneof"`
-}
-
-func (*ObserveTimelineResponse_Snapshot) isObserveTimelineResponse_Update() {}
-
-func (*ObserveTimelineResponse_Diff) isObserveTimelineResponse_Update() {}
 
 // SendRequest is a text message the user tapped send on.
 type SendRequest struct {
@@ -471,16 +449,16 @@ var File_core_v1_chat_proto protoreflect.FileDescriptor
 
 const file_core_v1_chat_proto_rawDesc = "" +
 	"\n" +
-	"\x12core/v1/chat.proto\x12\acore.v1\x1a\x16core/v1/timeline.proto\"h\n" +
+	"\x12core/v1/chat.proto\x12\acore.v1\x1a\x15core/v1/observe.proto\x1a\x16core/v1/timeline.proto\"h\n" +
 	"\x16ObserveTimelineRequest\x12\x19\n" +
 	"\bchat_key\x18\x01 \x01(\tR\achatKey\x12\x1d\n" +
 	"\n" +
 	"anchor_key\x18\x02 \x01(\tR\tanchorKey\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\rR\x05limit\"\x89\x01\n" +
-	"\x17ObserveTimelineResponse\x127\n" +
-	"\bsnapshot\x18\x01 \x01(\v2\x19.core.v1.TimelineSnapshotH\x00R\bsnapshot\x12+\n" +
-	"\x04diff\x18\x02 \x01(\v2\x15.core.v1.TimelineDiffH\x00R\x04diffB\b\n" +
-	"\x06update\"^\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\"\x8d\x01\n" +
+	"\x17ObserveTimelineResponse\x12\x1a\n" +
+	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12(\n" +
+	"\x04rows\x18\x02 \x03(\v2\x14.core.v1.TimelineRowR\x04rows\x12,\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"^\n" +
 	"\vSendRequest\x12\x19\n" +
 	"\bchat_key\x18\x01 \x01(\tR\achatKey\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12 \n" +
@@ -500,8 +478,8 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x15SEND_REFUSAL_TOO_LONG\x10\x022\x9a\x01\n" +
 	"\vChatService\x12V\n" +
 	"\x0fObserveTimeline\x12\x1f.core.v1.ObserveTimelineRequest\x1a .core.v1.ObserveTimelineResponse0\x01\x123\n" +
-	"\x04Send\x12\x14.core.v1.SendRequest\x1a\x15.core.v1.SendResponseB\x83\x01\n" +
-	"\vcom.core.v1B\tChatProtoP\x01Z,telephone.computer/shared/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
+	"\x04Send\x12\x14.core.v1.SendRequest\x1a\x15.core.v1.SendResponseB\x85\x01\n" +
+	"\vcom.core.v1B\tChatProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
 	file_core_v1_chat_proto_rawDescOnce sync.Once
@@ -525,12 +503,12 @@ var file_core_v1_chat_proto_goTypes = []any{
 	(*SendResponse)(nil),            // 4: core.v1.SendResponse
 	(*SendResponse_Queued)(nil),     // 5: core.v1.SendResponse.Queued
 	(*SendResponse_Refused)(nil),    // 6: core.v1.SendResponse.Refused
-	(*TimelineSnapshot)(nil),        // 7: core.v1.TimelineSnapshot
-	(*TimelineDiff)(nil),            // 8: core.v1.TimelineDiff
+	(*TimelineRow)(nil),             // 7: core.v1.TimelineRow
+	(*RowChange)(nil),               // 8: core.v1.RowChange
 }
 var file_core_v1_chat_proto_depIdxs = []int32{
-	7, // 0: core.v1.ObserveTimelineResponse.snapshot:type_name -> core.v1.TimelineSnapshot
-	8, // 1: core.v1.ObserveTimelineResponse.diff:type_name -> core.v1.TimelineDiff
+	7, // 0: core.v1.ObserveTimelineResponse.rows:type_name -> core.v1.TimelineRow
+	8, // 1: core.v1.ObserveTimelineResponse.changes:type_name -> core.v1.RowChange
 	5, // 2: core.v1.SendResponse.queued:type_name -> core.v1.SendResponse.Queued
 	6, // 3: core.v1.SendResponse.refused:type_name -> core.v1.SendResponse.Refused
 	0, // 4: core.v1.SendResponse.Refused.reason:type_name -> core.v1.SendRefusal
@@ -550,11 +528,8 @@ func file_core_v1_chat_proto_init() {
 	if File_core_v1_chat_proto != nil {
 		return
 	}
+	file_core_v1_observe_proto_init()
 	file_core_v1_timeline_proto_init()
-	file_core_v1_chat_proto_msgTypes[1].OneofWrappers = []any{
-		(*ObserveTimelineResponse_Snapshot)(nil),
-		(*ObserveTimelineResponse_Diff)(nil),
-	}
 	file_core_v1_chat_proto_msgTypes[3].OneofWrappers = []any{
 		(*SendResponse_Queued_)(nil),
 		(*SendResponse_Refused_)(nil),

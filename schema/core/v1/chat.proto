@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package core.v1;
 
+import "core/v1/observe.proto";
 import "core/v1/timeline.proto";
 
 // ChatService reads and writes one chat.
@@ -22,15 +23,15 @@ message ObserveTimelineRequest {
   uint32 limit = 3;
 }
 
-// ObserveTimelineResponse is one update to the observed window: a snapshot first, then diffs.
+// ObserveTimelineResponse is one update to the observed window, in the shape RowChange describes. The first update is
+// a snapshot, oldest row first, and a snapshot comes again whenever changes would be larger.
 message ObserveTimelineResponse {
-  // The update.
-  oneof update {
-    // The whole window. Always the first update, and sent again whenever a diff would be larger.
-    TimelineSnapshot snapshot = 1;
-    // Changes to the window the screen holds.
-    TimelineDiff diff = 2;
-  }
+  // Set when rows replace the whole window.
+  bool snapshot = 1;
+  // The window's rows for a snapshot; otherwise the rows that changes insert or update.
+  repeated TimelineRow rows = 2;
+  // The changes, in order. Empty for a snapshot.
+  repeated RowChange changes = 3;
 }
 
 // SendRequest is a text message the user tapped send on.

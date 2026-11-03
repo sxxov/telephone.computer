@@ -32,8 +32,8 @@ type Route struct {
 	//
 	// Types that are valid to be assigned to Route:
 	//
-	//	*Route_Chats
-	//	*Route_Conversation
+	//	*Route_Chats_
+	//	*Route_Conversation_
 	Route         isRoute_Route `protobuf_oneof:"route"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -76,18 +76,18 @@ func (x *Route) GetRoute() isRoute_Route {
 	return nil
 }
 
-func (x *Route) GetChats() *Chats {
+func (x *Route) GetChats() *Route_Chats {
 	if x != nil {
-		if x, ok := x.Route.(*Route_Chats); ok {
+		if x, ok := x.Route.(*Route_Chats_); ok {
 			return x.Chats
 		}
 	}
 	return nil
 }
 
-func (x *Route) GetConversation() *Conversation {
+func (x *Route) GetConversation() *Route_Conversation {
 	if x != nil {
-		if x, ok := x.Route.(*Route_Conversation); ok {
+		if x, ok := x.Route.(*Route_Conversation_); ok {
 			return x.Conversation
 		}
 	}
@@ -98,39 +98,39 @@ type isRoute_Route interface {
 	isRoute_Route()
 }
 
-type Route_Chats struct {
-	Chats *Chats `protobuf:"bytes,1,opt,name=chats,proto3,oneof"`
+type Route_Chats_ struct {
+	Chats *Route_Chats `protobuf:"bytes,1,opt,name=chats,proto3,oneof"`
 }
 
-type Route_Conversation struct {
-	Conversation *Conversation `protobuf:"bytes,2,opt,name=conversation,proto3,oneof"`
+type Route_Conversation_ struct {
+	Conversation *Route_Conversation `protobuf:"bytes,2,opt,name=conversation,proto3,oneof"`
 }
 
-func (*Route_Chats) isRoute_Route() {}
+func (*Route_Chats_) isRoute_Route() {}
 
-func (*Route_Conversation) isRoute_Route() {}
+func (*Route_Conversation_) isRoute_Route() {}
 
 // Chats is the list of chats, every network merged.
-type Chats struct {
+type Route_Chats struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Chats) Reset() {
-	*x = Chats{}
+func (x *Route_Chats) Reset() {
+	*x = Route_Chats{}
 	mi := &file_routes_v1_routes_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Chats) String() string {
+func (x *Route_Chats) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Chats) ProtoMessage() {}
+func (*Route_Chats) ProtoMessage() {}
 
-func (x *Chats) ProtoReflect() protoreflect.Message {
+func (x *Route_Chats) ProtoReflect() protoreflect.Message {
 	mi := &file_routes_v1_routes_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -142,13 +142,13 @@ func (x *Chats) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Chats.ProtoReflect.Descriptor instead.
-func (*Chats) Descriptor() ([]byte, []int) {
-	return file_routes_v1_routes_proto_rawDescGZIP(), []int{1}
+// Deprecated: Use Route_Chats.ProtoReflect.Descriptor instead.
+func (*Route_Chats) Descriptor() ([]byte, []int) {
+	return file_routes_v1_routes_proto_rawDescGZIP(), []int{0, 0}
 }
 
 // Conversation is one chat's timeline and composer.
-type Conversation struct {
+type Route_Conversation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The chat shown.
 	ChatKey       string `protobuf:"bytes,1,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
@@ -156,20 +156,20 @@ type Conversation struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Conversation) Reset() {
-	*x = Conversation{}
+func (x *Route_Conversation) Reset() {
+	*x = Route_Conversation{}
 	mi := &file_routes_v1_routes_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Conversation) String() string {
+func (x *Route_Conversation) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Conversation) ProtoMessage() {}
+func (*Route_Conversation) ProtoMessage() {}
 
-func (x *Conversation) ProtoReflect() protoreflect.Message {
+func (x *Route_Conversation) ProtoReflect() protoreflect.Message {
 	mi := &file_routes_v1_routes_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -181,12 +181,12 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
-func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_routes_v1_routes_proto_rawDescGZIP(), []int{2}
+// Deprecated: Use Route_Conversation.ProtoReflect.Descriptor instead.
+func (*Route_Conversation) Descriptor() ([]byte, []int) {
+	return file_routes_v1_routes_proto_rawDescGZIP(), []int{0, 1}
 }
 
-func (x *Conversation) GetChatKey() string {
+func (x *Route_Conversation) GetChatKey() string {
 	if x != nil {
 		return x.ChatKey
 	}
@@ -206,7 +206,7 @@ var file_routes_v1_routes_proto_extTypes = []protoimpl.ExtensionInfo{
 
 // Extension fields to descriptorpb.MessageOptions.
 var (
-	// The route's deep-link path. Each {field} segment is that field's value.
+	// The route's deep-link path. Each {field} segment is that string field's value.
 	//
 	// optional string deep_link = 50000;
 	E_DeepLink = &file_routes_v1_routes_proto_extTypes[0]
@@ -216,15 +216,15 @@ var File_routes_v1_routes_proto protoreflect.FileDescriptor
 
 const file_routes_v1_routes_proto_rawDesc = "" +
 	"\n" +
-	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\"y\n" +
-	"\x05Route\x12(\n" +
-	"\x05chats\x18\x01 \x01(\v2\x10.routes.v1.ChatsH\x00R\x05chats\x12=\n" +
-	"\fconversation\x18\x02 \x01(\v2\x17.routes.v1.ConversationH\x00R\fconversationB\a\n" +
-	"\x05route\"\x13\n" +
+	"\x16routes/v1/routes.proto\x12\troutes.v1\x1a google/protobuf/descriptor.proto\"\xdc\x01\n" +
+	"\x05Route\x12.\n" +
+	"\x05chats\x18\x01 \x01(\v2\x16.routes.v1.Route.ChatsH\x00R\x05chats\x12C\n" +
+	"\fconversation\x18\x02 \x01(\v2\x1d.routes.v1.Route.ConversationH\x00R\fconversation\x1a\x13\n" +
 	"\x05Chats:\n" +
-	"\x82\xb5\x18\x06/chats\"@\n" +
+	"\x82\xb5\x18\x06/chats\x1a@\n" +
 	"\fConversation\x12\x19\n" +
-	"\bchat_key\x18\x01 \x01(\tR\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}:>\n" +
+	"\bchat_key\x18\x01 \x01(\tR\achatKey:\x15\x82\xb5\x18\x11/chats/{chat_key}B\a\n" +
+	"\x05route:>\n" +
 	"\tdeep_link\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\bdeepLinkB\x93\x01\n" +
 	"\rcom.routes.v1B\vRoutesProtoP\x01Z0telephone.computer/shared/gen/routes/v1;routesv1\xa2\x02\x03RXX\xaa\x02\tRoutes.V1\xca\x02\tRoutes\\V1\xe2\x02\x15Routes\\V1\\GPBMetadata\xea\x02\n" +
 	"Routes::V1b\x06proto3"
@@ -244,13 +244,13 @@ func file_routes_v1_routes_proto_rawDescGZIP() []byte {
 var file_routes_v1_routes_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_routes_v1_routes_proto_goTypes = []any{
 	(*Route)(nil),                       // 0: routes.v1.Route
-	(*Chats)(nil),                       // 1: routes.v1.Chats
-	(*Conversation)(nil),                // 2: routes.v1.Conversation
+	(*Route_Chats)(nil),                 // 1: routes.v1.Route.Chats
+	(*Route_Conversation)(nil),          // 2: routes.v1.Route.Conversation
 	(*descriptorpb.MessageOptions)(nil), // 3: google.protobuf.MessageOptions
 }
 var file_routes_v1_routes_proto_depIdxs = []int32{
-	1, // 0: routes.v1.Route.chats:type_name -> routes.v1.Chats
-	2, // 1: routes.v1.Route.conversation:type_name -> routes.v1.Conversation
+	1, // 0: routes.v1.Route.chats:type_name -> routes.v1.Route.Chats
+	2, // 1: routes.v1.Route.conversation:type_name -> routes.v1.Route.Conversation
 	3, // 2: routes.v1.deep_link:extendee -> google.protobuf.MessageOptions
 	3, // [3:3] is the sub-list for method output_type
 	3, // [3:3] is the sub-list for method input_type
@@ -265,8 +265,8 @@ func file_routes_v1_routes_proto_init() {
 		return
 	}
 	file_routes_v1_routes_proto_msgTypes[0].OneofWrappers = []any{
-		(*Route_Chats)(nil),
-		(*Route_Conversation)(nil),
+		(*Route_Chats_)(nil),
+		(*Route_Conversation_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

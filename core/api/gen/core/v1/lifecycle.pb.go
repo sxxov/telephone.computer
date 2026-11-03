@@ -494,8 +494,8 @@ const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
 	"Background\x12\x1a.core.v1.BackgroundRequest\x1a\x1b.core.v1.BackgroundResponse\x123\n" +
 	"\x04Wake\x12\x14.core.v1.WakeRequest\x1a\x15.core.v1.WakeResponse\x12Q\n" +
-	"\x0eNetworkChanged\x12\x1e.core.v1.NetworkChangedRequest\x1a\x1f.core.v1.NetworkChangedResponseB\x88\x01\n" +
-	"\vcom.core.v1B\x0eLifecycleProtoP\x01Z,telephone.computer/shared/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
+	"\x0eNetworkChanged\x12\x1e.core.v1.NetworkChangedRequest\x1a\x1f.core.v1.NetworkChangedResponseB\x8a\x01\n" +
+	"\vcom.core.v1B\x0eLifecycleProtoP\x01Z.telephone.computer/core/api/gen/core/v1;corev1\xa2\x02\x03CXX\xaa\x02\aCore.V1\xca\x02\aCore\\V1\xe2\x02\x13Core\\V1\\GPBMetadata\xea\x02\bCore::V1b\x06proto3"
 
 var (
 	file_core_v1_lifecycle_proto_rawDescOnce sync.Once
