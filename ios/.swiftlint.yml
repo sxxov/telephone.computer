@@ -73,7 +73,7 @@ custom_rules:
   ad_hoc_animation:
     name: Ad-hoc animation
     included: /Packages/Features/
-    regex: \bwithAnimation\b
+    regex: \b(withAnimation|withTransaction|PhaseAnimator|KeyframeAnimator)\b|\.(animation|transition|transaction|phaseAnimator|keyframeAnimator)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
-    message: A feature module animates through DesignSystem's motion, never withAnimation (RFC 6.4)
+    message: A feature module takes its motion from DesignSystem, never its own animation (RFC 6.4)
     severity: error
