@@ -1,0 +1,35 @@
+# Every pinned tool and every task. Tasks are one-liners: any logic is a tested Go program in tools/.
+min_version = "2026.10.25"
+
+[tools]
+go = "1.27.1"
+buf = "1.75.0"
+sqlc = "1.31.1"
+golangci-lint = "2.15.0"
+swiftlint = "0.65.1"
+xcodegen = "2.46.0"
+# The JDK Android Studio bundles, so Gradle builds alike from the IDE and from here.
+java = "jetbrains-21.0.10-b1163.108"
+gradle = "9.8.2"
+ktlint = "1.8.0"
+"github:detekt/detekt" = { version = "1.23.8", asset_pattern = "detekt-cli-*.zip" }
+
+[env]
+# Only the pinned Go: a go line never downloads another toolchain.
+GOTOOLCHAIN = "local"
+
+[tasks.check]
+description = "The per-commit check: every check:* task"
+depends = ["check:*"]
+
+[tasks."check:fmt"]
+description = "Fail on any Go file in the workspace that is not formatted, showing the diff"
+run = "golangci-lint fmt --diff core server shared tools"
+
+[tasks."check:vet"]
+description = "Vet every package in the Go workspace"
+run = "go vet work"
+
+[tasks."check:test"]
+description = "Test every package in the Go workspace (the test cache selects what reruns)"
+run = "go test work"

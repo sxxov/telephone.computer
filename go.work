@@ -1,0 +1,9 @@
+// The v3 Go workspace. v1's module under packages/ stays outside it, through packages/go.work.
+go 1.27.0
+
+use (
+	./core
+	./server
+	./shared
+	./tools
+)

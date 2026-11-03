@@ -9,8 +9,8 @@ it cites. The RFC (locked, C152) is the architecture until V5-04 condenses it in
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
 - `docs/product.md` (V0-04), `docs/decisions.md` (V0-03): meanwhile RFC §2 and §16, overriding `docs/requirements/`.
-- `mise` (V1-01); `schema/` and `mise run gen` (V1-02); store SQL and sqlc (V1-04); `mise run check` and `mise run gate`
-  (V1-06); `sensitive` types (V1-21); `authz` (V2-13). Go meanwhile: `go vet` and `go test` on the packages you changed.
+- `schema/` and `mise run gen` (V1-02); store SQL and sqlc (V1-04); `mise run check` and `mise run gate` (V1-06);
+  `sensitive` types (V1-21); `authz` (V2-13). Go meanwhile: `go vet` and `go test` on the packages you changed.
 - Recipes in `.claude/skills/` (V1-08; `add-test` V1-07, the rest V3-07): meanwhile, the RFC section your ticket cites.
 
 ## Where truth lives
