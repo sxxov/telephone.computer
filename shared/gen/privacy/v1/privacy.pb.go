@@ -29,9 +29,10 @@ type Sensitivity int32
 
 const (
 	Sensitivity_SENSITIVITY_UNSPECIFIED Sensitivity = 0
-	// Raw content: message text, media, a prompt, a model's output. In a request, handlers receive it as sensitive.Text
-	// or sensitive.Media, so it never prints; in a response nothing wraps it. Validation rules on it bound size only; a
-	// pattern rule would echo it.
+	// Raw content or a credential: message text, media, a prompt, a model's output, a session token, a typed login code.
+	// In a request, handlers receive it as sensitive.Text or sensitive.Media, so it never prints; in a response nothing
+	// wraps it. The apps' generated types print it as [redacted]. Validation rules on it bound size only; a pattern rule
+	// would echo it.
 	Sensitivity_SENSITIVITY_CONTENT Sensitivity = 1
 	// An identifier that names a person, chat or device: it may appear in logs only through the allowlisted logger.
 	Sensitivity_SENSITIVITY_IDENTIFIER Sensitivity = 2

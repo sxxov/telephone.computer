@@ -14,7 +14,8 @@ service ChatService {
   rpc ObserveChat(ObserveChatRequest) returns (stream ObserveChatResponse);
   // ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
   rpc ObserveTimeline(ObserveTimelineRequest) returns (stream ObserveTimelineResponse);
-  // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
+  // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row. It
+  // refuses only with SEND_REFUSAL_CHAT_READ_ONLY or SEND_REFUSAL_TOO_LONG; the file cases are SendAttachment's.
   rpc Send(SendRequest) returns (SendResponse);
   // SendAttachment sends a file, an image, a video or an audio message as Send sends text.
   rpc SendAttachment(SendAttachmentRequest) returns (SendAttachmentResponse);
@@ -179,8 +180,8 @@ message SendAttachmentRequest {
   // What the file is sent as.
   AttachmentKind kind = 2;
   // The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
-  // for good.
-  string path = 3 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // for good. It may carry the user's own file name, so it is content: the core logs the row's key instead.
+  string path = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // The file's MIME type.
   string mime_type = 4 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // The file's name as the user knows it, sent with a file.

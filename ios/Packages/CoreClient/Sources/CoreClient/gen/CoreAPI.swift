@@ -38,7 +38,8 @@ public protocol CoreAPI: Sendable {
     func observeChat(_ request: ObserveChatRequest) -> AsyncThrowingStream<Observed<ChatRow>, any Error>
     /// ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
     func observeTimeline(_ request: ObserveTimelineRequest) -> AsyncThrowingStream<Observed<TimelineRow>, any Error>
-    /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
+    /// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row. It
+    /// refuses only with SEND_REFUSAL_CHAT_READ_ONLY or SEND_REFUSAL_TOO_LONG; the file cases are SendAttachment's.
     func send(_ request: SendRequest) async throws -> SendResponse
     /// SendAttachment sends a file, an image, a video or an audio message as Send sends text.
     func sendAttachment(_ request: SendAttachmentRequest) async throws -> SendAttachmentResponse

@@ -818,7 +818,7 @@ type SendAttachmentRequest struct {
 	// What the file is sent as.
 	Kind AttachmentKind `protobuf:"varint,2,opt,name=kind,proto3,enum=core.v1.AttachmentKind" json:"kind,omitempty"`
 	// The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
-	// for good.
+	// for good. It may carry the user's own file name, so it is content: the core logs the row's key instead.
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// The file's MIME type.
 	MimeType string `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
@@ -1424,7 +1424,7 @@ const file_core_v1_chat_proto_rawDesc = "" +
 	"\x15SendAttachmentRequest\x12\x1f\n" +
 	"\bchat_key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\achatKey\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.core.v1.AttachmentKindR\x04kind\x12\x18\n" +
-	"\x04path\x18\x03 \x01(\tB\x04\x88\xb5\x18\x02R\x04path\x12!\n" +
+	"\x04path\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04path\x12!\n" +
 	"\tmime_type\x18\x04 \x01(\tB\x04\x88\xb5\x18\x03R\bmimeType\x12!\n" +
 	"\tfile_name\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\bfileName\x12\x1e\n" +
 	"\acaption\x18\x06 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\x12&\n" +

@@ -41,7 +41,8 @@ interface CoreAPI {
     fun observeChat(request: ObserveChatRequest): Flow<Observed<ChatRow>>
     // ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
     fun observeTimeline(request: ObserveTimelineRequest): Flow<Observed<TimelineRow>>
-    // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
+    // Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row. It
+    // refuses only with SEND_REFUSAL_CHAT_READ_ONLY or SEND_REFUSAL_TOO_LONG; the file cases are SendAttachment's.
     suspend fun send(request: SendRequest): SendResponse
     // SendAttachment sends a file, an image, a video or an audio message as Send sends text.
     suspend fun sendAttachment(request: SendAttachmentRequest): SendAttachmentResponse

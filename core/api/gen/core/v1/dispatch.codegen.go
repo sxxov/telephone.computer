@@ -63,7 +63,8 @@ type ChatService interface {
 	ObserveChat(ctx context.Context, req *ObserveChatRequest, send func(*ObserveChatResponse) error) error
 	// ObserveTimeline streams one chat's timeline: a complete snapshot first, then keyed diffs as rows change.
 	ObserveTimeline(ctx context.Context, req *ObserveTimelineRequest, send func(*ObserveTimelineResponse) error) error
-	// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row.
+	// Send writes the message as a pending row at once and queues it in the outbox. Its status then moves on the row. It
+	// refuses only with SEND_REFUSAL_CHAT_READ_ONLY or SEND_REFUSAL_TOO_LONG; the file cases are SendAttachment's.
 	Send(ctx context.Context, req *SendRequest) (*SendResponse, error)
 	// SendAttachment sends a file, an image, a video or an audio message as Send sends text.
 	SendAttachment(ctx context.Context, req *SendAttachmentRequest) (*SendAttachmentResponse, error)

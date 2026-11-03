@@ -215,7 +215,7 @@ public struct SendAttachmentRequest: Hashable, Sendable {
     /// What the file is sent as.
     public var kind: AttachmentKind
     /// The absolute path of the file, in the data directory Start named. The core removes it once it is sent or fails
-    /// for good.
+    /// for good. It may carry the user's own file name, so it is content: the core logs the row's key instead.
     public var path: String
     /// The file's MIME type.
     public var mimeType: String
@@ -616,7 +616,7 @@ extension SendAttachmentRequest: ProtoMessage {
 
 extension SendAttachmentRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["chatKey": chatKey, "kind": kind, "path": path, "mimeType": mimeType, "fileName": Redacted(), "caption": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
+        Mirror(self, children: ["chatKey": chatKey, "kind": kind, "path": Redacted(), "mimeType": mimeType, "fileName": Redacted(), "caption": Redacted(), "replyToKey": replyToKey], displayStyle: .struct)
     }
 }
 
