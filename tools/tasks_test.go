@@ -116,7 +116,96 @@ type problem struct {
 }
 
 // taskRules hold every task; each runs on the repository's tasks and on testdata/tasks's.
-var taskRules = []func(map[string]mise.Task) []problem{emulatorsSaveNoSnapshot, oneLiners, goTestsStopWhenHung}
+var taskRules = []func(map[string]mise.Task) []problem{
+	emulatorsSaveNoSnapshot, oneLiners, goTestsStopWhenHung, gradleVerifiesEveryDependency,
+}
+
+// gradleVerifiesEveryDependency: no task loosens Gradle's dependency verification, which fails a build on any artifact
+// whose sha256 android/gradle/verification-metadata.xml does not hold. The property org.gradle.dependency.verification,
+// by -D, --system-prop or GRADLE_OPTS, and the flag --dependency-verification (-F) make it lenient or off; the flag
+// --write-verification-metadata (-M) writes whatever the run downloads into the metadata.
+func gradleVerifiesEveryDependency(tasks map[string]mise.Task) []problem {
+	var found []problem
+	loosen := func(name, word string) {
+		found = append(found, problem{name, "loosens Gradle's dependency verification: " + word})
+	}
+	for name, task := range tasks {
+		for _, script := range scripts(task) {
+			for _, word := range strings.Fields(script) {
+				if strings.Contains(word, "org.gradle.dependency.verification") {
+					loosen(name, word)
+				}
+			}
+		}
+		for _, words := range commands(scripts(task)) {
+			at := slices.IndexFunc(words, func(word string) bool {
+				return filepath.Base(word) == "gradle" || filepath.Base(word) == "gradlew"
+			})
+			if at < 0 {
+				continue
+			}
+			for _, word := range words[at+1:] {
+				flag, _, _ := strings.Cut(word, "=")
+				if flag == "--dependency-verification" || flag == "--write-verification-metadata" ||
+					strings.HasPrefix(word, "-F") || strings.HasPrefix(word, "-M") {
+					loosen(name, word)
+				}
+			}
+		}
+	}
+	return found
+}
+
+// reviewedVerification is the configuration of android/gradle/verification-metadata.xml as reviewed, a line each:
+// Gradle checks every dependency's metadata and artifacts against the sha256 checksums the file lists, and no
+// signatures, so it trusts no key. Anything more trusts what no checksum checks: a trusted-artifacts entry matches by
+// file name in every configuration, classpaths included.
+var reviewedVerification = []string{"<verify-metadata>true</verify-metadata>", "<verify-signatures>false</verify-signatures>"}
+
+var xmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// verificationLoosened finds what loosens the Android build's dependency verification in the files under root, a task's
+// command line aside: android/gradle.properties setting org.gradle.dependency.verification, and a configuration in the
+// metadata other than the reviewed one. Comments, blank lines and indentation change nothing Gradle does.
+func verificationLoosened(root string) ([]baselines.Finding, error) {
+	const properties, metadata = "android/gradle.properties", "android/gradle/verification-metadata.xml"
+	var found []baselines.Finding
+	src, err := os.ReadFile(filepath.Join(root, properties))
+	if err != nil {
+		return nil, err
+	}
+	for i, line := range strings.Split(string(src), "\n") {
+		line = strings.TrimSpace(line)
+		if end := strings.IndexAny(line, "=: \t"); end >= 0 {
+			line = line[:end]
+		}
+		if line == "org.gradle.dependency.verification" {
+			found = append(found, baselines.Finding{Pos: properties + ":" + strconv.Itoa(i+1), Message: "sets " +
+				"org.gradle.dependency.verification, which makes dependency verification lenient or off: leave it strict"})
+		}
+	}
+	if src, err = os.ReadFile(filepath.Join(root, metadata)); err != nil {
+		return nil, err
+	}
+	text := string(src)
+	start, end := strings.Index(text, "<configuration>"), strings.Index(text, "</configuration>")
+	if strings.Count(text, "<configuration") != 1 || start < 0 || end < start {
+		return append(found, baselines.Finding{Pos: metadata + ":1", Message: "has not one <configuration> block"}), nil
+	}
+	var lines []string
+	for _, line := range strings.Split(xmlComment.ReplaceAllString(text[start+len("<configuration>"):end], ""), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if !slices.Equal(lines, reviewedVerification) {
+		found = append(found, baselines.Finding{
+			Pos:     metadata + ":" + strconv.Itoa(strings.Count(text[:start], "\n")+1),
+			Message: "configures dependency verification other than as reviewed: " + strings.Join(reviewedVerification, ""),
+		})
+	}
+	return found, nil
+}
 
 // goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests. Without one, a test that waits
 // on what never comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured.
@@ -183,7 +272,20 @@ func TestTasksKeepTheRules(t *testing.T) {
 	}
 }
 
-// The rules report each bad task in testdata/tasks, as mise reads it, at its header's # want mark, and nothing else.
+// Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
+// stops a change that loosens the check itself. No task does (gradleVerifiesEveryDependency), nor android/'s files.
+func TestDependencyVerificationStaysStrict(t *testing.T) {
+	found, err := verificationLoosened("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range found {
+		t.Errorf("%s: %s", f.Pos, f.Message)
+	}
+}
+
+// The rules report each bad task in testdata/tasks, as mise reads it, at its header's # want mark, and each loosening
+// in its android/ at its line's, and nothing else.
 func TestTaskRulesOnTheFixture(t *testing.T) {
 	lint := func(dir string) ([]baselines.Finding, error) {
 		all, err := mise.Tasks(t.Context(), dir, mise.Isolated(dir))
@@ -191,7 +293,10 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			return nil, err
 		}
 		lines := headers(t, filepath.Join(dir, "mise.toml"))
-		var found []baselines.Finding
+		found, err := verificationLoosened(dir)
+		if err != nil {
+			return nil, err
+		}
 		for _, rule := range taskRules {
 			for _, p := range rule(all) {
 				found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})

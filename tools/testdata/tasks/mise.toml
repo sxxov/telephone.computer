@@ -1,5 +1,6 @@
 # Tasks for tools/tasks_test.go's rules, which read them through mise: a want mark (# want, then a quoted pattern) on a
-# task's header names the problem a rule must report for that task, and a task without one must have none.
+# task's header names the problem a rule must report for that task, and a task without one must have none. android/
+# holds the Gradle files whose dependency verification the test checks, marked the same way.
 
 [tasks."emulator:plain"] # want "starts an emulator without -no-snapshot: emulator -avd capture -no-window"
 run = "emulator -avd capture -no-window"
@@ -41,3 +42,21 @@ run = "go vet ./... && go test -count=1 ./..."
 
 [tasks."test:bounded"]
 run = "go test -timeout=2m ./... && go test -race -timeout 10m ./..."
+
+[tasks.gradle]
+run = "gradle --no-daemon -p android :app:assembleDebug && grep -F verification android/gradle.properties"
+
+[tasks."gradle:lenient"] # want "loosens Gradle's dependency verification: -Dorg\.gradle\.dependency\.verification=lenient"
+run = "gradle --no-daemon -p android -Dorg.gradle.dependency.verification=lenient :app:assembleDebug"
+
+[tasks."gradle:opts"] # want "loosens Gradle's dependency verification: GRADLE_OPTS=-Dorg\.gradle\.dependency\.verification=off"
+run = "GRADLE_OPTS=-Dorg.gradle.dependency.verification=off gradle -p android help"
+
+[tasks."gradle:off"] # want "loosens Gradle's dependency verification: -F"
+run = "mise exec -- gradle -p android -F off help"
+
+[tasks."gradle:write-metadata"] # want "loosens Gradle's dependency verification: --write-verification-metadata"
+run = "gradle -p android --write-verification-metadata sha256 help"
+
+[tasks."gradle:write-metadata-short"] # want "loosens Gradle's dependency verification: -M"
+run = "./gradlew -M sha256 help"
