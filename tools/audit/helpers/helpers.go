@@ -1,35 +1,42 @@
 // Package helpers counts test helpers outside the harness: functions in product tests that call Helper on a
-// testing.TB. Every tier fakes time, HTTP, databases and the LLM one way, the harness's, so a helper belongs there.
+// testing.TB, and product files other than tests that import testing. Every tier fakes time, HTTP, databases and the
+// LLM one way, the harness's, so a helper belongs there.
 package helpers
 
 import (
 	"go/ast"
 	"go/types"
+	"strconv"
 
 	"golang.org/x/tools/go/analysis"
 
 	"telephone.computer/tools/internal/scope"
 )
 
-// Harness holds the shared test helpers. The harness names its package here once it is built; until then every
-// helper counts.
-var Harness []string
-
-// Analyzer reports each function, outside the harness, that marks itself a test helper.
+// Analyzer reports each function, outside the harness, that marks itself a test helper, and each file outside the
+// harness that imports testing and is no test.
 var Analyzer = &analysis.Analyzer{
 	Name: "helpers",
-	Doc:  "counts test helpers (functions calling t.Helper) in product tests outside the harness",
+	Doc:  "counts test helpers (functions calling t.Helper, and non-test files importing testing) outside the harness",
 	Run:  run,
 }
 
 var helperMethods = map[string]bool{"(*testing.common).Helper": true, "(testing.TB).Helper": true}
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), Harness...) {
+	if !scope.Product(pass) || scope.Under(pass.Pkg.Path(), scope.Harness...) {
 		return nil, nil
 	}
 	for _, file := range pass.Files {
+		if ast.IsGenerated(file) { // such as the test main that go test writes
+			continue
+		}
 		if !scope.TestFile(pass, file) {
+			for _, spec := range file.Imports {
+				if path, err := strconv.Unquote(spec.Path.Value); err == nil && path == "testing" {
+					pass.Reportf(spec.Pos(), "a file that is no test imports testing outside the harness")
+				}
+			}
 			continue
 		}
 		for _, decl := range file.Decls {
