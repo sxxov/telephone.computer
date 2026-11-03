@@ -17,11 +17,8 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 
 | # | Step | Needed by | When |
 | --- | --- | --- | --- |
-| **O-1** | **Sign the test number into WhatsApp on the Android emulator** (below) | V1-14, V1-16 | **Now** |
 | O-2 | Authorize upstream pull requests to mautrix, and name the GitHub account to send them from | V2-28 | Sprint 2 |
 | O-3 | A test Instagram account and a test Facebook account, for the Meta canary | V2-09 | Sprint 2 |
-| O-4 | Ratify the kind (product, engineering, process, authorization) of each decision row | V0-03 | Sprint 0 |
-| O-5 | Confirm the staging-v3 object-storage bucket (Tigris, billed through Fly) is within the staging budget (C133) | V1-10 | Sprint 1 |
 | O-6 | Buy the Apple Developer Program, and decide whether to request the notification-filtering entitlement, using V1-16's numbers (D7). Without it, iOS cannot keep muted chats silent | V4-10, V4-14 | At the end |
 | O-7 | A Google Play Console account (US$25), for Play billing sandboxes and internal testing | V4-02 | Sprint 4 |
 | O-8 | Still outstanding from before: an invite-link domain; a Resend account and domain; the Enterprise contact email; the PiP step pictures; the pairing-guide choice (DR-11) | V4-01, V4-02 | Sprint 4 |
@@ -30,43 +27,26 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-11 | The licence route for distribution (D9) | before any external build | Before release |
 | O-12 | Go-ahead to retire staging v2; re-pair your phone at cutover | V5-01, V5-02 | Sprint 5 |
 | O-14 | Keep your Apple ID signed in to Xcode (the free Personal Team) so side-by-side builds reach your iPhone. Free profiles expire every 7 days, so a reinstall needs the phone reachable | V1-23, V3-08, V3-10 | Sprint 1 |
+| O-16 | Apply to OpenAI for zero data retention on the project, so the retention callout (NF-2) can say so | — | Any time |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
-| O-13 | Confirm the history ring's reading (RFC [§6.4](architecture/rfc-v3.md#64-the-chat-timeline)): the arms count this chat's messages, and "credits" means the Space's memory-import quota | V2-07 | Sprint 2 |
 
-**O-1, step by step.** The emulator exists (V0-06): AVD `telephone-wa-primary`, serial `emulator-5584`. In Terminal:
-1. Start it with a window, and keep the window visible:
-   `emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never`
-2. Download WhatsApp's APK from `https://www.whatsapp.com/android` (agents do not download installers), then install it:
-   `adb -s emulator-5584 install ~/Downloads/WhatsApp.apk`
-3. Open WhatsApp on the emulator and register the **test number**: the one with staging's payment bypass. Type the
-   code it sends to that number's SIM on the Mac keyboard. Optional: Settings > Storage and data > Media auto-download,
-   all three set to "No media", which keeps the Mac's disk from filling.
-4. Leave it signed in, then stop it cleanly: `adb -s emulator-5584 shell svc power shutdown`
-5. Nothing else. Agents link our apps to it as companions with a pairing code, never your own account. The device lab
-   engineer brings it online every 10 days, because WhatsApp drops companions after 14 days without the primary. If
-   the Mac is off for longer, start it once yourself.
-
-WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
+The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
 ## Status
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V0-02 | Archive history and clear the tree | agent-efficiency-consultant, then product-steward | V0-03's draft | S0 | 3 held files left |
-| V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
-| V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
-| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | in progress |
-| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | todo |
-| V1-05 | Ship the Go lint pack and our analyzers | tooling-engineer | — | S1 | in progress |
-| V1-06 | Build the audit, the check, the gate and the nightly run | tooling-engineer | — | S1 | in progress |
+| V0-03 | Make `docs/decisions.md` current and typed | product-steward | — | S0 | recording the owner's ratification |
+| V1-03 | Build the codegen plugin | contracts-engineer | — | S1 | rebasing for the gate |
+| V1-04 | Wire sqlc and migrations | contracts-engineer | — | S1 | rebasing for the gate |
 | V1-07 | Build the test harness pieces | test-architect | V1-04 | S1 | todo |
-| V1-09 | Put the conformance reviewer in the merge loop | chief-architect | V1-06 | S1 | todo |
-| V1-10 | Stand up staging-v3 on Fly | server-engineer | — (the bucket: O-5) | S1 | waiting on O-5 |
+| V1-09 | Put the conformance reviewer in the merge loop | chief-architect | — | S1 | in progress |
+| V1-10 | Stand up staging-v3 on Fly | server-engineer | — | S1 | in progress: the bucket |
 | V1-11 | Build the server skeleton | server-engineer | V1-04, V1-05 | S1 | todo |
-| V1-12 | Run the restore drill | server-engineer | V1-10, V1-11, O-5 | S1 | todo |
-| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security review |
-| V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, V0-06, O-1, O-9 | S1 | todo |
-| V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-1, O-9 | S1 | todo |
+| V1-12 | Run the restore drill | server-engineer | V1-10, V1-11 | S1 | todo |
+| V1-13 | Build the recorder and scrubber into today's core | mautrix-engineer | — | S1 | security re-review of the fixes |
+| V1-14 | Record the seed cases from the test number | mautrix-engineer | V1-13, O-9 | S1 | todo |
+| V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 | S1 | todo |
 | V1-22 | Bind the core into the apps | core-engineer | V1-03 | S1 | todo |
 | V1-17 | Create the iOS project | ios-engineer | V1-03, V1-22 | S1 | todo |
 | V1-18 | Create the Android project | android-engineer | V1-03, V1-22 | S1 | todo |
@@ -82,7 +62,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
 | V2-06 | Define core API v1 and the lifecycle | core-engineer | V2-01, V1-03 | G2a | todo |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
-| V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11, O-13 | G2a | todo |
+| V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
 | V2-12 | Build sign-in and devices | server-engineer | V1-11 | G1 | todo |
@@ -147,24 +127,11 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | Tokens and wall-clock per ticket; doc and recipe sizes | agent-efficiency-consultant |
 | The WhatsApp primary emulator online at least every 10 days; host disk | device-lab-engineer |
 | Restore drill and staging hardening at each gate | server-engineer, security-engineer |
+| `mise run nightly` once a day | delivery-lead |
 
 ---
 
 ## Sprint 0: settle (exit: the tree describes only v3, and agents read the new instructions)
-
-### V0-02 · Archive history and clear the tree
-**Role** agent-efficiency-consultant · **RFC** [§11.7](architecture/rfc-v3.md#117-docs-and-memory) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D10)
-- **Goal.** Docs describe only the present, and the past is one git tag away.
-- **Notes.** Create the local tag `archive/2026-11` (never pushed) on `f5529c5d`, the last commit before V0-01 turned
-  `docs/agents/*` into pointers. Remove plans 000–064, the ledger,
-  `ui-library-ledger`, the superseded requirement text, `target.md`, `anti-patterns.md`, `ui-library.md` and
-  `.agents/skills`. Keep `docs/research/`. A v1 fix that needs old text reads it from the tag. Update every role file
-  that cites a moved file (the art director's and the chat UX design engineer's do).
-- **Left.** Landed in e3c0dc87 (tag on f5529c5d). `docs/requirements/{ui,identity-and-billing,suggest}.md` hold items
-  that neither product.md nor decisions.md carries; the product steward carries or drops each, then deletes the folder
-  and its agents.md line.
-- **Done when.** `docs/` holds the manifesto, team, plan, decisions, product, the RFC, `research/` and `proposals/`,
-  and a link check passes.
 
 ### V0-03 · Make `docs/decisions.md` current and typed
 **Role** product-steward · **With** chief-architect · **RFC** [§11.6](architecture/rfc-v3.md#116-decisions-and-proposals)
@@ -174,13 +141,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   untracked, so read it from the main checkout, not a worktree. Delete superseded rows and keep the ids stable. RFC §16 overrides
   older rows. **The owner ratifies the kinds (O-4)** before the file is final.
 - **Done when.** At most ~60 live rows, each one sentence with a kind, and the owner's ratification recorded.
-
-### V0-06 · Create the WhatsApp primary emulator
-**Role** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) (item 7) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D8)
-- **Goal.** A dedicated, persistent Android emulator that runs WhatsApp as the test number's primary device.
-- **Notes.** The AVD and its commands landed in 5300e4fc (`tools/devices/README.md`). Left: wrap start and stop as
-  `mise` tasks; after O-1, link a test companion by pairing code and unlink it.
-- **Done when.** The owner has finished O-1, and a test companion has linked and unlinked.
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
 
@@ -197,31 +157,6 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Notes.** Numbered SQL per database (control, tenant, core), embedded, with a fresh baseline (D14). The runner
   migrates every file at boot. Enum CHECK lists are generated from proto enums, with an arch test.
 - **Done when.** An empty baseline for each database migrates in a test, and sqlc output is in `gen/`.
-
-### V1-05 · Ship the Go lint pack and our analyzers
-**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder) [§8.3](architecture/rfc-v3.md#83-validate-once) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer)
-- **Goal.** The rules that matter fail the build instead of living in prose.
-- **Notes.** golangci-lint (staticcheck, errcheck, exhaustive, forbidigo, depguard). Our analyzers:
-  - `sensitive` values unwrapped only in `server/ingest` and `server/llm`;
-  - no validation outside boundary packages;
-  - no `DangerousInternals`, SQL on upstream tables, or protocol clients outside `core/networks`;
-  - no network-name checks outside `core/networks`;
-  - no sleeps in tests;
-  - no test reads `docs/`: code holds lists, and docs point to the file.
-
-  Each rule has tests with inline-marked expectations, and a meta-test that it is switched on.
-- **Done when.** Each analyzer catches a bad sample and passes a good one, in CI-equivalent `mise run check`.
-
-### V1-06 · Build the audit, the check, the gate and the nightly run
-**Role** tooling-engineer · **RFC** [§11.5](architecture/rfc-v3.md#115-review-audit-and-coherence) [§9.1](architecture/rfc-v3.md#91-tiers) [§10.2](architecture/rfc-v3.md#102-one-task-runner)
-- **Goal.** One fast check per commit and one honest gate per merge batch, which never overloads the Mac.
-- **Notes.** `tools/audit` holds RFC §11.5's metrics plus the carried-patch count, with shrink-only baselines and
-  `--diff`. `tools/gate` takes a machine-wide lock on a rebased tree, runs batches, and merges only on green in the
-  same command (the Bash tool does not honour `set -e`). `mise run nightly` runs iOS L3, L5, L6 and `-race`. The
-  delivery lead starts it once a day: no background scheduler without the owner's OK. All are tested Go, with
-  `--dry-run`, `--verbose` and `--yes`.
-- **Done when.** `mise run check` takes at most 30 s, `mise run gate` at most 5 min, and two gates started together
-  queue instead of racing.
 
 ### V1-07 · Build the test harness pieces
 **Role** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.4](architecture/rfc-v3.md#94-rules)
@@ -246,7 +181,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** server-engineer · **RFC** [§7.10](architecture/rfc-v3.md#710-deployment-and-operations) [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant)
 - **Goal.** One Fly app, one machine, one volume, one bucket, deployed with `fly deploy`.
 - **Notes.** Live since 36f1518e: one machine and one volume in `sin` (D18), about US$2.93 a month. Only the bucket
-  is left, and it waits for O-5. Secrets are Fly secrets. Touch
+  is left: O-5 approved `telephone-computer-staging-v3-backups` on 2026-11-03. Secrets are Fly secrets. Touch
   only `telephone-computer-staging-v3*`, never the owner's other apps.
 - **Done when.** A hello-world binary serves `/healthz` from the volume-backed machine, and a redeploy keeps the volume.
 
@@ -260,7 +195,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
   - the allowlisted `slog`;
   - panic recovery that logs no arguments;
   - `/healthz`;
-  - migration of every file at boot;
+  - migration of every file at boot with V1-04's `shared/migrate.Up`. The image builds with `CGO_ENABLED=0`, so pick
+    a non-cgo SQLite driver (tests use mattn);
   - the `deferred` table and its one-minute ticker;
   - `mise run dev:server`, with seeded SQLite.
 
@@ -292,7 +228,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Goal.** The walkthrough defects and the core behaviours exist as recorded fixtures.
 - **Notes.** Link a recorder build to the emulator primary as a companion. Record §9.2's seed cases at human pace
   (C130), plus sends of each v1 kind: text, files, images, videos, audio and reactions. Cases that need messages from
-  another person run in the owner's session (O-9). The recorder takes companion slot 1.
+  another person run in the owner's session (O-9). The recorder takes companion slot 1. Record
+  no poll votes or encrypted reactions until the scrubber has synthetic keys for them (V1-13's `doc.go`).
 - **Done when.** Scrubbed fixtures for every seed case are committed after review.
 
 ### V1-16 · Measure the wrong-doorbell rate on Android
@@ -370,7 +307,7 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Goal.** One store for everything a screen shows, which answers with a complete snapshot and then keyed diffs.
 - **Notes.** It follows §5.4's schema, including `chat.capabilities`. One writer plus WAL readers. Observed queries
   return a first snapshot, then insert, update, remove and move diffs. FTS5 uses `shared/searchtext`. The UI never
-  opens the file.
+  opens the file. Core Start runs V1-04's `shared/migrate.Up` on `core/store`'s files.
 - **Done when.** L1 tests pass, and the first snapshot of a 50k-message chat is measured.
 
 ### V2-02 · Build the Matrix side
@@ -515,7 +452,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Notes.** It covers:
   - `RegisterChats`: canonical chats, which doorbell routing and Select All need. It carries the account's own id,
     which the staging phone-number bypass (BI-8) checks;
-  - the rest of `SpaceService`: invites and links, join, leave, remove, roles, transfer, delete, usage, and pausing,
+  - the rest of `SpaceService`: invites and links, join requests that the owner or an admin accepts or declines
+    (SP-5; the RFC has no accept step yet), join, leave, remove, roles, transfer, delete, usage, and pausing,
     resuming and continuing history;
   - invite email through Resend, with `deferred` retries, once O-8 provides the account;
   - deleting a cancelled Space's state after 30 days (BI-6).
@@ -674,8 +612,9 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 ### V3-04 · Build the chats list on iOS
 **Role** chat-ux-engineer · **RFC** [§6.3](architecture/rfc-v3.md#63-state-and-navigation) [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use)
 - **Goal.** The inbox orders and counts exactly as the source does, live. It becomes the list reference module.
-- **Notes.** It is built on `ObserveInbox`, with pins, archives and live unread counts, and no network names. The
-  art director reviews it.
+- **Notes.** It is built on `ObserveInbox`, with pins, archives and live unread counts, and no network names. New
+  chat starts from a compose icon at the top right of Chats, which opens a contact picker for the linked network
+  (CH-14). The art director reviews it.
 - **Done when.** Parity rows CH-1 to CH-3 for the list are evidenced, and the art director passed it.
 
 ### V3-05 · Build the conversation on iOS
@@ -773,7 +712,9 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 - **Notes.** It covers:
   - creating a Space with its selection, and Select All;
   - invites by link, and by email through Resend once O-8 arrives; joining;
-  - roles and the member screen: remove, transfer;
+  - roles and the member screen: remove, transfer. Only the owner changes the plan; admins see usage and seats
+    read-only; before a transfer the app tells the owner that the new owner must subscribe and the old subscription
+    be cancelled, and the Space runs through the current period (SP-6);
   - usage and pauses;
   - Play billing (O-7); the StoreKit client after O-6.
 
@@ -784,7 +725,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 **Role** server-engineer · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** Store purchases become entitlements, verified once and rechecked.
 - **Notes.** App Store Server Notifications v2 (JWS), Play RTDN (Pub/Sub, OIDC), and today's `store_subscriptions`
-  state machine ported. Rechecks run through `deferred`. Plans follow C134.
+  state machine ported. Rechecks run through `deferred`. Plans follow C134. Only the Space owner, who
+  holds the store subscription, changes the plan (SP-6).
 - **Done when.** L4 tests with store fixtures cover every state transition.
 
 ### V4-04 · Build the memories flow and Study mode
