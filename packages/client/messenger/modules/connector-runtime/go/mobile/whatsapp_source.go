@@ -37,18 +37,6 @@ type whatsAppCapture struct {
 	fill *fillTimer
 }
 
-// ownJIDs are the account's own JIDs that are known, without a device: its
-// phone number's and its LID.
-func (capture whatsAppCapture) ownJIDs() []types.JID {
-	var own []types.JID
-	for _, jid := range []types.JID{capture.ownPN, capture.ownLID} {
-		if !jid.IsEmpty() {
-			own = append(own, jid)
-		}
-	}
-	return own
-}
-
 type nativeWhatsAppConnector struct {
 	*wa.WhatsAppConnector
 	loadMu        sync.Mutex

@@ -2,9 +2,9 @@ package mobile
 
 import (
 	"context"
-	"slices"
 	"time"
 
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/types"
@@ -80,8 +80,11 @@ func (runtime *Runtime) nativeStarMessage(request starMessageRequest) (starMessa
 			if err != nil {
 				return refused("the message has no source id")
 			}
-			own := slices.ContainsFunc(target.capture.ownJIDs(), func(jid types.JID) bool { return jid.User == parsed.Sender.User })
-			patch := appstate.BuildStar(parsed.Chat, parsed.Sender, parsed.ID, own, request.Starred)
+			client, ok := target.capture.login.Client.(*wa.WhatsAppClient)
+			if !ok {
+				return refused("the source takes no stars from this phone")
+			}
+			patch := appstate.BuildStar(parsed.Chat, parsed.Sender, parsed.ID, client.IsOwnJID(parsed.Sender), request.Starred)
 			if err := sourceRefusal(target.capture.inner.SendAppState(ctx, patch)); err != nil {
 				return err
 			}

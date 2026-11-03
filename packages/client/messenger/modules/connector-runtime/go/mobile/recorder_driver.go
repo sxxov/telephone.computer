@@ -17,6 +17,9 @@ import (
 	"strings"
 	"time"
 
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/whatsmeow/types"
+
 	"telephone.computer/connector-runtime/replay"
 )
 
@@ -297,8 +300,8 @@ func (d *recorderDriver) listChats() error {
 }
 
 // isSelf is whether a chat is the account's chat with itself: the chat with
-// the account's own phone number or LID, whichever the chat uses. A group's
-// conversation is a group JID, never one of these.
+// the account's own phone number or LID, as mautrix-whatsapp tells its own
+// chat (IsOwnJID).
 func (d *recorderDriver) isSelf(chat chatSummary) bool {
 	source := d.runtime.whatsAppSource
 	source.mu.RLock()
@@ -307,12 +310,9 @@ func (d *recorderDriver) isSelf(chat chatSummary) bool {
 	if !linked {
 		return false
 	}
-	for _, own := range capture.ownJIDs() {
-		if chat.ConversationID == own.String() {
-			return true
-		}
-	}
-	return false
+	client, ok := capture.login.Client.(*wa.WhatsAppClient)
+	jid, err := types.ParseJID(chat.ConversationID)
+	return ok && err == nil && client.IsOwnJID(jid)
 }
 
 func (d *recorderDriver) chat(ref string) (chatSummary, error) {
