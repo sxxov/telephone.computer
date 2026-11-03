@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer, Kotlin rule or arch test, a Kotlin or Swift unit test. Use for every change that needs a test, and first for every bug fix. Replay, snapshot, system and journey tests have no template yet.
+description: Write a test: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer, Kotlin rule or arch test, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. Replay, iOS snapshot, system and journey tests have no template yet.
 ---
 
 # Add a test
@@ -21,7 +21,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
-4. Kotlin: JUnit 5; `runTest`'s dispatcher replaces the code's, so `delay` is virtual; a flow under Turbine's `test {}`.
+4. Kotlin: JUnit 5 (JUnit 4 under Robolectric); `runTest`'s dispatcher replaces the code's; flows: Turbine's `test {}`.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
@@ -33,7 +33,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    returns an error, so `mise run audit` counts no helper.
 
 ## Not built yet
-- L2 replay (V2-27); L3 snapshots and accessibility audits (V2-24); L5 system tests (V4-09); L6 journeys (V3-09).
+- L2 replay (V2-27); iOS L3 snapshots and accessibility audits (V2-24); L5 system tests (V4-09); L6 journeys (V3-09).
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
@@ -45,8 +45,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
   decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
-- Kotlin rules: `android/lint/detekt/src/test/kotlin/computer/telephone/lint/detekt/RulesTest.kt` (and Konsist's)
-  lists what they find; `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks` holds it to the fixtures' marks.
+- Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`. Android L3:
+  `android/build-logic/src/main/kotlin/FeatureConvention.kt`, Roborazzi under Robolectric; `mise run test:android-l3`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
