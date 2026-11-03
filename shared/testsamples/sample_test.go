@@ -186,7 +186,7 @@ func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 						Response: httpstub.Response{Status: tc.model, Body: httpstub.Body(text(window))},
 					})
 				}
-				log := &logtest.Writer{}
+				log := logtest.New(t)
 				handler := memories(httpstub.New(t, exchanges...), slog.New(slog.NewTextHandler(log, nil)))
 				var uploads sync.WaitGroup
 				for _, window := range tc.uploads {

@@ -17,8 +17,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
      replay fixtures), never a real chat. Record it once with `-record` (paid, owner-authorized), read its diff, and
      commit it once the security engineer has reviewed it, as a T8 recording;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
-   - C21: send `logtest.Sentinel` as the content and log to a `logtest.Writer`. Once the server is closed and its
-     goroutines have returned, check each answer with `logtest.Holds` and the log with `logtest.Clean(t, w, lines...)`.
+   - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
+     again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
 4. Kotlin: JUnit 5; `runTest`'s dispatcher replaces the code's, so `delay` is virtual; a flow under Turbine's `test {}`.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.

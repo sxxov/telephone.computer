@@ -33,11 +33,12 @@ type served struct {
 	intercepted atomic.Int32
 }
 
-// serve runs a handler with opts, then an interceptor that counts the calls reaching it, over TLS.
+// serve runs a handler with opts, then an interceptor that counts the calls reaching it, over TLS. Its ErrorLog is
+// checked for the sentinel once it has closed, when the test ends.
 func serve(t *testing.T, handler func(...connect.HandlerOption) (string, http.Handler),
 	opts ...connect.HandlerOption) *served {
 	t.Helper()
-	s := &served{errorLog: &logtest.Writer{}}
+	s := &served{errorLog: logtest.New(t)}
 	count := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			s.intercepted.Add(1)
@@ -126,7 +127,6 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 				t.Errorf("the response holds the sentinel, %s:\n%s", form, got)
 			}
 			misdial(t, srv)
-			srv.Close() // returns once every request has, so nothing writes to the ErrorLog after Clean
 			logtest.Clean(t, srv.errorLog, handshakeError)
 			if n := srv.intercepted.Load(); n != 0 {
 				t.Errorf("%d calls reached the interceptors, want none", n)

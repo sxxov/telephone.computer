@@ -134,46 +134,50 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		var w Writer
+		w := New(t)
 		go func() {
 			time.Sleep(time.Second)
-			slog.New(textLog(&w)).Info("served")
+			slog.New(textLog(w)).Info("served")
 		}()
 		start := time.Now()
-		Clean(t, &w, "msg=served")
+		Clean(t, w, "msg=served")
 		if waited := time.Since(start); waited != time.Second {
 			t.Errorf("Clean returned after %v; want it to wait the second until the line", waited)
 		}
 	})
 }
 
-// Clean fails the test, quoting only the lines that hold the sentinel.
+// Clean fails the test once, quoting only the lines that hold the sentinel, whether the log holds it at Clean or the
+// server writes it as it closes, in a cleanup made after the log.
 func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 	t.Parallel()
 	other := logged(textLog, "the memory was not made")
 	for name, tc := range map[string]struct {
-		before, after string // written before Clean, and after it
-		want          string // what the test fails with, or "" when it passes
+		before, closing string // written before Clean, and by the server as it closes, each followed by a clean line
+		want            string // what the test fails with, or "" when it passes
 	}{
-		"a clean log": {before: other},
-		"held before Clean": {
-			before: other + logged(jsonLog, []byte(Sentinel)) + other, want: "the log holds the sentinel, in base64",
+		"a clean log":       {},
+		"held before Clean": {before: logged(jsonLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
+		"written as the server closes": {
+			closing: logged(textLog, Sentinel), want: "the log holds the sentinel when the test ends, as is",
 		},
-		"written after Clean": {
-			before: other, after: logged(textLog, Sentinel) + other, want: "the sentinel to the log after Clean, as is",
+		"held before Clean and written again as the server closes": {
+			before: logged(jsonLog, []byte(Sentinel)), closing: logged(textLog, Sentinel),
+			want: "the log holds the sentinel, in base64",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var w Writer
 			test := &T{TB: t}
-			if _, err := w.Write([]byte(tc.before)); err != nil {
-				t.Fatal(err)
+			w := New(test)
+			write := func(text string) {
+				if _, err := w.Write([]byte(text + other)); err != nil {
+					t.Error(err)
+				}
 			}
-			Clean(test, &w, "msg=served")
-			if _, err := w.Write([]byte(tc.after)); err != nil {
-				t.Fatal(err)
-			}
+			write(tc.before)
+			test.Cleanup(func() { write(tc.closing) }) // the server's Close, made after the log
+			Clean(test, w, "msg=served")
 			got := test.End()
 			if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
 				t.Errorf("failed with %q; want %q", got, tc.want)
@@ -183,4 +187,16 @@ func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A log Clean checks is made by New, which checks it again when the test ends: Clean fails a zero Writer, at once.
+func TestCleanNeedsALogMadeByNew(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		test := &T{TB: t}
+		Clean(test, &Writer{}, "msg=served")
+		if got := test.End(); len(got) != 1 || !strings.Contains(got[0], "a log made by New") {
+			t.Errorf("failed with %q; want a log made by New", got)
+		}
+	})
 }

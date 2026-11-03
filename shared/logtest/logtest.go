@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -72,27 +73,40 @@ func Holds(text string) (form string, ok bool) {
 	return "", false
 }
 
-// Clean fails t if w holds the sentinel in any form Holds finds. Call it once the server under test is closed and its
-// goroutines have returned, so nothing writes to w after it. It first waits until w holds line and each of more, lines
-// the code under test logs on its way, which prove w is the sink it writes to: a log no line proves could be anyone's.
-// In a synctest bubble, a line never written fails at once, as a deadlock. It checks w again when t ends.
+// New returns a Writer for the log of the code under test, which t checks for the sentinel when it ends. Make it before
+// the server under test: a test's cleanups run last first, so the check runs after the server's own, such as its
+// Close, once its goroutines have returned and nothing writes to the log.
+func New(t testing.TB) *Writer {
+	t.Helper()
+	w := &Writer{checked: true}
+	t.Cleanup(func() { clean(t, w, "the log holds the sentinel when the test ends") })
+	return w
+}
+
+// Clean fails t if w, made by New, holds the sentinel in any form Holds finds. It first waits until w holds line and
+// each of more, lines the code under test logs on its way, which prove w is the sink it writes to: a log no line proves
+// could be anyone's. In a synctest bubble, a line never written fails at once, as a deadlock. New's check, when t ends,
+// covers what the code writes after Clean.
 func Clean(t testing.TB, w *Writer, line string, more ...string) {
 	t.Helper()
+	if !w.checked {
+		t.Error("logtest: Clean needs a log made by New, which checks it again when the test ends")
+		return
+	}
 	for _, l := range append([]string{line}, more...) {
 		<-w.Seen(l)
 	}
-	if clean(t, w, "the log holds the sentinel") {
-		t.Cleanup(func() { clean(t, w, "something wrote the sentinel to the log after Clean") })
-	}
+	clean(t, w, "the log holds the sentinel")
 }
 
-// clean fails t if w holds the sentinel, quoting the lines that hold it, or the whole log when it spans lines.
-func clean(t testing.TB, w *Writer, problem string) bool {
+// clean fails t if w holds the sentinel, once for w: quoting the lines that hold it, or the whole log when it spans
+// lines.
+func clean(t testing.TB, w *Writer, problem string) {
 	t.Helper()
 	text := w.String()
 	form, ok := Holds(text)
-	if !ok {
-		return true
+	if !ok || w.reported.Swap(true) {
+		return
 	}
 	var holding strings.Builder
 	for line := range strings.Lines(text) {
@@ -104,15 +118,17 @@ func clean(t testing.TB, w *Writer, problem string) bool {
 		holding.WriteString(text)
 	}
 	t.Errorf("logtest: %s, %s, in:\n%s", problem, form, strings.TrimSuffix(holding.String(), "\n"))
-	return false
 }
 
 // Writer keeps everything written to it, from any goroutine: a server's ErrorLog (log.New), a slog handler's output,
-// or a command's. Its zero value is ready to use.
+// or a command's. Its zero value is ready to use, for output a test reads with Seen and String; a log Clean checks is
+// made by New.
 type Writer struct {
-	mu      sync.Mutex
-	text    strings.Builder
-	waiting []wait
+	mu       sync.Mutex
+	text     strings.Builder
+	waiting  []wait
+	checked  bool        // made by New, which checks it when the test ends
+	reported atomic.Bool // the test failed with the sentinel in it
 }
 
 type wait struct {
