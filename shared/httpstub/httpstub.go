@@ -10,7 +10,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -155,7 +157,8 @@ var record = flag.Bool("record", false, "httpstub: send each cassette's requests
 
 // Cassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
 // sends each request to the network instead and, when the test ends, writes what was sent and answered to file,
-// scrubbed of credentials and of every response header but keptHeaders.
+// scrubbed of every request header's value but publicHeaders' and of every response header but keptHeaders. It
+// refuses to record a URL whose query may hold a credential.
 func Cassette(t testing.TB, file string) *http.Client {
 	t.Helper()
 	if *record {
@@ -174,10 +177,14 @@ func Cassette(t testing.TB, file string) *http.Client {
 	return New(t, exchanges...)
 }
 
-// credentials are the request headers that carry a credential or name the account. A cassette keeps no request
-// header, and the recorder replaces each of these values, and the token after an auth scheme, wherever an upstream
-// echoes it: in a URL, a body or a kept header.
-var credentials = []string{"Authorization", "Proxy-Authorization", "Cookie", "Openai-Organization", "Openai-Project"}
+// publicHeaders are the only request headers whose values are no secret. A cassette keeps no request header, and the
+// recorder takes every other one's value, and its last word, such as the token after an auth scheme, for a
+// credential, which it replaces wherever an upstream echoes it: in a URL, a body or a kept header.
+var publicHeaders = []string{"Content-Type", "Accept", "Content-Length", "User-Agent"}
+
+// credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token or
+// X-Amz-Signature. The recorder refuses a URL with one, since a cassette keeps its URL whole.
+var credentialParams = []string{"key", "token", "secret", "sig", "auth"}
 
 // keptHeaders are the only response headers a cassette keeps: what a client acts on. The rest (cookies, request
 // and organization ids, rate limits) never reach it.
@@ -188,6 +195,7 @@ const scrubbed = "[scrubbed]"
 
 // recorder sends each request to next, and keeps what was sent and answered.
 type recorder struct {
+	t         testing.TB
 	next      http.RoundTripper
 	mu        sync.Mutex
 	exchanges []Exchange
@@ -196,7 +204,7 @@ type recorder struct {
 
 // recordTo returns a client that sends through next, and writes the exchanges, scrubbed, to file when the test ends.
 func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
-	r := &recorder{next: next}
+	r := &recorder{t: t, next: next}
 	t.Cleanup(func() {
 		if err := r.write(file); err != nil {
 			t.Error(err)
@@ -208,6 +216,12 @@ func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	body, err := read(req.Body)
 	if err != nil {
+		return nil, err
+	}
+	if param, ok := credentialParam(req.URL.Query()); ok {
+		err := fmt.Errorf("httpstub: refused to record %s %s%s: its query parameter %s may hold a credential, which "+
+			"the cassette would keep; send it in a header", req.Method, req.URL.Host, req.URL.Path, param)
+		r.t.Error(err)
 		return nil, err
 	}
 	out := req.Clone(req.Context())
@@ -229,8 +243,11 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, name := range credentials {
-		for _, v := range req.Header.Values(name) {
+	for name, values := range req.Header {
+		if slices.Contains(publicHeaders, http.CanonicalHeaderKey(name)) {
+			continue
+		}
+		for _, v := range values {
 			fields := strings.Fields(v)
 			r.secrets = append(r.secrets, v)
 			if len(fields) > 1 {
@@ -243,6 +260,18 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		Response: Response{Status: resp.StatusCode, Header: header, Body: answer},
 	})
 	return resp, nil
+}
+
+// credentialParam returns the first of query's parameters whose name holds one of credentialParams, in any case.
+func credentialParam(query url.Values) (string, bool) {
+	for _, name := range slices.Sorted(maps.Keys(query)) {
+		for _, word := range credentialParams {
+			if strings.Contains(strings.ToLower(name), word) {
+				return name, true
+			}
+		}
+	}
+	return "", false
 }
 
 // write writes the exchanges to file with every credential replaced, longest first, so none survives in part.

@@ -137,6 +137,8 @@ const (
 	project = "proj_owner0123"
 	cookie  = "__cf_bm=cookie0123"
 	reqID   = "req_0123456789"
+	apiKey  = "xk-test-fedcba9876543210"
+	googKey = "gk-test-0011223344556677"
 )
 
 const responses = "https://api.openai.example/v1/responses"
@@ -150,7 +152,8 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 		"X-Request-Id": {reqID},
 	}}
 	refusal := Response{Status: 401, Header: http.Header{"Content-Type": {"application/json"}},
-		Body: Body(`{"error":{"message":"Incorrect API key provided: ` + key + `"}}`)}
+		Body: Body(`{"error":{"message":"Incorrect API key provided: ` + key + `, x-api-key ` + apiKey +
+			`, x-goog-api-key ` + googKey + `"}}`)}
 	sends := []Request{
 		{"POST", responses, Body(`{"model":"m","input":"hi","store":false}`)},
 		{"GET", "https://api.openai.example/v1/models", nil},
@@ -164,10 +167,15 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			req.Header.Set("Content-Type", "application/json") // public headers, whose values the upstream may echo
+			req.Header.Set("Accept", "application/json")
+			req.Header.Set("User-Agent", "httpstub-test")
 			if credentials {
 				req.Header.Set("Authorization", "Bearer "+key)
 				req.Header.Set("OpenAI-Organization", org)
 				req.Header.Set("OpenAI-Project", project)
+				req.Header.Set("X-Api-Key", apiKey)
+				req.Header.Set("X-Goog-Api-Key", googKey)
 			}
 			resp, err := client.Do(req)
 			if err != nil {
@@ -188,7 +196,7 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{key, org, project, cookie, reqID} {
+	for _, secret := range []string{key, org, project, cookie, reqID, apiKey, googKey} {
 		if strings.Contains(string(data), secret) {
 			t.Errorf("the cassette holds %s:\n%s", secret, data)
 		}
@@ -196,9 +204,48 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	t.Run("play", func(t *testing.T) {
 		played := send(t, Cassette(t, cassette), false)
 		want := slices.Clone(recorded)
-		want[1] = strings.ReplaceAll(want[1], key, scrubbed)
+		for _, secret := range []string{key, apiKey, googKey} {
+			want[1] = strings.ReplaceAll(want[1], secret, scrubbed)
+		}
 		if !slices.Equal(played, want) {
 			t.Errorf("played %q; want what was recorded, scrubbed: %q", played, want)
 		}
 	})
+}
+
+// A cassette keeps a URL whole, so the recorder refuses one whose query may hold a credential: it sends nothing, and
+// fails the test naming the parameter, never its value.
+func TestTheRecorderRefusesAURLWithACredentialInItsQuery(t *testing.T) {
+	t.Parallel()
+	const value = "v4lue-0f-the-credential"
+	for query, refused := range map[string]bool{
+		"api_key=" + value: true, "access_token=" + value: true, "client_secret=" + value: true,
+		"X-Amz-Signature=" + value: true, "auth=" + value: true, "limit=10&model=" + value: false,
+	} {
+		t.Run(query, func(t *testing.T) {
+			t.Parallel()
+			var network []Exchange // the strict stub fails t for a request it does not expect
+			if !refused {
+				network = append(network, exchange("GET", api+"?"+query, "", 200, "ok"))
+			}
+			recording, cassette := &logtest.T{TB: t}, filepath.Join(t.TempDir(), "cassette.json")
+			req, err := http.NewRequestWithContext(t.Context(), "GET", api+"?"+query, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, sendErr := recordTo(recording, cassette, New(t, network...).Transport).Do(req)
+			reported := strings.Join(recording.End(), "\n")
+			data, err := os.ReadFile(cassette)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if refused && (sendErr == nil || !strings.Contains(reported, "query parameter") ||
+				strings.Contains(reported+string(data), value)) {
+				t.Errorf("sent: %v; reported %q; recorded %s; want a refusal that names no value", sendErr, reported, data)
+			}
+			if !refused && (sendErr != nil || reported != "" || !strings.Contains(string(data), value)) {
+				t.Errorf("sent: %v; reported %q; recorded %s; want the exchange recorded", sendErr, reported, data)
+			}
+		})
+	}
 }
