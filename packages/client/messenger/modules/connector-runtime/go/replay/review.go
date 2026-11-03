@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -195,8 +194,13 @@ type Stamp struct {
 	Reviewed string `json:"reviewed"`
 }
 
-// Approve stamps the recording at path as reviewed by reviewer. It refuses
-// a recording with withheld lines or any anomaly.
+// Approver is the one reviewer whose stamp lets a recording be committed:
+// the security engineer, who owns the scrubber's guarantees. Adding another
+// is a change the security engineer reviews.
+const Approver = "security-engineer"
+
+// Approve stamps the recording at path as reviewed by reviewer, who must be
+// the Approver. It refuses a recording with withheld lines or any anomaly.
 func Approve(path, reviewer string, on time.Time) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
@@ -207,8 +211,8 @@ func Approve(path, reviewer string, on time.Time) error {
 		return err
 	}
 	switch {
-	case strings.TrimSpace(reviewer) == "":
-		return errors.New("replay: a stamp names its reviewer")
+	case reviewer != Approver:
+		return fmt.Errorf("replay: only %s approves a recording, not %q", Approver, reviewer)
 	case len(review.Withheld) > 0 || len(review.Anomalies) > 0:
 		return fmt.Errorf("replay: the recording has %d withheld line types and %d anomalies; fix them before approving",
 			len(review.Withheld), len(review.Anomalies))
@@ -220,8 +224,8 @@ func Approve(path, reviewer string, on time.Time) error {
 	return os.WriteFile(path+".review", append(stamp, '\n'), 0o644)
 }
 
-// CheckReviewed reports whether the recording at path carries a stamp for
-// its exact bytes.
+// CheckReviewed reports whether the recording at path carries the
+// Approver's dated stamp for its exact bytes.
 func CheckReviewed(path string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
@@ -236,7 +240,10 @@ func CheckReviewed(path string) error {
 		return err
 	}
 	sum := sha256.Sum256(recording)
-	if stamp.SHA256 != hex.EncodeToString(sum[:]) || stamp.Reviewer == "" {
+	if _, err := time.Parse(time.DateOnly, stamp.Reviewed); stamp.Reviewer != Approver || err != nil {
+		return fmt.Errorf("replay: %s is stamped by %q on %q, not by %s on a date", path, stamp.Reviewer, stamp.Reviewed, Approver)
+	}
+	if stamp.SHA256 != hex.EncodeToString(sum[:]) {
 		return fmt.Errorf("replay: %s changed since %s reviewed it", path, stamp.Reviewer)
 	}
 	return nil

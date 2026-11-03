@@ -75,11 +75,17 @@
 //     anomaly, or a real name, word or number in those lists, stops the
 //     commit: the scrubber gets a rule and a test first, then the case is
 //     recorded again.
-//  6. Approve: put the recording at testdata/whatsapp/<case>/recording.jsonl
-//     and run the review again with -approve -reviewer <name>; it refuses a
-//     recording with an anomaly or a withheld line. The stamp,
-//     <recording>.review, holds the sha256 of the exact bytes reviewed.
-//     TestEveryCommittedRecordingIsReviewed fails for a recording without a
-//     matching stamp, so nothing unreviewed or edited after review passes.
+//  6. Approve: put the recording at testdata/whatsapp/<case>/recording.jsonl;
+//     the security engineer (Approver) runs the review again with -approve
+//     -reviewer security-engineer. It refuses a recording with an anomaly
+//     or a withheld line. The stamp, <recording>.review, holds the sha256 of
+//     the exact bytes reviewed and the date, and
+//     TestEveryCommittedRecordingIsReviewed fails for a recording without
+//     the Approver's dated stamp for its bytes. The stamp is a guard, not a
+//     proof: anyone can pass -reviewer security-engineer. What holds the
+//     line is the security engineer reviewing the diff that adds each
+//     recording and its stamp, with kept-fields.golden and
+//     size-fields.golden in that review; a scrubber change that alters
+//     either list gets a fresh security review.
 //  7. Commit the recording with its stamp.
 package replay

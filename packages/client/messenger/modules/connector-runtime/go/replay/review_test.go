@@ -2,6 +2,9 @@ package replay
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -158,7 +161,7 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	if Approve(path, "", time.Now()) == nil {
 		t.Fatal("a stamp without a reviewer was written")
 	}
-	if err := Approve(path, "mautrix-engineer", time.Now()); err != nil {
+	if err := Approve(path, Approver, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckReviewed(path); err != nil {
@@ -176,5 +179,39 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	}
 	if CheckReviewed(path) == nil {
 		t.Fatal("a recording changed after its review passed")
+	}
+}
+
+// Only the security engineer approves a recording, on a date: a stamp for the
+// right bytes by anyone else (its author among them), or with no date, does
+// not pass, and Approve writes no such stamp.
+func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "recording.jsonl")
+	recording := recordSession(t, testKey)
+	if err := os.WriteFile(path, recording, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Approve(path, "mautrix-engineer", time.Now()) == nil {
+		t.Error("the author approved their own recording")
+	}
+	sum := sha256.Sum256(recording)
+	for _, stamp := range []Stamp{
+		{Reviewer: "mautrix-engineer (author; security-engineer review pending)", Reviewed: "2026-11-03"},
+		{Reviewer: "security-engineer, mautrix-engineer", Reviewed: "2026-11-03"},
+		{Reviewer: Approver, Reviewed: "today"},
+		{Reviewer: Approver},
+	} {
+		stamp.SHA256 = hex.EncodeToString(sum[:])
+		encoded, err := json.Marshal(stamp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path+".review", encoded, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if CheckReviewed(path) == nil {
+			t.Errorf("a stamp by %q on %q passed", stamp.Reviewer, stamp.Reviewed)
+		}
 	}
 }
