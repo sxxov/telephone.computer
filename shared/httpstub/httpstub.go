@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -157,11 +158,12 @@ var record = flag.Bool("record", false, "httpstub: send each cassette's requests
 // Cassette returns a client that answers from the cassette file as New answers its exchanges. Under -record it
 // sends each request to the network instead and, when the test ends, writes what was sent and answered to file,
 // scrubbed of every request header's value but publicHeaders' and of every response header but keptHeaders. It
-// refuses to record a URL whose query may hold a credential.
+// refuses to record a URL whose query may hold a credential. It records over a direct connection, never through a
+// proxy the environment names, as the product's clients connect.
 func Cassette(t testing.TB, file string) *http.Client {
 	t.Helper()
 	if *record {
-		live := http.DefaultTransport.(*http.Transport).Clone()
+		live := &http.Transport{ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second}
 		t.Cleanup(live.CloseIdleConnections)
 		return recordTo(t, file, live)
 	}

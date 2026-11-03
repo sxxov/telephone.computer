@@ -42,14 +42,18 @@ var decoders = map[string]int{
 	"(*google.golang.org/protobuf/encoding/protojson.UnmarshalOptions).Unmarshal": 1,
 }
 
-// environment are the functions that read the process's environment, called or passed as a value: os's, the folders
-// os takes from it (HOME, XDG_CACHE_HOME, XDG_CONFIG_HOME and TMPDIR among them), and the syscall and
-// golang.org/x/sys/unix ones that os's call.
+// environment are the functions and variables that read the process's environment, used in any way: os's, the
+// folders os takes from it (HOME, XDG_CACHE_HOME, XDG_CONFIG_HOME and TMPDIR among them), the syscall and
+// golang.org/x/sys/unix ones that os's call, and net/http's proxy from the environment (HTTP_PROXY, HTTPS_PROXY,
+// NO_PROXY) with the default transport and client that use it and the package-level requests that send through them.
+// A client is built with an explicit Transport instead.
 var environment = map[string]bool{
 	"os.Getenv": true, "os.LookupEnv": true, "os.Environ": true, "os.ExpandEnv": true,
 	"os.UserHomeDir": true, "os.UserCacheDir": true, "os.UserConfigDir": true, "os.TempDir": true,
 	"syscall.Getenv": true, "syscall.Environ": true,
 	"golang.org/x/sys/unix.Getenv": true, "golang.org/x/sys/unix.Environ": true,
+	"net/http.ProxyFromEnvironment": true, "net/http.DefaultTransport": true, "net/http.DefaultClient": true,
+	"net/http.Get": true, "net/http.Head": true, "net/http.Post": true, "net/http.PostForm": true,
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -70,11 +74,11 @@ func run(pass *analysis.Pass) (any, error) {
 				if !boundary && obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
-				fn, ok := obj.(*types.Func)
-				if ok && !readsEnvironment && environment[fn.FullName()] {
+				if name := qualified(obj); !readsEnvironment && environment[name] {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
-						"read: take the value from the configuration they pass in", fn.FullName())
+						"read: take the value from the configuration they pass in", name)
 				}
+				fn, ok := obj.(*types.Func)
 				if ok && !readsTemporary && temporary[fn.FullName()] && !given[node] {
 					pass.Reportf(node.Pos(), "%s without a folder reads TMPDIR, the environment, which only "+
 						"server/config, a main package and the harness read: pass the folder in", fn.FullName())
@@ -194,6 +198,20 @@ func intoProc(p string) bool {
 		}
 	}
 	return false
+}
+
+// qualified is the full name of a function, such as os.Getenv or (*os.File).Name, or of a package-level variable,
+// such as net/http.DefaultClient, or "" for any other object.
+func qualified(obj types.Object) string {
+	switch obj := obj.(type) {
+	case *types.Func:
+		return obj.FullName()
+	case *types.Var:
+		if obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
+			return obj.Pkg().Path() + "." + obj.Name()
+		}
+	}
+	return ""
 }
 
 func checkDecode(pass *analysis.Pass, call *ast.CallExpr) {
