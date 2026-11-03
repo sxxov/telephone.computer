@@ -53,8 +53,8 @@ WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
 | V0-02 | Archive history and clear the tree | agent-efficiency-consultant | V0-03, V0-04 | S0 | todo |
-| V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | todo |
-| V0-04 | Write `docs/product.md` | product-steward | V0-03 | S0 | todo |
+| V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | waiting on O-4 |
+| V0-04 | Write `docs/product.md` | product-steward | V0-03's draft | S0 | in progress |
 | V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-01 | Lay out the monorepo and `mise` | tooling-engineer | — | S1 | todo |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | V1-01 | S1 | todo |
