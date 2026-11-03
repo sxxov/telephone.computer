@@ -62,10 +62,13 @@ var Boundaries = []string{Root + "/server/api", Root + "/server/billing", Root +
 // Validators are the protovalidate modules, which only Boundaries call.
 var Validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
 
-// Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, and
-// the captured log with the content sentinel (the fake clock is the standard library's testing/synctest). They alone
-// hold the tests' shared helpers, and they decode their own fixture files, which is where those enter.
-var Harness = []string{Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest"}
+// Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, the
+// captured log with the content sentinel, and the child process a test is killed in (the fake clock is the standard
+// library's testing/synctest). They alone hold the tests' shared helpers, and they decode their own fixture files,
+// which is where those enter.
+var Harness = []string{
+	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
+}
 
 // Elements are the types a value of type t holds through pointers, slices, arrays, channels and maps (key, then value),
 // each followed down to the first type that is none of these: t itself when it is none. A named type is not looked

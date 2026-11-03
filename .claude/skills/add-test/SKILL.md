@@ -17,6 +17,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
      replay fixtures), never a real chat. Record it once with `-record` (paid, owner-authorized), read its diff, and
      commit it once the security engineer has reviewed it, as a T8 recording;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
+   - kill -9: `killtest.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
@@ -32,8 +33,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    returns an error, so `mise run audit` counts no helper.
 
 ## Not built yet
-- L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
-- L3 snapshots and accessibility audits, generated from previews (V2-24); L5 system tests (V4-09).
+- L2 replay: player and v3 recorder (V2-27). L3 snapshots and accessibility audits (V2-24). L5 system tests (V4-09).
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
   `android/core-binding/src/androidTest`); the nightly runs iOS's (`test:ios-l6`), and V1-18 wires in Android's.
 
