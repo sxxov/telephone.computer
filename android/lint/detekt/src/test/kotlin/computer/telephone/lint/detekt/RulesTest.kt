@@ -1,5 +1,6 @@
 package computer.telephone.lint.detekt
 
+import computer.telephone.lint.findings.Finding
 import computer.telephone.lint.findings.assertEveryRuleIsOn
 import computer.telephone.lint.findings.assertListed
 import io.github.detekt.tooling.api.DetektProvider
@@ -22,10 +23,10 @@ private val fixtures = Path.of("src/test/fixtures").absolute()
 
 private val provider = TelephoneRuleSetProvider()
 
-// What our rule set finds over the fixtures, with detekt.yml as check:android runs it: one finding a line, as
-// file:line: Rule: message, the file relative to the fixtures.
+// What our rule set finds over the fixtures, with detekt.yml as check:android runs it, each at its file relative to the
+// fixtures.
 @OptIn(UnstableApi::class)
-private val findings: List<String> by lazy {
+private val findings: List<Finding> by lazy {
     val spec =
         ProcessingSpec {
             project { inputPaths = listOf(fixtures) }
@@ -49,7 +50,7 @@ private val findings: List<String> by lazy {
                 it.location.filePath.absolutePath
                     .relativeTo(fixtures)
                     .invariantSeparatorsPathString
-            "$file:${it.location.source.line}: ${it.id}: ${it.message}"
+            Finding(file, it.location.source.line, it.id, it.message)
         }
 }
 

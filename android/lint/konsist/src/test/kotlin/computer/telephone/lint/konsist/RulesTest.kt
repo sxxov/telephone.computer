@@ -1,6 +1,7 @@
 package computer.telephone.lint.konsist
 
 import com.lemonappdev.konsist.api.Konsist
+import computer.telephone.lint.findings.Finding
 import computer.telephone.lint.findings.assertEveryRuleIsOn
 import computer.telephone.lint.findings.assertListed
 import org.junit.jupiter.api.Test
@@ -20,9 +21,12 @@ private fun files(dir: Path) =
 
 // What every rule finds under dir, each finding at its file relative to dir.
 private fun findings(dir: Path): List<Finding> =
-    rules.flatMap { it(files(dir)) }.map { it.copy(at = it.at.removePrefix("$dir/")) }
+    rules.flatMap { it(files(dir)) }.map { it.copy(file = it.file.removePrefix("$dir/")) }
 
-// A rule is a public function of Rules.kt that takes the files; its findings start with its name, capitalised.
+// What the rules find over the fixtures, read once for both tests.
+private val fixtureFindings by lazy { findings(fixtures) }
+
+// A rule is a public function of Rules.kt that takes the files; its findings name it, capitalised.
 private fun Method.isRule() = Modifier.isPublic(modifiers) && parameterTypes.contentEquals(arrayOf(List::class.java))
 
 private fun rule(function: String) = function.replaceFirstChar { it.uppercase() }
@@ -35,7 +39,7 @@ class RulesTest {
     }
 
     @Test
-    fun rulesFindTheListedFindings() = assertListed(findings(fixtures).map { "${it.at}: ${it.message}" })
+    fun rulesFindTheListedFindings() = assertListed(fixtureFindings)
 
     // A rule is a public function in Rules.kt, switched on in rules.
     @Test
@@ -47,6 +51,6 @@ class RulesTest {
                 .filter { it.isRule() }
                 .map { rule(it.name) }
         val on = rules.map { rule((it as KFunction<*>).name) }
-        assertEveryRuleIsOn(declared, on, findings(fixtures).map { "${it.at}: ${it.message}" })
+        assertEveryRuleIsOn(declared, on, fixtureFindings)
     }
 }

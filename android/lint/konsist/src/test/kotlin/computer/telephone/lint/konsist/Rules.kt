@@ -2,6 +2,7 @@ package computer.telephone.lint.konsist
 
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.provider.KoLocationProvider
+import computer.telephone.lint.findings.Finding
 
 // The architecture rules. Each takes Kotlin files and returns what it finds, at the file's absolute path; every public
 // function here is one, and rules switches it on.
@@ -14,7 +15,9 @@ fun featurePackage(files: List<KoFileDeclaration>): List<Finding> =
         val own = area(file.path)?.let { "computer.telephone.feature.$it" } ?: return@mapNotNull null
         val name = file.packagee?.name.orEmpty()
         if (name == own || name.startsWith("$own.")) return@mapNotNull null
-        Finding(file.packagee?.let(::at) ?: "${file.path}:1", "FeaturePackage: $name is not in $own")
+        val message = "$name is not in $own"
+        file.packagee?.let { finding(it, "FeaturePackage", message) }
+            ?: Finding(file.path, 1, "FeaturePackage", message)
     }
 
 // FeatureImport: a feature module reaches the core only through core-client's CoreAPI (RFC 6.3), so it imports no
@@ -23,7 +26,7 @@ fun featureImport(files: List<KoFileDeclaration>): List<Finding> =
     files.flatMap { file ->
         val area = area(file.path) ?: return@flatMap emptyList()
         file.imports.mapNotNull { import ->
-            forbidden(import.name, area)?.let { Finding(at(import), "FeatureImport: ${import.name} $it") }
+            forbidden(import.name, area)?.let { finding(import, "FeatureImport", "${import.name} $it") }
         }
     }
 
@@ -50,7 +53,7 @@ fun featureAlias(files: List<KoFileDeclaration>): List<Finding> =
         file.imports.mapNotNull { import ->
             val alias = import.alias?.name ?: return@mapNotNull null
             if (unrenamed.none { import.name.startsWith(it) }) return@mapNotNull null
-            Finding(at(import), "FeatureAlias: ${import.name} as $alias hides it from detekt's rules: use its name")
+            finding(import, "FeatureAlias", "${import.name} as $alias hides it from detekt's rules: use its name")
         }
     }
 
@@ -66,5 +69,12 @@ private val unrenamed =
 // The feature module a file is in, feature/<area>, or null outside one.
 private fun area(path: String) = Regex("/feature/([^/]+)/").find(path)?.groupValues?.get(1)
 
-// A declaration's file and line, from Konsist's path:line:column.
-private fun at(declaration: KoLocationProvider) = declaration.location.substringBeforeLast(':')
+// A rule's finding at a declaration's file and line, from Konsist's path:line:column.
+private fun finding(
+    declaration: KoLocationProvider,
+    rule: String,
+    message: String,
+): Finding {
+    val at = declaration.location.substringBeforeLast(':')
+    return Finding(at.substringBeforeLast(':'), at.substringAfterLast(':').toInt(), rule, message)
+}
