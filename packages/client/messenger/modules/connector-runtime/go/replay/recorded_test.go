@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 // The seed cases (cases.go), recorded from the test number
@@ -18,6 +20,25 @@ import (
 func recordedCase(t *testing.T, name string) ([]byte, []Entry) {
 	t.Helper()
 	return readCase(t, CasePath("testdata", name))
+}
+
+// decodedInlineHistory is the inline history a recorded value carries,
+// decoded, or nil when it carries none.
+func decodedInlineHistory(t *testing.T, value any) *waHistorySync.HistorySync {
+	t.Helper()
+	message, ok := value.(*events.Message)
+	if !ok {
+		return nil
+	}
+	blob := message.Message.GetProtocolMessage().GetHistorySyncNotification().GetInitialHistBootstrapInlinePayload()
+	if len(blob) == 0 {
+		return nil
+	}
+	history, err := DecodeHistory(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return history
 }
 
 // readCase reads the recording at path.

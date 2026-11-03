@@ -70,15 +70,7 @@ func searchable(t *testing.T, recording []byte, entries []Entry) string {
 	t.Helper()
 	text := []string{string(recording)}
 	for _, entry := range entries {
-		message, ok := entry.Decoded.(*events.Message)
-		if !ok {
-			continue
-		}
-		if blob := message.Message.GetProtocolMessage().GetHistorySyncNotification().GetInitialHistBootstrapInlinePayload(); len(blob) > 0 {
-			history, err := DecodeHistory(blob)
-			if err != nil {
-				t.Fatal(err)
-			}
+		if history := decodedInlineHistory(t, entry.Decoded); history != nil {
 			text = append(text, protojson.Format(history))
 		}
 	}
@@ -184,13 +176,13 @@ func checkHistoryReferences(t *testing.T) {
 	for _, entry := range again {
 		switch value := entry.Decoded.(type) {
 		case *events.Message:
-			notice := value.Message.GetProtocolMessage().GetHistorySyncNotification()
-			if len(notice.GetInitialHistBootstrapInlinePayload()) == 0 {
+			history := decodedInlineHistory(t, value)
+			if history == nil {
 				continue
 			}
-			history, err := DecodeHistory(notice.GetInitialHistBootstrapInlinePayload())
-			if err != nil || history.GetSyncType().String() != notice.GetSyncType().String() {
-				t.Errorf("inline %s history: %v, %v", notice.GetSyncType(), history.GetSyncType(), err)
+			notice := value.Message.GetProtocolMessage().GetHistorySyncNotification()
+			if history.GetSyncType().String() != notice.GetSyncType().String() {
+				t.Errorf("inline %s history decodes as %s", notice.GetSyncType(), history.GetSyncType())
 			}
 			inline++
 		case *events.HistorySync:
