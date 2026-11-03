@@ -65,8 +65,11 @@ var Boundaries = []string{
 	Root + "/server/api", Root + "/server/billing", Config, Root + "/core/bridge", Root + "/shared/gen",
 }
 
-// Validators are the protovalidate modules, which only Boundaries call.
-var Validators = []string{"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go"}
+// Validators are the protovalidate modules, and Connect's interceptor that runs protovalidate, which only Boundaries
+// call.
+var Validators = []string{
+	"buf.build/go/protovalidate", "github.com/bufbuild/protovalidate-go", "connectrpc.com/validate",
+}
 
 // Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, the
 // captured log with the content sentinel, and the child process a test is killed in (the fake clock is the standard
