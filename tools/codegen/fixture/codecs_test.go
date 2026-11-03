@@ -106,14 +106,16 @@ func TestARequestThatDoesNotDecodeFailsWithoutQuotingIt(t *testing.T) {
 			if status != http.StatusBadRequest || !strings.HasSuffix(got, "\n"+fixed) {
 				t.Errorf("got %d\n%s\nwant %d with the body %s", status, got, http.StatusBadRequest, fixed)
 			}
-			if strings.Contains(got+srv.errorLog.String(), logtest.Sentinel) {
-				t.Errorf("the sentinel reached the response or the ErrorLog:\n%s\n%s", got, srv.errorLog.String())
+			if form, holds := logtest.Holds(got); holds {
+				t.Errorf("the response holds the sentinel, %s:\n%s", form, got)
 			}
+			srv.Close() // returns once every request has, so nothing writes to the ErrorLog after Clean
+			logtest.Clean(t, srv.errorLog)
 			if n := srv.intercepted.Load(); n != 0 {
 				t.Errorf("%d calls reached the interceptors, want none", n)
 			}
-			if _, quoted := post(t, serve(t, connects), tc.contentType, tc.body); strings.Contains(quoted,
-				logtest.Sentinel) != tc.connectQuotes {
+			_, quoted := post(t, serve(t, connects), tc.contentType, tc.body)
+			if _, holds := logtest.Holds(quoted); holds != tc.connectQuotes {
 				t.Errorf("Connect's own codecs quote the sentinel: %t, want %t:\n%s", !tc.connectQuotes,
 					tc.connectQuotes, quoted)
 			}

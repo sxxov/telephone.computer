@@ -16,9 +16,9 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
      read the cassette's diff, and commit it;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
-   - C21: send `logtest.Sentinel` as the content, log to a `logtest.Writer`, and assert neither answer nor log holds it.
-3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`. The Go test checks the encoding; the Swift
-   and Kotlin tests decode the same lines.
+   - C21: send `logtest.Sentinel` as the content and log to a `logtest.Writer`. Once the server is closed and its
+     goroutines have returned, check each answer with `logtest.Holds` and the log with `logtest.Clean(t, w, lines...)`.
+3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
 4. Kotlin: JUnit 5; `runTest`'s dispatcher replaces the code's, so `delay` is virtual; a flow under Turbine's `test {}`.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. Analyzer: `analysistest` with `// want` marks in its `testdata/src/<package>`. For files the build leaves out,
@@ -40,7 +40,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, a handler in process
   with the stub as its model, its uploads racing, the sentinel in neither answer nor log.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template`, `shared/httpstub/httpstub.go#Cassette`,
-  `shared/logtest/logtest.go#Writer` (`Seen` waits for a phrase); `shared/migrate/migrate_test.go#TestUp` on SQLite.
+  `shared/logtest/logtest.go#Clean` (and `Holds`); `shared/migrate/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/WireTest.kt#observedChangesApplyInOrder` (JUnit 5, `runTest`, Turbine) and
   `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing) decode
   `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.

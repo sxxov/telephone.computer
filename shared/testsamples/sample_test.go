@@ -155,20 +155,21 @@ func text(window string) string { return window + ": " + logtest.Sentinel }
 
 // The L4 sample: the handler runs in process, the uploads of each case race in a bubble, which fails at once if one
 // never returns, the strict stub is the model and answers each window once, and the content, the sentinel, reaches
-// neither an answer nor the log (C21).
+// neither an answer nor the log in any form, checked once every upload has returned (C21).
 func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		uploads []string // each upload's window
 		model   int      // the model's status
 		want    int      // each upload's
+		logs    []string // lines the handler logs, which prove the log is its sink
 	}{
 		"one upload":                    {uploads: []string{"w1"}, model: http.StatusOK, want: http.StatusNoContent},
 		"two devices racing one window": {uploads: []string{"w1", "w1"}, model: http.StatusOK, want: http.StatusNoContent},
 		"many devices racing many windows": {uploads: []string{"w1", "w2", "w1", "w3", "w2", "w1"},
 			model: http.StatusOK, want: http.StatusNoContent},
-		"the model fails, quoting the text": {uploads: []string{"w1"},
-			model: http.StatusTooManyRequests, want: http.StatusServiceUnavailable},
+		"the model fails, quoting the text": {uploads: []string{"w1"}, model: http.StatusTooManyRequests,
+			want: http.StatusServiceUnavailable, logs: []string{"a window's memory was not made"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -188,15 +189,14 @@ func TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce(t *testing.T) {
 						rec := httptest.NewRecorder()
 						handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/memories?window="+window,
 							strings.NewReader(text(window))))
-						if rec.Code != tc.want || strings.Contains(rec.Body.String(), logtest.Sentinel) {
-							t.Errorf("upload of %s: %d %q; want %d without the content", window, rec.Code, rec.Body, tc.want)
+						if form, holds := logtest.Holds(rec.Body.String()); rec.Code != tc.want || holds {
+							t.Errorf("upload of %s: %d %q, holding the content %s; want %d without it", window, rec.Code,
+								rec.Body, form, tc.want)
 						}
 					})
 				}
 				uploads.Wait()
-				if strings.Contains(log.String(), logtest.Sentinel) {
-					t.Errorf("the log holds the content:\n%s", log)
-				}
+				logtest.Clean(t, log, tc.logs...)
 			})
 		})
 	}

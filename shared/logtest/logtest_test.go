@@ -1,12 +1,16 @@
 package logtest
 
 import (
+	"encoding/base64"
 	"fmt"
+	"io"
 	"log"
 	"log/slog"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func closed(seen <-chan struct{}) bool {
@@ -66,5 +70,90 @@ func TestEveryGoroutinesWriteIsKept(t *testing.T) {
 	writers.Wait()
 	if lines := strings.Count(w.String(), "\n"); lines != 200 {
 		t.Errorf("kept %d lines of 200", lines)
+	}
+}
+
+func textLog(w io.Writer) slog.Handler { return slog.NewTextHandler(w, nil) }
+
+func jsonLog(w io.Writer) slog.Handler { return slog.NewJSONHandler(w, nil) }
+
+// logged returns what a slog handler writes for one record holding value.
+func logged(handler func(io.Writer) slog.Handler, value any) string {
+	var w Writer
+	slog.New(handler(&w)).Info("served", "body", value)
+	return w.String()
+}
+
+func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		text  string
+		holds bool
+	}{
+		"as is":                                {logged(textLog, Sentinel), true},
+		"slog's JSON of its bytes, from 0":     {logged(jsonLog, []byte(Sentinel)), true},
+		"slog's JSON of its bytes, from 1":     {logged(jsonLog, []byte("a"+Sentinel)), true},
+		"slog's JSON of its bytes, from 2":     {logged(jsonLog, []byte("ab"+Sentinel)), true},
+		"URL-safe base64":                      {base64.RawURLEncoding.EncodeToString([]byte("a" + Sentinel)), true},
+		"hex":                                  {fmt.Sprintf("%x", "ab"+Sentinel), true},
+		"upper-case hex":                       {fmt.Sprintf("%X", Sentinel), true},
+		"a truncated preview":                  {logged(textLog, Sentinel[:window]+"…"), true},
+		"a run from the middle":                {logged(textLog, Sentinel[9:9+window]), true},
+		"base64 of a truncated preview":        {logged(jsonLog, []byte("ab"+Sentinel[:window])), true},
+		"a line without it":                    {logged(textLog, "the memory was not made"), false},
+		"a run one byte shorter than a window": {logged(textLog, Sentinel[:window-1]), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if form, holds := Holds(tc.text); holds != tc.holds {
+				t.Errorf("Holds(%s) = %q, %t; want %t", tc.text, form, holds, tc.holds)
+			}
+		})
+	}
+}
+
+// Clean waits for the lines that prove the code under test writes to w: here, one logged a second after it is called.
+func TestCleanWaitsForTheLinesThatProveItsSink(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var w Writer
+		go func() {
+			time.Sleep(time.Second)
+			slog.New(textLog(&w)).Info("served")
+		}()
+		start := time.Now()
+		Clean(t, &w, "msg=served")
+		if waited := time.Since(start); waited != time.Second {
+			t.Errorf("Clean returned after %v; want it to wait the second until the line", waited)
+		}
+	})
+}
+
+func TestCleanFailsALogThatEverHoldsTheSentinel(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		before, after string // written before Clean, and after it
+		want          string // what the test fails with, or "" when it passes
+	}{
+		"a clean log":         {before: logged(textLog, "the memory was not made")},
+		"held before Clean":   {before: logged(jsonLog, []byte(Sentinel)), want: "the log holds the sentinel, in base64"},
+		"written after Clean": {after: logged(textLog, Sentinel), want: "the sentinel to the log after Clean, as is"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var w Writer
+			test := &T{TB: t}
+			if _, err := w.Write([]byte(tc.before)); err != nil {
+				t.Fatal(err)
+			}
+			Clean(test, &w)
+			if _, err := w.Write([]byte(tc.after)); err != nil {
+				t.Fatal(err)
+			}
+			got := test.End()
+			if tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
+				t.Errorf("failed with %q; want %q", got, tc.want)
+			}
+		})
 	}
 }

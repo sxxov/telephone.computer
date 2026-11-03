@@ -1,9 +1,11 @@
 // Package logtest captures what the code under test logs or prints, from every goroutine, and holds the content
-// sentinel: a boundary's test sends the sentinel as content, then asserts it reaches neither the response nor the log
-// (C21).
+// sentinel: a boundary's test sends the sentinel as content, then proves it reaches neither the response (Holds) nor
+// the log (Clean), in any form (C21).
 package logtest
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,8 +14,67 @@ import (
 )
 
 // Sentinel stands for a user's raw content in a test: send it where content goes, and assert that no response, log
-// line or error holds it.
-const Sentinel = "sentinel-c0ntent-4b1d"
+// line or error holds it. It is random letters and digits, so JSON, URL and shell quoting leave it as it is, and no
+// run of it as long as window turns up in a log by chance.
+const Sentinel = "Qx7Vb2Lm9Rz4Tk8Wn5Hy3Jd6Pf1Gs0Ac"
+
+// window is the shortest run of the sentinel Holds finds, as a truncated preview of the content would hold it.
+const window = 12
+
+type encoded struct{ name, text string }
+
+// forms are each window-long run of the sentinel as is, in hex, and in base64, standard and URL-safe, at each of the
+// three alignments a base64 stream may give it: the full groups of three bytes the run holds from that alignment on.
+var forms = sync.OnceValue(func() []encoded {
+	var out []encoded
+	for i := 0; i+window <= len(Sentinel); i++ {
+		run := []byte(Sentinel[i : i+window])
+		at := fmt.Sprintf(", bytes %d to %d of it", i, i+window)
+		out = append(out, encoded{"as is" + at, string(run)}, encoded{"in hex" + at, hex.EncodeToString(run)},
+			encoded{"in upper-case hex" + at, strings.ToUpper(hex.EncodeToString(run))})
+		for skip := range 3 {
+			aligned, from := run[skip:skip+(window-skip)/3*3], fmt.Sprintf(" from byte %d%s", skip, at)
+			out = append(out, encoded{"in base64" + from, base64.StdEncoding.EncodeToString(aligned)},
+				encoded{"in URL-safe base64" + from, base64.URLEncoding.EncodeToString(aligned)})
+		}
+	}
+	return out
+})
+
+// Holds reports whether text holds the sentinel, and in which form: as is, in hex, or in base64, standard or URL-safe,
+// at any alignment, whole or any 12-byte run of it, such as a truncated preview.
+func Holds(text string) (form string, ok bool) {
+	for _, f := range forms() {
+		if strings.Contains(text, f.text) {
+			return f.name, true
+		}
+	}
+	return "", false
+}
+
+// Clean fails t if w holds the sentinel in any form Holds finds. Call it once the server under test is closed and its
+// goroutines have returned, so nothing writes to w after it. It first waits until w holds each of want, lines the code
+// under test logs on its way, which prove w is the sink it writes to; in a synctest bubble, a line never written fails
+// at once, as a deadlock. It checks w again when t ends.
+func Clean(t testing.TB, w *Writer, want ...string) {
+	t.Helper()
+	for _, line := range want {
+		<-w.Seen(line)
+	}
+	if clean(t, w, "the log holds the sentinel") {
+		t.Cleanup(func() { clean(t, w, "something wrote the sentinel to the log after Clean") })
+	}
+}
+
+func clean(t testing.TB, w *Writer, problem string) bool {
+	t.Helper()
+	text := w.String()
+	if form, ok := Holds(text); ok {
+		t.Errorf("logtest: %s, %s:\n%s", problem, form, text)
+		return false
+	}
+	return true
+}
 
 // Writer keeps everything written to it, from any goroutine: a server's ErrorLog (log.New), a slog handler's output,
 // or a command's. Its zero value is ready to use.
