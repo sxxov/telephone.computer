@@ -32,7 +32,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 ## Not built yet
 - L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
 - L3 snapshots and accessibility audits, generated from previews (V2-24); L5 system tests (V4-09).
-- A product's opener in `sqlitetest.New`: the first comes with V1-11, which exports the server's per-file opener.
+- A product's opener in `sqlitetest.New`: the first come with V1-11 (control.db) and V2-01 (core.sqlite).
 - L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
   `android/core-binding/src/androidTest`) and run on demand; V1-17 and V1-18 wire them into the nightly.
 
