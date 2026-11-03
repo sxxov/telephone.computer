@@ -4,8 +4,8 @@
 //
 //	mise run eval -- -task extract_window|classify_replyability [-dry-run] [-verbose] [-yes]
 //
-// The API key is OPENAI_API_KEY in the environment; mise run eval loads the checkout's .env. -dry-run reads and checks
-// the dataset, thresholds and baseline, and makes no call. Exit status: 0 every metric met its threshold, 1 one
+// The API key is OPENAI_API_KEY in the environment, or else that variable's line alone in the checkout's .env (key.go).
+// -dry-run reads and checks the dataset, thresholds and baseline, and makes no call. Exit status: 0 every metric met its threshold, 1 one
 // missed, 2 a usage or dataset error. The output holds case ids, metrics and failure codes, never content.
 package main
 
@@ -22,7 +22,11 @@ import (
 )
 
 func main() {
-	key := os.Getenv("OPENAI_API_KEY")
+	key, err := apiKey(os.Getenv(keyName), ".env")
+	if err != nil {
+		say(os.Stderr, "%v\n", err)
+		os.Exit(2)
+	}
 	gateway := llm.New(&http.Client{}, key, ledger)
 	os.Exit(run(context.Background(), os.Args[1:], gateway, key != "", os.Stdout, os.Stderr))
 }
