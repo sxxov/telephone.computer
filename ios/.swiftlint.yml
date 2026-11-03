@@ -58,3 +58,12 @@ custom_rules:
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 6.3)
     severity: error
+
+  # Motion is DesignSystem's: one content switch animates what changes (RFC 6.4).
+  ad_hoc_animation:
+    name: Ad-hoc animation
+    included: /Packages/Features/
+    regex: \bwithAnimation\b
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A feature module animates through DesignSystem's motion, never withAnimation (RFC 6.4)
+    severity: error
