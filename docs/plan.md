@@ -37,8 +37,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-11 | Build the server skeleton | server-engineer | — | S1 | in review |
-| V1-12 | Run the restore drill | server-engineer | V1-11 | S1 | todo |
+| V1-12 | Run the restore drill | server-engineer | — | S1 | in progress |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-18 | Create the Android project | android-engineer | — | S1 | in progress |
@@ -52,18 +51,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
 | V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in progress |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V1-11 | G1 | todo |
+| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-12 | Build sign-in and devices | server-engineer | V1-11 | G1 | todo |
+| V2-12 | Build sign-in and devices | server-engineer | — | G1 | in progress |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
-| V2-14 | Port the pipeline and the evals | memory-ai-engineer | V1-11 | G1 | todo |
+| V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in progress |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-30 | Observe and harden staging-v3 | server-engineer | V1-11, V1-27 | G1 | todo |
+| V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | todo |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
@@ -123,34 +122,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ---
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
-
-### V1-11 · Build the server skeleton
-**Role** server-engineer · **With** security-engineer (blocking review) · **RFC** [§7.1](architecture/rfc-v3.md#71-shape) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.9](architecture/rfc-v3.md#79-api) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
-- **Goal.** The server's frame, where validation, logging and secrets have one safe path.
-- **Notes.** It includes:
-  - `cmd/server`;
-  - a typed `Config` that fails fast and generates `.env.example`;
-  - the Connect mux with the protovalidate interceptor. From the codegen plugin's security review: Connect's decode errors quote
-    request values, so the generated handlers install codecs that return a fixed error (with a fixture test that
-    sends a sentinel in malformed JSON); interceptors read only the call's metadata, never the message, whose
-    `String()` prints every field (`tools/analyzers/interceptors` enforces it; build no second guard); CONTENT stays out of responses unless response converters are generated; and
-    CONTENT fields get size rules only, with a check, because protovalidate's violations carry the value;
-  - before the first api.v1 enum is stored in a row (contracts engineer): a codegen mode that writes only the stored
-    names (`Value`, `Scan`), run over all of api.v1 into `shared/gen`, with api.v1's `lang=sql` output moved there
-    too, so every enum's stored names and CHECK sit beside its Go types as `tools/codegen/sql.go#sqlChecks` says;
-    `fixture.v1` then uses the mode over its whole package instead of its per-enum `types:` entries;
-  - the allowlisted `slog`;
-  - panic recovery that logs no arguments;
-  - `/healthz`;
-  - migration of every file at boot with `shared/migrate.Up`. The image builds with `CGO_ENABLED=0`, so pick
-    a non-cgo SQLite driver (tests use mattn);
-  - the `deferred` table and its one-minute ticker;
-  - `mise run dev:server`, with seeded SQLite.
-
-  It uses `shared/` from V1-21. The process runs as root today, because Fly mounts the volume as root: the security
-  engineer decides on dropping privileges here.
-- **Done when.** L4 tests prove that a bad request is refused at the interceptor, a `sensitive` value logs as
-  `[redacted]`, and boot migrates 1,000 tenant files.
 
 ### V1-12 · Run the restore drill
 **Role** server-engineer · **With** systems-debugger · **RFC** [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§14](architecture/rfc-v3.md#14-risks) (R4, R9)
