@@ -20,13 +20,15 @@ import (
 )
 
 // Steps are the gate's: the per-commit check, every test uncached, and the baselines' shrink-only rule. Android L3
-// joins as its task, test:android-l3, once that task exists.
+// joins as its task, test:android-l3, once that task exists. Last, the tree must be as committed: what a step wrote
+// belongs in the commit.
 func Steps(base string) []steps.Step {
 	return []steps.Step{
 		{Name: "check", Args: []string{"mise", "run", "check"}},
 		{Name: "tests, uncached", Args: []string{"mise", "exec", "--", "go", "test", "-count=1", "work"}},
 		{Name: "baselines only shrink", Check: ShrinkOnly(base)},
 		{Name: "Android L3", Task: "test:android-l3"},
+		{Name: "tree unchanged", Check: Unchanged},
 	}
 }
 

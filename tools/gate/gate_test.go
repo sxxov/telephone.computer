@@ -189,6 +189,29 @@ func TestMergesWhenBaseIsNotCheckedOut(t *testing.T) {
 	}
 }
 
+// A step that writes into the tree, as the go command does to a go.work.sum it completes, turns the gate red.
+func TestStepThatWritesFailsTheGate(t *testing.T) {
+	dir := repo(t)
+	branch(t, dir, "one", "b.txt", "b\n")
+	run(t, dir, "switch", "--quiet", "one")
+	writes := steps.Step{Name: "writes", Check: func(tree string) error {
+		if err := os.WriteFile(filepath.Join(tree, "go.work.sum"), []byte("sum\n"), 0o644); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(tree, "a.txt"), []byte("changed\n"), 0o644)
+	}}
+	var out strings.Builder
+	code := gate(dir, &out, writes, steps.Step{Name: "tree unchanged", Check: Unchanged}).Run(nil, Options{})
+	for _, want := range []string{"FAILED   tree unchanged", "?? go.work.sum", "M a.txt"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q", want)
+		}
+	}
+	if code != 1 {
+		t.Fatalf("exit %d; want 1:\n%s", code, out.String())
+	}
+}
+
 func TestTreeIsReusedAndCleared(t *testing.T) {
 	dir := repo(t)
 	branch(t, dir, "one", "b.txt", "b\n")
