@@ -16,7 +16,6 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
-	"telephone.computer/tools/analyzers/sensitive"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -27,7 +26,7 @@ var Analyzer = &analysis.Analyzer{
 	Run:  run,
 }
 
-// The owners, one package each (RFC 8.4); shared/sensitive's is sensitive.Package, which its analyzer declares.
+// The owners, one package each (RFC 8.4); shared/sensitive's is scope.Sensitive.
 const (
 	chatkeyPkg    = scope.Root + "/shared/chatkey"
 	digestPkg     = scope.Root + "/shared/digest"
@@ -170,7 +169,7 @@ func checkDecl(pass *analysis.Pass, decl ast.Decl) {
 				pass.Reportf(decl.Name.Pos(), "%s builds a key that %s owns: use it", decl.Name.Name, short(key.owner))
 			}
 		}
-		if decl.Recv != nil && decl.Body != nil && !scope.Under(pass.Pkg.Path(), sensitive.Package) &&
+		if decl.Recv != nil && decl.Body != nil && !scope.Under(pass.Pkg.Path(), scope.Sensitive) &&
 			returnsRedacted(pass, decl.Body) {
 			pass.Reportf(decl.Name.Pos(), "%s redacts by hand: wrap the value in shared/sensitive", decl.Name.Name)
 		}

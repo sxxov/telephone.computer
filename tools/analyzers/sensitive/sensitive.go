@@ -12,15 +12,11 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-const (
-	// Package is the import path of the sensitive types.
-	Package = scope.Root + "/shared/sensitive"
-	// Reveal is the name prefix of every function or method there that hands out the raw value.
-	Reveal = "Reveal"
-)
+// Reveal is the name prefix of every function or method of shared/sensitive that hands out the raw value.
+const Reveal = "Reveal"
 
 // readers may reveal a sensitive value; the sensitive package itself defines how.
-var readers = []string{scope.Root + "/server/ingest", scope.Root + "/server/llm", Package}
+var readers = []string{scope.Root + "/server/ingest", scope.Root + "/server/llm", scope.Sensitive}
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside server/ingest and server/llm.
 var Analyzer = &analysis.Analyzer{
@@ -40,7 +36,7 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			obj := pass.TypesInfo.Uses[ident]
-			if obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == Package && strings.HasPrefix(obj.Name(), Reveal) {
+			if obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == scope.Sensitive && strings.HasPrefix(obj.Name(), Reveal) {
 				pass.Reportf(ident.Pos(), "%s reveals raw content: only server/ingest and server/llm may", obj.Name())
 			}
 			return true

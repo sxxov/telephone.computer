@@ -20,7 +20,7 @@ var (
 	goSlices    = protogen.GoImportPath("slices")
 	goConnect   = protogen.GoImportPath(scope.Connect)
 	goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
-	goSensitive = protogen.GoImportPath("telephone.computer/shared/sensitive")
+	goSensitive = protogen.GoImportPath(scope.Sensitive)
 )
 
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the

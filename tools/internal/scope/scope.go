@@ -17,6 +17,9 @@ const Root = "telephone.computer"
 // Connect is the import path of Connect's Go runtime, which serves and calls the server API.
 const Connect = "connectrpc.com/connect"
 
+// Sensitive is the import path of shared/sensitive, whose types are the only ones raw content travels in.
+const Sensitive = Root + "/shared/sensitive"
+
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
 // apiv1server for api.v1).
