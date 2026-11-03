@@ -11,8 +11,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    table of named cases, with `t.Parallel()` in the test and in each case. Then fake only what the case needs:
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
-   - SQLite: `sqlitetest.New(open)` in a package variable, over the product's own opener; each test calls its
-     `Open(t)`, inside the bubble when there is one;
+   - SQLite: a package variable `sqlitetest.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`. Record it once with `-record` (paid, owner-authorized),
      read the cassette's diff, and commit it;
@@ -33,7 +32,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 - L2 protocol replay: the player, and the recorder moved into v3 (V2-27).
 - L3 snapshots and accessibility audits, generated from previews (V2-24).
 - L5 system tests (V4-09).
-- L6 device journeys (V3-09). The core binding's on-device tests come with V1-22, run nightly by V1-17 and V1-18.
+- L6 device journeys (V3-09). The core binding's on-device tests exist (`ios/Packages/CoreBinding/Tests`,
+  `android/core-binding/src/androidTest`) and run on demand; V1-17 and V1-18 wire them into the nightly.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
