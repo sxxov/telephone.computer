@@ -13,5 +13,6 @@ func TestUpstream(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), upstream.Analyzer,
 		"telephone.computer/core/bridge",
 		"telephone.computer/core/networks/whatsapp",
+		"telephone.computer/core/networks/whatsapp/tap",
 	)
 }

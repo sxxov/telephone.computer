@@ -1,5 +1,6 @@
 // Package upstream reports code that reaches around mautrix instead of using it as designed: upstream's Dangerous*
-// escape hatches, SQL against an upstream database, and protocol clients imported outside core/networks.
+// escape hatches, SQL against an upstream database, protocol clients imported outside core/networks, and the WhatsApp
+// connector's stats hooks.
 package upstream
 
 import (
@@ -10,14 +11,16 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/analyzers/newmc"
 	"telephone.computer/tools/internal/scope"
 )
 
 // Analyzer reports Dangerous* upstream APIs, raw SQL or raw handles on go.mau.fi/util/dbutil (the only way into an
-// upstream database), and imports of protocol clients or connectors outside core/networks.
+// upstream database), imports of protocol clients or connectors outside core/networks, and calls to the WhatsApp
+// connector's stats hooks.
 var Analyzer = &analysis.Analyzer{
 	Name: "upstream",
-	Doc:  "reports Dangerous* upstream APIs, SQL on upstream databases, and protocol clients outside core/networks",
+	Doc:  "reports Dangerous* upstream APIs, SQL on upstream databases, protocol clients outside core/networks and stats hooks",
 	Run:  run,
 }
 
@@ -35,6 +38,13 @@ var protocolClients = []string{"go.mau.fi/whatsmeow", "go.mau.fi/libsignal", "go
 
 // rawHandles are dbutil members that hand out a connection to run SQL on.
 var rawHandles = map[string]bool{"RawDB": true, "ReadOnlyDB": true, "Execable": true, "AcquireConn": true, "Internals": true}
+
+// statsHooks are the WhatsApp connector client's methods for the stats tap behind connector.NewMC (mclient.go), with
+// why each is never called. A tap is handed them; the Dangerous* rule cannot see MSend's use of DangerousInternals.
+var statsHooks = map[string]string{
+	"MSend": `MSend sends "w:stats" IQs through DangerousInternals, a ban risk: never call it`,
+	"MSave": "MSave is the connector's stats hook, which writes the tap's data into the login: never call it",
+}
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
@@ -78,7 +88,15 @@ func checkUse(pass *analysis.Pass, ident *ast.Ident) {
 		pass.Reportf(ident.Pos(), "%s hands out a raw upstream database handle: its tables are upstream's", obj.Name())
 	case path == dbutil && takesQuery(obj):
 		pass.Reportf(ident.Pos(), "%s runs SQL on an upstream database: its tables are upstream's", obj.Name())
+	case path == newmc.Connector && statsHooks[obj.Name()] != "" && isMethod(obj):
+		pass.Reportf(ident.Pos(), "%s", statsHooks[obj.Name()])
 	}
+}
+
+// isMethod reports whether obj is a method, of a type or of an interface.
+func isMethod(obj types.Object) bool {
+	fn, ok := obj.(*types.Func)
+	return ok && fn.Signature().Recv() != nil
 }
 
 func isUpstream(path string) bool {
