@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"telephone.computer/tools/licence"
+	"telephone.computer/tools/workspace"
 )
 
 func main() {
@@ -27,7 +28,7 @@ func main() {
 	}
 	env := []string{"GOOS=" + *goos, "GOARCH=" + *goarch}
 	if *dryRun {
-		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(licence.ListArgs(patterns...), " "))
+		fmt.Printf("%s go %s\n", strings.Join(env, " "), strings.Join(workspace.ListArgs(false, patterns...), " "))
 		for _, rule := range licence.Server {
 			fmt.Printf("forbid %s (%s): %s\n", rule.Module, rule.Licence, rule.Why)
 		}
@@ -37,7 +38,7 @@ func main() {
 }
 
 func run(env, patterns []string, verbose bool) int {
-	packages, err := licence.List(context.Background(), ".", env, patterns...)
+	packages, err := workspace.List(context.Background(), ".", env, false, patterns...) // tests do not ship
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2

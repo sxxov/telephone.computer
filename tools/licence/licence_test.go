@@ -6,6 +6,7 @@ import (
 
 	"telephone.computer/tools/driver"
 	"telephone.computer/tools/licence"
+	"telephone.computer/tools/workspace"
 )
 
 func TestServerBuild(t *testing.T) {
@@ -19,7 +20,7 @@ func TestServerBuild(t *testing.T) {
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			t.Parallel()
-			packages, err := licence.List(t.Context(), tc.fixture, driver.FixtureEnv("-mod=mod"), "./...")
+			packages, err := workspace.List(t.Context(), tc.fixture, driver.FixtureEnv("-mod=mod"), false, "./...")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,7 +49,7 @@ func TestRules(t *testing.T) {
 		{module: "go.mau.fi/util", forbidden: false},
 		{module: "maunium.net/go/mautrix", forbidden: false},
 	} {
-		packages := []licence.Package{{ImportPath: tc.module + "/x", Module: &struct{ Path string }{tc.module}}}
+		packages := []workspace.Package{{ImportPath: tc.module + "/x", Module: &struct{ Path string }{tc.module}}}
 		if got := len(licence.Check(packages, licence.Server)) > 0; got != tc.forbidden {
 			t.Errorf("%s: forbidden %v, want %v", tc.module, got, tc.forbidden)
 		}

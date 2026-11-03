@@ -3,14 +3,10 @@
 package licence
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"os/exec"
 	"strings"
+
+	"telephone.computer/tools/workspace"
 )
 
 // Rule forbids a module from a build. A Module ending in "-" forbids every module whose path starts with it.
@@ -40,12 +36,6 @@ var Server = []Rule{
 	},
 }
 
-// Package is one package of a build, as `go list -json` reports it.
-type Package struct {
-	ImportPath string
-	Module     *struct{ Path string }
-}
-
 // Violation is a package of the build whose module a rule forbids.
 type Violation struct {
 	Package string
@@ -58,7 +48,7 @@ func (v Violation) String() string {
 }
 
 // Check returns every package whose module a rule forbids.
-func Check(packages []Package, rules []Rule) []Violation {
+func Check(packages []workspace.Package, rules []Rule) []Violation {
 	var violations []Violation
 	for _, pkg := range packages {
 		if pkg.Module == nil {
@@ -78,33 +68,4 @@ func matches(rule, module string) bool {
 		return strings.HasPrefix(module, rule)
 	}
 	return module == rule || strings.HasPrefix(module, rule+"/")
-}
-
-// ListArgs are the go command's arguments that list every package a build of patterns links: its exact import graph
-// for the target in env, tests excluded because they do not ship.
-func ListArgs(patterns ...string) []string {
-	return append([]string{"list", "-deps", "-json=ImportPath,Module"}, patterns...)
-}
-
-// List runs `go list` in dir with env added to the environment, and returns the packages a build of patterns links.
-func List(ctx context.Context, dir string, env []string, patterns ...string) ([]Package, error) {
-	cmd := exec.CommandContext(ctx, "go", ListArgs(patterns...)...)
-	cmd.Dir = dir
-	cmd.Env = append(cmd.Environ(), env...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("go list: %w: %s", err, strings.TrimSpace(stderr.String()))
-	}
-	var packages []Package
-	for decoder := json.NewDecoder(bytes.NewReader(out)); ; {
-		var pkg Package
-		if err := decoder.Decode(&pkg); errors.Is(err, io.EOF) {
-			return packages, nil
-		} else if err != nil {
-			return nil, fmt.Errorf("go list output: %w", err)
-		}
-		packages = append(packages, pkg)
-	}
 }
