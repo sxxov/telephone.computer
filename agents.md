@@ -2,8 +2,7 @@
 
 A messenger with source-app parity (WhatsApp first, then Instagram, Messenger and any network mautrix bridges), plus AI
 memories and Space-shared reply suggestions: iOS (SwiftUI) and Android (Compose) apps over one Go core; one Go server.
-Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in [the team](docs/team.md): your role in
-`.claude/agents/`, your [plan](docs/plan.md) ticket, and the [RFC](docs/architecture/rfc-v3.md) sections it cites.
+Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in [the team](docs/team.md).
 
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
@@ -29,8 +28,9 @@ Each item goes when its ticket lands. Meanwhile use the nearest current tool and
    needs a proposal, decided in-session. A changed reference converts every existing site in the same effort.
 4. Validate only at boundaries (generated decoders, the Matrix side, webhooks). Inside, trust the types.
 5. Test per the `add-test` recipe. A bug fix starts with a failing test (a replay for a protocol bug).
-6. `mise run check` before each commit (in a new worktree, run `mise trust` once first); `mise run gate` before
-   merging. Never retry, skip or loosen a check.
+6. In a new worktree, first `git merge --ff-only main` (it starts behind main) and `mise trust`. Keep each shell call
+   plain: absolute paths, no `cd`, variables, `$(...)`, heredocs or loops; a longer job or a commit body goes in a file.
+   Then `mise run check` before each commit and `mise run gate` before merging. Never retry, skip or loosen a check.
 7. Commit subject: the ticket's title, or a behaviour sentence in sentence case. Body: Why / Change / Evidence. The body
    is the record: no ledger, no "Record" commits, no task ids in code or test titles.
 

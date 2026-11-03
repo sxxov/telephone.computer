@@ -1,6 +1,6 @@
 ---
 name: review-conformance
-description: Review a branch before it merges for a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary. Use on every branch, before the gate.
+description: Review a branch before it merges for a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary. Use on every branch with code or config, before the gate.
 ---
 
 # Review a branch's conformance
@@ -8,15 +8,17 @@ description: Review a branch before it merges for a second implementation, a gua
 The delivery lead prepares the inputs once per branch; the `conformance-reviewer` role judges them without git.
 
 ## Starting it (the delivery lead)
-1. Check the author's worktree is committed: `git -C <worktree> status --short` prints nothing.
-2. Write the inputs to your scratchpad without reading them: `git diff main...<branch> > <scratchpad>/<branch>.diff`
+1. Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`: a
+   docs-only diff cannot hold items 2–4. A branch with any code or config file gets the review.
+2. Check the author's worktree is committed: `git -C <worktree> status --short` prints nothing.
+3. Write the inputs to your scratchpad without reading them: `git diff main...<branch> > <scratchpad>/<branch>.diff`
    and `mise -C <worktree> run audit --diff > <scratchpad>/<branch>.audit`.
-3. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
+4. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
    `review-conformance` recipe. Diff: <file>. Audit: <file>. Worktree: <path>. Kind of change: the <name> recipe (or
    RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>." Never add the author's report,
    the ticket's text or a commit message.
-4. Review before `mise run gate`: only a branch with a PASS joins a gate batch.
-5. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
+5. Review before `mise run gate`: only a branch with a PASS, or skipped in step 1, joins a gate batch.
+6. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
    the chief architect, who decides them within a day.
 
 ## Steps

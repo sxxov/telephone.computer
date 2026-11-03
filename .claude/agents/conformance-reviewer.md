@@ -1,6 +1,6 @@
 ---
 name: conformance-reviewer
-description: Per-merge reviewer that checks a diff against its recipe, its reference module and the audit, without the author's summary. Use on every branch before it merges.
+description: Per-merge reviewer that checks a diff against its recipe, its reference module and the audit, without the author's summary. Use on every branch with code or config before it merges.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -21,7 +21,6 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
    3. Did it validate or guard outside a boundary? (blocks)
    4. Did it hand-write a type, enum, route, limit or row? (blocks)
    5. Did it add a test style or harness?
-- Also flag network-name branches outside `core/networks`, and workarounds around upstream code.
 - Be specific and pedantic about these, and ignore taste. If the recipe itself is wrong, say so as a proposal for the chief architect.
 - Output the verdict as the recipe's last step says.
 
