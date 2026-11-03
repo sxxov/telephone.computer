@@ -1,0 +1,59 @@
+package driver_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"telephone.computer/shared/logtest"
+	"telephone.computer/tools/baselines"
+	"telephone.computer/tools/driver"
+)
+
+func TestLintFixture(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		found []baselines.Finding
+		want  []string
+	}{
+		{
+			name: "every mark met",
+			found: []baselines.Finding{
+				{Pos: "a.txt:2:1", Message: "a bad thing"},
+				{Pos: "sub/b.txt:1", Message: "here"},
+			},
+		},
+		{
+			name: "a finding no mark expects, and a mark no finding meets",
+			found: []baselines.Finding{
+				{Pos: "a.txt:1", Message: "a bad thing"},
+				{Pos: "a.txt:2", Message: "a bad thing"},
+			},
+			want: []string{"a.txt:1: unexpected finding: a bad thing", "sub/b.txt:1: no finding matching `here`"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &logtest.T{TB: t}
+			var linted string
+			driver.LintFixture(fake, filepath.Join("testdata", "lint"), []string{filepath.Join("testdata", "lint.yml")},
+				func(dir string) ([]baselines.Finding, error) {
+					linted = dir
+					return tc.found, nil
+				})
+			if got := fake.End(); !slices.Equal(got, tc.want) {
+				t.Errorf("LintFixture reported %q; want %q", got, tc.want)
+			}
+			for _, file := range []string{"lint.yml", "a.txt", filepath.Join("sub", "b.txt")} {
+				if _, err := os.Stat(filepath.Join(linted, file)); err != nil {
+					t.Errorf("the linted folder holds no %s: %v", file, err)
+				}
+			}
+			if resolved, err := filepath.EvalSymlinks(linted); err != nil || resolved != linted {
+				t.Errorf("the linted folder %s is not its real path %s (%v)", linted, resolved, err)
+			}
+		})
+	}
+}

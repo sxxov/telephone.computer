@@ -24,8 +24,8 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
 7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
-8. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, golangci-lint
-   over a fixture as `tools/lint_test.go`, and real generated code from a go.work testdata (`tools/analyzers/content`).
+8. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
+   fixture by `tools/driver/fixture.go#LintFixture`, generated code from a go.work testdata (`tools/analyzers/content`).
 9. A helper two tests share goes in a harness package (`tools/internal/scope/scope.go#Harness`), never beside them;
    a store's in `<store>/<store>test`, storetest (V2-01) first. Only tests import one; its own test uses `logtest.T`.
 
