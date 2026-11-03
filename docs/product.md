@@ -43,10 +43,11 @@ Lines citing "Rest" are defaults the owner locked without discussing each; any o
   - Also in v1 (RFC §16): new chat; edit and delete for everyone; typing indicators; pins and archives in the list
     order; showing everything the connector converts, polls, stickers, locations and contacts included.
   - Read receipts follow the source account's own privacy setting, with no extra toggle.
-  - **Pending (O-4 list):** Q4 names only the sending items and said unticked items ship after v1, while RFC §16 adds
-    the "also in v1" items; and does "assets" mean more than files?
-  - **Pending (O-4 list):** sending a location, contact or sticker is named nowhere; until the owner answers, it ships
-    after v1.
+  - Q4 offered four options (record voice notes, create polls, Status, Communities), and the owner answered in their
+    own words, so "unticked" covers polls, Status and Communities (PU-5). The "also in v1" items were not on that
+    list: they are RFC §16 defaults, locked by "rest lgtm".
+  - **Pending (owner):** sending a sticker, location or contact is named nowhere, and "assets" may mean stickers;
+    until the owner answers, these sends ship after v1.
 - **PU-5** After v1: creating polls, status, and communities. [C156]
 - **PU-6** Release (G5): this file, run as a checklist on real devices on both platforms, G2b (iOS notifications with
   the Apple account) included. iOS and Android release together, with D9's status stated; D9 blocks external
