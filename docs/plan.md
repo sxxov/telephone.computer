@@ -45,6 +45,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | V1-18 | S1 | todo |
 | V1-26 | Close the lint gaps the first reviews found | tooling-engineer | — | S1 | in progress |
+| V1-27 | Lint every file the products build | tooling-engineer | V1-26 | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-01 | Build `core.sqlite` and the diff engine | core-engineer | — | G2a | in review |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-01, V2-27 | G2a | todo |
@@ -64,7 +65,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-30 | Observe and harden staging-v3 | server-engineer | V1-11 | G1 | todo |
+| V2-30 | Observe and harden staging-v3 | server-engineer | V1-11, V1-27 | G1 | todo |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
@@ -229,6 +230,26 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     in `server/` and `shared/` (in `core/`, it takes a proposal).
   - `mise.toml`'s first line names §10.2's exception: a tool our code compiles against.
 - **Done when.** Each gap has a marked fixture case that fails without its rule.
+
+### V1-27 · Lint every file the products build
+**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** No product file escapes the rules, whether it is built for Linux, the phones or cgo, or it claims to be
+  generated.
+- **Notes.** From V1-26's security review. Lint and the analyzers load darwin with cgo on, but the server ships for
+  Linux with cgo off, and the core builds for iOS and Android. A `_linux.go` file, a `!cgo` file or an `_ios.go` file
+  escapes every rule today, and five analyzers trust a header anyone can type.
+  - `check:lint` and `check:analyzers` also run over `server/` and `shared/` with `GOOS=linux CGO_ENABLED=0`, how the
+    server ships. forbidigo's raw-call ban adds `AllThreadsSyscall` and `AllThreadsSyscall6`, with a Linux marked case.
+  - A check fails unless every hand-written `.go` file in `core/`, `server/` and `shared/` builds in at least one
+    analysed configuration.
+  - One scope helper decides "generated": the header in a `gen/` package, or cgo's own `_cgo_gotypes.go` (nounsafe's
+    `//line` test). Every analyzer and audit metric that skips generated files uses it, and golangci-lint excludes
+    `gen/` by path. Conformance found 13 such sites.
+  - cgo in `core/` passes only through an allowlist in scope, empty today, so it takes a proposal. A function declared
+    without a body (assembly, `//go:linkname`) and a constant path under `/proc/` are refused in product code.
+  - check stays within its 30 s budget.
+- **Done when.** Each route has a marked case that fails without its rule, and the security engineer updates T3 and
+  T5 in `docs/product.md`.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
