@@ -58,9 +58,9 @@ func (r *Recorder) Record(kind string, value any) error {
 	defer r.mu.Unlock()
 	line := r.line(kind, value)
 	if _, listed := recordedTypes[line.Type]; !listed {
-		line.Kind, line.Reason = KindWithheld, kind+": unlisted type"
+		line = withheld(line, "unlisted type")
 	} else if encoded, err := encode(reflect.ValueOf(r.scrub.Scrub(value))); err != nil {
-		line.Kind, line.Reason = KindWithheld, kind+": encode"
+		line = withheld(line, "encode")
 	} else {
 		line.Value = encoded
 	}
@@ -74,13 +74,18 @@ func (r *Recorder) Record(kind string, value any) error {
 func (r *Recorder) Withhold(kind string, value any, reason string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	line := r.line(kind, value)
-	line.Kind, line.Reason = KindWithheld, kind+": "+reason
-	return r.write(line)
+	return r.write(withheld(r.line(kind, value), reason))
 }
 
 func (r *Recorder) line(kind string, value any) Line {
 	return Line{Version: FormatVersion, Seq: r.seq, AtMS: r.clock().Sub(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
+}
+
+// withheld turns a line into the withheld line that stands for it: its type,
+// and its kind with why, never its value.
+func withheld(line Line, reason string) Line {
+	line.Kind, line.Reason, line.Value = KindWithheld, line.Kind+": "+reason, nil
+	return line
 }
 
 // write appends one line. A line that reaches it uses up its sequence number
