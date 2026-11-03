@@ -34,9 +34,9 @@ go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/
 	Extra:          analysed,
 }
 
-// analysed reports each hand-written file of ours that the builds the checks load leave unread: a product file none
-// compiles, and a file one links from a package no pattern matches. Neither the lint nor an analyzer reads it, so
-// every rule would pass it by.
+// analysed reports each file of ours that the builds the checks load leave unread: a hand-written product file none
+// compiles, and a file one links from a package of ours no pattern matches. Neither the lint nor an analyzer reads it,
+// so every rule would pass it by.
 func analysed(root string) ([]string, []baselines.Finding, error) {
 	folders := make([]string, len(scope.Products))
 	for i, product := range scope.Products {
@@ -51,8 +51,9 @@ func analysed(root string) ([]string, []baselines.Finding, error) {
 		message := "no build the checks load (workspace.Configurations) compiles this file, so no rule reads it; " +
 			"add a configuration that does"
 		if file.Linked {
-			message = "a build links this file from a package the checks' patterns do not match (under testdata/, " +
-				"or through a symlink), so no rule reads it; move the package where they reach"
+			message = "a build links this file from a package of ours the checks' patterns do not match (under " +
+				"testdata/, through a symlink, or in a module replaced with a folder), so no rule reads it; move the " +
+				"package where they reach"
 		}
 		found[i] = baselines.Finding{
 			Key: baselines.Key{Rule: "analysed", File: file.File}, Pos: fmt.Sprintf("%s:%d", file.File, file.Line),

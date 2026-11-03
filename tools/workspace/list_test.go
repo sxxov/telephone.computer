@@ -1,6 +1,7 @@
 package workspace_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,8 +16,10 @@ import (
 
 // A file is read when a pattern of some configuration's build matches its package, tests included: the server's Linux
 // file and Linux-tagged test are, the core's iOS and !cgo files are not, nor a file in a folder the go command's
-// patterns skip, tracked or not. A package under testdata/ that the server links is read by no check, its tests aside.
-// Generated code, test data nothing links, and folders not judged are not reported. Each mark sits on a package clause.
+// patterns skip, tracked or not. A package of ours that a build or only its test links, and no pattern matches, is read
+// by no check: one under testdata/, gen/ there too, one through a symlink named gen, and a module a go.mod replaces
+// with a folder, under testdata/ or outside the modules. The linked package's own tests are not linked. Generated code
+// in gen/, test data nothing links, and folders not judged are not reported. Each mark sits on a package clause.
 func TestUnanalysed(t *testing.T) {
 	t.Parallel()
 	configurations := []workspace.Configuration{
@@ -25,6 +28,14 @@ func TestUnanalysed(t *testing.T) {
 	}
 	fixture.Lint(t, filepath.Join("testdata", "unbuilt"), driver.SlashWant, nil,
 		func(dir string) ([]baselines.Finding, error) {
+			// server/gen's files stay where the server links them, through a symlink to a folder under testdata/
+			linked, moved := filepath.Join(dir, "server", "gen"), filepath.Join(dir, "server", "testdata", "sneak")
+			if err := os.Rename(linked, moved); err != nil {
+				return nil, err
+			}
+			if err := os.Symlink(filepath.Join("testdata", "sneak"), linked); err != nil {
+				return nil, err
+			}
 			fixture.RepoIn(t, dir).Git("add", "--all", "--", ".", ":(exclude)server/new_ios.go")
 			unread, err := workspace.Unanalysed(t.Context(), dir, configurations, "core", "server")
 			var found []baselines.Finding

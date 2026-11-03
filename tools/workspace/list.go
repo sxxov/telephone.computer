@@ -49,20 +49,20 @@ func List(ctx context.Context, dir string, env []string, tests bool, patterns ..
 	return list[Package](ctx, dir, env, ListArgs(PackageFields, tests, false, patterns...)...)
 }
 
-// Unread is a hand-written Go file of a go.work module that no lint or analyzer reads.
+// Unread is a Go file of ours that no lint or analyzer reads.
 type Unread struct {
 	// File is slash-separated and relative to the root; Line is its package clause's.
 	File string
 	Line int
-	// Linked is set when a build links the file from a package that no pattern matches, as one under testdata/ or
-	// reached through a symlink; otherwise no build compiles it.
+	// Linked is set when a build links the file from a package of ours that no pattern matches: one under testdata/,
+	// reached through a symlink, or in a module a go.mod replaces with a folder; otherwise no build compiles it.
 	Linked bool
 }
 
-// Unanalysed returns the hand-written Go files that the builds of configurations, over the root go.work's modules,
-// leave unread: those in folders that no build compiles, tests included, and those of a go.work module that a build
-// or its tests link from a package no pattern matches. Generated code (scope.InGen) is not hand-written, and the go
-// command builds nothing under testdata/ that no package links.
+// Unanalysed returns the Go files of ours that the builds of configurations, over the root go.work's modules, leave
+// unread: the hand-written ones in folders that no build compiles, tests included, and any that a build or its tests
+// link from a package of ours no pattern matches, gen/ or not. Generated code in gen/ (scope.InGen), which check:gen
+// holds to its generators, is not hand-written; the go command builds nothing under testdata/ that no package links.
 func Unanalysed(ctx context.Context, root string, configurations []Configuration, folders ...string) ([]Unread, error) {
 	dir, gowork, err := Resolve(root, Default)
 	if err != nil {
@@ -85,7 +85,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
 					compiled[filepath.Join(pkg.Dir, name)] = true
 				}
-			case pkg.Module != nil && pkg.Module.Main: // ours, linked without its tests, and read by no check
+			case pkg.ours(): // linked without its tests, and read by no check
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 					linked[filepath.Join(pkg.Dir, name)] = true
 				}
@@ -95,7 +95,7 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 	var unread []Unread
 	for path := range linked {
 		rel, err := filepath.Rel(dir, path)
-		if file := filepath.ToSlash(rel); err == nil && !compiled[path] && !scope.InGen(file) {
+		if file := filepath.ToSlash(rel); err == nil && !compiled[path] {
 			unread = append(unread, Unread{File: file, Line: packageLine(path), Linked: true})
 		}
 	}
@@ -121,12 +121,22 @@ func Unanalysed(ctx context.Context, root string, configurations []Configuration
 }
 
 // listed is what Unanalysed reads of a package `go list -deps -test` reports. DepOnly is set on a package the build
-// links that no pattern matches; Module.Main on one of go.work's modules.
+// links that no pattern matches; Module.Main on one of go.work's modules; Module.Replace on a module a go.mod or
+// go.work replaces, with no Version when it replaces it with a folder.
 type listed struct {
-	Dir                                          string
-	DepOnly                                      bool
-	Module                                       *struct{ Main bool }
+	Dir     string
+	DepOnly bool
+	Module  *struct {
+		Main    bool
+		Replace *struct{ Version string }
+	}
 	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
+}
+
+// ours reports whether the package is in one of go.work's modules, or in a module replaced with a folder, whose code
+// we hold as our own. A patched copy under third_party/ will be one; the proposal that lands it names it in scope.
+func (p listed) ours() bool {
+	return p.Module != nil && (p.Module.Main || p.Module.Replace != nil && p.Module.Replace.Version == "")
 }
 
 // listedFields are listed's fields, as ListArgs takes them.
