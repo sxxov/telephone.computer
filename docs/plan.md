@@ -33,23 +33,20 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 | O-13 | Confirm the history ring's reading (RFC [§6.4](architecture/rfc-v3.md#64-the-chat-timeline)): the arms count this chat's messages, and "credits" means the Space's memory-import quota | V2-07 | Sprint 2 |
 
-**O-1, step by step.** The device lab engineer first creates the emulator (V0-06) and tells you its serial.
-1. On your Mac, download WhatsApp's APK from `https://www.whatsapp.com/android`. Agents do not download installers.
-2. Install it: `adb -s <serial> install ~/Downloads/WhatsApp.apk`.
-3. Open WhatsApp on the emulator and register the **test number**: the one with staging's payment bypass. Use the code
-   it sends to that number's SIM.
-4. Leave it signed in. Agents link our apps to it as companion devices with a pairing code, never your own account.
-5. Nothing else. The device lab engineer brings the emulator online every 10 days, because WhatsApp drops companion
-   devices after 14 days without the primary. If the Mac is off for longer, start the emulator once yourself.
+**O-1, step by step.** The emulator exists (V0-06): AVD `telephone-wa-primary`, serial `emulator-5584`. In Terminal:
+1. Start it with a window, and keep the window visible:
+   `emulator -avd telephone-wa-primary -port 5584 -no-snapshot -no-boot-anim -crash-report-mode never`
+2. Download WhatsApp's APK from `https://www.whatsapp.com/android` (agents do not download installers), then install it:
+   `adb -s emulator-5584 install ~/Downloads/WhatsApp.apk`
+3. Open WhatsApp on the emulator and register the **test number**: the one with staging's payment bypass. Type the
+   code it sends to that number's SIM on the Mac keyboard. Optional: Settings > Storage and data > Media auto-download,
+   all three set to "No media", which keeps the Mac's disk from filling.
+4. Leave it signed in, then stop it cleanly: `adb -s emulator-5584 shell svc power shutdown`
+5. Nothing else. Agents link our apps to it as companions with a pairing code, never your own account. The device lab
+   engineer brings it online every 10 days, because WhatsApp drops companions after 14 days without the primary. If
+   the Mac is off for longer, start it once yourself.
 
-**WhatsApp's four companion slots**, kept by the device lab engineer. Unlink a slot before linking anything else to it.
-
-| Slot | Holder |
-| --- | --- |
-| 1 | the dev client or the recorder |
-| 2 | the Android app on an emulator; during V1-16, today's Android build |
-| 3 | the iOS app on the Simulator |
-| 4 | the v3 build on the owner's iPhone (from V1-23) |
+WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
 ## Status
 
@@ -59,7 +56,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | V0-03 | Make `docs/decisions.md` current and typed | product-steward | O-4 to finish | S0 | todo |
 | V0-04 | Write `docs/product.md` | product-steward | V0-03 | S0 | todo |
 | V0-05 | Rewrite auto-memory to owner preferences | agent-efficiency-consultant | — | S0 | todo |
-| V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | todo |
+| V0-06 | Create the WhatsApp primary emulator | device-lab-engineer | — (O-1 to finish) | S0 | waiting on O-1 |
 | V1-01 | Lay out the monorepo and `mise` | tooling-engineer | — | S1 | todo |
 | V1-02 | Start `schema/` with Buf | contracts-engineer | V1-01 | S1 | todo |
 | V1-03 | Build the codegen plugin | contracts-engineer | V1-02 | S1 | todo |
@@ -202,9 +199,8 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 ### V0-06 · Create the WhatsApp primary emulator
 **Role** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) (item 7) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02) (D8)
 - **Goal.** A dedicated, persistent Android emulator that runs WhatsApp as the test number's primary device.
-- **Notes.** AVD `telephone-wa-primary`, on a Google Play image, never the shared `emulator-5554`. Add start and stop as
-  `mise` tasks once V1-01 lands; until then, a documented command. Hand O-1 to the owner with the serial and the exact
-  `adb` line. Then confirm a pairing code can link a companion.
+- **Notes.** The AVD and its commands landed in 5300e4fc (`tools/devices/README.md`). Left: wrap start and stop as
+  `mise` tasks once V1-01 lands; after O-1, link a test companion by pairing code and unlink it.
 - **Done when.** The owner has finished O-1, and a test companion has linked and unlinked.
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)

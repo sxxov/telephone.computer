@@ -5,8 +5,16 @@ PATH from the owner's `~/.zshrc`: `$ANDROID_HOME/{emulator,platform-tools,cmdlin
 
 ## `telephone-wa-primary`: the test number's WhatsApp primary
 
-The test number's WhatsApp primary device (RFC §9.2 item 7, D8). Our apps link to it as companions. The slot table is
-in `docs/plan.md`.
+The test number's WhatsApp primary device (RFC §9.2 item 7, D8). Our apps link to it as companions.
+
+**WhatsApp's four companion slots.** Unlink a slot before linking anything else to it.
+
+| Slot | Holder |
+| --- | --- |
+| 1 | the dev client or the recorder |
+| 2 | the Android app on an emulator; during V1-16, today's Android build |
+| 3 | the iOS app on the Simulator |
+| 4 | the v3 build on the owner's iPhone (from V1-23) |
 
 **Serial `emulator-5584`.** An emulator started without `-port` takes the lowest free even port from 5554, which is
 where other emulators land (the shared `emulator-5554` belongs to another project). adb finds emulators by itself only
