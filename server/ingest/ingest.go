@@ -128,7 +128,7 @@ type Counts struct {
 	// MediaSkipped counts media parts that gave no text; TextTruncated, message texts cut to the request's bound.
 	MediaSkipped, TextTruncated int
 	// Rejected counts the memories validation dropped, by reason.
-	Rejected map[Reason]int
+	Rejected map[llm.Reason]int
 	// Replyability's: targets classified, incoming messages without text to judge, and answers that named no
 	// target, repeated one or left one out.
 	Targets, WithoutText, Foreign, Duplicate, Unanswered int
@@ -140,7 +140,7 @@ type Counts struct {
 // (C143), and the device sends it again.
 func Process(ctx context.Context, models *llm.Gateway, w Window, recall ContextFn) (Result, error) {
 	model, prompt := models.Revision(llm.ExtractWindow)
-	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[Reason]int{}}}
+	result := Result{Model: model, Prompt: prompt, Counts: Counts{Rejected: map[llm.Reason]int{}}}
 	messages, skipped, err := normalize(ctx, models, w)
 	if err != nil {
 		return Result{}, err

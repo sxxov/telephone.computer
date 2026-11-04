@@ -38,7 +38,7 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	if err != nil {
 		return err
 	}
-	admitted, rejected := Admit(out.Memories, p.scope, map[string]bool{})
+	admitted, rejected := llm.Admit(out.Memories, p.scope, map[string]bool{})
 	for reason, n := range rejected {
 		result.Counts.Rejected[reason] += n
 	}
@@ -82,7 +82,7 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 
 // resolve is an admitted memory under stored identities: messages at their revisions, senders as sender refs, prior
 // memories and calendar entries by id.
-func (p plan) resolve(a Admitted) Memory {
+func (p plan) resolve(a llm.Admitted) Memory {
 	source := func(ref string) Source {
 		m := p.messages[ref]
 		return Source{Message: m.id, Revision: m.revision}

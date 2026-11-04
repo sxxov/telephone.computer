@@ -128,7 +128,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 			Supersedes:  []string{"P1"},
 			Calendar:    []ingest.Entry{{Kind: "date", Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
 			SourceStart: at(30), SourceEnd: at(30).Add(time.Millisecond), Vector: unit}},
-		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[ingest.Reason]int{ingest.CitationNotAdmitted: 1},
+		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.Reason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},
 	}
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {

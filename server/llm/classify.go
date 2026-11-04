@@ -39,3 +39,34 @@ func (g *Gateway) Classify(ctx context.Context, call Call, input ClassifyInput) 
 	})
 	return out, err
 }
+
+// Answers is what one classify_replyability answer says of its call's targets.
+type Answers struct {
+	// Replyable is each answered target's first answer, by ref.
+	Replyable map[string]bool
+	// Foreign counts answers naming no target: an outgoing or context message, or an invented id. Duplicate counts
+	// repeated answers for one target; Unanswered, targets with none.
+	Foreign, Duplicate, Unanswered int
+}
+
+// CheckReplyability keeps out's answers for targets, once each, and counts the rest.
+func CheckReplyability(out ClassifyOutput, targets []string) Answers {
+	answers := Answers{Replyable: map[string]bool{}}
+	asked := map[string]bool{}
+	for _, ref := range targets {
+		asked[ref] = true
+	}
+	for _, answer := range out.Targets {
+		_, answered := answers.Replyable[answer.ID]
+		switch {
+		case !asked[answer.ID]:
+			answers.Foreign++
+		case answered:
+			answers.Duplicate++
+		default:
+			answers.Replyable[answer.ID] = answer.Replyable
+		}
+	}
+	answers.Unanswered = len(asked) - len(answers.Replyable)
+	return answers
+}

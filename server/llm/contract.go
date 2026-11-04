@@ -1,4 +1,4 @@
-package ingest
+package llm
 
 import (
 	"bytes"
@@ -8,23 +8,22 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // the zones a calendar entry names are checked against it: a server image may have none
-
-	"telephone.computer/server/llm"
 )
 
 // The memory contract, ported from v1's MemoryExtractionCandidate (common/contracts/memory.ts): what a memory must be
-// beyond its schema before anything else is checked. The schema shapes and bounds each field, and server/llm decoded
-// the answer against it; the contract adds that content is not blank and fits in bytes, dates are real, ranges are
-// ordered, zones exist, ids are unique and a timed entry cites the message that states its zone (C84, C86, C87).
+// beyond its schema before anything else is checked. The schema shapes and bounds each field, and parseExtract
+// decoded the answer against it; the contract adds that content is not blank and fits in bytes, dates are real,
+// ranges are ordered, zones exist, ids are unique and a timed entry cites the message that states its zone (C84, C86,
+// C87).
 
 // memoryJSONMax bounds a memory's JSON, which the commit carries.
 const memoryJSONMax = 64 << 10
 
 // MeetsContract says m keeps the memory contract.
-func MeetsContract(m llm.Extracted) bool {
-	if strings.TrimSpace(m.Content) == "" || len(m.Content) > llm.MemoryBytesMax ||
-		len(m.SourceRefIDs) == 0 || len(m.SourceRefIDs) > llm.MemorySourcesMax ||
-		len(m.SupersedesIDs) > llm.MemorySupersessionsMax || len(m.Calendar) > llm.CalendarEntriesMax ||
+func MeetsContract(m Extracted) bool {
+	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax ||
+		len(m.SourceRefIDs) == 0 || len(m.SourceRefIDs) > MemorySourcesMax ||
+		len(m.SupersedesIDs) > MemorySupersessionsMax || len(m.Calendar) > CalendarEntriesMax ||
 		!unique(m.SourceRefIDs) || !unique(m.SupersedesIDs) {
 		return false
 	}
@@ -53,7 +52,7 @@ func unique(ids []string) bool {
 
 // entryValid says entry is a real date range, a real instant or ordered range in a zone the memory cites the source
 // of, or a cancellation of an entry.
-func entryValid(entry llm.CalendarEntry, sources []string) bool {
+func entryValid(entry CalendarEntry, sources []string) bool {
 	switch entry.Kind {
 	case "date":
 		return isDate(entry.FromDate) && isDate(entry.ToDate) && entry.FromDate < entry.ToDate
@@ -94,7 +93,7 @@ func isZone(s string) bool {
 }
 
 // jsonSize is the length of m's JSON as the commit carries it: its content, citations, supersessions and calendar.
-func jsonSize(m llm.Extracted) int {
+func jsonSize(m Extracted) int {
 	type entry struct {
 		Kind                string  `json:"kind"`
 		PreviousEntryID     *string `json:"previousEntryId"`

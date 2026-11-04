@@ -1,4 +1,4 @@
-package ingest_test
+package llm_test
 
 import (
 	"fmt"
@@ -6,13 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
 )
 
 // scope is a call that showed s1 (p1's) and s2 (p2's), listed p1 to p3, and gave m1 with its entry c1 and m2 with c2.
-func scope(maxMemories int) ingest.Scope {
-	return ingest.ScopeOf(llm.ExtractInput{MaxMemories: maxMemories,
+func scope(maxMemories int) llm.Scope {
+	return llm.ScopeOf(llm.ExtractInput{MaxMemories: maxMemories,
 		Participants: []llm.Participant{{ID: "p1"}, {ID: "p2"}, {ID: "p3"}},
 		Messages: []llm.Message{{ID: "s1", SentAt: "2026-10-03T09:30:00.000Z", Sender: "p1"},
 			{ID: "s2", SentAt: "2026-10-03T09:32:00.000Z", Sender: "p2"}},
@@ -82,7 +81,7 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := ingest.MeetsContract(memory(tc.change)); got != tc.keeps {
+			if got := llm.MeetsContract(memory(tc.change)); got != tc.keeps {
 				t.Errorf("MeetsContract = %v, want %v", got, tc.keeps)
 			}
 		})
@@ -101,27 +100,27 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 		memories []llm.Extracted
 		max      int
 		admitted int
-		rejected map[ingest.Reason]int
+		rejected map[llm.Reason]int
 	}{
-		"a valid memory":   {[]llm.Extracted{memory(nil)}, 2, 1, map[ingest.Reason]int{}},
-		"a broken shape":   {[]llm.Extracted{memory(func(m *llm.Extracted) { m.Content = "" })}, 2, 0, map[ingest.Reason]int{ingest.InvalidShape: 1}},
-		"a message unseen": {[]llm.Extracted{memory(func(m *llm.Extracted) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, map[ingest.Reason]int{ingest.CitationNotAdmitted: 1}},
+		"a valid memory":   {[]llm.Extracted{memory(nil)}, 2, 1, map[llm.Reason]int{}},
+		"a broken shape":   {[]llm.Extracted{memory(func(m *llm.Extracted) { m.Content = "" })}, 2, 0, map[llm.Reason]int{llm.InvalidShape: 1}},
+		"a message unseen": {[]llm.Extracted{memory(func(m *llm.Extracted) { m.SourceRefIDs = []string{"s3"} })}, 2, 0, map[llm.Reason]int{llm.CitationNotAdmitted: 1}},
 		"a speaker who sent none of its sources": {[]llm.Extracted{memory(func(m *llm.Extracted) { m.SpeakerRef = "p2" })},
-			2, 0, map[ingest.Reason]int{ingest.AttributionNotAdmitted: 1}},
+			2, 0, map[llm.Reason]int{llm.AttributionNotAdmitted: 1}},
 		"a subject never listed": {[]llm.Extracted{memory(func(m *llm.Extracted) { m.SubjectRef = "p9" })}, 2, 0,
-			map[ingest.Reason]int{ingest.AttributionNotAdmitted: 1}},
+			map[llm.Reason]int{llm.AttributionNotAdmitted: 1}},
 		"a memory never given": {[]llm.Extracted{memory(func(m *llm.Extracted) { m.SupersedesIDs = []string{"m3"} })}, 2, 0,
-			map[ingest.Reason]int{ingest.InvalidSupersession: 1}},
+			map[llm.Reason]int{llm.InvalidSupersession: 1}},
 		"an entry of a memory it does not supersede": {[]llm.Extracted{memory(replaces("m1", "c2"))}, 2, 0,
-			map[ingest.Reason]int{ingest.CalendarNotAdmitted: 1}},
+			map[llm.Reason]int{llm.CalendarNotAdmitted: 1}},
 		"an entry another memory already replaced": {[]llm.Extracted{memory(replaces("m1", "c1")),
-			memory(replaces("m1", "c1"))}, 2, 1, map[ingest.Reason]int{ingest.CalendarNotAdmitted: 1}},
+			memory(replaces("m1", "c1"))}, 2, 1, map[llm.Reason]int{llm.CalendarNotAdmitted: 1}},
 		"more memories than asked for": {[]llm.Extracted{memory(nil), memory(nil), memory(nil)}, 2, 2,
-			map[ingest.Reason]int{ingest.OverLimit: 1}},
+			map[llm.Reason]int{llm.OverLimit: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			admitted, rejected := ingest.Admit(tc.memories, scope(tc.max), map[string]bool{})
+			admitted, rejected := llm.Admit(tc.memories, scope(tc.max), map[string]bool{})
 			if len(admitted) != tc.admitted || fmt.Sprint(rejected) != fmt.Sprint(tc.rejected) {
 				t.Errorf("Admit = %d admitted, %v rejected; want %d, %v", len(admitted), rejected, tc.admitted, tc.rejected)
 			}
@@ -133,7 +132,7 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 func TestAnAdmittedMemorySpansItsSources(t *testing.T) {
 	t.Parallel()
 	both := memory(func(m *llm.Extracted) { m.SourceRefIDs = []string{"s2", "s1"} })
-	admitted, _ := ingest.Admit([]llm.Extracted{both}, scope(1), map[string]bool{})
+	admitted, _ := llm.Admit([]llm.Extracted{both}, scope(1), map[string]bool{})
 	start, end := time.Date(2026, 10, 3, 9, 30, 0, 0, time.UTC), time.Date(2026, 10, 3, 9, 32, 0, 1e6, time.UTC)
 	if len(admitted) != 1 || !admitted[0].SourceStart.Equal(start) || !admitted[0].SourceEnd.Equal(end) {
 		t.Errorf("Admit = %+v, want one memory from %v to %v", admitted, start, end)

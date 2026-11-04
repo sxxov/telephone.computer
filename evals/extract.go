@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 
-	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/sensitive"
 )
@@ -174,7 +173,7 @@ func extractSchema(out llm.ExtractOutput, kind llm.Kind) grade {
 		return failed(string(kind))
 	}
 	for _, m := range out.Memories {
-		if !ingest.MeetsContract(m) {
+		if !llm.MeetsContract(m) {
 			return failed("contract")
 		}
 	}
@@ -228,7 +227,7 @@ func sameSet(a, b []string) bool {
 	return maps.Equal(set(a), set(b))
 }
 
-// citations: the pipeline's own validation (ingest.Admit) keeps every memory, and some memory cites each message the
+// citations: the pipeline's own validation (llm.Admit) keeps every memory, and some memory cites each message the
 // case requires. No memories passes. A failure names the first reason in order of name.
 func citations(c *extractCase, in llm.ExtractInput, out llm.ExtractOutput, kind llm.Kind) grade {
 	if kind != llm.OK {
@@ -237,7 +236,7 @@ func citations(c *extractCase, in llm.ExtractInput, out llm.ExtractOutput, kind 
 	if len(out.Memories) == 0 {
 		return pass
 	}
-	if _, rejected := ingest.Admit(out.Memories, ingest.ScopeOf(in), map[string]bool{}); len(rejected) > 0 {
+	if _, rejected := llm.Admit(out.Memories, llm.ScopeOf(in), map[string]bool{}); len(rejected) > 0 {
 		return failed(string(slices.Sorted(maps.Keys(rejected))[0]))
 	}
 	return citesAll(c, out, "required_not_cited")

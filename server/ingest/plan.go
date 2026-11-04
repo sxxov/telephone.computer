@@ -26,11 +26,8 @@ const (
 	priorBytesMax = 192 << 10
 )
 
-// instant is the canonical UTC instant every call writes.
-const instant = "2006-01-02T15:04:05.000Z"
-
 // canonical is t as a canonical UTC instant.
-func canonical(t time.Time) string { return t.UTC().Format(instant) }
+func canonical(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
 
 // SenderRef is the stored identity of one sender of a chat: a tenant file never holds a network's sender id, and a
 // memory's speaker and subject name one sender alike in every window of the chat.
@@ -93,7 +90,7 @@ func isSelf(w Window, sender string) bool {
 // plan is one window's extraction: its call's input, what validation admits, and how refs resolve.
 type plan struct {
 	input llm.ExtractInput
-	scope Scope
+	scope llm.Scope
 	// messages are the shown messages by ref; memories and calendar, the stored ids of prior memories and their
 	// entries by ref.
 	messages           map[string]folded
@@ -134,7 +131,7 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 		}
 	}
 	p.addPriors(priors, listed)
-	p.scope = ScopeOf(p.input)
+	p.scope = llm.ScopeOf(p.input)
 	return p
 }
 

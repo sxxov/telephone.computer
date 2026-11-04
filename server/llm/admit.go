@@ -1,10 +1,8 @@
-package ingest
+package llm
 
 import (
 	"slices"
 	"time"
-
-	"telephone.computer/server/llm"
 )
 
 // Validating one call's memories, ported from v1's memory/validate.ts and calendar.ts: each memory is checked on its
@@ -53,11 +51,11 @@ type Evidence struct {
 }
 
 // ScopeOf is the scope of a call made with input.
-func ScopeOf(input llm.ExtractInput) Scope {
+func ScopeOf(input ExtractInput) Scope {
 	s := Scope{Messages: map[string]Evidence{}, Participants: map[string]bool{}, Memories: map[string]bool{},
 		Heads: map[string]string{}, MaxMemories: input.MaxMemories}
 	for _, m := range input.Messages {
-		at, err := time.Parse(instant, m.SentAt)
+		at, err := time.Parse(InstantLayout, m.SentAt)
 		if err != nil { // never shown: a call's send times are canonical
 			continue
 		}
@@ -77,14 +75,14 @@ func ScopeOf(input llm.ExtractInput) Scope {
 
 // Admitted is a memory that passed every check, with the span of its cited messages' send times, end exclusive.
 type Admitted struct {
-	llm.Extracted
+	Extracted
 	SourceStart, SourceEnd time.Time
 }
 
 // Admit checks one call's memories in order against scope. claimed holds the prior calendar entries that earlier
 // memories of the window replaced; admitted memories add theirs. Valid memories past scope.MaxMemories are dropped as
 // OverLimit.
-func Admit(memories []llm.Extracted, scope Scope, claimed map[string]bool) ([]Admitted, map[Reason]int) {
+func Admit(memories []Extracted, scope Scope, claimed map[string]bool) ([]Admitted, map[Reason]int) {
 	var admitted []Admitted
 	rejected := map[Reason]int{}
 	for _, m := range memories {
@@ -106,7 +104,7 @@ func Admit(memories []llm.Extracted, scope Scope, claimed map[string]bool) ([]Ad
 	return admitted, rejected
 }
 
-func check(m llm.Extracted, scope Scope, claimed map[string]bool) (Admitted, Reason) {
+func check(m Extracted, scope Scope, claimed map[string]bool) (Admitted, Reason) {
 	if !MeetsContract(m) {
 		return Admitted{}, InvalidShape
 	}
@@ -139,7 +137,7 @@ func check(m llm.Extracted, scope Scope, claimed map[string]bool) (Admitted, Rea
 
 // attributed says the speaker is a listed participant who sent one of the memory's cited messages (what one
 // participant reports another said is the reporter's statement), and the subject, if any, is listed too.
-func attributed(m llm.Extracted, scope Scope) bool {
+func attributed(m Extracted, scope Scope) bool {
 	sent := slices.ContainsFunc(m.SourceRefIDs, func(ref string) bool { return scope.Messages[ref].Sender == m.SpeakerRef })
 	return scope.Participants[m.SpeakerRef] && sent && (m.SubjectRef == "" || scope.Participants[m.SubjectRef])
 }
@@ -147,7 +145,7 @@ func attributed(m llm.Extracted, scope Scope) bool {
 // calendarAdmitted says each timed entry cites its zone's source among the memory's citations (C87), and each
 // predecessor is a current entry of a prior memory this one supersedes, not already replaced: an entry has at most
 // one successor.
-func calendarAdmitted(m llm.Extracted, scope Scope, claimed map[string]bool) bool {
+func calendarAdmitted(m Extracted, scope Scope, claimed map[string]bool) bool {
 	for _, entry := range m.Calendar {
 		if (entry.Kind == "instant" || entry.Kind == "range") && !slices.Contains(m.SourceRefIDs, entry.TimeZoneSourceRefID) {
 			return false

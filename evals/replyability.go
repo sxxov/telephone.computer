@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 
-	"telephone.computer/server/ingest"
 	"telephone.computer/server/llm"
 )
 
@@ -59,7 +58,7 @@ func gradeReplyability(c *replyCase, out llm.ClassifyOutput, kind llm.Kind) (map
 	predicted := map[string]bool{}
 	schema := failed(string(kind))
 	if kind == llm.OK {
-		answers := ingest.CheckReplyability(out, c.Input.Targets)
+		answers := llm.CheckReplyability(out, c.Input.Targets)
 		predicted = answers.Replyable
 		switch {
 		case answers.Foreign > 0:
