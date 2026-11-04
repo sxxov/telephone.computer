@@ -264,7 +264,8 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 // The apps' printers show a field only when it declares NONE, or holds no text and declares nothing. Every other field
 // prints as shared/sensitive's Redacted, as its types do on the server: content, an identifier, text that declares
 // nothing, and a level this build does not know. The Swift runtime's Redacted prints the same text. A struct or data
-// class with no such field keeps the language's printers. WireTest.kt and WireTests.swift print real values every way the languages print.
+// class with no such field keeps the language's printers. WireTest.kt and WireTests.swift print real values every way
+// the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
 	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("key", 2, "TYPE_STRING")+

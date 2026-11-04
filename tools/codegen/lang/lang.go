@@ -1,6 +1,6 @@
 // Package lang holds what tools/codegen's generators write alike: a doc comment, a name split into snake case, the
-// keywords a name may not be and a set of such words, and the folder a Kotlin file goes in. The core's plugin (tools/codegen) and the design
-// tokens' generator (tools/codegen/tokens) both use it.
+// keywords a name may not be and a set of such words, and the folder a Kotlin file goes in. The core's plugin
+// (tools/codegen) and the design tokens' generator (tools/codegen/tokens) both use it.
 package lang
 
 import "strings"
