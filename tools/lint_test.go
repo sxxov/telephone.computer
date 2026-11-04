@@ -33,7 +33,9 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 			return lintIn(t, dir, build.Env, build.Patterns)
 		})
 	}
-	config := filepath.Join("..", ".golangci.yml")
+	// The root's configuration, through a symlink in this module: go test rechecks only the files a test opened inside
+	// its module, so reading ../.golangci.yml would leave the result cached when only the configuration changes.
+	config := filepath.Join("testdata", ".golangci.yml")
 	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
 }
 
