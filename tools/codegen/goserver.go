@@ -217,8 +217,8 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 }
 
 // unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds a field
-// that is not privacy.Printable, content or an identifier of any kind, in its own fields or in any message it holds.
-// Only the allowlisted logger may write an identifier.
+// that is not privacy.Printable, one that declares any level but NONE or holds text and declares nothing, in its own
+// fields or in any message it holds. Only the allowlisted logger may write an identifier.
 func unfitForURL(m *protogen.Message) bool {
 	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool { return !privacy.Printable(fd) }) != nil
 }

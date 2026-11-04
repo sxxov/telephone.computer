@@ -1,9 +1,13 @@
 package privacy_test
 
 import (
+	"fmt"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
@@ -13,6 +17,37 @@ import (
 
 func field(md protoreflect.MessageDescriptor, name string) protoreflect.FieldDescriptor {
 	return md.Fields().ByName(protoreflect.Name(name))
+}
+
+// newer is a level no build knows, as a newer schema could declare. The fixture cannot hold one, since buf builds it
+// with this build's levels.
+const newer = privacyv1.Sensitivity(99)
+
+// declaring returns a message named for level, Level<number>, whose fields declare it: text, then a number.
+func declaring(level privacyv1.Sensitivity) (protoreflect.MessageDescriptor, error) {
+	options := &descriptorpb.FieldOptions{}
+	proto.SetExtension(options, privacyv1.E_Sensitivity, level)
+	type fieldProto = descriptorpb.FieldDescriptorProto
+	declared := func(name string, number int32, kind descriptorpb.FieldDescriptorProto_Type) *fieldProto {
+		return &fieldProto{
+			Name: proto.String(name), JsonName: proto.String(name), Number: proto.Int32(number),
+			Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: kind.Enum(), Options: options,
+		}
+	}
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name: proto.String("t/v1/t.proto"), Package: proto.String("t.v1"), Syntax: proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{{
+			Name: proto.String(fmt.Sprint("Level", int32(level))),
+			Field: []*fieldProto{
+				declared("text", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING),
+				declared("number", 2, descriptorpb.FieldDescriptorProto_TYPE_UINT32),
+			},
+		}},
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return file.Messages().Get(0), nil
 }
 
 func TestContent(t *testing.T) {
@@ -47,13 +82,17 @@ func TestContent(t *testing.T) {
 	}
 }
 
-// The apps print only what is neither content nor an identifier.
+// The apps print only what declares NONE, or holds no text and declares nothing: no other level, a newer one included.
 func TestPrintable(t *testing.T) {
 	t.Parallel()
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
 	response := (&fixturev1.EchoResponse{}).ProtoReflect().Descriptor()
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
 	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
+	unknown, err := declaring(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
@@ -63,6 +102,8 @@ func TestPrintable(t *testing.T) {
 		{field(notes, "keys"), false},       // an IDENTIFIER map
 		{field(response, "printed"), false}, // text that declares nothing
 		{field(wrapped, "draft"), false},    // a wrapper that declares nothing
+		{field(unknown, "text"), false},     // a level this build does not know
+		{field(unknown, "number"), false},   // the same, on no text
 		{field(request, "digest"), true},    // bytes that declare NONE
 		{field(wrapped, "label"), true},     // a wrapper that declares NONE
 		{field(request, "limit"), true},     // a scalar
