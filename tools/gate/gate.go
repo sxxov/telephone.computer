@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"telephone.computer/tools/internal/git"
 	"telephone.computer/tools/internal/lock"
@@ -57,7 +58,10 @@ func (g Gate) Run(branches []string, opts Options) int {
 	return code
 }
 
+// run gates branches under the lock. Its red or green line says how long the gate took, from the lock to the verdict,
+// so the time spent waiting for another gate does not count: RFC 9.1's p90 rule reads that number.
 func (g Gate) run(branches []string, opts Options) int {
+	start := time.Now()
 	base, err := git.Output(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
 	if err != nil {
 		return g.fail(err)
@@ -77,10 +81,10 @@ func (g Gate) run(branches []string, opts Options) int {
 	g.say("gate: %s at %.12s plus %s: tree at %.12s\n", g.Base, base, strings.Join(applied, ", "), tip)
 	// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder.
 	if !steps.Passed(steps.Run(g.Tree, mise.Isolated(g.Tree), g.Steps, g.Out, opts.Verbose)) {
-		g.say("gate: red; nothing merged\n")
+		g.say("gate: red in %s; nothing merged\n", steps.Since(start))
 		return 1
 	}
-	g.say("gate: green\n")
+	g.say("gate: green in %s\n", steps.Since(start))
 	code := g.merge(base, tip, applied, opts)
 	if len(rejected) > 0 {
 		g.say("gate: left out, rebase onto %s and gate again: %s\n", g.Base, strings.Join(rejected, ", "))

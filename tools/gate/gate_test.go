@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -79,6 +80,9 @@ func TestGreenMergesInTheSameCommand(t *testing.T) {
 	if code := gate(r.Dir, &out, passes("check"), saw).Run([]string{"one", "two"}, Options{Merge: true, Yes: true}); code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out.String())
 	}
+	if !verdict("green", "").MatchString(out.String()) {
+		t.Errorf("output does not say green and how long the gate took:\n%s", out.String())
+	}
 	if got := r.Git("log", "--format=%s", "main"); got != "Change c.txt\nChange b.txt\nChange a.txt" {
 		t.Fatalf("main's log = %q; want both branches on top, in order", got)
 	}
@@ -103,11 +107,19 @@ func TestRedMergesNothing(t *testing.T) {
 	if after := r.Git("rev-parse", "main"); after != before {
 		t.Fatalf("main moved to %s on a red gate", after)
 	}
-	for _, want := range []string{"FAILED   tests", "a test failed", "ok       lint", "gate: red; nothing merged"} {
+	for _, want := range []string{"FAILED   tests", "a test failed", "ok       lint"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
+	if !verdict("red", "; nothing merged").MatchString(out.String()) {
+		t.Errorf("output does not say red, how long the gate took and that nothing merged:\n%s", out.String())
+	}
+}
+
+// verdict matches the gate's red or green line, which says how long the gate took, as a duration prints.
+func verdict(colour, rest string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^gate: ` + colour + ` in (\d+m)?[\d.]+m?s` + regexp.QuoteMeta(rest) + `$`)
 }
 
 func TestMergeWithoutYesSaysWhatItWouldDo(t *testing.T) {

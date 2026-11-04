@@ -57,12 +57,15 @@ func Run(tree string, env []string, steps []Step, log io.Writer, verbose bool) [
 		default:
 			result.Err = run(tree, env, step.Args, &output)
 		}
-		result.Took = time.Since(start).Round(100 * time.Millisecond)
+		result.Took = Since(start)
 		report(log, result, output.Bytes(), verbose)
 		results = append(results, result)
 	}
 	return results
 }
+
+// Since is the time since start to a tenth of a second, as a run reports each step and itself.
+func Since(start time.Time) time.Duration { return time.Since(start).Round(100 * time.Millisecond) }
 
 // Passed reports whether every step that ran passed.
 func Passed(results []Result) bool {
