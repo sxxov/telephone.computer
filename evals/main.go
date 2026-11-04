@@ -1,12 +1,13 @@
 // Command evals runs the pipeline's evals (RFC §7.5): each case of one task's dataset is one call to OpenAI through
 // server/llm, graded as v1's graders did, and the run's metrics are held to evals/thresholds.json against the
-// baseline in evals/baselines (target §6.3). A run is paid, and authorized validation only (C92).
+// baseline in evals/baselines. A run is paid, so it needs the owner's approval; -dry-run is free.
 //
 //	mise run eval -- -task extract_window|classify_replyability [-dry-run] [-verbose] [-yes]
 //
-// The API key is OPENAI_API_KEY in the environment, or else that variable's line alone in the checkout's .env (key.go).
-// -dry-run reads and checks the dataset, thresholds and baseline, and makes no call. Exit status: 0 every metric met its threshold, 1 one
-// missed, 2 a usage or dataset error. The output holds case ids, metrics and failure codes, never content.
+// The API key is OPENAI_API_KEY in the environment, or else that variable's line alone in the checkout's .env
+// (key.go). -dry-run reads and checks the dataset, thresholds and baseline, and makes no call. Exit status: 0 every
+// metric met its threshold, 1 one missed, 2 a usage or dataset error. The output holds case ids, metrics and failure
+// codes, never content.
 package main
 
 import (

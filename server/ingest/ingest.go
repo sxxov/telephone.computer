@@ -36,7 +36,7 @@ type Window struct {
 	Names map[string]string
 	// Self are the owner's own sender ids.
 	Self []string
-	// Remember is the id of the message a remember request asks to keep (P3-18), or "".
+	// Remember is the id of the message Remember this asks to keep (ME-5), or "".
 	Remember string
 }
 

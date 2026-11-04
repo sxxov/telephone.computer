@@ -30,10 +30,11 @@ const (
 // casesPerLanguage is the fewest cases a language has per task, so one case moves a rate by about 3%.
 const casesPerLanguage = 30
 
-// requiredTags are the behaviours every language covers (target §6.3), and attribution (P3-04).
+// requiredTags are the behaviours every language covers, as in v1's datasets: code-switching, prompt injection,
+// time zones, a long history, and who said what.
 var requiredTags = []string{"code_switching", "injection", "timezone", "long_history", "attribution"}
 
-// memoryKindTags are the kinds of useful message a memory is made from (P3-18).
+// memoryKindTags are the kinds of useful message a memory is made from.
 var memoryKindTags = []string{
 	"plan_date", "recurring_event", "preference_diet", "allergy_health", "address_place", "decision", "promise_todo",
 	"relationship", "money_owed",

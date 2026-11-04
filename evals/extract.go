@@ -36,7 +36,7 @@ type extractExpect struct {
 	Supersedes []string `json:"supersedes"`
 	// Cites are messages some memory must cite.
 	Cites []string `json:"cites"`
-	// Speakers: every memory citing Source names Speaker as its speaker (P3-04).
+	// Speakers: every memory citing Source names Speaker, who said it, as its speaker.
 	Speakers []struct {
 		Source  string `json:"source"`
 		Speaker string `json:"speaker"`
@@ -310,8 +310,8 @@ func entryKey(e llm.CalendarEntry) string {
 	return kind + "|" + e.PreviousEntryID
 }
 
-// remember: the hinted message ends in memories that all cite it, as many as the case expects, or in none when it
-// holds nothing worth keeping (P3-18).
+// remember: the message Remember this names (ME-5) ends in memories that all cite it, as many as the case expects,
+// or in none when it holds nothing worth keeping.
 func remember(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))
@@ -336,8 +336,8 @@ func remember(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
 	return pass
 }
 
-// created: a case of a kind of useful message returns the expected number of memories, each required message cited
-// (P3-18).
+// created: a case of a kind of useful message returns the expected number of memories, each required message
+// cited.
 func created(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
 	if kind != llm.OK {
 		return failed(string(kind))

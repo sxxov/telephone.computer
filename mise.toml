@@ -122,8 +122,8 @@ run = "go run ./tools/sensitivity"
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
 run = "go run ./tools/recipes"
 
-# A paid run, and authorized validation only (C92). The runner takes OPENAI_API_KEY from the environment, or else that
-# one line of the checkout's .env, and no other variable (evals/key.go).
+# A paid run, so it needs the owner's approval; -dry-run is free. The runner takes OPENAI_API_KEY from the environment,
+# or else that one line of the checkout's .env, and no other variable (evals/key.go).
 [tasks.eval]
 description = "Run one task's evals against OpenAI and hold them to evals/thresholds.json (-- -task extract_window|classify_replyability; -dry-run makes no call)"
 run = "go run ./evals"
