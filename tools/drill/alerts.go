@@ -7,23 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
-
 	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
-	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
 )
@@ -32,7 +27,7 @@ import (
 const alertWait = 4 * time.Minute
 
 // notSent is server/sentry's line for a report Sentry did not take.
-const notSent = `"msg":"error report not sent"`
+const notSent = `"msg":"` + sentry.NotSent + `"`
 
 // steps are the agent's provoke steps, each with the messages of the alerts it makes fire.
 var steps = []struct {
@@ -168,23 +163,12 @@ func deployment(ctx context.Context, f *fly, machine string, out io.Writer) erro
 	return err
 }
 
-// panicked stands in for a Connect service whose call panics with a value naming a secret, as content would.
-type panicked struct{}
+// forced stands in for the value of the panic report logs: its type is what a panic's line and event carry.
+type forced struct{}
 
-// open admits every call, as session.Gate admits SignIn: the forced panic is the subject here, and who may call is
-// session's tests'.
-func open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (context.Context, error) {
-	return ctx, nil
-}
-
-func (panicked) GetState(context.Context, apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
-	panic(errors.New("drill-secret-0c1b"))
-}
-
-// report serves a Connect call that panics as the server serves one, with a secret in the panic's value and the
-// call's Authorization header, reporting to the Sentry project fly.toml names as environment's drill, and prints
-// whether Sentry took the reports. What an event holds is server/sentry's tests'; this shows Sentry takes the
-// envelope.
+// report logs a panic as server/api's recovery logs one, its value's type and the frames, through a logger that
+// reports to the Sentry project fly.toml names, as environment's drill, and prints whether Sentry took the report.
+// What an event holds is server/sentry's tests'; this shows Sentry takes the envelope.
 func report(ctx context.Context, a app, out io.Writer) error {
 	reports, err := config.ParseDSN(a.Env["SENTRY_DSN"])
 	if err != nil {
@@ -193,42 +177,23 @@ func report(ctx context.Context, a app, out io.Writer) error {
 	reports.Environment = drillEnvironment(a)
 	var log lines
 	client := sentry.New(reports, &http.Client{}, logging.New(&log))
-	logger := logging.NewReporting(&log, client)
-	mux := api.NewMux(logger, open)
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(panicked{}))
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return err
-	}
-	srv := api.NewServer(mux, logger)
-	go func() { _ = srv.Serve(listener) }()
-	authorized := connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
-		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-			req.Header().Set("Authorization", "Bearer drill-secret-0c1b")
-			return next(ctx, req)
-		}
-	}))
-	_, callErr := apiv1connect.NewStateServiceClient(http.DefaultClient, "http://"+listener.Addr().String(), authorized).
-		GetState(ctx, &apiv1.GetStateRequest{})
+	logging.NewReporting(&log, client).ErrorContext(ctx, api.Panicked, logging.Attr.Panic(reflect.TypeFor[forced]()),
+		logging.Attr.Stack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err = errors.Join(srv.Shutdown(closing), client.Close(closing))
-	if connect.CodeOf(callErr) != connect.CodeInternal {
-		err = errors.Join(err, fmt.Errorf("the panicking call answered %v, want Internal", callErr))
-	}
+	err = client.Close(closing)
 	if line := log.find(notSent); line != "" {
 		err = errors.Join(err, fmt.Errorf("the report was not sent to Sentry: %s", line))
 	}
-	if line := log.find(`"msg":"panic"`); line == "" {
+	if line := log.find(`"msg":"` + api.Panicked + `"`); line == "" {
 		err = errors.Join(err, errors.New("the panic was not logged"))
 	}
 	if err == nil {
-		_, _ = fmt.Fprintf(out, "forced a panic in a Connect call: Sentry took its reports, environment %s\n",
-			reports.Environment)
+		_, _ = fmt.Fprintf(out, "logged a panic: Sentry took its report, environment %s\n", reports.Environment)
 	}
 	return err
 }
 
-// drillEnvironment is the Sentry environment drill machines and the forced panic report as: fly.toml's, marked as a
+// drillEnvironment is the Sentry environment drill machines and the logged panic report as: fly.toml's, marked as a
 // drill's.
 func drillEnvironment(a app) string { return a.Env["SENTRY_ENVIRONMENT"] + "-drill" }

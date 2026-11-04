@@ -44,6 +44,8 @@ const (
 	retryAfter = time.Minute
 	// client names this client to Sentry.
 	client = "telephone-computer-server/1"
+	// NotSent is the message of a report Sentry did not take, which the restore drill finds in its log.
+	NotSent = "error report not sent"
 )
 
 // errLimited reports a report dropped while Sentry asks for no more.
@@ -119,7 +121,7 @@ func (c *Client) send() {
 	defer close(c.done)
 	for r := range c.queue {
 		if err := c.post(r); err != nil {
-			c.logger.Warn("error report not sent", logging.Attr.Err(err))
+			c.logger.Warn(NotSent, logging.Attr.Err(err))
 		}
 	}
 }

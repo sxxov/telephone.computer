@@ -50,6 +50,9 @@ const ReadTimeout = 2 * time.Minute
 // reads up to this plus 4 KiB before it refuses the request with 431.
 const HeaderBytesMax = 16 << 10
 
+// Panicked is the message of a call that panicked, which the restore drill's forced panic logs too.
+const Panicked = "panic"
+
 // errInternal is all a call answers that panicked or failed on the server's side.
 var errInternal = errors.New("internal error")
 
@@ -150,7 +153,7 @@ func logged(ctx context.Context, logger *slog.Logger, spec connect.Spec, start t
 // holds the frames that panicked.
 func recovered(logger *slog.Logger) func(context.Context, connect.Spec, http.Header, any) error {
 	return func(ctx context.Context, spec connect.Spec, _ http.Header, value any) error {
-		logger.ErrorContext(ctx, "panic", logging.Attr.Procedure(spec), logging.Attr.Panic(reflect.TypeOf(value)),
+		logger.ErrorContext(ctx, Panicked, logging.Attr.Procedure(spec), logging.Attr.Panic(reflect.TypeOf(value)),
 			logging.Attr.Stack())
 		return connect.NewError(connect.CodeInternal, errInternal)
 	}

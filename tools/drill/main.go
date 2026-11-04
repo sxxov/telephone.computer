@@ -13,12 +13,12 @@
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
 //  7. checks the deployment: the bucket keeps no versions, no volume of the app has or keeps snapshots, and the
 //     server's environment sets none of server/config's Runtime variables;
-//  8. forces a panic in a Connect call served as the server serves one, here, and checks Sentry takes its reports;
+//  8. logs a panic here as server/api logs one, its type and frames, and checks Sentry takes the report;
 //  9. makes each alert fire once on the restored machine (server/alert, and a slow control.db pass), finding its line
 //     in the machine's log, then puts the volume back;
 //  10. purges its prefix and destroys what it made, also when a phase fails.
 //
-// Drill machines and the forced panic report to Sentry as fly.toml's SENTRY_ENVIRONMENT with "-drill" after it.
+// Drill machines and the logged panic report to Sentry as fly.toml's SENTRY_ENVIRONMENT with "-drill" after it.
 //
 // It prints each phase's time and result. -tenants and -deleted default to synthetic.Tenants and synthetic.Deleted.
 //
