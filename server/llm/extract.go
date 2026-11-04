@@ -9,7 +9,7 @@ import (
 // extract_window (C98): one window's evidence and its prior memories in, 0..k memories out, each with its citations,
 // speaker and subject, supersessions and calendar entries. Ported from v1's server/common/llm/extract-window.ts.
 
-// The memory contract's bounds, which the schema asks of the model and ingest checks again.
+// The memory contract's bounds, which the schema asks of the model and parseExtract holds each answer to.
 const (
 	// IDLengthMax bounds every id and ref the model writes.
 	IDLengthMax = 256
@@ -41,7 +41,7 @@ const (
 )
 
 // ExtractInput is one extract_window call's input. Messages, participants and prior memories are named by short refs
-// (s1, p1, m1, c1), which ingest resolves; the model answers in them.
+// (s1, p1, m1, c1), which ingest resolves; the model answers in them, and every ref it writes is checked against them.
 type ExtractInput struct {
 	// MaxMemories is the most memories the call may return.
 	MaxMemories  int
@@ -90,9 +90,17 @@ type CalendarHead struct {
 	FromAt, ToAt, TimeZone string
 }
 
-// ExtractOutput is the model's answer: memories as it wrote them, which ingest admits one by one.
+// ExtractOutput is what an answer yields: the memories that passed every check, and those dropped with their reasons,
+// each in the answer's order.
 type ExtractOutput struct {
 	Memories []Extracted
+	Dropped  []Dropped
+}
+
+// Dropped is a memory the checks dropped, and why.
+type Dropped struct {
+	Memory Extracted
+	Reason Reason
 }
 
 // Extracted is one memory as the model wrote it. Its content is the model's text: derived from the window, and kept.
@@ -117,17 +125,21 @@ type CalendarEntry struct {
 	TimeZoneSourceRefID string
 }
 
-// Extract asks extract_window for one window's memories.
+// Extract asks extract_window for one window's memories, and checks each against the memory contract and the refs
+// input shows: one that fails is dropped with its reason, and the others stand.
 func (g *Gateway) Extract(ctx context.Context, call Call, input ExtractInput) (ExtractOutput, error) {
 	user, err := wireExtract(input)
 	if err != nil {
 		return ExtractOutput{}, err
 	}
-	var out ExtractOutput
-	err = g.structured(ctx, call, ExtractWindow, user, func(answer []byte) bool {
+	var answer []written
+	err = g.structured(ctx, call, ExtractWindow, user, func(raw []byte) bool {
 		var ok bool
-		out, ok = parseExtract(answer)
+		answer, ok = parseExtract(raw)
 		return ok
 	})
-	return out, err
+	if err != nil {
+		return ExtractOutput{}, err
+	}
+	return admit(answer, scopeOf(input)), nil
 }

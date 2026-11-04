@@ -215,6 +215,28 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 	}
 }
 
+// The gateway checks each memory against the call it answers: one citing a message the call never showed is dropped
+// with its reason, and the other stands.
+func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
+	t.Parallel()
+	text := `{"memories":[{"content":"Aisha invited Daniel to dinner.","sourceRefIds":["s1"],"speakerRef":"p1",` +
+		`"subjectRef":"p2","supersedesIds":[],"calendar":[]},{"content":"Invented.","sourceRefIds":["s9"],` +
+		`"speakerRef":"p1","subjectRef":null,"supersedesIds":[],"calendar":[]}]}`
+	requests, err := v1Requests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := httpstub.New(t, exchanges(responsesURL, requests[extractRequest], httpstub.Answer(t, "gpt-6-luna", text))...)
+	out, err := llm.New(stub, "key", (&ledger{}).record).Extract(t.Context(), call, extractInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Memories) != 1 || out.Memories[0].Content != "Aisha invited Daniel to dinner." || len(out.Dropped) != 1 ||
+		out.Dropped[0].Memory.Content != "Invented." || out.Dropped[0].Reason != llm.CitationNotAdmitted {
+		t.Errorf("Extract = %+v, want the first memory kept and the second dropped as citation_not_admitted", out)
+	}
+}
+
 const noTargets = `{"targets":[]}`
 
 // Classify keeps each target's first answer and counts the rest: an answer naming no target, a repeated one, and a

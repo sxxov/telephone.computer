@@ -11,8 +11,8 @@ import (
 
 // Planning one window's extract_window call, ported from v1's memory/extract.ts, participants.ts and render.ts. The
 // input names everything by short refs (s1 a message, p1 a participant, m1 a prior memory, c1 one of its calendar
-// entries); the model answers in refs, validation admits only refs the input showed, and the refs then resolve to
-// stored identities.
+// entries); the model answers in refs, server/llm keeps only memories whose refs the input showed, and the refs then
+// resolve to stored identities.
 
 // The extraction call's bounds.
 const (
@@ -87,10 +87,9 @@ func isSelf(w Window, sender string) bool {
 	return false
 }
 
-// plan is one window's extraction: its call's input, what validation admits, and how refs resolve.
+// plan is one window's extraction: its call's input, and how refs resolve.
 type plan struct {
 	input llm.ExtractInput
-	scope llm.Scope
 	// messages are the shown messages by ref; memories and calendar, the stored ids of prior memories and their
 	// entries by ref.
 	messages           map[string]folded
@@ -131,7 +130,6 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 		}
 	}
 	p.addPriors(priors, listed)
-	p.scope = llm.ScopeOf(p.input)
 	return p
 }
 

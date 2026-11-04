@@ -1,8 +1,6 @@
 package llm
 
 import (
-	"bytes"
-	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,18 +11,16 @@ import (
 // The memory contract, ported from v1's MemoryExtractionCandidate (common/contracts/memory.ts): what a memory must be
 // beyond its schema before anything else is checked. The schema shapes and bounds each field, and parseExtract
 // decoded the answer against it; the contract adds that content is not blank and fits in bytes, dates are real,
-// ranges are ordered, zones exist, ids are unique and a timed entry cites the message that states its zone (C84, C86,
-// C87).
+// ranges are ordered, zones exist, ids are unique, a timed entry cites the message that states its zone (C84, C86,
+// C87), and the memory's JSON fits the commit.
 
-// memoryJSONMax bounds a memory's JSON, which the commit carries.
+// memoryJSONMax bounds a memory's JSON as the answer wrote it, in bytes: the window's commit carries each memory.
 const memoryJSONMax = 64 << 10
 
-// MeetsContract says m keeps the memory contract.
-func MeetsContract(m Extracted) bool {
-	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax ||
-		len(m.SourceRefIDs) == 0 || len(m.SourceRefIDs) > MemorySourcesMax ||
-		len(m.SupersedesIDs) > MemorySupersessionsMax || len(m.Calendar) > CalendarEntriesMax ||
-		!unique(m.SourceRefIDs) || !unique(m.SupersedesIDs) {
+// meetsContract says m keeps the memory contract.
+func meetsContract(m written) bool {
+	if strings.TrimSpace(m.Content) == "" || len(m.Content) > MemoryBytesMax || !unique(m.SourceRefIDs) ||
+		!unique(m.SupersedesIDs) || m.bytes > memoryJSONMax {
 		return false
 	}
 	var predecessors []string
@@ -36,7 +32,7 @@ func MeetsContract(m Extracted) bool {
 			predecessors = append(predecessors, entry.PreviousEntryID)
 		}
 	}
-	return unique(predecessors) && jsonSize(m) <= memoryJSONMax
+	return unique(predecessors)
 }
 
 func unique(ids []string) bool {
@@ -90,38 +86,4 @@ func isZone(s string) bool {
 	}
 	_, err := time.LoadLocation(s)
 	return err == nil
-}
-
-// jsonSize is the length of m's JSON as the commit carries it: its content, citations, supersessions and calendar.
-func jsonSize(m Extracted) int {
-	type entry struct {
-		Kind                string  `json:"kind"`
-		PreviousEntryID     *string `json:"previousEntryId"`
-		FromDate            string  `json:"fromDate,omitempty"`
-		ToDate              string  `json:"toDate,omitempty"`
-		FromAt              string  `json:"fromAt,omitempty"`
-		ToAt                string  `json:"toAt,omitempty"`
-		TimeZone            string  `json:"timeZone,omitempty"`
-		TimeZoneSourceRefID string  `json:"timeZoneSourceRefId,omitempty"`
-	}
-	entries := make([]entry, len(m.Calendar))
-	for i, e := range m.Calendar {
-		entries[i] = entry{Kind: e.Kind, FromDate: e.FromDate, ToDate: e.ToDate, FromAt: e.FromAt, ToAt: e.ToAt,
-			TimeZone: e.TimeZone, TimeZoneSourceRefID: e.TimeZoneSourceRefID}
-		if e.PreviousEntryID != "" {
-			entries[i].PreviousEntryID = &e.PreviousEntryID
-		}
-	}
-	var out bytes.Buffer
-	encoder := json.NewEncoder(&out)
-	encoder.SetEscapeHTML(false)
-	if encoder.Encode(struct {
-		Content       string   `json:"content"`
-		SourceRefIDs  []string `json:"sourceRefIds"`
-		SupersedesIDs []string `json:"supersedesIds"`
-		Calendar      []entry  `json:"calendar"`
-	}{m.Content, m.SourceRefIDs, m.SupersedesIDs, entries}) != nil {
-		return memoryJSONMax + 1
-	}
-	return out.Len() - 1
 }

@@ -3,15 +3,16 @@ package ingest
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/sensitive"
 )
 
-// Extraction (RFC §7.5 steps 3 to 6), ported from v1's pipeline/extract.ts and embed.ts.
+// Extraction (RFC §7.5 steps 3 to 5), ported from v1's pipeline/extract.ts and embed.ts.
 
-// extract embeds the window, reads its prior memories, asks extract_window for its memories, admits them, resolves
-// their refs and embeds them. A window without text makes no call.
+// extract embeds the window, reads its prior memories, asks extract_window for its memories, counts those the
+// gateway dropped, resolves the rest's refs and embeds them. A window without text makes no call.
 func extract(ctx context.Context, models *llm.Gateway, w Window, messages []folded, recall ContextFn,
 	result *Result) error {
 	var texts []sensitive.Text
@@ -38,23 +39,22 @@ func extract(ctx context.Context, models *llm.Gateway, w Window, messages []fold
 	if err != nil {
 		return err
 	}
-	admitted, rejected := llm.Admit(out.Memories, p.scope, map[string]bool{})
-	for reason, n := range rejected {
-		result.Counts.Rejected[reason] += n
+	for _, dropped := range out.Dropped {
+		result.Counts.Rejected[dropped.Reason]++
 	}
-	if len(admitted) == 0 {
+	if len(out.Memories) == 0 {
 		return nil
 	}
-	contents := make([]sensitive.Text, len(admitted))
-	for i, a := range admitted {
-		contents[i] = sensitive.NewText(a.Content)
+	contents := make([]sensitive.Text, len(out.Memories))
+	for i, m := range out.Memories {
+		contents[i] = sensitive.NewText(m.Content)
 	}
 	vectors, err := models.Embed(ctx, call(w, "embed"), contents)
 	if err != nil {
 		return err
 	}
-	for i, a := range admitted {
-		memory := p.resolve(a)
+	for i, m := range out.Memories {
+		memory := p.resolve(m)
 		memory.Vector = vectors[i]
 		result.Memories = append(result.Memories, memory)
 	}
@@ -80,17 +80,25 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 	return priors, sensitive.NewErr(failed)
 }
 
-// resolve is an admitted memory under stored identities: messages at their revisions, senders as sender refs, prior
-// memories and calendar entries by id.
-func (p plan) resolve(a llm.Admitted) Memory {
+// resolve is a memory the gateway kept, under stored identities: messages at their revisions, senders as sender
+// refs, prior memories and calendar entries by id. It spans its cited messages' send times, as the call showed them to
+// the millisecond, end exclusive.
+func (p plan) resolve(a llm.Extracted) Memory {
 	source := func(ref string) Source {
 		m := p.messages[ref]
 		return Source{Message: m.id, Revision: m.revision}
 	}
 	memory := Memory{Content: a.Content, Speaker: p.participants.stored[a.SpeakerRef],
-		Subject: p.participants.stored[a.SubjectRef], SourceStart: a.SourceStart, SourceEnd: a.SourceEnd}
-	for _, ref := range a.SourceRefIDs {
+		Subject: p.participants.stored[a.SubjectRef]}
+	for i, ref := range a.SourceRefIDs {
 		memory.Sources = append(memory.Sources, source(ref))
+		at := p.messages[ref].sentAt.UTC().Truncate(time.Millisecond)
+		if i == 0 || at.Before(memory.SourceStart) {
+			memory.SourceStart = at
+		}
+		if end := at.Add(time.Millisecond); i == 0 || end.After(memory.SourceEnd) {
+			memory.SourceEnd = end
+		}
 	}
 	for _, ref := range a.SupersedesIDs {
 		memory.Supersedes = append(memory.Supersedes, p.memories[ref])

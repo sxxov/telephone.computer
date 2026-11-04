@@ -73,21 +73,28 @@ func matching(raw json.RawMessage, re *regexp.Regexp) (string, bool) {
 	return out, ok && re.MatchString(out)
 }
 
-// parseExtract decodes extract_window's answer.
-func parseExtract(answer []byte) (ExtractOutput, bool) {
+// written is a memory as an answer wrote it, and the length of its JSON there, which the memory contract bounds.
+type written struct {
+	Extracted
+	bytes int
+}
+
+// parseExtract decodes extract_window's answer: its memories, in its order.
+func parseExtract(answer []byte) ([]written, bool) {
 	top, ok := members(answer, "memories")
 	if !ok {
-		return ExtractOutput{}, false
+		return nil, false
 	}
 	var items []json.RawMessage
 	if json.Unmarshal(top["memories"], &items) != nil || items == nil || len(items) > MemoriesMax {
-		return ExtractOutput{}, false
+		return nil, false
 	}
-	out := ExtractOutput{Memories: make([]Extracted, len(items))}
+	out := make([]written, len(items))
 	for i, item := range items {
-		if out.Memories[i], ok = parseMemory(item); !ok {
-			return ExtractOutput{}, false
+		if out[i].Extracted, ok = parseMemory(item); !ok {
+			return nil, false
 		}
+		out[i].bytes = len(item)
 	}
 	return out, true
 }
