@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,9 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
+
+	"connectrpc.com/connect"
 
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
@@ -80,7 +84,7 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
 		logger.WithGroup("g").Info("under a group", Attr.Files(1))
 		logger.With("text", logtest.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
-		logger.Info("forged", slog.Any("err", made{slog.StringValue("ok")}), slog.String("err", logtest.Sentinel))
+		logger.Info("forged", slog.Any("err", made{value: slog.StringValue("ok")}), slog.String("err", logtest.Sentinel))
 
 		logtest.Clean(t, out,
 			`"msg":"request","dropped":3}`,
@@ -125,6 +129,51 @@ func TestOtherCodesLinesKeepNoText(t *testing.T) {
 		}
 		if want := []string{`"INFO"`, `"INFO"`, `"INFO"`, `"WARN"`}; !slices.Equal(levels, want) {
 			t.Errorf("levels %q, want %q", levels, want)
+		}
+	})
+}
+
+// reports keeps the reports a logger hands it.
+type reports struct{ got []Report }
+
+func (r *reports) Report(rep Report) { r.got = append(r.got, rep) }
+
+// A line at Error or above reaches the reporter reduced to what an error report may carry (NF-12): the message, the
+// procedure as its transaction, names as tags, numbers as extra, a panic's type and frames, attributes With added
+// included. An error's text, an address, a count and anything Attr did not make never do; a line below Error is not
+// reported at all.
+func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var r reports
+		out := logtest.New(t)
+		logger := NewReporting(out, &r).With(Attr.Kind("email"), slog.String("user", logtest.Sentinel))
+		spec := connect.Spec{Procedure: "/api.v1.StateService/GetState"}
+		const file = "tenants/5f0c9a3e.db" // an error's text the log keeps, which may name a user
+		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
+		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
+			Attr.Files(5000), Attr.Err(errors.New(file)), "id", logtest.Sentinel)
+		logger.Error("panic", Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
+		logtest.Clean(t, out, `"msg":"panic"`)
+
+		if len(r.got) != 2 {
+			t.Fatalf("%d reports, want one per Error line", len(r.got))
+		}
+		failed, panicked := r.got[0], r.got[1]
+		if failed.Message() != "call failed" || failed.Transaction() != spec.Procedure ||
+			!maps.Equal(failed.Tags(), map[string]string{"kind": "email", "code": "internal"}) ||
+			!maps.Equal(failed.Extra(), map[string]int64{"ms": 1500}) || failed.Exception() != "" ||
+			len(failed.Frames()) != 0 || !failed.Time().Equal(time.Now()) {
+			t.Errorf("the failed call reported %+v", failed)
+		}
+		if panicked.Exception() != "*url.Error" || len(panicked.Frames()) == 0 ||
+			!strings.HasPrefix(panicked.Frames()[0].Function, "runtime/debug.Stack") {
+			t.Errorf("the panic reported %q with frames %v", panicked.Exception(), panicked.Frames())
+		}
+		for _, rep := range r.got {
+			if form, holds := logtest.Holds(fmt.Sprintf("%+v", rep)); holds || strings.Contains(fmt.Sprintf("%+v", rep), file) {
+				t.Errorf("a report holds the sentinel (%s) or the error's text: %+v", form, rep)
+			}
 		}
 	})
 }
@@ -186,6 +235,15 @@ func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 	}
 }
 
+// text returns each frame as the log writes it.
+func text(frames []Frame) []string {
+	out := make([]string, len(frames))
+	for i, f := range frames {
+		out[i] = f.String()
+	}
+	return out
+}
+
 //go:noinline
 func traceback(_ string, n int) []byte {
 	if n > 0 {
@@ -196,7 +254,7 @@ func traceback(_ string, n int) []byte {
 
 func TestFramesKeepFunctionsAndLinesWithoutArguments(t *testing.T) {
 	t.Parallel()
-	got := frames(traceback(logtest.Sentinel, 2))
+	got := text(frames(traceback(logtest.Sentinel, 2)))
 	var ours int
 	for _, frame := range got {
 		if strings.Contains(frame, "0x") || strings.HasSuffix(frame, ")") {
@@ -218,7 +276,7 @@ func TestFramesIgnoreATracebackForgedByThePanicValue(t *testing.T) {
 	t.Parallel()
 	forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
 	message := "http: panic serving 10.0.0.1:5: " + forged + "\n" + string(traceback("", 0))
-	got := frames([]byte(message))
+	got := text(frames([]byte(message)))
 	if form, holds := logtest.Holds(strings.Join(got, "\n")); len(got) == 0 || holds {
 		t.Fatalf("frames %q hold the panic value's forgery (%s), or nothing", got, form)
 	}

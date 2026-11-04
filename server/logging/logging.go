@@ -10,6 +10,9 @@
 // net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
 // lines, without the arguments Go prints beside them. What other code logs through log/slog's default logger or the
 // log package becomes one constant message (SetDefault).
+//
+// A logger NewReporting makes also hands each line at Error or above to a Reporter, as a Report: the line reduced to
+// what an error report may carry (NF-12), each Attr method saying where its value goes, if anywhere.
 package logging
 
 import (
@@ -17,12 +20,17 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // New returns a logger that writes JSON lines to w.
-func New(w io.Writer) *slog.Logger {
-	return slog.New(handler{inner: slog.NewJSONHandler(w, nil)})
+func New(w io.Writer) *slog.Logger { return NewReporting(w, nil) }
+
+// NewReporting returns a logger that writes JSON lines to w and hands each line at Error or above to reports, unless
+// reports is nil.
+func NewReporting(w io.Writer, reports Reporter) *slog.Logger {
+	return slog.New(handler{inner: slog.NewJSONHandler(w, nil), reports: reports})
 }
 
 // handler keeps only the attributes Attr made, and none under a group.
@@ -30,6 +38,15 @@ type handler struct {
 	inner slog.Handler
 	// grouped is set under a group: Attr makes no groups, so everything logged there is dropped.
 	grouped bool
+	reports Reporter
+	// with are the attributes With added, as Attr made them, which each report adds again.
+	with []keyed
+}
+
+// keyed is an attribute Attr made, under its key.
+type keyed struct {
+	key string
+	m   made
 }
 
 func (h handler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -38,10 +55,19 @@ func (h handler) Enabled(ctx context.Context, level slog.Level) bool {
 
 func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	out := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	report := h.reports != nil && r.Level >= slog.LevelError
+	var rep Report
+	if report {
+		rep = Report{time: r.Time, message: r.Message}
+		for _, a := range h.with {
+			rep.add(a.key, a.m)
+		}
+	}
 	dropped := 0
 	r.Attrs(func(a slog.Attr) bool {
-		if kept, ok := h.allow(a); ok {
-			out.AddAttrs(kept)
+		if m, ok := h.allow(a); ok {
+			out.AddAttrs(slog.Attr{Key: a.Key, Value: m.value})
+			rep.add(a.Key, m)
 		} else {
 			dropped++
 		}
@@ -50,31 +76,36 @@ func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	if dropped > 0 {
 		out.AddAttrs(slog.Int("dropped", dropped))
 	}
-	return h.inner.Handle(ctx, out)
+	err := h.inner.Handle(ctx, out)
+	if report {
+		h.reports.Report(rep)
+	}
+	return err
 }
 
 func (h handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	var kept []slog.Attr
+	with := slices.Clone(h.with)
 	for _, a := range attrs {
-		if a, ok := h.allow(a); ok {
-			kept = append(kept, a)
+		if m, ok := h.allow(a); ok {
+			kept = append(kept, slog.Attr{Key: a.Key, Value: m.value})
+			with = append(with, keyed{a.Key, m})
 		}
 	}
-	return handler{inner: h.inner.WithAttrs(kept), grouped: h.grouped}
+	return handler{inner: h.inner.WithAttrs(kept), grouped: h.grouped, reports: h.reports, with: with}
 }
 
-func (h handler) WithGroup(string) slog.Handler { return handler{inner: h.inner, grouped: true} }
+func (h handler) WithGroup(string) slog.Handler {
+	return handler{inner: h.inner, grouped: true, reports: h.reports, with: h.with}
+}
 
 // allow unwraps an attribute Attr made, and refuses any other.
-func (h handler) allow(a slog.Attr) (slog.Attr, bool) {
+func (h handler) allow(a slog.Attr) (made, bool) {
 	if h.grouped || a.Value.Kind() != slog.KindAny {
-		return slog.Attr{}, false
+		return made{}, false
 	}
 	m, ok := a.Value.Any().(made)
-	if !ok {
-		return slog.Attr{}, false
-	}
-	return slog.Attr{Key: a.Key, Value: m.value}, true
+	return m, ok
 }
 
 // SetDefault sends what other code logs, through log/slog's default logger or the log package, to logger as one
@@ -123,9 +154,9 @@ func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
-		h.logger.ErrorContext(ctx, "panic", attr("frames", slog.AnyValue(frames([]byte(r.Message)))))
+		h.logger.ErrorContext(ctx, "panic", attr("frames", slog.AnyValue(frames([]byte(r.Message))), asFrames))
 	} else {
-		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message))))
+		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
 	}
 	return nil
 }
@@ -134,26 +165,31 @@ func (h httpErrors) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h httpErrors) WithGroup(string) slog.Handler { return h }
 
-// frames returns a goroutine traceback's frames as "function file:line", without the argument words Go prints beside
-// each function or the pc offset beside each line. Everything before the traceback's last goroutine header is
-// dropped: net/http prints the panic's value there, and a value could carry a header and frames of its own.
-func frames(traceback []byte) []string {
+// frames returns a goroutine traceback's frames, without the argument words Go prints beside each function or the pc
+// offset beside each line. Everything before the traceback's last goroutine header is dropped: net/http and the
+// runtime print the panic's value there, and a value could carry a header and frames of its own.
+func frames(traceback []byte) []Frame {
 	text := "\n" + string(traceback)
 	start := strings.LastIndex(text, "\ngoroutine ")
 	if start < 0 {
 		return nil
 	}
 	lines := strings.Split(text[start+1:], "\n")[1:] // after the header
-	var out []string
+	var out []Frame
 	for i := 0; i+1 < len(lines) && strings.HasPrefix(lines[i+1], "\t"); i += 2 {
-		fn, at := lines[i], strings.TrimPrefix(lines[i+1], "\t")
-		if open := strings.LastIndexByte(fn, '('); open > 0 && strings.HasSuffix(fn, ")") {
-			fn = fn[:open]
+		f := Frame{Function: lines[i], File: strings.TrimPrefix(lines[i+1], "\t")}
+		if open := strings.LastIndexByte(f.Function, '('); open > 0 && strings.HasSuffix(f.Function, ")") {
+			f.Function = f.Function[:open]
 		}
-		if offset := strings.LastIndex(at, " +0x"); offset >= 0 {
-			at = at[:offset]
+		if offset := strings.LastIndex(f.File, " +0x"); offset >= 0 {
+			f.File = f.File[:offset]
 		}
-		out = append(out, fn+" "+at)
+		if colon := strings.LastIndexByte(f.File, ':'); colon >= 0 {
+			if line, err := strconv.Atoi(f.File[colon+1:]); err == nil && line > 0 {
+				f.File, f.Line = f.File[:colon], line
+			}
+		}
+		out = append(out, f)
 	}
 	return out
 }

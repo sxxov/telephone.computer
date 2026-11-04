@@ -77,6 +77,22 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			}
 			return c
 		}},
+		{"error reports, to a Sentry project", over(required, map[string]string{
+			"SENTRY_DSN": "https://c3aaf876@o45.ingest.us.sentry.io/4512", "SENTRY_ENVIRONMENT": "staging-v3",
+		}), func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			c.Reports = Reports{
+				Endpoint: "https://o45.ingest.us.sentry.io/api/4512/envelope/", Key: "c3aaf876", Environment: "staging-v3",
+			}
+			return c
+		}},
+		{"error reports, to a Sentry behind a path", over(required, map[string]string{
+			"SENTRY_DSN": "https://k@sentry.example/relay/7", "SENTRY_ENVIRONMENT": "production",
+		}), func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			c.Reports = Reports{Endpoint: "https://sentry.example/relay/api/7/envelope/", Key: "k", Environment: "production"}
+			return c
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -124,7 +140,11 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 				"AWS_ENDPOINT_URL_S3 is not set", "AWS_REGION is not set", "AWS_ACCESS_KEY_ID is not set",
 				"AWS_SECRET_ACCESS_KEY is not set",
 			},
-			nil,
+			[]string{"SENTRY_"},
+		},
+		{
+			"error reports without the deployment's name",
+			map[string]string{"SENTRY_DSN": "https://k@o0.ingest.sentry.io/1"}, []string{"SENTRY_ENVIRONMENT is not set"}, nil,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -161,6 +181,10 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a URL with a path", "PUBLIC_URL", "https://" + logtest.Sentinel + ".fly.dev/path"},
 		{"an empty client id", "GOOGLE_CLIENT_IDS", logtest.Sentinel + ","},
 		{"a short dev key", "DEV_SIGN_IN_KEY", logtest.Sentinel[:DevKeyBytesMin-1]},
+		{"a DSN over plain HTTP", "SENTRY_DSN", "http://" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
+		{"a DSN with a secret key", "SENTRY_DSN", "https://k:" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
+		{"a DSN without a project", "SENTRY_DSN", "https://" + logtest.Sentinel + "@o0.ingest.sentry.io/"},
+		{"a DSN without a key", "SENTRY_DSN", "https://o0.ingest.sentry.io/1?" + logtest.Sentinel},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()

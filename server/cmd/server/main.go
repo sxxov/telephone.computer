@@ -1,5 +1,6 @@
 // Command server is the one server binary (RFC §7.1). It reads its configuration and hardens its process
-// (server/harden), dropping root on Fly, before it touches the data directory. It restores the data directory from
+// (server/harden), dropping root on Fly, before it touches the data directory, and reports each line it logs at Error
+// to Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from
 // its replica if the volume is new, opens it, re-applying the deletion log and migrating every file, then serves the
 // API and runs the deferred ticker and the replica until SIGTERM or SIGINT, when it drains in-flight calls and closes
 // control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
@@ -30,6 +31,7 @@ import (
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
+	"telephone.computer/server/sentry"
 	"telephone.computer/server/store"
 )
 
@@ -42,6 +44,10 @@ const drainTimeout = 4 * time.Second
 // session costs authBytesMax of memory, not api.RequestBytesMax.
 const authBytesMax = 64 << 10
 
+// reportsTimeout bounds how long the last error reports may take to send once the server has stopped, within the
+// same kill_timeout.
+const reportsTimeout = time.Second / 2
+
 func main() {
 	logger := logging.New(os.Stderr)
 	logging.SetDefault(logger) // a dependency's log or slog line keeps its level, never its text
@@ -49,13 +55,26 @@ func main() {
 	if err == nil {
 		err = harden.Process(cfg.DataDir)
 	}
+	reports := sentry.New(cfg.Reports, &http.Client{}, logger)
 	if err == nil {
+		if !reports.On() {
+			logger.Warn("error reports are off: SENTRY_DSN is not set")
+		}
+		logger = logging.NewReporting(os.Stderr, reports)
+		logging.SetDefault(logger)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		err = run(ctx, cfg, logger, nil)
 		stop()
 	}
 	if err != nil {
 		logger.Error("server stopped", logging.Attr.Err(err))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), reportsTimeout)
+	if closeErr := reports.Close(ctx); closeErr != nil {
+		logger.Warn("error reports not all sent", logging.Attr.Err(closeErr))
+	}
+	cancel()
+	if err != nil {
 		os.Exit(1)
 	}
 }

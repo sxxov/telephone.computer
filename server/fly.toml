@@ -31,6 +31,10 @@ primary_region = "sin"
   # The dev provider (RFC §7.7) is the secret DEV_SIGN_IN_KEY, at least config.DevKeyBytesMin random bytes, which
   # agents' dev clients hold; set it with `fly secrets set` read from a file, never typed into a command line. Unset,
   # no dev sign-in.
+  # Error reports (server/sentry) go to the v1 API's Sentry project, the free tier (C111), as their own environment.
+  # A DSN only submits events, so it is no secret.
+  SENTRY_DSN = "https://c3aaf87657432ec98dd6bd472aec4035@o4512237050527744.ingest.us.sentry.io/4512237297729536"
+  SENTRY_ENVIRONMENT = "staging-v3"
 
 [mounts]
   # Every file the server keeps lives here (RFC §7.2), copied to the bucket within server/replica's TenantsEvery plus a

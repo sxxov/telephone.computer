@@ -14,7 +14,9 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -43,6 +45,15 @@ type Config struct {
 	PublicURL string
 	// Identity is which identity providers the server offers.
 	Identity Identity
+	// Reports is where error reports go (server/sentry).
+	Reports Reports
+}
+
+// Reports is the Sentry project that error reports go to, from SENTRY_DSN: its envelope endpoint and the public key
+// that lets a client submit events and nothing else; and the name of this deployment there. All are empty when
+// reports are off.
+type Reports struct {
+	Endpoint, Key, Environment string
 }
 
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
@@ -87,6 +98,34 @@ func optional(Config) bool { return false }
 
 // examplePort is the port .env.example's ADDR listens on and its PUBLIC_URL reaches, so the two agree.
 const examplePort = "8080"
+
+// reporting requires a deployment's name when error reports are on.
+func reporting(c Config) bool { return c.Reports.Endpoint != "" }
+
+// environmentName is a Sentry environment's name as the server takes it: letters, digits, dots, dashes and
+// underscores.
+var environmentName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// ParseDSN parses a Sentry DSN, https://<public key>@<host>[/<path>]/<project id>, into the project's envelope
+// endpoint, https://<host>[/<path>]/api/<project id>/envelope/, and its public key. A DSN with a secret key, which
+// Sentry has not issued for years, is refused, as is one that is not https.
+func ParseDSN(dsn string) (Reports, error) {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return Reports{}, err
+	}
+	key, project := u.User.Username(), path.Base(u.Path)
+	_, hasSecret := u.User.Password()
+	if u.Scheme != "https" || u.Host == "" || key == "" || hasSecret || u.RawQuery != "" || u.Fragment != "" ||
+		!projectID.MatchString(project) {
+		return Reports{}, errors.New("not https://<public key>@<host>/<project id>")
+	}
+	endpoint := url.URL{Scheme: "https", Host: u.Host, Path: path.Join(path.Dir(u.Path), "api", project, "envelope") + "/"}
+	return Reports{Endpoint: endpoint.String(), Key: key}, nil
+}
+
+// projectID is a Sentry project's id.
+var projectID = regexp.MustCompile(`^[0-9]+$`)
 
 // refusal is a set error for a value that parses but the server refuses: its text says why, and quotes nothing of
 // the value, so Load reports it beside the variable's name.
@@ -219,6 +258,27 @@ var vars = []variable{
 			c.Identity.DevKey = []byte(v)
 			if len(v) < DevKeyBytesMin {
 				return errors.New("too short")
+			}
+			return nil
+		},
+	},
+	{
+		name: "SENTRY_DSN", example: "https://0123456789abcdef0123456789abcdef@o0.ingest.us.sentry.io/0", needed: optional,
+		doc: "Optional: the Sentry project's DSN that error reports go to (server/sentry); unset, reports are off. It " +
+			"only submits events, so it is no secret.",
+		set: func(c *Config, v string) error {
+			r, err := ParseDSN(v)
+			c.Reports.Endpoint, c.Reports.Key = r.Endpoint, r.Key
+			return err
+		},
+	},
+	{
+		name: "SENTRY_ENVIRONMENT", example: "staging-v3", needed: reporting,
+		doc: "This deployment's name in Sentry, when SENTRY_DSN is set: letters, digits, dots, dashes and underscores.",
+		set: func(c *Config, v string) error {
+			c.Reports.Environment = v
+			if !environmentName.MatchString(v) {
+				return errors.New("not a name")
 			}
 			return nil
 		},
