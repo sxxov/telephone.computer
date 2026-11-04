@@ -1,0 +1,63 @@
+// Package lang holds what tools/codegen's generators write alike: a doc comment, a name split into snake case, the
+// keywords a name may not be, and the folder a Kotlin file goes in. The core's plugin (tools/codegen) and the design
+// tokens' generator (tools/codegen/tokens) both use it.
+package lang
+
+import "strings"
+
+// Doc writes text as comment lines, each at indent behind prefix (// or ///), or nothing when text holds no words. A
+// line of text is as a comment holds it: the one space after the marker is dropped, any further indent is kept, and no
+// line ends in a space.
+func Doc(text, indent, prefix string) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	var b strings.Builder
+	for line := range strings.SplitSeq(strings.Trim(text, "\n"), "\n") {
+		b.WriteString(strings.TrimRight(indent+prefix+" "+strings.TrimPrefix(line, " "), " \t") + "\n")
+	}
+	return b.String()
+}
+
+// Snake splits a camel-case name into lower-case words joined by underscores, a word starting at each capital after
+// the first letter: surfaceScreenBase is surface_screen_base, and ChatKind chat_kind, which a caller may upper-case.
+func Snake(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if i > 0 && r >= 'A' && r <= 'Z' {
+			b.WriteByte('_')
+		}
+		b.WriteRune(r)
+	}
+	return strings.ToLower(b.String())
+}
+
+// KotlinPath is where a Kotlin file of package pkg goes, below a generated source root: kotlin/, then a folder per
+// part of the package.
+func KotlinPath(pkg, name string) string {
+	return "kotlin/" + strings.ReplaceAll(pkg, ".", "/") + "/" + name
+}
+
+// SwiftKeyword reports whether a name is a Swift keyword, which a declaration may only take in backticks.
+func SwiftKeyword(name string) bool { return swiftKeywords[name] }
+
+// KotlinKeyword reports whether a name is one of Kotlin's hard keywords, which a declaration may only take in
+// backticks.
+func KotlinKeyword(name string) bool { return kotlinKeywords[name] }
+
+var (
+	swiftKeywords = set("associatedtype class deinit enum extension func import init inout internal let operator " +
+		"private protocol public rethrows static struct subscript typealias var break case continue default defer do " +
+		"else fallthrough for guard if in repeat return switch where while as catch false is nil self Self super throw " +
+		"throws true try Any")
+	kotlinKeywords = set("as break class continue do else false for fun if in interface is null object package " +
+		"return super this throw true try typealias typeof val var when while")
+)
+
+func set(words string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		m[w] = true
+	}
+	return m
+}

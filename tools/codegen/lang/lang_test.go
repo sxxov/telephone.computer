@@ -1,0 +1,54 @@
+package lang_test
+
+import (
+	"testing"
+
+	"telephone.computer/tools/codegen/lang"
+)
+
+// A comment's lines come out behind the marker as written: the one space after the marker dropped, a list's indent
+// kept, a blank line kept as the bare marker, and no line ending in a space.
+func TestDocKeepsTheCommentsShape(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ text, indent, prefix, want string }{
+		"a protobuf comment":   {" The chats.\n", "    ", "///", "    /// The chats.\n"},
+		"a comment's list":     {" Kinds:\n   - text;\n   - media.\n", "", "//", "// Kinds:\n//   - text;\n//   - media.\n"},
+		"a blank line":         {" One.\n\n Two.\n", "", "//", "// One.\n//\n// Two.\n"},
+		"a trailing space":     {" Ends here.  \n", "", "//", "// Ends here.\n"},
+		"text with no space":   {"Plain text.", "", "//", "// Plain text.\n"},
+		"a comment of nothing": {" \n\n", "", "//", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := lang.Doc(tc.text, tc.indent, tc.prefix); got != tc.want {
+				t.Errorf("Doc(%q) = %q, want %q", tc.text, got, tc.want)
+			}
+		})
+	}
+}
+
+// A camel-case name splits into words at each capital after the first letter, in lower case, whichever case it starts
+// in.
+func TestSnakeSplitsAtEachCapital(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"surfaceScreenBase": "surface_screen_base", "ChatKind": "chat_kind", "x0_5": "x0_5", "page": "page",
+	} {
+		if got := lang.Snake(name); got != want {
+			t.Errorf("Snake(%s) = %s, want %s", name, got, want)
+		}
+	}
+}
+
+// A Kotlin file goes in a folder per part of its package, and a keyword of either language is known as one.
+func TestKotlinPathAndKeywords(t *testing.T) {
+	t.Parallel()
+	if got := lang.KotlinPath("computer.telephone.designsystem", "Tokens.kt"); got !=
+		"kotlin/computer/telephone/designsystem/Tokens.kt" {
+		t.Errorf("KotlinPath = %s", got)
+	}
+	if !lang.SwiftKeyword("default") || lang.SwiftKeyword("fun") || !lang.KotlinKeyword("fun") ||
+		lang.KotlinKeyword("default") {
+		t.Error("default is Swift's keyword and fun is Kotlin's, and neither is the other's")
+	}
+}

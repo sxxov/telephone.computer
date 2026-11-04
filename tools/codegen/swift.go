@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
+
+	"telephone.computer/tools/codegen/lang"
 )
 
 type swift struct{}
@@ -38,9 +40,9 @@ func (swift) file(a *api, f *protogen.File) (string, string, error) {
 
 func swiftEnum(b *strings.Builder, e *protogen.Enum, in string) {
 	fmt.Fprintf(b, "\n%spublic enum %s: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {\n",
-		doc(e.Comments.Leading, in, "///")+in, e.Desc.Name())
+		lang.Doc(string(e.Comments.Leading), in, "///")+in, e.Desc.Name())
 	for _, v := range cases(e) {
-		fmt.Fprintf(b, "%s%s    case %s = %d\n", doc(v.Comments.Leading, in+"    ", "///"), in,
+		fmt.Fprintf(b, "%s%s    case %s = %d\n", lang.Doc(string(v.Comments.Leading), in+"    ", "///"), in,
 			swiftName(lowerCamel(caseName(e, v))), v.Desc.Number())
 	}
 	fmt.Fprintf(b, "%s}\n", in)
@@ -56,20 +58,20 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 		conform += ", ObservedResponse"
 	}
 	if sealed(m.Desc) {
-		fmt.Fprintf(b, "\n%s%spublic enum %s: %s {\n", doc(m.Comments.Leading, in, "///"), in, name, conform)
+		fmt.Fprintf(b, "\n%s%spublic enum %s: %s {\n", lang.Doc(string(m.Comments.Leading), in, "///"), in, name, conform)
 		for _, f := range m.Fields {
 			payload := "(" + string(f.Message.Desc.Name()) + ")"
 			if payloadless(f) {
 				payload = ""
 			}
-			fmt.Fprintf(b, "%s%s    case %s%s\n", doc(caseDoc(f), in+"    ", "///"), in, swiftName(f.Desc.JSONName()), payload)
+			fmt.Fprintf(b, "%s%s    case %s%s\n", lang.Doc(string(caseDoc(f)), in+"    ", "///"), in, swiftName(f.Desc.JSONName()), payload)
 		}
 	} else {
-		fmt.Fprintf(b, "\n%s%spublic struct %s: %s {\n", doc(m.Comments.Leading, in, "///"), in, name, conform)
+		fmt.Fprintf(b, "\n%s%spublic struct %s: %s {\n", lang.Doc(string(m.Comments.Leading), in, "///"), in, name, conform)
 		var params, sets []string
 		for _, f := range m.Fields {
 			n, t := swiftName(f.Desc.JSONName()), swiftField(f)
-			fmt.Fprintf(b, "%s%s    public var %s: %s\n", doc(f.Comments.Leading, in+"    ", "///"), in, n, t)
+			fmt.Fprintf(b, "%s%s    public var %s: %s\n", lang.Doc(string(f.Comments.Leading), in+"    ", "///"), in, n, t)
 			if zero := swiftZero(f); zero != "" {
 				t += " = " + zero
 			}
@@ -199,13 +201,8 @@ func swiftWriter(f *protogen.Field) string {
 	return scalars[f.Desc.Kind()].read
 }
 
-var swiftKeywords = set("associatedtype class deinit enum extension func import init inout internal let operator private " +
-	"protocol public rethrows static struct subscript typealias var break case continue default defer do else " +
-	"fallthrough for guard if in repeat return switch where while as catch false is nil self Self super throw throws " +
-	"true try Any")
-
 func swiftName(s string) string {
-	if swiftKeywords[s] {
+	if lang.SwiftKeyword(s) {
 		return "`" + s + "`"
 	}
 	return s

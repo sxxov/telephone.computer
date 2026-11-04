@@ -5,19 +5,16 @@ import (
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
+
+	"telephone.computer/tools/codegen/lang"
 )
 
 type kotlin struct{ pkg string }
 
-// path places a file under kotlin/, in the directory of its package.
-func (k kotlin) path(name string) string {
-	return "kotlin/" + strings.ReplaceAll(k.pkg, ".", "/") + "/" + name
-}
-
 func (k kotlin) runtime() map[string]string {
 	return map[string]string{
-		k.path("Runtime.kt"): k.inPackage(runtimeFile("Runtime.kt")),
-		k.path("Wire.kt"):    k.inPackage(runtimeFile("Wire.kt")),
+		lang.KotlinPath(k.pkg, "Runtime.kt"): k.inPackage(runtimeFile("Runtime.kt")),
+		lang.KotlinPath(k.pkg, "Wire.kt"):    k.inPackage(runtimeFile("Wire.kt")),
 		// The types are immutable, so Compose may skip recomposing for equal values: the app's compiler reads this.
 		"compose-stability.conf": header("//") + "\n" + k.pkg + ".*\n",
 	}
@@ -45,15 +42,15 @@ func (k kotlin) file(a *api, f *protogen.File) (string, string, error) {
 	if strings.Contains(b.String(), "Instant") {
 		imports = "\nimport java.time.Instant\n"
 	}
-	return k.path(pascal(f) + ".kt"), fmt.Sprintf("%s\n// Source: %s\n\npackage %s\n%s%s", header("//"),
+	return lang.KotlinPath(k.pkg, pascal(f)+".kt"), fmt.Sprintf("%s\n// Source: %s\n\npackage %s\n%s%s", header("//"),
 		f.Desc.Path(), k.pkg, imports, b.String()), nil
 }
 
 func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string) {
-	fmt.Fprintf(b, "\n%s%senum class %s(override val number: Int) : ProtoEnum {\n", doc(e.Comments.Leading, in, "//"), in,
+	fmt.Fprintf(b, "\n%s%senum class %s(override val number: Int) : ProtoEnum {\n", lang.Doc(string(e.Comments.Leading), in, "//"), in,
 		e.Desc.Name())
 	for _, v := range cases(e) {
-		fmt.Fprintf(b, "%s%s    %s(%d),\n", doc(v.Comments.Leading, in+"    ", "//"), in, caseName(e, v), v.Desc.Number())
+		fmt.Fprintf(b, "%s%s    %s(%d),\n", lang.Doc(string(v.Comments.Leading), in+"    ", "//"), in, caseName(e, v), v.Desc.Number())
 	}
 	fmt.Fprintf(b, "%s}\n", in)
 }
@@ -75,12 +72,12 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 	codec := typeName(m.Desc)
 	switch {
 	case sealed(m.Desc):
-		fmt.Fprintf(b, "\n%s%ssealed interface %s%s {", doc(m.Comments.Leading, in, "//"), in, name, extends(supers))
+		fmt.Fprintf(b, "\n%s%ssealed interface %s%s {", lang.Doc(string(m.Comments.Leading), in, "//"), in, name, extends(supers))
 	case len(m.Fields) == 0:
-		fmt.Fprintf(b, "\n%s%sdata object %s%s {", doc(m.Comments.Leading, in, "//"), in, name,
+		fmt.Fprintf(b, "\n%s%sdata object %s%s {", lang.Doc(string(m.Comments.Leading), in, "//"), in, name,
 			extends(append(supers, "ProtoCodec<"+codec+">")))
 	default:
-		fmt.Fprintf(b, "\n%s%sdata class %s(\n", doc(m.Comments.Leading, in, "//"), in, name)
+		fmt.Fprintf(b, "\n%s%sdata class %s(\n", lang.Doc(string(m.Comments.Leading), in, "//"), in, name)
 		for _, f := range m.Fields {
 			override := ""
 			if a.rows[m.Desc.FullName()] && f.Desc.Name() == "key" || row != nil {
@@ -90,7 +87,7 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 			if zero := kotlinZero(f); zero != "" {
 				t += " = " + zero
 			}
-			fmt.Fprintf(b, "%s%s    %sval %s: %s,\n", doc(f.Comments.Leading, in+"    ", "//"), in, override,
+			fmt.Fprintf(b, "%s%s    %sval %s: %s,\n", lang.Doc(string(f.Comments.Leading), in+"    ", "//"), in, override,
 				kotlinName(f.Desc.JSONName()), t)
 		}
 		fmt.Fprintf(b, "%s)%s {", in, extends(supers))
@@ -100,7 +97,7 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 	}
 	for _, n := range m.Messages {
 		if a.dropped(n) {
-			fmt.Fprintf(b, "\n%s%s    data object %s : %s\n", doc(n.Comments.Leading, in+"    ", "//"), in, n.Desc.Name(), name)
+			fmt.Fprintf(b, "\n%s%s    data object %s : %s\n", lang.Doc(string(n.Comments.Leading), in+"    ", "//"), in, n.Desc.Name(), name)
 		} else if sealed(m.Desc) {
 			kotlinType(b, a, n, in+"    ", name)
 		} else {
@@ -234,11 +231,8 @@ func kotlinWrite(f *protogen.Field, num any, value string) string {
 	return fmt.Sprintf("w.%s(%d, %s)", scalars[f.Desc.Kind()].read, num, value)
 }
 
-var kotlinKeywords = set("as break class continue do else false for fun if in interface is null object package return " +
-	"super this throw true try typealias typeof val var when while")
-
 func kotlinName(s string) string {
-	if kotlinKeywords[s] {
+	if lang.KotlinKeyword(s) {
 		return "`" + s + "`"
 	}
 	return s

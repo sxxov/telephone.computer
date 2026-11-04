@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
+
+	"telephone.computer/tools/codegen/lang"
 )
 
 // client writes CoreAPI.swift: the protocol with one function per method, the client that calls the core through a
@@ -37,7 +39,7 @@ func (swift) client(a *api) (string, string) {
 		if arg != "" {
 			ignore = "_ in "
 		}
-		fmt.Fprintf(&api, "%s    %s\n", doc(m.Comments.Leading, "    ", "///"), sig)
+		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
 		fmt.Fprintf(&live, "\n    public %s {\n        %s\n    }\n", sig, body)
 		fmt.Fprintf(&fake, "    public var %s: @Sendable %s%s -> %s = { %s%s }\n", on, closure, effects, ret, ignore, fail)
 		fmt.Fprintf(&fake, "    public %s { %s%s(%s) }\n\n", sig, try, on, arg)
@@ -100,12 +102,12 @@ func (k kotlin) client(a *api) (string, string) {
 			body = fmt.Sprintf("override %s =\n        %s", sig, body)
 		}
 		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
-		fmt.Fprintf(&api, "%s    %s\n", doc(m.Comments.Leading, "    ", "//"), sig)
+		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
 		fmt.Fprintf(&live, "\n    %s\n", body)
 		fmt.Fprintf(&fake, "\n    var %s: %s%s -> %s = { %s }\n\n    override %s = %s(%s)\n", on, suspend, params, ret,
 			fail, sig, on, arg)
 	}
-	return k.path("CoreAPI.kt"), fmt.Sprintf(`%s
+	return lang.KotlinPath(k.pkg, "CoreAPI.kt"), fmt.Sprintf(`%s
 
 package %s
 

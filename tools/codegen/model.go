@@ -6,6 +6,8 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"telephone.computer/tools/codegen/lang"
 )
 
 // api is what the app languages share: every method of the generated files, checked against the conventions.
@@ -173,18 +175,7 @@ func cases(e *protogen.Enum) []*protogen.EnumValue {
 
 // caseName is a value's name without its enum's prefix, in UPPER_SNAKE.
 func caseName(e *protogen.Enum, v *protogen.EnumValue) string {
-	return strings.TrimPrefix(string(v.Desc.Name()), screamingSnake(string(e.Desc.Name()))+"_")
-}
-
-func screamingSnake(pascal string) string {
-	var b strings.Builder
-	for i, r := range pascal {
-		if i > 0 && r >= 'A' && r <= 'Z' {
-			b.WriteByte('_')
-		}
-		b.WriteRune(r)
-	}
-	return strings.ToUpper(b.String())
+	return strings.TrimPrefix(string(v.Desc.Name()), strings.ToUpper(lang.Snake(string(e.Desc.Name())))+"_")
 }
 
 // lowerCamel turns UpperCamel or UPPER_SNAKE into lowerCamel.
@@ -197,19 +188,6 @@ func lowerCamel(s string) string {
 		return strings.Join(parts, "")
 	}
 	return strings.ToLower(s[:1]) + s[1:]
-}
-
-// doc renders a leading comment with prefix on every line, or nothing.
-func doc(c protogen.Comments, indent, prefix string) string {
-	text := strings.TrimSpace(string(c))
-	if text == "" {
-		return ""
-	}
-	var b strings.Builder
-	for _, line := range strings.Split(text, "\n") {
-		b.WriteString(strings.TrimRight(indent+prefix+" "+strings.TrimSpace(line), " ") + "\n")
-	}
-	return b.String()
 }
 
 // dropped reports a case message with no fields, which becomes a case without a value instead of a type.
@@ -225,12 +203,4 @@ func pascal(f *protogen.File) string {
 	path := f.Desc.Path()
 	base := lowerCamel(strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".proto"))
 	return strings.ToUpper(base[:1]) + base[1:]
-}
-
-func set(words string) map[string]bool {
-	m := map[string]bool{}
-	for _, w := range strings.Fields(words) {
-		m[w] = true
-	}
-	return m
 }
