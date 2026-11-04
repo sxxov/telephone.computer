@@ -112,6 +112,26 @@ func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 	}
 }
 
+// Each refusal is the call's own: a header a handler sets on one never reaches another call refused, as it would if
+// they shared one *connect.Error, whose headers Connect writes on every answer that returns it.
+func TestEachRefusalIsItsCallsOwn(t *testing.T) {
+	t.Parallel()
+	gate := session.Gate(control.Open(t))
+	refuse := func() *connect.Error {
+		_, err := gate(t.Context(), connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure}, connect.Peer{},
+			http.Header{})
+		var refused *connect.Error
+		if !errors.As(err, &refused) || !errors.Is(err, session.ErrSignIn) {
+			t.Fatalf("a call without a session = %v, want a *connect.Error wrapping ErrSignIn", err)
+		}
+		return refused
+	}
+	refuse().Meta().Set("Retry-After", "10")
+	if got := refuse().Meta().Get("Retry-After"); got != "" {
+		t.Errorf("the next refusal carries the header the first was given, %q", got)
+	}
+}
+
 // A call the gate admitted runs as someone, so a context without a caller is a programming error: CallerOf panics
 // rather than run the call as no one.
 func TestCallerOfPanicsWithoutACaller(t *testing.T) {

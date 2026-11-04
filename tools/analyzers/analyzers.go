@@ -5,6 +5,7 @@ package analyzers
 import (
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/analyzers/connecterror"
 	"telephone.computer/tools/analyzers/content"
 	"telephone.computer/tools/analyzers/interceptors"
 	"telephone.computer/tools/analyzers/layers"
@@ -22,6 +23,7 @@ import (
 
 // All is every analyzer the check runs over the root go.work's modules.
 var All = []*analysis.Analyzer{
+	connecterror.Analyzer,
 	content.Analyzer,
 	interceptors.Analyzer,
 	layers.Analyzer,
