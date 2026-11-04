@@ -59,11 +59,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
-| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-32 | G1 | todo |
+| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
 | V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | todo |
-| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15 | G1 | todo |
+| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
@@ -530,16 +530,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - a test that `server/Dockerfile` and its `.dockerignore` copy the `go.mod` and `go.sum` of every module `go.work`
     lists, since a missed one fails only the image build, at deploy (V2-14 missed `evals/` until its rebase).
 
-  IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
-  "our servers never store or log" copy ships only after this ticket.
+  IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12), and it
+  excludes `digest.SenderRef` too: an unkeyed digest of a chat and a sender, which hashing candidate numbers reverses
+  (V2-14's security review). NF-2's "our servers never store or log" copy ships only after this ticket.
 - **Done when.** A forced panic reaches Sentry with no content, and each alert has fired once in a drill.
 
 ### V2-32 · Close the content path's rule escapes
 **Role** tooling-engineer · **With** security-engineer (blocking; owns `shared/sensitive`) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
 - **Goal.** Raw content can't leave `server/llm` and `server/ingest` by a route the rules miss, before V2-15 lets it
   reach the server.
-- **Notes.** V2-14's security review probed its rules; the probes are in the main checkout's ignored
+- **Notes.** V2-14's two security reviews probed its rules; the probes are in the main checkout's ignored
   `docs/scratch/v2-32-probes/`, and each becomes a `// want` case. flow.go's doc claims only what the rule does.
+  - The second review's probes (`v2-14-sec2-probe-errs-flow-nodisk.go.txt`) add: content turned into numbers, which
+    the flow rule counts as facts; content as a key of a package-level map; a type-switch binding; a foreign error
+    returned through an `any`; and a foreign error's `Error()` text used inside the path, which neither rule owns.
   - The flow rule counts as leaving: a revealed value returned from a function literal; named results, params and
     receivers of exported functions. An error built from a revealed value is revealed. `pure` keeps only functions
     that return values, and `copy` and `append` mark their destination. The encoder's output stays revealed until the
@@ -547,14 +551,15 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - The error rule counts methods of interfaces the content path declares as foreign, and fields of content-path
     types as clean only when every assignment to them is. It covers out-params, channels, structs and concrete error
     types. `Failure.cause` is typed `*sensitive.Err` (memory-ai engineer).
-  - `nodisk` becomes an import allowlist for the content path, so `os/exec`, `x/sys/unix`, `os.NewFile` and `syscall`
-    writes are refused by default.
+  - `nodisk` becomes an import allowlist for the content path, so `x/sys/unix`, `os.NewFile` and `syscall`'s other
+    writes are refused by default. golangci-lint already refuses `os/exec`, `os.StartProcess`, heap dumps and
+    `SetTraceback`.
   - validateonce refuses an `http.Client` with no Transport outside main.
   - The security engineer may add SQLite's magic (`SQLite format 3\0`) to `check:binaries`, so a database file can't
     be committed either (V1-27's security review).
   - The security engineer: `sensitive.Err.As` refuses interface targets, with a test, and holds its error in a closure
     as `Text` does; the package doc is corrected.
-- **Done when.** Every probe from V2-14's review fails `mise run check`, and the security engineer updates T1–T7.
+- **Done when.** Every probe from V2-14's two reviews fails `mise run check`, and the security engineer updates T1–T7.
 
 ### V2-31 · Add a secret sensitivity level
 **Role** contracts-engineer · **With** security-engineer (blocking; owns `sensitive.Secret` and the analyzer) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
