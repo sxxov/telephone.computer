@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"telephone.computer/server/logging"
+	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 )
 
@@ -36,14 +37,14 @@ type Handler func(ctx context.Context, key string, payload []byte) error
 
 // Ticker runs due work.
 type Ticker struct {
-	queries  *controldb.Queries
+	control  *store.File
 	handlers map[string]Handler
 	logger   *slog.Logger
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler.
-func New(control *sql.DB, handlers map[string]Handler, logger *slog.Logger) *Ticker {
-	return &Ticker{queries: controldb.New(control), handlers: handlers, logger: logger}
+func New(control *store.File, handlers map[string]Handler, logger *slog.Logger) *Ticker {
+	return &Ticker{control: control, handlers: handlers, logger: logger}
 }
 
 // Run ticks every Interval until ctx ends, then returns once the tick in progress has recorded its outcome. A tick cut
@@ -63,12 +64,16 @@ func (t *Ticker) Run(ctx context.Context) {
 	}
 }
 
-// Tick runs every row due now, oldest first, one at a time.
+// Tick runs every row due now, oldest first, one at a time. It reads what is due from the read pool, and claims and
+// finishes each row in a write of its own.
 func (t *Ticker) Tick(ctx context.Context) error {
 	for {
 		now := time.Now()
-		rows, err := t.queries.DueDeferred(ctx, controldb.DueDeferredParams{DueAt: now.UnixMilli(), Limit: batch})
-		if err != nil {
+		var rows []controldb.DueDeferredRow
+		if err := t.control.Read(ctx, func(tx *sql.Tx) (err error) {
+			rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: now.UnixMilli(), Limit: batch})
+			return err
+		}); err != nil {
 			return err
 		}
 		for _, row := range rows {
@@ -88,8 +93,12 @@ func (t *Ticker) Tick(ctx context.Context) error {
 // replaced since it was read is not claimed; its new row runs in its own time. The deletion is recorded even when ctx
 // has ended, since the work is done.
 func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time.Time) error {
-	claimed, err := t.queries.ClaimDeferred(ctx, controldb.ClaimDeferredParams{
-		DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
+	var claimed int64
+	err := t.control.Write(ctx, func(tx *sql.Tx) (err error) {
+		claimed, err = controldb.New(tx).ClaimDeferred(ctx, controldb.ClaimDeferredParams{
+			DueAt: now.Add(Backoff(row.Attempts + 1)).UnixMilli(), ID: row.ID,
+		})
+		return err
 	})
 	if err != nil || claimed == 0 {
 		return err
@@ -100,7 +109,8 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 		err = errNoHandler
 	}
 	if err == nil {
-		return t.queries.FinishDeferred(context.WithoutCancel(ctx), row.ID)
+		done := context.WithoutCancel(ctx)
+		return t.control.Write(done, func(tx *sql.Tx) error { return controldb.New(tx).FinishDeferred(done, row.ID) })
 	}
 	t.logger.Warn("deferred work failed", logging.Attr.Kind(logging.Name(row.Kind)), logging.Attr.Attempts(row.Attempts+1),
 		logging.Attr.Err(err))

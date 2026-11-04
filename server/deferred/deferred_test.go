@@ -28,8 +28,17 @@ var control = sqlitetest.New(store.OpenControl)
 const keyed = "key-" + logtest.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
-func due(ctx context.Context, db *sql.DB, at time.Time) ([]controldb.DueDeferredRow, error) {
-	return controldb.New(db).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
+func due(ctx context.Context, f *store.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
+	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
+		rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
+		return err
+	})
+	return rows, err
+}
+
+// scheduleIn schedules work in a write of its own, as a request does.
+func scheduleIn(ctx context.Context, f *store.File, work controldb.ScheduleDeferredParams) error {
+	return f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).ScheduleDeferred(ctx, work) })
 }
 
 // work is a row a case schedules before its first tick, holding the sentinel as its payload.
@@ -46,7 +55,7 @@ type tick struct {
 
 // handlers are the cases' handlers, each telling run the key it runs: recheck succeeds, email fails, boom panics with
 // its payload the first time it runs a key, and chain replaces b's work. No handler runs doorbell.
-func handlers(queries *controldb.Queries, run func(key string) (first bool)) map[string]Handler {
+func handlers(f *store.File, run func(key string) (first bool)) map[string]Handler {
 	return map[string]Handler{
 		"recheck": func(_ context.Context, key string, _ []byte) error {
 			run(key)
@@ -64,7 +73,7 @@ func handlers(queries *controldb.Queries, run func(key string) (first bool)) map
 		},
 		"chain": func(ctx context.Context, key string, _ []byte) error {
 			run(key)
-			return queries.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
+			return scheduleIn(ctx, f, controldb.ScheduleDeferredParams{
 				Kind: "recheck", Key: "b", DueAt: time.Now().Add(time.Minute).UnixMilli(), Payload: []byte{},
 			})
 		},
@@ -127,10 +136,9 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				db := control.Open(t).Writer()
-				queries := controldb.New(db)
+				db := control.Open(t)
 				for _, w := range tc.work {
-					if err := queries.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+					if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 						Kind: w.kind, Key: w.key, DueAt: time.Now().Add(w.after).UnixMilli(), Payload: []byte(logtest.Sentinel),
 					}); err != nil {
 						t.Fatal(err)
@@ -138,7 +146,7 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 				}
 				var ran, all []string // the keys the tick runs, and every tick
 				log := logtest.New(t)
-				ticker := New(db, handlers(queries, func(key string) bool {
+				ticker := New(db, handlers(db, func(key string) bool {
 					first := !slices.Contains(all, key)
 					ran, all = append(ran, key), append(all, key)
 					return first
@@ -193,8 +201,8 @@ func TestBackoffDoublesToAnHour(t *testing.T) {
 func TestRunTicksOnceAnInterval(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t).Writer()
-		if err := controldb.New(db).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+		db := control.Open(t)
+		if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 			Kind: "recheck", Key: "k", DueAt: time.Now().Add(Interval / 2).UnixMilli(), Payload: []byte{},
 		}); err != nil {
 			t.Fatal(err)
@@ -232,7 +240,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "control.db")
-		var handles [2]*sql.DB // the server's, and the restarted server's
+		var handles [2]*store.File // the server's, and the restarted server's
 		for i := range handles {
 			f, err := store.OpenControl(t.Context(), path)
 			if err != nil {
@@ -243,10 +251,10 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			handles[i] = f.Writer()
+			handles[i] = f
 		}
 		db, restarted := handles[0], handles[1]
-		if err := controldb.New(db).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+		if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 			Kind: "boom", Key: "user-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte{},
 		}); err != nil {
 			t.Fatal(err)
@@ -273,11 +281,10 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 func TestATickDrainsMoreThanABatch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t).Writer()
-		queries := controldb.New(db)
+		db := control.Open(t)
 		const n = 2*batch + 50
 		for i := range n {
-			if err := queries.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+			if err := scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 				Kind: "recheck", Key: time.Duration(i).String(), DueAt: time.Now().UnixMilli(), Payload: []byte{},
 			}); err != nil {
 				t.Fatal(err)
@@ -303,10 +310,9 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t).Writer()
-		queries := controldb.New(db)
+		db := control.Open(t)
 		schedule := func(payload string) error {
-			return queries.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+			return scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
 				Kind: "doorbell", Key: "user-1", DueAt: time.Now().Add(-time.Second).UnixMilli(), Payload: []byte(payload),
 			})
 		}

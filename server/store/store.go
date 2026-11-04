@@ -67,10 +67,6 @@ func (f *File) Read(ctx context.Context, fn func(*sql.Tx) error) error {
 	return sqltx.Read(ctx, f.readers, fn)
 }
 
-// Writer is the writer connection itself, for work of one statement at a time, each its own transaction: the deferred
-// ticker's claims. A unit of work of more statements goes through Write.
-func (f *File) Writer() *sql.DB { return f.writer }
-
 // Close closes the file's connections.
 func (f *File) Close() error { return errors.Join(f.readers.Close(), f.writer.Close()) }
 

@@ -55,11 +55,11 @@ func copyTime(bucket, user string) (time.Time, error) {
 // hold locks user's file in dir against readers too, in a connection of its own, until release, so a pass copying the
 // file waits for it. In WAL mode only the exclusive locking mode keeps readers out.
 func hold(ctx context.Context, dir, user string) (release func() error, err error) {
-	db, err := store.OpenTenant(ctx, store.TenantPath(dir, user))
+	db, err := sql.Open("sqlite", store.TenantPath(dir, user))
 	if err != nil {
 		return nil, err
 	}
-	conn, err := db.Writer().Conn(ctx)
+	conn, err := db.Conn(ctx)
 	if err == nil {
 		_, err = conn.ExecContext(ctx, "PRAGMA locking_mode = EXCLUSIVE")
 	}
