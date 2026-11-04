@@ -65,7 +65,7 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			q := controldb.New(db)
+			q := controldb.New(db.Read)
 			deleted, err := q.DeletedUsers(ctx)
 			due, dueErr := q.DueDeferred(ctx, controldb.DueDeferredParams{DueAt: 1, Limit: 10})
 			if err := errors.Join(err, dueErr, db.Close()); err != nil {
@@ -91,7 +91,7 @@ func TestRowsReadsBackWhatWasAdded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(storetest.AddRows(ctx, db, "second", "third"), db.Close()); err != nil {
+	if err := errors.Join(storetest.AddRows(ctx, db.Write, "second", "third"), db.Close()); err != nil {
 		t.Fatal(err)
 	}
 	found, err := storetest.Rows(ctx, path)

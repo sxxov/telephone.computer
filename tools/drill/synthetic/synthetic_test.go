@@ -64,7 +64,7 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	}
 	db, err := store.OpenTenant(t.Context(), store.TenantPath(dir, run.User(run.Tenants-1)))
 	if err == nil {
-		_, err = db.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
+		_, err = db.Write.ExecContext(t.Context(), "UPDATE drill_rows SET body = x'00' WHERE id = 1")
 		err = errors.Join(err, db.Close())
 	}
 	if err != nil {

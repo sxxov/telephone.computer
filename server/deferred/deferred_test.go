@@ -127,7 +127,7 @@ func TestATickRunsDueWorkAndKeepsWhatFailed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				db := control.Open(t)
+				db := control.Open(t).Write
 				queries := controldb.New(db)
 				for _, w := range tc.work {
 					if err := queries.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
@@ -193,7 +193,7 @@ func TestBackoffDoublesToAnHour(t *testing.T) {
 func TestRunTicksOnceAnInterval(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t)
+		db := control.Open(t).Write
 		if err := controldb.New(db).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
 			Kind: "recheck", Key: "k", DueAt: time.Now().Add(Interval / 2).UnixMilli(), Payload: []byte{},
 		}); err != nil {
@@ -234,16 +234,16 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "control.db")
 		var handles [2]*sql.DB // the server's, and the restarted server's
 		for i := range handles {
-			db, err := store.OpenControl(t.Context(), path)
+			f, err := store.OpenControl(t.Context(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
-				if err := db.Close(); err != nil {
+				if err := f.Close(); err != nil {
 					t.Error(err)
 				}
 			})
-			handles[i] = db
+			handles[i] = f.Write
 		}
 		db, restarted := handles[0], handles[1]
 		if err := controldb.New(db).ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
@@ -273,7 +273,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 func TestATickDrainsMoreThanABatch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t)
+		db := control.Open(t).Write
 		queries := controldb.New(db)
 		const n = 2*batch + 50
 		for i := range n {
@@ -303,7 +303,7 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		db := control.Open(t)
+		db := control.Open(t).Write
 		queries := controldb.New(db)
 		schedule := func(payload string) error {
 			return queries.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{

@@ -107,7 +107,7 @@ func (r Run) Seed(ctx context.Context, dir string, workers int) (Seeded, error) 
 		return Seeded{}, err
 	}
 	for i := range r.Deleted {
-		err = errors.Join(err, controldb.New(control).LogDeletion(ctx, controldb.LogDeletionParams{
+		err = errors.Join(err, controldb.New(control.Write).LogDeletion(ctx, controldb.LogDeletionParams{
 			UserID: r.User(i), DeletedAt: time.Now().UnixMilli(),
 		}))
 	}
@@ -123,7 +123,7 @@ func writeTenant(ctx context.Context, path string, rows [][]byte) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	n, err := insert(ctx, db, rows)
+	n, err := insert(ctx, db.Write, rows)
 	return n, errors.Join(err, db.Close())
 }
 

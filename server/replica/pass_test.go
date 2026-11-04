@@ -29,7 +29,7 @@ func TestAPassCopiesAChangeHeldInTheWAL(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	r := newReplica(bucket, dir)
-	if err := errors.Join(r.Sync(ctx), storetest.AddRows(ctx, db, "in the WAL")); err != nil {
+	if err := errors.Join(r.Sync(ctx), storetest.AddRows(ctx, db.Write, "in the WAL")); err != nil {
 		t.Fatal(err)
 	}
 	hourAgo := time.Now().Add(-time.Hour)

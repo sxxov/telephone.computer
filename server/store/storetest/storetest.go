@@ -34,7 +34,7 @@ func (v Volume) Build(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	q := controldb.New(control)
+	q := controldb.New(control.Write)
 	for i := range v.Deferred {
 		err = errors.Join(err, q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
 			Kind: "storetest", Key: strconv.Itoa(i), DueAt: 1, Payload: []byte{},
@@ -63,7 +63,7 @@ func AddRow(ctx context.Context, path, row string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(AddRows(ctx, db, row), db.Close())
+	return errors.Join(AddRows(ctx, db.Write, row), db.Close())
 }
 
 // AddRows adds rows to the open tenant file db in one transaction, creating its rows table if need be.
@@ -93,7 +93,7 @@ func Rows(ctx context.Context, path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := db.QueryContext(ctx, "SELECT row FROM rows ORDER BY rowid")
+	found, err := db.Read.QueryContext(ctx, "SELECT row FROM rows ORDER BY rowid")
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}

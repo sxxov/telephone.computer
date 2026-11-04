@@ -58,7 +58,7 @@ func hold(ctx context.Context, dir, user string) (release func() error, err erro
 	if err != nil {
 		return nil, err
 	}
-	conn, err := db.Conn(ctx)
+	conn, err := db.Write.Conn(ctx)
 	if err == nil {
 		_, err = conn.ExecContext(ctx, "PRAGMA locking_mode = EXCLUSIVE")
 	}
@@ -114,7 +114,7 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	due, err := controldb.New(control).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 1, Limit: 10})
+	due, err := controldb.New(control.Read).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 1, Limit: 10})
 	if err := errors.Join(err, control.Close()); err != nil || len(due) != 1 {
 		t.Errorf("the restored control.db holds %d deferred rows, %v; want 1", len(due), err)
 	}
@@ -239,7 +239,7 @@ func TestACopyMadeWhileAFileIsWrittenIsConsistent(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for ctx.Err() == nil {
-			if err := storetest.AddRows(ctx, db, "a", "b"); err != nil && ctx.Err() == nil {
+			if err := storetest.AddRows(ctx, db.Write, "a", "b"); err != nil && ctx.Err() == nil {
 				t.Errorf("write: %v", err)
 				return
 			}

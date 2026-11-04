@@ -5,12 +5,60 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/sqlitetest"
 )
 
 var boot = time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)
+
+// control is control.db as the server opens it.
+var control = sqlitetest.New(store.OpenControl)
+
+// A read is answered from the last commit while a write transaction is open: the read pool waits neither for the
+// writer's one connection nor for its transaction, and it writes nothing itself. In the bubble, a read that waited
+// would fail the test at once, as a deadlock.
+func TestAReadIsAnsweredWhileAWriteTransactionIsOpen(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := control.Open(t)
+		schedule := func(q *controldb.Queries, key string) {
+			if err := q.ScheduleDeferred(t.Context(), controldb.ScheduleDeferredParams{
+				Kind: "recheck", Key: key, DueAt: 1, Payload: []byte{},
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		read := func() int {
+			rows, err := controldb.New(f.Read).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 2, Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(rows)
+		}
+		schedule(controldb.New(f.Write), "committed")
+		tx, err := f.Write.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schedule(controldb.New(tx), "open")
+		if n := read(); n != 1 {
+			t.Errorf("a read during the write saw %d rows, want the 1 committed", n)
+		}
+		if _, err := f.Read.ExecContext(t.Context(), "DELETE FROM deferred"); err == nil {
+			t.Error("the read pool deleted a row, want it read-only")
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if n := read(); n != 2 {
+			t.Errorf("a read after the commit saw %d rows, want 2", n)
+		}
+	})
+}
 
 func TestTheMarkerSurvivesAReboot(t *testing.T) {
 	t.Parallel()
