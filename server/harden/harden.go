@@ -17,6 +17,9 @@
 // It sets no no_new_privs: prctl sets that flag on one thread, and only a raw system call (syscall.AllThreadsSyscall)
 // reaches every thread of a Go process, which product code may not make. The flag guards exec, and product code
 // starts no process.
+//
+// Output, called before Process and anything else at boot, leaves standard error to the logger alone and reduces
+// whatever else writes to standard output or error to a constant line.
 package harden
 
 // User is the uid and gid the server runs as after dropping root: distroless's nonroot, which owns nothing in the

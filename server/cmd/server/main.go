@@ -1,8 +1,8 @@
-// Command server is the one server binary (RFC §7.1). It reads its configuration and hardens its process
-// (server/harden), dropping root on Fly, before it touches the data directory, and reports each line it logs at Error
-// to Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from its replica if the volume is
-// new, opens it, re-applying the deletion log and migrating every file, then serves the API and runs the deferred
-// ticker, the replica and the alerts (server/alert) until SIGTERM or SIGINT, when it drains in-flight calls and closes
+// Command server is the one server binary (RFC §7.1). It hardens its process (server/harden), leaving stderr to the
+// logger and dropping root on Fly, before it touches the data directory, and reports each line it logs at Error to
+// Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from its replica if the volume is new,
+// opens it, re-applying the deletion log and migrating every file, then serves the API and runs the deferred ticker,
+// the replica and the alerts (server/alert) until SIGTERM or SIGINT, when it drains in-flight calls and closes
 // control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
 package main
 
@@ -50,7 +50,13 @@ const authBytesMax = 64 << 10
 const reportsTimeout = time.Second / 2
 
 func main() {
-	logger := logging.New(os.Stderr)
+	logs, filter, err := harden.Output() // only the logger writes to stderr
+	if err != nil {
+		logging.New(os.Stderr).Error("server stopped", logging.Attr.Err(err))
+		os.Exit(1)
+	}
+	logger := logging.New(logs)
+	go filter(logger)
 	logging.SetDefault(logger) // a dependency's log or slog line keeps its level, never its text
 	cfg, err := config.Load(os.Getenv)
 	if err == nil {
@@ -61,7 +67,7 @@ func main() {
 		if !reports.On() {
 			logger.Warn("error reports are off: SENTRY_DSN is not set")
 		}
-		logger = logging.NewReporting(os.Stderr, reports)
+		logger = logging.NewReporting(logs, reports)
 		logging.SetDefault(logger)
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		err = run(ctx, cfg, logger, nil)

@@ -11,6 +11,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// pipe returns a pipe whose ends are closed on exec, the write end never blocking.
+func pipe() (read, write int, err error) {
+	var p [2]int
+	err = unix.Pipe2(p[:], unix.O_CLOEXEC|unix.O_NONBLOCK)
+	return p[0], p[1], err
+}
+
+// redirect makes the descriptor to refer to what from does.
+func redirect(from, to int) error { return unix.Dup3(from, to, 0) }
+
 // chown hands dir, and everything in it, to id as uid and gid. A symbolic link is changed itself, never what it names.
 func chown(dir string, id int) error {
 	return filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
