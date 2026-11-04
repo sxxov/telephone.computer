@@ -1,6 +1,7 @@
 package replica_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -100,6 +101,59 @@ func TestAnErasureDuringACopyLeavesNoCopy(t *testing.T) {
 		}
 		if err := errors.Join(release(), <-passed, <-erased, r.Sync(ctx)); err != nil {
 			t.Fatal(err)
+		}
+		if keys, err := r.Keys(ctx); err != nil || slices.Contains(keys, replica.TenantKey(users[2])) {
+			t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
+		}
+	})
+}
+
+// An erasure that shutdown cuts short while a pass copies the file stops waiting for the key at once and changes
+// nothing, so the file still witnesses the unfinished erasure, and the next erasure finishes it.
+func TestAnErasureCutShortWhileACopyHoldsTheFileFinishesNextTime(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		bucket, dir := t.TempDir(), t.TempDir()
+		r := newReplica(bucket, dir)
+		if err := errors.Join(volume(ctx, dir), r.Sync(ctx), changeTwo(ctx, dir)); err != nil {
+			t.Fatal(err)
+		}
+		release, err := hold(ctx, dir, users[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		passed, erased := make(chan error, 1), make(chan error, 1)
+		go func() { passed <- r.Sync(ctx) }()
+		synctest.Wait() // the pass has copied the rest and waits on the held file, holding its key
+		shutdown, stop := context.WithCancel(ctx)
+		go func() { erased <- r.Erase(shutdown, users[2]) }()
+		synctest.Wait() // Erase waits for the key
+		stop()
+		synctest.Wait()
+		select {
+		case err := <-erased:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("the cut erasure returned %v; want context.Canceled", err)
+			}
+		default:
+			t.Error("Erase still waits for the key after its context ended")
+		}
+		if err := errors.Join(release(), <-passed); err != nil {
+			t.Fatal(err)
+		}
+		file := store.TenantPath(dir, users[2])
+		if _, err := os.Stat(file); err != nil {
+			t.Fatalf("the cut erasure removed the file, its witness: %v", err)
+		}
+		if keys, err := r.Keys(ctx); err != nil || !slices.Contains(keys, replica.TenantKey(users[2])) {
+			t.Fatalf("after the cut erasure the bucket holds %q, %v; want the copy still there", keys, err)
+		}
+		if err := r.Erase(ctx, users[2]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("the file survived the erasure that finished: %v", err)
 		}
 		if keys, err := r.Keys(ctx); err != nil || slices.Contains(keys, replica.TenantKey(users[2])) {
 			t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
