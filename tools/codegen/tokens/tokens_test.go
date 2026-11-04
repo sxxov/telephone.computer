@@ -133,6 +133,31 @@ func TestColoursRefusedNamingTheToken(t *testing.T) {
 	})
 }
 
+// A mapping whose every value is a mapping is a group, and any other mapping is a colour, whatever its keys: a group
+// whose tokens are named as a colour's fields, and a colour whose every field is misspelt, are each refused at the
+// right path, and a group holding a scalar is refused as a colour.
+func TestGroupsToldFromColoursByTheirValues(t *testing.T) {
+	t.Parallel()
+	run(t, map[string]struct{ src, want string }{
+		"a token named as a field": {
+			"color:\n  wash:\n    light: {light: 0, dark: 0}\n    heavy: {light: 0, dark: 0}",
+			"t.yaml:3: color.wash.light: light is a field of a colour",
+		},
+		"a token beside one named as a field": {
+			"color:\n  status:\n    wash:\n      heavy: {light: 0}\n      light: {light: 0, dark: 0}",
+			"t.yaml:4: color.status.wash.heavy: dark is missing",
+		},
+		"a colour with every field misspelt": {
+			"color:\n  a:\n    page: {lite: 0, drak: 0}",
+			"t.yaml:3: color.a.page: lite is not a field here: the fields are light, dark, contrast",
+		},
+		"a group holding a scalar": {
+			"color:\n  text:\n    primary: {light: 0, dark: 0}\n    secondary: 128",
+			"t.yaml:2: color.text: a colour sits in a group",
+		},
+	})
+}
+
 // A type role, length or spring the tokens file does not document, or one with a value that would reach no output,
 // fails generation the same way.
 func TestTokenValuesRefusedNamingTheToken(t *testing.T) {

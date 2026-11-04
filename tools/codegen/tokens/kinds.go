@@ -45,16 +45,19 @@ func (k kind) fields(on ...platform) []string {
 	return slices.Compact(all)
 }
 
-// leaf reports whether a node, not split by platform, is one value: a scalar where values are, or else a mapping that
-// holds any of the kind's fields, so a colour that lacks light says so at its own path.
+// leaf reports whether a node, not split by platform, is one value: a scalar where values are, or else a mapping with a
+// value that is not a mapping, as every shape requires; a mapping of mappings is a group. It reads values, not keys, so
+// each token of a group named as fields, as wash.light, is refused at its own path, and so is a colour that lacks light
+// or misspells every field.
 func (k kind) leaf(n *yaml.Node) bool {
-	fields := k.fields(ios, android)
-	if len(fields) == 0 {
+	if len(k.fields(ios, android)) == 0 {
 		return n.Kind == yaml.ScalarNode
 	}
-	return n.Kind == yaml.MappingNode && slices.ContainsFunc(keys(n), func(key string) bool {
-		return slices.Contains(fields, key)
-	})
+	if n.Kind != yaml.MappingNode {
+		return false
+	}
+	all, err := entries(n)
+	return err == nil && slices.ContainsFunc(all, func(e entry) bool { return e.value.Kind != yaml.MappingNode })
 }
 
 // value reads a leaf on p, first failing on a field only the other platform's shapes take, which would reach no output
