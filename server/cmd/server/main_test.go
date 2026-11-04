@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -152,14 +150,14 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// devSignIn is a Mac signing in with a dev token for subject, signed with the sentinel as the key, with a random nonce.
+// devSignIn is a Mac signing in as subject with a dev token signed with the sentinel as the key.
 func devSignIn(subject string) (*apiv1.SignInRequest, error) {
-	nonce := rand.Text()
-	token, err := idtoken.SignDev([]byte(logtest.Sentinel), subject, nonce, time.Now())
-	return &apiv1.SignInRequest{
-		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,
-		Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"},
-	}, err
+	req, err := idtoken.DevSignIn([]byte(logtest.Sentinel), subject)
+	if err != nil {
+		return nil, err
+	}
+	req.Device = &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"}
+	return req, nil
 }
 
 // The dev client's path through the binary's own wiring: a dev token signs in on a staging server, its session lists

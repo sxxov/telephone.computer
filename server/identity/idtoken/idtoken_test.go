@@ -229,8 +229,8 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 	})
 }
 
-// The dev provider checks its tokens as the others do, with the key the configuration names, and only a server
-// configured with one offers it, as Offered says.
+// The dev provider checks its tokens as the others do, with the key the configuration names, DevSignIn's among them,
+// and only a server configured with one offers it, as Offered says.
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -242,6 +242,14 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		}
 		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); err != nil || who.Subject != "agent-1" {
 			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
+		}
+		req, err := idtoken.DevSignIn([]byte(logtest.Sentinel), "agent-2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if who, err := dev.Check(t.Context(), req.GetProvider(), req.GetIdToken(), req.GetNonce(), time.Now()); err != nil ||
+			who.Subject != "agent-2" {
+			t.Errorf("DevSignIn's sign-in = %+v, %v; want agent-2's", who, err)
 		}
 		other, err := idtoken.SignDev([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", nonce, time.Now())
 		if err != nil {

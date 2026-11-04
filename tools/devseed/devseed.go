@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -55,15 +54,12 @@ func ensureKey(path string) error {
 // are, gives them the Space, and signs the seeding device out. It says on out what the dev user holds, quoting no key,
 // token or session.
 func seed(ctx context.Context, client *http.Client, url string, key []byte, out io.Writer) error {
-	nonce := rand.Text()
-	token, err := idtoken.SignDev(key, Subject, nonce, time.Now())
+	req, err := idtoken.DevSignIn(key, Subject)
 	if err != nil {
 		return err
 	}
-	signedIn, err := apiv1connect.NewAuthServiceClient(client, url).SignIn(ctx, &apiv1.SignInRequest{
-		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,
-		Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "devseed"},
-	})
+	req.Device = &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "devseed"}
+	signedIn, err := apiv1connect.NewAuthServiceClient(client, url).SignIn(ctx, req)
 	if err != nil {
 		return fmt.Errorf("sign in as the dev user: %w", err)
 	}

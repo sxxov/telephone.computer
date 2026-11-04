@@ -92,15 +92,12 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	}
 
 	// The dev client signs in as the dev user and finds the Space, and the only device signed in is its own.
-	nonce := "the dev client's nonce"
-	token, err := idtoken.SignDev(key, Subject, nonce, time.Now())
+	req, err := idtoken.DevSignIn(key, Subject)
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedIn, err := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL).SignIn(t.Context(), &apiv1.SignInRequest{
-		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,
-		Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"},
-	})
+	req.Device = &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"}
+	signedIn, err := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL).SignIn(t.Context(), req)
 	if err != nil {
 		t.Fatal(err)
 	}

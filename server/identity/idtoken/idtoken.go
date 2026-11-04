@@ -10,6 +10,7 @@ package idtoken
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
@@ -202,4 +203,16 @@ func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
 		},
 		Nonce: digest.Sum(digest.SignInNonce, nonce),
 	}).Serialize()
+}
+
+// DevSignIn returns a sign-in as subject through the dev provider: a token SignDev signs with key, issued now,
+// carrying a random nonce. The caller sets the Device it signs in from; taking it here would make this a hand mapper
+// from one generated type to another (tools/audit/mappers).
+func DevSignIn(key []byte, subject string) (*apiv1.SignInRequest, error) {
+	nonce := rand.Text()
+	token, err := SignDev(key, subject, nonce, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce}, nil
 }
