@@ -6,8 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
@@ -43,33 +41,36 @@ const (
 )
 
 var (
-	// errForeground ends a running Background or Wake when the app comes to the front.
+	// errForeground ends a Background or Wake, waiting for its turn or running, when the app comes to the front.
 	errForeground = errors.New("the app came to the foreground")
 	// errPass is Wake's failure when a login's background sync failed rather than ran out of time. It carries none of
 	// the connector's text, which may name accounts.
 	errPass = errors.New("wake: a login's background sync failed")
 )
 
-// lifecycle is the core's state between the OS's lifecycle calls. Each call holds mu for its whole run, so the core
+// lifecycle is the core's state between the OS's lifecycle calls. A call has the turn for its whole run, so the core
 // runs one at a time.
 type lifecycle struct {
-	mu sync.Mutex
+	// turn holds a token while a lifecycle call runs. Foreground, NetworkChanged and Close wait for it as long as it
+	// takes; Background and Wake only until their deadline, or until a Foreground the app sent after them ends them.
+	// It is a channel, not a mutex, so a call can stop waiting, and a synctest bubble sees the wait.
+	turn chan struct{}
 	// foreground is set from Foreground until Background.
 	foreground bool
-	// connected is set while the links are connected: from the Foreground that connects them until the Background,
-	// Wake or Close that disconnects them.
+	// connected is set while the links are connected: from the Foreground or refresh that connects them until the
+	// Background, Wake or Close that disconnects them.
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
 
-	// running guards what a Foreground changes as the app sends it, before it waits for mu.
-	running struct {
+	// sent guards what a Foreground changes as the app sends it, before it waits for its turn.
+	sent struct {
 		sync.Mutex
-		// cancel ends the running Background or Wake.
-		cancel context.CancelCauseFunc
 		// foregrounds counts the Foregrounds the app has sent. A Background or Wake sent before the latest ends at
 		// once, whenever it runs.
 		foregrounds uint64
+		// stops ends each Background and Wake that waits for its turn or runs, keyed by the context it ends.
+		stops map[context.Context]context.CancelCauseFunc
 	}
 }
 
@@ -78,9 +79,9 @@ type lifecycle struct {
 type sentKey struct{}
 
 // Sent counts a call as the app sends it, before the call runs on a goroutine of its own, and returns the context to
-// run it in. core/api calls it as the app sends each call. The lifecycle orders its calls by it, not by when each
-// reaches mu: a Foreground ends every Background and Wake sent before it, even one that runs after it. A call made
-// without Sent counts as sent when it starts.
+// run it in. core/api calls it as the app sends each call. The lifecycle orders its calls by it, not by when each gets
+// its turn: a Foreground ends every Background and Wake sent before it, waiting or running, even one that runs after
+// it. A call made without Sent counts as sent when it starts.
 func (c *Core) Sent(ctx context.Context, method string) context.Context {
 	switch method {
 	case corev1.LifecycleServiceForegroundProcedure,
@@ -101,28 +102,48 @@ func (c *Core) sent(ctx context.Context, foreground bool) uint64 {
 }
 
 // count counts a lifecycle call the app sends now, and returns the count of Foregrounds sent so far. A Foreground ends
-// the running Background or Wake, so Foreground never waits one out, and every one sent before it.
+// every Background and Wake sent before it, waiting for its turn or running, before it returns, so Foreground never
+// waits one out. It ends them under the lock that ended reads under, so none that takes the turn meanwhile runs.
 func (c *Core) count(foreground bool) uint64 {
-	c.life.running.Lock()
-	defer c.life.running.Unlock()
+	c.life.sent.Lock()
+	defer c.life.sent.Unlock()
 	if foreground {
-		c.life.running.foregrounds++
-		if c.life.running.cancel != nil {
-			c.life.running.cancel(errForeground)
+		c.life.sent.foregrounds++
+		for _, stop := range c.life.sent.stops {
+			stop(errForeground)
 		}
 	}
-	return c.life.running.foregrounds
+	return c.life.sent.foregrounds
 }
+
+// enter waits for the turn until ctx ends, and reports whether it took it. A free turn is taken even once ctx has
+// ended, so a Background whose deadline has passed still disconnects. Under a ctx that never ends it waits as long as
+// it takes.
+func (c *Core) enter(ctx context.Context) bool {
+	select {
+	case c.life.turn <- struct{}{}:
+		return true
+	default:
+	}
+	select {
+	case c.life.turn <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// leave gives the turn back.
+func (c *Core) leave() { <-c.life.turn }
 
 // Foreground ends every Background and Wake sent before it. It connects every link if they are not connected; otherwise
 // it probes every link at once, each within probeDeadline, and replaces each connection whose probe fails or runs out.
-// It returns
-// once every probe has passed or its replacement has begun. While the OS reports no network it probes nothing:
-// NetworkChanged replaces the connections once the network returns.
+// It returns once every probe has passed or its replacement has begun. While the OS reports no network it probes
+// nothing: NetworkChanged replaces the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	c.sent(ctx, true)
-	c.life.mu.Lock()
-	defer c.life.mu.Unlock()
+	c.enter(context.Background())
+	defer c.leave()
 	c.life.foreground = true
 	switch {
 	case !c.life.connected:
@@ -149,16 +170,22 @@ func probe(ctx context.Context, l Link) error {
 }
 
 // Background keeps the connections for its grace, backgroundGrace, ending deadlineMargin before the request's deadline,
-// so a quick return to the app keeps them; then it disconnects every link and returns. Foreground ends the grace early,
-// and the connections stay; a Background sent before the latest Foreground does nothing. The outbox's flush, and the
-// gate that holds SQLite transactions until the next Foreground or Wake, are not built.
+// so a quick return to the app keeps them; then it disconnects every link and returns. With no deadline, as on
+// Android, it keeps the whole grace. Foreground ends the grace early, and the connections stay; a Background sent
+// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn. The
+// outbox's flush, and the gate that holds SQLite transactions until the next Foreground or Wake, are not built.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	sent := c.sent(ctx, false)
-	c.life.mu.Lock()
-	defer c.life.mu.Unlock()
-	ctx, end := c.preemptible(ctx, sent, req.GetDeadline())
+	until := time.Now().Add(backgroundGrace)
+	if req.GetDeadline() != nil {
+		until = req.GetDeadline().AsTime().Add(-deadlineMargin)
+	}
+	ctx, end := c.preemptible(ctx, c.sent(ctx, false), until)
 	defer end()
-	if foregrounded(ctx) {
+	if !c.enter(ctx) {
+		return &corev1.BackgroundResponse{}, nil
+	}
+	defer c.leave()
+	if c.foregrounded(ctx) {
 		return &corev1.BackgroundResponse{}, nil
 	}
 	c.life.foreground = false
@@ -169,21 +196,22 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
-// latest.
-// A doorbell runs the background sync of the one login it names, with the doorbell, and nothing when it names no login
-// the core knows: running another login would show its network that the two accounts are linked. A refresh, which has
-// no doorbell, connects every link for refreshFor and then disconnects them; it runs no background sync, which would
-// read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers stop
-// while the OS suspends it, so a link still marked connected is disconnected first. Foreground ends a pass at once, and
-// a refresh's connections stay; a Wake sent before the latest Foreground does nothing. The notification pass and the
-// memory windows are not built.
+// latest. A doorbell runs the background sync of the one login it names, with the doorbell, and nothing when it names
+// no login the core knows: running another login would show its network that the two accounts are linked. A refresh,
+// which has no doorbell, connects every link for refreshFor and then disconnects them; it runs no background sync,
+// which would read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since
+// its timers stop while the OS suspends it, so a link still marked connected is disconnected first. Foreground ends a
+// pass at once, and a refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one
+// whose deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification
+// pass and the memory windows are not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
-	sent := c.sent(ctx, false)
-	c.life.mu.Lock()
-	defer c.life.mu.Unlock()
-	ctx, end := c.preemptible(ctx, sent, req.GetDeadline())
+	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	if c.life.foreground || foregrounded(ctx) {
+	if !c.enter(ctx) {
+		return &corev1.WakeResponse{}, nil
+	}
+	defer c.leave()
+	if c.life.foreground || c.ended(ctx) != nil {
 		return &corev1.WakeResponse{}, nil
 	}
 	if c.life.connected {
@@ -215,38 +243,45 @@ func (c *Core) login(doorbell string) Link {
 }
 
 // hold keeps the connections for at most d, ending when ctx does, then disconnects every link, unless the app came to
-// the foreground: then the connections stay. The caller holds mu.
+// the foreground: then the connections stay. The caller has the turn.
 func (c *Core) hold(ctx context.Context, d time.Duration) {
 	held, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	<-held.Done()
-	if !foregrounded(ctx) {
+	if !c.foregrounded(ctx) {
 		c.disconnect()
 	}
 }
 
-// foregrounded reports whether a Foreground ended the run of ctx, which preemptible made.
-func foregrounded(ctx context.Context) bool {
-	return errors.Is(context.Cause(ctx), errForeground)
+// ended is why the call ctx runs has ended, or nil while it runs; preemptible made ctx. It waits out a Foreground that
+// is ending calls: one Foreground ends first can hand the turn to one it has yet to end, and this is how the call that
+// takes it finds out.
+func (c *Core) ended(ctx context.Context) error {
+	c.life.sent.Lock()
+	defer c.life.sent.Unlock()
+	return context.Cause(ctx)
 }
 
-// preemptible bounds ctx by deadline, less deadlineMargin, and lets Foreground end it with errForeground: at once
-// when the app sent a Foreground after it sent this call, of which sent is the count. The caller holds mu, and calls
+// foregrounded reports whether a Foreground ended the call ctx runs, as ended reads it.
+func (c *Core) foregrounded(ctx context.Context) bool { return errors.Is(c.ended(ctx), errForeground) }
+
+// preemptible bounds ctx by until, and lets a Foreground end it with errForeground, while the call waits for its turn
+// or runs: at once when the app sent a Foreground after it sent this call, of which sent is the count. The caller calls
 // end once its run is over.
-func (c *Core) preemptible(ctx context.Context, sent uint64, deadline *timestamppb.Timestamp,
-) (_ context.Context, end func()) {
-	ctx, cancel := context.WithDeadline(ctx, deadline.AsTime().Add(-deadlineMargin))
+func (c *Core) preemptible(ctx context.Context, sent uint64, until time.Time) (_ context.Context, end func()) {
+	ctx, cancel := context.WithDeadline(ctx, until)
 	ctx, stop := context.WithCancelCause(ctx)
-	c.life.running.Lock()
-	defer c.life.running.Unlock()
-	if c.life.running.foregrounds > sent {
+	c.life.sent.Lock()
+	defer c.life.sent.Unlock()
+	if c.life.sent.foregrounds > sent {
 		stop(errForeground)
+	} else {
+		c.life.sent.stops[ctx] = stop
 	}
-	c.life.running.cancel = stop
 	return ctx, func() {
-		c.life.running.Lock()
-		c.life.running.cancel = nil
-		c.life.running.Unlock()
+		c.life.sent.Lock()
+		delete(c.life.sent.stops, ctx)
+		c.life.sent.Unlock()
 		stop(nil)
 		cancel()
 	}
@@ -256,8 +291,8 @@ func (c *Core) preemptible(ctx context.Context, sent uint64, deadline *timestamp
 // once, since a connection made on the old network is dead.
 func (c *Core) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
-	c.life.mu.Lock()
-	defer c.life.mu.Unlock()
+	c.enter(context.Background())
+	defer c.leave()
 	c.life.offline = !req.GetOnline()
 	if req.GetOnline() && c.life.foreground {
 		c.eachLink(reconnect(ctx))
@@ -268,8 +303,8 @@ func (c *Core) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedReq
 // Close ends the core: it disconnects the links and closes core.sqlite, so a test leaves nothing running. The core
 // takes no call after it.
 func (c *Core) Close() error {
-	c.life.mu.Lock()
-	defer c.life.mu.Unlock()
+	c.enter(context.Background())
+	defer c.leave()
 	if c.life.connected {
 		c.disconnect()
 	}
@@ -279,7 +314,7 @@ func (c *Core) Close() error {
 	return nil
 }
 
-// disconnect disconnects every link. The caller holds mu.
+// disconnect disconnects every link. The caller has the turn.
 func (c *Core) disconnect() {
 	c.life.connected = false
 	c.eachLink(Link.Disconnect)

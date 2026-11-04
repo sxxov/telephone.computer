@@ -180,14 +180,26 @@ func meet(toA, toB conn) step {
 	}
 }
 
+// takes runs s, and fails unless s answered after d.
+func takes(d time.Duration, s step) step {
+	return func(c *Core, a, b *link) error {
+		begin := time.Now()
+		err := s(c, a, b)
+		if took := time.Since(begin); took != d {
+			err = errors.Join(err, fmt.Errorf("a call answered after %s; want %s", took, d))
+		}
+		return err
+	}
+}
+
 // scenario is one case of the lifecycle, on a core whose links a and b start disconnected. Its steps run in order.
-// Then interrupted, when set, runs on a goroutine of its own, as the app's binding runs each call, and Foreground comes
-// 5 s later. took is how long all that takes, and a and b are the calls each link made, timed from the start.
+// Then each meanwhile call runs on a goroutine of its own, as the app's binding runs each call, once the one before it
+// waits; 5 s later the then steps run in order, and the case waits for every meanwhile call to end. took is how long
+// all that takes, and a and b are the calls each link made, timed from the start.
 type scenario struct {
-	steps       []step
-	interrupted step
-	took        time.Duration
-	a, b        []string
+	steps, meanwhile, then []step
+	took                   time.Duration
+	a, b                   []string
 }
 
 // differs returns how a and b's calls, and took, differ from what s says, or nil.
@@ -220,11 +232,19 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 				for _, run := range s.steps {
 					errs = append(errs, run(c, a, b))
 				}
-				if s.interrupted != nil {
-					done := make(chan error, 1)
-					go func() { done <- s.interrupted(c, a, b) }()
+				done := make(chan error, len(s.meanwhile))
+				for _, run := range s.meanwhile {
+					go func() { done <- run(c, a, b) }()
+					synctest.Wait()
+				}
+				if len(s.meanwhile) > 0 {
 					time.Sleep(5 * time.Second)
-					errs = append(errs, foreground(c, a, b), <-done)
+				}
+				for _, run := range s.then {
+					errs = append(errs, run(c, a, b))
+				}
+				for range s.meanwhile {
+					errs = append(errs, <-done)
 				}
 				errs = append(errs, s.differs(time.Since(begin), a, b), c.Close())
 				if err := errors.Join(errs...); err != nil {
@@ -262,7 +282,7 @@ var scenarios = map[string]scenario{
 		a:     []string{"connect@0s", "disconnect@9s"}, b: []string{"connect@0s", "disconnect@9s"},
 	},
 	"Foreground ends Background's grace, and the connections stay": {
-		steps: []step{foreground}, interrupted: background(time.Minute),
+		steps: []step{foreground}, meanwhile: []step{background(time.Minute)}, then: []step{foreground},
 		took: 5 * time.Second,
 		a:    []string{"connect@0s", "probe@5s"}, b: []string{"connect@0s", "probe@5s"},
 	},
@@ -342,14 +362,66 @@ var scenarios = map[string]scenario{
 		a:     []string{"connect@0s"}, b: []string{"connect@0s"},
 	},
 	"Foreground ends a doorbell's pass at once": {
-		interrupted: ring(30 * time.Second),
-		took:        5 * time.Second,
-		a:           []string{"background@0s", "background ended@5s", "connect@5s"}, b: []string{"connect@5s"},
+		meanwhile: []step{ring(30 * time.Second)}, then: []step{foreground},
+		took: 5 * time.Second,
+		a:    []string{"background@0s", "background ended@5s", "connect@5s"}, b: []string{"connect@5s"},
 	},
 	"Foreground ends a refresh, and the connections stay": {
-		interrupted: refresh(time.Minute),
-		took:        5 * time.Second,
-		a:           []string{"connect@0s", "probe@5s"}, b: []string{"connect@0s", "probe@5s"},
+		meanwhile: []step{refresh(time.Minute)}, then: []step{foreground},
+		took: 5 * time.Second,
+		a:    []string{"connect@0s", "probe@5s"}, b: []string{"connect@0s", "probe@5s"},
+	},
+	// The systems re-check's case, common on Android: the user leaves the app, and a reply's doorbell arrives within
+	// the grace. A Wake waits for its turn only until its deadline.
+	"a doorbell sent during Background's grace answers by its deadline, having run nothing, and the grace goes on": {
+		steps:     []step{foreground},
+		meanwhile: []step{background(time.Minute)},
+		then:      []step{takes(9*time.Second, ring(10*time.Second))},
+		took:      30 * time.Second,
+		a:         []string{"connect@0s", "disconnect@30s"}, b: []string{"connect@0s", "disconnect@30s"},
+	},
+	"a doorbell sent during a refresh answers by its deadline, having run nothing": {
+		meanwhile: []step{refresh(time.Minute)},
+		then:      []step{takes(9*time.Second, ring(10*time.Second))},
+		took:      20 * time.Second,
+		a:         []string{"connect@0s", "disconnect@20s"}, b: []string{"connect@0s", "disconnect@20s"},
+	},
+	"a doorbell sent during a refresh runs once the refresh ends, when its deadline allows": {
+		meanwhile: []step{refresh(time.Minute)},
+		then:      []step{takes(59*time.Second, ring(time.Minute))},
+		took:      64 * time.Second,
+		a:         []string{"connect@0s", "disconnect@20s", "background@20s", "background ended@1m4s"},
+		b:         []string{"connect@0s", "disconnect@20s"},
+	},
+	"Foreground ends a Wake waiting for its turn, and the refresh it waits behind": {
+		meanwhile: []step{refresh(time.Minute), takes(5*time.Second, ring(time.Minute))},
+		then:      []step{foreground},
+		took:      5 * time.Second,
+		a:         []string{"connect@0s", "probe@5s"}, b: []string{"connect@0s", "probe@5s"},
+	},
+	// Go reads a missing Timestamp as 1970.
+	"a refresh whose deadline has passed touches no login": {
+		steps: []step{refresh(-time.Second)},
+	},
+	"a Wake with no deadline does nothing": {
+		steps: []step{func(c *Core, a, _ *link) error {
+			_, refreshed := c.Wake(context.Background(), &corev1.WakeRequest{})
+			_, rung := c.Wake(context.Background(), &corev1.WakeRequest{Doorbell: a.doorbell()})
+			return errors.Join(refreshed, rung)
+		}},
+	},
+	"Background with no deadline, as on Android, keeps the whole grace": {
+		steps: []step{foreground, func(c *Core, _, _ *link) error {
+			_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
+			return err
+		}},
+		took: 30 * time.Second,
+		a:    []string{"connect@0s", "disconnect@30s"}, b: []string{"connect@0s", "disconnect@30s"},
+	},
+	// A free turn is taken even once the deadline has passed.
+	"Background whose deadline has passed still disconnects, at once": {
+		steps: []step{foreground, background(-time.Second)},
+		a:     []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
 	},
 	// A connection made on the old network is dead.
 	"back online in the foreground, every connection is replaced at once": {

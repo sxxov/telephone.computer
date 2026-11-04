@@ -38,9 +38,13 @@ type Core struct {
 
 var _ corev1.API = (*Core)(nil)
 
-// New creates the process's core, which reaches the app through host.
+// New creates the process's core, which reaches the app through host. A Core made any other way takes no lifecycle
+// call.
 func New(host corev1.PlatformHostService) *Core {
-	return &Core{host: host}
+	c := &Core{host: host}
+	c.life.turn = make(chan struct{}, 1)
+	c.life.sent.stops = map[context.Context]context.CancelCauseFunc{}
+	return c
 }
 
 // Start opens core.sqlite in the request's data directory, migrating it to this build's schema. The directory must
