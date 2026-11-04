@@ -369,7 +369,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				google := httpstub.New(t)
 				if tc.code == connect.CodeUnavailable {
 					google = httpstub.New(t, httpstub.Exchange{
-						Request:  httpstub.Request{Method: http.MethodGet, URL: "https://www.googleapis.com/oauth2/v3/certs"},
+						Request:  httpstub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
 						Response: httpstub.Response{Status: http.StatusBadGateway},
 					})
 				}
@@ -572,11 +572,13 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var secrets []string
 		for _, endpoint := range []string{first, second, third} {
-			secret, ok := strings.CutPrefix(endpoint, publicURL+"/push/")
-			if !ok || len(secret) != 43 || strings.Contains(secret, "/") {
-				t.Errorf("an endpoint is %q, want the server's push route and a 256-bit secret", endpoint)
+			secret, ok := strings.CutPrefix(endpoint, publicURL+identity.PushRoute)
+			if !ok || len(secret) != base64.RawURLEncoding.EncodedLen(identity.TokenBytes) || strings.Contains(secret, "/") {
+				t.Errorf("an endpoint is %q, want the server's push route and a secret of TokenBytes", endpoint)
 			}
+			secrets = append(secrets, secret)
 		}
 		if first == second || second == third {
 			t.Errorf("endpoints %q, %q, %q; want a new one each call", first, second, third)
@@ -585,8 +587,8 @@ func TestAPushTokenRingsTheLastDeviceToSetIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, endpoint := range []string{first, second, third} {
-			if strings.Contains(rows, endpoint[len(endpoint)-43:]) {
+		for _, secret := range secrets {
+			if strings.Contains(rows, secret) {
 				t.Errorf("control.db holds an endpoint's secret:\n%s", rows)
 			}
 		}

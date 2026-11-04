@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -84,11 +85,11 @@ func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 			Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"}}
 	}
 	_, refused := client.SignIn(t.Context(), request("short"))
-	_, admitted := client.SignIn(t.Context(), request(strings.Repeat("n", 22)))
+	_, admitted := client.SignIn(t.Context(), request(rand.Text()))
 	ts.Close()
 
-	if connect.CodeOf(refused) != connect.CodeInvalidArgument || !strings.Contains(refused.Error(), "at least 22 characters") {
-		t.Fatalf("the bad request answered %v, want InvalidArgument naming the bound", refused)
+	if connect.CodeOf(refused) != connect.CodeInvalidArgument || !strings.Contains(refused.Error(), "nonce: ") {
+		t.Fatalf("the bad request answered %v, want InvalidArgument naming the nonce", refused)
 	}
 	if form, holds := logtest.Holds(refused.Error()); holds {
 		t.Errorf("the refusal quotes the request, %s: %v", form, refused)

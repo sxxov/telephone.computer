@@ -26,9 +26,8 @@ import (
 )
 
 const (
-	googleKeys = "https://www.googleapis.com/oauth2/v3/certs"
-	client     = "client-1.apps.googleusercontent.com"
-	nonce      = "a-nonce-the-device-made-for-one-sign-in"
+	client = "client-1.apps.googleusercontent.com"
+	nonce  = "a-nonce-the-device-made-for-one-sign-in"
 )
 
 // The provider's signing keys, and a key it never published under k1.
@@ -58,7 +57,7 @@ func keySet(keys map[string]*rsa.PrivateKey) httpstub.Body {
 // published is Google answering its JWKS with status and body.
 func published(status int, body httpstub.Body) httpstub.Exchange {
 	return httpstub.Exchange{
-		Request:  httpstub.Request{Method: http.MethodGet, URL: googleKeys},
+		Request:  httpstub.Request{Method: http.MethodGet, URL: idtoken.GoogleKeys},
 		Response: httpstub.Response{Status: status, Body: body},
 	}
 }
@@ -235,10 +234,11 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	})
 }
 
-// The keys are fetched again once they are an hour old, or when a token names a key they lack, but at most once each
-// 30 s: tokens naming made-up keys cost the provider one fetch each 30 s. A fetch that fails leaves no keys fresh, so
-// a check answers ErrUnavailable until a later fetch succeeds, and the log says why without the URL.
-func TestTheKeysAreFetchedHourlyAndForANewKeyAtMostEach30Seconds(t *testing.T) {
+// The keys are fetched again once they are no longer fresh (KeysFresh), or when a token names a key they lack, but at
+// most once each RefetchAfter: tokens naming made-up keys cost the provider one fetch each RefetchAfter. A fetch that
+// fails leaves no keys fresh, so a check answers ErrUnavailable until a later fetch succeeds, and the log says why
+// without the URL.
+func TestTheKeysAreFetchedWhenStaleOrMissingAKeyButNotMoreOften(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
@@ -263,12 +263,12 @@ func TestTheKeysAreFetchedHourlyAndForANewKeyAtMostEach30Seconds(t *testing.T) {
 			want  error
 		}{
 			{0, "k1", k1, nil},                                                        // the first fetch
-			{0, "k2", k2, idtoken.ErrUnknownKey},                                      // fetched under 30 s ago
+			{0, "k2", k2, idtoken.ErrUnknownKey},                                      // fetched under RefetchAfter ago
 			{idtoken.RefetchAfter, "k2", k2, nil},                                     // the second fetch
-			{0, "k9", forged, idtoken.ErrUnknownKey},                                  // fetched under 30 s ago
+			{0, "k9", forged, idtoken.ErrUnknownKey},                                  // fetched under RefetchAfter ago
 			{idtoken.RefetchAfter - time.Second, "k9", forged, idtoken.ErrUnknownKey}, // still
 			{idtoken.KeysFresh, "k1", k1, idtoken.ErrUnavailable},                     // stale; the third fetch fails
-			{0, "k1", k1, idtoken.ErrUnavailable},                                     // tried under 30 s ago
+			{0, "k1", k1, idtoken.ErrUnavailable},                                     // tried under RefetchAfter ago
 			{idtoken.RefetchAfter, "k1", k1, idtoken.ErrUnknownKey},                   // the fourth fetch: k1 is gone
 			{0, "k2", k2, nil},
 		} {
@@ -290,11 +290,12 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 	ec := `{"keys":[{"kty":"EC","crv":"P-256","kid":"k1","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",` +
 		`"y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}`
 	for name, answer := range map[string]httpstub.Exchange{
-		"not found":         published(http.StatusNotFound, nil),
-		"not JSON":          published(http.StatusOK, httpstub.Body("<html>"+logtest.Sentinel)),
-		"no RSA key":        published(http.StatusOK, httpstub.Body(ec)),
-		"keys for no use":   published(http.StatusOK, httpstub.Body(`{"keys":[]}`)),
-		"over one mebibyte": published(http.StatusOK, httpstub.Body(`{"keys":[],"x":"`+strings.Repeat("x", 1<<20)+`"}`)),
+		"not found":       published(http.StatusNotFound, nil),
+		"not JSON":        published(http.StatusOK, httpstub.Body("<html>"+logtest.Sentinel)),
+		"no RSA key":      published(http.StatusOK, httpstub.Body(ec)),
+		"keys for no use": published(http.StatusOK, httpstub.Body(`{"keys":[]}`)),
+		"over the size bound": published(http.StatusOK,
+			httpstub.Body(`{"keys":[],"x":"`+strings.Repeat("x", idtoken.KeysBytesMax)+`"}`)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

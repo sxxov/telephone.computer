@@ -28,8 +28,9 @@ primary_region = "sin"
   REPLICA = "s3://telephone-computer-staging-v3-backups/data"
   ENVIRONMENT = "staging"
   PUBLIC_URL = "https://telephone-computer-staging-v3.fly.dev"
-  # The dev provider (RFC §7.7) is the secret DEV_SIGN_IN_KEY, at least 32 random bytes, which agents' dev clients
-  # hold; set it with `fly secrets set` read from a file, never typed into a command line. Unset, no dev sign-in.
+  # The dev provider (RFC §7.7) is the secret DEV_SIGN_IN_KEY, at least config.DevKeyBytesMin random bytes, which
+  # agents' dev clients hold; set it with `fly secrets set` read from a file, never typed into a command line. Unset,
+  # no dev sign-in.
 
 [mounts]
   # Every file the server keeps lives here (RFC §7.2), copied to the bucket within server/replica's TenantsEvery plus a

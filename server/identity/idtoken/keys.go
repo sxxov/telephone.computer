@@ -20,7 +20,7 @@ import (
 
 // How a provider's published keys are cached. A set is fresh for keysFresh after it was fetched. It is fetched again
 // when it is stale or a token names a key it lacks, but at most once each refetchAfter, so tokens naming made-up keys
-// cost the provider one fetch each 30 s. A fetch waits fetchTimeout at most and reads keysBytesMax at most.
+// cost the provider one fetch each refetchAfter. A fetch waits fetchTimeout at most and reads keysBytesMax at most.
 const (
 	keysFresh    = time.Hour
 	refetchAfter = 30 * time.Second
@@ -95,7 +95,7 @@ func (s *keySet) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 		return nil, fmt.Errorf("the key set answered %d", res.StatusCode)
 	}
 	if len(body) > keysBytesMax {
-		return nil, errors.New("the key set is over 1 MiB")
+		return nil, fmt.Errorf("the key set is over %d bytes", keysBytesMax)
 	}
 	var set jose.JSONWebKeySet
 	if json.Unmarshal(body, &set) != nil {

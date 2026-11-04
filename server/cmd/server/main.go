@@ -36,8 +36,8 @@ import (
 const drainTimeout = 4 * time.Second
 
 // authBytesMax bounds an AuthService request body. SignIn is the one call the gate admits without a session, and it
-// carries an ID token of at most 4 KiB, a nonce and a device's description, so a caller with no session gets 64 KiB of
-// memory, not the shared limit's tens of MiB.
+// carries an ID token within SignInRequest.id_token's max_len, a nonce and a device's description, so a caller with no
+// session costs authBytesMax of memory, not api.RequestBytesMax.
 const authBytesMax = 64 << 10
 
 func main() {

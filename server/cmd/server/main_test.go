@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"maps"
@@ -147,9 +148,9 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// devSignIn is a Mac signing in with a dev token for subject, signed with the sentinel as the key.
+// devSignIn is a Mac signing in with a dev token for subject, signed with the sentinel as the key, with a random nonce.
 func devSignIn(subject string) (*apiv1.SignInRequest, error) {
-	nonce := strings.Repeat("n", 22)
+	nonce := rand.Text()
 	token, err := idtoken.SignDev([]byte(logtest.Sentinel), subject, nonce, time.Now())
 	return &apiv1.SignInRequest{
 		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,

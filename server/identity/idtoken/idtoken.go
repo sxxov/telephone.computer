@@ -36,10 +36,10 @@ const (
 	DevAudience = "telephone.computer"
 )
 
-// Where Apple and Google publish their signing keys, and the issuers their tokens name.
+// Where Apple and Google publish their signing keys, and below, the issuers their tokens name.
 const (
-	appleKeys  = "https://appleid.apple.com/auth/keys"
-	googleKeys = "https://www.googleapis.com/oauth2/v3/certs"
+	AppleKeys  = "https://appleid.apple.com/auth/keys"
+	GoogleKeys = "https://www.googleapis.com/oauth2/v3/certs"
 )
 
 var (
@@ -91,11 +91,11 @@ type provider struct {
 func New(cfg config.Identity, client *http.Client, logger *slog.Logger) *Checker {
 	c := &Checker{providers: map[apiv1.Provider]provider{}}
 	if len(cfg.Apple) > 0 {
-		keys := newKeySet(apiv1.Provider_PROVIDER_APPLE, appleKeys, client, logger)
+		keys := newKeySet(apiv1.Provider_PROVIDER_APPLE, AppleKeys, client, logger)
 		c.providers[apiv1.Provider_PROVIDER_APPLE] = provider{appleIssuers, cfg.Apple, jose.RS256, keys.key}
 	}
 	if len(cfg.Google) > 0 {
-		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, googleKeys, client, logger)
+		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger)
 		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{googleIssuers, cfg.Google, jose.RS256, keys.key}
 	}
 	if len(cfg.DevKey) > 0 {

@@ -18,11 +18,15 @@ import (
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
 const tokenBytes = 32
 
+// PushRoute is where the server takes web pushes (RFC §7.7): a push endpoint is the server's public URL, PushRoute and
+// the endpoint's secret, and the push relay mounts it.
+const PushRoute = "/push/"
+
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {
 	control *store.File
 	tokens  *idtoken.Checker
-	// pushURL is the start of every web push endpoint: the server's public URL and the push route.
+	// pushURL is the start of every web push endpoint: the server's public URL and PushRoute.
 	pushURL string
 	logger  *slog.Logger
 }
@@ -30,7 +34,7 @@ type Service struct {
 // New returns the Service over control, which checks ID tokens with tokens and gives web push endpoints under
 // publicURL, the server's URL as devices reach it, with no path, as config.Load keeps it.
 func New(control *store.File, tokens *idtoken.Checker, publicURL string, logger *slog.Logger) *Service {
-	return &Service{control: control, tokens: tokens, pushURL: publicURL + "/push/", logger: logger}
+	return &Service{control: control, tokens: tokens, pushURL: publicURL + PushRoute, logger: logger}
 }
 
 // newToken returns tokenBytes random bytes as the device holds them.
