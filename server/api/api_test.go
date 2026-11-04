@@ -226,6 +226,24 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 	}
 }
 
+// Not Modified is no failure: the 304 a GET asked for reaches the client with the handler's ETag, unlike an error the
+// server caused, which Connect also gives CodeUnknown.
+func TestNotModifiedReachesAGetAsA304(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	ts, get := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
+		return nil, connect.NewNotModifiedError(http.Header{"Etag": {`"7"`}})
+	}, connect.WithHTTPGet())
+	ctx, call := connect.NewClientContext(t.Context())
+	_, err := get.GetState(ctx, &apiv1.GetStateRequest{})
+	ts.Close()
+	if !connect.IsNotModifiedError(err) || call.ResponseHeader().Get("Etag") != `"7"` {
+		t.Fatalf("the GET got %v, ETag %q; want Not Modified with the handler's", err,
+			call.ResponseHeader().Get("Etag"))
+	}
+	logtest.Clean(t, log, `"msg":"call not modified","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
+}
+
 // A plain route is not Connect's: net/http recovers its panic, and logging.HTTPErrors keeps only the frames, so the
 // value, the client's address and the URL never reach the log.
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {

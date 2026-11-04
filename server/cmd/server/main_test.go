@@ -213,6 +213,49 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
+// The dev client's first Space through the binary's own wiring: on staging, a dev sign-in's Space is paid for at once,
+// GetState over GET shows it under a new ETag, and the same ETag then answers 304.
+func TestADevSignInsSpaceIsPaidForOnStaging(t *testing.T) {
+	t.Parallel()
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}),
+		io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := devSignIn("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := &http.Client{Transport: bearer{signedIn.GetSessionToken()}}
+	states := apiv1connect.NewStateServiceClient(session, url, connect.WithHTTPGet())
+	const id = "00000000-0000-4000-8000-0000000000a1"
+	if _, err := apiv1connect.NewSpaceServiceClient(session, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
+		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, SelectAll: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, call := connect.NewClientContext(t.Context())
+	got, err := states.GetState(ctx, &apiv1.GetStateRequest{})
+	if err != nil || len(got.GetSpaces()) != 1 || got.GetSpaces()[0].GetId() != id ||
+		got.GetSpaces()[0].GetEntitlement() == nil || !got.GetSpaces()[0].GetSelectAll() {
+		t.Fatalf("GetState = %v, %v; want the Space, paid for, with Select All on", got, err)
+	}
+	ctx, again := connect.NewClientContext(t.Context())
+	again.RequestHeader().Set("If-None-Match", call.ResponseHeader().Get("Etag"))
+	if _, err := states.GetState(ctx, &apiv1.GetStateRequest{}); !connect.IsNotModifiedError(err) {
+		t.Errorf("GetState with the ETag it answered = %v; want Not Modified", err)
+	}
+}
+
 // SignIn is the one call admitted without a session, so it reads no more of a body than its schema allows
 // (apiv1server.ReadBytesMax): a SignIn whose ID token alone is that long, which the limit every service shares would
 // read whole, is refused with ResourceExhausted.

@@ -113,7 +113,8 @@ func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 // Connect gives a handler's plain error Unknown) is logged whole, and the client gets only its code and errInternal:
 // its text may be SQL or a tenant file's path. An upstream body, which may echo input, is a sensitive value inside it
 // (RFC §7.4), so the log shows it as [redacted]. A refusal is logged by its code alone, since its message describes
-// the request, and reaches the client as the handler wrote it.
+// the request, and reaches the client as the handler wrote it. connect.NewNotModifiedError, which Connect gives
+// CodeUnknown, is no failure: it reaches the client as the 304 a GET asked for.
 func callLog(logger *slog.Logger) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -147,6 +148,9 @@ func logged(ctx context.Context, logger *slog.Logger, spec connect.Spec, start t
 	case err == nil:
 		logger.InfoContext(ctx, "call", attrs...)
 		return nil
+	case connect.IsNotModifiedError(err):
+		logger.InfoContext(ctx, "call not modified", attrs...)
+		return err
 	case code == connect.CodeInternal || code == connect.CodeUnknown || code == connect.CodeDataLoss:
 		logger.ErrorContext(ctx, "call failed", append(attrs, logging.Attr.Code(code), logging.Attr.Err(err))...)
 		return connect.NewError(code, errInternal)
