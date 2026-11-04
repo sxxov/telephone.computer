@@ -12,11 +12,16 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
+
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logtest"
 )
 
 const (
@@ -33,6 +38,89 @@ func lostHost(ctx context.Context, dir, bucket string) error {
 		return err
 	}
 	return replica.New(config.Replica{Dir: bucket}, dir, logging.New(io.Discard)).Sync(ctx)
+}
+
+// Access removed stays removed when the host is lost: an unassignment, then a revocation, each the last write before
+// its host is lost, answers only once the bucket holds it, so the boot that restores the bucket on a new volume right
+// after shows the chat unassigned, then refuses the revoked session. The passes on their schedule copy nothing
+// meanwhile: each host is lost well within ControlEvery of its boot.
+func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
+	t.Parallel()
+	bucket := t.TempDir()
+	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	url, stop, err := boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := make([]*http.Client, 3) // the phone's, the lost device's, and a spare one's
+	for i := range sessions {
+		req, err := devSignIn("agent-1")
+		if err != nil {
+			t.Fatal(errors.Join(err, stop()))
+		}
+		res, err := apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+		if err != nil {
+			t.Fatal(errors.Join(err, stop()))
+		}
+		sessions[i] = &http.Client{Transport: bearer{res.GetSessionToken()}}
+	}
+	phone, lost, spare := sessions[0], sessions[1], sessions[2]
+	// revoke has the phone revoke the device whose session is held.
+	revoke := func(url string, held *http.Client) error {
+		listed, err := apiv1connect.NewDeviceServiceClient(held, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
+		for _, d := range listed.GetDevices() {
+			if d.GetCurrent() && err == nil {
+				_, err = apiv1connect.NewDeviceServiceClient(phone, url).Revoke(t.Context(),
+					&apiv1.DeviceServiceRevokeRequest{DeviceId: d.GetId()})
+			}
+		}
+		return err
+	}
+	const id = "00000000-0000-4000-8000-0000000000a1"
+	chat := strings.Repeat("a", 64)
+	_, err = apiv1connect.NewSpaceServiceClient(phone, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
+		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{chat}},
+	})
+	// Revoking the spare device lands a copy holding the phone, the lost device and the Space with its chat.
+	err = errors.Join(err, revoke(url, spare))
+	if err == nil {
+		_, err = apiv1connect.NewSpaceServiceClient(phone, url).Unassign(t.Context(), &apiv1.SpaceServiceUnassignRequest{
+			SpaceId: id, Chats: &apiv1.Chats{Keys: []string{chat}},
+		})
+	}
+	if err := errors.Join(err, stop()); err != nil {
+		t.Fatal(err)
+	}
+
+	url, stop, err = boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := apiv1connect.NewStateServiceClient(phone, url).GetState(t.Context(), &apiv1.GetStateRequest{})
+	if err != nil || len(got.GetSpaces()) != 1 || len(got.GetSpaces()[0].GetChats()) != 0 {
+		t.Errorf("after the first restore, GetState = %v, %v; want the Space without its chat", got, err)
+	}
+	if err := errors.Join(revoke(url, lost), stop()); err != nil {
+		t.Fatal(err)
+	}
+
+	url, stop, err = boot(environment(t.TempDir(), bucket, dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	_, err = apiv1connect.NewDeviceServiceClient(lost, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("after the second restore, the revoked session = %v; want Unauthenticated", err)
+	}
+	if _, err := apiv1connect.NewDeviceServiceClient(phone, url).List(t.Context(),
+		&apiv1.DeviceServiceListRequest{}); err != nil {
+		t.Errorf("after the second restore, the phone's session = %v; want it live", err)
+	}
 }
 
 // A boot on an empty volume restores the replica before it serves, and erases what it brought back of a deleted
