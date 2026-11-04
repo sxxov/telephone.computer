@@ -5,9 +5,11 @@
 // the data directory: control.db and tenants/<user>.db, under the replica's prefix. A pass finds what changed by the
 // files' modification times against the start of the last pass, which a marker file's time keeps across restarts, so
 // a restart copies what changed while it was down and nothing else. A marker also names the replica's location its time
-// counts for, so the first pass after REPLICA names another copies every file there. The files a pass fails to copy are
-// kept beside its marker, and the next pass tries them again. An idle server stats its files and makes no request; a
-// tenant file costs one PUT a minute while it changes.
+// counts for, so the first pass after REPLICA names another copies every file there. A pass that starts before its
+// marker's time, while the clock is still behind after stepping back, copies every file too; a step back the clock has
+// made up by the next pass is not caught (changedSince). The files a pass fails to copy are kept beside its marker, and
+// the next pass tries them again. An idle server stats its files and makes no request; a tenant file costs one PUT a
+// minute while it changes.
 //
 // Measured by the restore drill on staging-v3's machine size (shared-cpu-1x, 256 MB) with 5,000 tenant files: a pass
 // copied the 2,541 that had changed, 195 MB, in 49 s, and the server peaked at 45 MB; a boot restored all 5,001 files,

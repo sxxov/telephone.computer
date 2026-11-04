@@ -14,8 +14,11 @@ import (
 
 // changedSince is when a change starts to count as new for a pass to location that starts at start: the last pass's
 // start, from its marker, less the margin. Every file is new with no last pass; with one to another location, whose
-// copy the new location lacks; and with one that started after start, since the clock stepped back, so a change since
-// may be dated before the marker.
+// copy the new location lacks; and with one dated after start, when the clock is still behind where it stood at the
+// last pass. That guard covers only a pass that starts before the clock has caught up. If the clock steps back by more
+// than the margin and has caught up again by the next pass, a write made meanwhile is dated before the marker and
+// missed until the file's next write: catching it would take comparing wall and monotonic time through a clock seam,
+// which RFC §9.4 rules out.
 func changedSince(marker, location string, start time.Time) (time.Time, error) {
 	held, err := os.ReadFile(marker)
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && string(held) != location+"\n") {

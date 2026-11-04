@@ -1,6 +1,7 @@
 package replica_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"slices"
@@ -94,6 +95,37 @@ func fail(dir, user string) (mend func() error, err error) {
 	return func() error { return errors.Join(os.Remove(p), os.Rename(p+".aside", p)) }, nil
 }
 
+// A change that a pass cut short by shutdown never reached is copied by the next boot's first pass: the cut pass moves
+// no marker, so the change counts as new though it is dated a full margin before the cut pass began.
+func TestAChangeAPassCutShortNeverReachedIsCopiedByTheNext(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	bucket, dir := t.TempDir(), t.TempDir()
+	if err := errors.Join(volume(ctx, dir), newReplica(bucket, dir).Sync(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	before, err := copyTime(bucket, users[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, dated := store.TenantPath(dir, users[0]), time.Now().Add(-replica.Margin)
+	if err := errors.Join(storetest.AddRow(ctx, changed, "before the shutdown"), os.Chtimes(changed, dated, dated)); err != nil {
+		t.Fatal(err)
+	}
+	shutdown, stop := context.WithCancel(ctx)
+	stop()
+	if err := newReplica(bucket, dir).Sync(shutdown); err == nil {
+		t.Fatal("a pass cut short by shutdown succeeded")
+	}
+	if err := newReplica(bucket, dir).Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if copied, err := copyTime(bucket, users[0]); err != nil || !copied.After(before) {
+		t.Fatalf("%s's copy dates from %v, %v; want after %v, from the pass after the cut one", users[0], copied, err,
+			before)
+	}
+}
+
 // A file a pass failed to copy is copied by a later pass, though it changed before the failed pass began.
 func TestAFileAPassFailedToCopyIsCopiedLater(t *testing.T) {
 	t.Parallel()
@@ -170,9 +202,9 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	}
 }
 
-// A pass that starts before its marker's time, after the clock stepped back, copies every file: a change since may be
-// dated before the marker.
-func TestAPassAfterTheClockSteppedBackCopiesEverything(t *testing.T) {
+// A pass that starts before its marker's time, while the clock is still behind after stepping back, copies every file:
+// a change since may be dated before the marker.
+func TestAPassWhileTheClockIsBehindItsMarkerCopiesEverything(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	bucket, dir := t.TempDir(), t.TempDir()
