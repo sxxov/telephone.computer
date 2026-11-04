@@ -930,7 +930,8 @@ enforce:
   - `GOTRACEBACK` never `crash`;
   - panics recovered only where a call or a deferred job enters, failing that one alone and logging the stack
     without arguments;
-  - Sentry configured without request bodies or local variables.
+  - Sentry gets only the fields `server/sentry` builds from the logger's report: no request, body, header, user or
+    local variable (§7.10).
 - **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
   service) is the option if the owner wants none.
 
@@ -1138,8 +1139,13 @@ That is about 48 methods, against 78 routes plus an internal worker API today.
   owner's call (D18).
 - **Configuration.** Secrets are Fly secrets, read once into a typed `Config` that fails fast and generates
   `.env.example`.
-- **Observability.** Sentry (scrubbed, C111), `slog` with the allowlisted logger, `/healthz`, and per-request
-  content-free metrics.
+- **Observability.** `slog` with the allowlisted logger, `/healthz`, per-request content-free metrics, and Sentry
+  (C111), which gets each Error line as an event that `server/sentry` builds field by field from the logger's report:
+  the message, the route pattern, allowlisted tags and counts, and a panic's type and frames. `server/sentry` is a
+  client of Sentry's envelope endpoint of our own, not Sentry's SDK, so no other field can be sent: the SDK adds the
+  host name and the module list by default, reads `SENTRY_DSN` and `SENTRY_ENVIRONMENT` itself beside `server/config`
+  (§8.3), and would keep NF-12 only through a scrubber, which leaks what its list forgets. A Sentry feature we come to
+  need that the client lacks reopens the choice.
 - **Alerting** for a single host with no HA:
   - Fly health checks and an external uptime check;
   - Sentry alerts;
@@ -1247,7 +1253,10 @@ A shape the schema comes to need is added with such a test. A codec defect found
 A Go analyzer forbids protovalidate calls, `json.Unmarshal` into product types and re-checks of generated invariants
 outside the boundary packages, and reading the environment outside a `main` package. A meta-test proves the analyzer
 is on, and the audit (§11.5) counts any regressions. A new boundary is decided on this table first: its row and its
-`scope.Boundaries` entry land in their own commit, before the code that validates.
+`scope.Boundaries` entry land in their own commit, before the code that validates. An answer that only paces its own
+client is no boundary: a status and a time to wait before the next call, read where the call is made and passed to
+nothing else, as `server/sentry` reads Sentry's. An answer whose content the server stores, serves or acts on gets a
+row, as APNs' word that a device token is gone will.
 
 ### 8.4 Derived values have one owner
 
@@ -1381,7 +1390,9 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
   - reading source or docs;
   - hand-written protocol payloads;
   - tests that pin internal shapes;
-  - a test hook in product code, or an interface that only a test's fake needs;
+  - a test hook in product code, or an interface that only a test's fake needs. A hook steers the product or lets a
+    test see inside it; a read that a resource's owner makes of the real resource is none, even when only the restore
+    drill calls it, since a second client of that resource in `tools/` would be the copy;
   - review or task ids in test titles.
 - **Flaky tests** are fixed or deleted within a day. `tools/quarantine.json`, with owner and date, is the only escape.
 
@@ -1866,7 +1877,10 @@ in product code. On the chief architect's ruling on V2-12's session header, §8.
 chief architect's ruling on V2-14's conformance review, §8.3 makes OpenAI's answers a boundary: `server/llm` checks each
 against its schema, the memory contract and the call it answers, dropping a memory that fails with its reason, and
 `server/ingest` trusts what it returns. On the chief architect's ruling on V2-36's review, §10.3 says that writing a
-repeated lint message once, by anchor, changes no rule.
+repeated lint message once, by anchor, changes no rule. On the chief architect's rulings on V2-30's review, §7.10 and
+§7.4 say Sentry gets events that `server/sentry` builds field by field, through an envelope client of our own rather
+than the SDK; §8.3 says an answer that only paces its own client is no boundary; and §9.4 says a read a resource's
+owner makes of the real resource is no test hook, even when only the restore drill calls it.
 
 **Owner decisions:**
 
