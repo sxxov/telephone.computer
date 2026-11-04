@@ -388,6 +388,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - it names which SQLite driver opens `networks/*.sqlite`, since ncruces/go-sqlite3 arrives beside the core's mattn
     driver and one file is never opened by two SQLite copies in one process (§5.4);
   - its go.sum goes to the security engineer.
+
+  From V2-06's conformance review: `Wake`'s `hold` and `refreshFor` re-implement bridgev2's `RunOnce`, its 20 s
+  included. Once bridgev2 is linked, either `Wake` calls it or §5.6 says why the core keeps its own (chief architect).
 - **Done when.** No `Link` remains in core/, and the lifecycle tests drive a test connector that implements bridgev2's
   `NetworkAPI` and `BackgroundSyncingNetworkAPI`.
 
@@ -995,7 +998,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   provider and no payment bypass. Run the restore drill on it. Fly provisioning is authorized (C133, C141); any new
   spend beyond that waits for the owner. Production's fly config sets `ENVIRONMENT=production`, and a test loads each
   fly config's environment through `config.Load`, so a production config labelled staging, or one carrying
-  `DEV_SIGN_IN_KEY`, fails (V2-12's security review).
+  `DEV_SIGN_IN_KEY`, fails (V2-12's security review). The bucket keeps no versions (§7.2): the deploy note says how
+  that was confirmed for production's bucket, which is created without Tigris's opt-in snapshots (V1-12's review).
 - **Done when.** The restore drill and the hardening checks pass on production.
 
 ### V4-14 · Send APNs doorbells

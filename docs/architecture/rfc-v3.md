@@ -800,8 +800,8 @@ binary, `fly deploy`.
   - one writer connection per open tenant file, WAL, `busy_timeout`, and a read pool;
   - Space search opens member files read-only from an LRU of handles: a sub-millisecond local open, with no token and
     no network.
-- **Replication**: `server/replica` copies the volume to a bucket, its only backup. Litestream, measured first, held
-  2.2 GB and 1.4 cores while watching 5,000 idle files, against a 256 MB machine.
+- **Replication**: `server/replica` copies the volume to a bucket, its only backup. Litestream, measured first, needs
+  several GB to watch 5,000 files against a 256 MB machine; `server/replica`'s doc holds the measurements.
   - A pass copies each file that changed since the last complete pass whole: a `VACUUM INTO` snapshot, then one PUT.
     Passes run every 10 s for `control.db` and every 60 s for tenant files, and alerting watches their lag (§7.10). If
     a `control.db` pass outgrows its interval, `control.db` alone moves to WAL shipping.
