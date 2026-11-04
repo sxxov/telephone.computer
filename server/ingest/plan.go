@@ -112,7 +112,7 @@ func planExtraction(w Window, messages []folded, priors []Prior) plan {
 			continue
 		}
 		ref := "s" + strconv.Itoa(len(p.messages)+1)
-		text, cut := llm.Cut(m.text, messageBytesMax)
+		text, cut := llm.Cut(m.text, messageBytesMax, llm.BodyBytes)
 		if cut {
 			p.truncated++
 		}

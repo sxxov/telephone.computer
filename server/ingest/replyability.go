@@ -73,13 +73,7 @@ func classify(ctx context.Context, models *llm.Gateway, w Window, messages []fol
 // the window's incoming messages without text to judge.
 func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.Participant, int) {
 	var entries []replyEntry
-	senders, refs := map[string]string{}, map[string]string{}
-	senderRef := func(id string) string {
-		if _, ok := senders[id]; !ok {
-			senders[id] = "p" + strconv.Itoa(len(senders)+1)
-		}
-		return senders[id]
-	}
+	participants, refs := newParticipants(w, messages), map[string]string{}
 	withoutText := 0
 	for _, m := range messages {
 		self := isSelf(w, m.sender)
@@ -90,19 +84,19 @@ func replyEntries(w Window, messages []folded) ([]replyEntry, []llm.Participant,
 			continue
 		}
 		ref := "s" + strconv.Itoa(len(entries)+1)
-		text, cut := llm.Cut(m.text, replyTextBytesMax)
+		text, cut := llm.Cut(m.text, replyTextBytesMax, llm.BodyBytes)
+		participant := participants.of(m.sender)
 		entries = append(entries, replyEntry{
-			message: llm.Message{ID: ref, SentAt: canonical(m.sentAt), Sender: senderRef(m.sender), Text: text,
+			message: llm.Message{ID: ref, SentAt: canonical(m.sentAt), Sender: participant.ID, Text: text,
 				ReplyTo: refs[m.replyTo], Truncated: cut},
-			participant: llm.Participant{ID: senderRef(m.sender), Name: w.Names[m.sender], Self: self},
-			id:          m.id, target: !self && !m.context,
+			participant: participant, id: m.id, target: !self && !m.context,
 		})
 		refs[m.id] = ref
 	}
 	var owners []llm.Participant
 	for _, id := range w.Self {
-		if name := w.Names[id]; name != "" {
-			owners = append(owners, llm.Participant{ID: senderRef(id), Name: name, Self: true})
+		if w.Names[id] != "" {
+			owners = append(owners, participants.of(id))
 		}
 	}
 	return entries, owners, withoutText

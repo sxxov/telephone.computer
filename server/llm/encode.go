@@ -192,16 +192,37 @@ func twice(v any) int {
 	return len(again)
 }
 
-// Cut is text cut so it takes at most most bytes of a request body, its quotes aside, at a rune, and says whether it
-// was cut.
-func Cut(text sensitive.Text, most int) (sensitive.Text, bool) {
+// Measure is how Cut counts a text's size, the sum of its runes' sizes.
+type Measure int
+
+// The measures.
+const (
+	// TextBytes counts a text's UTF-8 bytes, as an embedding input's bound does.
+	TextBytes Measure = iota
+	// BodyBytes counts the bytes a text takes in a request body, its quotes aside: a message's JSON is a string
+	// inside JSON, so a quote takes four bytes and a newline three.
+	BodyBytes
+)
+
+// size is s's size by m.
+func (m Measure) size(s string) int {
+	switch m {
+	case TextBytes:
+	case BodyBytes:
+		return twice(s) - requestOverhead
+	}
+	return len(s)
+}
+
+// Cut is text cut at a rune so that it measures at most most, and says whether it was cut.
+func Cut(text sensitive.Text, most int, measure Measure) (sensitive.Text, bool) {
 	s := sensitive.RevealText(text)
-	if twice(s)-requestOverhead <= most {
+	if measure.size(s) <= most {
 		return text, false
 	}
 	size, end := 0, 0
 	for i, r := range s {
-		size += twice(string(r)) - requestOverhead
+		size += measure.size(string(r))
 		if size > most {
 			break
 		}
