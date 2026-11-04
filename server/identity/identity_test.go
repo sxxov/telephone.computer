@@ -22,6 +22,7 @@ import (
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -47,7 +48,7 @@ const publicURL = "https://server.test"
 // serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
 // once.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
-	return serveLanding(f, log, func(context.Context) error { return nil })
+	return serveLanding(f, log, (&replicatest.Landing{}).Landed)
 }
 
 // serveLanding is serve, waiting on landed for the bucket.
@@ -520,19 +521,16 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		f := control.Open(t)
 		ctx := t.Context()
 		var (
-			s        *identity.Service
-			waits    int
-			answer   error
+			landing  replicatest.Landing
 			sessions []string // whose sessions must be refused while the call waits
 		)
-		s = serveLanding(f, log, func(context.Context) error {
-			waits++
+		s := serveLanding(f, log, landing.Landed)
+		landing.During(func() {
 			for _, gone := range sessions {
 				if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err, session.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
 			}
-			return answer
 		})
 		phone, err := signIn(ctx, s, "ana", 1)
 		if err != nil {
@@ -554,23 +552,24 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sessions, answer = []string{lost}, connect.NewError(connect.CodeUnavailable, errors.New("not landed"))
+		sessions = []string{lost}
+		landing.Answer(connect.NewError(connect.CodeUnavailable, errors.New("not landed")))
 		revoke := apiv1server.DeviceServiceRevokeRequest{DeviceId: session.CallerOf(lostCtx).Device}
-		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || waits != 1 {
+		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || landing.Calls() != 1 {
 			t.Fatalf("Revoke while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
-				waits)
+				landing.Calls())
 		}
-		answer = nil
-		if _, err := s.Revoke(phoneCtx, revoke); err != nil || waits != 2 {
-			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, waits)
+		landing.Answer(nil)
+		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.Calls() != 2 {
+			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.Calls())
 		}
 		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, laptop)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sessions = []string{laptop}
-		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || waits != 3 {
-			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, waits)
+		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || landing.Calls() != 3 {
+			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, landing.Calls())
 		}
 	})
 }

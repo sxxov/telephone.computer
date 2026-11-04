@@ -30,20 +30,19 @@ func write(ctx context.Context, f *sqltx.File, key string) error {
 	})
 }
 
-// restoredKeys restores bucket into a new data directory, as the boot after losing the host does, and returns the keys
-// of the deferred rows its control.db holds.
-func restoredKeys(t *testing.T, bucket string) ([]string, error) {
-	fresh := t.TempDir()
-	if _, err := newReplica(bucket, fresh).Restore(t.Context()); err != nil {
+// restoredKeys restores bucket into fresh, a new data directory, as the boot after losing the host does, and returns
+// the keys of the deferred rows its control.db holds.
+func restoredKeys(ctx context.Context, bucket, fresh string) ([]string, error) {
+	if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
 		return nil, err
 	}
-	control, err := store.OpenControl(t.Context(), filepath.Join(fresh, store.ControlName))
+	control, err := store.OpenControl(ctx, filepath.Join(fresh, store.ControlName))
 	if err != nil {
 		return nil, err
 	}
 	var due []controldb.DueDeferredRow
-	err = control.Read(t.Context(), func(tx *sql.Tx) (err error) {
-		due, err = controldb.New(tx).DueDeferred(t.Context(), controldb.DueDeferredParams{DueAt: 1, Limit: 1000})
+	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
+		due, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: 1, Limit: 1000})
 		return err
 	})
 	keys := make([]string, len(due))
@@ -53,9 +52,9 @@ func restoredKeys(t *testing.T, bucket string) ([]string, error) {
 	return keys, errors.Join(err, control.Close())
 }
 
-// running starts r's passes, the first of each set at once, and waits for them; stop ends them.
-func running(t *testing.T, r *replica.Replica) (stop func()) {
-	ctx, cancel := context.WithCancel(t.Context())
+// running starts r's passes, the first of each set at once, until ctx ends; stop ends them and waits for them.
+func running(ctx context.Context, r *replica.Replica) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { r.Run(ctx) })
 	return func() { cancel(); wg.Wait() }
@@ -72,7 +71,7 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := newReplica(bucket, dir)
-		stop := running(t, r)
+		stop := running(t.Context(), r)
 		defer stop()
 		synctest.Wait() // the first passes have copied everything, and Run waits for its tickers
 		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
@@ -90,7 +89,7 @@ func TestLandedAnswersOnceTheBucketHoldsTheWrite(t *testing.T) {
 		if waited := time.Since(asked); waited >= replica.ControlEvery {
 			t.Errorf("Landed waited %v, for the tick; want the pass it asks for, at once", waited)
 		}
-		if keys, err := restoredKeys(t, bucket); err != nil || !slices.Contains(keys, "removed access") {
+		if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
 			t.Errorf("a restore after Landed brings back %q, %v; want the write", keys, err)
 		}
 	})
@@ -113,7 +112,7 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		if err := errors.Join(os.Remove(copied), os.MkdirAll(filepath.Join(copied, "stuck"), 0o700)); err != nil {
 			t.Fatal(err)
 		}
-		stop := running(t, r)
+		stop := running(t.Context(), r)
 		defer stop()
 		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
 		if err != nil {
@@ -142,7 +141,7 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		if err := r.Landed(ctx); err != nil {
 			t.Fatalf("Landed once the bucket takes copies again = %v", err)
 		}
-		if keys, err := restoredKeys(t, bucket); err != nil || !slices.Contains(keys, "removed access") {
+		if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, "removed access") {
 			t.Errorf("a restore after the retry brings back %q, %v; want the write", keys, err)
 		}
 	})
@@ -158,7 +157,7 @@ func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newReplica(bucket, dir)
-	stop := running(t, r)
+	stop := running(t.Context(), r)
 	defer stop()
 	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
 	if err != nil {
@@ -173,7 +172,7 @@ func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 				t.Errorf("%s: %v", key, err)
 				return
 			}
-			if keys, err := restoredKeys(t, bucket); err != nil || !slices.Contains(keys, key) {
+			if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, key) {
 				t.Errorf("a restore once %s landed brings back %q, %v; want it", key, keys, err)
 			}
 		})

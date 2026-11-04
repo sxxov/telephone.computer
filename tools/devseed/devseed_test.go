@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
@@ -67,7 +67,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	f := control.Open(t)
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
-	landed := func(context.Context) error { return nil }
+	landed := (&replicatest.Landing{}).Landed
 	mux := api.NewMux(logger, session.Gate(f))
 	ids := identity.New(f, tokens, landed, "https://server.test", logger)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))

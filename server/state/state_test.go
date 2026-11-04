@@ -12,6 +12,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
@@ -29,18 +30,17 @@ var control = sqlitetest.New(store.OpenControl)
 const space = "00000000-0000-4000-8000-00000000000a"
 
 // serve starts StateService and SpaceService over f, behind the gate, as the server mounts them, and returns their
-// clients, GetState's over GET.
-func serve(t *testing.T, f *sqltx.File) (apiv1connect.StateServiceClient, apiv1connect.SpaceServiceClient) {
+// clients, GetState's over GET, and how to stop them.
+func serve(f *sqltx.File) (apiv1connect.StateServiceClient, apiv1connect.SpaceServiceClient, func()) {
 	mux := api.NewMux(logging.New(io.Discard), session.Gate(f))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
 	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(
-		spaces.New(f, func(context.Context) error { return nil })))
+		spaces.New(f, (&replicatest.Landing{}).Landed)))
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Config = api.NewServer(mux, logging.New(io.Discard))
 	ts.Start()
-	t.Cleanup(ts.Close)
 	return apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet()),
-		apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
+		apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL), ts.Close
 }
 
 // as is ctx for a call made with session, and the call's headers.
@@ -72,7 +72,8 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	states, spacesClient := serve(t, f)
+	states, spacesClient, stop := serve(f)
+	t.Cleanup(stop)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
 		token, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
