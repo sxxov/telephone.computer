@@ -120,8 +120,8 @@ type Replica struct {
 
 	mu     sync.Mutex
 	status Status
-	// begun counts each set's passes begun, by set name; landed is the number of the latest that copied all it tried.
-	begun, landed map[string]int
+	// begun counts each set's passes begun, by set name: the numbers of Pass.ThroughPass.
+	begun map[string]int
 	// passed is closed, and replaced, as each pass ends.
 	passed chan struct{}
 }
@@ -130,8 +130,7 @@ type Replica struct {
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	r := &Replica{
 		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, nudge: make(chan struct{}, 1),
-		status: Status{Passes: map[string]Pass{}}, begun: map[string]int{}, landed: map[string]int{},
-		passed: make(chan struct{}),
+		status: Status{Passes: map[string]Pass{}}, begun: map[string]int{}, passed: make(chan struct{}),
 	}
 	for _, s := range sets {
 		r.status.Passes[s.name] = Pass{}
@@ -231,9 +230,9 @@ func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err erro
 // the marker to the pass's start. It keeps the files it fails to copy beside the marker, for the next pass to try
 // again, so one failing file holds back no other. A pass that ctx ends moves nothing, so the next copies whatever it
 // did not reach.
-func (r *Replica) pass(ctx context.Context, s set) (err error) {
+func (r *Replica) pass(ctx context.Context, s set) error {
 	n := r.begin(s.name)
-	defer func() { r.end(s.name, n, err == nil) }()
+	defer r.end()
 	start := time.Now()
 	marker := filepath.Join(r.dir, s.marker)
 	since, err := changedSince(marker, r.location, start)
@@ -286,7 +285,7 @@ func (r *Replica) pass(ctx context.Context, s set) (err error) {
 	r.mu.Lock()
 	p := r.status.Passes[s.name]
 	if len(failing) == 0 {
-		p.Through = start
+		p.Through, p.ThroughPass = start, n
 	}
 	if copied.Files > 0 {
 		p.Copied = copied

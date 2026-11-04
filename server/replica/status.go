@@ -18,10 +18,12 @@ type Status struct {
 }
 
 // Pass is a set's replication. Through is when the last pass that copied every file it tried began, so every change
-// before it is in the bucket; Copied is what the last pass that copied anything copied.
+// before it is in the bucket, and ThroughPass is that pass's number, counting the set's passes begun since the boot
+// from 1; Copied is what the last pass that copied anything copied.
 type Pass struct {
-	Through time.Time
-	Copied  Copied
+	Through     time.Time
+	ThroughPass int
+	Copied      Copied
 }
 
 // Copied is files copied, their bytes, and how long it took.

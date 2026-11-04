@@ -36,7 +36,7 @@ func (r *Replica) Landed(ctx context.Context) error {
 	defer cancel()
 	for {
 		r.mu.Lock()
-		landed, passed := r.landed[store.ControlName], r.passed
+		landed, passed := r.status.Passes[store.ControlName].ThroughPass, r.passed
 		r.mu.Unlock()
 		if landed > after {
 			return nil
@@ -60,14 +60,10 @@ func (r *Replica) begin(name string) int {
 	return r.begun[name]
 }
 
-// end records that pass n of the set named name ended, as having copied all it tried when complete, and wakes every
-// Landed waiting.
-func (r *Replica) end(name string, n int, complete bool) {
+// end wakes every Landed waiting, as a pass ends.
+func (r *Replica) end() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if complete {
-		r.landed[name] = max(r.landed[name], n)
-	}
 	close(r.passed)
 	r.passed = make(chan struct{})
 }
