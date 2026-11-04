@@ -1,6 +1,7 @@
 package lang_test
 
 import (
+	"maps"
 	"testing"
 
 	"telephone.computer/tools/codegen/lang"
@@ -50,5 +51,14 @@ func TestKotlinPathAndKeywords(t *testing.T) {
 	if !lang.SwiftKeyword("default") || lang.SwiftKeyword("fun") || !lang.KotlinKeyword("fun") ||
 		lang.KotlinKeyword("default") {
 		t.Error("default is Swift's keyword and fun is Kotlin's, and neither is the other's")
+	}
+}
+
+// A list of words, split at any white space, makes a set of exactly those words.
+func TestSetHoldsEachWordOfTheList(t *testing.T) {
+	t.Parallel()
+	want := map[string]bool{"description": true, "debugDescription": true}
+	if got := lang.Set(" description\n\tdebugDescription  "); !maps.Equal(got, want) {
+		t.Errorf("Set = %v, want %v", got, want)
 	}
 }

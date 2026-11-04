@@ -1,5 +1,5 @@
 // Package lang holds what tools/codegen's generators write alike: a doc comment, a name split into snake case, the
-// keywords a name may not be, and the folder a Kotlin file goes in. The core's plugin (tools/codegen) and the design
+// keywords a name may not be and a set of such words, and the folder a Kotlin file goes in. The core's plugin (tools/codegen) and the design
 // tokens' generator (tools/codegen/tokens) both use it.
 package lang
 
@@ -46,15 +46,16 @@ func SwiftKeyword(name string) bool { return swiftKeywords[name] }
 func KotlinKeyword(name string) bool { return kotlinKeywords[name] }
 
 var (
-	swiftKeywords = set("associatedtype class deinit enum extension func import init inout internal let operator " +
+	swiftKeywords = Set("associatedtype class deinit enum extension func import init inout internal let operator " +
 		"private protocol public rethrows static struct subscript typealias var break case continue default defer do " +
 		"else fallthrough for guard if in repeat return switch where while as catch false is nil self Self super throw " +
 		"throws true try Any")
-	kotlinKeywords = set("as break class continue do else false for fun if in interface is null object package " +
+	kotlinKeywords = Set("as break class continue do else false for fun if in interface is null object package " +
 		"return super this throw true try typealias typeof val var when while")
 )
 
-func set(words string) map[string]bool {
+// Set is the set of the words in a list split at white space, as a generator writes a list of names it must avoid.
+func Set(words string) map[string]bool {
 	m := map[string]bool{}
 	for _, w := range strings.Fields(words) {
 		m[w] = true
