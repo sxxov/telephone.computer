@@ -61,6 +61,11 @@ func Process(dir string) error {
 	if ruid == 0 || euid == 0 || suid == 0 || rgid == 0 || egid == 0 || sgid == 0 {
 		return errors.New("the server still runs as root")
 	}
+	// After dropping root, whose change of uid resets the flag to the kernel's suid_dumpable. The flag is the whole
+	// process's, as its memory is.
+	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0); err != nil {
+		return fmt.Errorf("make the process undumpable: %w", err)
+	}
 	var info unix.Sysinfo_t
 	if err := unix.Sysinfo(&info); err != nil {
 		return fmt.Errorf("read the machine's swap: %w", err)
