@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"strconv"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"google.golang.org/protobuf/compiler/protogen"
@@ -18,7 +19,7 @@ import (
 // call's read limit, so a request that takes more is refused before it is decoded. A JSON string counts 6 bytes a
 // rune, protojson's \u00XX for a control character, and each comma the space protojson may add after it. It fails,
 // naming the field, on a field no rule bounds: text or bytes with no maximum length, a repeated field with no maximum
-// count, a field whose rules are ignored, a message that holds itself, or a shape a server request cannot take.
+// count, a field whose rules are ignored, or a message that holds itself.
 //
 // A field from a newer schema, which a newer client may send, counts against the limit: the server reads it only as
 // far as the bounds of the fields it knows leave room.
@@ -128,11 +129,8 @@ func messageSize(md protoreflect.MessageDescriptor, seen map[protoreflect.FullNa
 
 func fieldSize(fd protoreflect.FieldDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
 	rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
-	switch {
-	case rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS:
+	if rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS {
 		return size{}, unbounded(fd, "ignores its rules")
-	case fd.IsMap() || fd.ContainingOneof() != nil:
-		return size{}, unbounded(fd, "is a map or in a oneof, which a server request does not hold")
 	}
 	tag := int64(protowire.SizeTag(fd.Number()))
 	// The decoder takes either name, so the longer counts, as "name": with its quotes and its colon.
@@ -187,9 +185,6 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 		}
 		return lengthDelimited(n, int64(len(`""`))+4*((n+2)/3)), nil // base64, padded
 	case protoreflect.MessageKind:
-		if fd.Message().ParentFile().Package() == "google.protobuf" && fd.Message().FullName() != privacy.Timestamp {
-			return size{}, unbounded(fd, "holds "+string(fd.Message().FullName())+", which a server request does not")
-		}
 		m, err := messageSize(fd.Message(), seen)
 		return lengthDelimited(m.binary, max(m.json, int64(len("null")))), err
 	case protoreflect.EnumKind:
@@ -198,9 +193,9 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 		for i := range values.Len() {
 			longest = max(longest, len(values.Get(i).Name()))
 		}
-		// An int32, sign-extended as a varint; in JSON a quoted name, or a number for a value this schema lacks.
-		json := int64(max(longest+len(`""`), len("-2147483648")))
-		return size{binary: int64(protowire.SizeVarint(math.MaxUint64)), json: json}, nil
+		// An int32, as binary and as a number in JSON for a value this schema lacks; or else a quoted name.
+		number := scalarSizes[protoreflect.Int32Kind]
+		return size{binary: number.binary, json: max(int64(longest+len(`""`)), number.json)}, nil
 	case protoreflect.GroupKind: // proto2's, which no schema here holds: unbounded, as below
 	}
 	return size{}, unbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
@@ -233,20 +228,33 @@ func least(hasA bool, a uint64, hasB bool, b uint64) int64 {
 	return int64(n)
 }
 
-// scalarSizes are the most each scalar takes: as binary, a varint at its widest or the fixed width; as JSON, the
-// longest number protojson writes, with the quotes it puts around a 64-bit integer.
-var scalarSizes = map[protoreflect.Kind]size{
-	protoreflect.BoolKind:     {1, int64(len("false"))},
-	protoreflect.Int32Kind:    {10, int64(len("-2147483648"))}, // a negative int32 is sign-extended to 10 bytes
-	protoreflect.Sint32Kind:   {5, int64(len("-2147483648"))},
-	protoreflect.Uint32Kind:   {5, int64(len("4294967295"))},
-	protoreflect.Sfixed32Kind: {4, int64(len("-2147483648"))},
-	protoreflect.Fixed32Kind:  {4, int64(len("4294967295"))},
-	protoreflect.Int64Kind:    {10, int64(len(`"-9223372036854775808"`))},
-	protoreflect.Sint64Kind:   {10, int64(len(`"-9223372036854775808"`))},
-	protoreflect.Uint64Kind:   {10, int64(len(`"18446744073709551615"`))},
-	protoreflect.Sfixed64Kind: {8, int64(len(`"-9223372036854775808"`))},
-	protoreflect.Fixed64Kind:  {8, int64(len(`"18446744073709551615"`))},
-	protoreflect.FloatKind:    {4, int64(len("-1.23456789e-38"))},          // nine significant digits
-	protoreflect.DoubleKind:   {8, int64(len("-2.2250738585072014e-308"))}, // seventeen
-}
+// scalarSizes are the most each scalar takes. As binary: a varint at its widest, with a negative int32 sign-extended
+// to 64 bits and a sint32 zigzagged, or the fixed width. As JSON: the longest number protojson writes, quoted for a
+// 64-bit integer; a float is the shortest that round-trips, so a sign, at most the significant digits its precision
+// needs (9 for a float, 17 for a double), a point and the exponent beside them.
+var scalarSizes = func() map[protoreflect.Kind]size {
+	varint := func(v uint64) int64 { return int64(protowire.SizeVarint(v)) }
+	widest := varint(math.MaxUint64)
+	fixed32, fixed64 := int64(protowire.SizeFixed32()), int64(protowire.SizeFixed64())
+	quoted := int64(len(`""`))
+	int32JSON := int64(len(strconv.FormatInt(math.MinInt32, 10)))
+	uint32JSON := int64(len(strconv.FormatUint(math.MaxUint32, 10)))
+	int64JSON := quoted + int64(len(strconv.FormatInt(math.MinInt64, 10)))
+	uint64JSON := quoted + int64(len(strconv.FormatUint(math.MaxUint64, 10)))
+	float := func(digits int, exponent string) int64 { return int64(len("-") + digits + len(".") + len(exponent)) }
+	return map[protoreflect.Kind]size{
+		protoreflect.BoolKind:     {varint(1), int64(len(strconv.FormatBool(false)))},
+		protoreflect.Int32Kind:    {widest, int32JSON},
+		protoreflect.Sint32Kind:   {varint(protowire.EncodeZigZag(math.MinInt32)), int32JSON},
+		protoreflect.Uint32Kind:   {varint(math.MaxUint32), uint32JSON},
+		protoreflect.Sfixed32Kind: {fixed32, int32JSON},
+		protoreflect.Fixed32Kind:  {fixed32, uint32JSON},
+		protoreflect.Int64Kind:    {widest, int64JSON},
+		protoreflect.Sint64Kind:   {varint(protowire.EncodeZigZag(math.MinInt64)), int64JSON},
+		protoreflect.Uint64Kind:   {widest, uint64JSON},
+		protoreflect.Sfixed64Kind: {fixed64, int64JSON},
+		protoreflect.Fixed64Kind:  {fixed64, uint64JSON},
+		protoreflect.FloatKind:    {fixed32, float(9, "e-38")},
+		protoreflect.DoubleKind:   {fixed64, float(17, "e-308")},
+	}
+}()
