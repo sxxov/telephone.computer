@@ -1,0 +1,102 @@
+package session_test
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/identity/session"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sqlitetest"
+)
+
+// control is control.db as the server opens it.
+var control = sqlitetest.New(store.OpenControl)
+
+// signedIn adds to f a user with a device whose session token is token, as SignIn leaves them, and returns who a call
+// carrying it runs as.
+func signedIn(ctx context.Context, f *store.File, token string) (session.Caller, error) {
+	caller := session.Caller{User: "user-1", Device: "device-1"}
+	err := f.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
+		err := q.AddUser(ctx, controldb.AddUserParams{
+			ID: caller.User, Provider: apiv1.Provider_PROVIDER_DEV, Subject: "subject-1", CreatedAt: 1,
+		})
+		if err != nil {
+			return err
+		}
+		return q.AddDevice(ctx, controldb.AddDeviceParams{
+			ID: caller.Device, UserID: caller.User, Session: digest.Sum(digest.Session, token),
+			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1", SignedInAt: 1,
+		})
+	})
+	return caller, err
+}
+
+// The gate admits SignIn without a session, and every other call only with a live session as a bearer token, which
+// the call then runs as. Any other header is refused with ErrSignIn before a handler, by its digest lookup alone, and
+// the refusal quotes nothing the call carried.
+func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	live := rand.Text()
+	want, err := signedIn(ctx, f, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := session.Gate(f)
+	call := func(procedure, authorization string) (context.Context, error) {
+		header := http.Header{}
+		if authorization != "" {
+			header.Set("Authorization", authorization)
+		}
+		return gate(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
+	}
+	if _, err := call(apiv1connect.AuthServiceSignInProcedure, ""); err != nil {
+		t.Errorf("SignIn without a session = %v, want it admitted", err)
+	}
+	admitted, err := call(apiv1connect.DeviceServiceListProcedure, "Bearer "+live)
+	if err != nil {
+		t.Fatalf("a live session = %v, want it admitted", err)
+	}
+	if got := session.CallerOf(admitted); got != want {
+		t.Errorf("the call runs as %+v, want %+v", got, want)
+	}
+	made := strings.Repeat(logtest.Sentinel, 2)[:len(live)]
+	for name, authorization := range map[string]string{
+		"no session": "", "a made-up session": "Bearer " + made, "a session too long": "Bearer " + live + "A",
+		"a session too short": "Bearer " + live[1:], "a session sent as Basic": "Basic " + live,
+		"a made-up session sent as Basic": "Basic " + made,
+	} {
+		_, err := call(apiv1connect.DeviceServiceListProcedure, authorization)
+		if !errors.Is(err, session.ErrSignIn) {
+			t.Errorf("%s = %v, want %v", name, err, session.ErrSignIn)
+		}
+		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
+			t.Errorf("%s: the refusal quotes the session %s: %v", name, form, err)
+		}
+	}
+}
+
+// A call the gate admitted runs as someone, so a context without a caller is a programming error: CallerOf panics
+// rather than run the call as no one.
+func TestCallerOfPanicsWithoutACaller(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Error("CallerOf returned without a caller, want a panic")
+		}
+	}()
+	session.CallerOf(t.Context())
+}

@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
@@ -20,7 +21,7 @@ import (
 func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListRequest) (
 	*apiv1.DeviceServiceListResponse, error,
 ) {
-	caller := CallerOf(ctx)
+	caller := session.CallerOf(ctx)
 	var rows []controldb.UserDevicesRow
 	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
 		rows, err = controldb.New(tx).UserDevices(ctx, caller.User)
@@ -45,7 +46,7 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevokeRequest) (
 	*apiv1.DeviceServiceRevokeResponse, error,
 ) {
-	if err := s.revoke(ctx, CallerOf(ctx).User, req.DeviceId); err != nil {
+	if err := s.revoke(ctx, session.CallerOf(ctx).User, req.DeviceId); err != nil {
 		return nil, err
 	}
 	return &apiv1.DeviceServiceRevokeResponse{}, nil
@@ -67,11 +68,12 @@ var errTokenElsewhere = connect.NewError(connect.CodeFailedPrecondition, errors.
 // SetPushRegistration sets where the server rings the calling device, and returns its new web push endpoint, whose
 // secret control.db keeps only as a digest. The gateway token leaves the caller's other devices that held it, since it
 // rings one device: the last to set it. Another user's device that holds it keeps it, and the call is refused with
-// FailedPrecondition, changing nothing. A device signed out while the call ran gets Unauthenticated, as Gate answers.
+// FailedPrecondition, changing nothing. A device signed out while the call ran gets session.ErrSignIn, as the gate
+// answers.
 func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPushRegistrationRequest) (
 	*apiv1.SetPushRegistrationResponse, error,
 ) {
-	caller := CallerOf(ctx)
+	caller := session.CallerOf(ctx)
 	secret, err := newToken()
 	if err != nil {
 		return nil, err
@@ -99,7 +101,7 @@ func (s *Service) SetPushRegistration(ctx context.Context, req apiv1server.SetPu
 			return err
 		}
 		if set == 0 {
-			return errSignIn
+			return session.ErrSignIn
 		}
 		return nil
 	})

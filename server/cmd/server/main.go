@@ -25,6 +25,7 @@ import (
 	"telephone.computer/server/deferred"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -79,7 +80,7 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	tokens := idtoken.New(cfg.Identity, &http.Client{}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
 	ids := identity.New(data.Control, tokens, cfg.PublicURL, logger)
-	mux := api.NewMux(logger, ids.Gate)
+	mux := api.NewMux(logger, session.Gate(data.Control))
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	// Each Connect service mounts here, through its generated server package.
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids),

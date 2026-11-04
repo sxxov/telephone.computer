@@ -11,6 +11,7 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/session"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -31,7 +32,7 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnauthenticated, err)
 	}
-	session, err := newToken()
+	token, err := newToken()
 	if err != nil {
 		return nil, err
 	}
@@ -67,19 +68,19 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 			return err
 		}
 		return q.AddDevice(ctx, controldb.AddDeviceParams{
-			ID: uuid.NewString(), UserID: user, Session: digest.Sum(digest.Session, session),
+			ID: uuid.NewString(), UserID: user, Session: digest.Sum(digest.Session, token),
 			Platform: req.Device.Platform, Model: req.Device.Model, SignedInAt: now.UnixMilli(),
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &apiv1.SignInResponse{SessionToken: session}, nil
+	return &apiv1.SignInResponse{SessionToken: token}, nil
 }
 
 // SignOut signs the calling device out, as Revoke does another.
 func (s *Service) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
-	caller := CallerOf(ctx)
+	caller := session.CallerOf(ctx)
 	if err := s.revoke(ctx, caller.User, caller.Device); err != nil {
 		return nil, err
 	}

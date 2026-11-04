@@ -20,6 +20,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -57,13 +58,13 @@ func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
 // nonce is the n-th nonce a device makes.
 func nonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
-// as runs procedure through the gate as the device holding session, as the server does before its handler.
-func as(ctx context.Context, s *identity.Service, procedure, session string) (context.Context, error) {
+// as runs procedure through the gate as the device holding the session token, as the server does before its handler.
+func as(ctx context.Context, s *identity.Service, procedure, token string) (context.Context, error) {
 	header := http.Header{}
-	if session != "" {
-		header.Set("Authorization", "Bearer "+session)
+	if token != "" {
+		header.Set("Authorization", "Bearer "+token)
 	}
-	return s.Gate(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
+	return session.Gate(s.Control())(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
 }
 
 // signIn signs a device in as subject and returns its session.
@@ -79,9 +80,9 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 	return res.GetSessionToken(), nil
 }
 
-// devices lists the devices of session's user, by model, with the current one marked.
-func devices(ctx context.Context, s *identity.Service, session string) ([]*apiv1.Device, error) {
-	ctx, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, session)
+// devices lists the devices of the user whose session token is held, with the current one marked.
+func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
+	ctx, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
 	}
@@ -130,16 +131,17 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 	return errors.Join(rows.Err(), rows.Close())
 }
 
-// register sets the FCM token of session's device, and returns the device's id and its new endpoint.
-func register(ctx context.Context, s *identity.Service, session, token string) (device, endpoint string, err error) {
-	ctx, err = as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, session)
+// register sets the FCM token of the device whose session token is held, and returns the device's id and its new
+// endpoint.
+func register(ctx context.Context, s *identity.Service, held, token string) (device, endpoint string, err error) {
+	ctx, err = as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
 		return "", "", err
 	}
 	res, err := s.SetPushRegistration(ctx, apiv1server.SetPushRegistrationRequest{
 		Gateway: apiv1.PushGateway_PUSH_GATEWAY_FCM, Token: token,
 	})
-	return identity.CallerOf(ctx).Device, res.GetEndpoint(), err
+	return session.CallerOf(ctx).Device, res.GetEndpoint(), err
 }
 
 // count is how many rows of table in f match where.
@@ -191,7 +193,7 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if a, b := identity.CallerOf(mine), identity.CallerOf(theirs); a.User == b.User || a.Device == listed[1].GetId() {
+		if a, b := session.CallerOf(mine), session.CallerOf(theirs); a.User == b.User || a.Device == listed[1].GetId() {
 			t.Errorf("ana's phone runs as %+v and ben as %+v, want two users, and ana's phone as itself", a, b)
 		}
 		if listed, err := devices(ctx, s, other); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
@@ -394,9 +396,9 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 	}
 }
 
-// The gate admits SignIn without a session and every other call only with a live one, which it runs as. A session
-// that signed out or was revoked is refused at once, and no refusal quotes what the call carried.
-func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
+// A session that signed out is refused at the gate at once, as one never issued (session's own test has the rest),
+// while the same user's other session stays live. The refusal quotes neither.
+func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
@@ -418,29 +420,15 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := as(ctx, s, apiv1connect.AuthServiceSignInProcedure, ""); err != nil {
-			t.Errorf("SignIn without a session = %v, want it admitted", err)
+		_, err = as(ctx, s, apiv1connect.DeviceServiceListProcedure, gone)
+		if !errors.Is(err, session.ErrSignIn) {
+			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
+		}
+		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
+			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
 		if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, live); err != nil {
-			t.Errorf("a live session = %v, want it admitted", err)
-		}
-		sentinel := strings.Repeat(logtest.Sentinel, 2)[:len(live)]
-		for name, session := range map[string]string{
-			"no session": "", "a session that signed out": gone, "a made-up session": sentinel,
-			"a session too long": live + "A", "a session too short": live[1:],
-		} {
-			_, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, session)
-			if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "sign in") {
-				t.Errorf("%s = %v, want Unauthenticated saying to sign in", name, err)
-			}
-			if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
-				t.Errorf("%s: the refusal quotes the session %s: %v", name, form, err)
-			}
-		}
-		header := http.Header{"Authorization": {"Basic " + live}}
-		if _, err := s.Gate(ctx, connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure}, connect.Peer{},
-			header); connect.CodeOf(err) != connect.CodeUnauthenticated {
-			t.Errorf("a session sent as Basic = %v, want Unauthenticated", err)
+			t.Errorf("the other session = %v, want it admitted", err)
 		}
 	})
 }
@@ -475,7 +463,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		lostID := identity.CallerOf(lostCtx).Device
+		lostID := session.CallerOf(lostCtx).Device
 
 		benCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
@@ -533,7 +521,7 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostID := identity.CallerOf(lostCtx).Device
+		lostID := session.CallerOf(lostCtx).Device
 		var racers sync.WaitGroup
 		racers.Go(func() {
 			if _, err := s.Revoke(phoneCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
@@ -666,11 +654,11 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 		log := logtest.New(t)
 		f := control.Open(t)
 		s := serve(f, log)
-		session, err := signIn(t.Context(), s, "ana", 1)
+		held, err := signIn(t.Context(), s, "ana", 1)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, err := as(t.Context(), s, apiv1connect.DeviceServiceReportSetupProcedure, session)
+		ctx, err := as(t.Context(), s, apiv1connect.DeviceServiceReportSetupProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}

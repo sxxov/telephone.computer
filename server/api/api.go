@@ -50,7 +50,7 @@ type Mux struct {
 	opts []connect.HandlerOption
 }
 
-// NewMux returns a Mux with no routes, whose services admit each call through gate, such as identity's session check,
+// NewMux returns a Mux with no routes, whose services admit each call through gate, such as session.Gate,
 // and log through logger. The context gate returns is the one the call runs in.
 func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	return &Mux{mux: http.NewServeMux(), opts: []connect.HandlerOption{
