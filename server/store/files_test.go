@@ -17,13 +17,36 @@ func TestUserIsTenantNamesInverse(t *testing.T) {
 	}{
 		{"a user's file", store.TenantName(kept), kept},
 		{"a side file", store.TenantName(kept) + "-wal", ""},
-		{"the suffix alone, no user's", store.TenantName(""), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			user, ok := store.User(tc.file)
 			if ok != (tc.user != "") || (ok && user != tc.user) {
 				t.Fatalf("User(%q) = %q, %v; want %q", tc.file, user, ok, tc.user)
+			}
+		})
+	}
+}
+
+// No tenant file is named by the suffix alone: the name and the path of no user's file are refused, before anything is
+// made in the data directory.
+func TestATenantFileForNoUserIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, refuse := range map[string]func(dir string){
+		"its name": func(string) { store.TenantName("") },
+		"its path": func(dir string) { store.TenantPath(dir, "") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			refused := func() (refused bool) {
+				defer func() { refused = recover() != nil }()
+				refuse(dir)
+				return false
+			}()
+			if entries, err := os.ReadDir(dir); !refused || err != nil || len(entries) != 0 {
+				t.Errorf("a tenant file for no user: refused %v, and the data directory holds %v, %v; want refused and "+
+					"empty", refused, entries, err)
 			}
 		})
 	}

@@ -22,29 +22,33 @@ const (
 	Partial = ".partial"
 )
 
-// TenantName is the file name of user's tenant file in TenantsName.
-func TenantName(user string) string { return user + ".db" }
+// tenantSuffix ends every tenant file's name, after its user's id.
+const tenantSuffix = ".db"
 
-// TenantPath is the path of user's tenant file in the data directory dir.
-func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
-
-// User is TenantName's inverse: the user whose tenant file's name is name, and whether name is a tenant file's, a
-// user's name, never empty, then the suffix. It checks nothing else: a name from outside the server, a key in the
-// bucket, is the restore's to check.
-func User(name string) (string, bool) {
-	user, ok := strings.CutSuffix(name, TenantName(""))
-	return user, ok && user != ""
+// TenantName is the file name of user's tenant file in TenantsName. It refuses an empty user, by panicking: every
+// tenant file is some user's, so no file named by the suffix alone is ever made, which a pass would copy and a
+// restore would refuse the bucket for. A user comes from control.db, or from a key restorable admitted, never empty.
+func TenantName(user string) string {
+	if user == "" {
+		panic("store: a tenant file for no user")
+	}
+	return user + tenantSuffix
 }
 
-// Users returns the users with a tenant file in the data directory dir, in order. A file named only by the suffix is
-// no user's, and is left out: a pass would copy it, and a restore refuses a bucket holding it.
+// TenantPath is the path of user's tenant file in the data directory dir. It refuses an empty user, as TenantName does.
+func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
+
+// User is TenantName's inverse: the user whose tenant file's name is name, and whether name ends with the suffix. It
+// checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
+func User(name string) (string, bool) { return strings.CutSuffix(name, tenantSuffix) }
+
+// Users returns the users with a tenant file in the data directory dir, in order.
 func Users(dir string) ([]string, error) {
-	files, err := filepath.Glob(TenantPath(dir, "*"))
-	var users []string
+	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "*"+tenantSuffix))
+	users := make([]string, 0, len(files))
 	for _, f := range files {
-		if user, ok := User(filepath.Base(f)); ok {
-			users = append(users, user)
-		}
+		user, _ := User(filepath.Base(f))
+		users = append(users, user)
 	}
 	return users, err
 }
