@@ -123,9 +123,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(data.Control)))
-	// Dev and staging pay for a dev sign-in's Space at once; production offers no dev provider.
-	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(
-		spaces.New(data.Control, copies.Landed, cfg.Environment != config.Production)))
+	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(spaces.New(data.Control, copies.Landed)))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {

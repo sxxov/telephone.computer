@@ -119,7 +119,7 @@ func TestAnUnassignedChatIsRefusedAndAnAssignedOneAdmitted(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &landing{}
-	s := spaces.New(f, l.landed, true)
+	s := spaces.New(f, l.landed)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &landing{}
-	s := spaces.New(f, l.landed, true)
+	s := spaces.New(f, l.landed)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -205,24 +205,22 @@ func TestSelectAllCoversEveryChatUntilItIsOff(t *testing.T) {
 	}
 }
 
-// Create makes one Space under the caller's id, which a retry leaves as it is and another person cannot take; a dev or
-// staging server pays for a dev sign-in's Space at once, and for no other.
+// Create makes one Space under the caller's id, which a retry leaves as it is and another person cannot take; a dev
+// sign-in's Space is paid for at once, and no other.
 func TestCreateMakesTheCallersSpaceOnce(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		provider apiv1.Provider
-		grantDev bool
 		paid     bool
 	}{
-		"a dev sign-in on staging is paid for at once": {apiv1.Provider_PROVIDER_DEV, true, true},
-		"another provider's sign-in on staging is not": {apiv1.Provider_PROVIDER_APPLE, true, false},
-		"production grants no Space":                   {apiv1.Provider_PROVIDER_DEV, false, false},
+		"a dev sign-in's is paid for at once": {apiv1.Provider_PROVIDER_DEV, true},
+		"another provider's sign-in's is not": {apiv1.Provider_PROVIDER_APPLE, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			f := control.Open(t)
-			s := spaces.New(f, (&landing{}).landed, tc.grantDev)
+			s := spaces.New(f, (&landing{}).landed)
 			ana, err := signedIn(ctx, f, "ana", tc.provider)
 			if err != nil {
 				t.Fatal(err)
@@ -269,7 +267,7 @@ func TestOnlyAMemberChangesASpace(t *testing.T) {
 	ctx := t.Context()
 	f := control.Open(t)
 	l := &landing{}
-	s := spaces.New(f, l.landed, true)
+	s := spaces.New(f, l.landed)
 	ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +330,7 @@ func TestTheStateVersionMovesOnlyWithAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&landing{}).landed, true)
+		s := spaces.New(f, (&landing{}).landed)
 		ana, err := signedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
@@ -393,7 +391,7 @@ func TestRacingCreatesMakeOneSpace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		f := control.Open(t)
-		s := spaces.New(f, (&landing{}).landed, true)
+		s := spaces.New(f, (&landing{}).landed)
 		callers := map[string]context.Context{}
 		for _, user := range []string{"ana", "ben"} {
 			c, err := signedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)

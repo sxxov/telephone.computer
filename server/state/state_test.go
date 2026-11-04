@@ -34,7 +34,7 @@ func serve(t *testing.T, f *sqltx.File) (apiv1connect.StateServiceClient, apiv1c
 	mux := api.NewMux(logging.New(io.Discard), session.Gate(f))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
 	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(
-		spaces.New(f, func(context.Context) error { return nil }, true)))
+		spaces.New(f, func(context.Context) error { return nil })))
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Config = api.NewServer(mux, logging.New(io.Discard))
 	ts.Start()

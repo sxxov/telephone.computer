@@ -72,7 +72,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	ids := identity.New(f, tokens, landed, "https://server.test", logger)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
-	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(spaces.New(f, landed, true)))
+	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(spaces.New(f, landed)))
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
