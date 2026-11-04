@@ -42,7 +42,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
-| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
@@ -153,14 +152,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** A side-by-side bundle id on the free Personal Team (O-14), installed with `mise run install:iphone`. Record
   the limits: 7-day profiles, no push, no Sign in with Apple, and whether App Groups and extensions sign.
 - **Done when.** The v3 app runs on the owner's iPhone beside v0.x, and the limits are in the commit body.
-
-### V1-28 · Run the generated clients' tests in the gate
-**Role** tooling-engineer · **With** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** A change that breaks the Swift or Kotlin client cannot merge.
-- **Notes.** `test:core-client:ios` and `test:core-client:android` hold the codec golden and, since V2-06, the order
-  in which an observed diff applies, but neither check nor the gate runs them. The gate runs both, beside Android L3,
-  within §9.1's budget. A client change that fails either test is refused at the gate.
-- **Done when.** A deliberately broken `applyTo` in either client fails `mise run gate`.
 
 ## Sprint 2: the tracks (exits: G1, G2a, G3)
 
