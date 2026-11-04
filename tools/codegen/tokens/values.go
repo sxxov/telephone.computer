@@ -109,6 +109,10 @@ var iosSystemColours = []string{"label", "secondaryLabel", "tertiaryLabel", "qua
 	"secondarySystemBackground", "tertiarySystemBackground", "systemGroupedBackground",
 	"secondarySystemGroupedBackground", "tertiarySystemGroupedBackground", "separator", "opaqueSeparator"}
 
+// IOSSystemColours are the UIKit colours a colour token may be on iOS: DesignSystem's to draw, and a feature module's
+// never.
+func IOSSystemColours() []string { return slices.Clone(iosSystemColours) }
+
 func readColour(n *yaml.Node, p platform) (any, error) {
 	if p == ios && holds(n, systemColourShape) {
 		return readSystemColour(n)
@@ -227,6 +231,9 @@ var (
 	androidBreaks  = []string{"paragraph", "heading"}
 	androidWeights = []string{"100", "200", "300", "400", "500", "600", "700", "800", "900"}
 )
+
+// IOSTextStyles are the iOS text styles a type role may take: DesignSystem's to draw, and a feature module's never.
+func IOSTextStyles() []string { return slices.Clone(iosStyles) }
 
 func readType(n *yaml.Node, p platform) (any, error) {
 	if p == android {

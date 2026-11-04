@@ -14,9 +14,8 @@ excluded:
 trailing_comma:
   mandatory_comma: true
 
-# A feature module draws with DesignSystem, so the values below are DesignSystem's to own. Each rule bans a literal
-# where a token belongs; 0 is no value, so it stays allowed. Semantic system styles (.primary, .secondary, .tint) are
-# not literals.
+# A feature module draws with DesignSystem, so the values below are DesignSystem's to own. Each rule bans a literal, or
+# a style the system gives, where a token belongs; 0 is no value, so it stays allowed.
 custom_rules:
   # A colour or font a feature makes or names by its type, so .clear rather than Color.clear.
   colour_or_font_type:
@@ -42,6 +41,29 @@ custom_rules:
     regex: (\bsystem(Font)?\s*\(\s*(size|ofSize):|\.custom\s*\((?=\s*"))
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module takes its fonts from DesignSystem (RFC 6.5)
+    severity: error
+  # The system's semantic colours are banned as the literals are: a system style cannot be remapped onto the grey
+  # ladder (schema/design/tokens.yaml), so a feature that drew one would skip the tokens. Banned: SwiftUI's levels,
+  # accent, page, foreground, tint, separator and materials, and UIKit's label, background and fill colours, as implicit
+  # members (.background and .tint as modifiers stay allowed; ScenePhase.background names its type); a fill's levels
+  # (.fill alone is also a content mode); and the styles' types by name.
+  semantic_colour:
+    name: Semantic colour
+    included: /Packages/Features/
+    regex: >-
+      ((?<![\w\])}\\])\.(primary|secondary|tertiary|quaternary|quinary|accentColor|separator|opaqueSeparator|windowBackground|background|foreground|tint|tintColor|bar|(ultraThin|thin|regular|thick|ultraThick)Material|label|(secondary|tertiary|quaternary)Label|placeholderText|darkText|lightText|system(Grouped)?Background|(secondary|tertiary)System(Grouped)?Background|systemFill|(secondary|tertiary|quaternary)SystemFill)\b(?!\s*[({])|(?<![\w\])}\\])\.fill\.(primary|secondary|tertiary|quaternary|quinary)\b|\b(HierarchicalShapeStyle|BackgroundStyle|ForegroundStyle|TintShapeStyle|SeparatorShapeStyle|FillShapeStyle|Material)\b)
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A feature module draws no semantic system colour; DesignSystem's tokens give its colours (RFC 6.5)
+    severity: error
+  # The system's text styles, weights, designs and widths, for the same reason: a role's token holds its style, and its
+  # strong token the weight. UIKit's preferredFont counts only as an implicit member; UIFont's is the type rule's.
+  semantic_font:
+    name: Semantic font
+    included: /Packages/Features/
+    regex: >-
+      (\bfont\s*\([^)\n]*?(?<![\w\])}\\])\.(largeTitle|extraLargeTitle2?|title[23]?|headline|subheadline|body|callout|footnote|caption2?)\b|\.(fontWeight|fontDesign|fontWidth|bold|monospaced)\s*\(|(?<![\w\])}\\])\.preferredFont\s*\()
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A feature module sets no system text style or weight; DesignSystem's type roles give its fonts (RFC 6.5)
     severity: error
   # Every number token: spacing, sizes, radii, opacity, durations and the rest are DesignSystem's.
   literal_number:

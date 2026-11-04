@@ -1,8 +1,8 @@
 // swift-tools-version: 6.2
 // Features holds a module per area of the app, in a folder of the area's name (RFC 6.2): its screens and their view
 // models. A feature reads and commands the core through CoreClient's CoreAPI, and draws with DesignSystem; it cannot
-// import the bound core, so a screen never starts machinery. ios/.swiftlint.yml bans literal colours, fonts, spacing
-// and platform checks here.
+// import the bound core, so a screen never starts machinery. ios/.swiftlint.yml bans literal colours, fonts, spacing,
+// the system's semantic styles and platform checks here.
 import PackageDescription
 
 let areas = ["Chats"]
