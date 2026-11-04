@@ -63,6 +63,43 @@ file = "scripts/x.sh"
 	}
 }
 
+// Graph lists what mise run brings in for a task: the task, what its depends reach through each other and a glob,
+// hidden or not, and never a task the glob does not match. A task mise does not have is an error.
+func TestGraph(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"repo/mise.toml": `[tasks.check]
+depends = ["check:*"]
+
+[tasks."check:a"]
+depends = ["build"]
+run = "true"
+
+[tasks."check:hidden"]
+hide = true
+run = "true"
+
+[tasks."check:b:c"]
+run = "true"
+
+[tasks.build]
+run = "true"
+
+[tasks.other]
+run = "true"
+`})
+	repo := filepath.Join(root, "repo")
+	got, err := mise.Graph(t.Context(), repo, mise.Isolated(repo), "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Sort(got); !slices.Equal(got, []string{"build", "check", "check:a", "check:hidden"}) {
+		t.Errorf("Graph(check) = %q; want check, the check:* tasks with one colon and build", got)
+	}
+	if got, err := mise.Graph(t.Context(), repo, mise.Isolated(repo), "missing"); err == nil {
+		t.Errorf("Graph(missing) = %q; want an error", got)
+	}
+}
+
 // Isolated is what lets mise read a tree checked out below another configuration: that tree's tasks alone, trusted.
 func TestIsolated(t *testing.T) {
 	root := t.TempDir()

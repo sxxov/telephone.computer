@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -29,12 +30,16 @@ func tasks(t *testing.T) map[string]mise.Task {
 	return all
 }
 
-// Every tool that guards a merge is switched on: mise run check runs every check:* task, each task below runs its
-// tool or its tests, and the gate, the nightly and the audit are tasks.
+// Every tool that guards a merge is switched on: mise run check runs every check: task (checkRunsEveryCheckTask), each
+// task below runs its tool or its tests, and the gate, the nightly and the audit are tasks.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
-	if got := all["check"].Depends; !slices.Equal(got, []string{"check:*"}) {
-		t.Errorf("check depends on %q; want every check:* task", got)
+	missed, err := checkRunsEveryCheckTask(t.Context(), "..", nil, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range missed {
+		t.Errorf("task %s %s", p.task, p.msg)
 	}
 	for name, run := range map[string]string{
 		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
@@ -117,6 +122,31 @@ func commands(scripts []string) [][]string {
 type problem struct {
 	task string
 	msg  string
+}
+
+// checkRunsEveryCheckTask: mise run check runs every check: task in dir, as mise's own graph of check says
+// (mise.Graph), so that no check task quietly never runs. check depends on check:*, which mise expands to check:a and
+// check:d-e but not to check:b:c or check:b/c. A second colon is the likely slip, so that message names the fix.
+func checkRunsEveryCheckTask(ctx context.Context, dir string, env []string,
+	tasks map[string]mise.Task) ([]problem, error) {
+	runs, err := mise.Graph(ctx, dir, env, "check")
+	if err != nil {
+		return nil, err
+	}
+	var found []problem
+	for name := range tasks {
+		rest, ok := strings.CutPrefix(name, "check:")
+		switch {
+		case !ok || slices.Contains(runs, name):
+		case strings.Contains(rest, ":"):
+			found = append(found, problem{name, "is a check task that check's check:* never runs: name it with one " +
+				"colon, such as check:" + strings.ReplaceAll(rest, ":", "-")})
+		default:
+			found = append(found, problem{name, "is a check task that mise run check never runs: check's depends " +
+				"must reach it"})
+		}
+	}
+	return found, nil
 }
 
 // taskRules hold every task; each runs on the repository's tasks and on testdata/tasks's.
@@ -365,10 +395,15 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+		problems, err := checkRunsEveryCheckTask(t.Context(), dir, mise.Isolated(dir), all)
+		if err != nil {
+			return nil, err
+		}
 		for _, rule := range taskRules {
-			for _, p := range rule(all) {
-				found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
-			}
+			problems = append(problems, rule(all)...)
+		}
+		for _, p := range problems {
+			found = append(found, baselines.Finding{Pos: "mise.toml:" + strconv.Itoa(lines[p.task]), Message: p.msg})
 		}
 		return found, nil
 	}

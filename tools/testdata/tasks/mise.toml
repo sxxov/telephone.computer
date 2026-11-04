@@ -44,6 +44,21 @@ run = "go vet ./... && go test -count=1 ./..."
 [tasks."test:bounded"]
 run = "go test -timeout=2m ./... && go test -race -timeout 10m ./..."
 
+[tasks.check]
+depends = ["check:*"]
+
+[tasks."check:client:ios"] # want "is a check task that check's check:\* never runs: name it with one colon, such as check:client-ios"
+run = "swift test"
+
+[tasks."check:client/ios"] # want "is a check task that mise run check never runs: check's depends must reach it"
+run = "swift test"
+
+[tasks."check:client-ios"]
+run = "swift test"
+
+[tasks."test:client:ios"]
+run = "swift test"
+
 [tasks.gradle]
 run = "gradle --no-daemon -p android :app:assembleDebug && grep -F verification android/gradle.properties"
 

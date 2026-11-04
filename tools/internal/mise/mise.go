@@ -1,5 +1,6 @@
-// Package mise lists a repository's tasks as mise itself reads them (mise tasks ls --json), so that the recipes check,
-// the task meta-tests and the heavy runs' steps share one reader of mise.toml, and it is mise's.
+// Package mise lists a repository's tasks as mise itself reads them (mise tasks ls --json), and what a task brings in
+// (mise tasks deps), so that the recipes check, the task meta-tests and the heavy runs' steps share one reader of
+// mise.toml, and it is mise's.
 package mise
 
 import (
@@ -7,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"slices"
 
 	"telephone.computer/tools/internal/command"
 )
@@ -74,6 +77,27 @@ func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, erro
 		}
 	}
 	return tasks, nil
+}
+
+// label is a task's node in mise tasks deps --dot: `    3 [ label = "check:android"]`.
+var label = regexp.MustCompile(`(?m)^\s*\d+ \[ label = "(.*)"\]$`)
+
+// Graph returns the tasks in task's graph as mise tasks deps --dot draws it: task, and every task its depends reach,
+// hidden ones included, with each glob expanded as mise run expands it. A task that a run entry names runs too, but
+// mise draws no edge to it. env is added to the environment, as for Tasks.
+func Graph(ctx context.Context, dir string, env []string, task string) ([]string, error) {
+	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "deps", "--dot", task)
+	if err != nil {
+		return nil, fmt.Errorf("in %s: %w", dir, err)
+	}
+	var names []string
+	for _, m := range label.FindAllSubmatch(out, -1) {
+		names = append(names, string(m[1]))
+	}
+	if !slices.Contains(names, task) {
+		return nil, fmt.Errorf("mise tasks deps --dot %s in %s draws no %s node: %s", task, dir, task, out)
+	}
+	return names, nil
 }
 
 // resolved is path made absolute with its symlinks resolved, as mise names a source, or path itself if it cannot be.
