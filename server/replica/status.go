@@ -13,8 +13,6 @@ import (
 
 // Status is what the replica has done since the boot.
 type Status struct {
-	// Restored is what the boot restored.
-	Restored Copied
 	// Passes is each set's replication, by set name.
 	Passes map[string]Pass
 }
@@ -42,25 +40,19 @@ func (r *Replica) Status() Status {
 	return s
 }
 
-// String is the status as /healthz shows it, a line per set and one for the restore, if the boot restored.
+// String is the status as /healthz shows it: a line per set saying how far the bucket holds it, which is its lag. It
+// shows no count: /healthz is public, and how many files a pass copies or a boot restores is how many users were
+// active, or are.
 func (s Status) String() string {
 	var b strings.Builder
 	for _, set := range sets {
-		p := s.Passes[set.name]
 		through := "never"
-		if !p.Through.IsZero() {
-			through = p.Through.UTC().Format("2006-01-02T15:04:05.000Z07:00")
+		if t := s.Passes[set.name].Through; !t.IsZero() {
+			through = t.UTC().Format("2006-01-02T15:04:05.000Z07:00")
 		}
-		fmt.Fprintf(&b, "replicated %s through %s, last copying %s\n", set.name, through, p.Copied)
-	}
-	if s.Restored.Files > 0 {
-		fmt.Fprintf(&b, "restored %s\n", s.Restored)
+		fmt.Fprintf(&b, "replicated %s through %s\n", set.name, through)
 	}
 	return b.String()
-}
-
-func (c Copied) String() string {
-	return fmt.Sprintf("%d files, %d bytes in %s", c.Files, c.Bytes, c.Took.Round(time.Millisecond))
 }
 
 // Through reads from the data directory dir, as another process on the machine may, how far the bucket is complete:

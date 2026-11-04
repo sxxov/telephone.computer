@@ -101,9 +101,8 @@ func TestARestoreBringsBackEveryFileAPassCopied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restored.Files != 1+len(users) || restored.Bytes == 0 || restoring.Status().Restored != restored {
-		t.Fatalf("Restore copied %v, status %v; want control.db and %d tenant files", restored,
-			restoring.Status().Restored, len(users))
+	if restored.Files != 1+len(users) || restored.Bytes == 0 {
+		t.Fatalf("Restore copied %v; want control.db and %d tenant files", restored, len(users))
 	}
 	for _, user := range users {
 		found, err := storetest.Rows(t.Context(), store.TenantPath(fresh, user))

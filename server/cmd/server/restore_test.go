@@ -62,8 +62,10 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, err := io.ReadAll(res.Body)
-	if err != nil || res.Body.Close() != nil || !strings.Contains(string(body), "restored 3 files") {
-		t.Errorf("healthz answered %q, %v; want the restore of control.db and two tenant files", body, err)
+	if err != nil || res.Body.Close() != nil || res.StatusCode != http.StatusOK ||
+		strings.Contains(string(body), "restored") || strings.Contains(string(body), "copying") {
+		t.Errorf("healthz answered %d %q, %v; want 200 and no count of what was restored or copied", res.StatusCode,
+			body, err)
 	}
 	cancel()
 	if err := <-done; err != nil {

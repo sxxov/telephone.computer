@@ -74,9 +74,6 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 		}
 	}
 	copied.Took = time.Since(start)
-	r.mu.Lock()
-	r.status.Restored = copied
-	r.mu.Unlock()
 	return copied, nil
 }
 
