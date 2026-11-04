@@ -410,13 +410,13 @@ var scenarios = map[string]scenario{
 			return errors.Join(refreshed, rung)
 		}},
 	},
-	"Background with no deadline, as on Android, keeps the whole grace": {
+	// Every adapter sends one, so a Background without one fails safe.
+	"a Background without a deadline disconnects at once": {
 		steps: []step{foreground, func(c *Core, _, _ *link) error {
 			_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
 			return err
 		}},
-		took: 30 * time.Second,
-		a:    []string{"connect@0s", "disconnect@30s"}, b: []string{"connect@0s", "disconnect@30s"},
+		a: []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
 	},
 	// A free turn is taken even once the deadline has passed.
 	"Background whose deadline has passed still disconnects, at once": {

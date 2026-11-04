@@ -170,16 +170,13 @@ func probe(ctx context.Context, l Link) error {
 }
 
 // Background keeps the connections for its grace, backgroundGrace, ending deadlineMargin before the request's deadline,
-// so a quick return to the app keeps them; then it disconnects every link and returns. With no deadline, as on
-// Android, it keeps the whole grace. Foreground ends the grace early, and the connections stay; a Background sent
-// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn. The
-// outbox's flush, and the gate that holds SQLite transactions until the next Foreground or Wake, are not built.
+// so a quick return to the app keeps them; then it disconnects every link and returns. A missing deadline reads as
+// 1970, as Wake's does, so a Background without one disconnects at once. Foreground ends the grace early, and the
+// connections stay; a Background sent before the latest Foreground does nothing, as does one whose deadline passes
+// while it waits for its turn. The outbox's flush, and the gate that holds SQLite transactions until the next
+// Foreground or Wake, are not built.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
-	until := time.Now().Add(backgroundGrace)
-	if req.GetDeadline() != nil {
-		until = req.GetDeadline().AsTime().Add(-deadlineMargin)
-	}
-	ctx, end := c.preemptible(ctx, c.sent(ctx, false), until)
+	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
 	if !c.enter(ctx) {
 		return &corev1.BackgroundResponse{}, nil
