@@ -69,9 +69,10 @@ func Product(pass *analysis.Pass) bool {
 const Config = Root + "/server/config"
 
 // Boundaries are the packages that validate what enters: the Connect interceptor, the store webhooks' decoders, the
-// server's environment, the Matrix side, and generated code (RFC 8.3).
+// server's environment, the bucket's listing that a restore reads, the Matrix side, and generated code (RFC 8.3).
 var Boundaries = []string{
-	Root + "/server/api", Root + "/server/billing", Config, Root + "/core/bridge", Root + "/shared/gen",
+	Root + "/server/api", Root + "/server/billing", Config, Root + "/server/replica", Root + "/core/bridge",
+	Root + "/shared/gen",
 }
 
 // Validators are the protovalidate modules, and Connect's interceptor that runs protovalidate, which only Boundaries

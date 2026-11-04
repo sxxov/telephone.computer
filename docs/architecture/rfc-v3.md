@@ -1230,7 +1230,8 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
-| Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; nothing else reads the environment |
+| Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. Libraries keep a few settings of their own (the AWS SDK's proxy, retry and user-agent variables), which `server/config`'s doc lists |
+| Bucket → server | `server/replica`'s restore: it accepts only the keys `control.db` and `tenants/<id>.db`, whose id is not empty, holds no separator and gives back the same name through `store.TenantName`; any other key fails the boot | Files written only inside the data directory, which `store.Open` then opens as its own |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
