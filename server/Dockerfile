@@ -18,12 +18,15 @@ COPY shared/ shared/
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/server ./server/cmd/server
 
-# distroless static (Debian 13): CA certificates and tzdata, no shell, pinned to its index digest.
+# distroless static's files (Debian 13): CA certificates, tzdata, its users and /tmp, no shell, pinned to its index
+# digest. Its files and not its image, whose configuration sets SSL_CERT_FILE: the deploy sets none of the variables
+# server/config's Runtime lists, and crypto/x509 reads the same certificates by default.
 # It starts as root, since Fly mounts the volume root-owned, and drops root before it touches the volume
 # (server/harden): it hands the volume to distroless's nonroot user (65532) and runs as that user.
 # The image has no /data on purpose: a machine booted without its volume fails at boot instead of writing to its
 # ephemeral disk.
-FROM gcr.io/distroless/static-debian13@sha256:448810357cc8e67b7208988abdba0f5ec3d3aebee0a5b13eb624979792cffc0f
+FROM scratch
+COPY --from=gcr.io/distroless/static-debian13@sha256:448810357cc8e67b7208988abdba0f5ec3d3aebee0a5b13eb624979792cffc0f / /
 COPY --from=build /out/server /server
 EXPOSE 8080
 ENTRYPOINT ["/server"]
