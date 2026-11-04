@@ -138,11 +138,12 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
 		"a chat is read through its owner's Space alone": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: bens},
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+		"an assignment shares a chat through its own Space alone": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ben, Chat: bens},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
 		"a Space not paid for shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: unpaid, Owner: ben, Chat: bens},
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
 		"a lapsed Space shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: lapsed, Owner: ben, Chat: bens},
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
-
 		"a chat is processed for the paid Space it was assigned to first": {ana, authz.Process, authz.Resource{Chat: shared},
 			authz.Grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
 		"Select All funds a chat assigned nowhere else": {ana, authz.Process, authz.Resource{Chat: kept},
@@ -151,7 +152,6 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
 		"a chat assigned nowhere is not processed": {eve, authz.Process, authz.Resource{Chat: kept},
 			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
-
 		"a new id may be created": {eve, authz.Create, authz.Resource{Space: "space-new"},
 			authz.Grant{Space: "space-new"}, 0, nil},
 		"its owner may create a Space again": {ana, authz.Create, authz.Resource{Space: family},
@@ -160,7 +160,6 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 			authz.Grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
 		"another's Space id is taken": {eve, authz.Create, authz.Resource{Space: family},
 			authz.Grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
-
 		"a member assigns": {ben, authz.Assign, authz.Resource{Space: family},
 			authz.Grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
 		"one who is no member does not assign": {eve, authz.Assign, authz.Resource{Space: family},
