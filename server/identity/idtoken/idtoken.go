@@ -22,6 +22,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 // MaxAge is how long after it was issued a token signs in, which bounds how long its nonce is kept.
@@ -98,10 +99,11 @@ func New(cfg config.Identity, client *http.Client, logger *slog.Logger) *Checker
 		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger)
 		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{googleIssuers, cfg.Google, jose.RS256, keys.key}
 	}
-	if len(cfg.DevKey) > 0 {
+	if cfg.DevKey.Len() > 0 {
+		// The key stays a Secret in the Checker, revealed only for the check that needs it.
 		key := cfg.DevKey
 		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{[]string{DevIssuer}, []string{DevAudience}, jose.HS256,
-			func(context.Context, string) (any, error) { return key, nil }}
+			func(context.Context, string) (any, error) { return []byte(sensitive.RevealSecret(key)), nil }}
 	}
 	return c
 }

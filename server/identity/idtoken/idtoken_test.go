@@ -23,6 +23,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 )
 
 const (
@@ -165,7 +166,7 @@ var checkCases = []checkCase{
 
 // newChecker is a server offering Google and the dev provider, whose Google keys are answered by exchanges, logging to t.
 func newChecker(t *testing.T, exchanges ...httpstub.Exchange) *idtoken.Checker {
-	return idtoken.New(config.Identity{Google: []string{client}, DevKey: []byte(logtest.Sentinel)},
+	return idtoken.New(config.Identity{Google: []string{client}, DevKey: sensitive.NewSecret(logtest.Sentinel)},
 		httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
 }
 
@@ -233,7 +234,8 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dev := idtoken.New(config.Identity{DevKey: []byte(logtest.Sentinel)}, httpstub.New(t), logging.New(logtest.New(t)))
+		dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, httpstub.New(t),
+			logging.New(logtest.New(t)))
 		token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)

@@ -38,13 +38,16 @@ var control = sqlitetest.New(store.OpenControl)
 // devKey signs the tests' dev tokens: the sentinel, so a key that reaches an answer or the log fails the test.
 var devKey = []byte(logtest.Sentinel)
 
+// devIdentity is the dev provider, configured with devKey.
+var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
+
 // publicURL is the tests' server as devices reach it, with no path, as config.Load keeps it.
 const publicURL = "https://server.test"
 
 // serve returns identity over f, offering the dev provider, logging to log.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
 	logger := logging.New(log)
-	return identity.New(f, idtoken.New(config.Identity{DevKey: devKey}, nil, logger), publicURL, logger)
+	return identity.New(f, idtoken.New(devIdentity, nil, logger), publicURL, logger)
 }
 
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
@@ -378,8 +381,9 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 					})
 				}
 				logger := logging.New(log)
-				s := identity.New(f, idtoken.New(config.Identity{DevKey: devKey, Google: []string{"client-1"}}, google,
-					logger), publicURL, logger)
+				offered := devIdentity
+				offered.Google = []string{"client-1"}
+				s := identity.New(f, idtoken.New(offered, google, logger), publicURL, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)

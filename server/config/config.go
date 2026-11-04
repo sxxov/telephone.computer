@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"telephone.computer/shared/sensitive"
 )
 
 // Environment is which deployment a server is: what it may be configured with depends on it.
@@ -74,8 +76,8 @@ type Replica struct {
 type Identity struct {
 	// The audiences Apple's and Google's ID tokens may name: the app's client ids at each.
 	Apple, Google []string
-	// The key the dev provider's tokens are signed with, HS256; nil in production.
-	DevKey []byte
+	// The key the dev provider's tokens are signed with, HS256; empty in production. Only server/identity reveals it.
+	DevKey sensitive.Secret
 }
 
 // DevKeyBytesMin is the shortest key the dev provider signs with: HS256's, as long as its hash.
@@ -246,7 +248,7 @@ var vars = []variable{
 			"client, e2e tests and gate G1. A production server refuses to boot with it. Unset, the server does not "+
 			"offer the dev provider.", DevKeyBytesMin),
 		set: func(c *Config, v string) error {
-			c.Identity.DevKey = []byte(v)
+			c.Identity.DevKey = sensitive.NewSecret(v)
 			if len(v) < DevKeyBytesMin {
 				return errors.New("too short")
 			}
@@ -333,7 +335,7 @@ func Load(getenv func(string) string) (Config, error) {
 				"the server uses reads it itself", name))
 		}
 	}
-	if c.Environment == Production && c.Identity.DevKey != nil {
+	if c.Environment == Production && c.Identity.DevKey.Len() > 0 {
 		problems = append(problems, errors.New("DEV_SIGN_IN_KEY is set, which production refuses: it lets anyone "+
 			"holding the key sign in as anyone"))
 	}

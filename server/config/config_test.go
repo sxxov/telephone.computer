@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/server/logging"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 )
 
 // required is every variable a staging server needs, its replica in a directory, which needs no bucket's credentials.
@@ -38,6 +40,14 @@ func over(env, more map[string]string) map[string]string {
 func with(more map[string]string) func(string) string {
 	env := over(required, more)
 	return func(name string) string { return env[name] }
+}
+
+// withoutSecrets is c with its secrets taken out, which no comparison can test, and their lengths: all that code here,
+// which may not reveal them, can know of them.
+func withoutSecrets(c Config) (Config, []int) {
+	lengths := []int{c.Identity.DevKey.Len()}
+	c.Identity.DevKey = sensitive.Secret{}
+	return c, lengths
 }
 
 func TestLoadReadsEveryVariable(t *testing.T) {
@@ -74,7 +84,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			c.Identity = Identity{
 				Apple: []string{"computer.telephone.app", "computer.telephone.web"}, Google: []string{"1-a.apps"},
-				DevKey: []byte(logtest.Sentinel),
+				DevKey: sensitive.NewSecret(logtest.Sentinel),
 			}
 			return c
 		}},
@@ -97,15 +107,35 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			c, err := Load(func(name string) string { return tc.env[name] })
+			loaded, err := Load(func(name string) string { return tc.env[name] })
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := tc.want(staging); !reflect.DeepEqual(c, want) {
-				t.Fatalf("Load = %+v, want %+v", c, want)
+			c, lengths := withoutSecrets(loaded)
+			want, wantLengths := withoutSecrets(tc.want(staging))
+			if !reflect.DeepEqual(c, want) || !slices.Equal(lengths, wantLengths) {
+				t.Fatalf("Load = %+v with secrets of %v bytes, want %+v with %v", c, lengths, want, wantLengths)
 			}
 		})
 	}
+}
+
+// A configuration holds secrets, which no print or log of it shows, whatever the verb: the server logs no secret.
+func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	c, err := Load(func(name string) string {
+		return over(bucket, map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel})[name]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := fmt.Sprintf("%v %+v %#v %s", c, c, c, c.Identity.DevKey)
+	if form, holds := logtest.Holds(printed); holds {
+		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
+	}
+	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "key", c.Identity.DevKey)
+	logtest.Clean(t, log, `"msg":"configured"`)
 }
 
 // A provider whose variable is unset is not offered, and the server boots without it.
@@ -259,12 +289,12 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 	}
 	for _, env := range []string{"dev", "staging"} {
 		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": logtest.Sentinel}))
-		if err != nil || c.Identity.DevKey == nil {
+		if err != nil || c.Identity.DevKey.Len() == 0 {
 			t.Errorf("a %s Load with a dev key = %+v, %v, want the dev provider offered", env, c.Identity, err)
 		}
 	}
 	c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
-	if err != nil || c.Identity.DevKey != nil {
+	if err != nil || c.Identity.DevKey.Len() > 0 {
 		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
 	}
 }
@@ -304,7 +334,7 @@ func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
 		t.Fatalf(".env.example does not list DEV_SIGN_IN_KEY:\n%s", Example())
 	}
 	c, err := Load(func(name string) string { return env[name] })
-	if err != nil || c.Identity.DevKey != nil {
+	if err != nil || c.Identity.DevKey.Len() > 0 {
 		t.Fatalf("Load(.env.example) = %+v, %v; want no dev key", c.Identity, err)
 	}
 	if _, port, err := net.SplitHostPort(c.Addr); err != nil || !strings.HasSuffix(c.PublicURL, ":"+port) {
