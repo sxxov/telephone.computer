@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"telephone.computer/server/replica"
@@ -48,42 +49,40 @@ func TestAPassCopiesAChangeHeldInTheWAL(t *testing.T) {
 // the next pass however long the pass took: a pass of 5,000 files takes longer than the margin.
 func TestAWriteDuringALongPassIsCopiedByTheNext(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-	bucket, dir := t.TempDir(), t.TempDir()
-	r := newReplica(bucket, dir)
-	if err := errors.Join(volume(ctx, dir), r.Sync(ctx)); err != nil {
-		t.Fatal(err)
-	}
-	before, err := changeTwo(ctx, dir, bucket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	release, err := hold(ctx, dir, users[2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	passed := make(chan error, 1)
-	go func() { passed <- r.Sync(ctx) }()
-	if err := copiedAgain(bucket, before); err != nil {
-		t.Fatal(errors.Join(err, release(), <-passed))
-	}
-	// The pass began before now. The file system dates the write as early as the margin allows, as a coarse clock
-	// may: a pass that took longer than the margin after its start must not have moved past it.
-	dated := time.Now().Add(-replica.Margin)
-	written := store.TenantPath(dir, users[0])
-	if err := errors.Join(storetest.AddRow(ctx, written, "during the pass"), os.Chtimes(written, dated, dated)); err != nil {
-		t.Fatal(errors.Join(err, release(), <-passed))
-	}
-	if err := errors.Join(release(), <-passed, r.Sync(ctx)); err != nil {
-		t.Fatal(err)
-	}
-	fresh := t.TempDir()
-	if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := rows(ctx, fresh, users[0]); err != nil || n != 2 {
-		t.Fatalf("the copy holds %d rows, %v; want 2, the second written during the pass before", n, err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		bucket, dir := t.TempDir(), t.TempDir()
+		r := newReplica(bucket, dir)
+		if err := errors.Join(volume(ctx, dir), r.Sync(ctx), changeTwo(ctx, dir)); err != nil {
+			t.Fatal(err)
+		}
+		release, err := hold(ctx, dir, users[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		passed := make(chan error, 1)
+		go func() { passed <- r.Sync(ctx) }()
+		synctest.Wait() // the pass has copied the rest and waits on the held file
+		// The pass began at the bubble's now, which moves only while every goroutine waits, so the pass ends later than
+		// it began, once its wait on the held file is over. The write is dated as early as the margin allows, as a
+		// coarse clock may: a pass that ended later than its start must not have moved its marker past it.
+		dated := time.Now().Add(-replica.Margin)
+		written := store.TenantPath(dir, users[0])
+		err = errors.Join(storetest.AddRow(ctx, written, "during the pass"), os.Chtimes(written, dated, dated))
+		if err != nil {
+			t.Fatal(errors.Join(err, release(), <-passed))
+		}
+		if err := errors.Join(release(), <-passed, r.Sync(ctx)); err != nil {
+			t.Fatal(err)
+		}
+		fresh := t.TempDir()
+		if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := rows(ctx, fresh, users[0]); err != nil || n != 2 {
+			t.Fatalf("the copy holds %d rows, %v; want 2, the second written during the pass before", n, err)
+		}
+	})
 }
 
 // fail makes user's file in dir one no pass can copy, a directory, until the returned mend puts it back as it was.

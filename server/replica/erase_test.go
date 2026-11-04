@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -76,40 +76,33 @@ func TestAnErasureThatCannotRemoveTheCopyKeepsTheFile(t *testing.T) {
 // Erasing a file while a pass copies it waits for the copy, so the copy does not come back.
 func TestAnErasureDuringACopyLeavesNoCopy(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-	bucket, dir := t.TempDir(), t.TempDir()
-	r := newReplica(bucket, dir)
-	if err := errors.Join(volume(ctx, dir), r.Sync(ctx)); err != nil {
-		t.Fatal(err)
-	}
-	before, err := changeTwo(ctx, dir, bucket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	release, err := hold(ctx, dir, users[2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	passed, erased := make(chan error, 1), make(chan error, 1)
-	go func() { passed <- r.Sync(ctx) }()
-	if err := copiedAgain(bucket, before); err != nil {
-		t.Fatal(errors.Join(err, release(), <-passed))
-	}
-	go func() { erased <- r.Erase(ctx, users[2]) }()
-	early := false
-	select {
-	case err := <-erased:
-		early = true
-		erased <- err
-	case <-time.After(100 * time.Millisecond):
-	}
-	if err := errors.Join(release(), <-passed, <-erased, r.Sync(ctx)); err != nil {
-		t.Fatal(err)
-	}
-	if early {
-		t.Error("Erase returned while a copy of the file was in flight")
-	}
-	if keys, err := r.Keys(ctx); err != nil || slices.Contains(keys, replica.TenantKey(users[2])) {
-		t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		bucket, dir := t.TempDir(), t.TempDir()
+		r := newReplica(bucket, dir)
+		if err := errors.Join(volume(ctx, dir), r.Sync(ctx), changeTwo(ctx, dir)); err != nil {
+			t.Fatal(err)
+		}
+		release, err := hold(ctx, dir, users[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		passed, erased := make(chan error, 1), make(chan error, 1)
+		go func() { passed <- r.Sync(ctx) }()
+		synctest.Wait() // the pass has copied the rest and waits on the held file
+		go func() { erased <- r.Erase(ctx, users[2]) }()
+		synctest.Wait()
+		select {
+		case err := <-erased:
+			t.Errorf("Erase returned %v while a copy of the file was in flight", err)
+			erased <- err
+		default:
+		}
+		if err := errors.Join(release(), <-passed, <-erased, r.Sync(ctx)); err != nil {
+			t.Fatal(err)
+		}
+		if keys, err := r.Keys(ctx); err != nil || slices.Contains(keys, replica.TenantKey(users[2])) {
+			t.Fatalf("the bucket holds %q, %v; want no copy of the erased %s", keys, err, users[2])
+		}
+	})
 }

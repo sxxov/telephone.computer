@@ -74,33 +74,15 @@ func hold(ctx context.Context, dir, user string) (release func() error, err erro
 	}, nil
 }
 
-// changeTwo changes the files of users[1] and users[2] in dir, returning when the bucket's copy of users[1]'s was
-// written.
-func changeTwo(ctx context.Context, dir, bucket string) (time.Time, error) {
-	copied, err := copyTime(bucket, users[1])
-	if err != nil {
-		return time.Time{}, err
-	}
-	return copied, errors.Join(storetest.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
+// changeTwo changes the files of users[1] and users[2] in dir.
+//
+// In a synctest bubble, a pass that copies the file hold holds waits in SQLite's busy handler, whose timer the bubble
+// counts as durably blocked, so synctest.Wait returns once the pass has copied every other file and waits on that one.
+// The file system dates SQLite's writes by the real clock, though, decades ahead of the bubble's, so in a bubble every
+// pass counts every file SQLite wrote as changed.
+func changeTwo(ctx context.Context, dir string) error {
+	return errors.Join(storetest.AddRow(ctx, store.TenantPath(dir, users[1]), "changed"),
 		storetest.AddRow(ctx, store.TenantPath(dir, users[2]), "changed"))
-}
-
-// copiedAgain waits, up to 4 s, until the bucket's copy of users[1]'s file is newer than before: a pass in flight has
-// listed its files and is copying them.
-func copiedAgain(bucket string, before time.Time) error {
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	deadline := time.After(4 * time.Second)
-	for {
-		if copied, err := copyTime(bucket, users[1]); err == nil && copied.After(before) {
-			return nil
-		}
-		select {
-		case <-tick.C:
-		case <-deadline:
-			return errors.New("no pass copied " + users[1] + "'s file again")
-		}
-	}
 }
 
 // What a pass copies comes back whole on a new volume: control.db last, every tenant file, each with its rows.

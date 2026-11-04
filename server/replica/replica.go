@@ -101,8 +101,10 @@ type Replica struct {
 	location string
 	dir      string
 	logger   *slog.Logger
-	// locks serialize a key's copy with its erasure, so an erased copy does not come back from a pass in flight.
-	locks [64]sync.Mutex
+	// locks serialize a key's copy with its erasure, so an erased copy does not come back from a pass in flight. Each
+	// is a channel of one slot, not a sync.Mutex, so a wait for one ends with its context, and a synctest bubble counts
+	// the waiter as durably blocked.
+	locks [64]chan struct{}
 
 	mu     sync.Mutex
 	status Status
@@ -110,9 +112,13 @@ type Replica struct {
 
 // New returns the replica of the data directory dir that c describes. It touches neither.
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
-	return &Replica{
+	r := &Replica{
 		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}},
 	}
+	for i := range r.locks {
+		r.locks[i] = make(chan struct{}, 1)
+	}
+	return r
 }
 
 // Run copies each set's changed files every set.every, the first time at once, until ctx ends.
@@ -153,9 +159,11 @@ func (r *Replica) Sync(ctx context.Context) error {
 // close the file's handles first.
 func (r *Replica) Erase(ctx context.Context, user string) error {
 	key := TenantKey(user)
-	lock := r.lock(key)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := r.lock(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := r.bucket.remove(ctx, key); err != nil {
 		return fmt.Errorf("remove the copy: %w", err)
 	}
@@ -172,17 +180,26 @@ func (r *Replica) Erase(ctx context.Context, user string) error {
 // Remove deletes key's copy, after any pass copying it. It erases no user, which is Erase's: only the drill's purge
 // uses it, to empty a drill's prefix.
 func (r *Replica) Remove(ctx context.Context, key string) error {
-	lock := r.lock(key)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := r.lock(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	return r.bucket.remove(ctx, key)
 }
 
 // Keys lists every key in the bucket.
 func (r *Replica) Keys(ctx context.Context) ([]string, error) { return r.bucket.list(ctx) }
 
-func (r *Replica) lock(key string) *sync.Mutex {
-	return &r.locks[crc32.ChecksumIEEE([]byte(key))%uint32(len(r.locks))]
+// lock takes the lock on key, waiting at most until ctx ends, and returns its release.
+func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err error) {
+	l := r.locks[crc32.ChecksumIEEE([]byte(key))%uint32(len(r.locks))]
+	select {
+	case l <- struct{}{}:
+		return func() { <-l }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // pass copies the files of s that changed since its last pass, and those the last pass failed to copy, then moves
@@ -262,9 +279,11 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 // copy snapshots key's file into tmp and puts it, returning the copy's size: none if the file is gone. A snapshot a
 // failure left behind is replaced by the key's next one.
 func (r *Replica) copy(ctx context.Context, tmp, key string) (size int64, err error) {
-	lock := r.lock(key)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := r.lock(ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	defer unlock()
 	snapshot := filepath.Join(tmp, strings.ReplaceAll(key, "/", "_"))
 	if err := os.Remove(snapshot); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return 0, err
