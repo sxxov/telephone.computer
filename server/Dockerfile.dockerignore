@@ -5,6 +5,8 @@
 !go.work.sum
 !core/go.mod
 !core/go.sum
+!evals/go.mod
+!evals/go.sum
 !server/
 !shared/
 !tools/go.mod

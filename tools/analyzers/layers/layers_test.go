@@ -23,5 +23,6 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/server/fakeserver",
 		"telephone.computer/core/client",
 		"telephone.computer/tools/debug",
+		"telephone.computer/evals",
 	)
 }

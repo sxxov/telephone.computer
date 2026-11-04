@@ -9,6 +9,7 @@ WORKDIR /src
 # The workspace and every module's go.mod before any source, so a source change reuses the module download.
 COPY go.work* ./
 COPY core/go.* core/
+COPY evals/go.* evals/
 COPY server/go.* server/
 COPY shared/go.* shared/
 COPY tools/go.* tools/

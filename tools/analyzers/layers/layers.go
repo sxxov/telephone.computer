@@ -1,8 +1,9 @@
 // Package layers reports imports that cross the workspace's layers. In a go.work workspace every module can import
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
-// import each other, and nothing ships the tools. The test harness is a layer too: only tests import it. A package of
-// ours in no module the layers name, as a new go.work module would hold, is in no layer and no product rule's scope,
-// so the product modules may not import it: a new module comes by proposal, which places it.
+// import each other, and nothing ships the tools or the evals, which run the server's model calls on their datasets.
+// The test harness is a layer too: only tests import it. A package of ours in no module the layers name, as a new
+// go.work module would hold, is in no layer and no product rule's scope, so the product modules may not import it: a
+// new module comes by proposal, which places it.
 //
 // Serving a Connect service is layered too. Product code mounts a service through its generated server package (a
 // package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
@@ -38,6 +39,7 @@ const (
 	core   = scope.Root + "/core"
 	server = scope.Root + "/server"
 	tools  = scope.Root + "/tools"
+	evals  = scope.Root + "/evals"
 )
 
 // allowed lists, for each module, the v3 modules it may import. Tools may import anything.
@@ -45,6 +47,7 @@ var allowed = map[string][]string{
 	shared: {shared},
 	core:   {core, shared},
 	server: {server, shared},
+	evals:  {evals, server, shared},
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -123,7 +126,7 @@ func serving(fn *types.Func) string {
 
 // module returns the v3 module a package belongs to, or "" for packages outside the workspace.
 func module(path string) string {
-	for _, m := range []string{shared, core, server, tools} {
+	for _, m := range []string{shared, core, server, tools, evals} {
 		if scope.Under(path, m) {
 			return m
 		}
@@ -137,6 +140,8 @@ func reason(to string) string {
 		return "the core runs on the phone, and only the apps link it"
 	case server:
 		return "the core reaches the server through the generated client, never its code"
+	case evals:
+		return "the evals make paid model calls for development and never ship"
 	default:
 		return "tools are for development and never ship"
 	}

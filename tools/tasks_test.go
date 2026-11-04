@@ -74,7 +74,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 // No task repeats go.work's module list: the Go checks read go.work (tools/workspace). A task about one module, such
 // as the server's licences, may name it.
 func TestNoTaskListsTheModules(t *testing.T) {
-	module := regexp.MustCompile(`^(\./)?(core|server|shared|tools)(/\.\.\.)?$`)
+	module := regexp.MustCompile(`^(\./)?(core|evals|server|shared|tools)(/\.\.\.)?$`)
 	for name, task := range tasks(t) {
 		named := map[string]bool{}
 		for _, words := range commands(scripts(task)) {

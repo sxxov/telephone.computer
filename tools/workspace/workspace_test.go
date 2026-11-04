@@ -160,7 +160,7 @@ func TestRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, module := range []string{"core", "server", "shared", "tools"} {
+	for _, module := range []string{"core", "evals", "server", "shared", "tools"} {
 		if !slices.Contains(modules, module) {
 			t.Errorf("go.work does not use %s: %v", module, modules)
 		}

@@ -122,6 +122,13 @@ run = "go run ./tools/sensitivity"
 description = "Check the recipes, agents.md and the role files: format, line caps, tools lines, and that every name exists or is pending"
 run = "go run ./tools/recipes"
 
+# A paid run, and authorized validation only (C92): OPENAI_API_KEY comes from the environment or the checkout's .env,
+# which mise reads for this task alone and redacts from its output.
+[tasks.eval]
+description = "Run one task's evals against OpenAI and hold them to evals/thresholds.json (-- -task extract_window|classify_replyability; -dry-run makes no call)"
+env = { _.file = { path = ".env", redact = true } }
+run = "go run ./evals"
+
 [tasks."dev:server"]
 description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica (gitignored, kept between runs)"
 env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica", ENVIRONMENT = "dev", PUBLIC_URL = "http://localhost:{{env.DEV_SERVER_PORT}}" }

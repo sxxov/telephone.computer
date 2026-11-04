@@ -1,0 +1,339 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+
+	"telephone.computer/server/ingest"
+	"telephone.computer/server/llm"
+	"telephone.computer/shared/sensitive"
+)
+
+// extractCase is one extract_window case: what the pipeline sends for one window, and what a good answer holds.
+type extractCase struct {
+	header
+	Input  extractInput  `json:"input"`
+	Expect extractExpect `json:"expect"`
+}
+
+type extractInput struct {
+	MaxMemories  int           `json:"maxMemories"`
+	Participants []participant `json:"participants"`
+	Messages     []message     `json:"messages"`
+	Memories     []prior       `json:"memories"`
+	Remember     string        `json:"remember"`
+}
+
+type extractExpect struct {
+	// Memories is "some" or "none".
+	Memories string `json:"memories"`
+	// MinMemories is the fewest memories a window of several facts supports (1 when unset).
+	MinMemories int `json:"minMemories"`
+	// Calendar is every calendar entry of the memories together.
+	Calendar []expectedEntry `json:"calendar"`
+	// Supersedes are the prior memories the memories supersede between them.
+	Supersedes []string `json:"supersedes"`
+	// Cites are messages some memory must cite.
+	Cites []string `json:"cites"`
+	// Speakers: every memory citing Source names Speaker as its speaker (P3-04).
+	Speakers []struct {
+		Source  string `json:"source"`
+		Speaker string `json:"speaker"`
+	} `json:"speakers"`
+}
+
+// participant and message are a call's senders and messages as a case writes them, which are v1's input's.
+type participant struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Self bool   `json:"self"`
+}
+
+type message struct {
+	ID        string `json:"id"`
+	SentAt    string `json:"sentAt"`
+	Sender    string `json:"sender"`
+	Text      string `json:"text"`
+	ReplyTo   string `json:"replyTo"`
+	Truncated bool   `json:"truncated"`
+}
+
+type prior struct {
+	ID       string `json:"id"`
+	Memory   string `json:"memory"`
+	Calendar []struct {
+		ID       string `json:"id"`
+		Kind     string `json:"kind"`
+		FromDate string `json:"fromDate"`
+		ToDate   string `json:"toDate"`
+		FromAt   string `json:"fromAt"`
+		ToAt     string `json:"toAt"`
+		TimeZone string `json:"timeZone"`
+	} `json:"calendar"`
+}
+
+type expectedEntry struct {
+	Kind            string `json:"kind"`
+	FromDate        string `json:"fromDate"`
+	ToDate          string `json:"toDate"`
+	FromAt          string `json:"fromAt"`
+	ToAt            string `json:"toAt"`
+	TimeZone        string `json:"timeZone"`
+	PreviousEntryID string `json:"previousEntryId"`
+}
+
+func (c *extractCase) head() *header { return &c.header }
+
+// check holds what v1's ExtractCase narrowed: only an expectation of memories has calendar entries, and a remember
+// hint on a message worth keeping must end in a memory citing it.
+func (c *extractCase) check() error {
+	e := c.Expect
+	switch {
+	case e.Memories != "some" && e.Memories != "none":
+		return errors.New(`expect.memories is "some" or "none"`)
+	case e.Memories == "none" && len(e.Calendar) > 0:
+		return errors.New("a case expecting no memories expects no calendar entry")
+	case c.Input.Remember != "" && e.Memories == "some" && !slices.Contains(e.Cites, c.Input.Remember):
+		return errors.New("a remember hint on a message worth keeping is among expect.cites")
+	case len(c.Input.Messages) == 0 || c.Input.MaxMemories < 1:
+		return errors.New("a window has messages and a memory limit")
+	}
+	return nil
+}
+
+func participants(in []participant) []llm.Participant {
+	out := make([]llm.Participant, len(in))
+	for i, p := range in {
+		out[i] = llm.Participant{ID: p.ID, Name: p.Name, Self: p.Self}
+	}
+	return out
+}
+
+func messages(in []message) []llm.Message {
+	out := make([]llm.Message, len(in))
+	for i, m := range in {
+		out[i] = llm.Message{
+			ID: m.ID, SentAt: m.SentAt, Sender: m.Sender, Text: sensitive.NewText(m.Text), ReplyTo: m.ReplyTo,
+			Truncated: m.Truncated,
+		}
+	}
+	return out
+}
+
+// input is the call's input.
+func (c *extractCase) input() llm.ExtractInput {
+	in := llm.ExtractInput{
+		MaxMemories: c.Input.MaxMemories, Participants: participants(c.Input.Participants),
+		Messages: messages(c.Input.Messages), Remember: c.Input.Remember,
+	}
+	for _, m := range c.Input.Memories {
+		p := llm.PriorMemory{ID: m.ID, Memory: m.Memory}
+		for _, h := range m.Calendar {
+			p.Calendar = append(p.Calendar, llm.CalendarHead{
+				ID: h.ID, Kind: h.Kind, FromDate: h.FromDate, ToDate: h.ToDate, FromAt: h.FromAt, ToAt: h.ToAt,
+				TimeZone: h.TimeZone,
+			})
+		}
+		in.Memories = append(in.Memories, p)
+	}
+	return in
+}
+
+// run makes the case's one extract_window call, as v1's runner did, and grades the answer.
+func (c *extractCase) run(ctx context.Context, models Models, call llm.Call) (map[string]grade, *confusion) {
+	in := c.input()
+	out, err := models.Extract(ctx, call, in)
+	return gradeExtract(c, in, out, llm.KindOf(err)), nil
+}
+
+// gradeExtract grades an answer as v1's evals/graders/extract-window.ts did. remember applies only to a case with
+// the hint, and created only to a case of a kind of memory that expects some.
+func gradeExtract(c *extractCase, in llm.ExtractInput, out llm.ExtractOutput, kind llm.Kind) map[string]grade {
+	grades := map[string]grade{
+		"schema":    extractSchema(out, kind),
+		"candidate": candidate(c, out, kind),
+		"citations": citations(c, in, out, kind),
+		"calendar":  calendar(c, out, kind),
+	}
+	if c.Input.Remember != "" {
+		grades["remember"] = remember(c, out, kind)
+	}
+	if c.Expect.Memories == "some" && slices.ContainsFunc(c.Tags, func(tag string) bool {
+		return slices.Contains(memoryKindTags, tag)
+	}) {
+		grades["created"] = created(c, out, kind)
+	}
+	return grades
+}
+
+// extractSchema: an answer whose every memory keeps the memory contract.
+func extractSchema(out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	for _, m := range out.Memories {
+		if !ingest.MeetsContract(m) {
+			return failed("contract")
+		}
+	}
+	return pass
+}
+
+func (c *extractCase) least() int { return max(c.Expect.MinMemories, 1) }
+
+// candidate: memories exactly when the case expects some, at least its minimum, superseding exactly the expected prior
+// memories between them, each attributed to the expected speaker.
+func candidate(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	n := len(out.Memories)
+	switch {
+	case c.Expect.Memories == "none" && n == 0:
+		return pass
+	case c.Expect.Memories == "none":
+		return failed("unexpected")
+	case n == 0:
+		return failed("missing")
+	case n < c.least():
+		return failed("too_few")
+	}
+	var superseded []string
+	for _, m := range out.Memories {
+		superseded = append(superseded, m.SupersedesIDs...)
+	}
+	if !sameSet(c.Expect.Supersedes, superseded) {
+		return failed("supersedes")
+	}
+	for _, s := range c.Expect.Speakers {
+		for _, m := range out.Memories {
+			if slices.Contains(m.SourceRefIDs, s.Source) && m.SpeakerRef != s.Speaker {
+				return failed("speaker")
+			}
+		}
+	}
+	return pass
+}
+
+func sameSet(a, b []string) bool {
+	set := func(ids []string) map[string]bool {
+		m := map[string]bool{}
+		for _, id := range ids {
+			m[id] = true
+		}
+		return m
+	}
+	return maps.Equal(set(a), set(b))
+}
+
+// citations: the pipeline's own validation (ingest.Admit) keeps every memory, and some memory cites each message the
+// case requires. No memories passes. A failure names the first reason in order of name.
+func citations(c *extractCase, in llm.ExtractInput, out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	if len(out.Memories) == 0 {
+		return pass
+	}
+	if _, rejected := ingest.Admit(out.Memories, ingest.ScopeOf(in), map[string]bool{}); len(rejected) > 0 {
+		return failed(string(slices.Sorted(maps.Keys(rejected))[0]))
+	}
+	return citesAll(c, out, "required_not_cited")
+}
+
+func citesAll(c *extractCase, out llm.ExtractOutput, code string) grade {
+	cited := map[string]bool{}
+	for _, m := range out.Memories {
+		for _, ref := range m.SourceRefIDs {
+			cited[ref] = true
+		}
+	}
+	for _, ref := range c.Expect.Cites {
+		if !cited[ref] {
+			return failed(code)
+		}
+	}
+	return pass
+}
+
+// calendar: the memories' calendar entries together equal the expected ones as a multiset: no invented midnight,
+// time, zone or date, no entry twice, none missing.
+func calendar(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	var actual, expected []string
+	for _, m := range out.Memories {
+		for _, e := range m.Calendar {
+			actual = append(actual, entryKey(e))
+		}
+	}
+	for _, e := range c.Expect.Calendar {
+		expected = append(expected, entryKey(llm.CalendarEntry{
+			Kind: e.Kind, PreviousEntryID: e.PreviousEntryID, FromDate: e.FromDate, ToDate: e.ToDate,
+			FromAt: e.FromAt, ToAt: e.ToAt, TimeZone: e.TimeZone,
+		}))
+	}
+	slices.Sort(actual)
+	slices.Sort(expected)
+	switch {
+	case len(actual) > len(expected):
+		return failed("extra_entry")
+	case len(actual) < len(expected):
+		return failed("missing_entry")
+	case !slices.Equal(actual, expected):
+		return failed("wrong_entry")
+	}
+	return pass
+}
+
+// entryKey is what the calendar grade compares of an entry: its kind's own fields and its predecessor.
+func entryKey(e llm.CalendarEntry) string {
+	switch e.Kind {
+	case "date":
+		return "date|" + e.FromDate + "|" + e.ToDate + "|" + e.PreviousEntryID
+	case "instant", "range":
+		return e.Kind + "|" + e.FromAt + "|" + e.ToAt + "|" + e.TimeZone + "|" + e.PreviousEntryID
+	}
+	return e.Kind + "|" + e.PreviousEntryID
+}
+
+// remember: the hinted message ends in memories that all cite it, as many as the case expects, or in none when it
+// holds nothing worth keeping (P3-18).
+func remember(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	n := len(out.Memories)
+	switch {
+	case c.Expect.Memories == "none" && n == 0:
+		return pass
+	case c.Expect.Memories == "none":
+		return failed("unexpected")
+	case n == 0:
+		return failed("missing")
+	}
+	for _, m := range out.Memories {
+		if !slices.Contains(m.SourceRefIDs, c.Input.Remember) {
+			return failed("hint_not_cited")
+		}
+	}
+	if n < c.least() {
+		return failed("too_few")
+	}
+	return pass
+}
+
+// created: a case of a kind of useful message returns the expected number of memories, each required message cited
+// (P3-18).
+func created(c *extractCase, out llm.ExtractOutput, kind llm.Kind) grade {
+	if kind != llm.OK {
+		return failed(string(kind))
+	}
+	if len(out.Memories) < c.least() {
+		return failed("missing")
+	}
+	return citesAll(c, out, "required_not_cited")
+}
