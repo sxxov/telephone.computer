@@ -5,7 +5,7 @@ import Foundation
 
 /// PinRefusal is why the core refused a pin.
 public enum PinRefusal: Int32, CaseIterable, Hashable, Sendable, ProtoEnum {
-    /// The login already has as many pinned chats as its source allows: three on WhatsApp.
+    /// The login already has as many pinned chats as its source allows.
     case tooMany = 1
 }
 

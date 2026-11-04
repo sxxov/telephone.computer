@@ -53,7 +53,7 @@ message SetPinnedResponse {
 // PinRefusal is why the core refused a pin.
 enum PinRefusal {
   PIN_REFUSAL_UNSPECIFIED = 0;
-  // The login already has as many pinned chats as its source allows: three on WhatsApp.
+  // The login already has as many pinned chats as its source allows.
   PIN_REFUSAL_TOO_MANY = 1;
 }
 

@@ -58,18 +58,19 @@ public protocol CoreAPI: Sendable {
     func start(_ request: StartRequest) async throws
     /// Foreground ends every Background and Wake sent before it. If the logins are not connected, it connects them;
     /// otherwise it probes each, within core/core's probeDeadline, and replaces the connection of each login whose probe
-    /// fails or runs out. Then it wakes the outbox and sync. It answers once every probe has passed or its replacement
-    /// has begun.
+    /// fails or runs out. It answers once every probe has passed or its replacement has begun. Not built yet: waking the
+    /// outbox and sync after.
     func foreground() async throws
-    /// Background flushes the outbox and keeps the connections for a grace, core/core's backgroundGrace, ending before the
-    /// deadline, so a quick return keeps them. Then it disconnects every login, lets open transactions finish and holds
-    /// new ones, and answers once no login is connected and no transaction is open. Foreground ends the grace early, and
-    /// the connections stay.
+    /// Background keeps the connections for a grace, core/core's backgroundGrace, ending before the deadline, so a quick
+    /// return keeps them. Then it disconnects every login, and answers once none is connected. Foreground ends the grace
+    /// early, and the connections stay. Not built yet: flushing the outbox first, and letting open transactions finish
+    /// and holding new ones before it answers.
     func background(_ request: BackgroundRequest) async throws
     /// Wake runs one bounded pass while the app is away. A doorbell runs the background sync of the one login it names,
     /// and nothing when it names none the core knows. A refresh, which has no doorbell, connects every login for
-    /// core/core's refreshFor. It answers before the deadline, once no login is connected and no transaction is open. In
-    /// the foreground the connections are live already, so it does nothing.
+    /// core/core's refreshFor. It answers before the deadline, once no login is connected. In the foreground the
+    /// connections are live already, so it does nothing. Not built yet: registering push channels, so no doorbell names
+    /// a login the core knows; and answering only once no transaction is open.
     func wake(_ request: WakeRequest) async throws
     /// NetworkChanged reports the device's connectivity. Back online in the foreground, the core resets every connection
     /// at once, since a connection made on the old network is dead; offline, it waits for the next report.

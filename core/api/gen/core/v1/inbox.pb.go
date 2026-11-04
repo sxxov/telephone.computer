@@ -28,7 +28,7 @@ type PinRefusal int32
 
 const (
 	PinRefusal_PIN_REFUSAL_UNSPECIFIED PinRefusal = 0
-	// The login already has as many pinned chats as its source allows: three on WhatsApp.
+	// The login already has as many pinned chats as its source allows.
 	PinRefusal_PIN_REFUSAL_TOO_MANY PinRefusal = 1
 )
 

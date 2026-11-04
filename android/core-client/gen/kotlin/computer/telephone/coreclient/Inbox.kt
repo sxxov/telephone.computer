@@ -7,7 +7,7 @@ import java.time.Instant
 
 // PinRefusal is why the core refused a pin.
 enum class PinRefusal(override val number: Int) : ProtoEnum {
-    // The login already has as many pinned chats as its source allows: three on WhatsApp.
+    // The login already has as many pinned chats as its source allows.
     TOO_MANY(1),
 }
 
