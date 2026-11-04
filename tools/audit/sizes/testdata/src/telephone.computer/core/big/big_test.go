@@ -1,6 +1,6 @@
 package big
 
-// A test file may run to 800 lines.
+// A test file may run to its own cap, sizes.TestFileLines.
 
 
 

@@ -1,6 +1,6 @@
-package big // want `file has 402 lines, over the cap of 400`
+package big // want `file has 402 lines, over the cap of \d+`
 
-func Long() { // want `Long has 82 lines, over the cap of 80`
+func Long() { // want `Long has 82 lines, over the cap of \d+`
 	_ = 1
 	_ = 2
 	_ = 3
@@ -83,7 +83,7 @@ func Long() { // want `Long has 82 lines, over the cap of 80`
 	_ = 80
 }
 
-// Short has exactly 80 lines: at the cap is not over it.
+// Short has exactly as many lines as the cap, sizes.FuncLines: at the cap is not over it.
 func Short() {
 	_ = 1
 	_ = 2

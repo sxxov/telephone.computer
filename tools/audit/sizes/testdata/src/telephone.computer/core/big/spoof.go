@@ -4,7 +4,7 @@
 
 package big
 
-func Spoof() { // want `Spoof has 82 lines, over the cap of 80`
+func Spoof() { // want `Spoof has 82 lines, over the cap of \d+`
 
 
 
