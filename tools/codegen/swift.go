@@ -114,7 +114,7 @@ func swiftType(b *strings.Builder, a *api, m *protogen.Message, in string) {
 func swiftField(f *protogen.Field) string {
 	t := ""
 	switch {
-	case f.Message != nil && f.Message.Desc.FullName() == timestamp:
+	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
 		t = "Date"
 	case f.Message != nil:
 		t = typeName(f.Message.Desc)

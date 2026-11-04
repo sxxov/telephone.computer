@@ -141,7 +141,7 @@ func (s *server) request(m *protogen.Message) error {
 		} else {
 			sets = append(append(append(sets, f.GoName, ": "), value...), ",\n")
 		}
-		if f.Message != nil && f.Message.Desc.FullName() != timestamp {
+		if f.Message != nil && f.Message.Desc.FullName() != privacy.Timestamp {
 			nested = append(nested, f.Message)
 		}
 	}
@@ -196,7 +196,7 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		return nil, nil, fmt.Errorf("content is text or media: a %s field may not declare SENSITIVITY_CONTENT", kind)
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil
-	case f.Message != nil && f.Message.Desc.FullName() == timestamp:
+	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
 		return list(goTime.Ident("Time")), append(get, ".AsTime()"), nil
 	case f.Message != nil && f.Message.GoIdent.GoImportPath != f.Parent.GoIdent.GoImportPath:
 		return nil, nil, errors.New("a message from another package is not supported in a server request")

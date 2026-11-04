@@ -6,9 +6,14 @@ package privacy
 import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 )
+
+// Timestamp is google.protobuf.Timestamp's name: an instant, which holds no text, and the one well-known type the
+// generated code gives a type of its own (a time.Time, a Date, an Instant).
+var Timestamp = (&timestamppb.Timestamp{}).ProtoReflect().Descriptor().FullName()
 
 // Level is the sensitivity fd declares, UNSPECIFIED when it declares none. A map field's is the option on the map field
 // itself; the fields of its synthetic entry declare nothing.

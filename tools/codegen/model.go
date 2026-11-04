@@ -135,8 +135,8 @@ func supported(f *protogen.Field) error {
 	case f.Desc.HasOptionalKeyword():
 		return fmt.Errorf("optional is not supported")
 	case f.Message != nil:
-		if f.Message.Desc.FullName().Parent() == "google.protobuf" && f.Message.Desc.FullName() != timestamp {
-			return fmt.Errorf("only google.protobuf.Timestamp is supported")
+		if f.Message.Desc.FullName().Parent() == "google.protobuf" && f.Message.Desc.FullName() != privacy.Timestamp {
+			return fmt.Errorf("only %s is supported", privacy.Timestamp)
 		}
 		return nil
 	case f.Desc.IsList():
@@ -149,8 +149,6 @@ func supported(f *protogen.Field) error {
 	}
 	return nil
 }
-
-const timestamp = "google.protobuf.Timestamp"
 
 // printers are the Swift names of CustomStringConvertible's and CustomDebugStringConvertible's requirements.
 var printers = lang.Set("description debugDescription")

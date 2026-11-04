@@ -145,7 +145,7 @@ func extends(supers []string) string {
 func kotlinField(f *protogen.Field) string {
 	t := ""
 	switch {
-	case f.Message != nil && f.Message.Desc.FullName() == timestamp:
+	case f.Message != nil && f.Message.Desc.FullName() == privacy.Timestamp:
 		t = "Instant"
 	case f.Message != nil:
 		t = typeName(f.Message.Desc)
@@ -225,7 +225,7 @@ func kotlinCodec(b *strings.Builder, m *protogen.Message, in string) {
 }
 
 func kotlinCodecOf(f *protogen.Field) string {
-	if f.Message.Desc.FullName() == timestamp {
+	if f.Message.Desc.FullName() == privacy.Timestamp {
 		return "TimestampCodec"
 	}
 	return typeName(f.Message.Desc)
