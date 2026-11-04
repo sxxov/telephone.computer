@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"time"
 
 	"telephone.computer/shared/sensitive"
 )
@@ -27,9 +28,13 @@ const (
 	TimeZoneLengthMax = 100
 )
 
-// InstantLayout is the canonical UTC instant with milliseconds that a call's send times and calendar entries are
-// written in, as instantPattern matches it.
-const InstantLayout = "2006-01-02T15:04:05.000Z"
+const (
+	// InstantLayout is the canonical UTC instant with milliseconds that a call's send times and calendar entries are
+	// written in, as instantPattern matches it.
+	InstantLayout = "2006-01-02T15:04:05.000Z"
+	// InstantUnit is InstantLayout's precision: an instant it writes is a whole number of them.
+	InstantUnit = time.Millisecond
+)
 
 // The patterns the schema gives the model for calendar values; the memory contract checks the dates and zones
 // properly.

@@ -3,7 +3,6 @@ package ingest
 import (
 	"context"
 	"strconv"
-	"time"
 
 	"telephone.computer/server/llm"
 	"telephone.computer/shared/sensitive"
@@ -81,8 +80,8 @@ func recalled(ctx context.Context, models *llm.Gateway, w Window, texts []sensit
 }
 
 // resolve is a memory the gateway kept, under stored identities: messages at their revisions, senders as sender
-// refs, prior memories and calendar entries by id. It spans its cited messages' send times, as the call showed them to
-// the millisecond, end exclusive.
+// refs, prior memories and calendar entries by id. It spans its cited messages' send times as the call showed them,
+// cut to llm.InstantUnit, and ends one InstantUnit after the last, exclusive.
 func (p plan) resolve(a llm.Extracted) Memory {
 	source := func(ref string) Source {
 		m := p.messages[ref]
@@ -92,11 +91,11 @@ func (p plan) resolve(a llm.Extracted) Memory {
 		Subject: p.participants.stored[a.SubjectRef]}
 	for i, ref := range a.SourceRefIDs {
 		memory.Sources = append(memory.Sources, source(ref))
-		at := p.messages[ref].sentAt.UTC().Truncate(time.Millisecond)
+		at := p.messages[ref].sentAt.UTC().Truncate(llm.InstantUnit)
 		if i == 0 || at.Before(memory.SourceStart) {
 			memory.SourceStart = at
 		}
-		if end := at.Add(time.Millisecond); i == 0 || end.After(memory.SourceEnd) {
+		if end := at.Add(llm.InstantUnit); i == 0 || end.After(memory.SourceEnd) {
 			memory.SourceEnd = end
 		}
 	}

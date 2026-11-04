@@ -6,7 +6,7 @@
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of the two. No method
 // of this package returns content; Len returns only a length. An Err is the one value that keeps another: errors.Is
 // and errors.As see the error it wraps, and errors.As hands it back to a target of its type or of any interface it
-// implements, such as interface{ Unwrap() error }, whose text then prints; Err refuses interface targets before raw
+// implements, such as interface{ Unwrap() error }, whose text then prints. Err is to refuse such targets before raw
 // content reaches the server.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
