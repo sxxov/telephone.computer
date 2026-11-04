@@ -23,16 +23,22 @@ func Short(pkgPath string) string { return strings.TrimPrefix(pkgPath, Root+"/")
 // Connect is the import path of Connect's Go runtime, which serves and calls the server API.
 const Connect = "connectrpc.com/connect"
 
-// Sensitive is the import path of shared/sensitive, whose types are the only ones raw content travels in.
+// Sensitive is the import path of shared/sensitive, whose types are the only ones raw content and the server's
+// secrets travel in.
 const Sensitive = Root + "/shared/sensitive"
 
 // ContentPath are the packages that read raw content (RFC §7.4): the pipeline and its OpenAI client. Only they may
-// reveal a sensitive value, and they hold the content path's own rules.
+// reveal raw content (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
 var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 
 // Encoders are the request encoder: the functions of server/llm that write content into a request body, the one place
 // on the content path a revealed value may go as it is (tools/analyzers/sensitive).
 var Encoders = []string{Root + "/server/llm.encode", Root + "/server/llm.encodeForm"}
+
+// SecretReaders are the packages that check or use a secret, a credential: they may reveal one
+// (sensitive.RevealSecret), and use a schema field that declares SENSITIVITY_SECRET. server/identity checks the
+// sign-in providers' ID tokens and issues and checks sessions; server/replica signs the bucket's requests with its key.
+var SecretReaders = []string{Root + "/server/identity", Root + "/server/replica"}
 
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and

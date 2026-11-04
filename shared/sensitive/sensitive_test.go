@@ -19,16 +19,18 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// The content the tests wrap holds the sentinel, which logtest.Holds finds in any form a printer or an encoder
-// writes it.
+// The content and the secret the tests wrap hold the sentinel, which logtest.Holds finds in any form a printer or an
+// encoder writes it.
 const (
-	textContent  = logtest.Sentinel + " 明天见"
-	mediaContent = "media " + logtest.Sentinel
+	textContent   = logtest.Sentinel + " 明天见"
+	mediaContent  = "media " + logtest.Sentinel
+	secretContent = "token." + logtest.Sentinel
 )
 
 var (
-	text  = NewText(textContent)
-	media = NewMedia([]byte(mediaContent))
+	text   = NewText(textContent)
+	media  = NewMedia([]byte(mediaContent))
+	secret = NewSecret(secretContent)
 	// failure is a foreign error that quotes content, as a decoder's can, wrapped.
 	failure = NewErr(fmt.Errorf("invalid character in %q: %w", textContent, io.ErrUnexpectedEOF))
 )
@@ -37,12 +39,14 @@ type exported struct {
 	ID   string
 	Body Text
 	Blob Media
+	Key  Secret
 }
 
 type unexported struct {
 	id   string
 	body Text
 	blob Media
+	key  Secret
 }
 
 type embedding struct {
@@ -63,15 +67,19 @@ var values = []struct {
 	{"the zero Text", Text{}, true},
 	{"a Media", media, true},
 	{"a pointer to a Media", &media, true},
-	{"exported fields", exported{"m1", text, media}, true},
-	{"a pointer to exported fields", &exported{"m1", text, media}, true},
-	{"unexported fields", unexported{"m1", text, media}, false},
-	{"a pointer to unexported fields", &unexported{"m1", text, media}, false},
+	{"a Secret", secret, true},
+	{"a pointer to a Secret", &secret, true},
+	{"the zero Secret", Secret{}, true},
+	{"exported fields", exported{"m1", text, media, secret}, true},
+	{"a pointer to exported fields", &exported{"m1", text, media, secret}, true},
+	{"unexported fields", unexported{"m1", text, media, secret}, false},
+	{"a pointer to unexported fields", &unexported{"m1", text, media, secret}, false},
 	{"an embedding type redacts entirely", embedding{text, "m1"}, true},
 	{"a slice", []Text{text, text}, true},
 	{"a map", map[string]Media{"a": media}, true},
-	{"an interface slice", []any{"m1", text, media}, true},
-	{"unexported fields in a slice", []unexported{{"m1", text, media}}, false},
+	{"a map of secrets", map[string]Secret{"a": secret}, true},
+	{"an interface slice", []any{"m1", text, media, secret}, true},
+	{"unexported fields in a slice", []unexported{{"m1", text, media, secret}}, false},
 	{"an Err", failure, true},
 	// fmt prints the outer error's Error() for every verb, %x as hex, which holds Redacted's bytes but not its text.
 	{"an Err wrapped again", fmt.Errorf("upstream: %w", failure), false},
@@ -107,8 +115,10 @@ func TestFormattingPrintsRedacted(t *testing.T) {
 		})
 	}
 	for name, output := range map[string]string{
-		"String":   text.String(),
-		"GoString": media.GoString(),
+		"String":          text.String(),
+		"GoString":        media.GoString(),
+		"Secret.String":   secret.String(),
+		"Secret.GoString": secret.GoString(),
 	} {
 		if output != Redacted {
 			t.Errorf("%s = %q, want %q", name, output, Redacted)
@@ -160,8 +170,12 @@ func TestEncodingPrintsRedacted(t *testing.T) {
 		{"a pointer to a Text", "json", &text, `"[redacted]"`},
 		{"a nil pointer to a Text", "json", nothing, `null`},
 		{"a Media", "json", media, `"[redacted]"`},
-		{"exported fields", "json", exported{"m1", text, media}, `{"ID":"m1","Body":"[redacted]","Blob":"[redacted]"}`},
-		{"unexported fields are left out", "json", unexported{"m1", text, media}, `{}`},
+		{"a Secret", "json", secret, `"[redacted]"`},
+		{
+			"exported fields", "json", exported{"m1", text, media, secret},
+			`{"ID":"m1","Body":"[redacted]","Blob":"[redacted]","Key":"[redacted]"}`,
+		},
+		{"unexported fields are left out", "json", unexported{"m1", text, media, secret}, `{}`},
 		{"an embedding type redacts entirely", "json", embedding{text, "m1"}, `"[redacted]"`},
 		{"a slice", "json", []Text{text, {}}, `["[redacted]","[redacted]"]`},
 		{"a map", "json", map[string]Media{"a": media}, `{"a":"[redacted]"}`},
@@ -204,7 +218,8 @@ func TestGobRefuses(t *testing.T) {
 		{"a Text", text},
 		{"a pointer to a Text", &text},
 		{"a Media", media},
-		{"exported fields", exported{"m1", text, media}},
+		{"a Secret", secret},
+		{"exported fields", exported{"m1", text, media, secret}},
 		{"an embedding type", embedding{text, "m1"}},
 		{"a slice", []Text{text, text}},
 		{"a map", map[string]Media{"a": media}},
@@ -237,6 +252,8 @@ func TestRevealReturnsTheContent(t *testing.T) {
 		{"the zero Media", RevealMedia(Media{}) == nil, true},
 		{"a nil Media", RevealMedia(NewMedia(nil)) == nil, true},
 		{"a Media's bytes are not copied", &RevealMedia(NewMedia(handed))[0] == &handed[0], true},
+		{"a Secret", RevealSecret(secret), secretContent},
+		{"the zero Secret", RevealSecret(Secret{}), ""},
 	}
 	for _, tc := range cases {
 		if tc.got != tc.want {
@@ -255,6 +272,8 @@ func TestLenCountsBytesWithoutRevealing(t *testing.T) {
 		{"a Media", media.Len(), len(mediaContent)},
 		{"the zero Media", Media{}.Len(), 0},
 		{"a nil Media", NewMedia(nil).Len(), 0},
+		{"a Secret", secret.Len(), len(secretContent)},
+		{"the zero Secret", Secret{}.Len(), 0},
 	}
 	for _, tc := range cases {
 		if tc.got != tc.want {
@@ -291,9 +310,9 @@ func TestErrKeepsIsAndAs(t *testing.T) {
 	}
 }
 
-// Comparing two values with == would test their content without revealing it.
+// Comparing two values with == would test what they hold without revealing it: a guess at a credential among them.
 func TestValuesAreIncomparable(t *testing.T) {
-	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media]()} {
+	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret]()} {
 		if kind.Comparable() {
 			t.Errorf("%s is comparable", kind)
 		}
@@ -304,7 +323,9 @@ func TestValuesAreIncomparable(t *testing.T) {
 // that returned content would be a way out the analyzer misses.
 func TestEveryMethodRedacts(t *testing.T) {
 	methods := []string{}
-	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[*Err]()} {
+	for _, kind := range []reflect.Type{
+		reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret](), reflect.TypeFor[*Err](),
+	} {
 		for method := range kind.Methods() {
 			methods = append(methods, kind.String()+"."+method.Name)
 		}
@@ -314,6 +335,8 @@ func TestEveryMethodRedacts(t *testing.T) {
 		"sensitive.Text.MarshalJSON", "sensitive.Text.MarshalText", "sensitive.Text.String",
 		"sensitive.Media.Format", "sensitive.Media.GoString", "sensitive.Media.Len", "sensitive.Media.LogValue",
 		"sensitive.Media.MarshalJSON", "sensitive.Media.MarshalText", "sensitive.Media.String",
+		"sensitive.Secret.Format", "sensitive.Secret.GoString", "sensitive.Secret.Len", "sensitive.Secret.LogValue",
+		"sensitive.Secret.MarshalJSON", "sensitive.Secret.MarshalText", "sensitive.Secret.String",
 		// As and Is return a bool; As hands back the wrapped error only into a target of a type the caller names.
 		"*sensitive.Err.As", "*sensitive.Err.Error", "*sensitive.Err.Format", "*sensitive.Err.GoString",
 		"*sensitive.Err.Is", "*sensitive.Err.LogValue", "*sensitive.Err.MarshalJSON", "*sensitive.Err.MarshalText",

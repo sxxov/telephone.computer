@@ -6,11 +6,13 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-func Handle(text sensitive.Text, media sensitive.Media) {
+func Handle(text sensitive.Text, media sensitive.Media, token sensitive.Secret) {
 	slog.Info("window", "text", sensitive.RevealText(text)) // want `RevealText reveals raw content: only server/ingest and server/llm may`
 	reveal := sensitive.RevealMedia                         // want `RevealMedia reveals raw content`
 	_ = reveal(media)
-	slog.Info("window", "text", text)                   // a redacted value is fine
+	_ = sensitive.RevealSecret(token)       // want `RevealSecret reveals a secret: only server/identity and server/replica may`
+	slog.Info("window", "text", text)       // a redacted value is fine
 	wrapped := sensitive.NewText("a reply") // wrapping is allowed anywhere
 	_ = wrapped
+	_ = sensitive.NewSecret("issued")
 }

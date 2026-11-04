@@ -1,8 +1,10 @@
-// Package sensitive keeps raw content in shared/sensitive values. Raw content lives in them, and they print as
-// [redacted]; only server/ingest and server/llm may reveal what they hold, through sensitive.RevealText and
-// sensitive.RevealMedia, so a reveal anywhere else is reported. In those two packages, a revealed value may only be
-// wrapped again, given to the request encoder or reduced to a fact (flow.go); and an error made outside them may print
-// what it was given, so each must leave them wrapped in sensitive.NewErr (errs.go). Reflection's way around the values
+// Package sensitive keeps raw content and the server's secrets in shared/sensitive values. They live in them, and they
+// print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
+// sensitive.RevealMedia (scope.ContentPath), and only the packages that check or use a credential may reveal a secret,
+// through sensitive.RevealSecret (scope.SecretReaders), so a reveal anywhere else is reported; any other Reveal
+// function no package may call, until this analyzer names its readers. In the content path, a revealed value may only
+// be wrapped again, given to the request encoder or reduced to a fact (flow.go); and an error made outside it may print
+// what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go). Reflection's way around the values
 // is nounsafe's to report.
 package sensitive
 
@@ -18,26 +20,43 @@ import (
 // Reveal is the name prefix of every function or method of shared/sensitive that hands out the raw value.
 const Reveal = "Reveal"
 
-// Analyzer reports any use of a Reveal function or method of shared/sensitive outside server/ingest and server/llm;
-// and in them, each use of a revealed value that may let it out, and each return of an error that may have been made
-// outside them, unwrapped.
+// readers are, by function, the packages that may call it, and what it reveals. The sensitive package itself defines
+// how, so it may call every one.
+var readers = map[string]struct {
+	what     string
+	packages []string
+}{
+	"RevealText":   {"raw content", scope.ContentPath},
+	"RevealMedia":  {"raw content", scope.ContentPath},
+	"RevealSecret": {"a secret", scope.SecretReaders},
+}
+
+// Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
+// and in the content path, each use of a revealed value that may let it out, and each return of an error that may have
+// been made outside it, unwrapped.
 var Analyzer = &analysis.Analyzer{
 	Name: "sensitive",
-	Doc: "reports revealing a shared/sensitive value outside server/ingest and server/llm, a revealed value going " +
-		"elsewhere than a new sensitive value, the request encoder or a fact in them, and an error made outside them " +
-		"leaving them without sensitive.NewErr",
+	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
+		"server/llm, a secret outside the packages that check or use a credential; and in server/ingest and " +
+		"server/llm, a revealed value going elsewhere than a new sensitive value, the request encoder or a fact, and " +
+		"an error made outside them leaving them without sensitive.NewErr",
 	Run: run,
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	switch {
-	case scope.Under(pass.Pkg.Path(), scope.ContentPath...):
-		checkErrors(pass)
-		checkFlow(pass)
-		return nil, nil
-	case scope.Under(pass.Pkg.Path(), scope.Sensitive): // it defines how a value is revealed
+	if scope.Under(pass.Pkg.Path(), scope.Sensitive) { // it defines how a value is revealed
 		return nil, nil
 	}
+	checkReveals(pass)
+	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
+		checkErrors(pass)
+		checkFlow(pass)
+	}
+	return nil, nil
+}
+
+// checkReveals reports each Reveal function of shared/sensitive used outside the packages that may call it.
+func checkReveals(pass *analysis.Pass) {
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			ident, ok := node.(*ast.Ident)
@@ -45,11 +64,27 @@ func run(pass *analysis.Pass) (any, error) {
 				return true
 			}
 			obj := pass.TypesInfo.Uses[ident]
-			if obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == scope.Sensitive && strings.HasPrefix(obj.Name(), Reveal) {
-				pass.Reportf(ident.Pos(), "%s reveals raw content: only server/ingest and server/llm may", obj.Name())
+			if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != scope.Sensitive || !strings.HasPrefix(obj.Name(), Reveal) {
+				return true
+			}
+			reader, known := readers[obj.Name()]
+			switch {
+			case !known:
+				pass.Reportf(ident.Pos(), "%s reveals a sensitive value, and no package may until the sensitive "+
+					"analyzer names its readers", obj.Name())
+			case !scope.Under(pass.Pkg.Path(), reader.packages...):
+				pass.Reportf(ident.Pos(), "%s reveals %s: only %s may", obj.Name(), reader.what, short(reader.packages))
 			}
 			return true
 		})
 	}
-	return nil, nil
+}
+
+// short names packages as messages do (scope.Short): "server/ingest and server/llm".
+func short(packages []string) string {
+	names := make([]string, len(packages))
+	for i, pkg := range packages {
+		names[i] = scope.Short(pkg)
+	}
+	return strings.Join(names, " and ")
 }

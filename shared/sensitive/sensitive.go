@@ -1,16 +1,18 @@
 // Package sensitive holds raw content on the server: message text, media, and anything that may echo them, such as
-// an upstream error body. A value prints, logs and encodes as [redacted] however it is reached: through fmt, log,
-// log/slog, encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob refuses it.
+// an upstream error body. It holds the server's secrets too: a credential a request carries, or a key from its
+// configuration. A value prints, logs and encodes as [redacted] however it is reached: through fmt, log, log/slog,
+// encoding/json or an encoding.TextMarshaler, directly or inside another value. encoding/gob refuses it.
 //
-// Wrapping is allowed anywhere. The only ways back to the content are RevealText and RevealMedia. They are functions,
-// not methods, so that no interface or type constraint can reach them: every unwrap names one of the two. No method
-// of this package returns content; Len returns only a length. An Err is the one value that keeps another: errors.Is
-// and errors.As see the error it wraps, and errors.As hands it back to a target of its type or of any interface it
-// implements, such as interface{ Unwrap() error }, whose text then prints. Err is to refuse such targets before raw
-// content reaches the server.
+// Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia and RevealSecret. They are functions,
+// not methods, so that no interface or type constraint can reach them: every unwrap names one of them. No method of
+// this package returns what a value holds; Len returns only a length. An Err is the one value that keeps another:
+// errors.Is and errors.As see the error it wraps, and errors.As hands it back to a target of its type or of any
+// interface it implements, such as interface{ Unwrap() error }, whose text then prints. Err is to refuse such targets
+// before raw content reaches the server.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
-//   - RevealText and RevealMedia are used only in server/ingest and server/llm (and here, by Len);
+//   - RevealText and RevealMedia are used only in server/ingest and server/llm, and RevealSecret only in the packages
+//     that check or use a credential, server/identity and server/replica (and each here, by Len);
 //   - every error that leaves server/ingest or server/llm and was made outside them is an Err
 //     (tools/analyzers/sensitive/errs.go, a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
@@ -27,7 +29,7 @@ import (
 // Redacted is what every sensitive value prints, logs and encodes as.
 const Redacted = "[redacted]"
 
-// redacted gives Text and Media their printing and encoding methods.
+// redacted gives Text, Media and Secret their printing and encoding methods.
 type redacted struct{}
 
 // String implements fmt.Stringer.
@@ -98,6 +100,29 @@ func RevealMedia(media Media) []byte {
 
 // Len is the media's size in bytes, so admission can check window.MediaBytesMax without revealing it.
 func (media Media) Len() int { return len(RevealMedia(media)) }
+
+// Secret is a credential: an ID token or a nonce a request carries, or a key from the server's configuration. The
+// server never logs or prints one, and keeps one only as its digest (shared/digest). The zero Secret is empty.
+type Secret struct {
+	redacted
+	// reveal is a closure for the reasons Text's is.
+	reveal func() string
+}
+
+// NewSecret wraps a credential.
+func NewSecret(secret string) Secret { return Secret{reveal: func() string { return secret }} }
+
+// RevealSecret returns the credential. Only the packages that check or use one, server/identity and server/replica,
+// may call it.
+func RevealSecret(secret Secret) string {
+	if secret.reveal == nil {
+		return ""
+	}
+	return secret.reveal()
+}
+
+// Len is the credential's length in bytes, so code that may not reveal it can still tell whether one is set.
+func (secret Secret) Len() int { return len(RevealSecret(secret)) }
 
 // Err is an error that may quote raw content: one that a dependency, the standard library or an upstream returned to
 // server/ingest or server/llm, such as a decoder's, which can quote its input. It prints, logs and encodes as Redacted,
