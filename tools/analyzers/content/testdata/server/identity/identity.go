@@ -1,4 +1,4 @@
-// Package identity checks and issues credentials (scope.SecretReaders), so it may use a secret field. It may print one
+// Package identity checks and issues credentials (scope.SecretFields), so it may use a secret field. It may print one
 // no more than any other package may, nor use content.
 package identity
 

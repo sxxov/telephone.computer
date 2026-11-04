@@ -44,7 +44,7 @@ func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions,
 	_ = w.GetDraft()    // want `uses content field fixture.v1.Wrapped.draft`
 	read := r.GetText   // want `uses content field fixture.v1.EchoRequest.text`
 	_ = read
-	_ = r.GetToken() // want `uses secret field fixture.v1.EchoRequest.token: here a secret is a sensitive.Secret, which the generated handlers make, and only the packages that check or use a credential \(scope.SecretReaders\) use one`
+	_ = r.GetToken() // want `uses secret field fixture.v1.EchoRequest.token: here a secret is a sensitive.Secret, which the generated handlers make, and only the packages that issue or check one \(scope.SecretFields\) use the field`
 	return text
 }
 

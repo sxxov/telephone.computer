@@ -37,10 +37,15 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 var Encoders = []string{Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize"}
 
 // SecretReaders are the packages that check or use a secret, a credential: they may reveal one
-// (sensitive.RevealSecret), and use a schema field that declares SENSITIVITY_SECRET. server/identity checks the
-// sign-in providers' ID tokens and issues and checks sessions; server/llm sends OpenAI its API key; server/replica
-// signs the bucket's requests with its key.
+// (sensitive.RevealSecret). server/identity checks the sign-in providers' ID tokens and issues and checks sessions;
+// server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key.
 var SecretReaders = []string{Root + "/server/identity", Root + "/server/llm", Root + "/server/replica"}
+
+// SecretFields are the packages that issue or check a credential a schema message carries, so they may use a field
+// that declares SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and
+// nonce and issues its session token. The other secret readers use a key from the server's configuration, never a
+// field.
+var SecretFields = []string{Root + "/server/identity"}
 
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and

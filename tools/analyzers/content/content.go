@@ -6,8 +6,8 @@
 //
 // In the server and the shared module, code may not use a content field or its getter at all: a request's content
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
-// may it use a secret field, but in the packages that check or use a credential (scope.SecretReaders), which issue one
-// in a response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
+// may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
+// response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
 // fmt, log, log/slog, errors, Sentry or panic, nor call such a message's String(), which prints every field, nor write
 // it out whole with protojson's or prototext's Format or Marshal or with encoding/json, which do too. The core may read
 // and write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
@@ -155,7 +155,7 @@ type checker struct {
 	members  map[string]protoreflect.FieldDescriptor
 	carry    map[protoreflect.FullName]protoreflect.FieldDescriptor
 	strict   bool // in the server or the shared module: any use of a content field is reported, and of a secret field
-	reader   bool // in a package that checks or uses a credential (scope.SecretReaders): it may use a secret field
+	reader   bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
 }
 
 // field names fd as the reports do: a content field, or a secret field.
@@ -176,7 +176,7 @@ func (c *checker) refused(fd protoreflect.FieldDescriptor) bool {
 func (c *checker) reportUse(pos token.Pos, fd protoreflect.FieldDescriptor) {
 	if privacy.Secret(fd) {
 		c.pass.Reportf(pos, "uses %s: here a secret is a sensitive.Secret, which the generated handlers make, and only "+
-			"the packages that check or use a credential (scope.SecretReaders) use one", field(fd))
+			"the packages that issue or check one (scope.SecretFields) use the field", field(fd))
 		return
 	}
 	c.pass.Reportf(pos, "uses %s: here content is a shared/sensitive value, which the generated handlers make", field(fd))
@@ -196,7 +196,7 @@ func run(pass *analysis.Pass) (any, error) {
 		members:  index,
 		carry:    map[protoreflect.FullName]protoreflect.FieldDescriptor{},
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
-		reader:   scope.Under(pass.Pkg.Path(), scope.SecretReaders...),
+		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
 	}
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
