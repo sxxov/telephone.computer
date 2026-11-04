@@ -25,10 +25,10 @@ const fetchers = 16
 //
 // The bucket's listing is a boundary (RFC §8.3): its keys become paths in the data directory, and whoever holds the
 // bucket's keys writes it. A key other than control.db and tenants/<user>.db fails the boot, and so does a bucket
-// holding files but no control.db: without its deletion log, a restore would bring back deleted users. Tenant files come
-// first and control.db last, so a restore that dies is done again whole at the next boot. Each file is written beside
-// its place, synced and renamed over it, removing side files that are not its own. Each is dated before the restore
-// began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
+// holding files but no control.db: without its deletion log, a restore would bring back deleted users. Tenant files
+// come first and control.db last, so a restore that dies is done again whole at the next boot. Each file is written
+// beside its place, synced and renamed over it, removing side files that are not its own. Each is dated before the
+// restore began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
 // location restored from, so the first passes copy only what changes after the restore, such as a migration the boot
 // applies.
 func (r *Replica) Restore(ctx context.Context) (Copied, error) {
