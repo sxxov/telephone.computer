@@ -103,7 +103,7 @@ description = "The audit's metrics and carried patches (--diff: what moved since
 run = "go run ./tools/cmd/audit"
 
 [tasks.gate]
-description = "The merge gate: machine lock, main plus the named branches rebased, check, tests uncached, baselines only shrink (-merge -yes fast-forwards main on green)"
+description = "The merge gate: machine lock, main plus the named branches rebased, check, baselines only shrink, then at once the Go tests uncached and Android L3 (-merge -yes fast-forwards main on green)"
 run = "go run ./tools/gate"
 
 [tasks.nightly]

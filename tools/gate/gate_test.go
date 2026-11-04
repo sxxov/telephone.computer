@@ -47,19 +47,29 @@ func gate(dir string, out *strings.Builder, stepList ...steps.Step) Gate {
 
 func passes(name string) steps.Step { return steps.Step{Name: name, Args: []string{"true"}} }
 
-// The gate starts go only through mise tasks, whose go test runs stop a hung test (tools/tasks_test.go): its uncached
-// tests are check:test's, uncached.
-func TestStepsRunGoThroughTasks(t *testing.T) {
+// The gate runs every tier it guards through the tier's task: check (the generated clients' tests among it,
+// tools/tasks_test.go), then check:test's tests uncached beside Android L3. It runs them with mise run, which fails on
+// a task the tree lacks, where a Task step would skip it. It starts go only through tasks, whose go test runs stop a
+// hung test.
+func TestStepsRunEveryTierThroughItsTask(t *testing.T) {
 	t.Parallel()
-	uncached := false
+	var run [][]string
 	for _, step := range Steps("main") {
 		if slices.Contains(step.Args, "go") {
 			t.Errorf("step %s starts go itself: %q", step.Name, step.Args)
 		}
-		uncached = uncached || slices.Equal(step.Args, []string{"mise", "run", "check:test", "--", "-count=1"})
+		if step.Task != "" {
+			t.Errorf("step %s skips %s if the tree lacks it: run it with mise run", step.Name, step.Task)
+		}
+		run = append(run, step.Args)
 	}
-	if !uncached {
-		t.Error("no step runs check:test uncached")
+	for _, tier := range [][]string{
+		{"mise", "run", "check"},
+		{"mise", "run", "--continue-on-error", "--output", "keep-order", "check:test", "-count=1", ":::", "test:android-l3"},
+	} {
+		if !slices.ContainsFunc(run, func(args []string) bool { return slices.Equal(args, tier) }) {
+			t.Errorf("no step runs %q", tier)
+		}
 	}
 }
 

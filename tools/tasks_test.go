@@ -54,6 +54,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:ktlint":          "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
 		"check:android":         "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test",
 		"check:core-client-ios": "swift test --package-path ios/Packages/CoreClient",
+		"test:android-l3":       "gradle --no-daemon -p android verifyRoborazziDebug",
 		"tidy":                  "go run ./tools/tidy",
 		"audit":                 "go run ./tools/cmd/audit",
 		"gate":                  "go run ./tools/gate",
