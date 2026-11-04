@@ -12,11 +12,12 @@ import (
 )
 
 // Spaces returns what user sees of the Spaces they are a member of, oldest first, reading through tx: each Space with
-// every member and the user's role, the chats the user assigned to it one by one, and their Select All. It decides
-// nothing: a member sees their Spaces' members, and their own assignments alone.
+// every member and the user's role, the chats the user assigned to it one by one, their Select All, and its paid
+// period while it is paid for now. It decides nothing: a member sees their Spaces' members, and their own assignments
+// alone.
 func Spaces(ctx context.Context, tx *sql.Tx, user string) ([]*apiv1.Space, error) {
 	q := controldb.New(tx)
-	rows, err := q.UserSpaces(ctx, user)
+	rows, err := q.UserSpaces(ctx, controldb.UserSpacesParams{UserID: user, Now: time.Now().UnixMilli()})
 	if err != nil {
 		return nil, err
 	}

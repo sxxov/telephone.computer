@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -33,8 +34,12 @@ var (
 	bens   = strings.Repeat("c", 64) // ben's, assigned to unpaid and lapsed alone
 )
 
-// spaces fills f: ana owns family, which ben joined, and work, where her Select All has been on since 30; ben owns
-// unpaid, which is not paid for, and lapsed, whose paid period ended. eve signed in and is in no Space.
+// until2100 is when work's paid period ends.
+var until2100 = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// spaces fills f: ana owns family, which ben joined, and work, paid for until 2100, where her Select All has been on
+// since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended. eve signed in and is in no
+// Space.
 func spaces(ctx context.Context, f *sqltx.File) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
@@ -85,8 +90,12 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 			}
 		}
 		// No product code ends a paid period yet: billing will.
-		_, err := tx.ExecContext(ctx, "UPDATE entitlements SET until = 1 WHERE space_id = ?", lapsed)
-		return err
+		for space, until := range map[string]int64{lapsed: 1, work: until2100.UnixMilli()} {
+			if _, err := tx.ExecContext(ctx, "UPDATE entitlements SET until = ? WHERE space_id = ?", until, space); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -185,7 +194,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 }
 
 // What a user sees of their Spaces: each, oldest first, with every member, their own role and Select All, how long it
-// is paid for, and only their own chats assigned one by one.
+// is paid for while it is, and only their own chats assigned one by one.
 func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
@@ -213,17 +222,17 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 		fam.GetEntitlement() == nil || fam.GetEntitlement().GetUntil() != nil {
 		t.Errorf("ben sees family as %v; want ana then him, none of ana's chats, paid with no end", fam)
 	}
-	if bensView[1].GetEntitlement() != nil || bensView[2].GetEntitlement().GetUntil().AsTime().UnixMilli() != 1 {
-		t.Errorf("ben sees unpaid as %v and lapsed as %v; want no entitlement, then one that ended", bensView[1],
-			bensView[2])
+	if bensView[1].GetEntitlement() != nil || bensView[2].GetEntitlement() != nil {
+		t.Errorf("ben sees unpaid as %v and lapsed as %v; want neither paid for", bensView[1], bensView[2])
 	}
 	anasView, err := view(ana)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(anasView) != 2 || anasView[1].GetId() != work || !anasView[1].GetSelectAll() ||
+		!anasView[1].GetEntitlement().GetUntil().AsTime().Equal(until2100) ||
 		len(anasView[0].GetChats()) != 1 || anasView[0].GetChats()[0] != shared {
-		t.Errorf("ana sees %v; want family with her chat, then work with Select All on", anasView)
+		t.Errorf("ana sees %v; want family with her chat, then work with Select All on, paid for until 2100", anasView)
 	}
 	if evesView, err := view(eve); err != nil || len(evesView) != 0 {
 		t.Errorf("eve sees %v, %v; want no Space", evesView, err)

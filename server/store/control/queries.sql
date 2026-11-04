@@ -163,11 +163,13 @@ END, m.space_id
 LIMIT 1;
 
 -- name: UserSpaces :many
--- The Spaces a user is a member of, oldest first: each with the user's role and Select All, and its paid period.
+-- The Spaces a user is a member of, oldest first: each with the user's role and Select All, and its paid period while
+-- it is paid for at now, as Readable and FundingSpace count it.
 SELECT s.id, s.name, s.plan, m.role, m.select_all_since, paid.space_id IS NOT NULL AS paid, paid.until
 FROM space_members AS m
 JOIN spaces AS s ON s.id = m.space_id
 LEFT JOIN entitlements AS paid ON paid.space_id = s.id
+  AND (paid.until IS NULL OR paid.until > CAST(@now AS INTEGER))
 WHERE m.user_id = @user_id
 ORDER BY s.created_at, s.id;
 

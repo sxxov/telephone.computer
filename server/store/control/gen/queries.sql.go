@@ -767,9 +767,15 @@ SELECT s.id, s.name, s.plan, m.role, m.select_all_since, paid.space_id IS NOT NU
 FROM space_members AS m
 JOIN spaces AS s ON s.id = m.space_id
 LEFT JOIN entitlements AS paid ON paid.space_id = s.id
-WHERE m.user_id = ?1
+  AND (paid.until IS NULL OR paid.until > CAST(?1 AS INTEGER))
+WHERE m.user_id = ?2
 ORDER BY s.created_at, s.id
 `
+
+type UserSpacesParams struct {
+	Now    int64
+	UserID string
+}
 
 type UserSpacesRow struct {
 	ID             string
@@ -781,9 +787,10 @@ type UserSpacesRow struct {
 	Until          sql.NullInt64
 }
 
-// The Spaces a user is a member of, oldest first: each with the user's role and Select All, and its paid period.
-func (q *Queries) UserSpaces(ctx context.Context, userID string) ([]UserSpacesRow, error) {
-	rows, err := q.db.QueryContext(ctx, userSpaces, userID)
+// The Spaces a user is a member of, oldest first: each with the user's role and Select All, and its paid period while
+// it is paid for at now, as Readable and FundingSpace count it.
+func (q *Queries) UserSpaces(ctx context.Context, arg UserSpacesParams) ([]UserSpacesRow, error) {
+	rows, err := q.db.QueryContext(ctx, userSpaces, arg.Now, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
