@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -39,6 +40,42 @@ func TestRunPassesAnAddedField(t *testing.T) {
 	fixture.Write(t, repo.Dir, map[string]string{schema: proto("string a = 1;\nstring b = 2;\n")})
 	if err := run(repo.Dir, io.Discard, io.Discard); err != nil {
 		t.Fatalf("run() = %v, want nil", err)
+	}
+}
+
+// The baseline resolves buf.yaml's deps from its own buf.lock, as the working tree does. The lock is the repository's,
+// so buf finds its pinned commit in the module cache that check:buf's lint fills, and the test downloads nothing more.
+func TestRunComparesABaselineThatImportsADependency(t *testing.T) {
+	t.Parallel()
+	lock, err := os.ReadFile("../../buf.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	validated := func(fields string) string {
+		return "syntax = \"proto3\";\npackage x.v1;\nimport \"buf/validate/validate.proto\";\nmessage M {\n" +
+			"string a = 1 [(buf.validate.field).string.min_len = 1];\n" + fields + "}\n"
+	}
+	deps := config + "deps:\n  - buf.build/bufbuild/protovalidate\n"
+	for _, tc := range []struct {
+		name, base, head, want string
+	}{
+		{name: "added field", base: "", head: "string b = 2;\n"},
+		{name: "deleted field", base: "string b = 2;\n", head: "", want: `field "2" with name "b" on message "M" was deleted`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newRepo(t)
+			repo.Commit("Schema", map[string]string{"buf.yaml": deps, "buf.lock": string(lock), schema: validated(tc.base)})
+			fixture.Write(t, repo.Dir, map[string]string{schema: validated(tc.head)})
+			var out, errs strings.Builder
+			err := run(repo.Dir, &out, &errs)
+			switch {
+			case tc.want == "" && err != nil:
+				t.Fatalf("run() = %v, printing %q%q; want nil", err, out.String(), errs.String())
+			case tc.want != "" && (err == nil || !strings.Contains(out.String(), tc.want)):
+				t.Fatalf("run() = %v, printing %q%q; want %q", err, out.String(), errs.String(), tc.want)
+			}
+		})
 	}
 }
 
