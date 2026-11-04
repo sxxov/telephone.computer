@@ -50,7 +50,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
-- Kotlin: `mise run test:core-client:android`, a rule `mise run check:android`. Swift: `mise run test:core-client:ios`.
+- Kotlin, a client test or a rule: `mise run check:android`. Swift: `mise run check:core-client-ios`.
 
 ## Anti-patterns
 - A retry, or a longer timeout, for a flaky test: fix it or delete it within a day.

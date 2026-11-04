@@ -143,13 +143,10 @@ run = "go run ./tools/generate"
 description = "Fail when any gen/ directory differs from what schema/, the SQL and the design tokens generate"
 run = "go run ./tools/generate --check"
 
-[tasks."test:core-client:ios"]
+# The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
+[tasks."check:core-client-ios"]
 description = "Build the generated Swift client (ios/Packages/CoreClient) with the installed Xcode toolchain, and test it"
 run = "swift test --package-path ios/Packages/CoreClient"
-
-[tasks."test:core-client:android"]
-description = "Build the generated Kotlin client (android/core-client) with the pinned Gradle and JDK, and test it"
-run = "gradle --no-daemon -p android :core-client:test"
 
 # The bound core (RFC §5.5): gomobile binds core/api alone, at core/go.mod's x/mobile. gomobile finds gobind on PATH, so
 # both are built from that pin. Each bind passes $GOFLAGS as flags, because gomobile sets its own GOFLAGS for iOS.
@@ -258,9 +255,9 @@ description = "Check the Android build's Kotlin format with ktlint (android/.edi
 run = "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'"
 
 [tasks."check:android"]
-description = "Run detekt and Android Lint over the Android build, and the tests of its own detekt and Konsist rules (android/lint); Lint reads the bound core's library too"
+description = "Run detekt and Android Lint over the Android build, the tests of its own detekt and Konsist rules (android/lint) and the generated Kotlin client's (android/core-client); Lint reads the bound core's library too"
 depends = ["build:core:android"]
-run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug"
+run = "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test"
 
 [tasks."check:buf"]
 description = "Lint schema/, then fail on a change that breaks the schema this branch started from"

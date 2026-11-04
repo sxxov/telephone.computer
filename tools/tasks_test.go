@@ -30,33 +30,34 @@ func tasks(t *testing.T) map[string]mise.Task {
 }
 
 // Every tool that guards a merge is switched on: mise run check runs every check:* task, each task below runs its
-// tool, and the gate, the nightly and the audit are tasks.
+// tool or its tests, and the gate, the nightly and the audit are tasks.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
 	if got := all["check"].Depends; !slices.Equal(got, []string{"check:*"}) {
 		t.Errorf("check depends on %q; want every check:* task", got)
 	}
 	for name, run := range map[string]string{
-		"check:fmt":          "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
-		"check:lint":         "go run ./tools/cmd/work -configurations golangci-lint run {patterns}",
-		"check:vet":          "go vet work",
-		"check:test":         "go test -timeout=2m work",
-		"test:race":          "go test -race -count=1 -timeout=10m work",
-		"check:analyzers":    "go run ./tools/cmd/analyze",
-		"check:analyzers-v1": "go run ./tools/cmd/analyze -v1",
-		"check:audit":        "go run ./tools/cmd/audit",
-		"check:links":        "go run ./tools/links",
-		"check:binaries":     "go run ./tools/binaries",
-		"check:suppressions": "go run ./tools/suppressions",
-		"check:tidy":         "go run ./tools/tidy -check",
-		"check:swiftlint":    "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
-		"check:swift-format": "swift format lint --strict --recursive --parallel ios",
-		"check:ktlint":       "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
-		"check:android":      "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug",
-		"tidy":               "go run ./tools/tidy",
-		"audit":              "go run ./tools/cmd/audit",
-		"gate":               "go run ./tools/gate",
-		"nightly":            "go run ./tools/nightly",
+		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
+		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run {patterns}",
+		"check:vet":             "go vet work",
+		"check:test":            "go test -timeout=2m work",
+		"test:race":             "go test -race -count=1 -timeout=10m work",
+		"check:analyzers":       "go run ./tools/cmd/analyze",
+		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
+		"check:audit":           "go run ./tools/cmd/audit",
+		"check:links":           "go run ./tools/links",
+		"check:binaries":        "go run ./tools/binaries",
+		"check:suppressions":    "go run ./tools/suppressions",
+		"check:tidy":            "go run ./tools/tidy -check",
+		"check:swiftlint":       "swiftlint lint --strict --quiet --config ios/.swiftlint.yml",
+		"check:swift-format":    "swift format lint --strict --recursive --parallel ios",
+		"check:ktlint":          "ktlint --relative 'android/**/*.kt*' '!**/build/**' '!**/gen/**' '!**/fixtures/**'",
+		"check:android":         "gradle --no-daemon -p android :lint:detekt:detekt :lint:detekt:check :lint:konsist:check :app:lintDebug :core-client:test",
+		"check:core-client-ios": "swift test --package-path ios/Packages/CoreClient",
+		"tidy":                  "go run ./tools/tidy",
+		"audit":                 "go run ./tools/cmd/audit",
+		"gate":                  "go run ./tools/gate",
+		"nightly":               "go run ./tools/nightly",
 	} {
 		if got := scripts(all[name]); !slices.Equal(got, []string{run}) {
 			t.Errorf("task %s runs %q; want %q", name, got, run)
