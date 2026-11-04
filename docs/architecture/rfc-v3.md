@@ -916,9 +916,15 @@ This table is the only job-like structure, and it is named so it is not mistaken
 
 **Default (D2): in-request handling in the `server` process**, held to rules that lint, types and configuration
 enforce:
-- **Types.** Raw content lives only in `shared/sensitive` values (`Text`, `Media`). Their `String`, `GoString`,
-  `MarshalJSON` and `slog.LogValuer` print `[redacted]`.
-- **Access.** Only `server/ingest` and `server/llm` may unwrap them.
+- **Types.** Raw content lives only in `shared/sensitive` values (`Text`, `Media`), and a credential in a `Secret`:
+  each `SECRET` field of a request (§8.1), and each key from the server's configuration that would let whoever holds
+  it read our data, act as us or a user, or spend our money. Their `String`, `GoString`, `MarshalJSON` and
+  `slog.LogValuer` print `[redacted]`. A key that only submits events, as Sentry's DSN key does on the free tier
+  (C111), is no credential. The session token in a call's Authorization header is no `Secret`:
+  `server/identity/session`'s `Gate` digests it as soon as it reads it, and keeps only the device row the digest finds.
+- **Access.** Only `server/ingest` and `server/llm` may unwrap content. Only the packages that check or use a
+  credential, which `scope.SecretReaders` lists, may unwrap a `Secret`, and the server stores a credential only as its
+  `shared/digest` digest.
 - **Logging.** The logger accepts only allowlisted attribute keys.
 - **Upstream errors.** OpenAI error bodies are `sensitive`, because they may echo input.
 - **No disk.** No temporary files; media is buffered in memory under the 16 MiB cap.
@@ -1184,23 +1190,26 @@ buf.yaml, buf.gen.yaml
 **Server API (Go on both ends).**
 - `protoc-gen-go` and `protoc-gen-connect-go` generate the types, server and client, in `shared/`.
 - Protobuf earns its place here through `buf breaking`, Connect's typed clients, and protovalidate rules declared once.
-- Every string or bytes field of the server API declares its `(privacy.v1.sensitivity)`; `check:sensitivity` fails on
-  one that does not. A protovalidate violation holds the value it tested, and its verdict reaches the client, so a
-  `CONTENT` field may only be required or bounded in size: the check fails every other rule on content, and every CEL
-  or predefined rule that can read it, including content held in another message. Our plugin (below) writes, per
-  service, the interface its handlers implement. Its requests are plain structs whose content fields are
-  `shared/sensitive` types, converted by the generated Connect handler before a handler runs, so no handler ever holds
-  raw content as a string (§7.4).
-- Our plugin refuses a method marked `NO_SIDE_EFFECTS` whose request holds content or an identifier, at any depth:
-  Connect also serves such a method over GET, with the request in the URL, which proxy and access logs record. A read
-  that carries either is marked `IDEMPOTENT`, which Connect serves over POST only.
+- Every string or bytes field of the server API declares its `(privacy.v1.sensitivity)`: `CONTENT`, `SECRET`,
+  `IDENTIFIER` or `NONE`; `check:sensitivity` fails on one that does not, and a level a build does not know counts as
+  `SECRET`. A `SECRET` is a credential, never logged or printed. A protovalidate violation holds the value it tested,
+  and its verdict reaches the client, so a `CONTENT` or `SECRET` field may only be required or bounded in size: the
+  check fails every other rule on either, and every CEL or predefined rule that can read one, including one held in
+  another message. Our plugin (below) writes, per service, the interface its handlers implement. Its requests are
+  plain structs whose content and secret fields are `shared/sensitive` types, converted by the generated Connect
+  handler before a handler runs, so no handler ever holds raw content or a credential as a string (§7.4).
+- Our plugin refuses a method marked `NO_SIDE_EFFECTS` whose request holds, at any depth, a field that may not print
+  (any level but `NONE`): Connect also serves such a method over GET, with the request in the URL, which proxy and
+  access logs record. A read that carries one is marked `IDEMPOTENT`, which Connect serves over POST only.
 
 **Core API (Go ↔ Swift/Kotlin, in process).** One plugin of our own (`tools/codegen`, about 1,500 lines of Go) emits:
 - the Go dispatcher;
 - **idiomatic** Swift structs and enums;
 - Kotlin data and sealed classes, with **closed** enums and Compose-stable types;
-- the server's handler interfaces (above), the codecs those handlers install, which refuse a request that does not
-  decode with one fixed error that never quotes it, and the stored enum names (§8.2).
+- the server's handler interfaces (above); the codecs those handlers install, which refuse a request that does not
+  decode with one fixed error that never quotes it; each call's read limit, the most bytes its schema's bounds allow a
+  request, in a generated limits file (`ReadBytesMax`) whose option the handlers install after every other; and the
+  stored enum names (§8.2).
 
 Swift and Kotlin code never sees `swift-protobuf` or `protobuf-kotlin-lite` runtime types. That avoids `UNRECOGNIZED`
 enum cases and Java message classes in UI code. Neither runtime is linked at all: the plugin copies its own small
@@ -1210,6 +1219,10 @@ accepts. Both ends come from one schema in one build, so the codec has no older 
 - Swift and Kotlin tests decode bytes that Go's protobuf encoded.
 
 A shape the schema comes to need is added with such a test. A codec defect found in use reopens the choice.
+
+The generated Swift and Kotlin types print a field only when it declares `NONE` or holds no text, and the apps print
+and log nothing else: a SwiftLint and a detekt rule refuse every print and log call. An app logger, once one is
+needed, is the one file each rule exempts.
 
 **Why protobuf, rather than keeping the ArkType generator or plain JSON:**
 - The current generator is TypeScript, and TypeScript leaves the product.
@@ -1239,7 +1252,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 
 | Boundary | Validator | After it |
 | --- | --- | --- |
-| Network → server | `server/identity/session`'s `Gate`, on the headers before the body is read: a call to a method that needs a session carries a token, which only its digest's device row admits, and nothing else on it is checked; a refusal quotes nothing. Then the generated codecs, which refuse a request that does not decode with one fixed error that never quotes it, and a Connect interceptor running protovalidate | Handlers get typed, valid messages and run as the session's `Caller` |
+| Network → server | `server/identity/session`'s `Gate`, on the headers before the body is read: a call to a method that needs a session carries a token, which only its digest's device row admits, and nothing else on it is checked; a refusal quotes nothing. Then the call's read limit: the most bytes its schema's bounds allow (`ReadBytesMax`), or the limit every service shares where a field is unbounded; a call admitted without a session always has its own. Then the generated codecs, which refuse a request that does not decode with one fixed error that never quotes it, and a Connect interceptor running protovalidate | Handlers get typed, valid messages and run as the session's `Caller` |
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
@@ -1889,7 +1902,10 @@ ruling on V2-30's second conformance review, §8.3 makes the machine a boundary:
 uids and gids and the machine's swap once at boot, and `server/alert` the data volume's blocks at each check, where a
 file system that reports none is an unreadable use, never 0%. On the chief architect's ruling on its third, §8.3 says
 the data directory is no boundary: what it holds the server or a restore wrote, and a file put there by hand is not
-defended against.
+defended against. On the chief architect's rulings on V2-31's conformance review, §7.4 and §8.1 add `SECRET`, a
+credential never logged or printed, held in `sensitive.Secret` and revealed only where `scope.SecretReaders` allows,
+and count a level a build does not know as `SECRET`; §8.1 and §8.3 have each call read no more of a request than its
+schema's bounds allow; and §8.1 has both apps print and log nothing, by a SwiftLint and a detekt rule.
 
 **Owner decisions:**
 
