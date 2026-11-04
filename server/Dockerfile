@@ -6,15 +6,9 @@
 # golang:1.27.1-trixie (the Go that mise.toml pins), pinned to its multi-arch index digest.
 FROM golang:1.27.1-trixie@sha256:8f58fd67ea075142d947a60e0caa4317746a55118d312f027793d382c7741734 AS build
 WORKDIR /src
-# The workspace and every module's go.mod before any source, so a source change reuses the module download.
-COPY go.work* ./
-COPY core/go.* core/
-COPY evals/go.* evals/
-COPY server/go.* server/
-COPY shared/go.* shared/
-COPY tools/go.* tools/
-COPY server/ server/
-COPY shared/ shared/
+# The build context whole, which Dockerfile.dockerignore keeps to the workspace's module files and the server's
+# sources. The module cache is a cache mount, so a source change reuses the download without a layer of go.mod files.
+COPY . .
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/server ./server/cmd/server
 

@@ -1,5 +1,6 @@
 # The server image's build context, as an allowlist: the Go workspace's module files and the sources the server
-# builds from. Docker reads this file for server/Dockerfile; server/fly.toml names it for Fly.
+# builds from, which server/Dockerfile copies whole. Docker reads this file for server/Dockerfile; server/fly.toml names
+# it for Fly. Each module file is a literal line, or its module's folder, as tools/imagecheck reads them: no pattern.
 *
 !go.work
 !go.work.sum
@@ -17,3 +18,5 @@
 **/testdata
 **/.env*
 **/.DS_Store
+# The dev server's data directory and replica (mise run dev:server).
+server/.dev
