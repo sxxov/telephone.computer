@@ -32,8 +32,9 @@ public struct ForegroundResponse: Hashable, Sendable {
 
 /// BackgroundRequest says the app left the screen, and when the OS may suspend it.
 public struct BackgroundRequest: Hashable, Sendable {
-    /// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
-    /// before then. On Android, where ON_STOP has no deadline, the adapter sends none, and the core keeps the whole grace.
+    /// When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
+    /// runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
+    /// Background without one disconnects at once.
     public var deadline: Date
 
     public init(deadline: Date) {

@@ -189,8 +189,9 @@ func (*ForegroundResponse) Descriptor() ([]byte, []int) {
 // BackgroundRequest says the app left the screen, and when the OS may suspend it.
 type BackgroundRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
-	// before then. On Android, where ON_STOP has no deadline, the adapter sends none, and the core keeps the whole grace.
+	// When the OS may suspend the app. The core answers before then. On iOS, it is when the background task Background
+	// runs in expires. On Android, whose ON_STOP gives none, it is a bound the adapter chooses and documents. Required; a
+	// Background without one disconnects at once.
 	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3" json:"deadline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
