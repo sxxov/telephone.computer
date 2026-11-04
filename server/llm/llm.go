@@ -1,0 +1,123 @@
+// Package llm is the server's one OpenAI client (RFC §7.5): the prompts and their revisions, the task registry
+// (model, effort, caps and timeouts per task), structured outputs, retries of what the provider did not run, and one
+// usage record per call. It talks to OpenAI over net/http alone: every request sends store: false and nothing uses
+// the Files API (NF-1), so no SDK, and no SDK's logging, sits on the content path.
+//
+// Content enters as shared/sensitive values and is revealed only into a request body, by encode and encodeForm. An
+// answer is decoded here, at the boundary, into typed outputs; a failure is a *Failure, whose text names its kind
+// and a fixed code, never what the provider said. Any other error that leaves the package is a sensitive.Err.
+package llm
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"time"
+)
+
+// Task names one kind of model call.
+type Task string
+
+// The tasks: the structured ones, each with its prompt, then embeddings and transcription.
+const (
+	ExtractWindow        Task = "extract_window"
+	ClassifyReplyability Task = "classify_replyability"
+	DescribeMedia        Task = "describe_media"
+	Embed                Task = "embed"
+	Transcribe           Task = "transcribe"
+)
+
+// baseURL is OpenAI's API; tests answer it through httpstub.
+const baseURL = "https://api.openai.com/v1/"
+
+// Call names one gateway call, content-free: the tenant it is made for and an idempotency key, which every request it
+// sends carries as X-Client-Request-Id, so OpenAI's support can trace a call that timed out here.
+type Call struct {
+	Tenant string
+	Key    string
+}
+
+// Usage is one call's usage record (usage_ledger): what it cost, or, when the provider's usage is unknown (a timeout
+// after sending, an unusable answer), the most it could have cost.
+type Usage struct {
+	Tenant  string
+	Task    Task
+	Model   string
+	Outcome Kind
+	// Known says the provider reported the tokens; otherwise CostMicros is the cost reserved before sending.
+	Known           bool
+	InputTokens     int64
+	CachedTokens    int64
+	OutputTokens    int64
+	ReasoningTokens int64
+	CostMicros      int64
+}
+
+// Ledger receives each call's usage as the call returns, failed calls included: a call can cost money and still
+// fail.
+type Ledger func(context.Context, Usage)
+
+// Gateway makes model calls. It holds no state between calls.
+type Gateway struct {
+	client *http.Client
+	key    string
+	ledger Ledger
+	// dims is the width every embedding is asked for and checked against.
+	dims int
+}
+
+// New returns a gateway that sends through a copy of client with the API key, and records usage to ledger. The copy
+// follows no redirect: OpenAI sends none, and a request body is never resent elsewhere. A client without a Transport
+// gets the gateway's own, never net/http's default, which would send content through any proxy HTTP_PROXY names.
+func New(client *http.Client, key string, ledger Ledger) *Gateway {
+	own := *client
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if own.Transport == nil {
+		own.Transport = transport()
+	}
+	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
+}
+
+// transport is the gateway's connection to OpenAI: direct, with no proxy, whatever the environment says.
+func transport() *http.Transport {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	return &http.Transport{
+		Proxy:               nil,
+		DialContext:         dialer.DialContext,
+		ForceAttemptHTTP2:   true,
+		TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConns:        64,
+		MaxIdleConnsPerHost: 64,
+		IdleConnTimeout:     90 * time.Second,
+	}
+}
+
+// wait sleeps for d, or until ctx is done.
+func wait(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+// Revision is the model and the prompt revision a structured task's calls use, for extraction results and cache
+// keys.
+func (g *Gateway) Revision(task Task) (model, prompt string) {
+	return structuredTask(task).model, promptFor(task).revision
+}
+
+// Embedding is the model and width every Embed call returns vectors for.
+func (g *Gateway) Embedding() (model string, dims int) { return embedModel, g.dims }
+
+// record sends one call's usage to the ledger.
+func (g *Gateway) record(ctx context.Context, call Call, task Task, model string, outcome Kind, usage usage) {
+	g.ledger(ctx, Usage{
+		Tenant: call.Tenant, Task: task, Model: model, Outcome: outcome, Known: usage.known,
+		InputTokens: usage.input, CachedTokens: usage.cached, OutputTokens: usage.output,
+		ReasoningTokens: usage.reasoning, CostMicros: usage.cost,
+	})
+}

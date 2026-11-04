@@ -1,0 +1,191 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+)
+
+// A structured call through the Responses API, ported from v1's server/common/llm/structured.ts and openai.ts: the
+// task's prompt as the developer message, the input as the user message, and a strict JSON schema for the answer. No
+// call offers tools: the device context calls they answered are gone (RFC §7.5).
+
+type (
+	responsesRequest struct {
+		Model           string      `json:"model"`
+		Store           bool        `json:"store"`
+		Background      bool        `json:"background"`
+		Reasoning       reasoning   `json:"reasoning"`
+		MaxOutputTokens int         `json:"max_output_tokens"`
+		Input           []inputItem `json:"input"`
+		Text            textConfig  `json:"text"`
+	}
+	reasoning struct {
+		Effort string `json:"effort"`
+	}
+	inputItem struct {
+		Role    string `json:"role"`
+		Content any    `json:"content"`
+	}
+	textConfig struct {
+		Format format `json:"format"`
+	}
+	format struct {
+		Type   string `json:"type"`
+		Name   string `json:"name"`
+		Strict bool   `json:"strict"`
+		Schema object `json:"schema"`
+	}
+)
+
+// structured asks task's model with the user content, and hands the answer's text to parse, which keeps the typed
+// output and says whether the answer was usable. Every call's usage goes to the ledger, whatever its outcome.
+func (g *Gateway) structured(ctx context.Context, call Call, task Task, user any, parse func([]byte) bool) error {
+	config := structuredTask(task)
+	body, err := encode(responsesRequest{
+		Model: config.model, Store: false, Background: false, Reasoning: reasoning{Effort: config.effort},
+		MaxOutputTokens: config.maxOutputTokens,
+		Input:           []inputItem{{Role: "developer", Content: promptFor(task).text}, {Role: "user", Content: user}},
+		Text:            textConfig{Format: format{Type: "json_schema", Name: config.schemaName, Strict: true, Schema: config.schema}},
+	})
+	if err != nil {
+		return err
+	}
+	if len(body) > config.maxRequestBytes {
+		return errTooLarge
+	}
+	cost := reserved(config.model, int64(len(body)), int64(config.maxOutputTokens))
+	answer, spent, err := g.send(ctx, exchange{
+		call: call, path: "responses", body: body, contentType: "application/json", timeout: config.timeout,
+		reserved: cost, answerMax: answerMax,
+	})
+	if err == nil {
+		var text []byte
+		text, spent, err = readTurn(answer, config.model, cost)
+		if err == nil && !parse(text) {
+			err = fail(InvalidOutput, true, "schema")
+		}
+	}
+	g.record(ctx, call, task, config.model, KindOf(err), spent)
+	return err
+}
+
+type (
+	responsesAnswer struct {
+		Object            string            `json:"object"`
+		Status            string            `json:"status"`
+		Model             string            `json:"model"`
+		Output            []json.RawMessage `json:"output"`
+		Usage             json.RawMessage   `json:"usage"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+	}
+	outputItem struct {
+		Type    string            `json:"type"`
+		Role    string            `json:"role"`
+		Status  string            `json:"status"`
+		Content []json.RawMessage `json:"content"`
+	}
+	outputContent struct {
+		Type    string  `json:"type"`
+		Text    *string `json:"text"`
+		Refusal *string `json:"refusal"`
+	}
+	responsesUsage struct {
+		InputTokens        *int64 `json:"input_tokens"`
+		OutputTokens       *int64 `json:"output_tokens"`
+		TotalTokens        *int64 `json:"total_tokens"`
+		InputTokensDetails struct {
+			CachedTokens     int64 `json:"cached_tokens"`
+			CacheWriteTokens int64 `json:"cache_write_tokens"`
+		} `json:"input_tokens_details"`
+		OutputTokensDetails struct {
+			ReasoningTokens int64 `json:"reasoning_tokens"`
+		} `json:"output_tokens_details"`
+	}
+)
+
+// readTurn reads a Responses answer: its message's text, and its usage, or the reserved cost when the usage is
+// missing or inconsistent.
+func readTurn(body []byte, model string, cost int64) ([]byte, usage, error) {
+	var answer responsesAnswer
+	if json.Unmarshal(body, &answer) != nil || answer.Object != "response" || answer.Output == nil ||
+		!modelMatches(model, answer.Model) {
+		return nil, unknownUsage(cost), fail(InvalidOutput, true, "envelope")
+	}
+	spent := responseUsage(model, answer.Usage, cost)
+	switch {
+	case answer.Status == "incomplete" && answer.IncompleteDetails != nil &&
+		answer.IncompleteDetails.Reason == "content_filter":
+		return nil, spent, fail(Refused, false, "content_filter")
+	case answer.Status == "incomplete":
+		return nil, spent, fail(InvalidOutput, false, "incomplete")
+	case answer.Status != "completed":
+		return nil, spent, fail(InvalidOutput, true, "status")
+	}
+	text, err := messageText(answer.Output)
+	return text, spent, err
+}
+
+// messageText is the one assistant message's text among the output's items; reasoning items are skipped.
+func messageText(output []json.RawMessage) ([]byte, error) {
+	var text *string
+	for _, raw := range output {
+		var item outputItem
+		if json.Unmarshal(raw, &item) != nil {
+			return nil, fail(InvalidOutput, true, "output_item")
+		}
+		switch {
+		case item.Type == "reasoning":
+			continue
+		case item.Type == "function_call":
+			return nil, fail(InvalidOutput, true, "tool_call")
+		case item.Type != "message" || item.Role != "assistant" || item.Status != "completed" ||
+			len(item.Content) != 1 || text != nil:
+			return nil, fail(InvalidOutput, true, "output_item")
+		}
+		var content outputContent
+		if json.Unmarshal(item.Content[0], &content) != nil {
+			return nil, fail(InvalidOutput, true, "output_content")
+		}
+		switch {
+		case content.Type == "refusal" && content.Refusal != nil:
+			return nil, fail(Refused, false, "refusal")
+		case content.Type != "output_text" || content.Text == nil:
+			return nil, fail(InvalidOutput, true, "output_content")
+		}
+		text = content.Text
+	}
+	if text == nil {
+		return nil, fail(InvalidOutput, true, "no_message")
+	}
+	return []byte(*text), nil
+}
+
+// responseUsage prices a Responses answer's usage; counts that are missing, negative or that do not add up leave the
+// usage unknown.
+func responseUsage(model string, raw json.RawMessage, cost int64) usage {
+	var u responsesUsage
+	if json.Unmarshal(raw, &u) != nil || u.InputTokens == nil || u.OutputTokens == nil || u.TotalTokens == nil {
+		return unknownUsage(cost)
+	}
+	in, out := *u.InputTokens, *u.OutputTokens
+	cached, written := u.InputTokensDetails.CachedTokens, u.InputTokensDetails.CacheWriteTokens
+	thought := u.OutputTokensDetails.ReasoningTokens
+	if in < 0 || out < 0 || cached < 0 || written < 0 || thought < 0 || in+out != *u.TotalTokens ||
+		cached+written > in || thought > out {
+		return unknownUsage(cost)
+	}
+	return tokenUsage(model, usage{input: in, cached: cached, cacheWrite: written, output: out, reasoning: thought})
+}
+
+// datedSnapshot is the suffix of a dated snapshot of a model family, which the provider may answer with.
+var datedSnapshot = regexp.MustCompile(`^-\d{4}-\d{2}-\d{2}$`)
+
+// modelMatches says the answering model is the one asked for, or a dated snapshot of it.
+func modelMatches(requested, answered string) bool {
+	return answered == requested ||
+		len(answered) > len(requested) && answered[:len(requested)] == requested &&
+			datedSnapshot.MatchString(answered[len(requested):])
+}

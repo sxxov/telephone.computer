@@ -1,0 +1,121 @@
+package llm
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"slices"
+	"testing"
+
+	"telephone.computer/shared/sensitive"
+)
+
+// A transcription's form carries the file first, then v1's fields in order. Its boundary is random, so a stub cannot
+// match the body; the form is read back instead.
+func TestTheTranscriptionFormIsV1s(t *testing.T) {
+	t.Parallel()
+	audio := []byte("OggS\x00voice")
+	body, contentType, err := encodeForm([][2]string{{"model", "gpt-transcribe"}, {"response_format", "json"},
+		{"languages[]", "en"}, {"languages[]", "zh"}}, "audio.ogg", "audio/ogg", sensitive.NewMedia(audio))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != "multipart/form-data" {
+		t.Fatalf("content type %q, %v", contentType, err)
+	}
+	reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	var parts []string
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := io.ReadAll(part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts = append(parts, part.FormName()+"|"+part.FileName()+"|"+part.Header.Get("Content-Type")+"|"+string(value))
+	}
+	want := []string{"file|audio.ogg|audio/ogg|OggS\x00voice", "model|||gpt-transcribe", "response_format|||json",
+		"languages[]|||en", "languages[]|||zh"}
+	if !slices.Equal(parts, want) {
+		t.Errorf("parts %q, want %q", parts, want)
+	}
+}
+
+func TestTranscriptsAndTheirCost(t *testing.T) {
+	t.Parallel()
+	const reservedCost = 4_500
+	for name, tc := range map[string]struct {
+		body  string
+		text  string
+		usage usage
+		code  string
+	}{
+		"billed by duration": {body: `{"text":" hi ","usage":{"type":"duration","seconds":30}}`, text: "hi",
+			usage: usage{known: true, cost: 2_250}},
+		"billed by tokens, priced by the audio's length": {
+			body: `{"text":"hi","usage":{"type":"tokens","input_tokens":5,"output_tokens":2,"total_tokens":7}}`,
+			text: "hi", usage: usage{known: true, input: 5, output: 2, cost: 750}},
+		"tokens that do not add up": {
+			body: `{"text":"hi","usage":{"type":"tokens","input_tokens":5,"output_tokens":2,"total_tokens":9}}`,
+			text: "hi", usage: usage{cost: reservedCost}},
+		"no usage":   {body: `{"text":"hi"}`, text: "hi", usage: usage{cost: reservedCost}},
+		"no text":    {body: `{"usage":{"type":"duration","seconds":3}}`, usage: usage{cost: reservedCost}, code: "envelope"},
+		"blank text": {body: `{"text":"  "}`, usage: usage{cost: reservedCost}, code: "text"},
+		"not JSON":   {body: `hi`, usage: usage{cost: reservedCost}, code: "envelope"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			text, spent, err := readTranscript([]byte(tc.body), 10, reservedCost)
+			code := ""
+			if f := (*Failure)(nil); errors.As(err, &f) {
+				code = f.Code
+			}
+			if text != tc.text || spent != tc.usage || code != tc.code || (err == nil) != (tc.code == "") {
+				t.Errorf("readTranscript = %q, %+v, %v; want %q, %+v, code %q", text, spent, err, tc.text, tc.usage, tc.code)
+			}
+		})
+	}
+}
+
+// A client without a Transport gets the gateway's own, which takes no proxy from the environment, and the caller's
+// client is left as it was.
+func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
+	t.Parallel()
+	caller := &http.Client{}
+	own, ok := New(caller, "key", nil).client.Transport.(*http.Transport)
+	if !ok || own.Proxy != nil || caller.Transport != nil || caller.CheckRedirect != nil {
+		t.Errorf("transport %#v, caller's client %+v: want a transport of the gateway's own with no proxy", own, caller)
+	}
+}
+
+// A text is cut by the bytes it takes in a request body, where its JSON is a string inside JSON: a quote takes four,
+// a newline three, a CJK character its three bytes, and a cut never splits one.
+func TestCutCountsEachRuneAsTheRequestDoes(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		text, want string
+		most       int
+	}{
+		"a text that fits":       {`a"b`, `a"b`, 6},
+		"a quote takes four":     {`a"b`, `a"`, 5},
+		"a newline takes three":  {"a\nbc", "a\nb", 5},
+		"a CJK character, three": {"明天见", "明天", 8},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, cut := Cut(sensitive.NewText(tc.text), tc.most)
+			if sensitive.RevealText(got) != tc.want || cut != (tc.text != tc.want) {
+				t.Errorf("Cut(%q, %d) = %q, %v; want %q", tc.text, tc.most, sensitive.RevealText(got), cut, tc.want)
+			}
+		})
+	}
+}
