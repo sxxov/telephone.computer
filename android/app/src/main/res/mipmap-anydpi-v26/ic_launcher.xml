@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher icon from Android 8: the mark on the page's grey, as today's app's, and its themed form. -->
+<!-- The launcher icon from Android 8: the mark on the page's grey, as today's app's, and its themed form. The grey is
+     the light page token, surface.screen.base, which designsystem generates as a resource. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@color/surface_screen_base_light" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

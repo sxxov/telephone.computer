@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Today's app's adaptive icon background: Android's page grey (packages/client/messenger/app.config.ts). -->
-    <color name="ic_launcher_background">#FFEEEEEE</color>
-</resources>

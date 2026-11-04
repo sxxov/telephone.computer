@@ -26,6 +26,7 @@ class TokenColors internal constructor(
     val surfaceOnInset: Color,
     // A screen's page and what sits on it: raised groups, cards and bubbles, and inset fields and quiet fills. Android's
     // light page is a step darker than iOS's, as Google's Settings draws it.
+    // Android: the launcher icon's background is the light page, which its XML takes as a resource.
     val surfaceScreenBase: Color,
     val surfaceScreenRaised: Color,
     val surfaceScreenInset: Color,
