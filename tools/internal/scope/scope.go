@@ -74,10 +74,11 @@ const Config = Root + "/server/config"
 
 // Boundaries are the packages that validate what enters: a call's session header and the Connect interceptor, the
 // store webhooks' decoders, the identity providers' tokens, the server's environment, the bucket's listing that a
-// restore reads, the Matrix side, and generated code (RFC 8.3).
+// restore reads, OpenAI's answers (server/llm checks each against its schema, the memory contract and the call it
+// answers), the Matrix side, and generated code (RFC 8.3).
 var Boundaries = []string{
 	Root + "/server/identity/session", Root + "/server/api", Root + "/server/billing", Root + "/server/identity/idtoken",
-	Config, Root + "/server/replica", Root + "/core/bridge",
+	Config, Root + "/server/replica", Root + "/server/llm", Root + "/core/bridge",
 	Root + "/shared/gen",
 }
 

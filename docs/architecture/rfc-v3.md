@@ -965,10 +965,10 @@ It cost a great deal, measured:
   2. turn media into text;
   3. embed;
   4. retrieve the chat's relevant active memories;
-  5. extract, in one call returning 0..k memories, each with citations;
-  6. validate against the admitted window;
-  7. classify replyability for incoming messages;
-  8. generate options for replyable targets, for the funding Space.
+  5. extract, in one call returning 0..k memories, each with citations, which the gateway checks against the window
+     the call showed (§8.3);
+  6. classify replyability for incoming messages;
+  7. generate options for replyable targets, for the funding Space.
 - **Retrieval at Space scale.** Company plans add about 1.6M memories a month to a Space, so an exact scan of
   everything does not hold. Each member's file supplies candidates:
   - FTS5 BM25 over terms from the target and its context (C105 tokenization);
@@ -981,8 +981,9 @@ It cost a great deal, measured:
   windows. Ask and suggestion misses send the target, its K preceding messages and its quoted messages. If evals show a
   loss for Ask, the bundle grows, or a "need more context" answer lets the device send a second, larger request. No
   socket comes back.
-- **The gateway** (`server/llm`) is the only OpenAI client. It applies timeouts and structured outputs, writes one usage
-  record per call (`usage_ledger`), and defers on the project spend limit (C141, C143).
+- **The gateway** (`server/llm`) is the only OpenAI client, and the boundary its answers enter by (§8.3). It applies
+  timeouts and structured outputs, writes one usage record per call (`usage_ledger`), and defers on the project spend
+  limit (C141, C143).
 
 ### 7.6 Spaces, sharing and the suggestion cache
 
@@ -1236,6 +1237,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
 | Bucket → server | `server/replica`'s restore: it accepts only the keys `control.db` and `tenants/<id>.db`, whose id is not empty, holds no separator and gives back the same name through `store.TenantName`; any other key fails the boot | Files written only inside the data directory, which `store.Open` then opens as its own |
+| OpenAI → server | `server/llm`, the only OpenAI client: each answer against the schema its request sent, refused whole if it breaks it; then each memory against the memory contract, and every ref an answer writes against the refs its call showed, dropping what fails with its reason; a refusal quotes nothing | Typed outputs that hold what passed, and what was dropped with its reason; `server/ingest` resolves their refs and trusts them |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
@@ -1859,7 +1861,10 @@ states: where it states none, as Android's ON_STOP does, the core bounds the cal
 says why `Wake` composes bridgev2's calls instead of calling `RunOnce`, which stops the whole bridge. §8.3's environment
 row names the variables the Go runtime and libraries read, which the deploy sets none of, and §9.4 forbids a test hook
 in product code. On the chief architect's ruling on V2-12's session header, §8.3's Network → server row starts with
-`server/identity/session`'s `Gate`, which admits a call by its session on the headers, before the body is read.
+`server/identity/session`'s `Gate`, which admits a call by its session on the headers, before the body is read. On the
+chief architect's ruling on V2-14's conformance review, §8.3 makes OpenAI's answers a boundary: `server/llm` checks each
+against its schema, the memory contract and the call it answers, dropping a memory that fails with its reason, and
+`server/ingest` trusts what it returns.
 
 **Owner decisions:**
 
