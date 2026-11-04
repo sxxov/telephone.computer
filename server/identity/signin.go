@@ -1,0 +1,79 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/identity/idtoken"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+)
+
+// errSignedIn refuses a token whose nonce signed in before: a copy of a token that was used.
+var errSignedIn = errors.New("the ID token has signed in already: sign in with the provider again for a new one")
+
+// SignIn checks the request's ID token and signs its device in: the person the token names, created at their first
+// sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
+// pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable.
+func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
+	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce)
+	if errors.Is(err, idtoken.ErrUnavailable) {
+		return nil, connect.NewError(connect.CodeUnavailable,
+			errors.New("the provider's signing keys are out of reach: sign in again in a minute"))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, err)
+	}
+	session, err := newToken()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	err = s.write(ctx, func(q *controldb.Queries) error {
+		if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {
+			return err
+		}
+		taken, err := q.TakeSignInNonce(ctx, controldb.TakeSignInNonceParams{
+			Nonce: who.Nonce, ExpiresAt: who.Until.UnixMilli(),
+		})
+		if err != nil {
+			return err
+		}
+		if taken == 0 {
+			return connect.NewError(connect.CodeUnauthenticated, errSignedIn)
+		}
+		subject := digest.Sum(digest.ProviderSubject, who.Subject)
+		if err := q.AddUser(ctx, controldb.AddUserParams{
+			ID: uuid.NewString(), Provider: req.Provider, Subject: subject, CreatedAt: now.UnixMilli(),
+		}); err != nil {
+			return err
+		}
+		user, err := q.UserBySubject(ctx, controldb.UserBySubjectParams{Provider: req.Provider, Subject: subject})
+		if err != nil {
+			return err
+		}
+		return q.AddDevice(ctx, controldb.AddDeviceParams{
+			ID: uuid.NewString(), UserID: user, Session: digest.Sum(digest.Session, session),
+			Platform: req.Device.Platform, Model: req.Device.Model, SignedInAt: now.UnixMilli(),
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &apiv1.SignInResponse{SessionToken: session}, nil
+}
+
+// SignOut signs the calling device out, as Revoke does another.
+func (s *Service) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
+	caller := CallerOf(ctx)
+	if err := s.revoke(ctx, caller.User, caller.Device); err != nil {
+		return nil, err
+	}
+	return &apiv1.SignOutResponse{}, nil
+}

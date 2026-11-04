@@ -15,4 +15,13 @@ const (
 	WindowKey Domain = "window_key.v1"
 	// Migration names one migration file's SQL, as shared/migrate records it once applied.
 	Migration Domain = "migration.v1"
+	// SignInNonce is what a device asks an identity provider to put in its ID token as the nonce: the digest of the
+	// nonce the device made, which it sends to the server beside the token.
+	SignInNonce Domain = "sign_in_nonce.v1"
+	// ProviderSubject is the account an identity provider's token names (its sub), as control.db keeps it.
+	ProviderSubject Domain = "provider_subject.v1"
+	// Session is a session token, as control.db keeps it.
+	Session Domain = "session.v1"
+	// PushSecret is the secret in a device's web push endpoint, as control.db keeps it.
+	PushSecret Domain = "push_secret.v1"
 )

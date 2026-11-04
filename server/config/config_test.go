@@ -3,35 +3,73 @@ package config
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
 	"telephone.computer/shared/logtest"
 )
 
+// required is every variable a staging server needs, its replica in a directory, which needs no bucket's credentials.
+var required = map[string]string{
+	"DATA_DIR": "/data", "ADDR": ":8080", "REPLICA": "file:///srv/replica/", "ENVIRONMENT": "staging",
+	"PUBLIC_URL": "https://telephone-computer-staging-v3.fly.dev",
+}
+
 // bucket is a full environment whose replica is in a bucket.
 var bucket = map[string]string{
-	"DATA_DIR": "/data", "ADDR": ":8080", "REPLICA": "s3://backups/data/",
+	"DATA_DIR": "/data", "ADDR": ":8080", "ENVIRONMENT": "staging",
+	"PUBLIC_URL":          "https://telephone-computer-staging-v3.fly.dev",
+	"REPLICA":             "s3://backups/data/",
 	"AWS_ENDPOINT_URL_S3": "https://fly.storage.tigris.dev", "AWS_REGION": "auto",
 	"AWS_ACCESS_KEY_ID": "tid_example", "AWS_SECRET_ACCESS_KEY": "tsec_example",
 }
 
+// over returns env with more set over it.
+func over(env, more map[string]string) map[string]string {
+	env = maps.Clone(env)
+	maps.Copy(env, more)
+	return env
+}
+
+// with returns required with more set over it, as Load reads it.
+func with(more map[string]string) func(string) string {
+	env := over(required, more)
+	return func(name string) string { return env[name] }
+}
+
 func TestLoadReadsEveryVariable(t *testing.T) {
 	t.Parallel()
+	staging := Config{
+		DataDir: "/data", Addr: ":8080", Environment: Staging, PublicURL: "https://telephone-computer-staging-v3.fly.dev",
+	}
 	for _, tc := range []struct {
 		name string
 		env  map[string]string
-		want Config
+		want func(Config) Config
 	}{
-		{"a bucket", bucket, Config{DataDir: "/data", Addr: ":8080", Replica: Replica{
-			Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
-			AccessKeyID: "tid_example", SecretAccessKey: "tsec_example",
-		}}},
-		{
-			"a directory, which needs no bucket's credentials",
-			map[string]string{"DATA_DIR": "/data", "ADDR": ":8080", "REPLICA": "file:///srv/replica/"},
-			Config{DataDir: "/data", Addr: ":8080", Replica: Replica{Dir: "/srv/replica"}},
-		},
+		{"a bucket", bucket, func(c Config) Config {
+			c.Replica = Replica{
+				Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
+				AccessKeyID: "tid_example", SecretAccessKey: "tsec_example",
+			}
+			return c
+		}},
+		{"a directory, which needs no bucket's credentials", required, func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			return c
+		}},
+		{"every identity provider", over(required, map[string]string{
+			"APPLE_CLIENT_IDS": "computer.telephone.app,computer.telephone.web", "GOOGLE_CLIENT_IDS": "1-a.apps",
+			"DEV_SIGN_IN_KEY": logtest.Sentinel,
+		}), func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			c.Identity = Identity{
+				Apple: []string{"computer.telephone.app", "computer.telephone.web"}, Google: []string{"1-a.apps"},
+				DevKey: []byte(logtest.Sentinel),
+			}
+			return c
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -39,10 +77,22 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c != tc.want {
-				t.Fatalf("Load = %+v, want %+v", c, tc.want)
+			if want := tc.want(staging); !reflect.DeepEqual(c, want) {
+				t.Fatalf("Load = %+v, want %+v", c, want)
 			}
 		})
+	}
+}
+
+// A provider whose variable is unset is not offered, and the server boots without it.
+func TestAnUnsetProviderIsNotOffered(t *testing.T) {
+	t.Parallel()
+	c, err := Load(with(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c.Identity, Identity{}) {
+		t.Fatalf("Load offers %+v, want no provider", c.Identity)
 	}
 }
 
@@ -55,7 +105,11 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 	}{
 		{
 			"an empty environment", nil,
-			[]string{"DATA_DIR is not set", "ADDR is not set", "REPLICA is not set"}, []string{"AWS_"},
+			[]string{
+				"DATA_DIR is not set", "ADDR is not set", "REPLICA is not set", "ENVIRONMENT is not set",
+				"PUBLIC_URL is not set",
+			},
+			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY"},
 		},
 		{
 			"a bucket without its credentials", map[string]string{"REPLICA": "s3://backups/data"},
@@ -96,12 +150,14 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a bucket without a prefix", "REPLICA", "s3://" + logtest.Sentinel + "/"},
 		{"a relative directory", "REPLICA", "file://relative/" + logtest.Sentinel},
 		{"plain HTTP", "AWS_ENDPOINT_URL_S3", "http://" + logtest.Sentinel},
+		{"no such environment", "ENVIRONMENT", logtest.Sentinel},
+		{"a URL with a path", "PUBLIC_URL", "https://" + logtest.Sentinel + ".fly.dev/path"},
+		{"an empty client id", "GOOGLE_CLIENT_IDS", logtest.Sentinel + ","},
+		{"a short dev key", "DEV_SIGN_IN_KEY", logtest.Sentinel[:DevKeyBytesMin-1]},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
-			env := maps.Clone(bucket)
-			env[tc.name] = tc.value
-			_, err := Load(func(name string) string { return env[name] })
+			_, err := Load(func(name string) string { return over(bucket, map[string]string{tc.name: tc.value})[name] })
 			if err == nil || !strings.Contains(err.Error(), tc.name+" does not parse") {
 				t.Fatalf("Load = %v, want %s named as not parsing", err, tc.name)
 			}
@@ -127,5 +183,28 @@ func TestAReplicaPrintsItsLocationAlone(t *testing.T) {
 	}
 	if printed := fmt.Sprintf("%v %+v", c, c); strings.Contains(printed, bucket["AWS_SECRET_ACCESS_KEY"]) {
 		t.Errorf("printing the configuration shows the secret key: %s", printed)
+	}
+}
+
+// The dev provider signs anyone in as anyone who holds its key, so production refuses to boot with one (RFC §7.7),
+// and dev and staging offer it.
+func TestProductionRefusesTheDevProvider(t *testing.T) {
+	t.Parallel()
+	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
+		t.Fatalf("a production Load with a dev key = %v, want it refused", err)
+	}
+	if form, holds := logtest.Holds(err.Error()); holds {
+		t.Errorf("the error quotes the key, %s: %v", form, err)
+	}
+	for _, env := range []string{"dev", "staging"} {
+		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+		if err != nil || c.Identity.DevKey == nil {
+			t.Errorf("a %s Load with a dev key = %+v, %v, want the dev provider offered", env, c.Identity, err)
+		}
+	}
+	c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
+	if err != nil || c.Identity.DevKey != nil {
+		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
 	}
 }

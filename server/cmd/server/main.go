@@ -17,11 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"connectrpc.com/connect"
-
 	"telephone.computer/server/api"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	"telephone.computer/server/identity"
+	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -41,11 +42,6 @@ func main() {
 		logger.Error("server stopped", logging.Attr.Err(err))
 		os.Exit(1)
 	}
-}
-
-// closed admits no call: no service is mounted until identity's sessions are.
-func closed(context.Context, connect.Spec, connect.Peer, http.Header) (context.Context, error) {
-	return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("no call is served yet"))
 }
 
 // run boots and serves until ctx ends. ready, unless nil, is told the address once the server is listening, which is
@@ -73,10 +69,14 @@ func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, r
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	mux := api.NewMux(logger, closed)
+	ids := identity.New(data.Control, idtoken.New(cfg.Identity, &http.Client{}, logger), cfg.PublicURL, logger)
+	logger.Info("identity", logging.Attr.Offered(cfg.Identity.Apple != nil, cfg.Identity.Google != nil,
+		cfg.Identity.DevKey != nil))
+	mux := api.NewMux(logger, ids.Gate)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
-	// Each Connect service mounts here with its ticket, through its generated server package:
-	// api.Mount(mux, apiv1server.NewStateServiceHandler, state).
+	// Each Connect service mounts here, through its generated server package.
+	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
+	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {

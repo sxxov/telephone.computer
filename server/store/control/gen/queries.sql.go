@@ -7,7 +7,58 @@ package controldb
 
 import (
 	"context"
+
+	api "telephone.computer/shared/gen/api/v1"
 )
+
+const addDevice = `-- name: AddDevice :exec
+INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+`
+
+type AddDeviceParams struct {
+	ID         string
+	UserID     string
+	Session    string
+	Platform   api.Platform
+	Model      string
+	SignedInAt int64
+}
+
+func (q *Queries) AddDevice(ctx context.Context, arg AddDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, addDevice,
+		arg.ID,
+		arg.UserID,
+		arg.Session,
+		arg.Platform,
+		arg.Model,
+		arg.SignedInAt,
+	)
+	return err
+}
+
+const addUser = `-- name: AddUser :exec
+INSERT INTO users (id, provider, subject, created_at) VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (provider, subject) DO NOTHING
+`
+
+type AddUserParams struct {
+	ID        string
+	Provider  api.Provider
+	Subject   string
+	CreatedAt int64
+}
+
+// Adds the person a provider's account names, unless they signed in before.
+func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) error {
+	_, err := q.db.ExecContext(ctx, addUser,
+		arg.ID,
+		arg.Provider,
+		arg.Subject,
+		arg.CreatedAt,
+	)
+	return err
+}
 
 const claimDeferred = `-- name: ClaimDeferred :execrows
 UPDATE deferred SET attempts = attempts + 1, due_at = ? WHERE id = ?
@@ -112,6 +163,16 @@ func (q *Queries) FinishDeferred(ctx context.Context, id int64) error {
 	return err
 }
 
+const forgetSignInNonces = `-- name: ForgetSignInNonces :exec
+DELETE FROM sign_in_nonces WHERE expires_at < ?1
+`
+
+// Drops the nonces no token could carry past the checks any more.
+func (q *Queries) ForgetSignInNonces(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, forgetSignInNonces, now)
+	return err
+}
+
 const logDeletion = `-- name: LogDeletion :exec
 INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING
 `
@@ -124,6 +185,37 @@ type LogDeletionParams struct {
 // Records a deleted account, in the transaction that deletes it. Logging it again keeps the first time.
 func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error {
 	_, err := q.db.ExecContext(ctx, logDeletion, arg.UserID, arg.DeletedAt)
+	return err
+}
+
+const releasePushToken = `-- name: ReleasePushToken :exec
+DELETE FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
+`
+
+type ReleasePushTokenParams struct {
+	Gateway  api.PushGateway
+	Token    string
+	DeviceID string
+}
+
+// Takes a gateway token from any other device, so it rings only the device that sets it now.
+func (q *Queries) ReleasePushToken(ctx context.Context, arg ReleasePushTokenParams) error {
+	_, err := q.db.ExecContext(ctx, releasePushToken, arg.Gateway, arg.Token, arg.DeviceID)
+	return err
+}
+
+const revokeDevice = `-- name: RevokeDevice :exec
+DELETE FROM devices WHERE id = ?1 AND user_id = ?2
+`
+
+type RevokeDeviceParams struct {
+	ID     string
+	UserID string
+}
+
+// Signs a user's device out: its session ends with the row, and its push registration goes with it.
+func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) error {
+	_, err := q.db.ExecContext(ctx, revokeDevice, arg.ID, arg.UserID)
 	return err
 }
 
@@ -148,4 +240,122 @@ func (q *Queries) ScheduleDeferred(ctx context.Context, arg ScheduleDeferredPara
 		arg.Payload,
 	)
 	return err
+}
+
+const sessionDevice = `-- name: SessionDevice :one
+SELECT id, user_id FROM devices WHERE session = ?1
+`
+
+type SessionDeviceRow struct {
+	ID     string
+	UserID string
+}
+
+// The device, and its user, whose session has this digest: the session check before every call.
+func (q *Queries) SessionDevice(ctx context.Context, session string) (SessionDeviceRow, error) {
+	row := q.db.QueryRowContext(ctx, sessionDevice, session)
+	var i SessionDeviceRow
+	err := row.Scan(&i.ID, &i.UserID)
+	return i, err
+}
+
+const setPushRegistration = `-- name: SetPushRegistration :execrows
+INSERT INTO push_registrations (device_id, gateway, token, secret)
+SELECT d.id, ?1, ?2, ?3 FROM devices AS d WHERE d.id = ?4
+ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token, secret = excluded.secret
+`
+
+type SetPushRegistrationParams struct {
+	Gateway  api.PushGateway
+	Token    string
+	Secret   string
+	DeviceID string
+}
+
+// Sets a device's push registration. No row is written when the device has been signed out.
+func (q *Queries) SetPushRegistration(ctx context.Context, arg SetPushRegistrationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPushRegistration,
+		arg.Gateway,
+		arg.Token,
+		arg.Secret,
+		arg.DeviceID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const takeSignInNonce = `-- name: TakeSignInNonce :execrows
+INSERT INTO sign_in_nonces (nonce, expires_at) VALUES (?1, ?2) ON CONFLICT (nonce) DO NOTHING
+`
+
+type TakeSignInNonceParams struct {
+	Nonce     string
+	ExpiresAt int64
+}
+
+// Records the nonce of a token signing in. No row is written when a token carrying it signed in before.
+func (q *Queries) TakeSignInNonce(ctx context.Context, arg TakeSignInNonceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, takeSignInNonce, arg.Nonce, arg.ExpiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const userBySubject = `-- name: UserBySubject :one
+SELECT id FROM users WHERE provider = ?1 AND subject = ?2
+`
+
+type UserBySubjectParams struct {
+	Provider api.Provider
+	Subject  string
+}
+
+func (q *Queries) UserBySubject(ctx context.Context, arg UserBySubjectParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, userBySubject, arg.Provider, arg.Subject)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const userDevices = `-- name: UserDevices :many
+SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = ?1 ORDER BY signed_in_at, id
+`
+
+type UserDevicesRow struct {
+	ID         string
+	Platform   api.Platform
+	Model      string
+	SignedInAt int64
+}
+
+// A user's signed-in devices, oldest first.
+func (q *Queries) UserDevices(ctx context.Context, userID string) ([]UserDevicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, userDevices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UserDevicesRow
+	for rows.Next() {
+		var i UserDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Platform,
+			&i.Model,
+			&i.SignedInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

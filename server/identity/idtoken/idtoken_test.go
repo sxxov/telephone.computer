@@ -1,0 +1,326 @@
+package idtoken_test
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"telephone.computer/server/config"
+	"telephone.computer/server/identity/idtoken"
+	"telephone.computer/server/logging"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logtest"
+)
+
+const (
+	googleKeys = "https://www.googleapis.com/oauth2/v3/certs"
+	client     = "client-1.apps.googleusercontent.com"
+	nonce      = "a-nonce-the-device-made-for-one-sign-in"
+)
+
+// The provider's signing keys, and a key it never published under k1.
+var k1, k2, forged = mustKey(), mustKey(), mustKey()
+
+func mustKey() *rsa.PrivateKey {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return key
+}
+
+// keySet is a JWKS publishing each key under its id.
+func keySet(keys map[string]*rsa.PrivateKey) httpstub.Body {
+	var set jose.JSONWebKeySet
+	for kid, key := range keys {
+		set.Keys = append(set.Keys, jose.JSONWebKey{Key: &key.PublicKey, KeyID: kid, Algorithm: "RS256", Use: "sig"})
+	}
+	body, err := json.Marshal(set)
+	if err != nil {
+		panic(err)
+	}
+	return body
+}
+
+// published is Google answering its JWKS with status and body.
+func published(status int, body httpstub.Body) httpstub.Exchange {
+	return httpstub.Exchange{
+		Request:  httpstub.Request{Method: http.MethodGet, URL: googleKeys},
+		Response: httpstub.Response{Status: status, Body: body},
+	}
+}
+
+// good are the claims of a Google token that passes, issued now.
+func good() map[string]any {
+	now := time.Now()
+	return map[string]any{
+		"iss": "https://accounts.google.com", "aud": client, "sub": logtest.Sentinel,
+		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "nonce": digest.Sum(digest.SignInNonce, nonce),
+	}
+}
+
+// sign signs claims as alg with key, naming kid.
+func sign(alg jose.SignatureAlgorithm, key any, kid string, claims map[string]any) (string, error) {
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: key},
+		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", kid))
+	if err != nil {
+		return "", err
+	}
+	return jwt.Signed(signer).Claims(claims).Serialize()
+}
+
+// checkCase is a Google token Check is given: good's claims, changed, signed by k1 under its id, unless the case says
+// otherwise.
+type checkCase struct {
+	name     string
+	provider apiv1.Provider
+	alg      jose.SignatureAlgorithm
+	key      any
+	kid      string
+	change   map[string]any // over good's claims; nil deletes one
+	token    string         // instead of signing
+	want     error
+}
+
+// signed returns the case's token and the claims it carries.
+func (tc checkCase) signed() (string, map[string]any, error) {
+	claims := good()
+	for k, v := range tc.change {
+		if claims[k] = v; v == nil {
+			delete(claims, k)
+		}
+	}
+	if tc.token != "" {
+		return tc.token, claims, nil
+	}
+	alg, key, kid := jose.RS256, any(k1), "k1"
+	if tc.alg != "" {
+		alg = tc.alg
+	}
+	if tc.key != nil {
+		key = tc.key
+	}
+	if tc.kid != "" {
+		kid = tc.kid
+	}
+	token, err := sign(alg, key, kid, claims)
+	return token, claims, err
+}
+
+// checkCases are a token that passes, tokens at the edges of the time checks, and a token failing each check, at now.
+func checkCases(now time.Time) []checkCase {
+	return []checkCase{
+		{name: "a token that passes"},
+		{name: "expired within the clock skew", change: map[string]any{"exp": now.Add(-29 * time.Second).Unix()}},
+		{name: "issued ahead within the clock skew", change: map[string]any{"iat": now.Add(29 * time.Second).Unix()}},
+		{name: "a provider the server does not offer", provider: apiv1.Provider_PROVIDER_APPLE, want: idtoken.ErrNotOffered},
+		{name: "not a JWT", token: "not.a.jwt", want: idtoken.ErrMalformed},
+		{name: "signed with HMAC over the public key", alg: jose.HS256, key: k1.N.Bytes(),
+			want: idtoken.ErrMalformed},
+		{name: "a key the provider does not publish", kid: "k9", want: idtoken.ErrUnknownKey},
+		{name: "signed by another key", key: forged, want: idtoken.ErrSignature},
+		{name: "another issuer", change: map[string]any{"iss": "https://accounts.example.com"}, want: idtoken.ErrIssuer},
+		{name: "another app", change: map[string]any{"aud": "client-2.apps.googleusercontent.com"},
+			want: idtoken.ErrAudience},
+		{name: "no audience", change: map[string]any{"aud": nil}, want: idtoken.ErrAudience},
+		{name: "expired", change: map[string]any{"exp": now.Add(-31 * time.Second).Unix()}, want: idtoken.ErrExpired},
+		{name: "no expiry", change: map[string]any{"exp": nil}, want: idtoken.ErrExpired},
+		{name: "issued ahead", change: map[string]any{"iat": now.Add(31 * time.Second).Unix()},
+			want: idtoken.ErrIssuedAt},
+		{name: "issued over five minutes ago", change: map[string]any{"iat": now.Add(-5*time.Minute - time.Second).Unix()},
+			want: idtoken.ErrIssuedAt},
+		{name: "no issue time", change: map[string]any{"iat": nil}, want: idtoken.ErrIssuedAt},
+		{name: "another device's nonce", change: map[string]any{"nonce": digest.Sum(digest.SignInNonce, "another")},
+			want: idtoken.ErrNonce},
+		{name: "the nonce itself, not its digest", change: map[string]any{"nonce": nonce}, want: idtoken.ErrNonce},
+		{name: "no nonce", change: map[string]any{"nonce": nil}, want: idtoken.ErrNonce},
+		{name: "no account", change: map[string]any{"sub": nil}, want: idtoken.ErrSubject},
+	}
+}
+
+// Every check refuses a token that fails it, and says which check failed without quoting the token. The keys are
+// fetched once for them all, and a token that passes names its account, its nonce claim, and how long that nonce
+// must stay taken.
+func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		checker := idtoken.New(config.Identity{Google: []string{client}, DevKey: []byte(logtest.Sentinel)},
+			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))), logging.New(log))
+		for _, tc := range checkCases(time.Now()) {
+			token, claims, err := tc.signed()
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := apiv1.Provider_PROVIDER_GOOGLE
+			if tc.provider != apiv1.Provider_PROVIDER_UNSPECIFIED {
+				provider = tc.provider
+			}
+			who, err := checker.Check(t.Context(), provider, token, nonce)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("%s: Check = %v, want %v", tc.name, err, tc.want)
+				continue
+			}
+			if tc.want != nil {
+				if form, holds := logtest.Holds(err.Error()); holds {
+					t.Errorf("%s: the error quotes the token, %s: %v", tc.name, form, err)
+				}
+				continue
+			}
+			exp := time.Unix(claims["exp"].(int64), 0).Add(30 * time.Second)
+			if aged := time.Unix(claims["iat"].(int64), 0).Add(5 * time.Minute); aged.Before(exp) {
+				exp = aged
+			}
+			if want := (idtoken.Identity{Subject: logtest.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
+				t.Errorf("%s: Check = %+v, want %+v", tc.name, who, want)
+			}
+		}
+	})
+}
+
+// The dev provider checks its tokens as the others do, with the key the configuration names, and only a server
+// configured with one offers it.
+func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		dev := idtoken.New(config.Identity{DevKey: []byte(logtest.Sentinel)}, httpstub.New(t), logging.New(logtest.New(t)))
+		token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce); err != nil || who.Subject != "agent-1" {
+			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
+		}
+		other, err := idtoken.SignDev([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", nonce, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, other, nonce); !errors.Is(err, idtoken.ErrSignature) {
+			t.Errorf("a dev token signed with another key = %v, want %v", err, idtoken.ErrSignature)
+		}
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrNotOffered) {
+			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
+		}
+		production := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t), logging.New(logtest.New(t)))
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce); !errors.Is(err, idtoken.ErrNotOffered) {
+			t.Errorf("a dev token where no dev key is configured = %v, want %v", err, idtoken.ErrNotOffered)
+		}
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrMalformed) {
+			t.Errorf("a dev token sent as Google's = %v, want %v", err, idtoken.ErrMalformed)
+		}
+	})
+}
+
+// The keys are fetched again once they are an hour old, or when a token names a key they lack, but at most once each
+// 30 s: tokens naming made-up keys cost the provider one fetch each 30 s. A fetch that fails leaves no keys fresh, so
+// a check answers ErrUnavailable until a later fetch succeeds, and the log says why without the URL.
+func TestTheKeysAreFetchedHourlyAndForANewKeyAtMostEach30Seconds(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		checker := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t,
+			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})),
+			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1, "k2": k2})),
+			published(http.StatusServiceUnavailable, httpstub.Body(logtest.Sentinel)),
+			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k2": k2})),
+		), logging.New(log))
+		check := func(kid string, key *rsa.PrivateKey) error {
+			token, err := sign(jose.RS256, key, kid, good())
+			if err != nil {
+				return err
+			}
+			_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce)
+			return err
+		}
+		for _, step := range []struct {
+			after time.Duration
+			kid   string
+			key   *rsa.PrivateKey
+			want  error
+		}{
+			{0, "k1", k1, nil},                                      // the first fetch
+			{0, "k2", k2, idtoken.ErrUnknownKey},                    // fetched under 30 s ago
+			{30 * time.Second, "k2", k2, nil},                       // the second fetch
+			{0, "k9", forged, idtoken.ErrUnknownKey},                // fetched under 30 s ago
+			{29 * time.Second, "k9", forged, idtoken.ErrUnknownKey}, // still
+			{time.Hour, "k1", k1, idtoken.ErrUnavailable},           // stale; the third fetch fails
+			{0, "k1", k1, idtoken.ErrUnavailable},                   // tried under 30 s ago
+			{30 * time.Second, "k1", k1, idtoken.ErrUnknownKey},     // the fourth fetch: k1 is gone
+			{0, "k2", k2, nil},
+		} {
+			time.Sleep(step.after)
+			if err := check(step.kid, step.key); !errors.Is(err, step.want) {
+				t.Errorf("after %v, a token under %s = %v, want %v", step.after, step.kid, err, step.want)
+			}
+		}
+		logtest.Clean(t, log, `"msg":"provider keys out of reach","provider":"PROVIDER_GOOGLE","err":"the key set answered 503"`)
+		if strings.Contains(log.String(), "googleapis") {
+			t.Errorf("the log holds the URL:\n%s", log)
+		}
+	})
+}
+
+// Any key set that is not one leaves the provider unavailable: a check never passes on keys it could not read.
+func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
+	t.Parallel()
+	ec := `{"keys":[{"kty":"EC","crv":"P-256","kid":"k1","x":"MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",` +
+		`"y":"4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM"}]}`
+	for name, answer := range map[string]httpstub.Exchange{
+		"not found":         published(http.StatusNotFound, nil),
+		"not JSON":          published(http.StatusOK, httpstub.Body("<html>"+logtest.Sentinel)),
+		"no RSA key":        published(http.StatusOK, httpstub.Body(ec)),
+		"keys for no use":   published(http.StatusOK, httpstub.Body(`{"keys":[]}`)),
+		"over one mebibyte": published(http.StatusOK, httpstub.Body(`{"keys":[],"x":"`+strings.Repeat("x", 1<<20)+`"}`)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				checker := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t, answer), logging.New(log))
+				token, err := sign(jose.RS256, k1, "k1", good())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); !errors.Is(err, idtoken.ErrUnavailable) {
+					t.Errorf("Check = %v, want %v", err, idtoken.ErrUnavailable)
+				}
+				logtest.Clean(t, log, `"msg":"provider keys out of reach"`)
+			})
+		})
+	}
+}
+
+// Sign-ins that need the keys at once share one fetch: the others wait for it rather than fetch beside it.
+func TestSignInsAtOnceShareOneFetch(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		checker := idtoken.New(config.Identity{Google: []string{client}},
+			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))),
+			logging.New(logtest.New(t)))
+		token, err := sign(jose.RS256, k1, "k1", good())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var checks sync.WaitGroup
+		for range 8 {
+			checks.Go(func() {
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce); err != nil {
+					t.Errorf("Check = %v", err)
+				}
+			})
+		}
+		checks.Wait()
+	})
+}

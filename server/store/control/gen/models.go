@@ -4,6 +4,10 @@
 
 package controldb
 
+import (
+	api "telephone.computer/shared/gen/api/v1"
+)
+
 type Deferred struct {
 	ID       int64
 	Kind     string
@@ -18,9 +22,37 @@ type DeletionLog struct {
 	DeletedAt int64
 }
 
+type Device struct {
+	ID         string
+	UserID     string
+	Session    string
+	Platform   api.Platform
+	Model      string
+	SignedInAt int64
+}
+
+type PushRegistration struct {
+	DeviceID string
+	Gateway  api.PushGateway
+	Token    string
+	Secret   string
+}
+
 type SchemaMigration struct {
 	Version   int64
 	Name      string
 	Digest    string
 	AppliedAt string
+}
+
+type SignInNonce struct {
+	Nonce     string
+	ExpiresAt int64
+}
+
+type User struct {
+	ID        string
+	Provider  api.Provider
+	Subject   string
+	CreatedAt int64
 }

@@ -40,3 +40,10 @@ sql:
       go:
         package: controldb
         out: server/store/control/gen
+        overrides:
+          - column: users.provider
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Provider }
+          - column: devices.platform
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Platform }
+          - column: push_registrations.gateway
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: PushGateway }

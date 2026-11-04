@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // Attrs makes the only attributes the logger keeps, one method per key. No method takes a string, bytes, a request, a
@@ -82,3 +84,19 @@ func (Attrs) Set(set Name) slog.Attr { return attr("set", slog.StringValue(strin
 
 // Attempts is how many times deferred work has failed.
 func (Attrs) Attempts(n int64) slog.Attr { return attr("attempts", slog.Int64Value(n)) }
+
+// Provider is an identity provider, by its enum name.
+func (Attrs) Provider(p apiv1.Provider) slog.Attr {
+	return attr("provider", slog.StringValue(p.String()))
+}
+
+// Offered is which identity providers a server offers.
+func (Attrs) Offered(apple, google, dev bool) slog.Attr {
+	return attr("offered", slog.GroupValue(slog.Bool("apple", apple), slog.Bool("google", google), slog.Bool("dev", dev)))
+}
+
+// Step is a step of a device's setup, by its enum name.
+func (Attrs) Step(s apiv1.SetupStep) slog.Attr { return attr("step", slog.StringValue(s.String())) }
+
+// State is where a step of a device's setup stands, by its enum name.
+func (Attrs) State(s apiv1.SetupState) slog.Attr { return attr("state", slog.StringValue(s.String())) }

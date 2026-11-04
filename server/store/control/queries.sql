@@ -22,3 +22,45 @@ INSERT INTO deletion_log (user_id, deleted_at) VALUES (?, ?) ON CONFLICT (user_i
 -- name: DeletedUsers :many
 -- Every deleted account, for the boot to erase what a restore brought back.
 SELECT user_id FROM deletion_log ORDER BY user_id;
+
+-- name: TakeSignInNonce :execrows
+-- Records the nonce of a token signing in. No row is written when a token carrying it signed in before.
+INSERT INTO sign_in_nonces (nonce, expires_at) VALUES (@nonce, @expires_at) ON CONFLICT (nonce) DO NOTHING;
+
+-- name: ForgetSignInNonces :exec
+-- Drops the nonces no token could carry past the checks any more.
+DELETE FROM sign_in_nonces WHERE expires_at < @now;
+
+-- name: AddUser :exec
+-- Adds the person a provider's account names, unless they signed in before.
+INSERT INTO users (id, provider, subject, created_at) VALUES (@id, @provider, @subject, @created_at)
+ON CONFLICT (provider, subject) DO NOTHING;
+
+-- name: UserBySubject :one
+SELECT id FROM users WHERE provider = @provider AND subject = @subject;
+
+-- name: AddDevice :exec
+INSERT INTO devices (id, user_id, session, platform, model, signed_in_at)
+VALUES (@id, @user_id, @session, @platform, @model, @signed_in_at);
+
+-- name: SessionDevice :one
+-- The device, and its user, whose session has this digest: the session check before every call.
+SELECT id, user_id FROM devices WHERE session = @session;
+
+-- name: UserDevices :many
+-- A user's signed-in devices, oldest first.
+SELECT id, platform, model, signed_in_at FROM devices WHERE user_id = @user_id ORDER BY signed_in_at, id;
+
+-- name: RevokeDevice :exec
+-- Signs a user's device out: its session ends with the row, and its push registration goes with it.
+DELETE FROM devices WHERE id = @id AND user_id = @user_id;
+
+-- name: ReleasePushToken :exec
+-- Takes a gateway token from any other device, so it rings only the device that sets it now.
+DELETE FROM push_registrations WHERE gateway = @gateway AND token = @token AND device_id != @device_id;
+
+-- name: SetPushRegistration :execrows
+-- Sets a device's push registration. No row is written when the device has been signed out.
+INSERT INTO push_registrations (device_id, gateway, token, secret)
+SELECT d.id, @gateway, @token, @secret FROM devices AS d WHERE d.id = @device_id
+ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token, secret = excluded.secret;

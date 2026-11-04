@@ -1,0 +1,167 @@
+// Package idtoken checks the ID tokens identity providers sign (RFC §7.7): Sign in with Apple's and Google's, whose
+// signing keys each provider publishes as a JWKS, and the dev provider's, which a dev or staging server's
+// configuration names the key of. A token passes when its signature verifies with its provider's key, and its issuer,
+// audience, expiry, issue time and nonce are what the server expects. That the nonce is accepted once is the caller's
+// to record, until the time Check returns. A refusal's text names what failed and quotes nothing of the token.
+package idtoken
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+
+	"telephone.computer/server/config"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+)
+
+// What a token's time claims must be. A token signs in only within maxAge of being issued, which bounds how long its
+// nonce is kept, and leeway is the clock skew allowed between the provider and the server.
+const (
+	maxAge = 5 * time.Minute
+	leeway = 30 * time.Second
+)
+
+// The dev provider's tokens name this issuer and this audience.
+const (
+	DevIssuer   = "telephone.computer/dev"
+	DevAudience = "telephone.computer"
+)
+
+// Where Apple and Google publish their signing keys, and the issuers their tokens name.
+const (
+	appleKeys  = "https://appleid.apple.com/auth/keys"
+	googleKeys = "https://www.googleapis.com/oauth2/v3/certs"
+)
+
+var (
+	appleIssuers  = []string{"https://appleid.apple.com"}
+	googleIssuers = []string{"https://accounts.google.com", "accounts.google.com"}
+)
+
+// Why a token does not pass. Each text names the check alone.
+var (
+	ErrNotOffered = errors.New("this server does not offer that provider")
+	ErrMalformed  = errors.New("the ID token is not a JWT signed as its provider signs")
+	ErrUnknownKey = errors.New("the ID token names a key its provider does not sign with")
+	ErrSignature  = errors.New("the ID token's signature does not verify")
+	ErrIssuer     = errors.New("the ID token's issuer is not its provider")
+	ErrAudience   = errors.New("the ID token is for another app")
+	ErrExpired    = errors.New("the ID token has expired")
+	ErrIssuedAt   = errors.New("the ID token was not issued in the last five minutes")
+	ErrNonce      = errors.New("the ID token does not carry the digest of the nonce")
+	ErrSubject    = errors.New("the ID token names no account")
+	// ErrUnavailable is no refusal: the provider's keys are out of reach, so the token cannot be checked yet.
+	ErrUnavailable = errors.New("the provider's signing keys are out of reach")
+)
+
+// Identity is who a token names, and how long its nonce must stay taken.
+type Identity struct {
+	// Subject is the provider's id for the account: the caller digests it before keeping it.
+	Subject string
+	// Nonce is the token's nonce claim, the digest of the nonce the device made.
+	Nonce string
+	// Until is when the token stops passing the checks, so no copy of it could sign in after.
+	Until time.Time
+}
+
+// Checker checks the tokens of the providers a server offers.
+type Checker struct {
+	providers map[apiv1.Provider]provider
+}
+
+type provider struct {
+	issuers, audiences []string
+	algorithm          jose.SignatureAlgorithm
+	key                func(ctx context.Context, kid string) (any, error)
+}
+
+// New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
+// a fetch that fails through logger.
+func New(cfg config.Identity, client *http.Client, logger *slog.Logger) *Checker {
+	c := &Checker{providers: map[apiv1.Provider]provider{}}
+	if len(cfg.Apple) > 0 {
+		keys := newKeySet(apiv1.Provider_PROVIDER_APPLE, appleKeys, client, logger)
+		c.providers[apiv1.Provider_PROVIDER_APPLE] = provider{appleIssuers, cfg.Apple, jose.RS256, keys.key}
+	}
+	if len(cfg.Google) > 0 {
+		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, googleKeys, client, logger)
+		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{googleIssuers, cfg.Google, jose.RS256, keys.key}
+	}
+	if len(cfg.DevKey) > 0 {
+		key := cfg.DevKey
+		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{[]string{DevIssuer}, []string{DevAudience}, jose.HS256,
+			func(context.Context, string) (any, error) { return key, nil }}
+	}
+	return c
+}
+
+// claims are the claims Check reads.
+type claims struct {
+	jwt.Claims
+	Nonce string `json:"nonce"`
+}
+
+// Check returns who token names, when it passes every check for provider now, as the token of the device that made
+// nonce. Its error is one of the Err values, ErrUnavailable among them.
+func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce string) (Identity, error) {
+	prov, ok := c.providers[p]
+	if !ok {
+		return Identity{}, ErrNotOffered
+	}
+	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{prov.algorithm})
+	if err != nil || len(tok.Headers) != 1 {
+		return Identity{}, ErrMalformed
+	}
+	key, err := prov.key(ctx, tok.Headers[0].KeyID)
+	if err != nil {
+		return Identity{}, err
+	}
+	var cl claims
+	if tok.Claims(key, &cl) != nil {
+		return Identity{}, ErrSignature
+	}
+	now := time.Now()
+	switch {
+	case !slices.Contains(prov.issuers, cl.Issuer):
+		return Identity{}, ErrIssuer
+	case !slices.ContainsFunc(prov.audiences, cl.Audience.Contains):
+		return Identity{}, ErrAudience
+	case cl.Expiry == nil || now.After(cl.Expiry.Time().Add(leeway)):
+		return Identity{}, ErrExpired
+	case cl.IssuedAt == nil || cl.IssuedAt.Time().After(now.Add(leeway)) || now.After(cl.IssuedAt.Time().Add(maxAge)):
+		return Identity{}, ErrIssuedAt
+	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(digest.Sum(digest.SignInNonce, nonce))) != 1:
+		return Identity{}, ErrNonce
+	case cl.Subject == "":
+		return Identity{}, ErrSubject
+	}
+	until := cl.Expiry.Time().Add(leeway)
+	if aged := cl.IssuedAt.Time().Add(maxAge); aged.Before(until) {
+		until = aged
+	}
+	return Identity{Subject: cl.Subject, Nonce: cl.Nonce, Until: until}, nil
+}
+
+// SignDev returns a dev provider token for subject, signed with key, issued at now, carrying the digest of nonce: what
+// the dev client, e2e tests and gate G1 sign in with on a dev or staging server.
+func SignDev(key []byte, subject, nonce string, now time.Time) (string, error) {
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.HS256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
+	if err != nil {
+		return "", err
+	}
+	return jwt.Signed(signer).Claims(claims{
+		Claims: jwt.Claims{
+			Issuer: DevIssuer, Audience: jwt.Audience{DevAudience}, Subject: subject,
+			IssuedAt: jwt.NewNumericDate(now), Expiry: jwt.NewNumericDate(now.Add(maxAge)),
+		},
+		Nonce: digest.Sum(digest.SignInNonce, nonce),
+	}).Serialize()
+}

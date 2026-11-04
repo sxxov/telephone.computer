@@ -1,10 +1,11 @@
 // Package config reads the server's configuration from the environment, once, at boot (RFC §7.10). On Fly the
 // variables are fly.toml's [env] and the app's secrets. Every variable is a row of vars, which both Load and
 // Example read, so .env.example (gen/.env.example, which mise run gen writes) lists exactly what Load reads. Every
-// variable is required, or required when another's value needs it: Load names each one that is missing, so a bad
-// deploy fails at its first boot instead of at its first request. Nothing else in the server's code reads the
-// environment. The AWS SDK reads a few settings of its own: a proxy (HTTPS_PROXY, NO_PROXY), a retry mode
-// (AWS_NEW_RETRIES_2026), and what its user agent and tracing report (AWS_EXECUTION_ENV, Lambda's variables).
+// variable is required, or required when another's value needs it, or optional: Load names each one that is missing
+// and each value that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing
+// else in the server's code reads the environment. The AWS SDK reads a few settings of its own: a proxy (HTTPS_PROXY,
+// NO_PROXY), a retry mode (AWS_NEW_RETRIES_2026), and what its user agent and tracing report (AWS_EXECUTION_ENV,
+// Lambda's variables).
 package config
 
 import (
@@ -13,7 +14,18 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
+)
+
+// Environment is which deployment a server is: what it may be configured with depends on it.
+type Environment string
+
+// The environments. Only dev and staging may offer the dev provider (RFC §7.7).
+const (
+	Dev        Environment = "dev"
+	Staging    Environment = "staging"
+	Production Environment = "production"
 )
 
 // Config is the server's configuration.
@@ -24,6 +36,12 @@ type Config struct {
 	Addr string
 	// Replica is where the data directory's copy lives (RFC §7.2).
 	Replica Replica
+	// Environment is which deployment this is.
+	Environment Environment
+	// PublicURL is the server's URL as devices and chat apps reach it.
+	PublicURL string
+	// Identity is which identity providers the server offers.
+	Identity Identity
 }
 
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
@@ -38,6 +56,18 @@ type Replica struct {
 	Endpoint, Region, AccessKeyID, SecretAccessKey string
 }
 
+// Identity is which identity providers a server offers (RFC §7.7). A provider with no client ids, or the dev provider
+// without a key, is not offered.
+type Identity struct {
+	// The audiences Apple's and Google's ID tokens may name: the app's client ids at each.
+	Apple, Google []string
+	// The key the dev provider's tokens are signed with, HS256; nil in production.
+	DevKey []byte
+}
+
+// DevKeyBytesMin is the shortest key the dev provider signs with: HS256's, as long as its hash.
+const DevKeyBytesMin = 32
+
 // variable is one environment variable: its name, what it is for, the value .env.example shows, and how Load stores
 // it. set fails a value that does not parse; Load reports the variable's name alone, never set's error, since a parse
 // error (net's, strconv's) quotes the value. needed, unless nil, says when the variable is required, from the
@@ -50,6 +80,9 @@ type variable struct {
 
 // inBucket requires the bucket's credentials when the replica is in a bucket.
 func inBucket(c Config) bool { return c.Replica.Bucket != "" }
+
+// optional requires nothing: unset, the server goes without what the variable gives, as its comment says.
+func optional(Config) bool { return false }
 
 var vars = []variable{
 	{
@@ -116,6 +149,62 @@ var vars = []variable{
 			return nil
 		},
 	},
+	{
+		name: "ENVIRONMENT", example: string(Dev),
+		doc: "Which deployment this is: dev, staging or production. Only dev and staging may offer the dev provider.",
+		set: func(c *Config, v string) error {
+			c.Environment = Environment(v)
+			if !slices.Contains([]Environment{Dev, Staging, Production}, c.Environment) {
+				return errors.New("no such environment")
+			}
+			return nil
+		},
+	},
+	{
+		name: "PUBLIC_URL", example: "http://localhost:8787",
+		doc: "The server's URL as devices and chat apps reach it, http or https with no path: web push endpoints " +
+			"start with it.",
+		set: func(c *Config, v string) error {
+			c.PublicURL = v
+			u, err := url.Parse(v)
+			if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil ||
+				strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+				return errors.New("not a server's URL")
+			}
+			return nil
+		},
+	},
+	{
+		name: "APPLE_CLIENT_IDS", example: "computer.telephone.example", needed: optional,
+		doc: "The audiences Sign in with Apple's ID tokens may name, comma-separated: the app's bundle id and its " +
+			"services id. Unset, the server does not offer Apple.",
+		set: func(c *Config, v string) error {
+			c.Identity.Apple = strings.Split(v, ",")
+			return list(c.Identity.Apple)
+		},
+	},
+	{
+		name: "GOOGLE_CLIENT_IDS", example: "000000000000-example.apps.googleusercontent.com", needed: optional,
+		doc: "The audiences Google's ID tokens may name, comma-separated: the app's OAuth client ids. Unset, the " +
+			"server does not offer Google.",
+		set: func(c *Config, v string) error {
+			c.Identity.Google = strings.Split(v, ",")
+			return list(c.Identity.Google)
+		},
+	},
+	{
+		name: "DEV_SIGN_IN_KEY", example: "a-dev-key-of-at-least-thirty-two-bytes", needed: optional,
+		doc: "The key the dev provider's ID tokens are signed with, HS256, at least 32 bytes: for the dev client, e2e " +
+			"tests and gate G1. A production server refuses to boot with it. Unset, the server does not offer the dev " +
+			"provider.",
+		set: func(c *Config, v string) error {
+			c.Identity.DevKey = []byte(v)
+			if len(v) < DevKeyBytesMin {
+				return errors.New("too short")
+			}
+			return nil
+		},
+	},
 }
 
 // ParseReplica parses a REPLICA value, the replica's location: s3://<bucket>/<prefix>, whose prefix may not be empty,
@@ -143,8 +232,17 @@ func (r Replica) String() string {
 	return (&url.URL{Scheme: "s3", Host: r.Bucket, Path: "/" + r.Prefix}).String()
 }
 
+// list fails a list with an empty item.
+func list(items []string) error {
+	if slices.Contains(items, "") {
+		return errors.New("an empty item")
+	}
+	return nil
+}
+
 // Load reads every variable through getenv, which is os.Getenv outside tests. It returns an error naming each
-// variable that is unset though required or does not parse, never a value, since some are secrets.
+// variable that is unset though required or does not parse, and each the environment refuses, never a value, since
+// some are secrets.
 func Load(getenv func(string) string) (Config, error) {
 	var c Config
 	var problems []error
@@ -159,6 +257,10 @@ func Load(getenv func(string) string) (Config, error) {
 		if v.set(&c, value) != nil {
 			problems = append(problems, fmt.Errorf("%s does not parse", v.name))
 		}
+	}
+	if c.Environment == Production && c.Identity.DevKey != nil {
+		problems = append(problems, errors.New("DEV_SIGN_IN_KEY is set, which production refuses: it lets anyone "+
+			"holding the key sign in as anyone"))
 	}
 	if len(problems) > 0 {
 		return Config{}, fmt.Errorf("configuration: %w", errors.Join(problems...))

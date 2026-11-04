@@ -44,7 +44,7 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + bucket}
+	env := environment(dir, bucket, nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs, done := make(chan net.Addr, 1), make(chan error, 1)

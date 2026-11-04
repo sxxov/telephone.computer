@@ -4,18 +4,37 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/migrate"
 )
+
+// environment is a staging server's over the data directory dir, replicated to the directory replica, listening on a
+// free local port, with more set over it.
+func environment(dir, replica string, more map[string]string) map[string]string {
+	env := map[string]string{
+		"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + replica, "ENVIRONMENT": "staging",
+		"PUBLIC_URL": "https://server.test",
+	}
+	maps.Copy(env, more)
+	return env
+}
 
 // The boot migrates every tenant file before it listens: the server is ready only after the last one.
 func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
@@ -40,7 +59,7 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + t.TempDir()}
+	env := environment(dir, t.TempDir(), nil)
 	var log strings.Builder
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs := make(chan net.Addr, 1)
@@ -85,7 +104,7 @@ func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
 	if err := os.WriteFile(bad, []byte(strings.Repeat("not a database ", 512)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"DATA_DIR": dir, "ADDR": "127.0.0.1:0", "REPLICA": "file://" + t.TempDir()}
+	env := environment(dir, t.TempDir(), nil)
 	served := false
 	err := run(t.Context(), func(k string) string { return env[k] }, logging.New(io.Discard), func(net.Addr) { served = true })
 	if err == nil || !strings.Contains(err.Error(), bad) || served {
@@ -99,4 +118,118 @@ func TestBootFailsWithoutItsConfiguration(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "DATA_DIR is not set") || !strings.Contains(err.Error(), "ADDR is not set") {
 		t.Fatalf("boot without configuration: %v, want every missing variable named", err)
 	}
+}
+
+// boot starts the server with env, and returns its URL and how to stop it, which drains it.
+func boot(env map[string]string, out io.Writer) (url string, stop func() error, err error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	addrs := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, func(k string) string { return env[k] }, logging.New(out), func(a net.Addr) { addrs <- a })
+	}()
+	select {
+	case addr := <-addrs:
+		return "http://" + addr.String(), func() error { cancel(); return <-done }, nil
+	case err := <-done:
+		cancel()
+		return "", nil, err
+	}
+}
+
+// bearer sends every request with session as its caller's.
+type bearer struct{ session string }
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.session)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// devSignIn is a Mac signing in with a dev token for subject, signed with the sentinel as the key.
+func devSignIn(subject string) (*apiv1.SignInRequest, error) {
+	nonce := strings.Repeat("n", 22)
+	token, err := idtoken.SignDev([]byte(logtest.Sentinel), subject, nonce, time.Now())
+	return &apiv1.SignInRequest{
+		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,
+		Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_MACOS, Model: "Mac16,1"},
+	}, err
+}
+
+// The dev client's path through the binary's own wiring: a dev token signs in on a staging server, its session lists
+// the device and signs it out, and then the session is refused before its body is read. Neither the answers nor the
+// log hold the dev key, the token or the account.
+func TestADevSignInIsServedThroughTheGate(t *testing.T) {
+	t.Parallel()
+	log := logtest.New(t)
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := devSignIn("agent-" + logtest.Sentinel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := &http.Client{Transport: bearer{signedIn.GetSessionToken()}}
+	auth, devices := apiv1connect.NewAuthServiceClient(session, url), apiv1connect.NewDeviceServiceClient(session, url)
+	listed, err := devices.List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if err != nil || len(listed.GetDevices()) != 1 || !listed.GetDevices()[0].GetCurrent() {
+		t.Fatalf("List = %v, %v; want the device signing in", listed, err)
+	}
+	if _, err := auth.SignOut(t.Context(), &apiv1.SignOutRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = devices.List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("List after SignOut = %v, want Unauthenticated", err)
+	}
+	if form, holds := logtest.Holds(err.Error()); holds {
+		t.Errorf("the refusal quotes the session, %s: %v", form, err)
+	}
+	logtest.Clean(t, log, `"msg":"call","procedure":"/api.v1.AuthService/SignOut"`,
+		`"msg":"call refused","procedure":"/api.v1.DeviceService/List"`)
+}
+
+// A production server offers no dev provider: it refuses to boot with a dev key, and without one it says at boot what
+// it offers, and refuses a dev token as a provider it does not offer.
+func TestProductionHasNoDevProvider(t *testing.T) {
+	t.Parallel()
+	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
+	keyed := environment(t.TempDir(), t.TempDir(), production)
+	keyed["DEV_SIGN_IN_KEY"] = logtest.Sentinel
+	err := run(t.Context(), func(k string) string { return keyed[k] }, logging.New(io.Discard), nil)
+	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
+		t.Fatalf("a production boot with a dev key = %v, want it refused", err)
+	}
+	if form, holds := logtest.Holds(err.Error()); holds {
+		t.Errorf("the refusal quotes the key, %s: %v", form, err)
+	}
+	log := logtest.New(t)
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), production), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the server stopped with %v, want a clean drain", err)
+		}
+	})
+	req, err := devSignIn("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), "does not offer that provider") {
+		t.Fatalf("a dev sign-in on production = %v, want Unauthenticated: the provider is not offered", err)
+	}
+	logtest.Clean(t, log, `"msg":"identity","offered":{"apple":false,"google":true,"dev":false}}`)
 }
