@@ -89,15 +89,18 @@ type checkCase struct {
 	alg      jose.SignatureAlgorithm
 	key      any
 	kid      string
-	change   map[string]any // over good's claims; nil deletes one
+	change   map[string]any // over good's claims; nil deletes one, and a time.Duration is that long after the check
 	token    string         // instead of signing
 	want     error
 }
 
-// signed returns the case's token and the claims it carries.
-func (tc checkCase) signed() (string, map[string]any, error) {
+// signed returns the case's token as checked at now, and the claims it carries.
+func (tc checkCase) signed(now time.Time) (string, map[string]any, error) {
 	claims := good()
 	for k, v := range tc.change {
+		if d, ok := v.(time.Duration); ok {
+			v = now.Add(d).Unix()
+		}
 		if claims[k] = v; v == nil {
 			delete(claims, k)
 		}
@@ -119,77 +122,107 @@ func (tc checkCase) signed() (string, map[string]any, error) {
 	return token, claims, err
 }
 
-// checkCases are a token that passes, tokens at the edges of the time checks, and a token failing each check, at now.
-func checkCases(now time.Time) []checkCase {
-	return []checkCase{
-		{name: "a token that passes"},
-		{name: "expired within the clock skew", change: map[string]any{"exp": now.Add(-idtoken.Leeway + time.Second).Unix()}},
-		{name: "issued ahead within the clock skew", change: map[string]any{"iat": now.Add(idtoken.Leeway - time.Second).Unix()}},
-		{name: "valid soon, within the clock skew", change: map[string]any{"nbf": now.Add(idtoken.Leeway - time.Second).Unix()}},
-		{name: "a provider the server does not offer", provider: apiv1.Provider_PROVIDER_APPLE, want: idtoken.ErrNotOffered},
-		{name: "not a JWT", token: "not.a.jwt", want: idtoken.ErrMalformed},
-		{name: "signed with HMAC over the public key", alg: jose.HS256, key: k1.N.Bytes(),
-			want: idtoken.ErrMalformed},
-		{name: "a key the provider does not publish", kid: "k9", want: idtoken.ErrUnknownKey},
-		{name: "signed by another key", key: forged, want: idtoken.ErrSignature},
-		{name: "another issuer", change: map[string]any{"iss": "https://accounts.example.com"}, want: idtoken.ErrIssuer},
-		{name: "another app", change: map[string]any{"aud": "client-2.apps.googleusercontent.com"},
-			want: idtoken.ErrAudience},
-		{name: "no audience", change: map[string]any{"aud": nil}, want: idtoken.ErrAudience},
-		{name: "not valid yet", change: map[string]any{"nbf": now.Add(idtoken.Leeway + time.Second).Unix()},
-			want: idtoken.ErrNotYetValid},
-		{name: "expired", change: map[string]any{"exp": now.Add(-idtoken.Leeway - time.Second).Unix()},
-			want: idtoken.ErrExpired},
-		{name: "no expiry", change: map[string]any{"exp": nil}, want: idtoken.ErrExpired},
-		{name: "issued ahead", change: map[string]any{"iat": now.Add(idtoken.Leeway + time.Second).Unix()},
-			want: idtoken.ErrIssuedAt},
-		{name: "issued over MaxAge ago", change: map[string]any{"iat": now.Add(-idtoken.MaxAge - time.Second).Unix()},
-			want: idtoken.ErrIssuedAt},
-		{name: "no issue time", change: map[string]any{"iat": nil}, want: idtoken.ErrIssuedAt},
-		{name: "another device's nonce", change: map[string]any{"nonce": digest.Sum(digest.SignInNonce, "another")},
-			want: idtoken.ErrNonce},
-		{name: "the nonce itself, not its digest", change: map[string]any{"nonce": nonce}, want: idtoken.ErrNonce},
-		{name: "no nonce", change: map[string]any{"nonce": nil}, want: idtoken.ErrNonce},
-		{name: "no account", change: map[string]any{"sub": nil}, want: idtoken.ErrSubject},
+// sentAs is the provider the case's token is sent as: Google, unless the case says otherwise.
+func (tc checkCase) sentAs() apiv1.Provider {
+	if tc.provider != apiv1.Provider_PROVIDER_UNSPECIFIED {
+		return tc.provider
 	}
+	return apiv1.Provider_PROVIDER_GOOGLE
 }
 
-// Every check refuses a token that fails it, and says which check failed without quoting the token. The keys are
-// fetched once for them all, and a token that passes names its account, its nonce claim, and how long that nonce
+// fetches reports whether checking the case's token needs its provider's keys: a token refused before its signature is
+// checked costs the provider no fetch.
+func (tc checkCase) fetches() bool {
+	return !errors.Is(tc.want, idtoken.ErrNotOffered) && !errors.Is(tc.want, idtoken.ErrMalformed)
+}
+
+// checkCases are a token that passes, tokens at the edges of the time checks, and a token failing each check.
+var checkCases = []checkCase{
+	{name: "a token that passes"},
+	{name: "expired within the clock skew", change: map[string]any{"exp": -idtoken.Leeway + time.Second}},
+	{name: "issued ahead within the clock skew", change: map[string]any{"iat": idtoken.Leeway - time.Second}},
+	{name: "valid soon, within the clock skew", change: map[string]any{"nbf": idtoken.Leeway - time.Second}},
+	{name: "a provider the server does not offer", provider: apiv1.Provider_PROVIDER_APPLE, want: idtoken.ErrNotOffered},
+	{name: "not a JWT", token: "not.a.jwt", want: idtoken.ErrMalformed},
+	{name: "signed with HMAC over the public key", alg: jose.HS256, key: k1.N.Bytes(), want: idtoken.ErrMalformed},
+	{name: "a key the provider does not publish", kid: "k9", want: idtoken.ErrUnknownKey},
+	{name: "signed by another key", key: forged, want: idtoken.ErrSignature},
+	{name: "another issuer", change: map[string]any{"iss": "https://accounts.example.com"}, want: idtoken.ErrIssuer},
+	{name: "another app", change: map[string]any{"aud": "client-2.apps.googleusercontent.com"}, want: idtoken.ErrAudience},
+	{name: "no audience", change: map[string]any{"aud": nil}, want: idtoken.ErrAudience},
+	{name: "not valid yet", change: map[string]any{"nbf": idtoken.Leeway + time.Second}, want: idtoken.ErrNotYetValid},
+	{name: "expired", change: map[string]any{"exp": -idtoken.Leeway - time.Second}, want: idtoken.ErrExpired},
+	{name: "no expiry", change: map[string]any{"exp": nil}, want: idtoken.ErrExpired},
+	{name: "issued ahead", change: map[string]any{"iat": idtoken.Leeway + time.Second}, want: idtoken.ErrIssuedAt},
+	{name: "issued over MaxAge ago", change: map[string]any{"iat": -idtoken.MaxAge - time.Second}, want: idtoken.ErrIssuedAt},
+	{name: "no issue time", change: map[string]any{"iat": nil}, want: idtoken.ErrIssuedAt},
+	{name: "another device's nonce", change: map[string]any{"nonce": digest.Sum(digest.SignInNonce, "another")},
+		want: idtoken.ErrNonce},
+	{name: "the nonce itself, not its digest", change: map[string]any{"nonce": nonce}, want: idtoken.ErrNonce},
+	{name: "no nonce", change: map[string]any{"nonce": nil}, want: idtoken.ErrNonce},
+	{name: "no account", change: map[string]any{"sub": nil}, want: idtoken.ErrSubject},
+}
+
+// newChecker is a server offering Google and the dev provider, whose Google keys are answered by exchanges, logging to t.
+func newChecker(t *testing.T, exchanges ...httpstub.Exchange) *idtoken.Checker {
+	return idtoken.New(config.Identity{Google: []string{client}, DevKey: []byte(logtest.Sentinel)},
+		httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
+}
+
+// Every check refuses a token that fails it, each case in its own bubble with keys of its own, and says which check
+// failed without quoting the token. A token that passes names its account, its nonce claim, and how long that nonce
 // must stay taken.
 func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 	t.Parallel()
+	for _, tc := range checkCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var keys []httpstub.Exchange
+				if tc.fetches() {
+					keys = append(keys, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
+				}
+				now := time.Now()
+				token, claims, err := tc.signed(now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				who, err := newChecker(t, keys...).Check(t.Context(), tc.sentAs(), token, nonce, now)
+				if !errors.Is(err, tc.want) {
+					t.Fatalf("Check = %v, want %v", err, tc.want)
+				}
+				if tc.want != nil {
+					if form, holds := logtest.Holds(err.Error()); holds {
+						t.Errorf("the error quotes the token, %s: %v", form, err)
+					}
+					return
+				}
+				exp := time.Unix(claims["exp"].(int64), 0).Add(idtoken.Leeway)
+				if aged := time.Unix(claims["iat"].(int64), 0).Add(idtoken.MaxAge); aged.Before(exp) {
+					exp = aged
+				}
+				if want := (idtoken.Identity{Subject: logtest.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
+					t.Errorf("Check = %+v, want %+v", who, want)
+				}
+			})
+		})
+	}
+}
+
+// Checks one after another share their provider's keys: every case's token, checked at one instant, costs one fetch,
+// which the stub answers once and would fail a second.
+func TestOneFetchServesEveryCheck(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		checker := idtoken.New(config.Identity{Google: []string{client}, DevKey: []byte(logtest.Sentinel)},
-			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))), logging.New(log))
+		shared := newChecker(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})))
 		now := time.Now()
-		for _, tc := range checkCases(now) {
-			token, claims, err := tc.signed()
+		for _, tc := range checkCases {
+			token, _, err := tc.signed(now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			provider := apiv1.Provider_PROVIDER_GOOGLE
-			if tc.provider != apiv1.Provider_PROVIDER_UNSPECIFIED {
-				provider = tc.provider
-			}
-			who, err := checker.Check(t.Context(), provider, token, nonce, now)
-			if !errors.Is(err, tc.want) {
+			if _, err := shared.Check(t.Context(), tc.sentAs(), token, nonce, now); !errors.Is(err, tc.want) {
 				t.Errorf("%s: Check = %v, want %v", tc.name, err, tc.want)
-				continue
-			}
-			if tc.want != nil {
-				if form, holds := logtest.Holds(err.Error()); holds {
-					t.Errorf("%s: the error quotes the token, %s: %v", tc.name, form, err)
-				}
-				continue
-			}
-			exp := time.Unix(claims["exp"].(int64), 0).Add(idtoken.Leeway)
-			if aged := time.Unix(claims["iat"].(int64), 0).Add(idtoken.MaxAge); aged.Before(exp) {
-				exp = aged
-			}
-			if want := (idtoken.Identity{Subject: logtest.Sentinel, Nonce: claims["nonce"].(string), Until: exp}); who != want {
-				t.Errorf("%s: Check = %+v, want %+v", tc.name, who, want)
 			}
 		}
 	})
