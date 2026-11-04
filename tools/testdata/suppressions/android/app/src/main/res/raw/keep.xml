@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A keep list, marked: Lint counts each resource it names as used, so UnusedResources never sees it. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@color/surface_*" /> <!-- // want "a tools:keep attribute \(Android Lint\) switches rules off" -->

@@ -87,7 +87,7 @@ description = "Fail on compiled code or an archive in the tree, tracked or new: 
 run = "go run ./tools/binaries"
 
 [tasks."check:suppressions"]
-description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore or noinspection under android/"
+description = "Fail on what switches a linter off in one place, which the linter cannot refuse itself (tools/suppressions): a SwiftLint command or swift-format-ignore under ios/; @Suppress, @SuppressWarnings, @SuppressLint, tools:ignore, tools:keep or noinspection under android/"
 run = "go run ./tools/suppressions"
 
 [tasks."check:tidy"]

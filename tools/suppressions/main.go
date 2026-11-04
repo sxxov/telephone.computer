@@ -3,7 +3,8 @@
 //   - in any file under ios/: a SwiftLint command, swiftlint:disable or swiftlint:enable with or without :next, :this
 //     or :previous; and swift format's swift-format-ignore, for a declaration or, with -file, a file;
 //   - in any file under android/: Kotlin's @Suppress and @SuppressWarnings, which detekt and ktlint obey too, with or
-//     without a use-site target such as @file:; and Android Lint's @SuppressLint, tools:ignore and noinspection.
+//     without a use-site target such as @file:; and Android Lint's @SuppressLint, tools:ignore, tools:keep and
+//     noinspection.
 //
 // A rule that is wrong for a case changes through a proposal, for every case at once (RFC 10.3); a command would
 // switch it off in one place, and nothing would count it. There is no baseline. Go's directives are the nosuppress
@@ -46,7 +47,8 @@ type Ban struct {
 //     or not.
 //   - A Kotlin annotation's marker is its name and opening parenthesis, so @Suppress(, @file:Suppress( and
 //     @kotlin.Suppress( are found, its import is not, and Suppress( is not in SuppressLint( or SuppressWarnings(.
-//   - Android Lint reads tools:ignore in its XML and a noinspection comment in code.
+//   - Android Lint reads tools:ignore in its XML and a noinspection comment in code, and counts each resource a
+//     tools:keep list names as used, so UnusedResources never sees it.
 var Bans = []Ban{
 	{Root: "ios", Marker: "swiftlint:", Command: "a SwiftLint command (swiftlint:)"},
 	{Root: "ios", Marker: "swift-format-ignore", Command: "a swift format command (swift-format-ignore)"},
@@ -54,6 +56,7 @@ var Bans = []Ban{
 	{Root: "android", Marker: "SuppressWarnings(", Command: "a @SuppressWarnings annotation (detekt and ktlint obey it)"},
 	{Root: "android", Marker: "SuppressLint(", Command: "a @SuppressLint annotation (Android Lint)"},
 	{Root: "android", Marker: "tools:ignore", Command: "a tools:ignore attribute (Android Lint)"},
+	{Root: "android", Marker: "tools:keep", Command: "a tools:keep attribute (Android Lint)"},
 	{Root: "android", Marker: "noinspection", Command: "a noinspection comment (Android Lint)"},
 }
 
