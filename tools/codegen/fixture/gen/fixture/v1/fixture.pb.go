@@ -102,7 +102,9 @@ type EchoRequest struct {
 	// Repeated content.
 	Lines []string `protobuf:"bytes,9,rep,name=lines,proto3" json:"lines,omitempty"`
 	// A timestamp: the handler gets a time.Time.
-	At            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=at,proto3" json:"at,omitempty"`
+	At *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=at,proto3" json:"at,omitempty"`
+	// A secret: the handler gets sensitive.Secret.
+	Token         string `protobuf:"bytes,11,opt,name=token,proto3" json:"token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -207,12 +209,19 @@ func (x *EchoRequest) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *EchoRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
 // EchoResponse describes the request as the handler saw it.
 type EchoResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// fmt's rendering of the request struct, which must show no content.
 	Printed string `protobuf:"bytes,1,opt,name=printed,proto3" json:"printed,omitempty"`
-	// The content lengths the handler measured, in field order.
+	// The content and secret lengths the handler measured, in field order.
 	Lengths       []uint32 `protobuf:"varint,2,rep,packed,name=lengths,proto3" json:"lengths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -585,7 +594,7 @@ var File_fixture_v1_fixture_proto protoreflect.FileDescriptor
 const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\n" +
 	"\x18fixture/v1/fixture.proto\x12\n" +
-	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x18privacy/v1/privacy.proto\"\x94\x03\n" +
+	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x18privacy/v1/privacy.proto\"\xb0\x03\n" +
 	"\vEchoRequest\x12\x18\n" +
 	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12\x1a\n" +
 	"\x05media\x18\x02 \x01(\fB\x04\x88\xb5\x18\x01R\x05media\x12\x1f\n" +
@@ -597,7 +606,8 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\x05parts\x18\b \x03(\v2\x1c.fixture.v1.EchoRequest.PartR\x05parts\x12\x1a\n" +
 	"\x05lines\x18\t \x03(\tB\x04\x88\xb5\x18\x01R\x05lines\x12*\n" +
 	"\x02at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x1a&\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1a\n" +
+	"\x05token\x18\v \x01(\tB\x04\x88\xb5\x18\x04R\x05token\x1a&\n" +
 	"\x04Part\x12\x1e\n" +
 	"\acaption\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\acaption\"B\n" +
 	"\fEchoResponse\x12\x18\n" +

@@ -16,6 +16,9 @@ const (
 	content    = privacyv1.Sensitivity_SENSITIVITY_CONTENT
 	identifier = privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
 	none       = privacyv1.Sensitivity_SENSITIVITY_NONE
+	secret     = privacyv1.Sensitivity_SENSITIVITY_SECRET
+	// newer is a level no build knows yet, which gets a secret's type.
+	newer = privacyv1.Sensitivity(99)
 )
 
 // level sets the (privacy.v1.sensitivity) of the first message's field a; UNSPECIFIED leaves it unset.
@@ -30,8 +33,8 @@ func level(s privacyv1.Sensitivity) func(*descriptorpb.FileDescriptorProto) {
 }
 
 // The end-to-end behaviour of go-server's output is tested in tools/codegen/fixture; these are the types it gives each
-// request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing, and content of
-// any other kind (Shapes), for which the plugin has no type.
+// request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing, and content or
+// a secret of any other kind (Shapes), for which the plugin has no type. A secret in bytes has none yet.
 func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 	t.Parallel()
 	const api = `message_type { name: "Req" field { name: "a" json_name: "a" number: 1 label: LABEL_OPTIONAL type: TYPE_%s } }` +
@@ -46,9 +49,13 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		{"STRING", content, "A sensitive.Text"},
 		{"BYTES", content, "A sensitive.Media"},
 		{"STRING", identifier, "A string"},
+		{"STRING", secret, "A sensitive.Secret"},
+		{"STRING", newer, "A sensitive.Secret"},
+		{"BYTES", secret, "t.v1.Req.a: a secret in bytes is not supported in a server request yet"},
 		{"BYTES", none, "A []byte"},
 		{"UINT32", unset, "A uint32"},
 		{"UINT32", content, "t.v1.Req.a: a shape check:sensitivity refuses"},
+		{"UINT32", secret, "t.v1.Req.a: a shape check:sensitivity refuses"},
 	} {
 		gen := pluginOf(t, "t.v1", fmt.Sprintf(api, tc.kind), level(tc.level))
 		got := ""
@@ -69,8 +76,8 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 }
 
 // Connect serves a method with no side effects over GET too, with its request in the URL, which proxies and access logs
-// record. go-server refuses one whose request holds content or an identifier of any kind, in its own fields or in any
-// message it holds.
+// record. go-server refuses one whose request holds content, a secret or an identifier of any kind, in its own fields or
+// in any message it holds.
 func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 	t.Parallel()
 	const (
@@ -83,7 +90,7 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 			` type_name: ".t.v1.Req" } }`
 		service = ` service { name: "S" method { name: "Get" input_type: ".t.v1.Req" output_type: ".t.v1.Req"` +
 			` options { idempotency_level: %s } } }`
-		refusal = "t.v1.S.Get: its request holds content or an identifier, so it may not be NO_SIDE_EFFECTS"
+		refusal = "t.v1.S.Get: its request holds content, a secret or an identifier, so it may not be NO_SIDE_EFFECTS"
 	)
 	for _, tc := range []struct {
 		name, request, kind string
@@ -95,6 +102,8 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 		{"content in a message it holds", nested, "BYTES", content, "NO_SIDE_EFFECTS", true},
 		{"an identifier in a message it holds", nested, "STRING", identifier, "NO_SIDE_EFFECTS", true},
 		{"an integer identifier", own, "UINT64", identifier, "NO_SIDE_EFFECTS", true},
+		{"a secret in a message it holds", nested, "STRING", secret, "NO_SIDE_EFFECTS", true},
+		{"a level no build knows", own, "UINT32", newer, "NO_SIDE_EFFECTS", true},
 		{"text that declares none", nested, "STRING", none, "NO_SIDE_EFFECTS", false},
 		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
 		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},

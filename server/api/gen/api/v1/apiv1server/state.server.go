@@ -12,8 +12,8 @@ import (
 )
 
 // StateServer is api.v1.StateService as its handlers see it. Each request arrives as a plain struct whose
-// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context
-// (connect.CallInfoForHandlerContext).
+// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
+// message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type StateServer interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
 	// unchanged state answers 304 Not Modified.

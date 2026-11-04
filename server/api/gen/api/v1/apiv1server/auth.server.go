@@ -9,11 +9,12 @@ import (
 	http "net/http"
 	v1 "telephone.computer/shared/gen/api/v1"
 	apiv1connect "telephone.computer/shared/gen/api/v1/apiv1connect"
+	sensitive "telephone.computer/shared/sensitive"
 )
 
 // AuthServer is api.v1.AuthService as its handlers see it. Each request arrives as a plain struct whose
-// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context
-// (connect.CallInfoForHandlerContext).
+// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
+// message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type AuthServer interface {
 	// SignIn checks a provider's ID token and signs the device in: it starts a session bound to a new device of the
 	// person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
@@ -43,11 +44,11 @@ func (s authService) SignOut(ctx context.Context, req *v1.SignOutRequest) (*v1.S
 type SignInRequest struct {
 	Provider v1.Provider
 	// The ID token the provider's sign-in returned: a JWT the provider signed, naming the person.
-	IdToken string
+	IdToken sensitive.Secret
 	// The nonce the device made for this sign-in. The device asked the provider to put its digest (shared/digest's
 	// SignInNonce) in the token, so a token taken on its way is no use without the nonce, and the server accepts each
 	// token's nonce once.
-	Nonce string
+	Nonce sensitive.Secret
 	// The device signing in, as the person's list of devices shows it.
 	Device DeviceDescription
 }
@@ -55,8 +56,8 @@ type SignInRequest struct {
 func fromSignInRequest(m *v1.SignInRequest) SignInRequest {
 	return SignInRequest{
 		Provider: m.GetProvider(),
-		IdToken:  m.GetIdToken(),
-		Nonce:    m.GetNonce(),
+		IdToken:  sensitive.NewSecret(m.GetIdToken()),
+		Nonce:    sensitive.NewSecret(m.GetNonce()),
 		Device:   fromDeviceDescription(m.GetDevice()),
 	}
 }

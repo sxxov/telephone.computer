@@ -22,16 +22,16 @@ var (
 	goSensitive = protogen.GoImportPath(scope.Sensitive)
 )
 
-// errShape fails a request field whose shape the server API refuses: content that holds no text, or a message from
-// another package but a Timestamp. check:sensitivity owns both rules, for requests and responses alike, and says why
-// (tools/sensitivity's Shapes); go-server only has no type to give such a field.
+// errShape fails a request field whose shape the server API refuses: content or a secret that holds no text, or a
+// message from another package but a Timestamp. check:sensitivity owns these rules, for requests and responses alike,
+// and says why (tools/sensitivity's Shapes); go-server only has no type to give such a field.
 var errShape = errors.New("a shape check:sensitivity refuses, so the server package has no type for it")
 
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
-// interface its handlers implement, whose requests are plain structs with content in shared/sensitive types, and the
-// Connect handler that converts each request before a handler sees it, with codecs whose errors quote nothing
-// (serverCodecs). A method with no side effects may take no content or identifier (unfitForURL). prefix is the
-// output directory's import path.
+// interface its handlers implement, whose requests are plain structs with content and secrets in shared/sensitive
+// types, and the Connect handler that converts each request before a handler sees it, with codecs whose errors quote
+// nothing (serverCodecs). A method with no side effects may take no field that may not print (unfitForURL). prefix is
+// the output directory's import path.
 func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
@@ -77,8 +77,8 @@ func (s *server) file(f *protogen.File) error {
 		}
 		g.P()
 		g.P("// ", name, "Server is ", svc.Desc.FullName(), " as its handlers see it. Each request arrives as a plain struct whose")
-		g.P("// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context")
-		g.P("// (connect.CallInfoForHandlerContext).")
+		g.P("// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto")
+		g.P("// message. Headers travel in the context (connect.CallInfoForHandlerContext).")
 		g.P("type ", name, "Server interface {")
 		for _, m := range svc.Methods {
 			if m.Desc.IsStreamingClient() || m.Desc.IsStreamingServer() {
@@ -87,9 +87,9 @@ func (s *server) file(f *protogen.File) error {
 			// Connect serves a method with no side effects over GET too, with the request in the URL.
 			level := m.Desc.Options().(*descriptorpb.MethodOptions).GetIdempotencyLevel()
 			if level == descriptorpb.MethodOptions_NO_SIDE_EFFECTS && unfitForURL(m.Input) {
-				return fmt.Errorf("%s: its request holds content or an identifier, so it may not be NO_SIDE_EFFECTS: "+
-					"Connect would serve it over GET, with the request in the URL, which proxy and access logs record; "+
-					"declare it IDEMPOTENT", m.Desc.FullName())
+				return fmt.Errorf("%s: its request holds content, a secret or an identifier, so it may not be "+
+					"NO_SIDE_EFFECTS: Connect would serve it over GET, with the request in the URL, which proxy and "+
+					"access logs record; declare it IDEMPOTENT", m.Desc.FullName())
 			}
 			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
 				m.Output.GoIdent, ", error)")
@@ -188,7 +188,7 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 		}
 		return t
 	}
-	kind, content := f.Desc.Kind(), privacy.Content(f.Desc)
+	kind, content, secret := f.Desc.Kind(), privacy.Content(f.Desc), privacy.Secret(f.Desc)
 	switch {
 	case f.Desc.IsMap() || f.Desc.HasOptionalKeyword():
 		return nil, nil, errors.New("maps and optional are not supported in a server request yet")
@@ -197,7 +197,12 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 	case content && kind == protoreflect.BytesKind:
 		// The converted message is dropped, so its bytes are handed over, as NewMedia requires.
 		return list(goSensitive.Ident("Media")), append([]any{goSensitive.Ident("NewMedia"), "("}, append(get, ")")...), nil
-	case content:
+	case secret && kind == protoreflect.StringKind:
+		return list(goSensitive.Ident("Secret")), append([]any{goSensitive.Ident("NewSecret"), "("}, append(get, ")")...), nil
+	case secret && kind == protoreflect.BytesKind:
+		return nil, nil, errors.New("a secret in bytes is not supported in a server request yet: sensitive.Secret holds " +
+			"a string")
+	case content || secret:
 		return nil, nil, errShape
 	case kind == protoreflect.BytesKind:
 		return list("[]byte"), get, nil

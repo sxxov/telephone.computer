@@ -36,6 +36,8 @@ message EchoRequest {
   repeated string lines = 9 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
   // A timestamp: the handler gets a time.Time.
   google.protobuf.Timestamp at = 10;
+  // A secret: the handler gets sensitive.Secret.
+  string token = 11 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 
   // Part is a nested message.
   message Part {
@@ -48,7 +50,7 @@ message EchoRequest {
 message EchoResponse {
   // fmt's rendering of the request struct, which must show no content.
   string printed = 1;
-  // The content lengths the handler measured, in field order.
+  // The content and secret lengths the handler measured, in field order.
   repeated uint32 lengths = 2;
 }
 

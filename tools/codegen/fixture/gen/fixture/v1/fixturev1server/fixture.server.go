@@ -14,8 +14,8 @@ import (
 )
 
 // EchoServer is fixture.v1.EchoService as its handlers see it. Each request arrives as a plain struct whose
-// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context
-// (connect.CallInfoForHandlerContext).
+// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
+// message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type EchoServer interface {
 	// Echo describes the request its handler saw.
 	Echo(ctx context.Context, req EchoRequest) (*v1.EchoResponse, error)
@@ -55,6 +55,8 @@ type EchoRequest struct {
 	Lines []sensitive.Text
 	// A timestamp: the handler gets a time.Time.
 	At time.Time
+	// A secret: the handler gets sensitive.Secret.
+	Token sensitive.Secret
 }
 
 func fromEchoRequest(m *v1.EchoRequest) EchoRequest {
@@ -67,6 +69,7 @@ func fromEchoRequest(m *v1.EchoRequest) EchoRequest {
 		Kind:    m.GetKind(),
 		Part:    fromEchoRequest_Part(m.GetPart()),
 		At:      m.GetAt().AsTime(),
+		Token:   sensitive.NewSecret(m.GetToken()),
 	}
 	for _, v := range m.GetParts() {
 		r.Parts = append(r.Parts, fromEchoRequest_Part(v))

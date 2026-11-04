@@ -27,6 +27,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
@@ -51,7 +52,7 @@ func serve(f *sqltx.File, log io.Writer) *identity.Service {
 func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
 	token, err := idtoken.SignDev(devKey, subject+logtest.Sentinel, nonce, time.Now())
 	return apiv1server.SignInRequest{
-		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: token, Nonce: nonce,
+		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: sensitive.NewSecret(token), Nonce: sensitive.NewSecret(nonce),
 		Device: apiv1server.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"},
 	}, err
 }
@@ -348,10 +349,11 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 		code   connect.Code
 		says   string
 	}{
-		"another device's nonce": {func(r *apiv1server.SignInRequest) { r.Nonce = nonce(9) }, connect.CodeUnauthenticated,
-			"does not carry the digest of the nonce"},
+		"another device's nonce": {func(r *apiv1server.SignInRequest) { r.Nonce = sensitive.NewSecret(nonce(9)) },
+			connect.CodeUnauthenticated, "does not carry the digest of the nonce"},
 		"a token signed with another key": {func(r *apiv1server.SignInRequest) {
-			r.IdToken = r.IdToken[:strings.LastIndexByte(r.IdToken, '.')] + ".c2lnbmVkIGVsc2V3aGVyZQ"
+			token := sensitive.RevealSecret(r.IdToken)
+			r.IdToken = sensitive.NewSecret(token[:strings.LastIndexByte(token, '.')] + ".c2lnbmVkIGVsc2V3aGVyZQ")
 		}, connect.CodeUnauthenticated, "signature does not verify"},
 		"a provider the server does not offer": {func(r *apiv1server.SignInRequest) {
 			r.Provider = apiv1.Provider_PROVIDER_APPLE
@@ -359,7 +361,8 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 		"Google's keys out of reach": {func(r *apiv1server.SignInRequest) {
 			// The dev token's claims under Google's algorithm, so the check needs Google's keys.
 			header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"k1"}`))
-			r.Provider, r.IdToken = apiv1.Provider_PROVIDER_GOOGLE, header+r.IdToken[strings.IndexByte(r.IdToken, '.'):]
+			token := sensitive.RevealSecret(r.IdToken)
+			r.Provider, r.IdToken = apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(header+token[strings.IndexByte(token, '.'):])
 		}, connect.CodeUnavailable, "sign in again in a minute"},
 	} {
 		t.Run(name, func(t *testing.T) {

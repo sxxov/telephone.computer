@@ -13,8 +13,8 @@ import (
 )
 
 // DeviceServer is api.v1.DeviceService as its handlers see it. Each request arrives as a plain struct whose
-// content is sensitive.Text or sensitive.Media, never as the proto message. Headers travel in the context
-// (connect.CallInfoForHandlerContext).
+// content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
+// message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type DeviceServer interface {
 	// List returns the caller's signed-in devices, oldest first.
 	List(ctx context.Context, req DeviceServiceListRequest) (*v1.DeviceServiceListResponse, error)
