@@ -66,6 +66,12 @@ message Message {
   google.protobuf.Int64Value limit = 20;
   // A message from outside the API that no rule names is refused too: the check admits only what it knows.
   google.protobuf.Duration wait = 21;
+  // A secret is held to content's rules: a pattern says what the credential looks like, and a secret holds text.
+  string token = 22 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string = {max_len: 4096, pattern: "^ey"}
+  ];
+  uint64 pin = 23 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // Ruled reads its content in a message rule, which can echo it.
@@ -84,6 +90,11 @@ message Ruled {
 // Line carries content, and declares no rule of its own.
 message Line {
   string text = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// Credential carries a secret, and declares no rule of its own.
+message Credential {
+  string token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // Page holds content one message down.
@@ -107,4 +118,9 @@ message Transcript {
   }];
   // A rule this build cannot read could read the items' content: refused.
   repeated Line quoted = 3 [(buf.validate.field).repeated.(sensitivity.bad.v1.few) = true];
+  // A rule on a message that holds a secret reaches the secret.
+  Credential credential = 4 [(buf.validate.field).cel = {
+    id: "credential"
+    expression: "this.token.startsWith('ey') ? '' : 'not a JWT'"
+  }];
 }

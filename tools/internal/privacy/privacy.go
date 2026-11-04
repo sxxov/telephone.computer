@@ -53,6 +53,10 @@ func Secret(fd protoreflect.FieldDescriptor) bool {
 	return true // a level this build does not know yet
 }
 
+// Withheld reports whether fd is content or a secret: a field whose value no log, print, error or validation rule may
+// show, and that only its readers may use.
+func Withheld(fd protoreflect.FieldDescriptor) bool { return Content(fd) || Secret(fd) }
+
 // Printable reports whether fd may show where a value is printed or recorded: in the apps' printers, and in a URL,
 // which proxy and access logs record. It declares NONE, or holds no text and declares nothing: every other level stays
 // out, a level this build does not know among them. An identifier never prints, since one may be reversible: a chat
@@ -87,9 +91,10 @@ var carriers = map[protoreflect.FullName]bool{
 	"google.protobuf.Value": true, "google.protobuf.ListValue": true, "google.protobuf.Any": true,
 }
 
-// Holds returns a field that is content, of md or of a message md holds, or nil when md holds none (Find).
+// Holds returns a field that is content or a secret (Withheld), of md or of a message md holds, or nil when md holds
+// none (Find): a message that no printer, writer or rule may show whole, nor any store or queue keep.
 func Holds(md protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
-	return Find(md, Content)
+	return Find(md, Withheld)
 }
 
 // Find returns the first field, in field order and depth first, that match accepts: one of md's own, or of a message

@@ -109,6 +109,7 @@ func TestSecret(t *testing.T) {
 		fd   protoreflect.FieldDescriptor
 		want bool
 	}{
+		{field(request, "token"), true},  // SECRET, in the fixture
 		{field(secret, "text"), true},    // SECRET
 		{field(secret, "number"), true},  // SECRET on no text, which check:sensitivity refuses (Shapes)
 		{field(unknown, "text"), true},   // a level this build does not know
@@ -121,6 +122,32 @@ func TestSecret(t *testing.T) {
 	} {
 		if got := privacy.Secret(tc.fd); got != tc.want {
 			t.Errorf("Secret(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}
+
+// What is withheld is content or a secret, held alike to what may show it.
+func TestWithheld(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	unknown, err := declaring(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want bool
+	}{
+		{field(request, "text"), true}, // CONTENT
+		{field((&fixturev1.EchoResponse{}).ProtoReflect().Descriptor(), "printed"), true}, // text that declares nothing
+		{field(request, "token"), true},     // SECRET
+		{field(unknown, "number"), true},    // a level this build does not know
+		{field(request, "chat_key"), false}, // IDENTIFIER
+		{field(request, "digest"), false},   // NONE
+		{field(request, "limit"), false},    // a scalar
+	} {
+		if got := privacy.Withheld(tc.fd); got != tc.want {
+			t.Errorf("Withheld(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
 		}
 	}
 }
@@ -192,6 +219,14 @@ func TestText(t *testing.T) {
 
 func TestHolds(t *testing.T) {
 	t.Parallel()
+	secret, err := declaring(privacyv1.Sensitivity_SENSITIVITY_SECRET)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, err := declaring(privacyv1.Sensitivity_SENSITIVITY_NONE)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		md   protoreflect.MessageDescriptor
 		want protoreflect.FullName
@@ -205,6 +240,8 @@ func TestHolds(t *testing.T) {
 		{(&fixturev1.Captions{}).ProtoReflect().Descriptor(), "fixture.v1.EchoRequest.Part.caption"},
 		// A wrapper is not looked into: the one declared NONE is not content, the one that declares nothing is.
 		{(&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "fixture.v1.Wrapped.draft"},
+		{secret, "t.v1.Level4.text"}, // a secret, held as content is
+		{none, ""},
 		{(&timestamppb.Timestamp{}).ProtoReflect().Descriptor(), ""},
 	} {
 		got := protoreflect.FullName("")

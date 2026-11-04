@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/internal/privacy"
 )
 
@@ -19,9 +18,10 @@ type Shape struct {
 }
 
 // Shapes returns each field of the files under prefix that holds a message from outside them other than a Timestamp
-// (privacy.Timestamp, an instant, which holds no text), or that declares SENSITIVITY_CONTENT and holds no text (privacy.Text), in the set's order, after those of the
-// messages each message nests. It owns both rules for requests and responses alike: tools/codegen's go-server, which
-// types only requests, fails on the same shapes without saying why.
+// (privacy.Timestamp, an instant, which holds no text), or that declares content or a secret (privacy.Withheld) and
+// holds no text (privacy.Text), in the set's order, after those of the messages each message nests. It owns both rules
+// for requests and responses alike: tools/codegen's go-server, which types only requests, fails on the same shapes
+// without saying why.
 func Shapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error) {
 	var shapes []Shape
 	err := visit(set, []string{prefix}, func(file string, message protoreflect.MessageDescriptor) {
@@ -33,9 +33,10 @@ func Shapes(set *descriptorpb.FileDescriptorSet, prefix string) ([]Shape, error)
 					"message of the API's own or a Timestamp, so no value of any shape, and an optional scalar is an "+
 					"optional field", held.FullName())})
 			}
-			if privacy.Level(fd) == privacyv1.Sensitivity_SENSITIVITY_CONTENT && !privacy.Text(fd) {
-				shapes = append(shapes, Shape{file, string(fd.FullName()), fmt.Sprintf("declares SENSITIVITY_CONTENT "+
-					"but holds no text (%s): content is a string or bytes field", kind(fd))})
+			// A field with no text that declares nothing is neither, so only a declaration is refused here.
+			if privacy.Withheld(fd) && !privacy.Text(fd) {
+				shapes = append(shapes, Shape{file, string(fd.FullName()), fmt.Sprintf("declares %s but holds no "+
+					"text (%s): content and a secret are a string or bytes field", privacy.Level(fd), kind(fd))})
 			}
 		}
 	})

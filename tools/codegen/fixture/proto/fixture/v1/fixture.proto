@@ -54,8 +54,9 @@ message EchoResponse {
   repeated uint32 lengths = 2;
 }
 
-// Said, Notes, Captions and Wrapped are no request: they hold the shapes a server request may not, for the tests of the
-// tools that classify fields by their sensitivity (tools/internal/privacy and the content analyzer).
+// Said, Notes, Captions, Wrapped and Credential are no request: they hold the shapes a server request may not, or a
+// secret alone, for the tests of the tools that classify fields by their sensitivity (tools/internal/privacy and the
+// content analyzer).
 
 // Said holds content in a oneof.
 message Said {
@@ -96,6 +97,14 @@ message Wrapped {
   google.protobuf.StringValue label = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
   // A wrapped string that declares nothing.
   google.protobuf.StringValue draft = 2;
+}
+
+// Credential holds a secret and no content, as a sign-in's answer does.
+message Credential {
+  // A secret.
+  string token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  // An identifier beside it.
+  string device_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
 }
 
 // Kind is any enum. The stored-name tests in tools/codegen and tools/storecheck store it, so a product enum's change

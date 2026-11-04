@@ -4,19 +4,20 @@
 // field, repeated or not; a map with a string or bytes key or value; and the well-known types that wrap or hold
 // strings. An unset option, or its zero (SENSITIVITY_UNSPECIFIED), fails.
 //
-// It also fails a content field (privacy.Content) whose protovalidate rules do more than bound its size. The server's
-// interceptor runs every rule on every request, and a violation travels back to the client and into the error it
-// returns: a rule that tests the content (a pattern, a prefix, a list, a CEL expression) can echo it, and its verdict
-// says something about it. Size bounds name only the bound. For the same reason it fails a CEL or predefined rule that
-// can read content held in another message: a message's rule whose fields hold such a message, however deep, or a rule
-// on a message-typed field (itself, a repeated item or a map value) whose type holds content. A rules message holding
-// fields this build cannot read fails closed, and so does a content map keyed by text whose values are messages, since
-// a violation inside a value is named by its key.
+// It also fails a field that is content or a secret (privacy.Withheld) whose protovalidate rules do more than bound its
+// size. The server's interceptor runs every rule on every request, and a violation travels back to the client and into
+// the error it returns: a rule that tests the value (a pattern, a prefix, a list, a CEL expression) can echo it, and its
+// verdict says something about it, as a pattern's does of a credential. Size bounds name only the bound. For the same
+// reason it fails a CEL or predefined rule that can read content or a secret held in another message: a message's rule
+// whose fields hold such a message, however deep, or a rule on a message-typed field (itself, a repeated item or a map
+// value) whose type holds one. A rules message holding fields this build cannot read fails closed, and so does such a
+// map keyed by text whose values are messages, since a violation inside a value is named by its key.
 //
 // It also fails two shapes in the server API, whatever a field declares (Shapes, over the -shapes files). A field that
-// declares SENSITIVITY_CONTENT but holds no text, such as a number, a timestamp or a message of ours, whose own fields
-// declare for themselves: the generator and the analyzers act on what a field declares, so a declaration that cannot
-// be true is refused rather than trusted. And a field that holds a message from outside those files other than a
+// declares SENSITIVITY_CONTENT or SENSITIVITY_SECRET (or a level this build does not know) but holds no text, such as
+// a number, a timestamp or a message of ours, whose own fields declare for themselves: the generator and the analyzers
+// act on what a field declares, so a declaration that cannot be true is refused rather than trusted. And a field that
+// holds a message from outside those files other than a
 // Timestamp, which fails closed: Any, Struct, Value and ListValue hold values no declaration on the field can describe,
 // the server API spells an optional scalar as proto3's optional field, never as a wrapper message, and any other type
 // waits for a reason to admit it.
@@ -107,24 +108,24 @@ func report(set *descriptorpb.FileDescriptorSet, prefixes []string, shapesPrefix
 			missing = append(missing, fmt.Sprintf("%s: %s (%s) declares no %s", field.File, field.Name, field.Kind, option))
 		}
 		for _, rule := range field.Rules {
-			missing = append(missing, fmt.Sprintf("%s: %s is content, so it may bound only its size, but declares %s",
-				field.File, field.Name, rule))
+			missing = append(missing, fmt.Sprintf("%s: %s is %s, so it may bound only its size, but declares %s",
+				field.File, field.Name, withheld(field.Secret), rule))
 		}
 		if field.Keyed {
-			missing = append(missing, fmt.Sprintf("%s: %s is content keyed by text with message values, so a violation "+
-				"inside a value would name its key", field.File, field.Name))
+			missing = append(missing, fmt.Sprintf("%s: %s is %s keyed by text with message values, so a violation "+
+				"inside a value would name its key", field.File, field.Name, withheld(field.Secret)))
 		}
 	}
 	for _, r := range reaches {
-		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read the content %s", r.File, r.Name,
-			r.Rule, r.Content))
+		missing = append(missing, fmt.Sprintf("%s: %s declares %s, which can read %s %s", r.File, r.Name,
+			r.Rule, withheld(r.Secret), r.Withheld))
 	}
 	for _, shape := range shapes {
 		missing = append(missing, fmt.Sprintf("%s: %s %s", shape.File, shape.Name, shape.Why))
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("%d fields without a sensitivity, or rules or shapes that can echo content:\n%s", len(missing),
-			strings.Join(missing, "\n"))
+		return fmt.Errorf("%d fields without a sensitivity, or rules or shapes that can echo content or a secret:\n%s",
+			len(missing), strings.Join(missing, "\n"))
 	}
 	_, _ = fmt.Fprintf(stdout, "sensitivity: %d fields in %s, each declares one\n", len(fields),
 		strings.Join(prefixes, " and "))
@@ -136,12 +137,23 @@ type Field struct {
 	File, Name, Kind string
 	// Level is the enum value the field declares, such as SENSITIVITY_CONTENT, or empty when it declares none.
 	Level string
-	// Rules are the protovalidate rules a content field (privacy.Content) declares beyond its size, which it may not.
+	// Secret is a secret (privacy.Secret), held to content's rules.
+	Secret bool
+	// Rules are the protovalidate rules a field that is content or a secret (privacy.Withheld) declares beyond its size,
+	// which it may not.
 	Rules []string
-	// Keyed is a content map whose keys are text and whose values are messages, a shape content may not take:
-	// protovalidate checks each value, and names a violation inside one by its key (field["<key>"]), in a path that
-	// reaches the client.
+	// Keyed is such a map whose keys are text and whose values are messages, a shape it may not take: protovalidate
+	// checks each value, and names a violation inside one by its key (field["<key>"]), in a path that reaches the
+	// client.
 	Keyed bool
+}
+
+// withheld names what a withheld field is, as the report says it.
+func withheld(secret bool) string {
+	if secret {
+		return "a secret"
+	}
+	return "content"
 }
 
 // sizeRules are the protovalidate rules a content field may declare, by the rules message that holds them: bounds on
@@ -213,9 +225,10 @@ func Check(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Field, er
 			if level := privacy.Level(fd); level != privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED {
 				field.Level = level.String()
 			}
-			if privacy.Content(fd) {
+			if privacy.Withheld(fd) {
+				field.Secret = privacy.Secret(fd)
 				rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
-				// A message rule can read every field of its message, this content among them.
+				// A message rule can read every field of its message, this one among them.
 				field.Rules = append(contentRules(rules.ProtoReflect(), "(buf.validate.field)"), messageRules(message)...)
 				slices.Sort(field.Rules) // Range's order is undefined
 				field.Keyed = keyed(fd)
@@ -272,41 +285,45 @@ func kind(fd protoreflect.FieldDescriptor) string {
 	return fd.Kind().String()
 }
 
-// Reach is a rule that can read content held in another message: a message's CEL rule, whose message holds a
-// message-typed field that reaches content, or a CEL or predefined rule on a message-typed field whose type reaches
-// it. A rule on the content field itself, or a message rule beside it, is a Field's.
+// Reach is a rule that can read content or a secret held in another message: a message's CEL rule, whose message holds
+// a message-typed field that reaches one, or a CEL or predefined rule on a message-typed field whose type reaches it. A
+// rule on the field itself, or a message rule beside it, is a Field's.
 type Reach struct {
 	File string
 	// Name is the message or field that declares the rule.
 	Name string
 	// Rule is the rule's path, such as (buf.validate.field).repeated.items.cel.
 	Rule string
-	// Content is the first field the rule can read that is content (privacy.Holds), by its full name.
-	Content string
+	// Withheld is the first field the rule can read that is content or a secret (privacy.Holds), by its full name.
+	Withheld string
+	// Secret is whether that field is a secret.
+	Secret bool
 }
 
-// Reaching returns each rule in the files under any of prefixes that can read content held in another message.
+// Reaching returns each rule in the files under any of prefixes that can read content or a secret held in another
+// message.
 func Reaching(set *descriptorpb.FileDescriptorSet, prefixes ...string) ([]Reach, error) {
 	var reaches []Reach
 	err := visit(set, prefixes, func(file string, message protoreflect.MessageDescriptor) {
-		unreported := messageRules(message) // one report per message rule, at the first content it reaches
+		unreported := messageRules(message) // one report per message rule, at the first withheld field it reaches
 		for j := range message.Fields().Len() {
 			fd := message.Fields().Get(j)
 			held := privacy.Held(fd)
 			if held == nil {
 				continue
 			}
-			content := privacy.Holds(held)
-			if content == nil {
+			found := privacy.Holds(held)
+			if found == nil {
 				continue
 			}
+			name, secret := string(found.FullName()), privacy.Secret(found)
 			for _, rule := range unreported {
-				reaches = append(reaches, Reach{file, string(message.FullName()), rule, string(content.FullName())})
+				reaches = append(reaches, Reach{file, string(message.FullName()), rule, name, secret})
 			}
 			unreported = nil
 			rules := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
 			for _, rule := range celRules(rules.ProtoReflect(), "(buf.validate.field)") {
-				reaches = append(reaches, Reach{file, string(fd.FullName()), rule, string(content.FullName())})
+				reaches = append(reaches, Reach{file, string(fd.FullName()), rule, name, secret})
 			}
 		}
 	})

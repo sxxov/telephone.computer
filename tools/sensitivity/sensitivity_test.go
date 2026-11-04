@@ -62,6 +62,7 @@ func TestGoodSchemaPasses(t *testing.T) {
 		"sensitivity.good.v1.Message.lines SENSITIVITY_CONTENT",
 		"sensitivity.good.v1.Message.notes SENSITIVITY_CONTENT",
 		"sensitivity.good.v1.Message.by_label SENSITIVITY_IDENTIFIER",
+		"sensitivity.good.v1.Message.token SENSITIVITY_SECRET",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("checked\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
@@ -91,7 +92,8 @@ func TestBadSchemaFails(t *testing.T) {
 	}
 }
 
-func TestContentMayBoundOnlyItsSize(t *testing.T) {
+// Content and secrets alike may bound only their size: a test of the value can echo it.
+func TestContentAndSecretsMayBoundOnlyTheirSize(t *testing.T) {
 	t.Parallel()
 	var rules []string
 	for _, field := range check(t, "bad") {
@@ -106,10 +108,11 @@ func TestContentMayBoundOnlyItsSize(t *testing.T) {
 		"sensitivity.bad.v1.Message.notes (buf.validate.field).map.values",
 		"sensitivity.bad.v1.Message.nickname (buf.validate.field).string.pattern", // it declares nothing: content
 		"sensitivity.bad.v1.Message.shouted (buf.validate.field).string.<unknown fields>",
+		"sensitivity.bad.v1.Message.token (buf.validate.field).string.pattern", // a secret: its max_len passes
 		"sensitivity.bad.v1.Ruled.text (buf.validate.message).cel",
 	}
 	if !slices.Equal(rules, want) {
-		t.Fatalf("content rules\n%s\nwant\n%s", strings.Join(rules, "\n"), strings.Join(want, "\n"))
+		t.Fatalf("content and secret rules\n%s\nwant\n%s", strings.Join(rules, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -128,9 +131,9 @@ func TestContentIsNotKeyedByTextWithMessageValues(t *testing.T) {
 	}
 }
 
-// A rule may not read content held in another message: a message rule whose fields hold it, however deep (bad's
-// Transcript, through page.lines), or a rule on a message-typed field whose type holds it. Good's rules on messages
-// that hold no content pass.
+// A rule may not read content or a secret held in another message: a message rule whose fields hold it, however deep
+// (bad's Transcript, through page.lines), or a rule on a message-typed field whose type holds it (Transcript.lines,
+// and credential's secret). Good's rules on messages that hold neither pass.
 func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 	t.Parallel()
 	for fixture, want := range map[string][]string{
@@ -138,6 +141,7 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 			"sensitivity.bad.v1.Transcript (buf.validate.message).cel sensitivity.bad.v1.Line.text",
 			"sensitivity.bad.v1.Transcript.lines (buf.validate.field).repeated.items.cel sensitivity.bad.v1.Line.text",
 			"sensitivity.bad.v1.Transcript.quoted (buf.validate.field).repeated.<unknown fields> sensitivity.bad.v1.Line.text",
+			"sensitivity.bad.v1.Transcript.credential (buf.validate.field).cel sensitivity.bad.v1.Credential.token secret",
 		},
 		"good": nil,
 	} {
@@ -147,17 +151,22 @@ func TestRulesMayNotReadContentInOtherMessages(t *testing.T) {
 		}
 		var found []string
 		for _, r := range reaches {
-			found = append(found, r.Name+" "+r.Rule+" "+r.Content)
+			reach := r.Name + " " + r.Rule + " " + r.Withheld
+			if r.Secret {
+				reach += " secret"
+			}
+			found = append(found, reach)
 		}
 		if !slices.Equal(found, want) {
-			t.Errorf("%s: rules reaching content\n%s\nwant\n%s", fixture, strings.Join(found, "\n"), strings.Join(want, "\n"))
+			t.Errorf("%s: rules reaching content or a secret\n%s\nwant\n%s", fixture, strings.Join(found, "\n"),
+				strings.Join(want, "\n"))
 		}
 	}
 }
 
-// Some shapes are refused whatever a field declares: content that holds no text, and any message from outside the API
-// but a Timestamp, as a field, repeated, or as a map's values: those that hold a value of any shape, the wrappers, and
-// a type no list names. Good's optional scalar, its numbers, its messages and its Timestamp pass.
+// Some shapes are refused whatever a field declares: content or a secret that holds no text, and any message from
+// outside the API but a Timestamp, as a field, repeated, or as a map's values: those that hold a value of any shape,
+// the wrappers, and a type no list names. Good's optional scalar, its numbers, its messages and its Timestamp pass.
 func TestShapesTheAPIRefuses(t *testing.T) {
 	t.Parallel()
 	for fixture, want := range map[string][]string{
@@ -171,6 +180,7 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 			"sensitivity.bad.v1.Message.lists holds google.protobuf.ListValue",
 			"sensitivity.bad.v1.Message.limit holds google.protobuf.Int64Value",
 			"sensitivity.bad.v1.Message.wait holds google.protobuf.Duration",
+			"sensitivity.bad.v1.Message.pin declares SENSITIVITY_SECRET but holds no text (uint64)",
 		},
 		"good": nil,
 	} {
@@ -193,8 +203,8 @@ func TestShapesTheAPIRefuses(t *testing.T) {
 // The first fixture plays the server API, whose shapes alone are checked.
 func TestReport(t *testing.T) {
 	t.Parallel()
-	const fail = " fields without a sensitivity, or rules or shapes that can echo content"
-	for fixtures, want := range map[string]string{"bad": "28" + fail, "good": "", "good bad": "19" + fail} {
+	const fail = " fields without a sensitivity, or rules or shapes that can echo content or a secret"
+	for fixtures, want := range map[string]string{"bad": "31" + fail, "good": "", "good bad": "21" + fail} {
 		var prefixes []string
 		for _, fixture := range strings.Fields(fixtures) {
 			prefixes = append(prefixes, prefix(fixture))

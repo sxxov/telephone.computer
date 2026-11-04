@@ -15,13 +15,14 @@ import (
 	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
 
-// Metadata reads only fields that hold no content, and logs messages that hold none. A wrapper declared NONE is not
-// content, nor is what it wraps.
+// Metadata reads only fields that hold no content or secret, and logs messages that hold none. A wrapper declared NONE
+// is not content, nor is what it wraps.
 func Metadata(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, w *fixturev1.Wrapped,
-	at *timestamppb.Timestamp,
+	at *timestamppb.Timestamp, c *fixturev1.Credential,
 ) string {
 	slog.Info("echo", "digest", r.Digest, "chat", r.GetChatKey(), "kind", r.GetKind(), "joined", s.GetJoined(),
-		"keys", n.GetKeys(), "label", w.GetLabel(), "value", w.GetLabel().GetValue(), "at", at)
+		"keys", n.GetKeys(), "label", w.GetLabel(), "value", w.GetLabel().GetValue(), "at", at,
+		"device", c.GetDeviceId())
 	_ = at.String()
 	return fmt.Sprint(r.GetLimit(), at)
 }
@@ -43,6 +44,7 @@ func Reading(r *fixturev1.EchoRequest, s *fixturev1.Said, c *fixturev1.Captions,
 	_ = w.GetDraft()    // want `uses content field fixture.v1.Wrapped.draft`
 	read := r.GetText   // want `uses content field fixture.v1.EchoRequest.text`
 	_ = read
+	_ = r.GetToken() // want `uses secret field fixture.v1.EchoRequest.token: here a secret is a sensitive.Secret, which the generated handlers make, and only the packages that check or use a credential \(scope.SecretReaders\) use one`
 	return text
 }
 
@@ -53,8 +55,18 @@ func Writing(text string) (*fixturev1.EchoResponse, *fixturev1.Said) {
 	return r, &fixturev1.Said{Body: &fixturev1.Said_Text{Text: text}} // want `uses content field fixture.v1.Said.text`
 }
 
-// Printing hands a message that holds content to whatever prints it.
-func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said, w *fixturev1.Wrapped) error {
+// Issuing puts a secret in a message, which only a package that checks or uses a credential may.
+func Issuing(token string) *fixturev1.Credential {
+	c := &fixturev1.Credential{Token: token, DeviceId: "d1"} // want `uses secret field fixture.v1.Credential.token`
+	c.Token = token                                          // want `uses secret field fixture.v1.Credential.token`
+	return c
+}
+
+// Printing hands a message that holds content or a secret to whatever prints it.
+func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said, w *fixturev1.Wrapped,
+	cred *fixturev1.Credential,
+) error {
+	slog.Info("signed in", "credential", cred)        // want `passes a message holding secret field fixture.v1.Credential.token to log/slog.Info`
 	slog.Info("echo", "request", r)                   // want `passes a message holding content field fixture.v1.EchoRequest.text to log/slog.Info`
 	slog.Default().Info("captions", slog.Any("c", c)) // want `passes a message holding content field fixture.v1.EchoRequest.Part.caption to log/slog.Any`
 	_ = r.String()                                    // want `String\(\) prints every field, content field fixture.v1.EchoRequest.text among them`
@@ -70,8 +82,11 @@ func Printing(r *fixturev1.EchoRequest, c *fixturev1.Captions, s fixturev1.Said,
 	return errors.Join(fmt.Errorf("echo %v", r)) // want `passes a message holding content field fixture.v1.EchoRequest.text to fmt.Errorf`
 }
 
-// Encoding writes a message out whole, as String() does. One that holds no content may be.
-func Encoding(r *fixturev1.EchoRequest, c *fixturev1.Captions, at *timestamppb.Timestamp, w io.Writer) {
+// Encoding writes a message out whole, as String() does. One that holds no content or secret may be.
+func Encoding(r *fixturev1.EchoRequest, c *fixturev1.Captions, at *timestamppb.Timestamp, w io.Writer,
+	cred *fixturev1.Credential,
+) {
+	_ = protojson.Format(cred)                              // want `protojson.Format writes every field, secret field fixture.v1.Credential.token among them`
 	_ = protojson.Format(r)                                 // want `google.golang.org/protobuf/encoding/protojson.Format writes every field, content field fixture.v1.EchoRequest.text among them`
 	_, _ = protojson.Marshal(r)                             // want `protojson.Marshal writes every field, content field fixture.v1.EchoRequest.text`
 	_ = protojson.MarshalOptions{}.Format(c)                // want `\(google.golang.org/protobuf/encoding/protojson.MarshalOptions\).Format writes every field, content field fixture.v1.EchoRequest.Part.caption`

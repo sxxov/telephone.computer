@@ -543,6 +543,61 @@ func (x *Wrapped) GetDraft() *wrapperspb.StringValue {
 	return nil
 }
 
+// Credential holds a secret and no content, as a sign-in's answer does.
+type Credential struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A secret.
+	Token string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	// An identifier beside it.
+	DeviceId      string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Credential) Reset() {
+	*x = Credential{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Credential) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Credential) ProtoMessage() {}
+
+func (x *Credential) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Credential.ProtoReflect.Descriptor instead.
+func (*Credential) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Credential) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+func (x *Credential) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
 // Part is a nested message.
 type EchoRequest_Part struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -554,7 +609,7 @@ type EchoRequest_Part struct {
 
 func (x *EchoRequest_Part) Reset() {
 	*x = EchoRequest_Part{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -566,7 +621,7 @@ func (x *EchoRequest_Part) String() string {
 func (*EchoRequest_Part) ProtoMessage() {}
 
 func (x *EchoRequest_Part) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -643,7 +698,11 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x1c.fixture.v1.EchoRequest.PartR\x05value:\x028\x01\"w\n" +
 	"\aWrapped\x128\n" +
 	"\x05label\x18\x01 \x01(\v2\x1c.google.protobuf.StringValueB\x04\x88\xb5\x18\x03R\x05label\x122\n" +
-	"\x05draft\x18\x02 \x01(\v2\x1c.google.protobuf.StringValueR\x05draft*<\n" +
+	"\x05draft\x18\x02 \x01(\v2\x1c.google.protobuf.StringValueR\x05draft\"K\n" +
+	"\n" +
+	"Credential\x12\x1a\n" +
+	"\x05token\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\x05token\x12!\n" +
+	"\tdevice_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\bdeviceId*<\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
@@ -668,7 +727,7 @@ func file_fixture_v1_fixture_proto_rawDescGZIP() []byte {
 }
 
 var file_fixture_v1_fixture_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_fixture_v1_fixture_proto_goTypes = []any{
 	(Kind)(0),                      // 0: fixture.v1.Kind
 	(*EchoRequest)(nil),            // 1: fixture.v1.EchoRequest
@@ -677,29 +736,30 @@ var file_fixture_v1_fixture_proto_goTypes = []any{
 	(*Notes)(nil),                  // 4: fixture.v1.Notes
 	(*Captions)(nil),               // 5: fixture.v1.Captions
 	(*Wrapped)(nil),                // 6: fixture.v1.Wrapped
-	(*EchoRequest_Part)(nil),       // 7: fixture.v1.EchoRequest.Part
-	nil,                            // 8: fixture.v1.Notes.KeysEntry
-	nil,                            // 9: fixture.v1.Notes.NotesEntry
-	nil,                            // 10: fixture.v1.Notes.DraftsEntry
-	nil,                            // 11: fixture.v1.Notes.CountsEntry
-	nil,                            // 12: fixture.v1.Captions.CaptionsEntry
-	(*timestamppb.Timestamp)(nil),  // 13: google.protobuf.Timestamp
-	(*wrapperspb.StringValue)(nil), // 14: google.protobuf.StringValue
+	(*Credential)(nil),             // 7: fixture.v1.Credential
+	(*EchoRequest_Part)(nil),       // 8: fixture.v1.EchoRequest.Part
+	nil,                            // 9: fixture.v1.Notes.KeysEntry
+	nil,                            // 10: fixture.v1.Notes.NotesEntry
+	nil,                            // 11: fixture.v1.Notes.DraftsEntry
+	nil,                            // 12: fixture.v1.Notes.CountsEntry
+	nil,                            // 13: fixture.v1.Captions.CaptionsEntry
+	(*timestamppb.Timestamp)(nil),  // 14: google.protobuf.Timestamp
+	(*wrapperspb.StringValue)(nil), // 15: google.protobuf.StringValue
 }
 var file_fixture_v1_fixture_proto_depIdxs = []int32{
 	0,  // 0: fixture.v1.EchoRequest.kind:type_name -> fixture.v1.Kind
-	7,  // 1: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
-	7,  // 2: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
-	13, // 3: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
-	8,  // 4: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
-	9,  // 5: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
-	10, // 6: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
-	11, // 7: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
+	8,  // 1: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
+	8,  // 2: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
+	14, // 3: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
+	9,  // 4: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
+	10, // 5: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
+	11, // 6: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
+	12, // 7: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
 	5,  // 8: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
-	12, // 9: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
-	14, // 10: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
-	14, // 11: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
-	7,  // 12: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
+	13, // 9: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
+	15, // 10: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
+	15, // 11: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
+	8,  // 12: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
 	1,  // 13: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
 	2,  // 14: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
 	14, // [14:15] is the sub-list for method output_type
@@ -724,7 +784,7 @@ func file_fixture_v1_fixture_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fixture_v1_fixture_proto_rawDesc), len(file_fixture_v1_fixture_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
