@@ -408,12 +408,15 @@ func TestOpenAgainKeepsTheRowsAndAppliesNoMigration(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		var count int
-		if err := again.readers.QueryRow(`SELECT count(*) FROM message`).Scan(&count); err != nil || count != 1 {
+		var count, version int
+		if err := again.file.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT count(*) FROM message`).Scan(&count)
+		}); err != nil || count != 1 {
 			t.Errorf("reopened with %d messages (%v), want 1", count, err)
 		}
-		var version int
-		if err := again.readers.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil {
+		if err := again.file.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version)
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if files, err := Migrations.ReadDir("."); err != nil || version != len(files) {

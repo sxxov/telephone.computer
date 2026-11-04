@@ -15,10 +15,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/sqltx"
 )
 
 // public are the procedures a call without a session may make.
@@ -50,7 +50,7 @@ func CallerOf(ctx context.Context) Caller {
 // call with a live one as Authorization: Bearer <session token>, which it runs as the session's Caller. It reads one
 // row, from the read pool: the digest lookup alone decides, so a token of the wrong length is refused as one never
 // issued, with ErrSignIn.
-func Gate(control *store.File) connect.RequestGateFunc {
+func Gate(control *sqltx.File) connect.RequestGateFunc {
 	return func(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
 		if public[spec.Procedure] {
 			return ctx, nil

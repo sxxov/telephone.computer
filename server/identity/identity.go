@@ -12,7 +12,7 @@ import (
 	"log/slog"
 
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/store"
+	"telephone.computer/shared/sqltx"
 )
 
 // tokenBytes is the size of a session token and of a push endpoint's secret: 256 random bits.
@@ -24,7 +24,7 @@ const PushRoute = "/push/"
 
 // Service serves AuthService and DeviceService over control.db.
 type Service struct {
-	control *store.File
+	control *sqltx.File
 	tokens  *idtoken.Checker
 	// pushURL is the start of every web push endpoint: the server's public URL and PushRoute.
 	pushURL string
@@ -33,7 +33,7 @@ type Service struct {
 
 // New returns the Service over control, which checks ID tokens with tokens and gives web push endpoints under
 // publicURL, the server's URL as devices reach it, with no path, as config.Load keeps it.
-func New(control *store.File, tokens *idtoken.Checker, publicURL string, logger *slog.Logger) *Service {
+func New(control *sqltx.File, tokens *idtoken.Checker, publicURL string, logger *slog.Logger) *Service {
 	return &Service{control: control, tokens: tokens, pushURL: publicURL + PushRoute, logger: logger}
 }
 

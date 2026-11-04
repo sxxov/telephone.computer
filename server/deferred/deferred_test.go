@@ -19,6 +19,7 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -28,7 +29,7 @@ var control = sqlitetest.New(store.OpenControl)
 const keyed = "key-" + logtest.Sentinel
 
 // due reads the work due by at, through the ticker's own query.
-func due(ctx context.Context, f *store.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
+func due(ctx context.Context, f *sqltx.File, at time.Time) (rows []controldb.DueDeferredRow, err error) {
 	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
 		rows, err = controldb.New(tx).DueDeferred(ctx, controldb.DueDeferredParams{DueAt: at.UnixMilli(), Limit: 1000})
 		return err
@@ -37,7 +38,7 @@ func due(ctx context.Context, f *store.File, at time.Time) (rows []controldb.Due
 }
 
 // scheduleIn schedules work in a write of its own, as a request does.
-func scheduleIn(ctx context.Context, f *store.File, work controldb.ScheduleDeferredParams) error {
+func scheduleIn(ctx context.Context, f *sqltx.File, work controldb.ScheduleDeferredParams) error {
 	return f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).ScheduleDeferred(ctx, work) })
 }
 
@@ -55,7 +56,7 @@ type tick struct {
 
 // handlers are the cases' handlers, each telling run the key it runs: recheck succeeds, email fails, boom panics with
 // its payload the first time it runs a key, and chain replaces b's work. No handler runs doorbell.
-func handlers(f *store.File, run func(key string) (first bool)) map[string]Handler {
+func handlers(f *sqltx.File, run func(key string) (first bool)) map[string]Handler {
 	return map[string]Handler{
 		"recheck": func(_ context.Context, key string, _ []byte) error {
 			run(key)
@@ -240,7 +241,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "control.db")
-		var handles [2]*store.File // the server's, and the restarted server's
+		var handles [2]*sqltx.File // the server's, and the restarted server's
 		for i := range handles {
 			f, err := store.OpenControl(t.Context(), path)
 			if err != nil {

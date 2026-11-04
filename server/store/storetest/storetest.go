@@ -14,6 +14,7 @@ import (
 
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/sqltx"
 )
 
 // Volume is a data directory to build.
@@ -70,7 +71,7 @@ func AddRow(ctx context.Context, path, row string) error {
 }
 
 // AddRows adds rows to the open tenant file f in one transaction, creating its rows table if need be.
-func AddRows(ctx context.Context, f *store.File, rows ...string) error {
+func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
 	return f.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS rows (row TEXT NOT NULL) STRICT")
 		for _, row := range rows {

@@ -19,6 +19,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -26,7 +27,7 @@ var control = sqlitetest.New(store.OpenControl)
 
 // signedIn adds to f a user with a device whose session token is token, as SignIn leaves them, and returns who a call
 // carrying it runs as.
-func signedIn(ctx context.Context, f *store.File, token string) (session.Caller, error) {
+func signedIn(ctx context.Context, f *sqltx.File, token string) (session.Caller, error) {
 	caller := session.Caller{User: "user-1", Device: "device-1"}
 	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)

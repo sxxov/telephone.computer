@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"telephone.computer/server/logging"
-	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/sqltx"
 )
 
 // Interval is how often the ticker runs.
@@ -37,13 +37,13 @@ type Handler func(ctx context.Context, key string, payload []byte) error
 
 // Ticker runs due work.
 type Ticker struct {
-	control  *store.File
+	control  *sqltx.File
 	handlers map[string]Handler
 	logger   *slog.Logger
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler.
-func New(control *store.File, handlers map[string]Handler, logger *slog.Logger) *Ticker {
+func New(control *sqltx.File, handlers map[string]Handler, logger *slog.Logger) *Ticker {
 	return &Ticker{control: control, handlers: handlers, logger: logger}
 }
 

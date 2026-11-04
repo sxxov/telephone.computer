@@ -1,10 +1,7 @@
 // Package store opens the server's data directory (RFC §7.2): control.db, a SQLite file per tenant under tenants/,
 // and the volume marker. Open re-applies the deletion log and migrates every file before the server serves, and any
-// failure fails the boot. server/replica copies the files out and back.
-//
-// Each file is opened as a File: its one writer connection, which serializes every write to it, and a pool of read-only
-// connections beside it (RFC §7.2). The file is in WAL mode, so a read answers from the last commit while a write
-// transaction is open, instead of waiting for the writer's one connection.
+// failure fails the boot. server/replica copies the files out and back. Each file is opened as a sqltx.File: its one
+// writer connection and a pool of read-only connections beside it (RFC §7.2).
 //
 // The driver is modernc.org/sqlite, SQLite translated to Go, so the image builds with CGO_ENABLED=0. Measured on
 // 1,000 tenant files (macOS, arm64): it migrated them in 1.3 to 1.5 s and re-checked them at a later boot in 0.42 s,
@@ -49,31 +46,10 @@ const (
 // about 127 KiB each.
 const readersMax = 4
 
-// File is one SQLite file: one writer connection, which serializes every write to the file, and a pool of read-only
-// connections, each reading the last commit.
-type File struct {
-	writer, readers *sql.DB
-}
-
-// Write runs fn in a transaction on the writer and commits it unless fn fails (sqltx.Write): one unit of work, which
-// waits for the writer's transaction before it.
-func (f *File) Write(ctx context.Context, fn func(*sql.Tx) error) error {
-	return sqltx.Write(ctx, f.writer, fn)
-}
-
-// Read runs fn in a read transaction on the read pool (sqltx.Read), so every query fn makes reads the same commit. It
-// never waits for the writer.
-func (f *File) Read(ctx context.Context, fn func(*sql.Tx) error) error {
-	return sqltx.Read(ctx, f.readers, fn)
-}
-
-// Close closes the file's connections.
-func (f *File) Close() error { return errors.Join(f.readers.Close(), f.writer.Close()) }
-
 // Data is the opened data directory.
 type Data struct {
 	// Control is control.db.
-	Control *File
+	Control *sqltx.File
 	// Tenants is how many tenant files the boot migrated, and Applied how many migrations it applied to them and to
 	// control.db.
 	Tenants, Applied int
@@ -112,13 +88,13 @@ func Open(ctx context.Context, dir string, now time.Time, erase Erase) (*Data, e
 
 // OpenControl opens and migrates the control.db at path, as Open does: in sqlitetest.New's shape, so the tests of what
 // control.db holds open their files the way the server does.
-func OpenControl(ctx context.Context, path string) (*File, error) {
+func OpenControl(ctx context.Context, path string) (*sqltx.File, error) {
 	f, _, err := openFile(ctx, path, control.Migrations)
 	return f, err
 }
 
 // OpenTenant opens and migrates the tenant file at path, creating it if need be, as Open does.
-func OpenTenant(ctx context.Context, path string) (*File, error) {
+func OpenTenant(ctx context.Context, path string) (*sqltx.File, error) {
 	f, _, err := openFile(ctx, path, tenant.Migrations)
 	return f, err
 }
@@ -175,29 +151,28 @@ func (d *Data) migrateTenants(ctx context.Context, dir string) error {
 	return nil
 }
 
-// openFile opens the SQLite file at path, creating it if it does not exist, applies its migrations, and returns it
-// with its read pool. The writer is one connection with WAL, so readers never block it nor it them; a busy timeout,
-// for the replicator's checkpoints; foreign keys; synchronous FULL, so a committed transaction survives losing the
-// host, since the device's acknowledgement is a committed row (RFC §7.3); and BEGIN IMMEDIATE, so a transaction that
-// reads before it writes never fails to upgrade its lock. The readers open the file read-only, after the writer has
-// made it WAL, with the same busy timeout.
-func openFile(ctx context.Context, path string, migrations fs.FS) (*File, int, error) {
+// openFile opens the SQLite file at path, creating it if it does not exist, and applies its migrations (sqltx.Open),
+// returning how many it applied. The writer has WAL, so readers never block it nor it them; a busy timeout, for the
+// replicator's checkpoints; foreign keys; synchronous FULL, so a committed transaction survives losing the host, since
+// the device's acknowledgement is a committed row (RFC §7.3); and BEGIN IMMEDIATE, so a transaction that reads before
+// it writes never fails to upgrade its lock. The readers open the file read-only, once the writer has made it WAL,
+// with the same busy timeout.
+func openFile(ctx context.Context, path string, migrations fs.FS) (*sqltx.File, int, error) {
 	w, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)"+
 		"&_pragma=foreign_keys(1)&_pragma=synchronous(FULL)&_txlock=immediate", path, busyTimeout))
 	if err != nil {
 		return nil, 0, err
-	}
-	w.SetMaxOpenConns(1)
-	applied, err := migrate.Up(ctx, w, migrations)
-	if err != nil {
-		return nil, 0, errors.Join(fmt.Errorf("migrate %s: %w", path, err), w.Close())
 	}
 	r, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)", path, busyTimeout))
 	if err != nil {
 		return nil, 0, errors.Join(err, w.Close())
 	}
 	r.SetMaxOpenConns(readersMax)
-	return &File{writer: w, readers: r}, applied, nil
+	f, applied, err := sqltx.Open(ctx, w, r, migrations, migrate.Up)
+	if err != nil {
+		return nil, 0, fmt.Errorf("migrate %s: %w", path, err)
+	}
+	return f, applied, nil
 }
 
 // ensureMarker writes the marker if it does not exist and otherwise leaves it alone, so /healthz shows a new volume

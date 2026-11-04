@@ -28,6 +28,7 @@ import (
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
@@ -40,7 +41,7 @@ var devKey = []byte(logtest.Sentinel)
 const publicURL = "https://server.test"
 
 // serve returns identity over f, offering the dev provider, logging to log.
-func serve(f *store.File, log io.Writer) *identity.Service {
+func serve(f *sqltx.File, log io.Writer) *identity.Service {
 	logger := logging.New(log)
 	return identity.New(f, idtoken.New(config.Identity{DevKey: devKey}, nil, logger), publicURL, logger)
 }
@@ -91,7 +92,7 @@ func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.De
 }
 
 // dump is every row of the identity tables in f as text.
-func dump(f *store.File) (string, error) {
+func dump(f *sqltx.File) (string, error) {
 	var b strings.Builder
 	err := f.Read(context.Background(), func(tx *sql.Tx) error {
 		for _, table := range []string{"users", "devices", "push_registrations", "sign_in_nonces"} {
@@ -145,7 +146,7 @@ func register(ctx context.Context, s *identity.Service, held, token string) (dev
 }
 
 // count is how many rows of table in f match where.
-func count(f *store.File, table, where string, args ...any) (n int, err error) {
+func count(f *sqltx.File, table, where string, args ...any) (n int, err error) {
 	err = f.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow("SELECT count(*) FROM "+table+" WHERE "+where, args...).Scan(&n)
 	})

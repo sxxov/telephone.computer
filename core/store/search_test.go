@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -88,7 +89,9 @@ func TestMessageSearchUsesTheSearchtextTokenizer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := coreSQLite.Open(t)
 		var ddl string
-		if err := s.readers.QueryRow(`SELECT sql FROM sqlite_schema WHERE name = 'message_fts'`).Scan(&ddl); err != nil {
+		if err := s.file.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT sql FROM sqlite_schema WHERE name = 'message_fts'`).Scan(&ddl)
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if want := fmt.Sprintf("tokenize = '%s'", searchtext.Tokenizer); !strings.Contains(ddl, want) {

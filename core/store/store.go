@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"errors"
 	"fmt"
 	"net/url"
 	"sync"
@@ -44,38 +43,36 @@ func open(path, query string) *sql.DB {
 
 // Store is an open core.sqlite: one writer connection and a pool of WAL readers.
 type Store struct {
-	writer, readers *sql.DB
+	file *sqltx.File
 
 	mu sync.Mutex
 	// commit is closed by the next commit, and replaced.
 	commit chan struct{}
 }
 
-// Open opens the core.sqlite at path, creating it if need be, and migrates it. WAL with synchronous=NORMAL keeps every
-// commit through a process kill; secure_delete=FAST zeroes deleted text where that costs no extra write.
+// Open opens the core.sqlite at path, creating it if need be, and migrates it (sqltx.Open). WAL with
+// synchronous=NORMAL keeps every commit through a process kill; secure_delete=FAST zeroes deleted text where that
+// costs no extra write. The readers open the file read-only, once the writer has made it WAL.
 func Open(ctx context.Context, path string) (*Store, error) {
 	writer := open(path, fmt.Sprintf("_journal_mode=WAL&_synchronous=NORMAL&_foreign_keys=on&_secure_delete=fast"+
 		"&_txlock=immediate&_busy_timeout=%d", busyTimeout))
-	writer.SetMaxOpenConns(1)
-	if _, err := migrate.Up(ctx, writer, Migrations); err != nil {
-		return nil, errors.Join(fmt.Errorf("migrate core.sqlite: %w", err), writer.Close())
-	}
-	// The readers open the file the writer made a WAL database, read-only.
 	readers := open(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d", busyTimeout))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
-	return &Store{writer: writer, readers: readers, commit: make(chan struct{})}, nil
+	file, _, err := sqltx.Open(ctx, writer, readers, Migrations, migrate.Up)
+	if err != nil {
+		return nil, fmt.Errorf("migrate core.sqlite: %w", err)
+	}
+	return &Store{file: file, commit: make(chan struct{})}, nil
 }
 
 // Close closes the readers, then the writer, which checkpoints the WAL into the file.
-func (s *Store) Close() error {
-	return errors.Join(s.readers.Close(), s.writer.Close())
-}
+func (s *Store) Close() error { return s.file.Close() }
 
 // Write runs fn in a transaction on the writer and commits it, then wakes every observed query. Writes run one at a
 // time. An error from fn rolls the transaction back, and Write returns it.
 func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error {
-	if err := sqltx.Write(ctx, s.writer, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
+	if err := s.file.Write(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) }); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -88,7 +85,7 @@ func (s *Store) Write(ctx context.Context, fn func(*coredb.Queries) error) error
 // Read runs fn in a read transaction on a WAL reader, so every query fn makes reads the same commit. It never waits
 // for the writer.
 func (s *Store) Read(ctx context.Context, fn func(*coredb.Queries) error) error {
-	return sqltx.Read(ctx, s.readers, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
+	return s.file.Read(ctx, func(tx *sql.Tx) error { return fn(coredb.New(tx)) })
 }
 
 // nextCommit is closed when the next write commits.
