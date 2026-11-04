@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
@@ -310,6 +313,132 @@ func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
 	}
 	if reached != 1 {
 		t.Errorf("the handler ran %d times, want once: for the body at the limit", reached)
+	}
+}
+
+// pipes is a listener whose connections are net.Pipe's, so a server runs in a synctest bubble, on its fake clock.
+type pipes struct {
+	conns  chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newPipes() *pipes { return &pipes{conns: make(chan net.Conn), closed: make(chan struct{})} }
+
+// dial connects a client to the server that accepts from p.
+func (p *pipes) dial() net.Conn {
+	client, server := net.Pipe()
+	p.conns <- server
+	return client
+}
+
+func (p *pipes) Accept() (net.Conn, error) {
+	select {
+	case c := <-p.conns:
+		return c, nil
+	case <-p.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (p *pipes) Close() error {
+	p.once.Do(func() { close(p.closed) })
+	return nil
+}
+
+func (p *pipes) Addr() net.Addr { return pipeAddr{} }
+
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "pipe" }
+func (pipeAddr) String() string  { return "pipe" }
+
+// A client that sends its body slowly holds the connection's goroutine for ReadTimeout at most, counted from the
+// request's start: then the handler's read fails. A body whose last byte arrives in time is read whole.
+func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		type result struct {
+			body string
+			err  error
+		}
+		read := make(chan result)
+		mux := api.NewMux(logging.New(io.Discard), open)
+		mux.Handle("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			read <- result{string(body), err}
+		}))
+		listener := newPipes()
+		srv := api.NewServer(mux, logging.New(io.Discard))
+		served := make(chan error, 1)
+		go func() { served <- srv.Serve(listener) }()
+
+		var clients sync.WaitGroup
+		for _, tc := range []struct {
+			pause time.Duration // between the body's halves
+			want  string        // the body read, if it is read whole
+		}{{api.ReadTimeout - time.Second, "halves"}, {api.ReadTimeout + time.Second, ""}} {
+			conn := listener.dial()
+			start := time.Now()
+			clients.Go(func() { // a write to a pipe waits for its read: the server's, or none once it has gone
+				_, _ = io.WriteString(conn, "POST /upload HTTP/1.1\r\nHost: telephone\r\nContent-Length: 6\r\n\r\nhal")
+				time.Sleep(tc.pause)
+				_, _ = io.WriteString(conn, "ves")
+			})
+			got := <-read
+			if tc.want != "" && (got.err != nil || got.body != tc.want) {
+				t.Errorf("a body sent over %v read %q, %v; want %q", tc.pause, got.body, got.err, tc.want)
+			}
+			if tc.want == "" && (got.err == nil || time.Since(start) != api.ReadTimeout) {
+				t.Errorf("a body sent over %v read %q, %v after %v; want it cut off at %v", tc.pause, got.body, got.err,
+					time.Since(start), api.ReadTimeout)
+			}
+			if err := conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clients.Wait()
+		if err := srv.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second) // net/http lingers half a second over a connection it closes
+	})
+}
+
+// A header block well over HeaderBytesMax is refused before any handler runs, where net/http's default lets a
+// mebibyte through: a session gate hashes the whole Authorization header.
+func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	reached := 0
+	mux := api.NewMux(logging.New(io.Discard), open)
+	mux.Handle("GET /", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
+	ts := serve(mux, io.Discard)
+	defer ts.Close()
+	for _, tc := range []struct {
+		size   int
+		status int
+	}{{api.HeaderBytesMax, http.StatusOK}, {2 * api.HeaderBytesMax, http.StatusRequestHeaderFieldsTooLarge}} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", tc.size))
+		res, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != tc.status {
+			t.Errorf("an Authorization header of %d bytes answered %s, want %d", tc.size, res.Status, tc.status)
+		}
+	}
+	if reached != 1 {
+		t.Errorf("the handler ran %d times, want once: for the header within the limit", reached)
 	}
 }
 

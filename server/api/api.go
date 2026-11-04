@@ -41,6 +41,15 @@ import (
 // proxy passes it.
 var RequestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
+// ReadTimeout bounds reading a whole request, its body included, so a client that sends slowly holds a connection's
+// goroutine and buffer for no longer: the largest body (RequestBytesMax, about 22 MiB) arrives within it at 1.5 Mbit/s.
+// A handler that runs longer is not cut off, since net/http clears the deadline once the body is read.
+const ReadTimeout = 2 * time.Minute
+
+// HeaderBytesMax bounds a request's header block. The session gate hashes the whole Authorization header, and net/http
+// reads up to this plus 4 KiB before it refuses the request with 431.
+const HeaderBytesMax = 16 << 10
+
 // errInternal is all a call answers that panicked or failed on the server's side.
 var errInternal = errors.New("internal error")
 
@@ -77,12 +86,15 @@ func (m *Mux) Handle(pattern string, h http.Handler) { m.mux.Handle(pattern, h) 
 
 func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTTP(w, r) }
 
-// NewServer returns the HTTP server for handler. net/http's own messages, a recovered panic among them, go through
-// logging.HTTPErrors.
+// NewServer returns the HTTP server for handler, which reads a request's headers within 5 s and the whole request
+// within ReadTimeout, and refuses a header block over HeaderBytesMax. net/http's own messages, a recovered panic among
+// them, go through logging.HTTPErrors.
 func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       ReadTimeout,
+		MaxHeaderBytes:    HeaderBytesMax,
 		ErrorLog:          slog.NewLogLogger(logging.HTTPErrors(logger), slog.LevelError),
 	}
 }
