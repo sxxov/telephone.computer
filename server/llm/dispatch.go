@@ -8,7 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
-	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -151,12 +151,10 @@ func refusalOf(resp *http.Response) *refused {
 	return &refused{failure: f, again: true, after: retryAfter(resp.Header)}
 }
 
-// spendCodes and spendPattern are the codes OpenAI documents for a limit on spend, rather than on rate ("Troubleshooting
-// API rate limits and 429 errors", help.openai.com/en/articles/5955604), and the same shape for one it adds later.
-var (
-	spendCodes   = []string{"insufficient_quota", "credit_balance_exhausted"}
-	spendPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,48}_(?:spend|usage)_limit_exceeded$`)
-)
+// spendCodes are the codes OpenAI answers a limit on spend with, rather than on rate, as its troubleshooting page
+// documents them ("Troubleshooting API rate limits and 429 errors", help.openai.com/en/articles/5955604). Any other 429
+// is a rate limit; a spend code an answer shows joins the list.
+var spendCodes = []string{"insufficient_quota", "credit_balance_exhausted"}
 
 // spendLimit is the spend-limit code a 429's body names, in its error's code or type: a fixed identifier, never the
 // body's text.
@@ -175,12 +173,7 @@ func spendLimit(body []byte) (string, bool) {
 		if json.Unmarshal(raw, &code) != nil {
 			continue
 		}
-		for _, known := range spendCodes {
-			if code == known {
-				return code, true
-			}
-		}
-		if spendPattern.MatchString(code) {
+		if slices.Contains(spendCodes, code) {
 			return code, true
 		}
 	}
