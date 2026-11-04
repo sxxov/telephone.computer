@@ -31,6 +31,7 @@ import (
 
 	_ "telephone.computer/core/api/gen/core/all" // the core API's messages, so the registry holds their descriptors
 	_ "telephone.computer/shared/gen/api/all"    // the server API's messages, likewise
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/privacy"
 	"telephone.computer/tools/internal/scope"
 )
@@ -231,14 +232,6 @@ func (c *checker) member(named *types.Named, name string) protoreflect.FieldDesc
 	return c.members[named.Obj().Pkg().Path()+"."+named.Obj().Name()+"."+name]
 }
 
-func namedOf(t types.Type) *types.Named {
-	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
-		t = ptr.Elem()
-	}
-	named, _ := types.Unalias(t).(*types.Named)
-	return named
-}
-
 // selected is the content field a selector reads, as a field or through its getter, or nil.
 func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 	selection := c.pass.TypesInfo.Selections[sel]
@@ -250,22 +243,22 @@ func (c *checker) selected(sel *ast.SelectorExpr) protoreflect.FieldDescriptor {
 		owner := selection.Recv()
 		index := selection.Index()
 		for _, i := range index[:len(index)-1] { // through embedded fields to the struct that declares it
-			st, ok := namedOf(owner).Underlying().(*types.Struct)
+			st, ok := names.Named(owner).Underlying().(*types.Struct)
 			if !ok {
 				return nil
 			}
 			owner = st.Field(i).Type()
 		}
-		return c.member(namedOf(owner), sel.Sel.Name)
+		return c.member(names.Named(owner), sel.Sel.Name)
 	case types.MethodVal, types.MethodExpr:
-		return c.member(namedOf(selection.Recv()), selection.Obj().Name())
+		return c.member(names.Named(selection.Recv()), selection.Obj().Name())
 	}
 	return nil
 }
 
 // checkLiteral reports, in the server and the shared module, a content field set in a message literal.
 func (c *checker) checkLiteral(lit *ast.CompositeLit) {
-	named := namedOf(c.pass.TypesInfo.TypeOf(lit))
+	named := names.Named(c.pass.TypesInfo.TypeOf(lit))
 	if !c.strict || named == nil {
 		return
 	}

@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -56,7 +57,7 @@ func (f *flow) callReveals(call *ast.CallExpr) bool {
 	if info.Types[call.Fun].IsType() {
 		return f.revealed(call.Args[0])
 	}
-	if b, ok := info.Uses[callee(call.Fun)].(*types.Builtin); ok {
+	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
 		return b.Name() == "append" && slices.ContainsFunc(call.Args, f.revealed)
 	}
 	fn := typeutil.StaticCallee(info, call)
@@ -170,7 +171,7 @@ func (f *flow) takes(call *ast.CallExpr) bool {
 	if info.Types[call.Fun].IsType() {
 		return true
 	}
-	if b, ok := info.Uses[callee(call.Fun)].(*types.Builtin); ok {
+	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
 		return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
 	}
 	fn := typeutil.StaticCallee(info, call)
@@ -183,7 +184,7 @@ func (f *flow) takes(call *ast.CallExpr) bool {
 	case f.encoder(fn), mine(fn), slices.Contains(pure, fn.Pkg().Path()):
 		return true
 	case fn.FullName() == "encoding/json.NewEncoder":
-		return slices.Contains(buffers, named(info.TypeOf(call.Args[0])))
+		return slices.Contains(buffers, typeName(info.TypeOf(call.Args[0])))
 	case fn.FullName() == "(*encoding/json.Encoder).Encode":
 		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 		return ok && f.encodesInto(sel.X) != nil

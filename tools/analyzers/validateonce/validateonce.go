@@ -19,6 +19,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -74,7 +75,7 @@ func run(pass *analysis.Pass) (any, error) {
 				if !boundary && obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
-				if name := qualified(obj); !readsEnvironment && environment[name] {
+				if name := names.Full(obj); !readsEnvironment && environment[name] {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
 						"read: take the value from the configuration they pass in", name)
 				}
@@ -103,15 +104,7 @@ var temporary = map[string]bool{"os.MkdirTemp": true, "os.CreateTemp": true}
 // markGiven marks the function call calls in given when it is a temporary one called with a folder: any first
 // argument but the constant "".
 func markGiven(pass *analysis.Pass, call *ast.CallExpr, given map[*ast.Ident]bool) {
-	var ident *ast.Ident
-	switch fun := ast.Unparen(call.Fun).(type) {
-	case *ast.Ident:
-		ident = fun
-	case *ast.SelectorExpr:
-		ident = fun.Sel
-	default:
-		return
-	}
+	ident := names.Ident(call.Fun)
 	fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
 	if !ok || !temporary[fn.FullName()] || len(call.Args) == 0 {
 		return
@@ -198,20 +191,6 @@ func intoProc(p string) bool {
 		}
 	}
 	return false
-}
-
-// qualified is the full name of a function, such as os.Getenv or (*os.File).Name, or of a package-level variable,
-// such as net/http.DefaultClient, or "" for any other object.
-func qualified(obj types.Object) string {
-	switch obj := obj.(type) {
-	case *types.Func:
-		return obj.FullName()
-	case *types.Var:
-		if obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
-			return obj.Pkg().Path() + "." + obj.Name()
-		}
-	}
-	return ""
 }
 
 func checkDecode(pass *analysis.Pass, call *ast.CallExpr) {

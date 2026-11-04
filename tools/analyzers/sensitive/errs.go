@@ -7,6 +7,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -62,7 +63,7 @@ func checkErrors(pass *analysis.Pass) {
 		}
 		ast.Inspect(file, func(node ast.Node) bool { // a test's calls pass nothing that leaves
 			if call, ok := node.(*ast.CallExpr); ok {
-				called[callee(call.Fun)] = true
+				called[names.Ident(call.Fun)] = true
 			}
 			return true
 		})
@@ -128,7 +129,7 @@ func (e *errs) index(file *ast.File, called map[*ast.Ident]bool) {
 			fn := typeutil.StaticCallee(info, node)
 			if fn != nil && fn.Pkg() == e.pass.Pkg {
 				e.calls[fn] = append(e.calls[fn], node)
-				called[callee(node.Fun)] = true
+				called[names.Ident(node.Fun)] = true
 			}
 			if fn != nil && !mine(fn) {
 				for _, arg := range node.Args {
@@ -138,21 +139,6 @@ func (e *errs) index(file *ast.File, called map[*ast.Ident]bool) {
 		}
 		return true
 	})
-}
-
-// callee is the identifier a call names its function by.
-func callee(fun ast.Expr) *ast.Ident {
-	switch fun := ast.Unparen(fun).(type) {
-	case *ast.Ident:
-		return fun
-	case *ast.SelectorExpr:
-		return fun.Sel
-	case *ast.IndexExpr:
-		return callee(fun.X)
-	case *ast.IndexListExpr:
-		return callee(fun.X)
-	}
-	return nil
 }
 
 // hand records x when it is a function literal handed to another package: what it returns goes to that package's
@@ -343,7 +329,7 @@ func (e *errs) cleanCall(call *ast.CallExpr) bool {
 	if info.Types[call.Fun].IsType() {
 		return e.clean(call.Args[0])
 	}
-	if b, ok := info.Uses[callee(call.Fun)].(*types.Builtin); ok {
+	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
 		return b.Name() != "append" || e.cleanArgs(call.Args)
 	}
 	fn := typeutil.StaticCallee(info, call)

@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -87,11 +88,8 @@ func literals(pass *analysis.Pass, body *ast.BlockStmt) []*types.TypeName {
 		if !ok {
 			return true
 		}
-		typ := types.Unalias(pass.TypesInfo.TypeOf(lit))
-		if ptr, ok := typ.(*types.Pointer); ok { // an element of a []*T literal, its &T elided
-			typ = types.Unalias(ptr.Elem())
-		}
-		if named, ok := typ.(*types.Named); ok && named.Obj().Pkg() != nil &&
+		// Through a pointer: an element of a []*T literal, its &T elided.
+		if named := names.Named(pass.TypesInfo.TypeOf(lit)); named != nil && named.Obj().Pkg() != nil &&
 			scope.Generated(named.Obj().Pkg().Path()) && message(named.Obj()) && !slices.Contains(found, named.Obj()) {
 			found = append(found, named.Obj())
 		}

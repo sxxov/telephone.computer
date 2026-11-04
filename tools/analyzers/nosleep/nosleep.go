@@ -6,11 +6,11 @@ package nosleep
 import (
 	"go/ast"
 	"go/token"
-	"go/types"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -22,6 +22,9 @@ var Analyzer = &analysis.Analyzer{
 	Run:  run,
 }
 
+// timers are the functions whose channel a bare receive waits on as a sleep.
+var timers = map[string]bool{"time.After": true, "time.Tick": true}
+
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		if !scope.TestFile(pass, file) {
@@ -29,7 +32,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 		var bubbles []ast.Node
 		ast.Inspect(file, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok && callee(pass, call) == "testing/synctest.Test" && len(call.Args) == 2 {
+			if call, ok := node.(*ast.CallExpr); ok && names.Full(typeutil.Callee(pass.TypesInfo, call)) == "testing/synctest.Test" && len(call.Args) == 2 {
 				if body, ok := call.Args[1].(*ast.FuncLit); ok {
 					bubbles = append(bubbles, body)
 				}
@@ -51,14 +54,14 @@ func run(pass *analysis.Pass) (any, error) {
 			case *ast.CommClause:
 				selectCases[node.Comm] = true
 			case *ast.CallExpr:
-				if callee(pass, node) == "time.Sleep" && !inBubble(node.Pos()) {
+				if names.Full(typeutil.Callee(pass.TypesInfo, node)) == "time.Sleep" && !inBubble(node.Pos()) {
 					pass.Reportf(node.Pos(), "no sleeps in tests: wait on a channel or a condition, or run in synctest.Test")
 				}
 			case *ast.ExprStmt:
 				if receive, ok := node.X.(*ast.UnaryExpr); ok && receive.Op == token.ARROW && !selectCases[node] &&
 					!inBubble(node.Pos()) {
 					if call, ok := receive.X.(*ast.CallExpr); ok &&
-						(callee(pass, call) == "time.After" || callee(pass, call) == "time.Tick") {
+						timers[names.Full(typeutil.Callee(pass.TypesInfo, call))] {
 						pass.Reportf(node.Pos(), "no sleeps in tests: a bare receive from a timer is a sleep")
 					}
 				}
@@ -67,12 +70,4 @@ func run(pass *analysis.Pass) (any, error) {
 		})
 	}
 	return nil, nil
-}
-
-// callee returns the full name of the function call calls, such as time.Sleep, or "" for any other call.
-func callee(pass *analysis.Pass, call *ast.CallExpr) string {
-	if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); ok {
-		return fn.FullName()
-	}
-	return ""
 }

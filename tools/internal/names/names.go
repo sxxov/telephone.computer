@@ -1,0 +1,49 @@
+// Package names says what the syntax and the types an analyzer or audit metric sees name: the identifier an
+// expression names, an object's full name, and the named type a type stands for.
+package names
+
+import (
+	"go/ast"
+	"go/types"
+)
+
+// Ident is the identifier an expression names, through parentheses, a selector (a package qualifier, a field or a
+// method) and a generic function's instantiation, or nil. For a call, it is the identifier of the function it calls.
+func Ident(expr ast.Expr) *ast.Ident {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return expr
+	case *ast.SelectorExpr:
+		return expr.Sel
+	case *ast.IndexExpr:
+		return Ident(expr.X)
+	case *ast.IndexListExpr:
+		return Ident(expr.X)
+	}
+	return nil
+}
+
+// Full is the full name of a function, such as os.Getenv or (*os.File).Name, or of a package-level variable, such as
+// net/http.DefaultClient, or "" for any other object and for none.
+func Full(obj types.Object) string {
+	switch obj := obj.(type) {
+	case *types.Func:
+		if obj != nil {
+			return obj.FullName()
+		}
+	case *types.Var:
+		if obj != nil && obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
+			return obj.Pkg().Path() + "." + obj.Name()
+		}
+	}
+	return ""
+}
+
+// Named is the named type t stands for, through an alias and a pointer, or nil.
+func Named(t types.Type) *types.Named {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, _ := types.Unalias(t).(*types.Named)
+	return named
+}

@@ -8,12 +8,12 @@ package nodisk
 import (
 	"go/ast"
 	"go/constant"
-	"go/types"
 	"syscall"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -58,47 +58,26 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.CallExpr:
-				fn, ok := typeutil.Callee(pass.TypesInfo, node).(*types.Func)
-				if index, opens := openers[name(fn)]; ok && opens && index < len(node.Args) &&
-					readsAlone(pass, node.Args[index]) {
-					reading[callee(node.Fun)] = true
+				if index, opens := openers[names.Full(typeutil.Callee(pass.TypesInfo, node))]; opens &&
+					index < len(node.Args) && readsAlone(pass, node.Args[index]) {
+					reading[names.Ident(node.Fun)] = true
 				}
 			case *ast.Ident:
-				fn, ok := pass.TypesInfo.Uses[node].(*types.Func)
-				if !ok || reading[node] {
+				name := names.Full(pass.TypesInfo.Uses[node])
+				if reading[node] {
 					return true
 				}
-				if _, opens := openers[name(fn)]; opens {
+				if _, opens := openers[name]; opens {
 					pass.Reportf(node.Pos(), "%s may create or write a file: the content path opens files for reading "+
-						"alone, with constant flags", name(fn))
-				} else if writers[name(fn)] {
-					pass.Reportf(node.Pos(), "%s writes to disk: the content path holds raw content in memory alone",
-						name(fn))
+						"alone, with constant flags", name)
+				} else if writers[name] {
+					pass.Reportf(node.Pos(), "%s writes to disk: the content path holds raw content in memory alone", name)
 				}
 			}
 			return true
 		})
 	}
 	return nil, nil
-}
-
-// name is fn's full name, such as os.Create or (*os.Root).Create.
-func name(fn *types.Func) string {
-	if fn == nil {
-		return ""
-	}
-	return fn.FullName()
-}
-
-// callee is the identifier that names the function a call's fun expression calls.
-func callee(fun ast.Expr) *ast.Ident {
-	switch fun := ast.Unparen(fun).(type) {
-	case *ast.Ident:
-		return fun
-	case *ast.SelectorExpr:
-		return fun.Sel
-	}
-	return nil
 }
 
 // readsAlone says flags is a constant with none of the writing flags.

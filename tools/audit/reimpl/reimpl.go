@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -94,7 +95,7 @@ func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
 	}
 	switch node := node.(type) {
 	case *ast.CallExpr:
-		fn := named(node.Fun)
+		fn := names.Ident(node.Fun)
 		if fn == nil || !isSum(pass, fn) || len(node.Args) == 0 {
 			return
 		}
@@ -110,17 +111,6 @@ func checkSum(pass *analysis.Pass, node ast.Node, judged map[ast.Node]bool) {
 	}
 }
 
-// named is the identifier an expression names, through parentheses and a package qualifier, or nil.
-func named(expr ast.Expr) *ast.Ident {
-	switch expr := ast.Unparen(expr).(type) {
-	case *ast.Ident:
-		return expr
-	case *ast.SelectorExpr:
-		return expr.Sel
-	}
-	return nil
-}
-
 func isSum(pass *analysis.Pass, ident *ast.Ident) bool {
 	fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
 	return ok && fn.FullName() == digestSum
@@ -128,7 +118,7 @@ func isSum(pass *analysis.Pass, ident *ast.Ident) bool {
 
 // declaredDomain reports whether expr names one of shared/digest's Domain constants.
 func declaredDomain(pass *analysis.Pass, expr ast.Expr) bool {
-	ident := named(expr)
+	ident := names.Ident(expr)
 	if ident == nil {
 		return false
 	}

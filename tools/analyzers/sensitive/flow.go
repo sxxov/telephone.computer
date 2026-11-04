@@ -8,6 +8,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -156,7 +157,7 @@ func (f *flow) buffer(call *ast.CallExpr, mark func(*types.Var)) {
 	if !ok || !slices.ContainsFunc(call.Args, f.revealed) {
 		return
 	}
-	switch receiver := named(f.pass.TypesInfo.TypeOf(sel.X)); {
+	switch receiver := typeName(f.pass.TypesInfo.TypeOf(sel.X)); {
 	case slices.Contains(buffers, receiver):
 		mark(root(f.pass.TypesInfo, sel.X))
 	case receiver == "encoding/json.Encoder":
@@ -177,18 +178,15 @@ func (f *flow) encodesInto(x ast.Expr) *types.Var {
 	if fn := typeutil.StaticCallee(f.pass.TypesInfo, call); fn == nil || fn.FullName() != "encoding/json.NewEncoder" {
 		return nil
 	}
-	if buf := root(f.pass.TypesInfo, call.Args[0]); buf != nil && slices.Contains(buffers, named(buf.Type())) {
+	if buf := root(f.pass.TypesInfo, call.Args[0]); buf != nil && slices.Contains(buffers, typeName(buf.Type())) {
 		return buf
 	}
 	return nil
 }
 
-// named is the package path and name of t's named type, through a pointer, or "".
-func named(t types.Type) string {
-	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
-	}
-	if n, ok := types.Unalias(t).(*types.Named); ok && n.Obj().Pkg() != nil {
+// typeName is the package path and name of t's named type, through an alias and a pointer, or "".
+func typeName(t types.Type) string {
+	if n := names.Named(t); n != nil && n.Obj().Pkg() != nil {
 		return n.Obj().Pkg().Path() + "." + n.Obj().Name()
 	}
 	return ""
