@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"time"
 
+	"telephone.computer/server/direct"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -80,18 +81,13 @@ func New(client *http.Client, key string, ledger Ledger) *Gateway {
 	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
 }
 
-// transport is the gateway's connection to OpenAI: direct, with no proxy, whatever the environment says.
+// transport is the gateway's connection to OpenAI: server/direct's, with no proxy, whatever the environment says, and
+// connections enough for the calls it makes at once to one host.
 func transport() *http.Transport {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	return &http.Transport{
-		Proxy:               nil,
-		DialContext:         dialer.DialContext,
-		ForceAttemptHTTP2:   true,
-		TLSHandshakeTimeout: 10 * time.Second,
-		MaxIdleConns:        64,
-		MaxIdleConnsPerHost: 64,
-		IdleConnTimeout:     90 * time.Second,
-	}
+	t := direct.Transport()
+	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
+	return t
 }
 
 // wait sleeps for d, or until ctx is done.

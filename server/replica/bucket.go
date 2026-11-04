@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/direct"
 	"telephone.computer/server/store"
 )
 
@@ -36,7 +38,12 @@ func newBucket(c config.Replica) bucket {
 	if c.Bucket == "" {
 		return dirBucket(c.Dir)
 	}
+	// server/direct's transport, not the SDK's default client, which takes a proxy from the environment; with an idle
+	// connection kept for each file a pass copies at once.
+	t := direct.Transport()
+	t.MaxIdleConnsPerHost = copiers
 	return s3Bucket{bucket: c.Bucket, prefix: c.Prefix, client: s3.New(s3.Options{
+		HTTPClient:   &http.Client{Transport: t},
 		Region:       c.Region,
 		BaseEndpoint: aws.String(c.Endpoint),
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
