@@ -360,7 +360,16 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `ResetNetworkConnections`. `Wake` runs `ConnectBackground` for the doorbell's login, or connects every login for a
   refresh. lifecycle.proto says "resets every connection" again in the same commit. V2-06's parked stash is reworked
   onto the doorbell `Wake` and the send-order fix. Any ticket that adds a caller of `Link` or drives a login's
-  connection waits for this one. From V2-06's last security review:
+  connection waits for this one. From V2-06's systems review, the swap:
+  - calls `ul.Client.Disconnect` and `Connect`, never `ul.Disconnect`. That one runs once per login
+    (`userlogin.go:543`), so a second `Background` would never disconnect;
+  - has the network package's probe honour its context, since `probe()` no longer guards one that ignores it, or
+    `Foreground` can pass 3 s;
+  - keeps `Wake`'s disconnect before `ConnectBackground`, because whatsmeow refuses to connect a connected client;
+  - makes sure no link callback (event handlers, BridgeState) makes or waits on a lifecycle call, because `Disconnect`
+    runs while the lifecycle holds its turn.
+
+  From V2-06's last security review:
   - if core code can call zerolog before V2-02 lands, zerolog's event methods join the content analyzer's sinks in
     this branch;
   - it names which SQLite driver opens `networks/*.sqlite`, since ncruces/go-sqlite3 arrives beside the core's mattn
@@ -719,6 +728,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     names, and nothing of a network's push reaches the phone. Relaying Meta's push ciphertext unchanged would change
     NO-4, so that is the owner's call. A doorbell on Android never goes into WorkManager's `Data`, which is saved to
     disk (V2-06's security reviews);
+  - from V2-06's systems review: whether a doorbell ends a running grace or refresh, as `Foreground` does. The notify
+    pass reads the store, not only the offline-sync stream, because under `SynchronousAck` WhatsApp does not resend
+    what the live connection already acked;
   - with the mautrix engineer, track N's count of pushes WhatsApp redelivers or delays once no `pn` is answered.
     mautrix-whatsapp's `ConnectBackground` fails on empty `RawData`; no refresh calls it, and sending the fix
     upstream is the owner's call, as for V2-28;
