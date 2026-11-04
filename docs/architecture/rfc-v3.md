@@ -1641,7 +1641,7 @@ has run it with the test account on the real platform. The owner's walkthrough t
 ```text
 agents.md                 ≤ 60 lines
 mise.toml                 tools + one-line tasks
-go.work                   core, server, shared, tools
+go.work                   core, server, shared, tools, evals
 schema/                   protobuf (api, core, routes), design tokens; buf.yaml, buf.gen.yaml
 shared/                   Go: generated server-API types, searchtext, chat key, digests, sensitive types, limits
 core/                     Go: the on-device core (§5.2)
@@ -1649,7 +1649,8 @@ server/                   Go: cmd/server, api/, ingest/, llm/ (+ prompts/*.md), 
                           store/{control,tenant}/ (SQL + sqlc), system/ (L5)
 ios/                      §6.2
 android/                  §6.2
-evals/                    datasets, graders, a Go runner (`mise run eval`)
+evals/                    Go module: datasets, graders and the runner (`mise run eval`); it imports server and shared,
+                          and nothing imports it, so like tools it never ships
 tools/                    Go analyzers, the SwiftLint rules' fixture test, baselines, audit, codegen plugin, gate lock,
                           quarantine.json (the recorder and scrubber live in core/replay)
 third_party/patches/      carried upstream patches, each with its upstream PR link
