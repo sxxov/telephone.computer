@@ -40,9 +40,9 @@ linters:
             - "!${config-path}/tools/internal/command/*.go"
           deny:
             - pkg: os/exec$
-              desc: start commands through telephone.computer/tools/internal/command
+              desc: &through-command start commands through telephone.computer/tools/internal/command
             - pkg: golang.org/x/sys/execabs
-              desc: start commands through telephone.computer/tools/internal/command
+              desc: *through-command
         # Product code, everything outside tools/, tests included, starts no process: the core runs in a phone sandbox,
         # shared is both sides' library, and the server keeps content in memory and parses no media (RFC 2.1 T5, 7.4).
         # A need comes by proposal, with its own runner. Proposal 0005's is shared/killtest, which re-runs only the
