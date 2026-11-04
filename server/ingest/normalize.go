@@ -113,7 +113,7 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 	case len(failed) > 0:
 		return nil, 0, firstFailure(failed)
 	case ctx.Err() != nil:
-		return nil, 0, &llm.Failure{Kind: llm.Timeout, Retryable: true, Code: "aborted"}
+		return nil, 0, llm.Aborted(ctx.Err())
 	}
 	return texts, skipped, nil
 }

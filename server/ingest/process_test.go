@@ -185,6 +185,22 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	}
 }
 
+// A window its caller gave up on fails as a timeout that may pass when the window is sent again, and keeps why.
+func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	models := llm.New(httpstub.New(t), "key", func(context.Context, llm.Usage) {})
+	_, err := ingest.Process(ctx, models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
+		return prior(), nil
+	})
+	var f *llm.Failure
+	if !errors.As(err, &f) || f.Kind != llm.Timeout || !f.Retryable || f.Code != "aborted" ||
+		!errors.Is(err, context.Canceled) {
+		t.Errorf("Process failed with %v, want a retryable timeout, aborted, whose cause is context.Canceled", err)
+	}
+}
+
 // The tenant store's error, which may quote what it read, leaves Process redacted, and still says what it was.
 func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	t.Parallel()

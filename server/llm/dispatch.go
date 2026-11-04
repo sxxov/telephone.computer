@@ -78,8 +78,7 @@ func (g *Gateway) send(ctx context.Context, x exchange) ([]byte, usage, error) {
 			backoff = min(2*backoff, backoffMax)
 		}
 		if err := wait(ctx, delay); err != nil {
-			return nil, usage{known: true}, &Failure{Kind: Timeout, Retryable: true, Code: "aborted",
-				cause: sensitive.NewErr(err)}
+			return nil, usage{known: true}, Aborted(err)
 		}
 	}
 }

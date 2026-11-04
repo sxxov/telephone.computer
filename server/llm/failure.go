@@ -61,6 +61,12 @@ func KindOf(err error) Kind {
 	return ProviderError
 }
 
+// Aborted is the failure of work its caller gave up on before an answer: a timeout that may pass when the work runs
+// again, whose cause is why, such as the caller's context's error.
+func Aborted(cause error) *Failure {
+	return &Failure{Kind: Timeout, Retryable: true, Code: "aborted", cause: sensitive.NewErr(cause)}
+}
+
 func fail(kind Kind, retryable bool, code string) *Failure {
 	return &Failure{Kind: kind, Retryable: retryable, Code: code}
 }
