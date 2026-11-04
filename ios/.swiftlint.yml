@@ -1,7 +1,7 @@
-# SwiftLint for the iOS app (RFC 10.1): the stock rules everywhere, and in feature modules bans on literals (RFC 6.5)
-# and on what a feature may not reach. mise run check:swiftlint runs it; tools/swiftlint_test.go holds every custom
-# rule to its marked fixture. Paths here are this folder's. This file changes only through a proposal (RFC 10.3), never
-# to get past a finding.
+# SwiftLint for the iOS app (RFC 10.1): the stock rules and the ban on printing everywhere, and in feature modules bans
+# on literals (RFC 6.5) and on what a feature may not reach. mise run check:swiftlint runs it; tools/swiftlint_test.go
+# holds every custom rule to its marked fixture. Paths here are this folder's. This file changes only through a proposal
+# (RFC 10.3), never to get past a finding.
 included:
   - App
   - Packages
@@ -89,6 +89,18 @@ custom_rules:
     regex: \bimport\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreBinding|Core)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: A feature module reaches the core through CoreClient's CoreAPI, never the bound core (RFC 5.6)
+    severity: error
+
+  # Anywhere in the app, nothing prints or logs: a secret or a message's text could reach the device's log or a
+  # crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, dump without a stream of
+  # its own (it writes to standard output), NSLog, os_log and os's Logger. A method of that name on a value, or one
+  # declared, is not banned; Swift.print is.
+  print_or_log:
+    name: Print or log
+    regex: >-
+      (?<![\w.]|func\s)(?:(?:Swift\.)?(?:print|debugPrint)\s*\(|(?:Swift\.)?dump\s*\((?![^)\n]*\bto:)|(?:NSLogv?|os_log)\s*\(|(?:os\.)?Logger\s*\()
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error
 
   # Motion is DesignSystem's: one content switch animates what changes (RFC 6.4).

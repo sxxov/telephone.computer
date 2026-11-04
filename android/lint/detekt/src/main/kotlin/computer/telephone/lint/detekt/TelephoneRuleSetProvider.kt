@@ -2,6 +2,7 @@ package computer.telephone.lint.detekt
 
 import computer.telephone.lint.detekt.rules.AdHocAnimation
 import computer.telephone.lint.detekt.rules.PlatformCheck
+import computer.telephone.lint.detekt.rules.PrintOrLog
 import computer.telephone.lint.detekt.rules.RawColor
 import computer.telephone.lint.detekt.rules.RawDimension
 import computer.telephone.lint.detekt.rules.RawFont
@@ -20,6 +21,7 @@ class TelephoneRuleSetProvider : RuleSetProvider {
             listOf(
                 AdHocAnimation(config),
                 PlatformCheck(config),
+                PrintOrLog(config),
                 RawColor(config),
                 RawDimension(config),
                 RawFont(config),

@@ -1,7 +1,7 @@
 # detekt over the Android build, on top of detekt's defaults (--build-upon-default-config). A change here goes through a
 # proposal (RFC 10.3), never to get past a finding.
 
-# Our rule set (lint/detekt): what a feature module may not write (RFC 6.4, 6.5, 8.4).
+# Our rule set (lint/detekt): what a feature module may not write (RFC 6.4, 6.5, 8.4), and what no module may (C21).
 telephone:
   active: true
   AdHocAnimation:
@@ -10,6 +10,8 @@ telephone:
   PlatformCheck:
     active: true
     includes: ['**/feature/**']
+  PrintOrLog:
+    active: true
   RawColor:
     active: true
     includes: ['**/feature/**']

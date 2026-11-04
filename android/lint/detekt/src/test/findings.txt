@@ -1,3 +1,19 @@
+app/Logging.kt:17: PrintOrLog: println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:18: PrintOrLog: print(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:19: PrintOrLog: kotlin.io.println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:20: PrintOrLog: System.out.println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:21: PrintOrLog: System.err.print(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:22: PrintOrLog: java.lang.System.out.write(token.toByteArray()) prints or logs: the app writes nothing to the device log
+app/Logging.kt:23: PrintOrLog: Log.d(TAG, token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:24: PrintOrLog: android.util.Log.e(TAG, token, failure) prints or logs: the app writes nothing to the device log
+app/Logging.kt:26: PrintOrLog: printStackTrace() prints or logs: the app writes nothing to the device log
+app/Logging.kt:27: PrintOrLog: ::println prints or logs: the app writes nothing to the device log
+app/Logging.kt:28: PrintOrLog: System.out::println prints or logs: the app writes nothing to the device log
+app/Logging.kt:29: PrintOrLog: Log::v prints or logs: the app writes nothing to the device log
+app/Logging.kt:30: PrintOrLog: Log.w(TAG, it) prints or logs: the app writes nothing to the device log
+app/Logging.kt:3: PrintOrLog: import android.util.Log prints or logs: the app writes nothing to the device log
+app/Logging.kt:4: PrintOrLog: import android.util.Log as Logcat prints or logs: the app writes nothing to the device log
+app/Logging.kt:5: PrintOrLog: import kotlin.io.println prints or logs: the app writes nothing to the device log
 feature/sample/Motion.kt:16: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:17: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:18: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion
