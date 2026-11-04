@@ -1,4 +1,5 @@
-// Command server is the one server binary (RFC §7.1). It reads its configuration, restores the data directory from
+// Command server is the one server binary (RFC §7.1). It reads its configuration and hardens its process
+// (server/harden), dropping root on Fly, before it touches the data directory. It restores the data directory from
 // its replica if the volume is new, opens it, re-applying the deletion log and migrating every file, then serves the
 // API and runs the deferred ticker and the replica until SIGTERM or SIGINT, when it drains in-flight calls and closes
 // control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
@@ -23,6 +24,7 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
+	"telephone.computer/server/harden"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/identity/session"
@@ -43,22 +45,24 @@ const authBytesMax = 64 << 10
 func main() {
 	logger := logging.New(os.Stderr)
 	logging.SetDefault(logger) // a dependency's log or slog line keeps its level, never its text
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	err := run(ctx, os.Getenv, logger, nil)
-	stop()
+	cfg, err := config.Load(os.Getenv)
+	if err == nil {
+		err = harden.Process(cfg.DataDir)
+	}
+	if err == nil {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+		err = run(ctx, cfg, logger, nil)
+		stop()
+	}
 	if err != nil {
 		logger.Error("server stopped", logging.Attr.Err(err))
 		os.Exit(1)
 	}
 }
 
-// run boots and serves until ctx ends. ready, unless nil, is told the address once the server is listening, which is
-// after every file is migrated.
-func run(ctx context.Context, getenv func(string) string, logger *slog.Logger, ready func(net.Addr)) (err error) {
-	cfg, err := config.Load(getenv)
-	if err != nil {
-		return err
-	}
+// run boots with cfg and serves until ctx ends. ready, unless nil, is told the address once the server is listening,
+// which is after every file is migrated.
+func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func(net.Addr)) (err error) {
 	boot := time.Now()
 	copies := replica.New(cfg.Replica, cfg.DataDir, logger)
 	restored, err := copies.Restore(ctx)

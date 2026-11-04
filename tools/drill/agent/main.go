@@ -1,7 +1,8 @@
 // Command agent is the restore drill's hands on a Fly machine (tools/drill uploads it and runs it over fly ssh). It
 // reads the configuration of the server running beside it from /proc, so it acts on exactly that server's data
-// directory and replica, and only if that replica is a drill's own prefix, and prints one JSON object per command
-// (tools/drill/synthetic's answers). Its flags default to synthetic's Tenants, Deleted and ProbeAddr.
+// directory and replica, and only if that replica is a drill's own prefix, then acts as the server's user, and prints
+// one JSON object per command (tools/drill/synthetic's answers). Its flags default to synthetic's Tenants, Deleted and
+// ProbeAddr.
 //
 //	agent seed -run R -tenants N -deleted D   write the run's synthetic tenant files and deletion log
 //	agent wait -after T                       wait until the server has copied every change made before T
@@ -18,8 +19,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -71,6 +74,9 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return nil, err
 	}
 	if err := drillsOnly(server.config.Replica); err != nil {
+		return nil, err
+	}
+	if err := actAsServer(server); err != nil {
 		return nil, err
 	}
 	switch command {
@@ -129,10 +135,69 @@ func purge(ctx context.Context, s server) (synthetic.Purged, error) {
 	return synthetic.Purged{Prefix: s.config.Replica.Prefix, Copies: len(keys), Left: len(left)}, errors.Join(err, listErr)
 }
 
-// server is the server process beside the agent.
+// actAsServer makes the agent, which fly ssh runs as root, the server's user, with the server's umask, once it has
+// read the server's environment: the files it seeds are then the server's own and private, as server/harden makes
+// the server's, and the server can open them.
+func actAsServer(s server) error {
+	syscall.Umask(0o077)
+	if os.Geteuid() != 0 || s.uid == 0 {
+		return nil
+	}
+	if err := syscall.Setgroups(nil); err != nil {
+		return err
+	}
+	if err := syscall.Setgid(s.gid); err != nil {
+		return err
+	}
+	return syscall.Setuid(s.uid)
+}
+
+// server is the server process beside the agent, and its real uid and gid.
 type server struct {
-	pid    int
-	config config.Config
+	pid      int
+	config   config.Config
+	uid, gid int
+}
+
+// process reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data directory.
+func (s server) process() (synthetic.Process, error) {
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", s.pid))
+	limits, limitsErr := os.ReadFile(fmt.Sprintf("/proc/%d/limits", s.pid))
+	var p synthetic.Process
+	for line := range strings.Lines(string(status)) {
+		key, value, _ := strings.Cut(line, ":")
+		value = strings.Join(strings.Fields(value), " ")
+		switch key {
+		case "Uid":
+			p.UID = value
+		case "Gid":
+			p.GID = value
+		case "Groups":
+			p.Groups = value
+		case "NoNewPrivs":
+			p.NoNewPrivs = value
+		}
+	}
+	for line := range strings.Lines(string(limits)) {
+		if value, ok := strings.CutPrefix(line, "Max core file size"); ok {
+			p.CoreLimit = strings.Join(strings.Fields(value), " ")
+		}
+	}
+	walkErr := filepath.WalkDir(s.config.DataDir, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		p.Entries++
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != s.uid || info.Mode().Perm()&0o077 != 0 {
+			p.Exposed++
+		}
+		return nil
+	})
+	return p, errors.Join(err, limitsErr, walkErr)
 }
 
 func (s server) replica() *replica.Replica {
@@ -190,7 +255,37 @@ func findServer() (server, error) {
 			}
 		}
 		c, err := config.Load(func(k string) string { return env[k] })
-		return server{pid: pid, config: c}, err
+		if err != nil {
+			return server{}, err
+		}
+		s := server{pid: pid, config: c}
+		s.uid, s.gid, err = ids(pid)
+		return s, err
 	}
 	return server{}, errors.New("no /server process: is the server running?")
+}
+
+// ids reads process pid's real uid and gid from its status.
+func ids(pid int) (uid, gid int, err error) {
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return 0, 0, err
+	}
+	found := 0
+	for line := range strings.Lines(string(status)) {
+		if value, ok := strings.CutPrefix(line, "Uid:"); ok {
+			_, err = fmt.Sscan(value, &uid)
+			found++
+		} else if value, ok := strings.CutPrefix(line, "Gid:"); ok {
+			_, err = fmt.Sscan(value, &gid)
+			found++
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	if found != 2 {
+		return 0, 0, fmt.Errorf("/proc/%d/status lists no Uid or Gid", pid)
+	}
+	return uid, gid, nil
 }

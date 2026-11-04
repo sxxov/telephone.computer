@@ -49,7 +49,7 @@ func TestABootOnANewVolumeRestoresAndKeepsDeletedUsersDeleted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	addrs, done := make(chan net.Addr, 1), make(chan error, 1)
 	go func() {
-		done <- run(ctx, func(k string) string { return env[k] }, logging.New(&log), func(a net.Addr) { addrs <- a })
+		done <- serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
 	}()
 	var addr net.Addr
 	select {

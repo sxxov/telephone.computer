@@ -175,6 +175,43 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 	}
 }
 
+// The runtime reads GOTRACEBACK and GODEBUG before main, so the boot refuses what would leak memory: a core dump, or
+// net/http's HTTP/2 debug log of headers and bodies. Each refusal says why, never quoting the value; the levels that
+// only print stay allowed.
+func TestLoadRefusesARuntimeSettingThatLeaksMemory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, value, want string }{
+		{"GOTRACEBACK", "crash", "GOTRACEBACK asks for a core dump"},
+		{"GOTRACEBACK", "wer", "GOTRACEBACK asks for a core dump"},
+		{"GOTRACEBACK", "2" + logtest.Sentinel, "GOTRACEBACK does not parse"},
+		{"GODEBUG", "http2debug=2," + logtest.Sentinel, "GODEBUG sets http2debug"},
+		{"GODEBUG", "gctrace=0,http2debug=1", "GODEBUG sets http2debug"},
+	} {
+		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
+			t.Parallel()
+			env := maps.Clone(bucket)
+			env[tc.name] = tc.value
+			_, err := Load(func(name string) string { return env[name] })
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load = %v, want %q", err, tc.want)
+			}
+			if form, holds := logtest.Holds(err.Error()); holds {
+				t.Errorf("the error quotes the value, %s: %v", form, err)
+			}
+		})
+	}
+	for _, setting := range [][2]string{
+		{"GOTRACEBACK", "none"}, {"GOTRACEBACK", "single"}, {"GOTRACEBACK", "all"}, {"GOTRACEBACK", "system"},
+		{"GODEBUG", "madvdontneed=1"},
+	} {
+		env := maps.Clone(bucket)
+		env[setting[0]] = setting[1]
+		if _, err := Load(func(name string) string { return env[name] }); err != nil {
+			t.Errorf("%s=%s: %v, want it allowed", setting[0], setting[1], err)
+		}
+	}
+}
+
 // A replica's location reads back as itself, and printing a configuration never shows the bucket's secret key.
 func TestAReplicaPrintsItsLocationAlone(t *testing.T) {
 	t.Parallel()

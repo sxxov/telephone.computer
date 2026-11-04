@@ -2,6 +2,7 @@ package synthetic
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -28,12 +29,26 @@ type Volume struct {
 	Mount, Kernel string
 }
 
-// Waited is the agent's wait answer: the server's last /healthz, how long the wait took, the server's memory then, and
-// the machine's volume.
+// Process is how the server runs (server/harden), as the kernel lists it in /proc/<pid>/status and limits: its uids,
+// gids, supplementary groups and no_new_privs, and its core file limit; then of the entries in its data directory,
+// how many there are, and how many another user owns or may read.
+type Process struct {
+	UID, GID, Groups, NoNewPrivs, CoreLimit string
+	Entries, Exposed                        int
+}
+
+func (p Process) String() string {
+	return fmt.Sprintf("uid %s, gid %s, groups [%s], no_new_privs %s, core file limit %s; %d of %d data entries exposed",
+		p.UID, p.GID, p.Groups, p.NoNewPrivs, p.CoreLimit, p.Exposed, p.Entries)
+}
+
+// Waited is the agent's wait answer: the server's last /healthz, how long the wait took, the server's memory and
+// process then, and the machine's volume.
 type Waited struct {
 	Healthz string
 	Took    time.Duration
 	Memory  Memory
+	Process Process
 	Volume  Volume
 }
 

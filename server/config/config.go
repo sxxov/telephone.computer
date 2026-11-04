@@ -5,7 +5,8 @@
 // and each value that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing
 // else in the server's code reads the environment. The AWS SDK reads a few settings of its own: a proxy (HTTPS_PROXY,
 // NO_PROXY), a retry mode (AWS_NEW_RETRIES_2026), and what its user agent and tracing report (AWS_EXECUTION_ENV,
-// Lambda's variables).
+// Lambda's variables). The Go runtime and net/http read GOTRACEBACK and GODEBUG before main, so Load reads them only to
+// refuse the values that would write what the server holds in memory to disk or to the log.
 package config
 
 import (
@@ -86,6 +87,16 @@ func optional(Config) bool { return false }
 
 // examplePort is the port .env.example's ADDR listens on and its PUBLIC_URL reaches, so the two agree.
 const examplePort = "8080"
+
+// refusal is a set error for a value that parses but the server refuses: its text says why, and quotes nothing of
+// the value, so Load reports it beside the variable's name.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
+// tracebacks are the GOTRACEBACK levels the server boots with. crash, and wer on Windows, dump core after the
+// traceback, and a core file holds everything the process held in memory.
+var tracebacks = []string{"none", "single", "all", "system"}
 
 var vars = []variable{
 	{
@@ -212,6 +223,32 @@ var vars = []variable{
 			return nil
 		},
 	},
+	{
+		name: "GOTRACEBACK", example: "single", needed: optional,
+		doc: "Optional: what the Go runtime prints when the server crashes, which the runtime reads itself: none, " +
+			"single (its default), all or system. The server refuses crash, which also dumps core: a core file would " +
+			"hold what the server held in memory.",
+		set: func(_ *Config, v string) error {
+			if v == "crash" || v == "wer" {
+				return refusal("asks for a core dump, which would write what the server holds in memory to disk")
+			}
+			if !slices.Contains(tracebacks, v) {
+				return errors.New("not a level")
+			}
+			return nil
+		},
+	},
+	{
+		name: "GODEBUG", example: "", needed: optional,
+		doc: "Optional: the Go runtime's and standard library's settings, which they read themselves. The server " +
+			"refuses http2debug, under which net/http logs every request's Authorization header and the start of its body.",
+		set: func(_ *Config, v string) error {
+			if strings.Contains(v, "http2debug") {
+				return refusal("sets http2debug, under which net/http logs headers and bodies")
+			}
+			return nil
+		},
+	},
 }
 
 // ParseReplica parses a REPLICA value, the replica's location: s3://<bucket>/<prefix>, whose prefix may not be empty,
@@ -248,8 +285,8 @@ func list(items []string) error {
 }
 
 // Load reads every variable through getenv, which is os.Getenv outside tests. It returns an error naming each
-// variable that is unset though required or does not parse, and each the environment refuses, never a value, since
-// some are secrets.
+// variable that is unset though required, does not parse, or holds a value the server refuses, and each the environment
+// refuses, never a value, since some are secrets.
 func Load(getenv func(string) string) (Config, error) {
 	var c Config
 	var problems []error
@@ -261,7 +298,10 @@ func Load(getenv func(string) string) (Config, error) {
 			}
 			continue
 		}
-		if v.set(&c, value) != nil {
+		var refused refusal
+		if err := v.set(&c, value); errors.As(err, &refused) {
+			problems = append(problems, fmt.Errorf("%s %s", v.name, refused))
+		} else if err != nil {
 			problems = append(problems, fmt.Errorf("%s does not parse", v.name))
 		}
 	}
@@ -283,7 +323,7 @@ func Load(getenv func(string) string) (Config, error) {
 func Example() string {
 	var b strings.Builder
 	b.WriteString("# The server's environment, generated from server/config by mise run gen.\n")
-	b.WriteString("# Every variable is required, unless its comment says when.\n")
+	b.WriteString("# Every variable is required, unless its comment says when or that it is optional.\n")
 	for _, v := range vars {
 		fmt.Fprintf(&b, "\n# %s\n%s=%s\n", v.doc, v.name, v.example)
 	}

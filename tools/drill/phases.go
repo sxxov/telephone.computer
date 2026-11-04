@@ -46,8 +46,9 @@ func seed(ctx context.Context, f *fly, run synthetic.Run, image, replica, agent 
 	if err := f.agent(ctx, h.machine, &w, "wait", "-after", seeded.Format(time.RFC3339Nano)); err != nil {
 		return h, err
 	}
-	_, _ = fmt.Fprintf(out, "replicated every change in %s; server memory %s, peak %s; kernel %s, volume %s:\n%s",
-		w.Took.Round(time.Second), w.Memory.RSS, w.Memory.Peak, w.Volume.Kernel, w.Volume.Mount, indent(w.Healthz))
+	_, _ = fmt.Fprintf(out, "replicated every change in %s; server memory %s, peak %s; kernel %s, volume %s; process %s:\n%s",
+		w.Took.Round(time.Second), w.Memory.RSS, w.Memory.Peak, w.Volume.Kernel, w.Volume.Mount, w.Process,
+		indent(w.Healthz))
 	return h, nil
 }
 
@@ -64,8 +65,8 @@ func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, age
 	if err := f.agent(ctx, h.machine, &w, "wait", "-serving"); err != nil {
 		return h, err
 	}
-	_, _ = fmt.Fprintf(out, "restored: serving %s after the new volume was asked for; server memory %s, peak %s:\n%s",
-		time.Since(start).Round(time.Second), w.Memory.RSS, w.Memory.Peak, indent(w.Healthz))
+	_, _ = fmt.Fprintf(out, "restored: serving %s after the new volume was asked for; server memory %s, peak %s; process %s:\n%s",
+		time.Since(start).Round(time.Second), w.Memory.RSS, w.Memory.Peak, w.Process, indent(w.Healthz))
 	var v synthetic.Verified
 	if err := f.agent(ctx, h.machine, &v, "verify", "-run", run.Name, "-tenants", strconv.Itoa(run.Tenants),
 		"-deleted", strconv.Itoa(run.Deleted)); err != nil {

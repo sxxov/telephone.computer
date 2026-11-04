@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/store/control"
@@ -36,6 +38,15 @@ func environment(dir, replica string, more map[string]string) map[string]string 
 	}
 	maps.Copy(env, more)
 	return env
+}
+
+// serve loads env's configuration as main does, then runs the server with it.
+func serve(ctx context.Context, env map[string]string, logger *slog.Logger, ready func(net.Addr)) error {
+	cfg, err := config.Load(func(k string) string { return env[k] })
+	if err != nil {
+		return err
+	}
+	return run(ctx, cfg, logger, ready)
 }
 
 // The boot migrates every tenant file before it listens: the server is ready only after the last one.
@@ -67,7 +78,7 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 	addrs := make(chan net.Addr, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, func(k string) string { return env[k] }, logging.New(&log), func(a net.Addr) { addrs <- a })
+		done <- serve(ctx, env, logging.New(&log), func(a net.Addr) { addrs <- a })
 	}()
 	var addr net.Addr
 	select {
@@ -108,17 +119,9 @@ func TestBootFailsBeforeServingWhenAFileCannotMigrate(t *testing.T) {
 	}
 	env := environment(dir, t.TempDir(), nil)
 	served := false
-	err := run(t.Context(), func(k string) string { return env[k] }, logging.New(io.Discard), func(net.Addr) { served = true })
+	err := serve(t.Context(), env, logging.New(io.Discard), func(net.Addr) { served = true })
 	if err == nil || !strings.Contains(err.Error(), bad) || served {
 		t.Fatalf("boot over a corrupt file: %v (served %v), want a failure naming it, before serving", err, served)
-	}
-}
-
-func TestBootFailsWithoutItsConfiguration(t *testing.T) {
-	t.Parallel()
-	err := run(t.Context(), func(string) string { return "" }, logging.New(io.Discard), nil)
-	if err == nil || !strings.Contains(err.Error(), "DATA_DIR is not set") || !strings.Contains(err.Error(), "ADDR is not set") {
-		t.Fatalf("boot without configuration: %v, want every missing variable named", err)
 	}
 }
 
@@ -128,7 +131,7 @@ func boot(env map[string]string, out io.Writer) (url string, stop func() error, 
 	addrs := make(chan net.Addr, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run(ctx, func(k string) string { return env[k] }, logging.New(out), func(a net.Addr) { addrs <- a })
+		done <- serve(ctx, env, logging.New(out), func(a net.Addr) { addrs <- a })
 	}()
 	select {
 	case addr := <-addrs:
@@ -235,7 +238,7 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	keyed["DEV_SIGN_IN_KEY"] = logtest.Sentinel
 	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
 	ctx, cancel := context.WithCancel(t.Context())
-	err := run(ctx, func(k string) string { return keyed[k] }, logging.New(io.Discard), func(net.Addr) {
+	err := serve(ctx, keyed, logging.New(io.Discard), func(net.Addr) {
 		t.Error("a production server with a dev key is serving")
 		cancel()
 	})
