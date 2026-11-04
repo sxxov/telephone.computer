@@ -13,6 +13,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -26,8 +27,10 @@ var Analyzer = &analysis.Analyzer{
 	Run: run,
 }
 
-// constructors are connect's functions that make a *connect.Error.
-var constructors = map[string]bool{"NewError": true, "NewWireError": true, "NewNotModifiedError": true}
+// constructors are connect's functions that make a *connect.Error, by their full names.
+var constructors = map[string]bool{
+	scope.Connect + ".NewError": true, scope.Connect + ".NewWireError": true, scope.Connect + ".NewNotModifiedError": true,
+}
 
 func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
@@ -65,8 +68,7 @@ func check(pass *analysis.Pass, spec *ast.ValueSpec) {
 			case *ast.FuncLit:
 				return false // made when it runs, by the call that runs it
 			case *ast.CallExpr:
-				if fn, ok := typeutil.Callee(pass.TypesInfo, node).(*types.Func); ok && fn.Pkg() != nil &&
-					fn.Pkg().Path() == scope.Connect && constructors[fn.Name()] {
+				if fn := typeutil.Callee(pass.TypesInfo, node); constructors[names.Full(fn)] {
 					pass.Reportf(node.Pos(), "connect.%s here makes one error that every call shares: keep a plain "+
 						"sentinel, and wrap it with connect.NewError in the call that returns it", fn.Name())
 				}
