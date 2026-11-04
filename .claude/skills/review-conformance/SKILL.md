@@ -26,13 +26,13 @@ The delivery lead prepares the inputs once per branch; the `conformance-reviewer
    with their line numbers, are in the worktree.
 2. Read the audit file. Each `+` line is a finding at its key.
 3. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
-4. For each, look for an owner by what it computes, not its name, in the repository, the worktree and the pinned
-   upstream modules: RFC §8.4's table, then a search for the same inputs or output, `shared/` first. The same derived
+4. For each, look for an owner by what it computes, not its name, in the worktree and the pinned upstream modules and
+   tools (`mise.toml`): RFC §8.4's table, then a search for the same inputs or output, `shared/` first. The same derived
    value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
 5. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
    (RFC §8.3) and `tools/internal/scope/scope.go#Harness` (tests only). A tool's own flags and files are its boundary.
 6. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns (RFC §8.4's limits):
-   a copy anywhere else is item 4, its value restated in a message or comment included; fix: use or name the owner.
+   a copy anywhere but its declaration is item 4, a value restated in a message or comment too; fix: use or name it.
 7. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 8. Items 1 and 5, a branch on a network's name outside the network packages, and a workaround around upstream code

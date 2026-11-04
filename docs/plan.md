@@ -32,6 +32,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider | V3-02, V4-01 | Sprint 3 |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 | O-19 | Go-ahead to download golang.org/x/net v0.61.0 (1.87 MB) and golang.org/x/crypto v0.58.0 (2.34 MB), plus the go.mod files of x/tools v0.49.0 and x/sys v0.28.0, from proxy.golang.org, checked against sum.golang.org | V2-33 | Sprint 2 |
+| O-20 | Go-ahead for V2-14's paid eval run, and to record three OpenAI envelopes on synthetic input (a few cents) in it; and a project key with no credit, so a real `insufficient_quota` answer can be recorded | V2-14, V2-35 | Sprint 2 |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
@@ -58,10 +59,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
+| V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14 (the envelopes: O-20) | G1 | todo |
+| V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | todo |
+| V2-36 | Name each repeated lint message and size cap once | tooling-engineer | — | G1 | todo |
+| V2-37 | Tell a token group from a colour by its values | contracts-engineer | — | G3 | todo |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | todo |
+| V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | in progress |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
@@ -313,8 +318,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     driver and one file is never opened by two SQLite copies in one process (§5.4);
   - its go.sum goes to the security engineer.
 
-  From V2-06's conformance review: `Wake`'s `hold` and `refreshFor` re-implement bridgev2's `RunOnce`, its 20 s
-  included. Once bridgev2 is linked, either `Wake` calls it or §5.6 says why the core keeps its own (chief architect).
+  `Wake` does not call `RunOnce` (§5.6; the chief architect's ruling on V2-06's conformance review):
+  - a doorbell calls `ConnectBackground` through `BackgroundSyncingNetworkAPI`. A connector without that interface
+    connects the login for at most `refreshFor`, as `RunOnce`'s fallback does;
+  - a refresh connects each login's client as `Foreground` does, never through `StartLogins`, which starts another
+    backfill queue on every call;
+  - in the extension's process, the core starts the bridge with `Bridge.Background` set, as `RunOnce` does, so it runs
+    no backfill queue, disappearing-message loop or `PostStart` (the memory bound). How `Start` learns it runs in the
+    extension is V2-26's question, with the contracts engineer.
+
+  Optional, for the core engineer: `ended` could compare the call's sent count with `sent.foregrounds`, which `count`
+  raises before any stop. The stop then only wakes the call, which closes the third race by construction, whatever
+  the lock's span.
 - **Done when.** No `Link` remains in core/, and the lifecycle tests drive a test connector that implements bridgev2's
   `NetworkAPI` and `BackgroundSyncingNetworkAPI`.
 
@@ -431,8 +446,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Today's extraction quality, in Go, proven by today's evals.
 - **Notes.** `server/llm` handles timeouts, structured outputs, the usage ledger and deferral at the spend limit (C141,
   C143). Every request sends `store: false`, and nothing uses OpenAI's Files API (NF-1). Prompts are verbatim, with
-  revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. Eval runs are
-  authorized validation (C92); record their cost. The OpenAI SDK's own errors never escape: they become a status
+  revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. No decision
+  authorizes eval or recording spend, so each paid run needs the owner's go-ahead (O-20); record its cost. The OpenAI SDK's own errors never escape: they become a status
   plus a `sensitive.Text` body. An analyzer limits where a revealed value may flow in `server/ingest` and
   `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result. Every
   foreign error leaving those two packages is wrapped in a new `sensitive.Err` (prints `[redacted]`, keeps
@@ -504,7 +519,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     keeps no versions and the volume has no scheduled snapshots, and that the snapshots taken before V1-12 turned them
     off have expired (about 2026-11-09); the product steward records where Tigris stores and caches the data; none of
     `GODEBUG`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or the proxy variables is set on the machine, since the Go runtime and
-    its libraries read them; an L4 test that every key a pass writes is one `restorable` accepts, since one stray file
+    its libraries read them, and `server/config`'s doc lists each such variable with who reads it (§8.3, with the
+    security engineer's review); an L4 test that every key a pass writes is one `restorable` accepts, since one stray file
     would otherwise fail every restore (V1-12's security reviews);
   - the lag alert fires on the age of each set's "replicated through" time, which runs to the interval plus the pass
     (passes took up to 89 s in V1-12's drill), and another on the `control.db` pass's own duration, since a pass that
@@ -677,6 +693,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     names, and nothing of a network's push reaches the phone. Relaying Meta's push ciphertext unchanged would change
     NO-4, so that is the owner's call. A doorbell on Android never goes into WorkManager's `Data`, which is saved to
     disk (V2-06's security reviews);
+  - no adaptor picks a `Wake` deadline. The first whose OS hands it no number (FCM, WorkManager, the extension's
+    ~30 s) brings Wake's conversion, with the contracts engineer: the core bounds a `Wake` that states none, with one
+    constant per mechanism if their measured budgets differ (§5.6);
   - from V2-06's systems review: whether a doorbell ends a running grace or refresh, as `Foreground` does. The notify
     pass reads the store, not only the offline-sync stream, because under `SynchronousAck` WhatsApp does not resend
     what the live connection already acked;
@@ -692,6 +711,46 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `PRAGMA wal_checkpoint(TRUNCATE)` with `busy_timeout` 0 gets busy=0 on every file in the data directory.
 - **Done when.** Android notifies through v3's `Wake`, and the memory number is reported against the extension's limit.
 
+### V2-35 · Split the test recipe and record OpenAI's envelopes
+**Role** test-architect · **With** agent-efficiency-consultant · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
+- **Goal.** Each kind of test has a recipe within its cap, and OpenAI's fakes are built from recorded envelopes.
+- **Notes.** The texts are the chief architect's batch-4 items 2, 7 and 11 (main checkout,
+  `docs/scratch/chief-architect-batch-4.md`), landed by the add-recipe recipe in one commit:
+  - add-test (59 lines) and a new add-tool-test (25), with steps 6 to 8 moved verbatim and Android L3's references cut
+    to one line. V3-07's add-lint-rule then points to add-tool-test;
+  - in the same effort, `TestWireBytesTheAppsDecode` writes `wire.txt` with `-update`, and the write-or-compare goes
+    to one harness helper, which V2-27's replay goldens use;
+  - test first, `httpstub`'s `keptHeaders` keeps `Retry-After-Ms`, which the gateway reads before `Retry-After`;
+  - once O-20 is answered: record a structured answer, an embeddings answer and one cut short by `max_output_tokens`,
+    on synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The
+    first OpenAI cassette brings the httpstub stamp rule and T8's cassette row.
+- **Done when.** Both recipes pass `check:recipes`, and no hand-built OpenAI envelope is left where a recorded one exists.
+
+### V2-34 · Give one SQLite file's writer and read pool one owner
+**Role** server-engineer · **With** core-engineer · **RFC** [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant) [§5.4](architecture/rfc-v3.md#54-storage-on-the-device)
+- **Goal.** `server/store` and `core/store` open their files through one owner of the writer and read pool.
+- **Notes.** The chief architect's batch-4 item 12: `sqltx.Open(ctx, writer, readers *sql.DB, migrations fs.FS)
+  (*File, int, error)`, where each store opens both handles and sets the pool's limits. `*File` has `Write`, `Read` and
+  `Close`. Core's `Store` holds it as a named field, and `server/store.File` goes, with no alias. Delete `Writer()`
+  unless the deferred ticker shows why not. A preparatory commit under 300 lines.
+- **Done when.** No store holds its own writer and pool, and both stores' tests pass unchanged.
+
+### V2-36 · Name each repeated lint message and size cap once
+**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No lint message or size cap is written twice.
+- **Notes.** The chief architect's batch-4 items 3 and 4: one YAML anchor per repeated message in `.golangci.yml`
+  (depguard's two `desc` lines, then the three process and two relative-path messages; the composed one stays), and
+  `tools/audit/sizes/sizes.go`'s `Doc` names the caps instead of restating them. The rules themselves don't change.
+- **Done when.** `mise run check` passes, and each message and cap is written once.
+
+### V2-37 · Tell a token group from a colour by its values
+**Role** contracts-engineer · **RFC** [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
+- **Goal.** The token generator's refusals name the right token.
+- **Notes.** The chief architect's batch-4 item 5: a mapping whose every value is a mapping is a group, and any other
+  mapping is a leaf; kinds without fields keep a scalar leaf. The fix sits in `kind.leaf`. Test first: `wash: {light:
+  {...}, heavy: {...}}` reads as a group, and each token's error names its own path.
+- **Done when.** That test passes, and every token file generates as before.
+
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
 ### V3-01 · Build the iOS app shell
@@ -703,8 +762,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   off, file protection, and no `isProtectedDataAvailable` gate. The security engineer reviews.
 
   From V2-06's reviews:
-  - The adaptor calls `beginBackgroundTask` before `Background`, passing now plus the smaller of
-    `backgroundTimeRemaining` and 30 s, and ends the task after the answer. The expiration handler ends it and counts
+  - The adaptor calls `beginBackgroundTask` before `Background`, passing now plus `backgroundTimeRemaining` while
+    that is finite, and no deadline otherwise, and ends the task after the answer. The expiration handler ends it and counts
     an overrun. `Foreground` is sent at once, even while `Background` is pending.
   - The data directory is the App Group container, so the app runs on a device only once V2-26's quiesce gate has
     landed, or the core.sqlite half of it has moved earlier. Otherwise iOS can kill it for holding a lock while
@@ -815,9 +874,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
     verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
     engineer reviews.
-  - Every `Background` carries a deadline, and ON_STOP has none (V2-06's contracts review). Before the adaptor is
-    written, the chief architect decides who owns that bound, since a number chosen in Kotlin would be a limit outside
-    Go (§8.4, §5.5; V2-06's conformance review).
+  - The adaptor sends `Background` on ON_STOP with no deadline, and the core bounds it by `stopBound` (§5.6). Before
+    the adaptor lands:
+    - the Android engineer, with the systems debugger, measures how long a stopped app runs on the test devices before
+      Android freezes it. If the adaptor keeps the process running for `Background` (an expedited job, say), measure
+      that instead;
+    - the contracts engineer lands lifecycle.proto's `BackgroundRequest` comment first, in its own commit: the
+      deadline is the OS's, an adaptor never chooses one, and where the OS states none the core bounds the call;
+    - the core engineer lands `stopBound` beside `backgroundGrace`, below the measured time and well above
+      `probeDeadline` plus `deadlineMargin`, with the measurement in the commit body and an L1 test: a `Background`
+      without a deadline, sent while a `Foreground`'s probe runs to `probeDeadline`, still disconnects. `Background`'s
+      doc then says a missing deadline ends by `stopBound`, not at once. The exact texts are in the chief architect's
+      batch-4 ruling, item 8 (main checkout, `docs/scratch/chief-architect-batch-4.md`).
 
   From V1-19's contracts review: Theme.Telephone inherits Material's window background (#FAFAFA, #303030), so
   launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in

@@ -537,12 +537,16 @@ handle`, and a `PlatformHost` callback interface.
 | Long import | upload loop | `BGContinuedProcessingTask` (iOS 26) and `BGProcessingTask` while running; a background `URLSession` uploads already-written window files while suspended | WorkManager |
 
 - **One platform adapter** maps OS events to these calls, in order: it awaits each call's answer before it makes the
-  next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. Screens never
-  start or stop machinery.
+  next, except `Foreground`, which it sends at once and which ends a running `Background` or `Wake`. It passes on the
+  deadline the OS states and never picks one: where the OS states none, as Android's ON_STOP does, it sends none, and
+  the core bounds the call by a constant of its own (§8.4). Screens never start or stop machinery.
 - **The lifecycle drives bridgev2's own calls.** Each login's client connects and disconnects. `Wake` with a doorbell
-  runs `ConnectBackground` for the one login the doorbell names, as bridgev2's `RunOnce` does, with the doorbell as
-  `RawData`. Without one, it connects every login for at most 20 s, as `RunOnce` does without a login. A failed probe
-  or a new network calls the bridge's `ResetNetworkConnections`. The network package adds only the probe (§5.2).
+  runs `ConnectBackground` for the one login the doorbell names, with the doorbell as `RawData`, or connects that login
+  for at most 20 s when its connector has no background mode. Without a doorbell, `Wake` connects every login for at
+  most 20 s. Those are `RunOnce`'s two branches, 20 s included, but `Wake` does not call it: `RunOnce` serves a process
+  that runs the bridge once, so it starts the connectors and stops the whole bridge when it returns, while the core's
+  bridge outlives a `Wake`, and a `Foreground` keeps a refresh's connections. A failed probe or a new network calls the
+  bridge's `ResetNetworkConnections`. The network package adds only the probe (§5.2).
 - **No lock at suspension.** Outside the foreground, `Background` and `Wake` answer only once no login is connected
   and no SQLite transaction is open in the data directory. Connections stop before writes do, and the network
   redelivers what was not acknowledged. Outside the foreground the core trusts no connection: its timers stop while
@@ -1230,7 +1234,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
-| Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. Libraries keep a few settings of their own (the AWS SDK's proxy, retry and user-agent variables), which `server/config`'s doc lists |
+| Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
 | Bucket → server | `server/replica`'s restore: it accepts only the keys `control.db` and `tenants/<id>.db`, whose id is not empty, holds no separator and gives back the same name through `store.TenantName`; any other key fails the boot | Files written only inside the data directory, which `store.Open` then opens as its own |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
 | Server → core | The generated Connect client (tolerant decode) | Trusted |
@@ -1375,6 +1379,7 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
   - reading source or docs;
   - hand-written protocol payloads;
   - tests that pin internal shapes;
+  - a test hook in product code, or an interface that only a test's fake needs;
   - review or task ids in test titles.
 - **Flaky tests** are fixed or deleted within a day. `tools/quarantine.json`, with owner and date, is the only escape.
 
@@ -1847,7 +1852,12 @@ runs only that login's `ConnectBackground`, with the doorbell as `RawData`, and 
 most 20 s, as bridgev2's `RunOnce` does. `Wake` takes a deadline and an optional doorbell, with no reason, and
 doorbells coalesce per device and login. §8.3 decides a new boundary on its table first. On the chief architect's
 decision on proposal 0007, §12 has `check:binaries` refuse compiled code and archives anywhere in the tree, with an
-allowlist that grows only by proposal, and §10.3 lists repository checks among the rule kinds.
+allowlist that grows only by proposal, and §10.3 lists repository checks among the rule kinds. On the chief
+architect's rulings on V2-06's and V1-12's reviews, §5.6 has the platform adapter pass on only the deadline the OS
+states: where it states none, as Android's ON_STOP does, the core bounds the call by a constant of its own. §5.6 also
+says why `Wake` composes bridgev2's calls instead of calling `RunOnce`, which stops the whole bridge. §8.3's environment
+row names the variables the Go runtime and libraries read, which the deploy sets none of, and §9.4 forbids a test hook
+in product code.
 
 **Owner decisions:**
 
