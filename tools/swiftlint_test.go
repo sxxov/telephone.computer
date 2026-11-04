@@ -17,7 +17,7 @@ import (
 )
 
 // swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside.
-var swiftLintConfig = filepath.Join("..", "ios", ".swiftlint.yml")
+var swiftLintConfig = filepath.Join("testdata", ".swiftlint.yml")
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal and system style in testdata/swiftlint's
 // feature module at its want mark, and nothing else: not in DesignSystem, not in a comment or a string, not what a
