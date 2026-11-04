@@ -8,10 +8,10 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// Replyability (RFC §7.5 step 7; SU-1, C47), ported from v1's suggest/replyability.ts and pipeline/replyability.ts: a
+// Replyability (RFC §7.5 step 6; SU-1, C47), ported from v1's suggest/replyability.ts and pipeline/replyability.ts: a
 // window's incoming messages are classified together, after its context bundle and with its other messages as
-// context, named by refs as extraction names them. Only refs a call listed as targets are kept: a foreign or repeated
-// id is dropped and counted, and a target the answer leaves out stays unflagged and counted.
+// context, named by refs as extraction names them. The gateway keeps only answers for refs a call listed as targets,
+// once each, and counts the rest; a target the answer leaves out stays unflagged.
 
 // The classification call's bounds. A window takes one call unless it passes one of them.
 const (
@@ -46,16 +46,15 @@ func classify(ctx context.Context, models *llm.Gateway, w Window, messages []fol
 		if len(targets) == 0 {
 			continue
 		}
-		var out llm.ClassifyOutput
+		var answers llm.Answers
 		err := retried(func(attempt int) error {
 			var err error
-			out, err = models.Classify(ctx, call(w, "classify."+strconv.Itoa(i)+"."+strconv.Itoa(attempt)), input)
+			answers, err = models.Classify(ctx, call(w, "classify."+strconv.Itoa(i)+"."+strconv.Itoa(attempt)), input)
 			return err
 		})
 		if err != nil {
 			return err
 		}
-		answers := llm.CheckReplyability(out, input.Targets)
 		for _, ref := range input.Targets {
 			if answers.Replyable[ref] {
 				result.Replyable = append(result.Replyable, targets[ref])

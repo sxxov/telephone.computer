@@ -75,13 +75,13 @@ func (f *fake) Extract(context.Context, llm.Call, llm.ExtractInput) (llm.Extract
 	return llm.ExtractOutput{}, errors.New("no extraction here")
 }
 
-func (f *fake) Classify(ctx context.Context, call llm.Call, in llm.ClassifyInput) (llm.ClassifyOutput, error) {
+func (f *fake) Classify(ctx context.Context, call llm.Call, in llm.ClassifyInput) (llm.Answers, error) {
 	f.calls.Add(1)
 	ledger(ctx, llm.Usage{Known: true, CostMicros: 100})
 	id := call.Key[strings.LastIndex(call.Key, ".")+1:]
-	var out llm.ClassifyOutput
+	out := llm.Answers{Replyable: map[string]bool{}}
 	for _, target := range in.Targets {
-		out.Targets = append(out.Targets, llm.Classified{ID: target, Replyable: !f.wrong && slices.Contains(f.labels[id], target)})
+		out.Replyable[target] = !f.wrong && slices.Contains(f.labels[id], target)
 	}
 	return out, nil
 }

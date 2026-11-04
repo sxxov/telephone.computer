@@ -217,6 +217,36 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 
 const noTargets = `{"targets":[]}`
 
+// Classify keeps each target's first answer and counts the rest: an answer naming no target, a repeated one, and a
+// target the answer leaves out.
+func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		text string
+		want llm.Answers
+	}{
+		"answered once": {`{"targets":[{"id":"s1","replyable":true}]}`, llm.Answers{Replyable: map[string]bool{"s1": true}}},
+		"answered twice, and the owner's message": {`{"targets":[{"id":"s1","replyable":true},` +
+			`{"id":"s1","replyable":false},{"id":"s2","replyable":true}]}`,
+			llm.Answers{Replyable: map[string]bool{"s1": true}, Foreign: 1, Duplicate: 1}},
+		"left out": {noTargets, llm.Answers{Replyable: map[string]bool{}, Unanswered: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			requests, err := v1Requests()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stub := httpstub.New(t, exchanges(responsesURL, requests[classifyRequest],
+				httpstub.Answer(t, "gpt-6-luna", tc.text))...)
+			got, err := llm.New(stub, "key", (&ledger{}).record).Classify(t.Context(), call, classifyInput)
+			if err != nil || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", tc.want) {
+				t.Errorf("Classify = %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 // failures are how a call can end, each from the replies a classify_replyability call gets in turn.
 var failures = map[string]struct {
 	replies   []reply

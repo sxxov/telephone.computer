@@ -164,28 +164,28 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	return out, each == [5]bool{true, true, true, true, true}
 }
 
-// parseClassify decodes classify_replyability's answer.
-func parseClassify(answer []byte) (ClassifyOutput, bool) {
+// parseClassify decodes classify_replyability's answer: one answer per entry, in its order.
+func parseClassify(answer []byte) ([]classified, bool) {
 	top, ok := members(answer, "targets")
 	if !ok {
-		return ClassifyOutput{}, false
+		return nil, false
 	}
 	var items []json.RawMessage
 	if json.Unmarshal(top["targets"], &items) != nil || items == nil {
-		return ClassifyOutput{}, false
+		return nil, false
 	}
-	out := ClassifyOutput{Targets: make([]Classified, len(items))}
+	out := make([]classified, len(items))
 	for i, item := range items {
 		m, ok := members(item, "id", "replyable")
 		if !ok {
-			return ClassifyOutput{}, false
+			return nil, false
 		}
 		var replyable *bool
 		target, ok := text(m["id"], 0, 1<<20)
 		if !ok || json.Unmarshal(m["replyable"], &replyable) != nil || replyable == nil {
-			return ClassifyOutput{}, false
+			return nil, false
 		}
-		out.Targets[i] = Classified{ID: target, Replyable: *replyable}
+		out[i] = classified{id: target, replyable: *replyable}
 	}
 	return out, true
 }

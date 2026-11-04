@@ -15,7 +15,7 @@ import (
 // Models are the calls the evals make: the server's gateway, or a test's fake.
 type Models interface {
 	Extract(ctx context.Context, call llm.Call, input llm.ExtractInput) (llm.ExtractOutput, error)
-	Classify(ctx context.Context, call llm.Call, input llm.ClassifyInput) (llm.ClassifyOutput, error)
+	Classify(ctx context.Context, call llm.Call, input llm.ClassifyInput) (llm.Answers, error)
 	Revision(task llm.Task) (model, prompt string)
 }
 
