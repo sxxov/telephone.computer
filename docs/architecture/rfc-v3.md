@@ -1420,7 +1420,8 @@ Every task follows the sibling's CLI contract: `--dry-run`, `--verbose` and `--y
 - a Go analyzer;
 - a Konsist or detekt rule;
 - a SwiftLint rule;
-- an arch test.
+- an arch test;
+- a repository check: a `tools/` command that `mise run check` runs over every file git lists, tracked or new.
 
 Each check has a test whose expected findings are marked inline. Prefer AST-, type- or arch-based checks. A regex rule
 is allowed only for literal bans where no AST tool exists (SwiftLint's custom rules, the task-id ban), each with a
@@ -1648,6 +1649,10 @@ docs/                     manifesto.md, team.md, product.md, architecture.md, de
 .claude/skills/           recipes;  .claude/agents/ the team's role definitions, including the conformance reviewer
 ```
 
+**Nothing built is committed.** `check:binaries` refuses compiled code and archives (Mach-O, ELF, PE, ar, zip and so
+jar, aar, apk and ipa, WebAssembly) in any file git lists. Build output goes under the ignored `.build/`; a file the
+repository must hold comes by its own proposal into `tools/binaries.Allowed`, which starts empty.
+
 ---
 
 ## 13. Migration plan
@@ -1839,7 +1844,9 @@ deletion log. R4 accepts losing the host and the bucket together. On the chief a
 security review, a doorbell names one login by an opaque reference and carries nothing of the network's push: `Wake`
 runs only that login's `ConnectBackground`, with the doorbell as `RawData`, and a refresh connects every login for at
 most 20 s, as bridgev2's `RunOnce` does. `Wake` takes a deadline and an optional doorbell, with no reason, and
-doorbells coalesce per device and login. §8.3 decides a new boundary on its table first.
+doorbells coalesce per device and login. §8.3 decides a new boundary on its table first. On the chief architect's
+decision on proposal 0007, §12 has `check:binaries` refuse compiled code and archives anywhere in the tree, with an
+allowlist that grows only by proposal, and §10.3 lists repository checks among the rule kinds.
 
 **Owner decisions:**
 

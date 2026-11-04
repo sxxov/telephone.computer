@@ -44,7 +44,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in review |
-| V1-27 | Lint every file the products build | tooling-engineer | — | S1 | in progress |
 | V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | todo |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
@@ -180,28 +179,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
   engineer reviews (V1-18's review).
 - **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
-
-### V1-27 · Lint every file the products build
-**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** No product file escapes the rules, whether it is built for Linux, the phones or cgo, or it claims to be
-  generated.
-- **Notes.** From V1-26's security review. Lint and the analyzers load darwin with cgo on, but the server ships for
-  Linux with cgo off, and the core builds for iOS and Android. A `_linux.go` file, a `!cgo` file or an `_ios.go` file
-  escapes every rule today, and five analyzers trust a header anyone can type.
-  - `check:lint` and `check:analyzers` also run over `server/` and `shared/` with `GOOS=linux CGO_ENABLED=0`, how the
-    server ships. forbidigo's raw-call ban adds `AllThreadsSyscall` and `AllThreadsSyscall6`, with a Linux marked case.
-  - A check fails unless every hand-written `.go` file in `core/`, `server/` and `shared/` builds in at least one
-    analysed configuration.
-  - One scope helper decides "generated": the header in a `gen/` package, or cgo's own `_cgo_gotypes.go` (nounsafe's
-    `//line` test). Every analyzer and audit metric that skips generated files uses it, and golangci-lint excludes
-    `gen/` by path. Conformance found 13 such sites.
-  - cgo in `core/` passes only through an allowlist in scope, empty today, so it takes a proposal. A function declared
-    without a body (assembly, `//go:linkname`) and a constant path under `/proc/` are refused in product code.
-  - From V1-26: `os.MkdirTemp` and `os.CreateTemp` with an empty directory read TMPDIR, so product code outside the
-    harness passes a directory. golangci-lint's formatters also exclude generated files `strict`, not `lax`.
-  - check stays within its 30 s budget.
-- **Done when.** Each route has a marked case that fails without its rule, and the security engineer updates T3 and
-  T5 in `docs/product.md`.
 
 ### V1-28 · Run the generated clients' tests in the gate
 **Role** tooling-engineer · **With** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
@@ -610,6 +587,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `nodisk` becomes an import allowlist for the content path, so `os/exec`, `x/sys/unix`, `os.NewFile` and `syscall`
     writes are refused by default.
   - validateonce refuses an `http.Client` with no Transport outside main.
+  - The security engineer may add SQLite's magic (`SQLite format 3\0`) to `check:binaries`, so a database file can't
+    be committed either (V1-27's security review).
   - The security engineer: `sensitive.Err.As` refuses interface targets, with a test, and holds its error in a closure
     as `Text` does; the package doc is corrected.
 - **Done when.** Every probe from V2-14's review fails `mise run check`, and the security engineer updates T1–T7.
