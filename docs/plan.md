@@ -526,7 +526,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `android.util.Log`, `println` and `printStackTrace` in Android product code (V1-18's security review);
   - output that no analyzer reaches (a dependency's own `log.Logger` or direct writes to stdout and stderr, and the
     runtime's crash output): the logger writes to its own duplicate of stderr, stdout and stderr go to a filter that
-    logs one constant line, and `debug.SetCrashOutput` keeps only frames.
+    logs one constant line, and `debug.SetCrashOutput` keeps only frames;
+  - a test that `server/Dockerfile` and its `.dockerignore` copy the `go.mod` and `go.sum` of every module `go.work`
+    lists, since a missed one fails only the image build, at deploy (V2-14 missed `evals/` until its rebase).
 
   IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12). NF-2's
   "our servers never store or log" copy ships only after this ticket.
