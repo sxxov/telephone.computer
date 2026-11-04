@@ -84,7 +84,12 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 		logger.Info("group", slog.Group("err", Attr.Files(1))) // Attr makes no groups
 		logger.WithGroup("g").Info("under a group", Attr.Files(1))
 		logger.With("text", logtest.Sentinel, Attr.Applied(3)).Info("with", Attr.Files(4))
-		logger.Info("forged", slog.Any("err", made{value: slog.StringValue("ok")}), slog.String("err", logtest.Sentinel))
+		logger.Info("forged", slog.Any("err", made{key: "err", value: slog.StringValue("ok")}),
+			slog.String("err", logtest.Sentinel))
+		renamed := Attr.Files(5)
+		renamed.Key = logtest.Sentinel // a value passed where a key goes, onto an attribute Attr made
+		logger.Info("renamed", renamed)
+		logger.With(renamed).Info("renamed with")
 
 		logtest.Clean(t, out,
 			`"msg":"request","dropped":3}`,
@@ -94,7 +99,9 @@ func TestOnlyAttributesAttrMadeAreKept(t *testing.T) {
 			`"msg":"group","dropped":1}`,
 			`"msg":"under a group","dropped":1}`,
 			`"applied":3,"files":4}`,
-			`"msg":"forged","err":"ok","dropped":1}`) // made is unexported: only this package's test can forge one
+			`"msg":"forged","err":"ok","dropped":1}`, // made is unexported: only this package's test can forge one
+			`"msg":"renamed","dropped":1}`,
+			`"msg":"renamed with"}`)
 	})
 }
 
@@ -150,9 +157,11 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 		logger := NewReporting(out, &r).With(Attr.Kind("email"), slog.String("user", logtest.Sentinel))
 		spec := connect.Spec{Procedure: "/api.v1.StateService/GetState"}
 		const file = "tenants/5f0c9a3e.db" // an error's text the log keeps, which may name a user
+		renamed := Attr.Kind("push")
+		renamed.Key = logtest.Sentinel // a value passed where a key goes, onto a tag Attr made
 		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
 		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
-			Attr.Files(5000), Attr.Err(errors.New(file)), "id", logtest.Sentinel)
+			Attr.Files(5000), Attr.Err(errors.New(file)), "id", logtest.Sentinel, renamed)
 		logger.Error("panic", Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
 		logtest.Clean(t, out, `"msg":"panic"`)
 

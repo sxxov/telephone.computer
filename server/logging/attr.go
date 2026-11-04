@@ -26,15 +26,17 @@ var Attr Attrs
 // Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input.
 type Name string
 
-// made marks an attribute value Attr made, and says where an error report keeps it. It is unexported, so nothing else
-// can make one.
+// made marks an attribute value Attr made, under the key its method chose, and says where an error report keeps it. It
+// is unexported, so nothing else can make one. The key travels with the value, since a slog.Attr's own key can be
+// renamed by whoever holds it, and the logger keeps an attribute only under the key it was made with.
 type made struct {
+	key      string
 	value    slog.Value
 	reported reported
 }
 
 func attr(key string, value slog.Value, reported reported) slog.Attr {
-	return slog.Any(key, made{value, reported})
+	return slog.Any(key, made{key, value, reported})
 }
 
 // Err is an error, logged whole: errors are built without content. An error that wraps a *url.Error, as an HTTP

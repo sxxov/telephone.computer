@@ -1,7 +1,7 @@
 // Package logging is the server's one logger (RFC §7.4): JSON lines whose attributes are only those the methods of
 // Attr make. Each method takes a type that cannot hold raw content, a request, a URL or a query string, and writes it
 // under its own key. Any other attribute is dropped, key and value alike, since a key can be a value passed in the
-// wrong place, and the line says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
+// wrong place, and so is one Attr made whose key was renamed; the line says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
 // Messages are not filtered: they are constant strings. Errors are the one free text logged (Attr.Err), which holds
 // because errors are built without content: content travels in shared/sensitive values, and the generated
@@ -40,13 +40,7 @@ type handler struct {
 	grouped bool
 	reports Reporter
 	// with are the attributes With added, as Attr made them, which each report adds again.
-	with []keyed
-}
-
-// keyed is an attribute Attr made, under its key.
-type keyed struct {
-	key string
-	m   made
+	with []made
 }
 
 func (h handler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -59,15 +53,15 @@ func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	var rep Report
 	if report {
 		rep = Report{time: r.Time, message: r.Message}
-		for _, a := range h.with {
-			rep.add(a.key, a.m)
+		for _, m := range h.with {
+			rep.add(m)
 		}
 	}
 	dropped := 0
 	r.Attrs(func(a slog.Attr) bool {
 		if m, ok := h.allow(a); ok {
-			out.AddAttrs(slog.Attr{Key: a.Key, Value: m.value})
-			rep.add(a.Key, m)
+			out.AddAttrs(slog.Attr{Key: m.key, Value: m.value})
+			rep.add(m)
 		} else {
 			dropped++
 		}
@@ -88,8 +82,8 @@ func (h handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	with := slices.Clone(h.with)
 	for _, a := range attrs {
 		if m, ok := h.allow(a); ok {
-			kept = append(kept, slog.Attr{Key: a.Key, Value: m.value})
-			with = append(with, keyed{a.Key, m})
+			kept = append(kept, slog.Attr{Key: m.key, Value: m.value})
+			with = append(with, m)
 		}
 	}
 	return handler{inner: h.inner.WithAttrs(kept), grouped: h.grouped, reports: h.reports, with: with}
@@ -99,13 +93,14 @@ func (h handler) WithGroup(string) slog.Handler {
 	return handler{inner: h.inner, grouped: true, reports: h.reports, with: h.with}
 }
 
-// allow unwraps an attribute Attr made, and refuses any other.
+// allow unwraps an attribute Attr made, still under the key it was made with, and refuses any other, a renamed one
+// included: its new key could be a value passed in the wrong place.
 func (h handler) allow(a slog.Attr) (made, bool) {
 	if h.grouped || a.Value.Kind() != slog.KindAny {
 		return made{}, false
 	}
 	m, ok := a.Value.Any().(made)
-	return m, ok
+	return m, ok && a.Key == m.key
 }
 
 // SetDefault sends what other code logs, through log/slog's default logger or the log package, to logger as one

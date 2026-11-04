@@ -61,8 +61,8 @@ const (
 	asFrames                      // a stack's frames, a []Frame
 )
 
-// add places the value of the attribute key, which Attr made, where its method chose.
-func (r *Report) add(key string, m made) {
+// add places the value of an attribute Attr made where its method chose, under its key.
+func (r *Report) add(m made) {
 	switch m.reported {
 	case asTransaction:
 		r.transaction = m.value.String()
@@ -70,12 +70,12 @@ func (r *Report) add(key string, m made) {
 		if r.tags == nil {
 			r.tags = map[string]string{}
 		}
-		r.tags[key] = m.value.String()
+		r.tags[m.key] = m.value.String()
 	case asExtra:
 		if r.extra == nil {
 			r.extra = map[string]int64{}
 		}
-		r.extra[key] = m.value.Int64()
+		r.extra[m.key] = m.value.Int64()
 	case asException:
 		r.exception = m.value.String()
 	case asFrames:
