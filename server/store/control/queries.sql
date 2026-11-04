@@ -82,9 +82,9 @@ INSERT INTO push_registrations (device_id, gateway, token, secret)
 SELECT d.id, @gateway, @token, @secret FROM devices AS d WHERE d.id = @device_id
 ON CONFLICT (device_id) DO UPDATE SET gateway = excluded.gateway, token = excluded.token, secret = excluded.secret;
 
--- name: AddSpace :execrows
--- Adds a Space, unless one has its id already: no row is written then.
-INSERT INTO spaces (id, name, plan, created_at) VALUES (@id, @name, @plan, @created_at) ON CONFLICT (id) DO NOTHING;
+-- name: AddSpace :exec
+-- Adds a Space under an id authz.Check found no Space holds.
+INSERT INTO spaces (id, name, plan, created_at) VALUES (@id, @name, @plan, @created_at);
 
 -- name: SpaceExists :one
 SELECT EXISTS (SELECT 1 FROM spaces WHERE id = @id) AS held;
@@ -92,22 +92,25 @@ SELECT EXISTS (SELECT 1 FROM spaces WHERE id = @id) AS held;
 -- name: AddMember :exec
 INSERT INTO space_members (space_id, user_id, role, joined_at) VALUES (@space_id, @user_id, @role, @joined_at);
 
--- name: AssignChat :exec
--- Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned.
+-- name: AssignChat :execrows
+-- Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned, and no row is
+-- written.
 INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at)
 VALUES (@space_id, @owner_id, @chat_key, @assigned_at)
 ON CONFLICT (space_id, owner_id, chat_key) DO NOTHING;
 
--- name: UnassignChat :exec
+-- name: UnassignChat :execrows
 DELETE FROM space_assignments WHERE space_id = @space_id AND owner_id = @owner_id AND chat_key = @chat_key;
 
--- name: SelectAllOn :exec
--- Turns a member's Select All on. One that is on already keeps the time it was turned on.
+-- name: SelectAllOn :execrows
+-- Turns a member's Select All on. One that is on already keeps the time it was turned on, and no row is written.
 UPDATE space_members SET select_all_since = @since
 WHERE space_id = @space_id AND user_id = @user_id AND select_all_since = 0;
 
--- name: SelectAllOff :exec
-UPDATE space_members SET select_all_since = 0 WHERE space_id = @space_id AND user_id = @user_id;
+-- name: SelectAllOff :execrows
+-- Turns a member's Select All off. No row is written when it is off.
+UPDATE space_members SET select_all_since = 0
+WHERE space_id = @space_id AND user_id = @user_id AND select_all_since != 0;
 
 -- name: GrantEntitlement :exec
 -- Gives a Space a paid period with no end, as staging does a dev sign-in's. A Space paid for already keeps its period.

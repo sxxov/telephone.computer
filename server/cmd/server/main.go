@@ -31,6 +31,7 @@ import (
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
+	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/direct"
 )
@@ -114,6 +115,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	// than its schema allows (apiv1server.ReadBytesMax).
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
+	// Dev and staging pay for a dev sign-in's Space at once; production offers no dev provider.
+	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(
+		spaces.New(data.Control, copies.Landed, cfg.Environment != config.Production)))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {

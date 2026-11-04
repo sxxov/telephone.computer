@@ -53,10 +53,12 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 			{work, ana, apiv1.Role_ROLE_OWNER}, {unpaid, ben, apiv1.Role_ROLE_OWNER}, {lapsed, ben, apiv1.Role_ROLE_OWNER},
 		}
 		for i, m := range members {
-			if _, err := q.AddSpace(ctx, controldb.AddSpaceParams{
-				ID: m.space, Name: m.space, Plan: apiv1.Plan_PLAN_TEAM, CreatedAt: int64(i),
-			}); err != nil {
-				return err
+			if m.role == apiv1.Role_ROLE_OWNER {
+				if err := q.AddSpace(ctx, controldb.AddSpaceParams{
+					ID: m.space, Name: m.space, Plan: apiv1.Plan_PLAN_TEAM, CreatedAt: int64(i),
+				}); err != nil {
+					return err
+				}
 			}
 			if err := q.AddMember(ctx, controldb.AddMemberParams{
 				SpaceID: m.space, UserID: m.user, Role: m.role, JoinedAt: int64(i),
@@ -70,11 +72,11 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 			{SpaceID: unpaid, OwnerID: ben, ChatKey: bens, AssignedAt: 10},
 			{SpaceID: lapsed, OwnerID: ben, ChatKey: bens, AssignedAt: 10},
 		} {
-			if err := q.AssignChat(ctx, a); err != nil {
+			if _, err := q.AssignChat(ctx, a); err != nil {
 				return err
 			}
 		}
-		if err := q.SelectAllOn(ctx, controldb.SelectAllOnParams{SpaceID: work, UserID: ana, Since: 30}); err != nil {
+		if _, err := q.SelectAllOn(ctx, controldb.SelectAllOnParams{SpaceID: work, UserID: ana, Since: 30}); err != nil {
 			return err
 		}
 		for _, paid := range []string{family, work, lapsed} {

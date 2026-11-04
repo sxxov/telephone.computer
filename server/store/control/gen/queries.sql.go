@@ -59,8 +59,8 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	return err
 }
 
-const addSpace = `-- name: AddSpace :execrows
-INSERT INTO spaces (id, name, plan, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING
+const addSpace = `-- name: AddSpace :exec
+INSERT INTO spaces (id, name, plan, created_at) VALUES (?1, ?2, ?3, ?4)
 `
 
 type AddSpaceParams struct {
@@ -70,18 +70,15 @@ type AddSpaceParams struct {
 	CreatedAt int64
 }
 
-// Adds a Space, unless one has its id already: no row is written then.
-func (q *Queries) AddSpace(ctx context.Context, arg AddSpaceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, addSpace,
+// Adds a Space under an id authz.Check found no Space holds.
+func (q *Queries) AddSpace(ctx context.Context, arg AddSpaceParams) error {
+	_, err := q.db.ExecContext(ctx, addSpace,
 		arg.ID,
 		arg.Name,
 		arg.Plan,
 		arg.CreatedAt,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	return err
 }
 
 const addUser = `-- name: AddUser :exec
@@ -107,7 +104,7 @@ func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) error {
 	return err
 }
 
-const assignChat = `-- name: AssignChat :exec
+const assignChat = `-- name: AssignChat :execrows
 INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at)
 VALUES (?1, ?2, ?3, ?4)
 ON CONFLICT (space_id, owner_id, chat_key) DO NOTHING
@@ -120,15 +117,19 @@ type AssignChatParams struct {
 	AssignedAt int64
 }
 
-// Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned.
-func (q *Queries) AssignChat(ctx context.Context, arg AssignChatParams) error {
-	_, err := q.db.ExecContext(ctx, assignChat,
+// Assigns a member's chat to a Space. A chat assigned already keeps the time it was first assigned, and no row is
+// written.
+func (q *Queries) AssignChat(ctx context.Context, arg AssignChatParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, assignChat,
 		arg.SpaceID,
 		arg.OwnerID,
 		arg.ChatKey,
 		arg.AssignedAt,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const bumpStateVersion = `-- name: BumpStateVersion :exec
@@ -477,8 +478,9 @@ func (q *Queries) ScheduleDeferred(ctx context.Context, arg ScheduleDeferredPara
 	return err
 }
 
-const selectAllOff = `-- name: SelectAllOff :exec
-UPDATE space_members SET select_all_since = 0 WHERE space_id = ?1 AND user_id = ?2
+const selectAllOff = `-- name: SelectAllOff :execrows
+UPDATE space_members SET select_all_since = 0
+WHERE space_id = ?1 AND user_id = ?2 AND select_all_since != 0
 `
 
 type SelectAllOffParams struct {
@@ -486,12 +488,16 @@ type SelectAllOffParams struct {
 	UserID  string
 }
 
-func (q *Queries) SelectAllOff(ctx context.Context, arg SelectAllOffParams) error {
-	_, err := q.db.ExecContext(ctx, selectAllOff, arg.SpaceID, arg.UserID)
-	return err
+// Turns a member's Select All off. No row is written when it is off.
+func (q *Queries) SelectAllOff(ctx context.Context, arg SelectAllOffParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, selectAllOff, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const selectAllOn = `-- name: SelectAllOn :exec
+const selectAllOn = `-- name: SelectAllOn :execrows
 UPDATE space_members SET select_all_since = ?1
 WHERE space_id = ?2 AND user_id = ?3 AND select_all_since = 0
 `
@@ -502,10 +508,13 @@ type SelectAllOnParams struct {
 	UserID  string
 }
 
-// Turns a member's Select All on. One that is on already keeps the time it was turned on.
-func (q *Queries) SelectAllOn(ctx context.Context, arg SelectAllOnParams) error {
-	_, err := q.db.ExecContext(ctx, selectAllOn, arg.Since, arg.SpaceID, arg.UserID)
-	return err
+// Turns a member's Select All on. One that is on already keeps the time it was turned on, and no row is written.
+func (q *Queries) SelectAllOn(ctx context.Context, arg SelectAllOnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, selectAllOn, arg.Since, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const sessionDevice = `-- name: SessionDevice :one
@@ -592,7 +601,7 @@ func (q *Queries) TakeSignInNonce(ctx context.Context, arg TakeSignInNonceParams
 	return result.RowsAffected()
 }
 
-const unassignChat = `-- name: UnassignChat :exec
+const unassignChat = `-- name: UnassignChat :execrows
 DELETE FROM space_assignments WHERE space_id = ?1 AND owner_id = ?2 AND chat_key = ?3
 `
 
@@ -602,9 +611,12 @@ type UnassignChatParams struct {
 	ChatKey string
 }
 
-func (q *Queries) UnassignChat(ctx context.Context, arg UnassignChatParams) error {
-	_, err := q.db.ExecContext(ctx, unassignChat, arg.SpaceID, arg.OwnerID, arg.ChatKey)
-	return err
+func (q *Queries) UnassignChat(ctx context.Context, arg UnassignChatParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, unassignChat, arg.SpaceID, arg.OwnerID, arg.ChatKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const userAssignments = `-- name: UserAssignments :many
