@@ -1,0 +1,328 @@
+# The design tokens (RFC 6.5): the colours, type roles, spacing, radii and springs both apps draw with, written once.
+# `mise run gen` turns them into DesignSystem's Tokens.swift and designsystem's Tokens.kt (tools/codegen/tokens). The
+# values are the owner's, moved unchanged from v1's theme (packages/client/messenger/src/ui/theme); changing one is a
+# design change, which the art director passes.
+#
+# Each family below is a tree of named tokens, and a token's name is its path, as surface.screen.base. A value that
+# differs by platform is written {ios: ..., android: ...}; a token written for one platform exists only there. YAML's
+# anchors (&name) and aliases (*name) keep one value for the roles that share it.
+#
+# A colour is {light: ..., dark: ...}, each one of:
+#   - a grey level, 0 to 255: greys the app picks are pure greys (R-2);
+#   - [level, alpha], a grey at an opacity;
+#   - "#RRGGBB", a hue, or ["#RRGGBB", alpha].
+# On iOS a colour may also give the values Increase Contrast draws instead (contrast: {light, dark}), or be a system
+# colour, written alone ({system: label}), which adapts to the appearance and to Increase Contrast by itself. On
+# Android, a colour that Android's XML reads (a launcher icon, a window background) names the appearances it takes as
+# resources, <name>_light and <name>_dark: resource: [light], [dark] or [light, dark]. No other colour is a resource,
+# so the theme gives the app its colours. Every colour sits in a group, as text.primary does.
+#
+# Every value written reaches Tokens.swift, Tokens.kt or the colour resources; `mise run gen` refuses one that would
+# reach none, such as a light value beside a system colour.
+
+# Colour roles: a component names a role, never a value. The surface ladder (R-1): a raised surface is lighter than
+# what it sits on, in light and in dark. Few steps, each one the eye separates: an inset fill differs from the raised
+# surface it sits on by about 1.3:1 in both appearances, and the one highlight step (a chosen item, a pressed iOS row)
+# sits 10 levels past the fill. Dark's steps stop at 58, where secondary text and the reds still read at 4.5:1 on all.
+color:
+  surface:
+    # The iOS chat list's white or black page, with nothing raised on it; Android has no plain page, so it is the page.
+    plain: {ios: {light: 255, dark: 0}, android: {light: 238, dark: 0}}
+    # The fill of a quiet control on an inset surface (a callout on the plain page, a chip group), set apart from every
+    # inset fill by 1.2:1 or more.
+    onInset: {light: 255, dark: 68}
+    # A screen's page and what sits on it: raised groups, cards and bubbles, and inset fields and quiet fills. Android's
+    # light page is a step darker than iOS's, as Google's Settings draws it.
+    screen:
+      base: {ios: {light: 242, dark: 0}, android: {light: 238, dark: 0}}
+      raised: {light: 255, dark: 28}
+      inset: &fill {light: 226, dark: 48}
+    # A sheet, a dialog or a menu and what sits on it: the page tone in light, a step up in dark, as iOS's elevated
+    # colours are.
+    modal:
+      base: {ios: {light: 242, dark: 28}, android: {light: 238, dark: 28}}
+      raised: {light: 255, dark: 38}
+      inset: {light: 226, dark: 56}
+    # A container that floats over a page and its cards, such as a dialog: the top of the ladder, never darker than
+    # what it covers.
+    floating: {light: 255, dark: 48}
+    # The conversation's ladder, lightest on top in both looks, each step about 4.5 L* from the next in light and 7 in
+    # dark. The canvas is the timeline's page; a bubble is an incoming message (and the reply sheet's panel); a reply
+    # is a suggestion, the quote of a message already replied to, or the sheet's option rows.
+    conversation:
+      canvas: {light: 229, dark: 0}
+      bubble: {light: 242, dark: 28}
+      reply: {light: 255, dark: 48}
+      # A quiet fill on the canvas (the message field, a letter avatar, the reply strip): 4.5 L* below the canvas.
+      quiet: {light: 217, dark: 48}
+    # A top app bar while content is under it: one step lighter than the page it sits on, in both looks.
+    bar:
+      screen: &barRaised {light: 242, dark: 38}
+      modal: {light: 248, dark: 48}
+      # The canvas's bar: dark is the screen bar's grey, not the bubble's, which a bubble sliding under it would merge
+      # into.
+      conversation: *barRaised
+  # Text and glyphs. Tertiary is decoration only (chevrons), never meaning.
+  text:
+    # On iOS the system's label colour: black in light, white in dark.
+    primary: {ios: {system: label}, android: {light: 23, dark: 237}}
+    # iOS's secondary label is 0.60 over white, 3.4:1; 0.78 reads at 4.5:1 on every fill.
+    secondary:
+      ios: {light: [60, 0.78], dark: [235, 0.6], contrast: {light: [60, 0.92], dark: [235, 0.85]}}
+      android: {light: 74, dark: 163}
+    tertiary: {ios: {light: [60, 0.3], dark: [235, 0.3]}, android: {light: 115, dark: 138}}
+    disabled: {ios: {light: [60, 0.6], dark: [235, 0.3]}, android: {light: [23, 0.38], dark: [237, 0.38]}}
+    onAccent: &onAccent {light: 255, dark: 10}
+    # On the person's own message bubble (accent.mine): light in both appearances.
+    onMine: {light: 255, dark: 237}
+    # A quieter line on the accent fill: the count in the chosen pill.
+    onAccentSecondary: {light: [255, 0.7], dark: [10, 0.6]}
+    # On a fill that is the same in light and dark: a network badge, the time on a photo.
+    onMedia: {light: 255, dark: 255}
+    # On the filled destructive control: white on iOS in both appearances, as every iOS filled red carries; on Android
+    # the accent's ink, Material's onError pairing.
+    onDestructive: {ios: {light: 255, dark: 255}, android: *onAccent}
+  # The colour the app picks where it needs one (C135): primary buttons, selected pills, unread badges, outgoing
+  # bubbles, selection marks, links.
+  accent:
+    fill: {light: 23, dark: 237}
+    # The person's own message bubble (C144): the accent in light; in dark the highlight step, clearly above the
+    # incoming bubble, never the near-white accent, which made them the brightest thing on a dim page.
+    mine: {light: 23, dark: 58}
+  # The colours that carry meaning keep their hue. iOS has one red per appearance: the system red's own hue, as dark
+  # (light) or as light (dark) as reads at 4.5:1 on every surface and highlight. Android keeps Material's error colour.
+  status:
+    # Destructive text and glyphs the app draws.
+    destructive: &destructive
+      ios: {light: "#B22922", dark: "#FF7870", contrast: {light: "#96231C", dark: "#FF9C95"}}
+      android: {light: "#BA1A1A", dark: "#FFB4AB"}
+    # The fill of a filled destructive control: on iOS the same hue deeper in dark, under its white label (4.6:1).
+    destructiveFill:
+      ios: {light: "#B22922", dark: "#D63B33", contrast: {light: "#96231C", dark: "#C4322B"}}
+      android: {light: "#BA1A1A", dark: "#FFB4AB"}
+    destructiveWash:
+      ios: {light: ["#B22922", 0.12], dark: ["#FF7870", 0.18]}
+      android: {light: ["#BA1A1A", 0.12], dark: ["#FFB4AB", 0.16]}
+    failure: *destructive
+    offline:
+      ios: {light: "#8F5400", dark: "#FFB454", contrast: {light: "#6E4000", dark: "#FFCB85"}}
+      android: {light: "#8F5400", dark: "#FFB454"}
+  # A transient notice (Android's snackbar): neutral grey, never the primary fill of the buttons beside it. Its words
+  # and its action read at 4.5:1 or more on it.
+  inverse:
+    surface: {light: 49, dark: 227}
+    onSurface: {light: 242, dark: 48}
+    action: {light: 198, dark: 94}
+  # What stands for content still arriving: ink's colour at 10% in light and 14% in dark, over any surface.
+  skeleton:
+    ink: {ios: {light: [0, 0.1], dark: [255, 0.14]}, android: {light: [23, 0.1], dark: [237, 0.14]}}
+  line:
+    # Inset hairlines inside a list, and dividers: decoration only.
+    separator: {ios: {light: [60, 0.29], dark: [84, 0.65]}, android: {light: 202, dark: 51}}
+    # Android: a boundary a person must see, as an outlined field's or button's (Material's outline role). Its floor is
+    # 3:1 (WCAG 1.4.11) on every surface up to the highlight step; these greys read 3.3:1 there, the closest.
+    outline: {android: {light: 115, dark: 138}}
+  # State layers: pressed, chosen and disabled, one look each.
+  state:
+    # iOS: a pressed row takes the highlight step, as the system's own row highlight does. Android: Material's state
+    # layer, the foreground at 10%.
+    pressed: {ios: &selected {light: 216, dark: 58}, android: {light: [23, 0.1], dark: [237, 0.1]}}
+    # A press on an accent fill: the colour drawn on it, at 16% on iOS and Material's 10% on Android.
+    pressedOnAccent: {ios: {light: [255, 0.16], dark: [10, 0.16]}, android: {light: [255, 0.1], dark: [10, 0.1]}}
+    # A chosen item on a surface: a menu's picked item, an icon container.
+    selected: *selected
+    # A disabled control's fill, opaque: quieter than every enabled control, and in light as far from the page as
+    # from white.
+    disabledFill: {ios: {light: 249, dark: 20}, android: {light: 247, dark: 20}}
+    # The band behind a selected message in Android's selection mode (C137): the inset grey in light; in dark a faint
+    # lift from the black page, below the bubble and the reactions capsule.
+    selectedBand: {light: 226, dark: 18}
+  scrim:
+    # Behind a modal sheet or dialog (R-9): the only elevation the app draws.
+    modal: {light: [0, 0.32], dark: [0, 0.5]}
+    # The pill behind the time on a photo.
+    media: {light: [0, 0.55], dark: [0, 0.55]}
+    # The dim of a catalogue sample of an overlay: lighter than the modal scrim, which would show the sample's box as
+    # a slab.
+    sample: {light: [0, 0.1], dark: [0, 0.3]}
+  # Colours the content owns.
+  content:
+    photoPlaceholder: *fill
+    # The avatar monogram (C135): one grey and its initials for everyone, on both platforms. The grey is the fill, a
+    # step from the highlight a pressed row takes.
+    avatarFill: *fill
+    avatarInitials: {light: 60, dark: 235}
+    # The plate of an avatar with no photo: one step lighter than the surface it is drawn on.
+    plate:
+      page: {light: 255, dark: 48}
+      card: *fill
+      inset: {light: 255, dark: 68}
+    # The network badges keep their identifying colours.
+    network:
+      whatsapp: {light: "#168A4A", dark: "#168A4A"}
+      instagram: {light: "#C1356F", dark: "#C1356F"}
+      messenger: {light: "#0A6CF0", dark: "#0A6CF0"}
+
+# Type roles: a screen names a role, never a size or a weight. Strong is the role's emphasis: a heavier weight of the
+# same style, never another size, or the same weight where the role's is its emphasis already.
+#   - iOS: a system text style, which grows with Dynamic Type, and its weight. Display is the one role past the
+#     system's scale: a fixed size in place of a style, about 1.8 times the large title.
+#   - Android: Material 3's type scale in sp, with Material's tracking, and how lines break: paragraph for prose (no
+#     short last line), heading for a heading or a label.
+typography:
+  screenTitle:
+    ios: {style: largeTitle, weight: bold, strong: bold}
+    android: {size: 28, leading: 36, weight: 400, strong: 500, tracking: 0, break: heading}
+  heading:
+    ios: {style: title2, weight: semibold, strong: bold}
+    android: {size: 22, leading: 28, weight: 400, strong: 500, tracking: 0, break: heading}
+  display:
+    ios: {size: 60, weight: bold, strong: bold}
+    android: {size: 57, leading: 64, weight: 400, strong: 500, tracking: -0.25, break: heading}
+  # A section header: iOS's grouped list's own, Title 3 bold, clearly above a row's title.
+  sectionHeader:
+    ios: {style: title3, weight: bold, strong: bold}
+    android: {size: 14, leading: 20, weight: 500, strong: 600, tracking: 0.1, break: heading}
+  rowTitle:
+    ios: {style: body, weight: regular, strong: semibold}
+    android: {size: 16, leading: 24, weight: 400, strong: 500, tracking: 0.5, break: paragraph}
+  body:
+    ios: {style: body, weight: regular, strong: semibold}
+    android: {size: 16, leading: 24, weight: 400, strong: 500, tracking: 0.5, break: paragraph}
+  supporting:
+    ios: {style: subheadline, weight: regular, strong: semibold}
+    android: {size: 14, leading: 20, weight: 400, strong: 500, tracking: 0.25, break: paragraph}
+  # The label of every bottom action; on Android the medium button's.
+  button:
+    ios: {style: headline, weight: semibold, strong: bold}
+    android: {size: 16, leading: 24, weight: 500, strong: 600, tracking: 0.15, break: heading}
+  # A small button's label and a chip's.
+  smallButton:
+    ios: {style: subheadline, weight: semibold, strong: bold}
+    android: {size: 14, leading: 20, weight: 500, strong: 600, tracking: 0.1, break: heading}
+  caption:
+    ios: {style: footnote, weight: regular, strong: semibold}
+    android: {size: 12, leading: 16, weight: 400, strong: 500, tracking: 0.4, break: paragraph}
+  micro:
+    ios: {style: caption2, weight: semibold, strong: bold}
+    android: {size: 11, leading: 16, weight: 500, strong: 600, tracking: 0.5, break: heading}
+  # What the design system draws in place of the system's segment labels.
+  tabLabel:
+    ios: {style: subheadline, weight: semibold, strong: bold}
+    android: {size: 14, leading: 20, weight: 500, strong: 600, tracking: 0.1, break: heading}
+
+# The spacing scale, in points on iOS and dp on Android: 4 to the unit, each step named for its units, so x3 is 12.
+# The layout roles below are drawn from it.
+space:
+  x0: &x0 0
+  x0_5: &x0_5 2
+  x1: &x1 4
+  x1_5: &x1_5 6
+  x2: &x2 8
+  x3: &x3 12
+  x4: &x4 16
+  x5: &x5 20
+  x6: &x6 24
+  x8: &x8 32
+  x10: &x10 40
+
+# Layout roles: the gaps and margins screens and components set, the same structure on both platforms (R-12).
+layout:
+  # The side margins of a screen, for lists and for titles: UIKit's layout margins on iOS, Material's on Android. From
+  # the window width wideFrom on, the wide ones apply.
+  screenMargin:
+    list: *x4
+    title: {ios: *x5, android: *x4}
+    wideFrom: {ios: 414, android: 600}
+    wide:
+      list: {ios: *x5, android: *x6}
+      title: {ios: *x5, android: *x6}
+  # From the large title's line box to the control under it: 16 from the title's baseline, less the line box's room
+  # under it.
+  headerTitleToControl: *x2
+  # From the search field to what follows it, and from the header's last control to the list.
+  headerControlGap: *x4
+  headerToList: *x4
+  # The touch room the filter pills' bar keeps above and below its 32 pill: a 44 pt or 48 dp target.
+  pillsBarRoom: {ios: *x1_5, android: *x2}
+  # How far the filter pills' bar dissolves into its surface at its trailing end while more pills follow.
+  chipBarEndFade: {ios: *x4, android: 56}
+  # iOS: the soft edge under a header with a pinned search field, below the field.
+  headerEdgeFade: *x4
+  # iOS: how far a list's rows end short of the A-Z index's column beside them. Android's fast scroller is a thumb
+  # over the list's edge, so its rows keep their width.
+  letterIndexInset: {ios: *x2, android: 0}
+  # Above and below a row's text: Material's list items take 10.
+  rowPaddingV: {ios: *x2, android: 10}
+  # Between a row's leading element and its text.
+  rowLeadingGap: *x3
+  # Between the segments of one group: Material's 2; iOS's groups are joined.
+  segmentGap: {ios: *x0, android: *x0_5}
+  # Between groups.
+  section: {ios: *x8, android: *x6}
+  # Between items inside a group or a card.
+  item: *x2
+  # Around the bottom action: its margins and the room above the system bar.
+  actionArea: *x4
+  # iOS: the room the system's bottom toolbar (selection mode's capsule) takes above the home indicator, as measured on
+  # the iPhone 17 Pro. Android has no bottom toolbar.
+  bottomToolbar: {ios: 53, android: 0}
+  # A field and the list it feeds are joined.
+  fieldToList: *x0
+
+# Corner radii, in points and dp. A capsule (buttons, icon buttons, search fields, pills, chips) is a shape, not a
+# radius, so it has no token here.
+radius:
+  # Material 3 Expressive's corner scale, which Android's roles draw from and its theme's shapes take.
+  material:
+    extraSmall: {android: &extraSmall 4}
+    small: {android: &small 8}
+    medium: {android: 12}
+    large: {android: &large 16}
+    largeIncreased: {android: 20}
+    extraLarge: {android: &extraLarge 28}
+    extraLargeIncreased: {android: 32}
+    extraExtraLarge: {android: 48}
+  # A text field.
+  field: {ios: 12, android: *extraSmall}
+  # A card or an explanation panel. iOS has one card radius for cards, list groups and the timeline's cards.
+  card: {ios: &card 18, android: *large}
+  # A list group's outside corners, and the corners between its segments.
+  segmentOuter: {ios: *card, android: *large}
+  segmentInner: {ios: 0, android: *extraSmall}
+  # The top corners of a container the app draws like a sheet (the reply sheet on iOS, a dialog on Android). iOS's is
+  # measured on the system's own sheets beside it.
+  sheet: {ios: 40, android: *extraLarge}
+  # A bubble's outer corner, and one that touches a neighbouring bubble or is its tail.
+  bubble: 18
+  bubbleJoined: 6
+  # A photo tile in a group's row or a grid.
+  thumbnail: {ios: 12, android: *small}
+  # A card in the timeline beside the bubbles, its rows (inset by 6, so concentric with it), and the corner between
+  # two of its rows.
+  inlineCard: {ios: *card, android: *large}
+  inlineCardInner: {ios: 12, android: 10}
+  inlineCardJoined: {ios: 6, android: *extraSmall}
+  # A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height.
+  buttonLarge: {ios: 26, android: 28}
+  # The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
+  # as it grows.
+  messageField: {ios: 22, android: 24}
+
+# Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
+# The system animates its own controls; what the design system animates uses these, and Reduce Motion swaps them for a
+# fade.
+motion:
+  # Material 3 Expressive's motion scheme: spatial springs move position and size with a little bounce; effects
+  # springs fade colour and opacity with none.
+  spatial:
+    fast: {dampingRatio: 0.6, stiffness: 800}
+    default: {dampingRatio: 0.8, stiffness: 380}
+    slow: {dampingRatio: 0.8, stiffness: 200}
+    # A list that rises with a new row (a send, C150): critically damped and slower than default, so rows move no
+    # more than a third of the new row's height in any 100 ms, and it never overshoots.
+    glide: {dampingRatio: 1, stiffness: 150}
+  effects:
+    fast: {dampingRatio: 1, stiffness: 3800}
+    default: {dampingRatio: 1, stiffness: 1600}
+    slow: {dampingRatio: 1, stiffness: 800}
