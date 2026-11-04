@@ -17,6 +17,7 @@ func TestUserIsTenantNamesInverse(t *testing.T) {
 	}{
 		{"a user's file", store.TenantName(kept), kept},
 		{"a side file", store.TenantName(kept) + "-wal", ""},
+		{"the suffix alone, no user's", store.TenantName(""), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -28,17 +28,23 @@ func TenantName(user string) string { return user + ".db" }
 // TenantPath is the path of user's tenant file in the data directory dir.
 func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
 
-// User is TenantName's inverse: the user whose tenant file's name is name, and whether name ends as a tenant file's
-// does. It checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
-func User(name string) (string, bool) { return strings.CutSuffix(name, TenantName("")) }
+// User is TenantName's inverse: the user whose tenant file's name is name, and whether name is a tenant file's, a
+// user's name, never empty, then the suffix. It checks nothing else: a name from outside the server, a key in the
+// bucket, is the restore's to check.
+func User(name string) (string, bool) {
+	user, ok := strings.CutSuffix(name, TenantName(""))
+	return user, ok && user != ""
+}
 
-// Users returns the users with a tenant file in the data directory dir, in order.
+// Users returns the users with a tenant file in the data directory dir, in order. A file named only by the suffix is
+// no user's, and is left out: a pass would copy it, and a restore refuses a bucket holding it.
 func Users(dir string) ([]string, error) {
 	files, err := filepath.Glob(TenantPath(dir, "*"))
 	var users []string
 	for _, f := range files {
-		user, _ := User(filepath.Base(f))
-		users = append(users, user)
+		if user, ok := User(filepath.Base(f)); ok {
+			users = append(users, user)
+		}
 	}
 	return users, err
 }

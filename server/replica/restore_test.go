@@ -89,6 +89,34 @@ func TestARestoreRefusesAStrayFileInTheBucket(t *testing.T) {
 	}
 }
 
+// Every key a pass writes is one a restore takes, whatever else the tenants folder holds: a SQLite file named only by
+// the suffix, files of other kinds, and a tenant file's side files. One stray key would make every later restore
+// refuse the bucket.
+func TestEveryKeyAPassWritesIsOneARestoreTakes(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := volume(ctx, lost); err != nil {
+		t.Fatal(err)
+	}
+	tenants := filepath.Join(lost, store.TenantsName)
+	nameless, err := store.OpenTenant(ctx, filepath.Join(tenants, store.TenantName("")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = errors.Join(nameless.Close(), os.WriteFile(filepath.Join(tenants, "notes.txt"), []byte("stray"), 0o600),
+		os.WriteFile(store.TenantPath(lost, users[0])+"-journal", []byte("stray"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := newReplica(bucket, lost).Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := newReplica(bucket, fresh).Restore(ctx); err != nil || restored.Files != 1+len(users) {
+		t.Fatalf("Restore = %v, %v; want control.db and the %d users' tenant files", restored, err, len(users))
+	}
+}
+
 // A restore that fails on a tenant file leaves control.db out, so the next boot restores again, and then whole.
 func TestARestoreThatFailsLeavesNoControlDB(t *testing.T) {
 	t.Parallel()
