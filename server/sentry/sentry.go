@@ -171,14 +171,22 @@ func (c *Client) post(r logging.Report) error {
 
 // fingerprint says which reports are alike: the same message, transaction, tags, panic type and innermost frame.
 func fingerprint(r logging.Report) string {
-	parts := []string{r.Message(), r.Transaction(), r.Exception()}
-	for _, k := range slices.Sorted(maps.Keys(r.Tags())) {
-		parts = append(parts, k+"="+r.Tags()[k])
-	}
+	parts := append([]string{r.Message(), r.Transaction(), r.Exception()}, tagParts(r)...)
 	if frames := r.Frames(); len(frames) > 0 {
 		parts = append(parts, frames[0].String())
 	}
 	return strings.Join(parts, "\x00")
+}
+
+// tagParts are r's tags as key=value, in key order: what tells alike reports apart beside the message, in fingerprint
+// and in the fingerprint Sentry groups events by.
+func tagParts(r logging.Report) []string {
+	tags := r.Tags()
+	parts := make([]string, 0, len(tags))
+	for _, k := range slices.Sorted(maps.Keys(tags)) {
+		parts = append(parts, k+"="+tags[k])
+	}
+	return parts
 }
 
 // event is a Sentry event: every field it may carry is here, and none other is ever sent.
@@ -232,10 +240,7 @@ func envelope(r logging.Report, environment string) ([]byte, error) {
 		EventID: hex.EncodeToString(id[:]), Timestamp: r.Time().UTC().Format(time.RFC3339Nano), Platform: "go",
 		Level: "error", Logger: "server", LogEntry: logEntry{r.Message()}, Transaction: r.Transaction(),
 		Environment: environment, Tags: r.Tags(), Extra: r.Extra(),
-		Fingerprint: []string{"{{ default }}", r.Message(), r.Transaction()},
-	}
-	for _, k := range slices.Sorted(maps.Keys(e.Tags)) {
-		e.Fingerprint = append(e.Fingerprint, k+"="+e.Tags[k])
+		Fingerprint: append([]string{"{{ default }}", r.Message(), r.Transaction()}, tagParts(r)...),
 	}
 	if frames := r.Frames(); r.Exception() != "" || len(frames) > 0 {
 		x := exception{Type: r.Exception(), Value: r.Message()}
