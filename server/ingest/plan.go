@@ -29,8 +29,10 @@ const (
 // canonical is t as a canonical UTC instant.
 func canonical(t time.Time) string { return t.UTC().Format(llm.InstantLayout) }
 
-// SenderRef is the stored identity of one sender of a chat: a tenant file never holds a network's sender id, and a
-// memory's speaker and subject name one sender alike in every window of the chat.
+// SenderRef is the stored identity of one sender of a chat: a tenant file holds it rather than a network's sender
+// id, and a memory's speaker and subject name one sender alike in every window of the chat. It is personal data, an
+// unkeyed SHA-256 of the chat key and the sender id, which hashing candidate phone numbers reverses: never log it or
+// send it to Sentry (NF-12).
 func SenderRef(chatKey, senderID string) string {
 	return digest.Sum(digest.SenderRef, []any{chatKey, senderID})
 }

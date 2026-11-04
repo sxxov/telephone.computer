@@ -28,6 +28,8 @@ const (
 	// keys cite it.
 	PromptRevision Domain = "prompt_revision.v1"
 	// SenderRef names one sender of one chat (server/ingest), so a tenant file stores a memory's speaker and subject
-	// without the network's sender id; v1 stored the same digests.
+	// by it, not by the network's sender id; v1 stored the same digests. It is personal data: an unkeyed SHA-256 of the
+	// chat key and the sender id, which hashing candidate phone numbers reverses. Never log it or send it to Sentry
+	// (NF-12).
 	SenderRef Domain = "sender_ref.v1"
 )
