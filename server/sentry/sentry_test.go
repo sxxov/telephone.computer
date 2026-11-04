@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strconv"
@@ -20,8 +19,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
@@ -29,12 +27,6 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
 )
-
-// open admits every call, as session.Gate admits SignIn: what a call's failure reports is the subject here, not who may
-// call.
-func open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (context.Context, error) {
-	return ctx, nil
-}
 
 // project is the Sentry project the tests report to; nothing leaves the process.
 var project = config.Reports{
@@ -74,18 +66,14 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			log := logtest.New(t)
 			up := &ingest{}
 			reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
-			mux := api.NewMux(logging.NewReporting(log, reports), open)
-			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state(tc.call)))
-			ts := httptest.NewUnstartedServer(nil)
-			ts.Config = api.NewServer(mux, logging.New(log))
-			ts.Start()
 			authorized := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 				return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 					req.Header().Set("Authorization", "Bearer "+logtest.Sentinel)
 					return next(ctx, req)
 				}
 			})
-			client := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithInterceptors(authorized))
+			ts, client := apitest.ServeState(logging.NewReporting(log, reports), tc.call,
+				connect.WithInterceptors(authorized))
 			if _, err := client.GetState(t.Context(), &apiv1.GetStateRequest{}); err == nil {
 				t.Fatal("the call succeeded")
 			}
@@ -192,13 +180,6 @@ func TestWithoutADSNNothingIsSent(t *testing.T) {
 			t.Errorf("an unset DSN sent %d reports and closed with %v, want none and nil", len(up.requests()), err)
 		}
 	})
-}
-
-// state serves api.v1.StateService through its generated handler: GetState calls the function.
-type state func(context.Context) (*apiv1.GetStateResponse, error)
-
-func (s state) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
-	return s(ctx)
 }
 
 // ingest stands in for Sentry's envelope endpoint: it keeps each request and answers it with answer, or 200 when answer

@@ -98,11 +98,12 @@ var Cgo []string
 
 // Harness are the test harness's packages: the template database files, the strict HTTP stub with its cassettes, the
 // captured log with the content sentinel, the child process a test is killed in (the fake clock is the standard
-// library's testing/synctest), and the server's data directories built as the server opens them. They alone hold the
-// tests' shared helpers, and they decode their own fixture files, which is where those enter.
+// library's testing/synctest), the server's data directories built as the server opens them, and the server's API
+// served as the server serves it. They alone hold the tests' shared helpers, and they decode their own fixture files,
+// which is where those enter.
 var Harness = []string{
 	Root + "/shared/sqlitetest", Root + "/shared/httpstub", Root + "/shared/logtest", Root + "/shared/killtest",
-	Root + "/server/store/storetest",
+	Root + "/server/store/storetest", Root + "/server/api/apitest",
 }
 
 // Recovers are the packages where a call or a deferred job enters and a panic fails exactly that one unit (RFC §7.4):

@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/logging"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -27,27 +28,6 @@ import (
 	"telephone.computer/shared/sensitive"
 	"telephone.computer/shared/window"
 )
-
-// state serves api.v1.StateService through its generated handler: GetState calls the function.
-type state func(context.Context) (*apiv1.GetStateResponse, error)
-
-func (s state) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
-	return s(ctx)
-}
-
-// open admits every call, as identity's gate admits SignIn.
-func open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (context.Context, error) {
-	return ctx, nil
-}
-
-// serveState starts the server NewServer configures over a mux serving getState as StateService, and returns a client
-// for it. The test closes the server before reading the log it wrote.
-func serveState(out io.Writer, getState state) (*httptest.Server, apiv1connect.StateServiceClient) {
-	mux := api.NewMux(logging.New(out), open)
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
-	ts := serve(mux, out)
-	return ts, apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
-}
 
 // signIn serves api.v1.AuthService through its generated handler: SignIn calls the function, and SignOut succeeds.
 type signIn func(context.Context, apiv1server.SignInRequest) (*apiv1.SignInResponse, error)
@@ -60,28 +40,20 @@ func (signIn) SignOut(context.Context, apiv1server.SignOutRequest) (*apiv1.SignO
 	return &apiv1.SignOutResponse{}, nil
 }
 
-// serve starts the server NewServer configures over mux; the test closes it before reading the log it wrote.
-func serve(mux *api.Mux, out io.Writer) *httptest.Server {
-	ts := httptest.NewUnstartedServer(nil)
-	ts.Config = api.NewServer(mux, logging.New(out))
-	ts.Start()
-	return ts
-}
-
 // A request that breaks the schema's rules is refused before its handler, through the generated handler, and neither
 // the refusal nor the log quotes it: SignIn's nonce is too short, and its token holds the sentinel.
 func TestABadRequestIsRefusedAtTheInterceptor(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
 	reached := 0
-	mux := api.NewMux(logging.New(log), open)
+	mux := api.NewMux(logging.New(log), apitest.Open)
 	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(signIn(func(context.Context,
 		apiv1server.SignInRequest,
 	) (*apiv1.SignInResponse, error) {
 		reached++
 		return &apiv1.SignInResponse{}, nil
 	})))
-	ts := serve(mux, log)
+	ts := apitest.Serve(mux, logging.New(log))
 	client := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
 	request := func(nonce string) *apiv1.SignInRequest {
 		return &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_GOOGLE, IdToken: logtest.Sentinel, Nonce: nonce,
@@ -145,7 +117,7 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 			t.Parallel()
 			log := logtest.New(t)
 			mux := api.NewMux(logging.New(log), gate)
-			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state(func(ctx context.Context) (
+			api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(apitest.State(func(ctx context.Context) (
 				*apiv1.GetStateResponse, error,
 			) {
 				if who := ctx.Value(caller{}); who != "user-1" {
@@ -184,7 +156,7 @@ func TestTheGateDecidesBeforeTheBodyIsRead(t *testing.T) {
 func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
-	ts, client := serveState(log, func(context.Context) (*apiv1.GetStateResponse, error) {
+	ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 		panic(errors.New(logtest.Sentinel))
 	})
 	_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
@@ -241,7 +213,7 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log := logtest.New(t)
-			ts, client := serveState(log, func(context.Context) (*apiv1.GetStateResponse, error) {
+			ts, client := apitest.ServeState(logging.New(log), func(context.Context) (*apiv1.GetStateResponse, error) {
 				return nil, tc.err
 			})
 			_, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
@@ -259,11 +231,11 @@ func TestAServerErrorReachesTheClientOnlyAsInternalError(t *testing.T) {
 func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
-	mux := api.NewMux(logging.New(log), open)
+	mux := api.NewMux(logging.New(log), apitest.Open)
 	mux.Handle("GET /boom/{secret}", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		panic(logtest.Sentinel + r.PathValue("secret"))
 	}))
-	ts := serve(mux, log)
+	ts := apitest.Serve(mux, logging.New(log))
 	res, err := ts.Client().Get(ts.URL + "/boom/" + logtest.Sentinel + "?q=" + logtest.Sentinel)
 	if err == nil {
 		t.Errorf("the panicking route answered %s, want the connection closed", res.Status)
@@ -284,7 +256,7 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
 	t.Parallel()
 	reached := 0
-	ts, _ := serveState(io.Discard, func(context.Context) (*apiv1.GetStateResponse, error) {
+	ts, _ := apitest.ServeState(logging.New(io.Discard), func(context.Context) (*apiv1.GetStateResponse, error) {
 		reached++
 		return &apiv1.GetStateResponse{}, nil
 	})
@@ -363,7 +335,7 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 			err  error
 		}
 		read := make(chan result)
-		mux := api.NewMux(logging.New(io.Discard), open)
+		mux := api.NewMux(logging.New(io.Discard), apitest.Open)
 		mux.Handle("POST /upload", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(r.Body)
 			read <- result{string(body), err}
@@ -413,9 +385,9 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	reached := 0
-	mux := api.NewMux(logging.New(io.Discard), open)
+	mux := api.NewMux(logging.New(io.Discard), apitest.Open)
 	mux.Handle("GET /", http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached++ }))
-	ts := serve(mux, io.Discard)
+	ts := apitest.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
 	for _, tc := range []struct {
 		size   int
@@ -448,7 +420,7 @@ func TestHealthzServesTheMarkerFromTheVolume(t *testing.T) {
 	var out strings.Builder
 	marker := []byte("volume ABC created 2026-11-03T12:24:22Z\n")
 	var markerErr error
-	mux := api.NewMux(logging.New(&out), open)
+	mux := api.NewMux(logging.New(&out), apitest.Open)
 	replicated := "replicated control.db through never\n"
 	mux.Handle("GET /healthz", api.Healthz(func() ([]byte, error) { return marker, markerErr }, boot,
 		func() string { return replicated }, logging.New(&out)))
