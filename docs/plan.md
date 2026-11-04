@@ -53,7 +53,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-12 | Build sign-in and devices | server-engineer | — | G1 | in review |
 | V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | todo |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
@@ -61,7 +60,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14 (the envelopes: O-20) | G1 | todo |
 | V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | todo |
-| V2-38 | Rerun the lint fixture test when the lint config changes | tooling-engineer | — | G1 | todo |
+| V2-38 | Rerun the lint fixture test when the lint config changes | tooling-engineer | — | G1 | in progress |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
@@ -392,22 +391,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
-### V2-12 · Build sign-in and devices
-**Role** server-engineer · **With** security-engineer (blocking review) · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§7.9](architecture/rfc-v3.md#79-api)
-- **Goal.** People sign in with Apple or Google, and agents with the dev provider in dev and staging only.
-- **Notes.** ID-token checks: JWKS cache, issuer, audience, expiry, issue time, and a nonce accepted once. Sessions are
-  opaque, stored hashed and bound to the device. `DeviceService` is complete. Sign in with Apple is live only after
-  O-6, so Google and dev come first. Its first api.v1 rule also proves, through a generated handler, that a bad
-  request is refused at the interceptor (V1-11 tested the interceptor directly), then deletes `server/api`'s test-only
-  `Admit` and server/go.mod's protovalidate-testing require. Connect reads up to about 22 MiB of body before any
-  interceptor runs, so the session is checked before the body is read (V1-11's security review). The session check is
-  the server's first read path, so it brings RFC §7.2's read pool: `server/store`'s `openFile` gives each file its one
-  writer and a read-only pool, which control.db and the tenant files opened later share. An L4 test shows a read
-  answered while a write transaction is open. Before its first
-  messages, the contracts engineer makes check:sensitivity refuse a CONTENT field that isn't text, and `Any`, `Struct`,
-  `Value` and `ListValue`; api.v1 uses optional scalars, not wrapper types (V1-25's security review).
-- **Done when.** L4 tests cover every token failure, and the dev provider is absent from production config.
-
 ### V2-13 · Build state, minimal Spaces and `authz`
 **Role** server-engineer · **RFC** [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache) [§7.8](architecture/rfc-v3.md#78-how-devices-learn-of-server-changes) [§7.9](architecture/rfc-v3.md#79-api)
 - **Goal.** Enough Space to fund G1, behind one authorization door.
@@ -424,7 +407,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
     an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
     Mount's per-service options narrow to a `server/api` option that can only lower the read limit: Connect's is
-    last-wins and 0 means unlimited (V2-12's security review).
+    last-wins and 0 means unlimited (V2-12's security review);
+  - a boot that restored `control.db` refuses ID tokens issued before it, since a restore loses the last pass's nonce
+    rows and a captured sign-in could otherwise be replayed within its five minutes (V2-12's security review);
+  - no code calls `.Meta()` on a shared `*connect.Error` such as `session.ErrSignIn`: its headers would reach every
+    call refused with it, so a handler that decorates an error wraps a new one (V2-12's security review);
+  - in its first commit, V2-12's conformance leftovers: `tools/internal/privacy/privacy_test.go` uses
+    `privacy.Timestamp` in both columns; `server/identity/session/session_test.go`'s refusal cases become named
+    subtests with `t.Parallel` (add-test step 2); `server/api/api_test.go`'s comment names `session.Gate`.
 - **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
 
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
@@ -769,7 +759,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V3-02 · Sign in on iOS
 **Role** ftue-growth-specialist · **With** ios-engineer · **RFC** [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email)
 - **Goal.** Signing in takes one tap.
-- **Notes.** Google and the dev provider now. Sign in with Apple arrives in V4-10, after O-6.
+- **Notes.** Google and the dev provider now. Sign in with Apple arrives in V4-10, after O-6. `DeviceDescription.model`
+  is NONE, so the app sends the hardware model, never the name the person gave the device (V2-12's security review).
 - **Done when.** A fresh install signs in against staging-v3 on the Simulator.
 
 ### V3-03 · Link a network on iOS
@@ -954,7 +945,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** People control their devices, linked accounts, data and notifications.
 - **Notes.** Devices and revoke; linked networks and unlink; notification settings (every message notifies, honouring
   the source's mute); account deletion and erase. The deletion screen states how long erasure takes, and no backup
-  retention, since the bucket is the only backup (RFC §7.7).
+  retention, since the bucket is the only backup (RFC §7.7). The device list shows the hardware model, never a name
+  the person gave the device, and has neither a cap nor paging yet (V2-12).
 - **Done when.** The ID, NO-3 and ME-7 rows are evidenced on both platforms.
 
 ### V4-06 · Build erasure
@@ -972,7 +964,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - moving `REPLICA` leaves the old location's copies, which erasure can't reach, so a move purges the old location
     (fly.toml's note beside `REPLICA`);
   - the product steward rewords ME-7 and the deletion copy's pending note: with no backup retention, the deletion
-    screen states how long erasure takes (RFC §7.7; V1-12's security review).
+    screen states how long erasure takes (RFC §7.7; V1-12's security review);
+  - the deletion transaction deletes the `users` row, so devices and push registrations go by cascade. Otherwise a
+    returning person reuses the deleted id, and every boot erases their new tenant file. Test: the same provider
+    account signs in again and gets a new id that isn't in `deletion_log`;
+  - `openFile` turns on `secure_delete`, so revoked rows, deleted users' digests and deleted memories don't stay in
+    the volume's free pages; the bucket's copies are already clean (V2-12's security review).
 - **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
   has answered, the account stays gone.
 
