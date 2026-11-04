@@ -56,7 +56,7 @@ func Of(root, work string) ([]string, error) {
 	modules := make([]string, 0, len(parsed.Use))
 	for _, use := range parsed.Use {
 		dir := path.Join(path.Dir(work), filepath.ToSlash(use.Path))
-		if path.IsAbs(filepath.ToSlash(use.Path)) || dir == ".." || strings.HasPrefix(dir, "../") {
+		if path.IsAbs(filepath.ToSlash(use.Path)) || scope.Within(dir, "..") {
 			return nil, fmt.Errorf("%s: %s is outside the repository", file, use.Path)
 		}
 		modules = append(modules, dir)

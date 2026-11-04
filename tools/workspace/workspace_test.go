@@ -24,6 +24,8 @@ func TestModules(t *testing.T) {
 		{"single uses", "go 1.27.0\nuse ./shared\nuse tools/\n", []string{"shared", "tools"}, false},
 		{"no module", "go 1.27.0\n", nil, true},
 		{"outside the repository", "go 1.27.0\nuse ../elsewhere\n", nil, true},
+		{"the repository's parent", "go 1.27.0\nuse ..\n", nil, true},
+		{"a folder whose name starts with two dots", "go 1.27.0\nuse ./..x\n", []string{"..x"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
