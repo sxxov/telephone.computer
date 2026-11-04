@@ -39,7 +39,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
 | ID | Ticket | Role | Needs | Gate | Status |
 | --- | --- | --- | --- | --- | --- |
-| V1-12 | Run the restore drill | server-engineer | — | S1 | in review |
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
@@ -125,15 +124,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ---
 
 ## Sprint 1: foundations (exit: check and gate run, seed cases recorded, restore drill passed)
-
-### V1-12 · Run the restore drill
-**Role** server-engineer · **With** systems-debugger · **RFC** [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§14](architecture/rfc-v3.md#14-risks) (R4, R9)
-- **Goal.** Prove we can lose the host and come back, with deleted accounts staying deleted.
-- **Notes.** Replication intervals: 10 s for `control.db`, 60 s for tenant files. 5,000 synthetic tenant files are
-  replicated, destroyed, restored and timed, then a synthetic deletion log is re-applied. V4-06 re-runs the drill
-  with the real one. Also measure Fly's proxy limits
-  (request duration, body size) and the monthly cost.
-- **Done when.** Restore time, cost and proxy limits are in the commit body, and the drill is a `mise` task.
 
 ### V1-14 · Record the seed cases from the test number
 **Role** mautrix-engineer · **With** device-lab-engineer · **RFC** [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer)
@@ -451,7 +441,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with;
   - state and chat versions drawn from the clock (V2-20's too), so a restored server never issues one a device holds;
     and `server/replica`'s wait for a landed `control.db` copy before a write that removes access answers, first for
-    unassignment, converting V2-12's device revocation in the same effort (RFC §7.2);
+    unassignment, converting V2-12's device revocation in the same effort (RFC §7.2). Once identity's id type
+    exists, `restorable` in `server/replica` refuses a tenant key whose user is not one (V1-12's security review);
   - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
     an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
     Mount's per-service options narrow to a `server/api` option that can only lower the read limit: Connect's is
@@ -546,8 +537,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the server refuses to boot when `GODEBUG` holds `http2debug`, which makes net/http log the Authorization header
     and the start of every body (V2-14's security review);
   - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
-    keeps no versions and the volume has no scheduled snapshots; the product steward records where Tigris stores and
-    caches the data (V1-12's security review);
+    keeps no versions and the volume has no scheduled snapshots, and that the snapshots taken before V1-12 turned them
+    off have expired (about 2026-11-09); the product steward records where Tigris stores and caches the data; none of
+    `GODEBUG`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or the proxy variables is set on the machine, since the Go runtime and
+    its libraries read them; an L4 test that every key a pass writes is one `restorable` accepts, since one stray file
+    would otherwise fail every restore (V1-12's security reviews);
   - the lag alert fires on the age of each set's "replicated through" time, which runs to the interval plus the pass
     (passes took up to 89 s in V1-12's drill), and another on the `control.db` pass's own duration, since a pass that
     outgrows 10 s moves `control.db` to WAL shipping (RFC §7.2; V1-12's systems review);
@@ -850,6 +844,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
     verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
     engineer reviews.
+  - Every `Background` carries a deadline, and ON_STOP has none: the lifecycle adaptor chooses the bound it sends and
+    says why in its doc (V2-06's contracts review).
 
   From V1-19's contracts review: Theme.Telephone inherits Material's window background (#FAFAFA, #303030), so
   launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in
@@ -939,7 +935,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     V1-12's one erasure function, which removes the bucket's copy before the file;
   - `deletion_log` gains a finished mark, so every boot re-queues unfinished erasures;
   - the user's tenant handles close before erasure so nothing recreates the file, and a tenant file with no account
-    is erasable (V1-12's security review).
+    is erasable (V1-12's security review);
+  - a deferred step counts any `Erase` error, its context's end included, as not done, and retries it;
+  - moving `REPLICA` leaves the old location's copies, which erasure can't reach, so a move purges the old location
+    (fly.toml's note beside `REPLICA`);
+  - the product steward rewords ME-7 and the deletion copy's pending note: with no backup retention, the deletion
+    screen states how long erasure takes (RFC §7.7; V1-12's security review).
 - **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
   has answered, the account stays gone.
 
