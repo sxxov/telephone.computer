@@ -44,7 +44,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
 | V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in review |
-| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | todo |
+| V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
@@ -144,8 +144,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   another person run in the owner's session (O-9). The recorder takes companion slot 1. Record
   no poll votes or encrypted reactions until the scrubber has synthetic keys for them (V1-13's `doc.go`), and no
   locations, payments, events or business messages until the security engineer has looked: some of their integer
-  fields hold content. Once the first recording is approved, the replay and tap tests read it instead of hand-built
-  payloads, and `fakeSession` goes.
+  fields hold content.
+  - The cases the test number records alone are on main, and the tests read them. Left: the cases that need another
+    person's messages (O-9). After them, the recorder unlinks from slot 1 and its private originals are deleted.
 - **Done when.** Scrubbed fixtures for every seed case are committed after review.
 
 ### V1-16 · Measure the wrong-doorbell rate on Android
