@@ -18,9 +18,17 @@ Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` p
 
 ## Revisions (L01)
 
-Each Go module's `go.mod` and `go.sum` (`replace` lines included) and each app's dependency lock files are the record of
-exact revisions. This file copies no version. The release check generates the inventory from them. Today that means
-v1's [`go.mod`](../packages/client/messenger/modules/connector-runtime/go/go.mod); v3's modules join when they exist.
+Each Go module's `go.mod` and `go.sum` (`replace` lines included), the workspace's `go.work` and `go.work.sum`, and
+each app's dependency lock files are the record of exact revisions. This file copies no version. The release check
+builds the inventory from what each build links, never from one `go.mod` alone. The apps' Go is `./core/api`, which
+gomobile binds in workspace mode. There, every v3 module's requirements decide the core's versions, so a version can
+be above what `core/go.mod` names. The inventory is the output of
+`go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./core/api`. It runs from the repository root, with
+the bind's `GOFLAGS`, once with `GOOS=ios` and once with `GOOS=android`. To that output it adds gomobile's bind runtime
+(`golang.org/x/mobile`, at `core/go.mod`'s pin). The server's inventory is listed the same way from `./server/...`.
+Until v1's cutover (V5-01), v1's [`go.mod`](../packages/client/messenger/modules/connector-runtime/go/go.mod) is the
+record for the v0.x build. The Android app's other dependencies are in `android/gradle/libs.versions.toml`, checked by
+`android/gradle/verification-metadata.xml`. The iOS app's go in its resolved packages once it has any.
 
 ## Copied and changed files (L01, L03)
 

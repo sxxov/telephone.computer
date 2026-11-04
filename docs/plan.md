@@ -49,7 +49,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-06 | Define core API v1 and the lifecycle | core-engineer | — | G2a | in review |
 | V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | todo |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
@@ -298,33 +297,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** A replay links through the generic steps at the core API. The dev client then uses them live
   (V2-10).
 
-### V2-06 · Define core API v1 and the lifecycle
-**Role** core-engineer · **With** contracts-engineer · **RFC** [§5.5](architecture/rfc-v3.md#55-the-api-the-apps-use) [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background) [§6.3](architecture/rfc-v3.md#63-state-and-navigation)
-- **Goal.** Both apps get everything through one generated API, and the OS reaches the core only through lifecycle
-  calls.
-- **Notes.** It defines:
-  - `schema/core`: lifecycle; `ObserveInbox`, `ObserveTimeline`, `ObserveChat`, `ObserveLogin`,
-    `ObserveSyncStatus` and `ObserveContacts`; the v1 commands, `StartChat` among them (CH-14); write outcomes as closed types;
-  - `Start`, `Foreground`, `Background`, `Wake` and `NetworkChanged`;
-  - a foreground probe that reconnects at once;
-  - with the contracts engineer, the generated platform-host side: its service, the Swift and Kotlin dispatchers and
-    the Go client, none of which exist yet;
-  - `schema/core` under the same sensitivity rules as api.v1: check:sensitivity covers it, and the content analyzer
-    links it, so the core's logs rest on the analyzer, not on review (V1-25's security review);
-  - `core/api` says in its Go docs that `Core`'s methods and `Subscription.Cancel` are safe from any thread, called
-    concurrently. iOS's CoreBinding relies on it;
-  - the first core file that only a phone build compiles (`_ios.go`, `_android.go`) comes with a `GOOS=ios` or
-    `GOOS=android` entry in `workspace.Configurations`, or the analysed check fails it (V1-27's security review);
-  - from V2-01's conformance review, with the contracts engineer:
-    - before the observed queries, the plugin emits Go's side of `observe.proto`'s observed response, a constraint
-      plus a constructor per response, in a schema and codegen commit that lands first. `core/store/diff.go`'s
-      hand-written `Row` and `Update[R]` then go;
-    - `Diff`'s cases (before, update, after) become a golden in `tools/codegen/testdata`, which WireTest.kt and
-      WireTests.swift apply with the real `applyTo`. `core/store/diff_test.go`'s Go port of `applyTo` then goes;
-    - the lifecycle lets a test close the core's store, so `core/api`'s tests run in a synctest bubble.
-- **Done when.** The generated fake drives a preview, and a replay proves a half-open socket reconnects within 3 s
-  of `Foreground`.
-
 ### V2-33 · Drive bridgev2's own calls from the lifecycle
 **Role** core-engineer · **With** mautrix-engineer · **RFC** [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background) [§5.2](architecture/rfc-v3.md#52-layout)
 - **Goal.** The lifecycle calls bridgev2 itself, and the network package adds only the probe.
@@ -372,7 +344,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** test-architect · **With** mautrix-engineer · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
 - **Goal.** Protocol regressions fail the per-commit check, through the real connector, bridgev2 and Matrix side.
 - **Notes.** It uses V2-27's player and Noise-level fake. Goldens cover the read-model output. Sockets are covered:
-  keepalive, half-open connections and reconnect. Every upstream bump re-runs the suite.
+  keepalive, half-open connections and reconnect, among them a half-open socket replaced within 3 s of `Foreground`,
+  which V2-06 proved only against its `Link` fake. Every upstream bump re-runs the suite.
 - **Done when.** All seed cases run in `mise run check` within 30 s.
 
 ### V2-09 · Add the Meta canaries
@@ -844,8 +817,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
     verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
     engineer reviews.
-  - Every `Background` carries a deadline, and ON_STOP has none: the lifecycle adaptor chooses the bound it sends and
-    says why in its doc (V2-06's contracts review).
+  - Every `Background` carries a deadline, and ON_STOP has none (V2-06's contracts review). Before the adaptor is
+    written, the chief architect decides who owns that bound, since a number chosen in Kotlin would be a limit outside
+    Go (§8.4, §5.5; V2-06's conformance review).
 
   From V1-19's contracts review: Theme.Telephone inherits Material's window background (#FAFAFA, #303030), so
   launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in
