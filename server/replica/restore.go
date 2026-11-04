@@ -18,7 +18,7 @@ import (
 const fetchers = 16
 
 // Restore runs at every boot, before store.Open and Run. It first removes what a process killed while writing left on
-// the volume: the passes' snapshots waiting in tmpName, which no erasure would find, and files written only in part
+// the volume: the passes' snapshots waiting in TmpName, which no erasure would find, and files written only in part
 // (store.Partial). Then, when control.db is not there, the first boot on a new volume, such as after the host was
 // lost, it copies the bucket into the data directory. A boot with control.db, or with an empty bucket, the first boot
 // of all, restores nothing. store.Open then re-applies the deletion log.
@@ -82,7 +82,7 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 func removeLeftovers(dir string) error {
 	partial, err := filepath.Glob(filepath.Join(dir, "*"+store.Partial))
 	tenants, tenantsErr := filepath.Glob(filepath.Join(dir, store.TenantsName, "*"+store.Partial))
-	err = errors.Join(err, tenantsErr, os.RemoveAll(filepath.Join(dir, tmpName)))
+	err = errors.Join(err, tenantsErr, os.RemoveAll(filepath.Join(dir, TmpName)))
 	for _, p := range append(partial, tenants...) {
 		err = errors.Join(err, os.Remove(p))
 	}

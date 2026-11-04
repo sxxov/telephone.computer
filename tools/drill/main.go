@@ -108,18 +108,17 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	if probes {
 		measure(ctx, f, restored.machine, out)
 	}
-	// A deployment that keeps old copies fails the drill, once the rest has run.
-	deployed := deployment(ctx, f, restored.machine, out)
-	if err := errors.Join(report(ctx, f.app, out), alerts(ctx, f, restored.machine, out)); err != nil {
-		return errors.Join(deployed, err)
-	}
+	// A deployment that keeps old copies, a report Sentry did not take or an alert that did not fire fails the drill,
+	// once the rest has run and the prefix is purged.
+	checked := errors.Join(deployment(ctx, f, restored.machine, out), report(ctx, f.app, out),
+		alerts(ctx, f, restored.machine, out))
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
-		return errors.Join(deployed, err)
+		return errors.Join(checked, err)
 	}
 	purged = p.Left == 0
 	_, _ = fmt.Fprintf(out, "purged %d copies under %s, leaving %d\n", p.Copies, p.Prefix, p.Left)
-	return errors.Join(deployed, f.destroy(ctx, restored.machine, restored.volume))
+	return errors.Join(checked, f.destroy(ctx, restored.machine, restored.volume))
 }
 
 // build pushes the server's image, labelled with the run's name, and builds the agent for a Fly machine into dir.

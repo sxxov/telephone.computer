@@ -6,11 +6,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"telephone.computer/server/alert"
+	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/tools/drill/synthetic"
@@ -26,39 +28,63 @@ const (
 	fillerName = ".drill-filler"
 	// fullPercent is how full the late step makes the volume: past alert.DiskPercent.
 	fullPercent = alert.DiskPercent + 5
+	// settle bounds how long undo waits for the copy to catch up: control.db's pass, a minute's tenant files pass, and
+	// room for the copy of control.db at its slow step's size.
+	settle = 3 * time.Minute
 )
 
 // provoke does one step of making each alert fire on the server's machine (tools/drill's alerts phase):
 //   - slow grows control.db, so its next copy is slower than its interval;
-//   - late schedules deferred work first due two hours ago that no handler runs, fills the volume past
-//     alert.DiskPercent, and makes control.db unreadable to the server, whose open handle goes on working while every
-//     copy fails, so the copy falls behind;
-//   - undo makes control.db readable again and empties the volume of the filler.
+//   - late makes the replica's snapshot folder unusable to the server, so every copy fails and the copy falls behind,
+//     then schedules deferred work first due two hours ago that no handler runs, a change the next pass fails to copy,
+//     and fills the volume past alert.DiskPercent;
+//   - undo makes the snapshot folder usable again, puts the late work off for a year, empties the volume of the
+//     filler, and waits until every change before it is in the bucket, so no pass is copying when the drill purges.
+//
+// Making control.db itself unreadable is no use: the server's connections hold a lock on it, so SQLite keeps each
+// closed connection's descriptor and the next snapshot reopens the file through it, as the drill saw.
 func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, error) {
 	control := filepath.Join(s.config.DataDir, store.ControlName)
+	snapshots := filepath.Join(s.config.DataDir, replica.TmpName)
 	filler := filepath.Join(s.config.DataDir, fillerName)
 	switch step {
 	case "slow":
 		return synthetic.Provoked{Did: []string{fmt.Sprintf("added %d MiB to control.db", fillerMiB)}}, grow(ctx, control)
 	case "late":
-		err := schedule(ctx, control, controldb.ScheduleDeferredParams{
-			Kind: "drill-late", Key: "late", DueAt: time.Now().Add(-2 * time.Hour).UnixMilli(), Payload: []byte{},
-		})
+		err := os.MkdirAll(snapshots, 0o700)
+		if err == nil {
+			err = os.Chmod(snapshots, 0)
+		}
+		if err == nil {
+			err = schedule(ctx, control, late(time.Now().Add(-2*time.Hour)))
+		}
 		var wrote int64
 		if err == nil {
 			wrote, err = fill(s.config.DataDir, filler)
 		}
-		if err == nil {
-			err = os.Chmod(control, 0)
-		}
 		return synthetic.Provoked{Did: []string{
+			"made the replica's snapshot folder unusable to the server",
 			"scheduled work first due 2h ago that no handler runs",
 			fmt.Sprintf("filled the volume to %d%% with %d MiB", fullPercent, wrote>>20),
-			"made control.db unreadable to the server",
 		}}, err
 	case "undo":
-		err := errors.Join(os.Chmod(control, 0o600), os.Remove(filler))
-		return synthetic.Provoked{Did: []string{"made control.db readable again", "removed the filler"}}, err
+		start := time.Now()
+		removed := os.Remove(filler)
+		if errors.Is(removed, fs.ErrNotExist) { // the late step did not get as far
+			removed = nil
+		}
+		err := errors.Join(os.MkdirAll(snapshots, 0o700), os.Chmod(snapshots, 0o700),
+			schedule(ctx, control, late(start.AddDate(1, 0, 0))), removed)
+		if err == nil {
+			undone := time.Now() // after the last change undo makes
+			settling, cancel := context.WithTimeout(ctx, settle)
+			defer cancel()
+			_, err = wait(settling, s, undone.Format(time.RFC3339Nano), false)
+		}
+		return synthetic.Provoked{Did: []string{
+			"made the snapshot folder usable again", "put the late work off for a year", "removed any filler",
+			fmt.Sprintf("the copy caught up in %s", time.Since(start).Round(time.Second)),
+		}}, err
 	}
 	return synthetic.Provoked{}, fmt.Errorf("no step %q", step)
 }
@@ -92,6 +118,11 @@ func grow(ctx context.Context, path string) error {
 		}
 	}
 	return nil
+}
+
+// late is the work the late step schedules, which no handler runs, due at due.
+func late(due time.Time) controldb.ScheduleDeferredParams {
+	return controldb.ScheduleDeferredParams{Kind: "drill-late", Key: "late", DueAt: due.UnixMilli(), Payload: []byte{}}
 }
 
 // schedule schedules work in control.db at path, in a write of its own.

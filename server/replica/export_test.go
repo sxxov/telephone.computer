@@ -13,12 +13,8 @@ import (
 	"telephone.computer/server/logging"
 )
 
-const (
-	// Margin is how much earlier than the last pass's start a change still counts as new.
-	Margin = margin
-	// TmpName is the directory in the data directory where snapshots wait for their PUT.
-	TmpName = tmpName
-)
+// Margin is how much earlier than the last pass's start a change still counts as new.
+const Margin = margin
 
 // Markers are the paths of the passes' markers in the data directory dir.
 func Markers(dir string) []string {

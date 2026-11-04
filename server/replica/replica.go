@@ -59,8 +59,9 @@ const (
 	margin = 2 * time.Second
 	// copiers is how many files a pass copies at once: each holds one snapshot on the volume and one request.
 	copiers = 8
-	// tmpName is the directory in the data directory where snapshots wait for their PUT.
-	tmpName = ".replica-tmp"
+	// TmpName is the directory in the data directory where snapshots wait for their PUT, which the restore drill makes
+	// unusable so that every copy fails.
+	TmpName = ".replica-tmp"
 	// failedName ends the name of the file, beside a set's marker, listing the keys its last pass failed to copy.
 	failedName = ".failed"
 	// SlowPass is the message of a pass slower than its set allows, which the restore drill finds in the log.
@@ -241,7 +242,7 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 			changed = append(changed, key)
 		}
 	}
-	tmp := filepath.Join(r.dir, tmpName)
+	tmp := filepath.Join(r.dir, TmpName)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
 	}
