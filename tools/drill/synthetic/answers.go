@@ -59,9 +59,11 @@ type Purged struct {
 	Copies, Left int
 }
 
-// Storage is the agent's storage answer: whether the bucket keeps old versions, as S3 names it, which must be empty.
-type Storage struct {
+// Deployment is the agent's deployment answer: whether the bucket keeps old versions, as S3 names it, and which of
+// server/config's Runtime variables the server's environment sets. Both must be empty.
+type Deployment struct {
 	Versioning string
+	Runtime    []string
 }
 
 // Provoked is the agent's provoke answer: what the step did, a phrase each.

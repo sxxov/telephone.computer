@@ -9,7 +9,8 @@
 //     and times it;
 //  5. checks every restored file and that every deleted user stays deleted, in the volume and in the bucket;
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
-//  7. checks the bucket keeps no versions and no volume of the app has scheduled snapshots;
+//  7. checks the deployment: the bucket keeps no versions, no volume of the app has or keeps snapshots, and the
+//     server's environment sets none of server/config's Runtime variables;
 //  8. forces a panic in a Connect call served as the server serves one, here, and checks Sentry takes its reports;
 //  9. makes each alert fire once on the restored machine (server/alert, and a slow control.db pass), finding its line
 //     in the machine's log, then puts the volume back;
@@ -107,19 +108,18 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	if probes {
 		measure(ctx, f, restored.machine, out)
 	}
-	if err := errors.Join(storage(ctx, f, restored.machine, out), report(ctx, f.app, out)); err != nil {
-		return err
-	}
-	if err := alerts(ctx, f, restored.machine, out); err != nil {
-		return err
+	// A deployment that keeps old copies fails the drill, once the rest has run.
+	deployed := deployment(ctx, f, restored.machine, out)
+	if err := errors.Join(report(ctx, f.app, out), alerts(ctx, f, restored.machine, out)); err != nil {
+		return errors.Join(deployed, err)
 	}
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
-		return err
+		return errors.Join(deployed, err)
 	}
 	purged = p.Left == 0
 	_, _ = fmt.Fprintf(out, "purged %d copies under %s, leaving %d\n", p.Copies, p.Prefix, p.Left)
-	return f.destroy(ctx, restored.machine, restored.volume)
+	return errors.Join(deployed, f.destroy(ctx, restored.machine, restored.volume))
 }
 
 // build pushes the server's image, labelled with the run's name, and builds the agent for a Fly machine into dir.

@@ -119,11 +119,12 @@ func (l *lines) find(s string) string {
 	return ""
 }
 
-// storage checks what keeps the data beside the server: the bucket keeps no versions, and no volume of the app has
-// Fly's scheduled snapshots, since an older copy would bring back a deleted account or removed access.
-func storage(ctx context.Context, f *fly, machine string, out io.Writer) error {
-	var s synthetic.Storage
-	if err := f.agent(ctx, machine, &s, "storage"); err != nil {
+// deployment checks how the server is deployed beside machine's server: no volume of the app has Fly's scheduled
+// snapshots or keeps a snapshot, and the bucket keeps no versions, since an older copy would bring back a deleted
+// account or removed access; and the server's environment sets none of server/config's Runtime variables.
+func deployment(ctx context.Context, f *fly, machine string, out io.Writer) error {
+	var d synthetic.Deployment
+	if err := f.agent(ctx, machine, &d, "deployment"); err != nil {
 		return err
 	}
 	listed, err := f.run(ctx, "volumes", "list", "--json")
@@ -137,19 +138,34 @@ func storage(ctx context.Context, f *fly, machine string, out io.Writer) error {
 	if err := json.Unmarshal(listed, &volumes); err != nil {
 		return err
 	}
-	var snapshotted []string
+	var snapshotted, kept []string
 	for _, v := range volumes {
 		if v.AutoBackup {
 			snapshotted = append(snapshotted, v.ID)
 		}
+		snapshots, err := f.run(ctx, "volumes", "snapshots", "list", v.ID, "--json")
+		if err != nil {
+			return err
+		}
+		var s []struct{ ID string }
+		if err := json.Unmarshal(snapshots, &s); err != nil {
+			return err
+		}
+		if len(s) > 0 {
+			kept = append(kept, fmt.Sprintf("%s (%d)", v.ID, len(s)))
+		}
 	}
-	_, _ = fmt.Fprintf(out, "storage: bucket versioning %q; %d volumes, scheduled snapshots on %q\n", s.Versioning,
-		len(volumes), snapshotted)
-	if s.Versioning != "" || len(snapshotted) > 0 {
-		return errors.New("the bucket keeps versions or a volume has scheduled snapshots: an older copy would bring " +
-			"back deleted accounts")
+	_, _ = fmt.Fprintf(out, "deployment: bucket versioning %q; %d volumes, scheduled snapshots on %q, snapshots kept on "+
+		"%q; runtime variables set: %q\n", d.Versioning, len(volumes), snapshotted, kept, d.Runtime)
+	if d.Versioning != "" || len(snapshotted) > 0 || len(kept) > 0 {
+		err = errors.New("the bucket keeps versions or a volume keeps snapshots: an older copy would bring back deleted " +
+			"accounts")
 	}
-	return nil
+	if len(d.Runtime) > 0 {
+		err = errors.Join(err, errors.New("the server's machine sets variables the runtime or its libraries read: "+
+			"server/config's Runtime"))
+	}
+	return err
 }
 
 // panicked stands in for a Connect service whose call panics with a value naming a secret, as content would.

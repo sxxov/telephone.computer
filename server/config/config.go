@@ -3,10 +3,8 @@
 // Example read, so .env.example (gen/.env.example, which mise run gen writes) lists exactly what Load reads. Every
 // variable is required, or required when another's value needs it, or optional: Load names each one that is missing
 // and each value that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing
-// else in the server's code reads the environment. The AWS SDK reads a few settings of its own: a proxy (HTTPS_PROXY,
-// NO_PROXY), a retry mode (AWS_NEW_RETRIES_2026), and what its user agent and tracing report (AWS_EXECUTION_ENV,
-// Lambda's variables). The Go runtime and net/http read GOTRACEBACK and GODEBUG before main, so Load reads them only to
-// refuse the values that would write what the server holds in memory to disk or to the log.
+// else in the server's code reads the environment; the Go runtime and the server's libraries read a few variables of
+// their own, which Runtime lists and the deploy sets none of.
 package config
 
 import (

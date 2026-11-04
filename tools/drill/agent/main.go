@@ -9,7 +9,7 @@
 //	agent wait -serving                       wait until the server serves, after any restore
 //	agent verify -run R -tenants N -deleted D check the restored data directory and bucket against the run
 //	agent purge                               delete every copy under the drill's prefix, and nothing else
-//	agent storage                             say whether the bucket keeps versions
+//	agent deployment                          say whether the bucket keeps versions, and which runtime variables are set
 //	agent provoke -step slow|late|undo        make the alerts fire, then put the volume back
 //	agent probe -addr A                       serve the proxy probes on A until killed
 package main
@@ -91,9 +91,9 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return verify(ctx, server, run)
 	case "purge":
 		return purge(ctx, server)
-	case "storage":
+	case "deployment":
 		versioning, err := server.replica().Versioning(ctx)
-		return synthetic.Storage{Versioning: versioning}, err
+		return synthetic.Deployment{Versioning: versioning, Runtime: server.runtime}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
 	}
@@ -160,11 +160,13 @@ func actAsServer(s server) error {
 	return syscall.Setuid(s.uid)
 }
 
-// server is the server process beside the agent, and its real uid and gid.
+// server is the server process beside the agent, its real uid and gid, and which of config.Runtime its environment
+// sets, by name.
 type server struct {
 	pid      int
 	config   config.Config
 	uid, gid int
+	runtime  []string
 }
 
 // process reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data directory.
@@ -267,6 +269,11 @@ func findServer() (server, error) {
 			return server{}, err
 		}
 		s := server{pid: pid, config: c}
+		for _, name := range config.Runtime {
+			if _, set := env[name]; set {
+				s.runtime = append(s.runtime, name)
+			}
+		}
 		s.uid, s.gid, err = ids(pid)
 		return s, err
 	}

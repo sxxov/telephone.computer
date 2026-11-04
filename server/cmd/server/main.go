@@ -62,7 +62,7 @@ func main() {
 	if err == nil {
 		err = harden.Process(cfg.DataDir)
 	}
-	reports := sentry.New(cfg.Reports, &http.Client{}, logger)
+	reports := sentry.New(cfg.Reports, &http.Client{Transport: direct()}, logger)
 	if err == nil {
 		if !reports.On() {
 			logger.Warn("error reports are off: SENTRY_DSN is not set")
@@ -86,6 +86,14 @@ func main() {
 	}
 }
 
+// direct is the transport of the server's own HTTP clients, Sentry's and the identity providers' keys': net/http's
+// default, but taking no proxy from the environment, which only server/config reads.
+func direct() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	return t
+}
+
 // run boots with cfg and serves until ctx ends. ready, unless nil, is told the address once the server is listening,
 // which is after every file is migrated.
 func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func(net.Addr)) (err error) {
@@ -107,7 +115,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	tokens := idtoken.New(cfg.Identity, &http.Client{}, logger)
+	tokens := idtoken.New(cfg.Identity, &http.Client{Transport: direct()}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
 	ids := identity.New(data.Control, tokens, cfg.PublicURL, logger)
 	mux := api.NewMux(logger, session.Gate(data.Control))
