@@ -8,7 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"strings"
 	"time"
 
 	"telephone.computer/server/store"
@@ -23,38 +23,43 @@ const fetchers = 16
 // lost, it copies the bucket into the data directory. A boot with control.db, or with an empty bucket, the first boot
 // of all, restores nothing. store.Open then re-applies the deletion log.
 //
-// Every other file comes first and control.db last, so a restore that dies is done again whole at the next boot. A
-// bucket holding files but no control.db fails the boot: without its deletion log, a restore would bring back deleted
-// users. Each file is written beside its place, synced and renamed over it, removing side files that are not its own.
-// Each is dated before the restore began, by more than the passes' margin, and once every file is in place both
-// markers move to now, naming the location restored from, so the first passes copy only what changes after the
-// restore, such as a migration the boot applies.
+// The bucket's listing is a boundary (RFC §8.3): its keys become paths in the data directory, and whoever holds the
+// bucket's keys writes it. A key other than control.db and tenants/<user>.db fails the boot, and so does a bucket
+// holding files but no control.db: without its deletion log, a restore would bring back deleted users. Tenant files come
+// first and control.db last, so a restore that dies is done again whole at the next boot. Each file is written beside
+// its place, synced and renamed over it, removing side files that are not its own. Each is dated before the restore
+// began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
+// location restored from, so the first passes copy only what changes after the restore, such as a migration the boot
+// applies.
 func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	if err := removeLeftovers(r.dir); err != nil {
 		return Copied{}, err
 	}
 	start := time.Now()
 	dated := start.Add(-margin - time.Second)
-	if _, err := os.Stat(filepath.Join(r.dir, store.ControlName)); !errors.Is(err, fs.ErrNotExist) {
+	control := filepath.Join(r.dir, store.ControlName)
+	if _, err := os.Stat(control); !errors.Is(err, fs.ErrNotExist) {
 		return Copied{}, err
 	}
 	keys, err := r.bucket.list(ctx)
 	if err != nil || len(keys) == 0 {
 		return Copied{}, err
 	}
-	if !slices.Contains(keys, store.ControlName) {
-		return Copied{}, fmt.Errorf("the bucket holds %d files but no %s, whose deletion log a restore needs, so this "+
-			"boot restores nothing", len(keys), store.ControlName)
+	users, err := restorable(keys)
+	if err != nil {
+		return Copied{}, err
 	}
-	others := slices.DeleteFunc(keys, func(key string) bool { return key == store.ControlName })
-	fetch := func(key string) (int64, error) { return r.fetch(ctx, key, dated) }
-	copied, err := each(ctx, others, fetchers, fetch)
-	for _, dir := range parents(r.dir, others) {
-		err = cmp.Or(err, syncDir(dir))
+	tenants := filepath.Join(r.dir, store.TenantsName)
+	if err := os.Mkdir(tenants, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return Copied{}, err
 	}
+	copied, err := each(ctx, users, fetchers, func(user string) (int64, error) {
+		return r.fetch(ctx, TenantKey(user), store.TenantPath(r.dir, user), dated)
+	})
+	err = cmp.Or(err, syncDir(tenants))
 	if err == nil {
 		var n int64
-		if n, err = fetch(store.ControlName); err == nil {
+		if n, err = r.fetch(ctx, store.ControlName, control, dated); err == nil {
 			copied.Files++
 			copied.Bytes += n
 		}
@@ -87,24 +92,39 @@ func removeLeftovers(dir string) error {
 	return err
 }
 
-// parents lists the directories in dir that keys' files are in, each once.
-func parents(dir string, keys []string) []string {
-	var dirs []string
+// restorable checks the bucket's listing, keys: it returns the users whose tenant files the bucket holds, and fails
+// unless it holds control.db and nothing but tenant files besides.
+func restorable(keys []string) ([]string, error) {
+	var (
+		users, stray []string
+		control      bool
+	)
 	for _, key := range keys {
-		if p := filepath.Dir(filepath.Join(dir, filepath.FromSlash(key))); !slices.Contains(dirs, p) {
-			dirs = append(dirs, p)
+		name, inTenants := strings.CutPrefix(key, store.TenantsName+"/")
+		user, isTenant := store.User(name)
+		switch {
+		case key == store.ControlName:
+			control = true
+		case inTenants && isTenant && TenantKey(user) == key:
+			users = append(users, user)
+		default:
+			stray = append(stray, key)
 		}
 	}
-	return dirs
+	if len(stray) > 0 {
+		return nil, fmt.Errorf("the bucket holds %d keys that are neither %s nor a tenant file, the first %q, so this "+
+			"boot restores nothing", len(stray), store.ControlName, stray[0])
+	}
+	if !control {
+		return nil, fmt.Errorf("the bucket holds %d files but no %s, whose deletion log a restore needs, so this "+
+			"boot restores nothing", len(keys), store.ControlName)
+	}
+	return users, nil
 }
 
-// fetch downloads key into its place in the data directory, dated dated, returning its size. Side files beside its
-// place are not the copy's, and go first.
-func (r *Replica) fetch(ctx context.Context, key string, dated time.Time) (int64, error) {
-	dst := filepath.Join(r.dir, filepath.FromSlash(key))
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return 0, err
-	}
+// fetch downloads key into dst, its place in the data directory, dated dated, returning its size. Side files beside
+// dst are not the copy's, and go first.
+func (r *Replica) fetch(ctx context.Context, key, dst string, dated time.Time) (int64, error) {
 	wal, shm := store.SideFiles(dst)
 	for _, stale := range []string{wal, shm} {
 		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {

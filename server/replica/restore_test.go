@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
 )
@@ -27,6 +28,64 @@ func TestARestoreWithoutControlDBRefuses(t *testing.T) {
 	}
 	if found, err := store.Users(fresh); err != nil || len(found) != 0 {
 		t.Fatalf("the refused restore wrote the tenant files of %q, %v", found, err)
+	}
+}
+
+// written lists the files under root.
+func written(root string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			files = append(files, p)
+		}
+		return err
+	})
+	return files, err
+}
+
+// The bucket's listing is a boundary: a key that is neither control.db nor a user's tenant file fails the boot, which
+// writes nothing, inside the data directory or out of it.
+func TestARestoreRefusesAKeyThatIsNoFileOfTheServers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, key string }{
+		{"a key above the prefix", "../../escaped"},
+		{"a tenant key that climbs out", "tenants/../../outside.db"},
+		{"a tenant file with no user", "tenants/.db"},
+		{"a tenant file below a directory", "tenants/a/b.db"},
+		{"another file at the root", "volume-marker"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			dir := filepath.Join(root, "volume", "data")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			listing := replica.Listed(dir, store.ControlName, replica.TenantKey(users[0]), tc.key)
+			if restored, err := listing.Restore(t.Context()); err == nil {
+				t.Errorf("a listing holding %q restored %v", tc.key, restored)
+			}
+			if files, err := written(root); err != nil || len(files) != 0 {
+				t.Errorf("the refused restore wrote %q, %v", files, err)
+			}
+		})
+	}
+}
+
+// A directory bucket holding a file the server never copies fails the boot too, which writes nothing.
+func TestARestoreRefusesAStrayFileInTheBucket(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx),
+		os.WriteFile(filepath.Join(bucket, "volume-marker"), []byte("stray"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := newReplica(bucket, fresh).Restore(ctx); err == nil {
+		t.Errorf("a bucket holding a stray volume-marker restored %v", restored)
+	}
+	if files, err := written(fresh); err != nil || len(files) != 0 {
+		t.Errorf("the refused restore wrote %q, %v", files, err)
 	}
 }
 
