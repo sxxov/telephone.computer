@@ -79,6 +79,9 @@ func restore(ctx context.Context, f *fly, run synthetic.Run, image, replica, age
 	return h, nil
 }
 
+// probeStart is how long measure waits for the probe server to answer over Fly's proxy before probing anyway.
+const probeStart = time.Minute
+
 // measure runs the agent's probe server on machine and probes it through Fly's proxy, printing what each side saw.
 func measure(ctx context.Context, f *fly, machine string, out io.Writer) {
 	probing, stop := context.WithCancel(ctx)
@@ -91,13 +94,13 @@ func measure(ctx context.Context, f *fly, machine string, out io.Writer) {
 	host := f.app.Name + ".fly.dev"
 	client := ipv6Client()
 	// The probe server starts over ssh: a route it has not got answers 404 once it listens.
-	starting, started := context.WithTimeout(ctx, time.Minute)
+	starting, started := context.WithTimeout(ctx, probeStart)
 	err := synthetic.Poll(starting, 2*time.Second, func() (bool, error) {
 		return send(starting, client, "ready", fmt.Sprintf("https://%s:%d/", host, probePort), 0).Status == http.StatusNotFound, nil
 	})
 	started()
 	if err != nil {
-		_, _ = fmt.Fprintf(out, "the probe server did not answer within a minute (%v); probing anyway\n", err)
+		_, _ = fmt.Fprintf(out, "the probe server did not answer within %s (%v); probing anyway\n", probeStart, err)
 	}
 	start := time.Now()
 	results := probeProxy(ctx, host, probePort)

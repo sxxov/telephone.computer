@@ -114,8 +114,8 @@ func recovered(logger *slog.Logger) func(context.Context, connect.Spec, http.Hea
 // Healthz serves GET /healthz: the volume marker, read from the volume on every request, then the boot time, so a
 // deploy that lost or swapped the volume shows a new id, then replicated's lines: how far the replica has copied, and
 // what the boot restored. A marker that cannot be read answers 503; a replica that lags does not, since failing the
-// check would take the one machine out of service. It reads no database: an idle server's one query a minute is the
-// deferred ticker's.
+// check would take the one machine out of service. It reads no database: an idle server's one query per
+// deferred.Interval is the deferred ticker's.
 func Healthz(marker func() ([]byte, error), boot time.Time, replicated func() string, logger *slog.Logger) http.Handler {
 	booted := fmt.Sprintf("booted %s\n", boot.UTC().Format(time.RFC3339))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

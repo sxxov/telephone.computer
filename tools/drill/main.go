@@ -11,9 +11,9 @@
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
 //  7. purges its prefix and destroys what it made, also when a phase fails.
 //
-// It prints each phase's time and result.
+// It prints each phase's time and result. -tenants and -deleted default to synthetic.Tenants and synthetic.Deleted.
 //
-//	drill [-tenants 5000] [-deleted 50] [-probes=false]
+//	drill [-tenants N] [-deleted D] [-probes=false]
 package main
 
 import (

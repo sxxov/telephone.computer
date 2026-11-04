@@ -132,7 +132,7 @@ description = "Build the server on Fly's remote builder and deploy it to staging
 run = "fly deploy --config server/fly.toml --remote-only --ha=false"
 
 [tasks."drill:restore"]
-description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed 5,000 synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/drill)"
+description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/drill)"
 run = "go run ./tools/drill"
 
 [tasks.gen]

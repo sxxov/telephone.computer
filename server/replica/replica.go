@@ -1,5 +1,6 @@
 // Package replica keeps a copy of the data directory in object storage and restores it on a new volume (RFC §7.2),
-// so losing the host loses at most ControlEvery of control.db and TenantsEvery of a tenant file.
+// so losing the host loses at most a pass interval plus the time a pass takes: ControlEvery of control.db and
+// TenantsEvery of a tenant file, each plus its pass.
 //
 // A pass copies each file that changed since the last pass whole: a VACUUM INTO snapshot, one PUT. The bucket mirrors
 // the data directory: control.db and tenants/<user>.db, under the replica's prefix. A pass finds what changed by the
@@ -8,8 +9,8 @@
 // counts for, so the first pass after REPLICA names another copies every file there. A pass that starts before its
 // marker's time, while the clock is still behind after stepping back, copies every file too; a step back the clock has
 // made up by the next pass is not caught (changedSince). The files a pass fails to copy are kept beside its marker, and
-// the next pass tries them again. An idle server stats its files and makes no request; a tenant file costs one PUT a
-// minute while it changes.
+// the next pass tries them again. An idle server stats its files and makes no request; a tenant file costs one PUT per
+// TenantsEvery while it changes.
 //
 // Measured by the restore drill on staging-v3's machine size (shared-cpu-1x, 256 MB) with 5,000 tenant files: a pass
 // copied the 2,541 that had changed, 195 MB, in 49 s, and the server peaked at 45 MB; a boot restored all 5,001 files,

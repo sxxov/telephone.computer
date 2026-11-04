@@ -1,14 +1,14 @@
 // Command agent is the restore drill's hands on a Fly machine (tools/drill uploads it and runs it over fly ssh). It
 // reads the configuration of the server running beside it from /proc, so it acts on exactly that server's data
 // directory and replica, and only if that replica is a drill's own prefix, and prints one JSON object per command
-// (tools/drill/synthetic's answers):
+// (tools/drill/synthetic's answers). Its flags default to synthetic's Tenants, Deleted and ProbeAddr.
 //
 //	agent seed -run R -tenants N -deleted D   write the run's synthetic tenant files and deletion log
 //	agent wait -after T                       wait until the server has copied every change made before T
 //	agent wait -serving                       wait until the server serves, after any restore
 //	agent verify -run R -tenants N -deleted D check the restored data directory and bucket against the run
 //	agent purge                               delete every copy under the drill's prefix, and nothing else
-//	agent probe -addr :8081                   serve the proxy probes until killed
+//	agent probe -addr A                       serve the proxy probes on A until killed
 package main
 
 import (
