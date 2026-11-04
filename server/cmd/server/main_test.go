@@ -233,7 +233,13 @@ func TestProductionHasNoDevProvider(t *testing.T) {
 	production := map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "client-1.apps.googleusercontent.com"}
 	keyed := environment(t.TempDir(), t.TempDir(), production)
 	keyed["DEV_SIGN_IN_KEY"] = logtest.Sentinel
-	err := run(t.Context(), func(k string) string { return keyed[k] }, logging.New(io.Discard), nil)
+	// Should the refusal regress, the server serves: the test fails then, and the server drains at once.
+	ctx, cancel := context.WithCancel(t.Context())
+	err := run(ctx, func(k string) string { return keyed[k] }, logging.New(io.Discard), func(net.Addr) {
+		t.Error("a production server with a dev key is serving")
+		cancel()
+	})
+	cancel()
 	if err == nil || !strings.Contains(err.Error(), "DEV_SIGN_IN_KEY is set, which production refuses") {
 		t.Fatalf("a production boot with a dev key = %v, want it refused", err)
 	}
