@@ -43,7 +43,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
-| V1-19 | Generate the design tokens | chat-ux-engineer | — | S1 | in review |
 | V1-28 | Run the generated clients' tests in the gate | tooling-engineer | — | S1 | in progress |
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
@@ -165,21 +164,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** A side-by-side bundle id on the free Personal Team (O-14), installed with `mise run install:iphone`. Record
   the limits: 7-day profiles, no push, no Sign in with Apple, and whether App Groups and extensions sign.
 - **Done when.** The v3 app runs on the owner's iPhone beside v0.x, and the limits are in the commit body.
-
-### V1-19 · Generate the design tokens
-**Role** chat-ux-engineer · **With** contracts-engineer · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system)
-- **Goal.** One token file feeds both platforms.
-- **Notes.** Move today's theme values (grey ladder, type roles, spacing, radii, springs) into
-  `schema/design/tokens.yaml`. The contracts engineer builds the generator into the codegen tool, producing
-  `Tokens.swift` and `Tokens.kt`, the latter feeding `MaterialExpressiveTheme`. Keep the owner's values. iOS's
-  lint lets feature modules use semantic system styles such as `.secondary`: either map them to the grey ladder or
-  ban them, so features draw only from tokens. detekt's MagicNumber then skips the design-system module, where token
-  values such as `val Gap = 16.dp` live, and nowhere else.
-
-  detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
-  verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
-  engineer reviews (V1-18's review).
-- **Done when.** Both platforms compile against the generated tokens, and changing one value changes both.
 
 ### V1-28 · Run the generated clients' tests in the gate
 **Role** tooling-engineer · **With** test-architect · **RFC** [§9.1](architecture/rfc-v3.md#91-tiers) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
@@ -863,10 +847,15 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     so verification-metadata pins it, and set `robolectric.offline` and `robolectric.dependency.dir`.
   - The dependency-verification test also reads every mise config file name at the root, refuses a gradle `-I` or
     `--init-script` on a run line, and reads a future `buildSrc` as it reads build-logic.
+  - detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
+    verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
+    engineer reviews.
 
   From V1-19's contracts review: Theme.Telephone inherits Material's window background (#FAFAFA, #303030), so
   launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in
   values and values-night themes.xml to the generated `surface_screen_base_light` and `_dark`, measured on a device.
+  `resource` in tokens.yaml then declares `[light, dark]`, which only the token fixture's bytes prove today: no build
+  compiles the fixture's output (V1-19's last contracts review).
 - **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
   transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
