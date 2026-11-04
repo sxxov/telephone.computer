@@ -190,7 +190,7 @@ func (*ForegroundResponse) Descriptor() ([]byte, []int) {
 type BackgroundRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
-	// before then.
+	// before then. On Android, where ON_STOP has no deadline, the adapter sends none, and the core keeps the whole grace.
 	Deadline      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=deadline,proto3" json:"deadline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -273,7 +273,8 @@ func (*BackgroundResponse) Descriptor() ([]byte, []int) {
 // WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 type WakeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the OS suspends the app again. The core finishes its pass before then.
+	// When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
+	// nothing.
 	Deadline *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=deadline,proto3" json:"deadline,omitempty"`
 	// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
 	// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.

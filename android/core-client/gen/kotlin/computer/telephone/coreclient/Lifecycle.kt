@@ -66,7 +66,7 @@ data object ForegroundResponse : ProtoCodec<ForegroundResponse> {
 // BackgroundRequest says the app left the screen, and when the OS may suspend it.
 data class BackgroundRequest(
     // When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
-    // before then.
+    // before then. On Android, where ON_STOP has no deadline, the adapter sends none, and the core keeps the whole grace.
     val deadline: Instant,
 ) {
     companion object : ProtoCodec<BackgroundRequest> {
@@ -100,7 +100,8 @@ data object BackgroundResponse : ProtoCodec<BackgroundResponse> {
 
 // WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 data class WakeRequest(
-    // When the OS suspends the app again. The core finishes its pass before then.
+    // When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
+    // nothing.
     val deadline: Instant,
     // The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
     // opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.

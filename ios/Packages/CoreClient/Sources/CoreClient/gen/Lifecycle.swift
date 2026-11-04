@@ -33,7 +33,7 @@ public struct ForegroundResponse: Hashable, Sendable {
 /// BackgroundRequest says the app left the screen, and when the OS may suspend it.
 public struct BackgroundRequest: Hashable, Sendable {
     /// When the OS may suspend the app: on iOS, when the background task Background runs in expires. The core answers
-    /// before then.
+    /// before then. On Android, where ON_STOP has no deadline, the adapter sends none, and the core keeps the whole grace.
     public var deadline: Date
 
     public init(deadline: Date) {
@@ -48,7 +48,8 @@ public struct BackgroundResponse: Hashable, Sendable {
 
 /// WakeRequest says when the OS suspends the app again, and carries the doorbell that woke it, if one did.
 public struct WakeRequest: Hashable, Sendable {
-    /// When the OS suspends the app again. The core finishes its pass before then.
+    /// When the OS suspends the app again. The core finishes its pass before then. Required; a Wake without one does
+    /// nothing.
     public var deadline: Date
     /// The doorbell exactly as the OS delivered it, in JSON: APNs's userInfo or FCM's data. It names one login by an
     /// opaque reference, or none when it is about the server's own changes, and carries nothing of the network's push.

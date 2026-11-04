@@ -87,8 +87,9 @@ type ContactService interface {
 
 // LifecycleService is how the operating system reaches the core. One platform adapter per app maps OS events to these
 // calls, in order: it awaits each call's answer before it makes the next, except Foreground, which it sends at once and
-// which ends every Background and Wake sent before it, running or not. No screen starts or stops machinery. The core
-// runs one lifecycle call at a time. Outside the foreground it trusts no connection, since its timers stop while the OS
+// which ends every Background and Wake sent before it, running or waiting. No screen starts or stops machinery. The
+// core runs one lifecycle call at a time; a Background or Wake waits for its turn only until its deadline, and then
+// answers having done nothing. Outside the foreground it trusts no connection, since its timers stop while the OS
 // suspends it.
 type LifecycleService interface {
 	// Start opens the core, once per process and before any other call. It connects nothing: Foreground and Wake do.
