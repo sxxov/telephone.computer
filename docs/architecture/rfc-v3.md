@@ -1231,7 +1231,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 
 | Boundary | Validator | After it |
 | --- | --- | --- |
-| Network → server | The generated codecs, which refuse a request that does not decode with one fixed error that never quotes it; then a Connect interceptor running protovalidate | Handlers get typed, valid messages |
+| Network → server | `server/identity/session`'s `Gate`, on the headers before the body is read: a call to a method that needs a session carries a token, which only its digest's device row admits, and nothing else on it is checked; a refusal quotes nothing. Then the generated codecs, which refuse a request that does not decode with one fixed error that never quotes it, and a Connect interceptor running protovalidate | Handlers get typed, valid messages and run as the session's `Caller` |
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
@@ -1858,7 +1858,8 @@ architect's rulings on V2-06's and V1-12's reviews, §5.6 has the platform adapt
 states: where it states none, as Android's ON_STOP does, the core bounds the call by a constant of its own. §5.6 also
 says why `Wake` composes bridgev2's calls instead of calling `RunOnce`, which stops the whole bridge. §8.3's environment
 row names the variables the Go runtime and libraries read, which the deploy sets none of, and §9.4 forbids a test hook
-in product code.
+in product code. On the chief architect's ruling on V2-12's session header, §8.3's Network → server row starts with
+`server/identity/session`'s `Gate`, which admits a call by its session on the headers, before the body is read.
 
 **Owner decisions:**
 
