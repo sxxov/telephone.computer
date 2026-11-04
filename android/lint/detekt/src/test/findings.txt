@@ -58,10 +58,11 @@ feature/sample/Sample.kt:33: RawColor: android.graphics.Color.parseColor("#00000
 feature/sample/Sample.kt:34: RawColor: android.graphics.Color.RED makes a colour: take it from MaterialTheme.colorScheme
 feature/sample/Sample.kt:35: RawColor: parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
 feature/sample/Sample.kt:36: RawColor: toColorInt() makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:45: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:46: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:47: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:55: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:37: RawColor: colorResource(R.color.page) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:46: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:47: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:48: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:56: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
 feature/sample/Sample.kt:6: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:7: RawDimension: gap.sp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:8: RawDimension: Dp(gap) makes a dimension from a number: take a token from designsystem

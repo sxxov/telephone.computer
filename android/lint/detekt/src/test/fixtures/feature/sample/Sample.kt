@@ -34,6 +34,7 @@ fun colours() {
         android.graphics.Color.RED, // want "^RawColor: android.graphics.Color.RED "
         parseColor("#000000"), // want "^RawColor: parseColor\(.#000000.\) "
         "#000000".toColorInt(), // want "^RawColor: toColorInt\(\) "
+        colorResource(R.color.page), // want "^RawColor: colorResource\(R.color.page\) "
         Color.Unspecified,
         Color.Transparent,
         MaterialTheme.colorScheme.primary,

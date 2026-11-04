@@ -12,9 +12,9 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 
 // RawColor: a feature module takes every colour from the theme, which designsystem's tokens feed (RFC 6.5), so it
-// never makes one: no Color(...), no colour parsed from a string, and no Color constant but the two that mean no
-// colour, Compose's or Android's, by its name or written out in full. Konsist's FeatureAlias keeps Color from another
-// name.
+// never makes one: no Color(...), no colour parsed from a string or read from a resource, and no Color constant but
+// the two that mean no colour, Compose's or Android's, by its name or written out in full. Konsist's FeatureAlias keeps
+// Color from another name.
 class RawColor(
     config: Config,
 ) : Rule(config) {
@@ -55,8 +55,9 @@ class RawColor(
         )
 
     private companion object {
-        // Compose's Color(...), and Android's parseColor and its KTX toColorInt, called without Color's name.
-        val makers = setOf("Color", "parseColor", "toColorInt")
+        // Compose's Color(...) and colorResource(...), and Android's parseColor and its KTX toColorInt, called without
+        // Color's name.
+        val makers = setOf("Color", "colorResource", "parseColor", "toColorInt")
         val noColour = setOf("Unspecified", "Transparent")
     }
 }
