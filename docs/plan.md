@@ -54,12 +54,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
 | V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | in progress |
-| V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
+| V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | in progress |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14, V2-39 (the envelopes: O-20) | G1 | todo |
-| V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | in review |
 | V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | todo |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
@@ -407,7 +406,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
     an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
     Mount's per-service options narrow to a `server/api` option that can only lower the read limit: Connect's is
-    last-wins and 0 means unlimited (V2-12's security review);
+    last-wins and 0 means unlimited (V2-12's security review). This bullet lands after V2-31, which changes the same
+    codegen and read limits;
   - a boot that restored `control.db` refuses ID tokens issued before it, since a restore loses the last pass's nonce
     rows and a captured sign-in could otherwise be replayed within its five minutes (V2-12's security review);
   - no code calls `.Meta()` on a shared `*connect.Error` such as `session.ErrSignIn`: its headers would reach every
@@ -714,15 +714,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     on synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The
     first OpenAI cassette brings the httpstub stamp rule and T8's cassette row.
 - **Done when.** Both recipes pass `check:recipes`, and no hand-built OpenAI envelope is left where a recorded one exists.
-
-### V2-34 · Give one SQLite file's writer and read pool one owner
-**Role** server-engineer · **With** core-engineer · **RFC** [§7.2](architecture/rfc-v3.md#72-storage-a-sqlite-file-per-tenant) [§5.4](architecture/rfc-v3.md#54-storage-on-the-device)
-- **Goal.** `server/store` and `core/store` open their files through one owner of the writer and read pool.
-- **Notes.** The chief architect's batch-4 item 12: `sqltx.Open(ctx, writer, readers *sql.DB, migrations fs.FS)
-  (*File, int, error)`, where each store opens both handles and sets the pool's limits. `*File` has `Write`, `Read` and
-  `Close`. Core's `Store` holds it as a named field, and `server/store.File` goes, with no alias. Delete `Writer()`
-  unless the deferred ticker shows why not. A preparatory commit under 300 lines.
-- **Done when.** No store holds its own writer and pool, and both stores' tests pass unchanged.
 
 ### V2-39 · Rerun each tools test when a file it reads from outside the module changes
 **Role** test-architect · **With** tooling-engineer · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
