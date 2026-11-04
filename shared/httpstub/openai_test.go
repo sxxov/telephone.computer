@@ -39,3 +39,40 @@ func TestOpenAIAnswersHoldWhatTheTestAsked(t *testing.T) {
 		t.Errorf("JSON of a func failed the test with %q, want one error", errors)
 	}
 }
+
+// The answers that end a call without a usable text keep OpenAI's shapes: a refusal in the message, the reason an
+// answer stopped short, and a call to a function.
+func TestOpenAIUnusableAnswersKeepTheirShapes(t *testing.T) {
+	t.Parallel()
+	type turn struct {
+		Status            string `json:"status"`
+		Model             string `json:"model"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
+		Output []struct {
+			Type    string `json:"type"`
+			Name    string `json:"name"`
+			Content []struct {
+				Type    string `json:"type"`
+				Refusal string `json:"refusal"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	var refusal, incomplete, call turn
+	if err := json.Unmarshal(Refusal(t, "m").Body, &refusal); err != nil || refusal.Status != "completed" ||
+		len(refusal.Output) != 1 || refusal.Output[0].Type != "message" ||
+		refusal.Output[0].Content[0].Type != "refusal" || refusal.Output[0].Content[0].Refusal == "" {
+		t.Errorf("Refusal = %+v, %v", refusal, err)
+	}
+	if err := json.Unmarshal(Incomplete(t, "m", "content_filter").Body, &incomplete); err != nil ||
+		incomplete.Status != "incomplete" || incomplete.IncompleteDetails == nil ||
+		incomplete.IncompleteDetails.Reason != "content_filter" || len(incomplete.Output) != 0 {
+		t.Errorf("Incomplete = %+v, %v", incomplete, err)
+	}
+	if err := json.Unmarshal(FunctionCall(t, "m", "read").Body, &call); err != nil || call.Status != "completed" ||
+		call.Model != "m" || len(call.Output) != 1 || call.Output[0].Type != "function_call" ||
+		call.Output[0].Name != "read" {
+		t.Errorf("FunctionCall = %+v, %v", call, err)
+	}
+}

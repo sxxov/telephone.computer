@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -19,11 +18,6 @@ import (
 	"telephone.computer/shared/sensitive"
 )
 
-const (
-	responsesURL  = "https://api.openai.com/v1/responses"
-	embeddingsURL = "https://api.openai.com/v1/embeddings"
-)
-
 // The request bodies v1's gateway sent for the inputs below, in testdata/v1-requests.txt as v1's own code printed
 // them: extract_window, classify_replyability, describe_media, embeddings. The port sends the same bytes, so the model
 // reads what the evals measured.
@@ -35,15 +29,7 @@ const (
 )
 
 func v1Requests() ([]string, error) {
-	file, err := os.ReadFile("testdata/v1-requests.txt")
-	if err != nil {
-		return nil, err
-	}
-	lines := strings.Split(strings.TrimSuffix(string(file), "\n"), "\n")
-	if len(lines) != embedRequest+1 {
-		return nil, fmt.Errorf("testdata/v1-requests.txt has %d lines", len(lines))
-	}
-	return lines, nil
+	return httpstub.Lines("testdata/v1-requests.txt", embedRequest+1)
 }
 
 var (
@@ -69,43 +55,9 @@ var (
 	call          = llm.Call{Tenant: "t1", Key: "k"}
 )
 
-// reply is one answer from OpenAI, made in the test it answers.
-type reply func(testing.TB) httpstub.Response
-
-// answer is a completed answer from model whose text is text.
-func answer(model, text string) reply {
-	return func(t testing.TB) httpstub.Response { return httpstub.Answer(t, model, text) }
-}
-
-// status is an error answer of status, with header and body.
-func status(code int, header http.Header, body string) reply {
-	return func(testing.TB) httpstub.Response {
-		return httpstub.Response{Status: code, Header: header, Body: httpstub.Body(body)}
-	}
-}
-
-// turn is a 200 Responses answer from gpt-6-luna with status and output, and any other fields.
-func turn(state string, output []any, more map[string]any) reply {
-	body := map[string]any{"object": "response", "status": state, "model": "gpt-6-luna", "output": output}
-	for k, v := range more {
-		body[k] = v
-	}
-	return func(t testing.TB) httpstub.Response { return httpstub.JSON(t, http.StatusOK, body) }
-}
-
-// message is an assistant message holding one content part.
-func message(content map[string]any) []any {
-	return []any{map[string]any{"type": "message", "role": "assistant", "status": "completed", "content": []any{content}}}
-}
-
-// exchanges are the stub's: each response answers, in turn, a POST of body to url.
-func exchanges(url, body string, responses ...httpstub.Response) []httpstub.Exchange {
-	out := make([]httpstub.Exchange, len(responses))
-	for i, r := range responses {
-		out[i] = httpstub.Exchange{Request: httpstub.Request{Method: http.MethodPost, URL: url, Body: httpstub.Body(body)},
-			Response: r}
-	}
-	return out
+// status is an error answer of code, with header and body.
+func status(code int, header http.Header, body string) httpstub.Response {
+	return httpstub.Response{Status: code, Header: header, Body: httpstub.Body(body)}
 }
 
 // ledger keeps every usage record a gateway writes.
@@ -137,24 +89,24 @@ func TestRequestsAreV1s(t *testing.T) {
 		answer  httpstub.Response
 		call    func(context.Context, *llm.Gateway) error
 	}{
-		"extract_window": {responsesURL, extractRequest, httpstub.Answer(t, "gpt-6-luna", `{"memories":[]}`),
+		"extract_window": {httpstub.ResponsesURL, extractRequest, httpstub.Answer(t, "gpt-6-luna", `{"memories":[]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Extract(ctx, call, extractInput)
 				return err
 			}},
-		"classify_replyability": {responsesURL, classifyRequest,
+		"classify_replyability": {httpstub.ResponsesURL, classifyRequest,
 			httpstub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1","replyable":true}]}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Classify(ctx, call, classifyInput)
 				return err
 			}},
-		"describe_media, answered by a dated snapshot": {responsesURL, describeRequest,
+		"describe_media, answered by a dated snapshot": {httpstub.ResponsesURL, describeRequest,
 			httpstub.Answer(t, "gpt-6-luna-2026-09-30", `{"text":"OPEN 9-5"}`),
 			func(ctx context.Context, g *llm.Gateway) error {
 				_, err := g.Describe(ctx, call, llm.Image{Type: "image/png", Bytes: png})
 				return err
 			}},
-		"embeddings": {embeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
+		"embeddings": {httpstub.EmbeddingsURL, embedRequest, embedded, func(ctx context.Context, g *llm.Gateway) error {
 			_, err := g.Embed(ctx, call, []sensitive.Text{sensitive.NewText("明天见 at <b>7</b>"), sensitive.NewText("second")})
 			return err
 		}},
@@ -166,7 +118,7 @@ func TestRequestsAreV1s(t *testing.T) {
 				t.Fatal(err)
 			}
 			var l ledger
-			gateway := llm.New(httpstub.New(t, exchanges(tc.url, requests[tc.request], tc.answer)...), "key", l.record)
+			gateway := llm.New(httpstub.New(t, httpstub.Post(tc.url, requests[tc.request], tc.answer)), "key", l.record)
 			if err := tc.call(t.Context(), gateway); err != nil {
 				t.Fatalf("call: %v", err)
 			}
@@ -189,7 +141,8 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	var l ledger
-	stub := httpstub.New(t, exchanges(responsesURL, requests[extractRequest], httpstub.Answer(t, "gpt-6-luna", text))...)
+	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
+		httpstub.Answer(t, "gpt-6-luna", text)))
 	out, err := llm.New(stub, "key", l.record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +179,8 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, exchanges(responsesURL, requests[extractRequest], httpstub.Answer(t, "gpt-6-luna", text))...)
+	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
+		httpstub.Answer(t, "gpt-6-luna", text)))
 	out, err := llm.New(stub, "key", (&ledger{}).record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
@@ -259,8 +213,8 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			stub := httpstub.New(t, exchanges(responsesURL, requests[classifyRequest],
-				httpstub.Answer(t, "gpt-6-luna", tc.text))...)
+			stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
+				httpstub.Answer(t, "gpt-6-luna", tc.text)))
 			got, err := llm.New(stub, "key", (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 			if err != nil || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", tc.want) {
 				t.Errorf("Classify = %+v, %v; want %+v", got, err, tc.want)
@@ -269,48 +223,45 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 	}
 }
 
-// failures are how a call can end, each from the replies a classify_replyability call gets in turn.
-var failures = map[string]struct {
-	replies   []reply
-	kind      llm.Kind
-	retryable bool
-	code      string
-}{
-	"a 503 is asked again": {replies: []reply{status(503, nil, ""), answer("gpt-6-luna", noTargets)}, kind: llm.OK},
-	"a 429 waits its Retry-After": {replies: []reply{
-		status(429, http.Header{"Retry-After": {"2"}}, `{"error":{"code":"rate_limit_exceeded"}}`),
-		answer("gpt-6-luna", noTargets)}, kind: llm.OK},
-	"three 5xx give up, retryable": {replies: []reply{status(500, nil, ""), status(502, nil, ""), status(503, nil, "")},
-		kind: llm.ProviderError, retryable: true, code: "http_503"},
-	"a Retry-After past 30 s is not waited for": {replies: []reply{status(429, http.Header{"Retry-After": {"60"}}, "")},
-		kind: llm.RateLimited, retryable: true, code: "http_429"},
-	"a spend limit is never asked again": {replies: []reply{status(429, nil,
-		`{"error":{"code":"insufficient_quota","type":"insufficient_quota"}}`)},
-		kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
-	"a 400 is final": {replies: []reply{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
-		kind: llm.ProviderError, code: "http_400"},
-	"a refusal": {replies: []reply{turn("completed", message(map[string]any{"type": "refusal", "refusal": "no"}), nil)},
-		kind: llm.Refused, code: "refusal"},
-	"a content filter": {replies: []reply{turn("incomplete", []any{},
-		map[string]any{"incomplete_details": map[string]any{"reason": "content_filter"}})},
-		kind: llm.Refused, code: "content_filter"},
-	"an answer cut at its cap": {replies: []reply{turn("incomplete", []any{},
-		map[string]any{"incomplete_details": map[string]any{"reason": "max_output_tokens"}})},
-		kind: llm.InvalidOutput, code: "incomplete"},
-	"a tool call, which no call offers": {replies: []reply{turn("completed", []any{map[string]any{
-		"type": "function_call", "call_id": "c", "name": "read", "arguments": "{}"}}, nil)},
-		kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
-	"another model": {replies: []reply{answer("gpt-6-luna-mini", noTargets)}, kind: llm.InvalidOutput,
-		retryable: true, code: "envelope"},
-	"an answer off its schema": {replies: []reply{answer("gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
-		kind: llm.InvalidOutput, retryable: true, code: "schema"},
-	"text that is no JSON": {replies: []reply{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
-		retryable: true, code: "envelope"},
-}
-
+// A call ends as each row's answers, which a classify_replyability call gets in turn, lead it to.
 func TestFailures(t *testing.T) {
 	t.Parallel()
-	for name, tc := range failures {
+	answer := func(model string) httpstub.Response { return httpstub.Answer(t, model, noTargets) }
+	for name, tc := range map[string]struct {
+		answers   []httpstub.Response
+		kind      llm.Kind
+		retryable bool
+		code      string
+	}{
+		"a 503 is asked again": {answers: []httpstub.Response{status(503, nil, ""), answer("gpt-6-luna")}, kind: llm.OK},
+		"a 429 waits its Retry-After": {answers: []httpstub.Response{
+			status(429, http.Header{"Retry-After": {"2"}}, `{"error":{"code":"rate_limit_exceeded"}}`),
+			answer("gpt-6-luna")}, kind: llm.OK},
+		"three 5xx give up, retryable": {answers: []httpstub.Response{status(500, nil, ""), status(502, nil, ""),
+			status(503, nil, "")}, kind: llm.ProviderError, retryable: true, code: "http_503"},
+		"a Retry-After past 30 s is not waited for": {answers: []httpstub.Response{
+			status(429, http.Header{"Retry-After": {"60"}}, "")}, kind: llm.RateLimited, retryable: true, code: "http_429"},
+		"a spend limit is never asked again": {answers: []httpstub.Response{status(429, nil,
+			`{"error":{"code":"insufficient_quota","type":"insufficient_quota"}}`)},
+			kind: llm.SpendLimited, retryable: true, code: "insufficient_quota"},
+		"a 400 is final": {answers: []httpstub.Response{status(400, nil, `{"error":{"code":"invalid_request"}}`)},
+			kind: llm.ProviderError, code: "http_400"},
+		"a refusal": {answers: []httpstub.Response{httpstub.Refusal(t, "gpt-6-luna")}, kind: llm.Refused,
+			code: "refusal"},
+		"a content filter": {answers: []httpstub.Response{httpstub.Incomplete(t, "gpt-6-luna", "content_filter")},
+			kind: llm.Refused, code: "content_filter"},
+		"an answer cut at its cap": {answers: []httpstub.Response{
+			httpstub.Incomplete(t, "gpt-6-luna", "max_output_tokens")}, kind: llm.InvalidOutput, code: "incomplete"},
+		"a tool call, which no call offers": {answers: []httpstub.Response{httpstub.FunctionCall(t, "gpt-6-luna", "read")},
+			kind: llm.InvalidOutput, retryable: true, code: "tool_call"},
+		"another model": {answers: []httpstub.Response{answer("gpt-6-luna-mini")}, kind: llm.InvalidOutput,
+			retryable: true, code: "envelope"},
+		"an answer off its schema": {answers: []httpstub.Response{
+			httpstub.Answer(t, "gpt-6-luna", `{"targets":[{"id":"s1"}]}`)},
+			kind: llm.InvalidOutput, retryable: true, code: "schema"},
+		"text that is no JSON": {answers: []httpstub.Response{status(200, nil, "<html>")}, kind: llm.InvalidOutput,
+			retryable: true, code: "envelope"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
@@ -318,12 +269,12 @@ func TestFailures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var responses []httpstub.Response
-				for _, r := range tc.replies {
-					responses = append(responses, r(t))
+				exchanges := make([]httpstub.Exchange, len(tc.answers))
+				for i, answer := range tc.answers {
+					exchanges[i] = httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest], answer)
 				}
 				var l ledger
-				stub := httpstub.New(t, exchanges(responsesURL, requests[classifyRequest], responses...)...)
+				stub := httpstub.New(t, exchanges...)
 				_, err = llm.New(stub, "key", l.record).Classify(t.Context(), call, classifyInput)
 				var f *llm.Failure
 				switch {
@@ -354,7 +305,7 @@ func TestFailuresHoldNoContent(t *testing.T) {
 	for _, code := range []int{400, 429} {
 		echo := status(code, http.Header{"Retry-After": {"90"}},
 			`{"error":{"message":"Invalid input: `+logtest.Sentinel+`","code":"invalid_value"}}`)
-		stub := httpstub.New(t, exchanges(responsesURL, requests[classifyRequest], echo(t))...)
+		stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest], echo))
 		_, err = llm.New(stub, "key", (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 		if err == nil {
 			t.Fatal("no error")

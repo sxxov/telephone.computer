@@ -2,6 +2,7 @@ package httpstub
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"testing"
 )
@@ -9,22 +10,57 @@ import (
 // OpenAI's answers as a strict stub gives them, built in the shapes OpenAI's API reference documents, for a test
 // whose model answers are its own literals. A test of what the real model says replays a cassette instead.
 
+// The endpoints of OpenAI's that the product calls, as a stub's exchanges name them.
+const (
+	ResponsesURL  = "https://api.openai.com/v1/responses"
+	EmbeddingsURL = "https://api.openai.com/v1/embeddings"
+)
+
 // Answer is a completed Responses answer from model whose text is text, after a reasoning item. Its usage is 1,000
 // input tokens, 200 of them cached, and 300 output tokens, 100 of them reasoning.
 func Answer(t testing.TB, model, text string) Response {
 	t.Helper()
-	return JSON(t, http.StatusOK, map[string]any{
-		"object": "response", "status": "completed", "model": model,
-		"usage": map[string]any{
-			"input_tokens": 1000, "input_tokens_details": map[string]any{"cached_tokens": 200},
-			"output_tokens": 300, "output_tokens_details": map[string]any{"reasoning_tokens": 100}, "total_tokens": 1300,
-		},
-		"output": []any{
-			map[string]any{"type": "reasoning", "summary": []any{}},
-			map[string]any{"type": "message", "role": "assistant", "status": "completed",
-				"content": []any{map[string]any{"type": "output_text", "text": text}}},
-		},
-	})
+	return turn(t, model, "completed", []any{
+		map[string]any{"type": "reasoning", "summary": []any{}},
+		message(map[string]any{"type": "output_text", "text": text}),
+	}, map[string]any{"usage": map[string]any{
+		"input_tokens": 1000, "input_tokens_details": map[string]any{"cached_tokens": 200},
+		"output_tokens": 300, "output_tokens_details": map[string]any{"reasoning_tokens": 100}, "total_tokens": 1300,
+	}})
+}
+
+// Refusal is a completed Responses answer from model whose message refuses, with no usage.
+func Refusal(t testing.TB, model string) Response {
+	t.Helper()
+	return turn(t, model, "completed", []any{message(map[string]any{"type": "refusal", "refusal": "no"})}, nil)
+}
+
+// Incomplete is a Responses answer from model cut short, with no output and no usage, for reason as its
+// incomplete_details names it: max_output_tokens or content_filter.
+func Incomplete(t testing.TB, model, reason string) Response {
+	t.Helper()
+	return turn(t, model, "incomplete", []any{}, map[string]any{"incomplete_details": map[string]any{"reason": reason}})
+}
+
+// FunctionCall is a completed Responses answer from model that calls the function name with no arguments, and has no
+// usage.
+func FunctionCall(t testing.TB, model, name string) Response {
+	t.Helper()
+	return turn(t, model, "completed",
+		[]any{map[string]any{"type": "function_call", "call_id": "c", "name": name, "arguments": "{}"}}, nil)
+}
+
+// turn is a 200 Responses answer from model of status holding output, with more's fields beside them.
+func turn(t testing.TB, model, status string, output []any, more map[string]any) Response {
+	t.Helper()
+	body := map[string]any{"object": "response", "status": status, "model": model, "output": output}
+	maps.Copy(body, more)
+	return JSON(t, http.StatusOK, body)
+}
+
+// message is a Responses output item: a completed assistant message holding content.
+func message(content map[string]any) map[string]any {
+	return map[string]any{"type": "message", "role": "assistant", "status": "completed", "content": []any{content}}
 }
 
 // Embeddings is an embeddings answer from model with one vector per input, each dims wide: the same unit vector.

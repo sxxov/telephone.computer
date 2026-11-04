@@ -36,6 +36,25 @@ type Request struct {
 	Body   Body   `json:"body,omitempty"`
 }
 
+// Post is the exchange of a POST of body to url, answered by response.
+func Post(url, body string, response Response) Exchange {
+	return Exchange{Request: Request{Method: http.MethodPost, URL: url, Body: Body(body)}, Response: response}
+}
+
+// Lines reads file, a test's expected request bodies one a line, as the code it ports printed them, and fails unless
+// the file holds want lines.
+func Lines(file string, want int) ([]string, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != want {
+		return nil, fmt.Errorf("httpstub: %s has %d lines, want %d", file, len(lines), want)
+	}
+	return lines, nil
+}
+
 // Response is the answer.
 type Response struct {
 	Status int         `json:"status"`

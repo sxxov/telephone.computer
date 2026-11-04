@@ -58,10 +58,32 @@ var stubCases = map[string]struct {
 		expect: []Exchange{exchange("GET", api, "", 200, "")}, send: []Request{{"GET", api, nil}, {"GET", api, nil}},
 		answers: []string{"200 ", "error"}, errors: []string{"unexpected GET " + api},
 	},
+	"a POST that Post builds is answered": {
+		expect: []Exchange{Post(api, `{"a":1}`, Response{Status: 201, Body: Body("made")})},
+		send:   []Request{{"POST", api, Body(`{"a":1}`)}}, answers: []string{"201 made"},
+	},
 	"an exchange never asked for fails at the end": {
 		expect: []Exchange{exchange("GET", api, "", 200, "")},
 		errors: []string{"expected GET " + api + ", which the test never sent"},
 	},
+}
+
+// Lines reads a file of expected bodies one a line, and refuses one that holds another count.
+func TestLinesReadsEachBodyAndCountsThem(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "requests.txt")
+	if err := os.WriteFile(file, []byte("{\"a\":1}\n{\"b\":2}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if lines, err := Lines(file, 2); err != nil || !slices.Equal(lines, []string{`{"a":1}`, `{"b":2}`}) {
+		t.Errorf("Lines = %q, %v; want both bodies", lines, err)
+	}
+	if _, err := Lines(file, 3); err == nil || !strings.Contains(err.Error(), "has 2 lines, want 3") {
+		t.Errorf("Lines of 3 = %v, want it to say the file has 2", err)
+	}
+	if _, err := Lines(filepath.Join(t.TempDir(), "none.txt"), 1); err == nil {
+		t.Error("Lines of a missing file did not fail")
+	}
 }
 
 func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {

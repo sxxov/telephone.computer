@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,11 +17,9 @@ import (
 )
 
 const (
-	responsesURL  = "https://api.openai.com/v1/responses"
-	embeddingsURL = "https://api.openai.com/v1/embeddings"
-	luna          = "gpt-6-luna"
-	embedModel    = "text-embedding-3-small"
-	aisha, me     = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
+	luna       = "gpt-6-luna"
+	embedModel = "text-embedding-3-small"
+	aisha, me  = "aisha@s.whatsapp.net", "me@s.whatsapp.net"
 )
 
 // What v1's pipeline sent for the sample window, and the stored sender refs it made, in testdata/v1-window.txt as
@@ -37,17 +34,7 @@ const (
 	meRef
 )
 
-func v1Window() ([]string, error) {
-	file, err := os.ReadFile("testdata/v1-window.txt")
-	if err != nil {
-		return nil, err
-	}
-	lines := strings.Split(strings.TrimSuffix(string(file), "\n"), "\n")
-	if len(lines) != meRef+1 {
-		return nil, fmt.Errorf("testdata/v1-window.txt has %d lines", len(lines))
-	}
-	return lines, nil
-}
+func v1Window() ([]string, error) { return httpstub.Lines("testdata/v1-window.txt", meRef+1) }
 
 var png = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
 
@@ -89,11 +76,6 @@ const (
 	replyable = `{"targets":[{"id":"s1","replyable":true},{"id":"s2","replyable":false},{"id":"s3","replyable":true}]}`
 )
 
-func post(url, body string, answer httpstub.Response) httpstub.Exchange {
-	return httpstub.Exchange{Request: httpstub.Request{Method: http.MethodPost, URL: url, Body: httpstub.Body(body)},
-		Response: answer}
-}
-
 func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 	t.Parallel()
 	v1, err := v1Window()
@@ -101,11 +83,11 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := llm.New(httpstub.New(t,
-		post(responsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		post(embeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-		post(responsesURL, v1[extractRequest], httpstub.Answer(t, luna, memories)),
-		post(embeddingsURL, v1[memoryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-		post(responsesURL, v1[classifyRequest], httpstub.Answer(t, luna, replyable)),
+		httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+		httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, memories)),
+		httpstub.Post(httpstub.EmbeddingsURL, v1[memoryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		httpstub.Post(httpstub.ResponsesURL, v1[classifyRequest], httpstub.Answer(t, luna, replyable)),
 	), "key", func(context.Context, llm.Usage) {})
 	var asked []float32
 	got, err := ingest.Process(t.Context(), models, sample(), func(_ context.Context, query []float32) ([]ingest.Prior,
@@ -157,18 +139,16 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	}{
 		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
 		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []httpstub.Exchange{
-			post(responsesURL, v1[describeRequest], httpstub.JSON(t, http.StatusOK, map[string]any{"object": "response",
-				"status": "incomplete", "model": luna, "output": []any{},
-				"incomplete_details": map[string]any{"reason": "content_filter"}}))}},
+			httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Incomplete(t, luna, "content_filter"))}},
 		"a spend limit fails the window": {window: photo, kind: llm.SpendLimited, answers: []httpstub.Exchange{
-			post(responsesURL, v1[describeRequest], httpstub.Response{Status: http.StatusTooManyRequests,
+			httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Response{Status: http.StatusTooManyRequests,
 				Body: httpstub.Body(`{"error":{"code":"insufficient_quota"}}`)})}},
 		"two unusable extractions fail the window": {window: sample(), kind: llm.InvalidOutput,
 			answers: []httpstub.Exchange{
-				post(responsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-				post(embeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-				post(responsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{"memories":"none"}`)),
-				post(responsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{}`)),
+				httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+				httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+				httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{"memories":"none"}`)),
+				httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, `{}`)),
 			}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -209,8 +189,8 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	models := llm.New(httpstub.New(t,
-		post(responsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
-		post(embeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
+		httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
+		httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
 	), "key", func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", logtest.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
