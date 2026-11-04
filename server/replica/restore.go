@@ -92,8 +92,10 @@ func removeLeftovers(dir string) error {
 	return err
 }
 
-// restorable checks the bucket's listing, keys: it returns the users whose tenant files the bucket holds, and fails
-// unless it holds control.db and nothing but tenant files besides.
+// restorable checks the bucket's listing, keys, the boundary where a key from outside the server becomes a path in
+// the data directory (RFC §8.3): it returns the users whose tenant files the bucket holds, and fails unless it holds
+// control.db and nothing but tenant files besides. A tenant file's key lies directly in TenantsName, and its user is
+// not empty, holds no path separator, and gives the key back through TenantKey.
 func restorable(keys []string) ([]string, error) {
 	var (
 		users, stray []string
@@ -102,6 +104,7 @@ func restorable(keys []string) ([]string, error) {
 	for _, key := range keys {
 		name, inTenants := strings.CutPrefix(key, store.TenantsName+"/")
 		user, isTenant := store.User(name)
+		isTenant = isTenant && user != "" && !strings.ContainsAny(user, "/"+string(filepath.Separator))
 		switch {
 		case key == store.ControlName:
 			control = true
