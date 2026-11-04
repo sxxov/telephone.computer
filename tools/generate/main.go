@@ -1,6 +1,6 @@
-// Command generate runs every code generator (buf generate, sqlc, then the server's .env.example from server/config),
-// writing the gen/ directories. With --check it writes nothing and fails when any gen/ directory differs from what the
-// generators would write now.
+// Command generate runs every code generator (buf generate, sqlc, the server's .env.example from server/config, then
+// the design tokens: the apps' from schema/design, and the tokens generator's fixture), writing the gen/ directories. With --check it writes nothing and fails
+// when any gen/ directory differs from what the generators would write now.
 package main
 
 import (
@@ -59,8 +59,8 @@ func run(check bool) (err error) {
 // templates are buf's generation templates: the product's, then the codegen fixture's, whose input is its own files.
 var templates = []string{"buf.gen.yaml", "tools/codegen/fixture/buf.gen.yaml"}
 
-// generate runs every generator, buf, sqlc, then .env.example, rooting their output at dir, or in the tree when dir is
-// empty.
+// generate runs every generator, buf, sqlc, .env.example, then the tokens, rooting their output at dir, or in the tree
+// when dir is empty.
 func generate(dir string) (err error) {
 	// buf.gen.yaml runs tools/codegen as protoc-gen-telephone from PATH. It is built before buf runs: it links the
 	// option types in shared/gen, which buf's clean deletes before any plugin starts.
@@ -91,7 +91,10 @@ func generate(dir string) (err error) {
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(dir, envExample), []byte(config.Example()))
+	if err := writeFile(filepath.Join(dir, envExample), []byte(config.Example())); err != nil {
+		return err
+	}
+	return tokensInto(dir)
 }
 
 // envExample is the server's environment, every variable server/config reads, generated from config.Example.
