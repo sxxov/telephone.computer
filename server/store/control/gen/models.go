@@ -5,6 +5,8 @@
 package controldb
 
 import (
+	"database/sql"
+
 	api "telephone.computer/shared/gen/api/v1"
 )
 
@@ -32,6 +34,11 @@ type Device struct {
 	SignedInAt int64
 }
 
+type Entitlement struct {
+	SpaceID string
+	Until   sql.NullInt64
+}
+
 type PushRegistration struct {
 	DeviceID string
 	Gateway  api.PushGateway
@@ -49,6 +56,33 @@ type SchemaMigration struct {
 type SignInNonce struct {
 	Nonce     string
 	ExpiresAt int64
+}
+
+type Space struct {
+	ID        string
+	Name      string
+	Plan      api.Plan
+	CreatedAt int64
+}
+
+type SpaceAssignment struct {
+	SpaceID    string
+	OwnerID    string
+	ChatKey    string
+	AssignedAt int64
+}
+
+type SpaceMember struct {
+	SpaceID        string
+	UserID         string
+	Role           api.Role
+	JoinedAt       int64
+	SelectAllSince int64
+}
+
+type StateVersion struct {
+	UserID  string
+	Version int64
 }
 
 type User struct {

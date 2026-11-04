@@ -1,0 +1,229 @@
+package authz_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/authz"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
+)
+
+// control is control.db as the server opens it.
+var control = sqlitetest.New(store.OpenControl)
+
+// The tests' users, Spaces and chats. A chat key is 64 hex digits.
+const (
+	ana, ben, eve        = "user-ana", "user-ben", "user-eve"
+	family, work, unpaid = "space-family", "space-work", "space-unpaid"
+	lapsed               = "space-lapsed"
+)
+
+var (
+	shared = strings.Repeat("a", 64) // ana's, assigned to family at 20 and to work at 10
+	kept   = strings.Repeat("b", 64) // ana's, assigned nowhere
+	bens   = strings.Repeat("c", 64) // ben's, assigned to unpaid and lapsed alone
+)
+
+// spaces fills f: ana owns family, which ben joined, and work, where her Select All has been on since 30; ben owns
+// unpaid, which is not paid for, and lapsed, whose paid period ended. eve signed in and is in no Space.
+func spaces(ctx context.Context, f *sqltx.File) error {
+	return f.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
+		for i, user := range []string{ana, ben, eve} {
+			if err := q.AddUser(ctx, controldb.AddUserParams{
+				ID: user, Provider: apiv1.Provider_PROVIDER_DEV, Subject: user, CreatedAt: int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		members := []struct {
+			space, user string
+			role        apiv1.Role
+		}{
+			{family, ana, apiv1.Role_ROLE_OWNER}, {family, ben, apiv1.Role_ROLE_MEMBER},
+			{work, ana, apiv1.Role_ROLE_OWNER}, {unpaid, ben, apiv1.Role_ROLE_OWNER}, {lapsed, ben, apiv1.Role_ROLE_OWNER},
+		}
+		for i, m := range members {
+			if _, err := q.AddSpace(ctx, controldb.AddSpaceParams{
+				ID: m.space, Name: m.space, Plan: apiv1.Plan_PLAN_TEAM, CreatedAt: int64(i),
+			}); err != nil {
+				return err
+			}
+			if err := q.AddMember(ctx, controldb.AddMemberParams{
+				SpaceID: m.space, UserID: m.user, Role: m.role, JoinedAt: int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		for _, a := range []controldb.AssignChatParams{
+			{SpaceID: family, OwnerID: ana, ChatKey: shared, AssignedAt: 20},
+			{SpaceID: work, OwnerID: ana, ChatKey: shared, AssignedAt: 10},
+			{SpaceID: unpaid, OwnerID: ben, ChatKey: bens, AssignedAt: 10},
+			{SpaceID: lapsed, OwnerID: ben, ChatKey: bens, AssignedAt: 10},
+		} {
+			if err := q.AssignChat(ctx, a); err != nil {
+				return err
+			}
+		}
+		if err := q.SelectAllOn(ctx, controldb.SelectAllOnParams{SpaceID: work, UserID: ana, Since: 30}); err != nil {
+			return err
+		}
+		for _, paid := range []string{family, work, lapsed} {
+			if err := q.GrantEntitlement(ctx, paid); err != nil {
+				return err
+			}
+		}
+		// No product code ends a paid period yet: billing will.
+		_, err := tx.ExecContext(ctx, "UPDATE entitlements SET until = 1 WHERE space_id = ?", lapsed)
+		return err
+	})
+}
+
+// check runs authz.Check in a read transaction of f.
+func check(ctx context.Context, f *sqltx.File, actor string, action authz.Action, r authz.Resource) (
+	g authz.Grant, err error,
+) {
+	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
+		g, err = authz.Check(ctx, tx, actor, action, r)
+		return err
+	})
+	return g, err
+}
+
+// Each action is admitted exactly when its rule holds, with the Grant it acts through, and refused otherwise with the
+// code and reason the rule names, quoting nothing of what it was asked.
+func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if err := spaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		actor  string
+		action authz.Action
+		r      authz.Resource
+		want   authz.Grant
+		code   connect.Code
+		why    error
+	}{
+		"the owner reads her chat assigned one by one": {ana, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+			authz.Grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
+		"a member reads another's assigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+			authz.Grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
+		"a member is refused another's unassigned chat": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: kept},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+		"Select All shares every chat of its owner's": {ana, authz.ReadMemories, authz.Resource{Space: work, Owner: ana, Chat: kept},
+			authz.Grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+		"one who is no member reads nothing": {eve, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: shared},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+		"a chat is read through its owner's Space alone": {ben, authz.ReadMemories, authz.Resource{Space: family, Owner: ana, Chat: bens},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+		"a Space not paid for shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: unpaid, Owner: ben, Chat: bens},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+		"a lapsed Space shares nothing": {ben, authz.ReadMemories, authz.Resource{Space: lapsed, Owner: ben, Chat: bens},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotShared},
+
+		"a chat is processed for the paid Space it was assigned to first": {ana, authz.Process, authz.Resource{Chat: shared},
+			authz.Grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+		"Select All funds a chat assigned nowhere else": {ana, authz.Process, authz.Resource{Chat: kept},
+			authz.Grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+		"a chat in no paid Space is not processed": {ben, authz.Process, authz.Resource{Chat: bens},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
+		"a chat assigned nowhere is not processed": {eve, authz.Process, authz.Resource{Chat: kept},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotFunded},
+
+		"a new id may be created": {eve, authz.Create, authz.Resource{Space: "space-new"},
+			authz.Grant{Space: "space-new"}, 0, nil},
+		"its owner may create a Space again": {ana, authz.Create, authz.Resource{Space: family},
+			authz.Grant{Space: family, Role: apiv1.Role_ROLE_OWNER}, 0, nil},
+		"a member may not create its Space again": {ben, authz.Create, authz.Resource{Space: family},
+			authz.Grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
+		"another's Space id is taken": {eve, authz.Create, authz.Resource{Space: family},
+			authz.Grant{}, connect.CodeAlreadyExists, authz.ErrSpaceTaken},
+
+		"a member assigns": {ben, authz.Assign, authz.Resource{Space: family},
+			authz.Grant{Space: family, Role: apiv1.Role_ROLE_MEMBER}, 0, nil},
+		"one who is no member does not assign": {eve, authz.Assign, authz.Resource{Space: family},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+		"a Space that does not exist is one the actor is no member of": {eve, authz.Assign, authz.Resource{Space: "space-none"},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+		"a member sets Select All, and sees it": {ana, authz.SetSelectAll, authz.Resource{Space: work},
+			authz.Grant{Space: work, Role: apiv1.Role_ROLE_OWNER, SelectAll: true}, 0, nil},
+		"one who is no member does not set Select All": {eve, authz.SetSelectAll, authz.Resource{Space: work},
+			authz.Grant{}, connect.CodePermissionDenied, authz.ErrNotMember},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := check(t.Context(), f, tc.actor, tc.action, tc.r)
+			if tc.why == nil {
+				if err != nil || got != tc.want {
+					t.Fatalf("Check = %+v, %v; want %+v", got, err, tc.want)
+				}
+				return
+			}
+			if connect.CodeOf(err) != tc.code || !errors.Is(err, tc.why) {
+				t.Fatalf("Check = %+v, %v; want %v, %v", got, err, tc.code, tc.why)
+			}
+			for _, quoted := range []string{tc.actor, tc.r.Space, tc.r.Owner, tc.r.Chat} {
+				if quoted != "" && strings.Contains(err.Error(), quoted) {
+					t.Errorf("the refusal quotes %q: %v", quoted, err)
+				}
+			}
+		})
+	}
+}
+
+// What a user sees of their Spaces: each, oldest first, with every member, their own role and Select All, how long it
+// is paid for, and only their own chats assigned one by one.
+func TestSpacesShowsAUserTheirOwn(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if err := spaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	view := func(user string) (spaces []*apiv1.Space, err error) {
+		err = f.Read(t.Context(), func(tx *sql.Tx) (err error) {
+			spaces, err = authz.Spaces(t.Context(), tx, user)
+			return err
+		})
+		return spaces, err
+	}
+	bensView, err := view(ben)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bensView) != 3 || bensView[0].GetId() != family || bensView[1].GetId() != unpaid || bensView[2].GetId() != lapsed {
+		t.Fatalf("ben sees %v, want family, unpaid and lapsed, oldest first", bensView)
+	}
+	fam := bensView[0]
+	if fam.GetRole() != apiv1.Role_ROLE_MEMBER || len(fam.GetMembers()) != 2 ||
+		fam.GetMembers()[0].GetUserId() != ana || fam.GetMembers()[0].GetRole() != apiv1.Role_ROLE_OWNER ||
+		fam.GetMembers()[1].GetUserId() != ben || len(fam.GetChats()) != 0 || fam.GetSelectAll() ||
+		fam.GetEntitlement() == nil || fam.GetEntitlement().GetUntil() != nil {
+		t.Errorf("ben sees family as %v; want ana then him, none of ana's chats, paid with no end", fam)
+	}
+	if bensView[1].GetEntitlement() != nil || bensView[2].GetEntitlement().GetUntil().AsTime().UnixMilli() != 1 {
+		t.Errorf("ben sees unpaid as %v and lapsed as %v; want no entitlement, then one that ended", bensView[1],
+			bensView[2])
+	}
+	anasView, err := view(ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(anasView) != 2 || anasView[1].GetId() != work || !anasView[1].GetSelectAll() ||
+		len(anasView[0].GetChats()) != 1 || anasView[0].GetChats()[0] != shared {
+		t.Errorf("ana sees %v; want family with her chat, then work with Select All on", anasView)
+	}
+	if evesView, err := view(eve); err != nil || len(evesView) != 0 {
+		t.Errorf("eve sees %v, %v; want no Space", evesView, err)
+	}
+}

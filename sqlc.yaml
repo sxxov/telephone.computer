@@ -47,3 +47,7 @@ sql:
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Platform }
           - column: push_registrations.gateway
             go_type: { import: telephone.computer/shared/gen/api/v1, type: PushGateway }
+          - column: spaces.plan
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Plan }
+          - column: space_members.role
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Role }

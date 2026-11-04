@@ -7,7 +7,6 @@ Read the [manifesto](docs/manifesto.md) once a session, then "How roles work" in
 ## Not built yet
 Each item goes when its ticket lands. Meanwhile use the nearest current tool and name it in your report.
 - `docs/architecture.md` (V5-04): meanwhile the RFC, which is locked (C152).
-- `server/authz/` (V2-13).
 - Most recipes (V3-07): meanwhile, the RFC section your ticket cites.
 
 ## Where truth lives
