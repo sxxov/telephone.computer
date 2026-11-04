@@ -147,11 +147,15 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	photo := ingest.Window{Tenant: "t1", Key: "w2", ChatKey: "chat-1", Messages: []ingest.Message{{ID: "m1",
 		SentAt: at(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{Type: "image/png",
 			Bytes: sensitive.NewMedia(png)}}}}}}
+	untyped := ingest.Window{Tenant: "t1", Key: "w3", ChatKey: "chat-1", Messages: []ingest.Message{{ID: "m1",
+		SentAt: at(30), Sender: aisha, Parts: []ingest.Part{{Media: ingest.Media{
+			Bytes: sensitive.NewMedia([]byte("%PDF-1.7"))}}}}}}
 	for name, tc := range map[string]struct {
 		window  ingest.Window
 		answers []httpstub.Exchange
 		kind    llm.Kind
 	}{
+		"media of no type and no image's bytes makes no call": {window: untyped, kind: llm.OK},
 		"a refused photo is skipped": {window: photo, kind: llm.OK, answers: []httpstub.Exchange{
 			post(responsesURL, v1[describeRequest], httpstub.JSON(t, http.StatusOK, map[string]any{"object": "response",
 				"status": "incomplete", "model": luna, "output": []any{},

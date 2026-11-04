@@ -373,3 +373,37 @@ func TestFailuresHoldNoContent(t *testing.T) {
 		t.Errorf("log %s, want the failure's kind and code", w.String())
 	}
 }
+
+// An attachment goes to the task that reads it, or to none: an image only as the type its bytes start like, a voice
+// note only of a type, size and length transcription takes.
+func TestMediaTaskNamesTheTaskThatReadsAnAttachment(t *testing.T) {
+	t.Parallel()
+	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
+	webp, ogg, pdf := []byte("RIFF\x00\x00\x00\x00WEBPVP8 "), []byte("OggS"), []byte("%PDF-1.7")
+	for name, tc := range map[string]struct {
+		mediaType string
+		media     []byte
+		seconds   float64
+		want      llm.Task
+	}{
+		"a PNG":                             {"image/png", png, 0, llm.DescribeMedia},
+		"a WebP":                            {"image/webp", webp, 0, llm.DescribeMedia},
+		"a PNG that claims to be a JPEG":    {"image/jpeg", png, 0, ""},
+		"bytes of no image, of no type":     {"", pdf, 0, ""},
+		"an image past ImageBytesMax":       {"image/png", append(png, make([]byte, llm.ImageBytesMax)...), 0, ""},
+		"a voice note of unknown length":    {"audio/ogg", ogg, 0, llm.Transcribe},
+		"a voice note of an hour":           {"audio/ogg", ogg, 3600, llm.Transcribe},
+		"a voice note past AudioSecondsMax": {"audio/ogg", ogg, 3601, ""},
+		"a length below zero":               {"audio/ogg", ogg, -1, ""},
+		"audio past AudioBytesMax":          {"audio/mpeg", make([]byte, llm.AudioBytesMax+1), 0, ""},
+		"a document":                        {"application/pdf", pdf, 0, ""},
+		"no bytes":                          {"audio/ogg", nil, 0, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := llm.MediaTask(tc.mediaType, sensitive.NewMedia(tc.media), tc.seconds); got != tc.want {
+				t.Errorf("MediaTask(%q, %d bytes, %v) = %q, want %q", tc.mediaType, len(tc.media), tc.seconds, got, tc.want)
+			}
+		})
+	}
+}

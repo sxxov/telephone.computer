@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
 	"strings"
 	"time"
@@ -33,8 +32,8 @@ var imageMagic = []struct {
 	{"image/webp", []byte("WEBP"), 8},
 }
 
-// ImageType is the image type media starts like, or "" for none the model takes.
-func ImageType(media sensitive.Media) string {
+// imageType is the image type media starts like, or "" for none the model takes.
+func imageType(media sensitive.Media) string {
 	data := sensitive.RevealMedia(media)
 	for _, magic := range imageMagic {
 		if len(data) >= magic.at+len(magic.prefix) && bytes.Equal(data[magic.at:magic.at+len(magic.prefix)], magic.prefix) &&
@@ -51,14 +50,25 @@ type Image struct {
 	Bytes sensitive.Media
 }
 
-// errMedia is media the caller should have checked: empty, too large, or not what its type claims.
-var errMedia = errors.New("llm: media out of bounds")
-
-// Describe returns the printed text an image shows.
-func (g *Gateway) Describe(ctx context.Context, call Call, image Image) (sensitive.Text, error) {
-	if image.Bytes.Len() == 0 || image.Bytes.Len() > ImageBytesMax || ImageType(image.Bytes) != image.Type {
-		return sensitive.Text{}, errMedia
+// MediaTask is the task that reads an attachment of mediaType: DescribeMedia for an image whose bytes start like its
+// type, within ImageBytesMax; Transcribe for audio of a type transcription takes, within AudioBytesMax and
+// AudioSecondsMax, seconds being its length as the device reported it or 0 when unknown; or "" for media no model
+// reads. Describe and Transcribe take only media it routes to them.
+func MediaTask(mediaType string, media sensitive.Media, seconds float64) Task {
+	if media.Len() == 0 {
+		return ""
 	}
+	if image := imageType(media); image != "" && image == mediaType && media.Len() <= ImageBytesMax {
+		return DescribeMedia
+	}
+	if audioFile(mediaType) != "" && media.Len() <= AudioBytesMax && seconds >= 0 && seconds <= AudioSecondsMax {
+		return Transcribe
+	}
+	return ""
+}
+
+// Describe returns the printed text an image shows; MediaTask routes the image to it.
+func (g *Gateway) Describe(ctx context.Context, call Call, image Image) (sensitive.Text, error) {
 	var out string
 	err := g.structured(ctx, call, DescribeMedia, wireDescribe(image), func(answer []byte) bool {
 		var ok bool
@@ -85,9 +95,6 @@ func audioFile(mediaType string) string {
 	}
 	return ""
 }
-
-// AudioType says transcription takes audio of mediaType.
-func AudioType(mediaType string) bool { return audioFile(mediaType) != "" }
 
 const (
 	transcribeModel = "gpt-transcribe"
@@ -124,12 +131,9 @@ type transcriptAnswer struct {
 // Languages are the languages the product understands (C60), as ISO 639-1 codes.
 var Languages = []string{"en", "zh", "ms"}
 
-// Transcribe returns a voice note's words, hinted at the languages the product understands (Languages).
+// Transcribe returns a voice note's words, hinted at the languages the product understands (Languages); MediaTask
+// routes the voice note to it.
 func (g *Gateway) Transcribe(ctx context.Context, call Call, audio Audio) (sensitive.Text, error) {
-	if !AudioType(audio.Type) || audio.Bytes.Len() == 0 || audio.Bytes.Len() > AudioBytesMax ||
-		audio.Seconds < 0 || audio.Seconds > AudioSecondsMax {
-		return sensitive.Text{}, errMedia
-	}
 	seconds := audio.Seconds
 	if seconds == 0 {
 		seconds = AudioSecondsMax

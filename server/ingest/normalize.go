@@ -118,25 +118,26 @@ func mediaTexts(ctx context.Context, models *llm.Gateway, w Window) (map[[2]int]
 	return texts, skipped, nil
 }
 
-// errUnread is media no model reads: a type none takes, an image that is not what it claims, a voice note too long.
+// errUnread is media no model reads (llm.MediaTask): a type none takes, an image that is not what it claims, a voice
+// note too long.
 var errUnread = errors.New("ingest: media no model reads")
 
 // mediaText is one attachment's text, quoted and labelled: an image's printed text, or a voice note's words.
 func mediaText(ctx context.Context, models *llm.Gateway, c llm.Call, media Media) (sensitive.Text, error) {
-	switch {
-	case llm.ImageType(media.Bytes) == media.Type && media.Bytes.Len() <= llm.ImageBytesMax:
+	switch llm.MediaTask(media.Type, media.Bytes, media.Seconds) {
+	case llm.DescribeMedia:
 		text, err := models.Describe(ctx, c, llm.Image{Type: media.Type, Bytes: media.Bytes})
 		if err != nil {
 			return sensitive.Text{}, err
 		}
 		return quoted(imageLabel, text)
-	case llm.AudioType(media.Type) && media.Bytes.Len() <= llm.AudioBytesMax && media.Seconds >= 0 &&
-		media.Seconds <= llm.AudioSecondsMax:
+	case llm.Transcribe:
 		text, err := models.Transcribe(ctx, c, llm.Audio{Type: media.Type, Bytes: media.Bytes, Seconds: media.Seconds})
 		if err != nil {
 			return sensitive.Text{}, err
 		}
 		return quoted(audioLabel, text)
+	case llm.ExtractWindow, llm.ClassifyReplyability, llm.Embed:
 	}
 	return sensitive.Text{}, errUnread
 }
