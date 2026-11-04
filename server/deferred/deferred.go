@@ -158,8 +158,11 @@ func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDef
 	return handler(ctx, row.Key, row.Payload)
 }
 
-// Backoff is how long work waits after its nth failure: Interval, doubling with each failure, at most an hour. It
+// BackoffMax is the longest Backoff: the wait between the attempts of work that keeps failing.
+const BackoffMax = time.Hour
+
+// Backoff is how long work waits after its nth failure: Interval, doubling with each failure, at most BackoffMax. It
 // never gives up: work that cannot finish stays visible, and the deferred-queue age alert (RFC §7.10) finds it.
 func Backoff(failures int64) time.Duration {
-	return min(Interval<<min(failures-1, 6), time.Hour)
+	return min(Interval<<min(failures-1, 6), BackoffMax)
 }

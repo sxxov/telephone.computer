@@ -1,8 +1,9 @@
 // Package alert raises the alerts RFC §7.10 lists beyond Fly's health check, the external uptime check and Sentry's
 // own: the data volume's use, each replicated set's lag, and the deferred queue's age. Every Every it logs an Error line
-// for each one past its limit, which server/sentry reports, one an hour of each; a condition that lasts goes on logging,
-// so the log shows when it ended. It reads no database: the deferred queue's age is what the ticker's one query a minute
-// last read. A control.db pass slower than its interval is the replica's own Error line, as is every failure.
+// for each one past its limit, which server/sentry reports, one per sentry.Every of each; a condition that lasts goes on
+// logging, so the log shows when it ended. It reads no database: the deferred queue's age is what the ticker's one
+// query per deferred.Interval last read. A control.db pass slower than its interval is the replica's own Error line, as
+// is every failure.
 package alert
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"telephone.computer/server/deferred"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -24,13 +26,16 @@ const (
 	// snapshots a pass writes before it uploads them (server/replica).
 	DiskPercent = 80
 	// ControlLag is how far control.db's copy may fall behind: six passes of replica.ControlEvery.
-	ControlLag = time.Minute
-	// TenantsLag is how far the tenant files' copy may fall behind: a pass took up to 89 s in V1-12's drill, so a copy
-	// as old as replica.TenantsEvery and two such passes is still on time.
-	TenantsLag = 5 * time.Minute
-	// DeferredAge is how late the deferred queue may run: the longest backoff (deferred.Backoff), so work that has
-	// failed through an hour of retries fires it.
-	DeferredAge = time.Hour
+	ControlLag = 6 * replica.ControlEvery
+	// TenantsLag is how far the tenant files' copy may fall behind: a copy as old as replica.TenantsEvery and two
+	// tenantsPass long passes is still on time.
+	TenantsLag = replica.TenantsEvery + 2*tenantsPass
+	// tenantsPass is how long a pass of the tenant files takes at most, rounded up: V1-12's drill measured up to 89 s,
+	// copying 5,000 files.
+	tenantsPass = 2 * time.Minute
+	// DeferredAge is how late the deferred queue may run: the longest backoff, so work that has failed through every
+	// retry fires it.
+	DeferredAge = deferred.BackoffMax
 )
 
 // The alerts' messages, which the restore drill finds in the log.

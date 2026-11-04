@@ -6,8 +6,8 @@
 //
 // It sends in the background, from a queue of queueSize reports, so a line is never held up by its report, and drops a
 // report the queue has no room for. A report like one queued within Every (the same message, transaction, tags, panic
-// type and innermost frame) is dropped too: a condition logged every minute while it lasts, as server/alert's are,
-// costs one event an hour of the free plan's quota, and Sentry still sees it recur. After Sentry answers 429 it sends
+// type and innermost frame) is dropped too: a condition logged every alert.Every while it lasts, as server/alert's are,
+// costs one event per Every of the free plan's quota, and Sentry still sees it recur. After Sentry answers 429 it sends
 // nothing until the time Sentry names.
 package sentry
 

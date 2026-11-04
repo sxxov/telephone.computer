@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
 # digest. Its files and not its image, whose configuration sets SSL_CERT_FILE: the deploy sets none of the variables
 # server/config's Runtime lists, and crypto/x509 reads the same certificates by default.
 # It starts as root, since Fly mounts the volume root-owned, and drops root before it touches the volume
-# (server/harden): it hands the volume to distroless's nonroot user (65532) and runs as that user.
+# (server/harden): it hands the volume to distroless's nonroot user, harden.User, and runs as that user.
 # The image has no /data on purpose: a machine booted without its volume fails at boot instead of writing to its
 # ephemeral disk.
 FROM scratch

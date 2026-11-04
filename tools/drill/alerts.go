@@ -23,8 +23,9 @@ import (
 	"telephone.computer/tools/internal/command"
 )
 
-// alertWait bounds how long the drill waits for a step's alerts: a check a minute, after a minute's lag.
-const alertWait = 4 * time.Minute
+// alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLag before the next
+// check, one each alert.Every, logs it, with two more checks' room for the pass in flight and the line's way to fly logs.
+const alertWait = alert.ControlLag + 3*alert.Every
 
 // notSent is server/sentry's line for a report Sentry did not take.
 const notSent = `"msg":"` + sentry.NotSent + `"`
