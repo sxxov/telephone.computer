@@ -53,14 +53,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | todo |
+| V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | in progress |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
-| V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14 (the envelopes: O-20) | G1 | todo |
-| V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | todo |
-| V2-38 | Rerun the lint fixture test when the lint config changes | tooling-engineer | — | G1 | in progress |
+| V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14, V2-39 (the envelopes: O-20) | G1 | todo |
+| V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | in review |
+| V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | todo |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
@@ -724,14 +724,22 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   unless the deferred ticker shows why not. A preparatory commit under 300 lines.
 - **Done when.** No store holds its own writer and pool, and both stores' tests pass unchanged.
 
-### V2-38 · Rerun the lint fixture test when the lint config changes
-**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** `mise run check` never passes on a cached lint test after `.golangci.yml` changes.
-- **Notes.** `TestLintRulesOnTheFixture` reads `../.golangci.yml`, which sits above the `tools` module's root, and go
-  test only rechecks the files a test opened inside its module. So a change to the lint config alone leaves the test
-  `(cached)` in check, and only the gate's `-count=1` catches it (V2-36). One idea: read the config through a path
-  inside the `tools` module, such as a testdata symlink, so the cache stats the real file.
-- **Done when.** Changing only `.golangci.yml` makes `mise run check` rerun the test.
+### V2-39 · Rerun each tools test when a file it reads from outside the module changes
+**Role** test-architect · **With** tooling-engineer · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
+- **Goal.** `mise run check` never passes a tools test from go test's cache after a file it reads changes.
+- **Notes.** go test rechecks only the files a test opened inside its module. V2-38 gave `fixture.Lint`'s callers a
+  symlink each in `tools/testdata/`, with the reason in `fixture.Lint`'s doc. By the add-recipe recipe:
+  - add-test step 8 gains a line that names `fixture.Lint`'s doc rather than restating it: a single file from outside
+    `tools/` is read through a testdata symlink, and a folder walk is rechecked only by the gate's uncached run (go's
+    cache hashes a folder's own listing, and `WalkDir` doesn't follow a symlinked root);
+  - in the same effort, the single-file reads convert, each judged file or folder: `tools/tasks_test.go` (`mise.toml`),
+    `tools/storecheck/storecheck_test.go` (`sqlc.yaml`), `tools/breaking/main_test.go` (`buf.lock`),
+    `tools/workspace/workspace_test.go`, `tools/kotlinrules_test.go` and `tools/recipes/sample_test.go`;
+  - `tools/breaking`'s and `tools/sensitivity`'s tests need buf's module cache warm, and every `check:*` task runs
+    unordered. State that once, in the harness or as a task dependency;
+  - the tooling engineer's option: `fixture.Lint` refuses a config path that resolves outside its caller's module.
+- **Done when.** Changing only one of those files makes `mise run check` rerun its test, and add-test passes
+  `check:recipes`.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
