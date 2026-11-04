@@ -9,7 +9,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/internal/privacy"
 	"telephone.computer/tools/internal/scope"
 )
@@ -212,13 +211,11 @@ func (s *server) field(f *protogen.Field) (t []any, value []any, err error) {
 	return nil, nil, fmt.Errorf("%s is not supported in a server request", kind)
 }
 
-// unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds content,
-// or an identifier of any kind, which only the allowlisted logger may write, in its own fields or in any message it
-// holds.
+// unfitForURL says whether a request may not travel in a URL, which proxy and access logs record: it holds a field
+// that is not privacy.Printable, content or an identifier of any kind, in its own fields or in any message it holds.
+// Only the allowlisted logger may write an identifier.
 func unfitForURL(m *protogen.Message) bool {
-	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool {
-		return privacy.Content(fd) || privacy.Level(fd) == privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
-	}) != nil
+	return privacy.Find(m.Desc, func(fd protoreflect.FieldDescriptor) bool { return !privacy.Printable(fd) }) != nil
 }
 
 var goScalars = map[protoreflect.Kind]string{

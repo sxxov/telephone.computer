@@ -31,9 +31,9 @@ func Content(fd protoreflect.FieldDescriptor) bool {
 	return true // a level this build does not know yet
 }
 
-// Printable reports whether the apps may print fd where they print a value: it is not content and declares no
-// IDENTIFIER, so it declares NONE, or holds no text and declares nothing. An identifier never prints, since one may be
-// reversible: a chat key is a hash of the chat.
+// Printable reports whether fd may show where a value is printed or recorded: in the apps' printers, and in a URL,
+// which proxy and access logs record. It is not content and declares no IDENTIFIER, so it declares NONE, or holds no
+// text and declares nothing. An identifier never prints, since one may be reversible: a chat key is a hash of the chat.
 func Printable(fd protoreflect.FieldDescriptor) bool {
 	return !Content(fd) && Level(fd) != privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER
 }
