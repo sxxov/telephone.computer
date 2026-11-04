@@ -44,7 +44,8 @@ func found(value string) *corev1.ReadSecretResponse {
 	}
 }
 
-// changes is an observed update: one row inserted first, then the row "b" removed.
+// changes is an observed update whose order matters: the row "a" inserted after the row "b", then "b" removed. Applied
+// the other way round, the insert names a row the list no longer holds.
 func changes() *corev1.ObserveTimelineResponse {
 	return &corev1.ObserveTimelineResponse{
 		Rows: []*corev1.TimelineRow{{
@@ -52,7 +53,7 @@ func changes() *corev1.ObserveTimelineResponse {
 			Status: corev1.MessageStatus_MESSAGE_STATUS_SENT, FromMe: true,
 		}},
 		Changes: []*corev1.RowChange{
-			{Change: &corev1.RowChange_Insert_{Insert: &corev1.RowChange_Insert{Row: 0}}},
+			{Change: &corev1.RowChange_Insert_{Insert: &corev1.RowChange_Insert{Row: 0, AfterKey: "b"}}},
 			{Change: &corev1.RowChange_Remove_{Remove: &corev1.RowChange_Remove{Key: "b"}}},
 		},
 	}

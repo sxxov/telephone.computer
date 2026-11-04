@@ -57,6 +57,7 @@ class WireTest {
             assertContentEquals(wire("refused"), encode(SendResponse.Refused(SendRefusal.TOO_LONG), SendResponse))
         }
 
+    // The golden's update inserts "a" after "b", then removes "b": only applied in order does it leave just "a".
     @Test
     fun observedChangesApplyInOrder() =
         runTest {

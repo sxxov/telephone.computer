@@ -55,6 +55,7 @@ struct Transport: CoreTransport {
     #expect(try SendResponse.refused(.init(reason: .tooLong)).encoded() == Golden.wire("refused"))
 }
 
+/// The golden's update inserts "a" after "b", then removes "b": only applied in order does it leave just "a".
 @Test func observedChangesApplyInOrder() async throws {
     var rows = [TimelineRow(key: "b", sentAt: Date(), status: .read)]
     for try await update in CoreAPIClient(transport: Transport()).observeTimeline(.init(chatKey: "c")) {
