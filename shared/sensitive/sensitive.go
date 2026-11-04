@@ -10,13 +10,15 @@
 // interface it implements, such as interface{ Unwrap() error }, whose text then prints. Err is to refuse such targets
 // before raw content reaches the server.
 //
+// No two of the types share a shape, so none converts into another: a Text is never a Secret, nor a Secret a Text.
+//
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
-//   - RevealText and RevealMedia are used only in server/ingest and server/llm, and RevealSecret only in the packages
-//     that check or use a credential, server/identity, server/llm and server/replica (and each here, by Len);
-//   - every error that leaves server/ingest or server/llm and was made outside them is an Err
-//     (tools/analyzers/sensitive/errs.go, a first cut that names what it misses);
+//   - RevealText and RevealMedia are used only in the content path, and RevealSecret only in the packages that check or
+//     use a credential, which tools/internal/scope lists as ContentPath and SecretReaders (and each here, by Len);
+//   - every error that leaves the content path and was made outside it is an Err (tools/analyzers/sensitive/errs.go,
+//     a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
-//     reflect.Value.UnsafeAddr. With them, a caller can read the reveal field and call it, unsafe import or not.
+//     reflect.Value.UnsafeAddr. With them, a caller can read a value's closure field and call it, unsafe import or not.
 package sensitive
 
 import (
@@ -67,7 +69,7 @@ type Text struct {
 // NewText wraps text.
 func NewText(text string) Text { return Text{reveal: func() string { return text }} }
 
-// RevealText returns the text. Only server/ingest and server/llm may call it.
+// RevealText returns the text. Only the content path (scope.ContentPath) may call it.
 func RevealText(text Text) string {
 	if text.reveal == nil {
 		return ""
@@ -75,7 +77,7 @@ func RevealText(text Text) string {
 	return text.reveal()
 }
 
-// Len is the text's length in bytes, for bounds checked outside server/ingest and server/llm.
+// Len is the text's length in bytes, for bounds checked outside the content path.
 func (text Text) Len() int { return len(RevealText(text)) }
 
 // Media is raw media bytes: an attachment on its way to the model, unparsed. The zero Media is empty.
@@ -89,8 +91,8 @@ type Media struct {
 // pooled or reused buffer, or another request's bytes could appear in this Media.
 func NewMedia(bytes []byte) Media { return Media{reveal: func() []byte { return bytes }} }
 
-// RevealMedia returns the bytes, not a copy: the caller must not change them. Only server/ingest and server/llm may
-// call it.
+// RevealMedia returns the bytes, not a copy: the caller must not change them. Only the content path
+// (scope.ContentPath) may call it.
 func RevealMedia(media Media) []byte {
 	if media.reveal == nil {
 		return nil
@@ -105,27 +107,27 @@ func (media Media) Len() int { return len(RevealMedia(media)) }
 // server never logs or prints one, and keeps one only as its digest (shared/digest). The zero Secret is empty.
 type Secret struct {
 	redacted
-	// reveal is a closure for the reasons Text's is.
-	reveal func() string
+	// credential is a closure for the reasons Text's reveal is. Its name differs from Text's field, so the two types
+	// differ in shape and neither converts into the other.
+	credential func() string
 }
 
 // NewSecret wraps a credential.
-func NewSecret(secret string) Secret { return Secret{reveal: func() string { return secret }} }
+func NewSecret(secret string) Secret { return Secret{credential: func() string { return secret }} }
 
-// RevealSecret returns the credential. Only the packages that check or use one, server/identity, server/llm and
-// server/replica, may call it.
+// RevealSecret returns the credential. Only the packages that check or use one (scope.SecretReaders) may call it.
 func RevealSecret(secret Secret) string {
-	if secret.reveal == nil {
+	if secret.credential == nil {
 		return ""
 	}
-	return secret.reveal()
+	return secret.credential()
 }
 
 // Len is the credential's length in bytes, so code that may not reveal it can still tell whether one is set.
 func (secret Secret) Len() int { return len(RevealSecret(secret)) }
 
 // Err is an error that may quote raw content: one that a dependency, the standard library or an upstream returned to
-// server/ingest or server/llm, such as a decoder's, which can quote its input. It prints, logs and encodes as Redacted,
+// the content path, such as a decoder's, which can quote its input. It prints, logs and encodes as Redacted,
 // however it is reached, and has no Unwrap: errors.Is and errors.As still see the error it wraps, so a caller can
 // tell a deadline from a refusal without its text ever reaching a log. The zero Err wraps nothing.
 type Err struct {

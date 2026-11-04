@@ -319,13 +319,34 @@ func TestValuesAreIncomparable(t *testing.T) {
 	}
 }
 
+// kinds are the package's types, as their values are handed out: a type added to the package joins this list, and so
+// every test that loops over it.
+var kinds = []reflect.Type{
+	reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret](), reflect.TypeFor[*Err](),
+}
+
+// A conversion is a reveal no analyzer sees: were Text and Secret alike in shape, Secret(text) would hand a secret's
+// reader the content, and Text(secret) the content path a credential. No type, nor a pointer to one, converts into
+// another.
+func TestNoTypeConvertsIntoAnother(t *testing.T) {
+	var all []reflect.Type
+	for _, kind := range kinds {
+		all = append(all, kind, reflect.PointerTo(kind))
+	}
+	for _, from := range all {
+		for _, to := range all {
+			if from != to && from.ConvertibleTo(to) {
+				t.Errorf("%s converts into %s", from, to)
+			}
+		}
+	}
+}
+
 // No method returns content, so no interface can: every method redacts or, for Len, returns a length. A new method
 // that returned content would be a way out the analyzer misses.
 func TestEveryMethodRedacts(t *testing.T) {
 	methods := []string{}
-	for _, kind := range []reflect.Type{
-		reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret](), reflect.TypeFor[*Err](),
-	} {
+	for _, kind := range kinds {
 		for method := range kind.Methods() {
 			methods = append(methods, kind.String()+"."+method.Name)
 		}
