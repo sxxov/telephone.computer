@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/tools/codegen/lang"
 	"telephone.computer/tools/internal/privacy"
 )
@@ -13,8 +14,18 @@ import (
 type swift struct{}
 
 func (swift) runtime() map[string]string {
-	return map[string]string{"Runtime.swift": runtimeFile("Runtime.swift"), "Wire.swift": runtimeFile("Wire.swift")}
+	return map[string]string{
+		"Runtime.swift": runtimeFile("Runtime.swift") + fmt.Sprintf(swiftRedactedText, sensitive.Redacted),
+		"Wire.swift":    runtimeFile("Wire.swift"),
+	}
 }
+
+// swiftRedactedText ends the Swift runtime with what its Redacted prints, from shared/sensitive's Redacted, so the
+// apps print what the server's sensitive types do.
+const swiftRedactedText = `
+/// redactedText is what Redacted prints: shared/sensitive's Redacted, which the plugin writes here.
+let redactedText = %q
+`
 
 func (swift) file(a *api, f *protogen.File) (string, string, error) {
 	var b strings.Builder

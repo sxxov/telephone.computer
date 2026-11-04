@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 
+	"telephone.computer/shared/sensitive"
 	"telephone.computer/tools/codegen/lang"
 	"telephone.computer/tools/internal/privacy"
 )
@@ -57,8 +58,8 @@ func kotlinEnum(b *strings.Builder, e *protogen.Enum, in string) {
 }
 
 // kotlinType writes a message as a data class, a data object when it has no fields, or a sealed interface, each
-// with its codec; a data class prints the fields it may not as [redacted]. parent is the sealed interface a case
-// implements.
+// with its codec; a data class prints the fields it may not as shared/sensitive's Redacted. parent is the sealed
+// interface a case implements.
 func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent string) {
 	name, supers := string(m.Desc.Name()), []string{}
 	if parent != "" {
@@ -121,11 +122,11 @@ func kotlinType(b *strings.Builder, a *api, m *protogen.Message, in, parent stri
 }
 
 // kotlinRedacting writes the toString of a data class with fields it may not print: the data class's own format, with
-// each such field as [redacted].
+// each such field as shared/sensitive's Redacted, as the server's sensitive types print.
 func kotlinRedacting(b *strings.Builder, m *protogen.Message, in string) {
 	fields := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
-		value := "[redacted]"
+		value := sensitive.Redacted
 		if privacy.Printable(f.Desc) {
 			value = "${" + kotlinName(f.Desc.JSONName()) + "}"
 		}

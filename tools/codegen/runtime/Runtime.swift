@@ -24,7 +24,7 @@ public enum CoreAPIError: Error, Equatable, Sendable {
 /// shared/sensitive's types do on the server. Only a field declared NONE, or one that holds no text and declares
 /// nothing, prints: content, credentials and identifiers do not.
 public struct Redacted: CustomStringConvertible, CustomDebugStringConvertible, Sendable {
-    public var description: String { "[redacted]" }
+    public var description: String { redactedText }
     public var debugDescription: String { description }
 }
 

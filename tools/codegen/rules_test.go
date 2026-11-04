@@ -14,6 +14,7 @@ import (
 
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	routesv1 "telephone.computer/shared/gen/routes/v1"
+	"telephone.computer/shared/sensitive"
 )
 
 // plugin builds the request buf would send for one file of package t.v1, given in text format after its package.
@@ -261,9 +262,9 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 }
 
 // The apps' printers show a field only when it declares NONE, or holds no text and declares nothing. Every other field
-// prints as [redacted], as shared/sensitive's types do on the server: content, an identifier, text that declares
-// nothing, and a level this build does not know. A struct or data class with no such field keeps the language's
-// printers. WireTest.kt and WireTests.swift print real values every way the languages print.
+// prints as shared/sensitive's Redacted, as its types do on the server: content, an identifier, text that declares
+// nothing, and a level this build does not know. The Swift runtime's Redacted prints the same text. A struct or data
+// class with no such field keeps the language's printers. WireTest.kt and WireTests.swift print real values every way the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
 	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("key", 2, "TYPE_STRING")+
@@ -292,8 +293,9 @@ func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 		"T.swift": "extension Login: Redacting {\n    public var customMirror: Mirror {\n" +
 			"        Mirror(self, children: [\"token\": Redacted(), \"key\": Redacted(), \"kind\": kind, \"note\": Redacted()," +
 			" \"count\": count, \"level\": Redacted()], displayStyle: .struct)\n    }\n}",
-		"kotlin/p/T.kt": "override fun toString(): String = " +
-			"\"Login(token=[redacted], key=[redacted], kind=${kind}, note=[redacted], count=${count}, level=[redacted])\"",
+		"kotlin/p/T.kt": fmt.Sprintf("override fun toString(): String = "+
+			"\"Login(token=%[1]s, key=%[1]s, kind=${kind}, note=%[1]s, count=${count}, level=%[1]s)\"", sensitive.Redacted),
+		"Runtime.swift": fmt.Sprintf("let redactedText = %q\n", sensitive.Redacted),
 	} {
 		if !strings.Contains(out[name], want) {
 			t.Errorf("%s lacks %q:\n%s", name, want, out[name])
