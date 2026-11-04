@@ -63,8 +63,8 @@ description = "Test every package in the Go workspace uncached under the race de
 run = "go test -race -count=1 -timeout=10m work"
 
 [tasks."check:lint"]
-description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations)"
-run = "go run ./tools/cmd/work -configurations golangci-lint run {patterns}"
+description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations), each run waiting for golangci-lint's machine-wide lock while another worktree's holds it"
+run = "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}"
 
 [tasks."check:analyzers"]
 description = "Run our own analyzers (tools/analyzers) over go.work's modules, tests included, in each build the checks load, against tools/baselines/analyzers.txt"

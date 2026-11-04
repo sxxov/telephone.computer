@@ -38,7 +38,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	}
 	for name, run := range map[string]string{
 		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
-		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run {patterns}",
+		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
 		"check:vet":             "go vet work",
 		"check:test":            "go test -timeout=2m work",
 		"test:race":             "go test -race -count=1 -timeout=10m work",
