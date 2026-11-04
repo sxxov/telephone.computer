@@ -20,11 +20,9 @@ type structured struct {
 	// maxOutputTokens caps the answer, reasoning included.
 	maxOutputTokens int
 	// timeout bounds one request; a slower one fails as a timeout, and is never sent again, since it may have run.
-	timeout time.Duration
-	// maxRequestBytes bounds the request body; callers bound their input, so a larger one is a bug.
-	maxRequestBytes int
-	schemaName      string
-	schema          object
+	timeout    time.Duration
+	schemaName string
+	schema     object
 }
 
 // structuredTask is a structured task's entry.
@@ -36,10 +34,8 @@ func structuredTask(task Task) structured {
 			// Room for a window's memories (about 150 tokens each with citations and dates) and low-effort reasoning.
 			maxOutputTokens: 16_384,
 			// A window's many memories take longer than one memory's 20 s; a slower call fails the window as retryable.
-			timeout: 60 * time.Second,
-			// A window's evidence and prior memories; ingest splits a larger window into segments.
-			maxRequestBytes: 512 << 10,
-			schemaName:      "window_memories_v1", schema: extractSchema(),
+			timeout:    60 * time.Second,
+			schemaName: "window_memories_v1", schema: extractSchema(),
 		}
 	case ClassifyReplyability:
 		return structured{
@@ -47,8 +43,6 @@ func structuredTask(task Task) structured {
 			// About 12 output tokens per target keeps a call's 100 targets near 1,200, with room for reasoning.
 			maxOutputTokens: 8_192,
 			timeout:         60 * time.Second,
-			// A window's messages and targets; ingest splits a larger window into several calls.
-			maxRequestBytes: 128 << 10,
 			schemaName:      "window_replyability_v1", schema: replyabilitySchema(),
 		}
 	case DescribeMedia:
@@ -57,8 +51,6 @@ func structuredTask(task Task) structured {
 			// The printed text of one image.
 			maxOutputTokens: 1_024,
 			timeout:         20 * time.Second,
-			// A base64 image up to ImageBytesMax, and the prompt.
-			maxRequestBytes: 17 << 20,
 			schemaName:      "media_text_v1", schema: textSchema(),
 		}
 	case Embed, Transcribe:

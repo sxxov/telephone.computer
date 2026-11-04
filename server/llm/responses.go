@@ -51,9 +51,6 @@ func (g *Gateway) structured(ctx context.Context, call Call, task Task, user any
 	if err != nil {
 		return err
 	}
-	if len(body) > config.maxRequestBytes {
-		return errTooLarge
-	}
 	cost := reserved(config.model, int64(len(body)), int64(config.maxOutputTokens))
 	answer, spent, err := g.send(ctx, exchange{
 		call: call, path: "responses", body: body, contentType: "application/json", timeout: config.timeout,

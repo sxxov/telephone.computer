@@ -203,6 +203,3 @@ func retryAfter(header http.Header) time.Duration {
 	}
 	return -1
 }
-
-// errTooLarge is a request over its task's bound: callers bound their input, so it is a bug, refused before sending.
-var errTooLarge = errors.New("llm: the request is over its task's bound")

@@ -3,9 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
-	"strings"
 	"time"
 
 	"telephone.computer/shared/sensitive"
@@ -31,9 +29,6 @@ const (
 	embedAnswerOverhead = 64 << 10
 )
 
-// errEmbedInput is input the caller should have bounded: no text, too many, an empty one or one too long.
-var errEmbedInput = errors.New("llm: embedding input out of bounds")
-
 type (
 	embedRequest struct {
 		Model          string   `json:"model"`
@@ -56,16 +51,9 @@ type (
 	}
 )
 
-// Embed returns a vector of EmbeddingDims for each text, in order.
+// Embed returns a vector of EmbeddingDims for each text, in order: one to EmbedInputsMax texts, none blank or past
+// EmbedInputBytesMax, as the caller bounds them.
 func (g *Gateway) Embed(ctx context.Context, call Call, texts []sensitive.Text) ([][]float32, error) {
-	if len(texts) == 0 || len(texts) > EmbedInputsMax {
-		return nil, errEmbedInput
-	}
-	for _, text := range texts {
-		if text.Len() > EmbedInputBytesMax || strings.TrimSpace(sensitive.RevealText(text)) == "" {
-			return nil, errEmbedInput
-		}
-	}
 	body, err := encode(embedRequest{Model: embedModel, Input: wireEmbed(texts), Dimensions: g.dims,
 		EncodingFormat: "float"})
 	if err != nil {
