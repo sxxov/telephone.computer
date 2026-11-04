@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -17,6 +16,7 @@ import (
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/sqlitetest"
@@ -104,7 +104,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	anas, _ := as(ctx, ana)
 	if _, err := spacesClient.Create(anas, &apiv1.SpaceServiceCreateRequest{
 		SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM,
-		Chats: &apiv1.Chats{Keys: []string{strings.Repeat("a", 64)}},
+		Chats: &apiv1.Chats{Keys: []string{chatkey.Of("testnet", "login", "a")}},
 	}); err != nil {
 		t.Fatal(err)
 	}

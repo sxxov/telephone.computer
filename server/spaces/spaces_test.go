@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -19,6 +18,7 @@ import (
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/sqlitetest"
@@ -32,9 +32,9 @@ var control = sqlitetest.New(store.OpenControl)
 const space, other = "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000b"
 
 var (
-	chatA = strings.Repeat("a", 64)
-	chatB = strings.Repeat("b", 64)
-	chatC = strings.Repeat("c", 64) // never assigned
+	chatA = chatkey.Of("testnet", "login", "a")
+	chatB = chatkey.Of("testnet", "login", "b")
+	chatC = chatkey.Of("testnet", "login", "c") // never assigned
 )
 
 // signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has

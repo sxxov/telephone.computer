@@ -13,6 +13,7 @@ import (
 	"telephone.computer/server/authz"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
@@ -21,7 +22,7 @@ import (
 // control is control.db as the server opens it.
 var control = sqlitetest.New(store.OpenControl)
 
-// The tests' users, Spaces and chats. A chat key is 64 hex digits.
+// The tests' users, Spaces and chats.
 const (
 	ana, ben, eve        = "user-ana", "user-ben", "user-eve"
 	family, work, unpaid = "space-family", "space-work", "space-unpaid"
@@ -29,9 +30,9 @@ const (
 )
 
 var (
-	shared = strings.Repeat("a", 64) // ana's, assigned to family at 20 and to work at 10
-	kept   = strings.Repeat("b", 64) // ana's, assigned nowhere
-	bens   = strings.Repeat("c", 64) // ben's, assigned to unpaid and lapsed alone
+	shared = chatkey.Of("testnet", "ana's login", "shared") // ana's, assigned to family at 20 and to work at 10
+	kept   = chatkey.Of("testnet", "ana's login", "kept")   // ana's, assigned nowhere
+	bens   = chatkey.Of("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
 )
 
 // until2100 is when work's paid period ends.

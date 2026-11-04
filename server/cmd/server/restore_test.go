@@ -20,6 +20,7 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
@@ -78,7 +79,7 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 		return err
 	}
 	const id = "00000000-0000-4000-8000-0000000000a1"
-	chat := strings.Repeat("a", 64)
+	chat := chatkey.Of("testnet", "login", "a")
 	_, err = apiv1connect.NewSpaceServiceClient(phone, url).Create(t.Context(), &apiv1.SpaceServiceCreateRequest{
 		SpaceId: id, Name: "Agents", Plan: apiv1.Plan_PLAN_TEAM, Chats: &apiv1.Chats{Keys: []string{chat}},
 	})
