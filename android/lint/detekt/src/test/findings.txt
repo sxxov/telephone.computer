@@ -59,10 +59,14 @@ feature/sample/Sample.kt:34: RawColor: android.graphics.Color.RED makes a colour
 feature/sample/Sample.kt:35: RawColor: parseColor("#000000") makes a colour: take it from MaterialTheme.colorScheme
 feature/sample/Sample.kt:36: RawColor: toColorInt() makes a colour: take it from MaterialTheme.colorScheme
 feature/sample/Sample.kt:37: RawColor: colorResource(R.color.page) makes a colour: take it from MaterialTheme.colorScheme
-feature/sample/Sample.kt:46: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:47: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:48: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
-feature/sample/Sample.kt:56: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
+feature/sample/Sample.kt:38: RawColor: getColor(context, R.color.page) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:39: RawColor: getColor(R.color.page) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:40: RawColor: getColor(R.color.page, theme) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:41: RawColor: getColorStateList(context, R.color.page) makes a colour: take it from MaterialTheme.colorScheme
+feature/sample/Sample.kt:50: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:51: RawFont: Font(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:52: RawFont: FontFamily(...) makes a font: take a type style from MaterialTheme.typography
+feature/sample/Sample.kt:60: RawNumber: 16 is a number: take it from designsystem's tokens, or a limit from the core
 feature/sample/Sample.kt:6: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:7: RawDimension: gap.sp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:8: RawDimension: Dp(gap) makes a dimension from a number: take a token from designsystem

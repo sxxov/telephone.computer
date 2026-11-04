@@ -55,9 +55,10 @@ class RawColor(
         )
 
     private companion object {
-        // Compose's Color(...) and colorResource(...), and Android's parseColor and its KTX toColorInt, called without
-        // Color's name.
-        val makers = setOf("Color", "colorResource", "parseColor", "toColorInt")
+        // Compose's Color(...) and colorResource(...); Android's parseColor and its KTX toColorInt, called without
+        // Color's name; and the resource readers getColor and getColorStateList, on ContextCompat, a Context or
+        // Resources alike.
+        val makers = setOf("Color", "colorResource", "parseColor", "toColorInt", "getColor", "getColorStateList")
         val noColour = setOf("Unspecified", "Transparent")
     }
 }

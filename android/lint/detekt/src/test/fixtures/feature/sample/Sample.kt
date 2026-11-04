@@ -35,6 +35,10 @@ fun colours() {
         parseColor("#000000"), // want "^RawColor: parseColor\(.#000000.\) "
         "#000000".toColorInt(), // want "^RawColor: toColorInt\(\) "
         colorResource(R.color.page), // want "^RawColor: colorResource\(R.color.page\) "
+        ContextCompat.getColor(context, R.color.page), // want "^RawColor: getColor\(context, R.color.page\) "
+        context.getColor(R.color.page), // want "^RawColor: getColor\(R.color.page\) "
+        resources.getColor(R.color.page, theme), // want "^RawColor: getColor\(R.color.page, theme\) "
+        ContextCompat.getColorStateList(context, R.color.page), // want "^RawColor: getColorStateList\(context, "
         Color.Unspecified,
         Color.Transparent,
         MaterialTheme.colorScheme.primary,
