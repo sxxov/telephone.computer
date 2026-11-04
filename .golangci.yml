@@ -54,9 +54,9 @@ linters:
             - "!${config-path}/shared/killtest/*.go"
           deny:
             - pkg: os/exec$
-              desc: product code starts no process (RFC 2.1 T5, 7.4)
+              desc: &no-process product code starts no process (RFC 2.1 T5, 7.4)
             - pkg: golang.org/x/sys/execabs
-              desc: product code starts no process (RFC 2.1 T5, 7.4)
+              desc: *no-process
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:
@@ -68,13 +68,13 @@ linters:
         # The depguard rules above, for the calls that start a process without os/exec.
         - pattern: ^os\.StartProcess$
           pkg: ^os$
-          msg: product code starts no process, and tools start commands through tools/internal/command
+          msg: &no-command product code starts no process, and tools start commands through tools/internal/command
         - pattern: ^syscall\.(Exec|ForkExec|StartProcess)$
           pkg: ^syscall$
-          msg: product code starts no process, and tools start commands through tools/internal/command
+          msg: *no-command
         - pattern: ^unix\.Exec$
           pkg: ^golang\.org/x/sys/unix$
-          msg: product code starts no process, and tools start commands through tools/internal/command
+          msg: *no-command
         # The same rule, for a raw system call, which makes any call by its number, fork and execve among them.
         # Syscall9 is Darwin's; SyscallNoError and RawSyscallNoError are x/sys/unix's on Linux; AllThreadsSyscall and
         # AllThreadsSyscall6, Linux's, make the call on every thread.
@@ -92,10 +92,10 @@ linters:
         # "fd/../environ" is /proc/self/environ. No code needs either, so the ban holds everywhere.
         - pattern: ^os\.(File\.)?Chdir$
           pkg: ^os$
-          msg: it resolves a relative path from another folder than the one validateonce's /proc rule judges it from; name a path from where the process starts
+          msg: &relative-path it resolves a relative path from another folder than the one validateonce's /proc rule judges it from; name a path from where the process starts
         - pattern: ^(syscall|unix)\.(Chdir|Fchdir|Openat2?)$
           pkg: ^(syscall|golang\.org/x/sys/unix)$
-          msg: it resolves a relative path from another folder than the one validateonce's /proc rule judges it from; name a path from where the process starts
+          msg: *relative-path
   # Generated code lives under gen/ (RFC 8.1). The lint skips every file there by its path alone. Our analyzers skip one
   # only when it also carries Go's "// Code generated ... DO NOT EDIT." header (tools/internal/scope.GeneratedFile); any
   # hand-written file can carry the header, so outside gen/ it is checked like the rest by both. check:gen closes the

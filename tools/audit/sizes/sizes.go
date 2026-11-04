@@ -21,7 +21,7 @@ const (
 // Analyzer reports each file over its cap at its package clause, and each function over the cap at its name.
 var Analyzer = &analysis.Analyzer{
 	Name: "sizes",
-	Doc:  "counts files over 400 lines (tests 800) and functions over 80 lines",
+	Doc:  "counts files and functions over the size caps",
 	Run:  run,
 }
 
