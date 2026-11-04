@@ -1,9 +1,10 @@
 package config
 
-// Runtime are the variables the Go runtime and the server's libraries read themselves, which the deploy sets none of
-// (the restore drill checks the machine's environment):
-//   - the runtime: GOTRACEBACK and GODEBUG, before main, which Load reads too, only to refuse the values that would
-//     write what the server holds in memory to disk or to the log; GODEBUG is read again by net/http's HTTP/2 and
+// Runtime are the variables the Go runtime and the server's libraries read themselves, which Load refuses outside dev,
+// so a deploy that sets one fails at its first boot. Fly's platform sets none of them (the restore drill prints what
+// else a machine's environment holds):
+//   - the runtime: GOTRACEBACK and GODEBUG, before main, whose values include a core dump (GOTRACEBACK=crash) and
+//     net/http's log of headers and bodies (GODEBUG=http2debug); GODEBUG is read again by net/http's HTTP/2 and
 //     golang.org/x/sys/cpu;
 //   - crypto/x509: SSL_CERT_FILE and SSL_CERT_DIR, which would replace the image's CA certificates, the roots every TLS
 //     connection trusts, to the bucket and to Sentry alike;

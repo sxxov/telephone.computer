@@ -11,8 +11,8 @@
 //     both servers ran as server/harden makes them: no id of root's, no capability, no core file, and nothing in the
 //     restored data directory that another user owns or may read;
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
-//  7. checks the deployment: the bucket keeps no versions, no volume of the app has or keeps snapshots, and the
-//     server's environment sets none of server/config's Runtime variables;
+//  7. checks the deployment: the bucket keeps no versions, and no volume of the app has or keeps snapshots; and prints
+//     which other variables the server's environment sets;
 //  8. logs a panic here as server/api logs one, its type and frames, and checks Sentry takes the report;
 //  9. makes each alert fire once on the restored machine (server/alert, and a slow control.db pass), finding its line
 //     in the machine's log, then puts the volume back;

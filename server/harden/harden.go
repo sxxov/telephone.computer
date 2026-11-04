@@ -2,8 +2,7 @@
 // stays there and its files stay its own (RFC §7.4). Process, called first thing at boot, whoever runs the server:
 //   - sets the umask to Umask, since SQLite creates its files 0644, and RFC §7.4's separate-uid option needs them
 //     unreadable to other users;
-//   - limits core files to nothing, so no crash writes memory to disk (GOTRACEBACK=crash, which would ask for one, is
-//     refused by server/config).
+//   - limits core files to nothing, so no crash writes memory to disk.
 //
 // On Linux it also:
 //   - drops root when it starts as root, as on Fly, where the volume is mounted root-owned: it hands the data directory

@@ -9,7 +9,7 @@
 //	agent wait -serving                       wait until the server serves, after any restore
 //	agent verify -run R -tenants N -deleted D check the restored data directory and bucket against the run
 //	agent purge                               delete every copy under the drill's prefix, and nothing else
-//	agent deployment                          say whether the bucket keeps versions, and which runtime variables are set
+//	agent deployment                          say whether the bucket keeps versions, and which other variables are set
 //	agent provoke -step slow|late|undo        make the alerts fire, then put the volume back
 //	agent probe -addr A                       serve the proxy probes on A until killed
 package main
@@ -96,7 +96,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return purge(ctx, server)
 	case "deployment":
 		versioning, err := server.replica().Versioning(ctx)
-		return synthetic.Deployment{Versioning: versioning, Runtime: server.runtime, Others: server.others}, err
+		return synthetic.Deployment{Versioning: versioning, Others: server.others}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
 	}
@@ -157,14 +157,13 @@ func actAsServer(s server) error {
 	return harden.Drop(s.uid, s.gid)
 }
 
-// server is the server process beside the agent, its real uid and gid, which of config.Runtime its environment sets,
-// and which other variables it sets that are neither config's, a tuning variable's nor Fly's own (FLY_*,
-// PRIMARY_REGION), each by name.
+// server is the server process beside the agent, its real uid and gid, and which variables its environment sets that
+// are neither config's, a tuning variable's nor Fly's own (FLY_*, PRIMARY_REGION), each by name. config.Load refuses
+// the server's environment as the server's own boot does, so none of them is one of config.Runtime.
 type server struct {
 	pid      int
 	config   config.Config
 	uid, gid int
-	runtime  []string
 	others   []string
 }
 
@@ -262,11 +261,8 @@ func findServer() (server, error) {
 		}
 		s := server{pid: pid, config: c}
 		for _, name := range slices.Sorted(maps.Keys(env)) {
-			switch {
-			case slices.Contains(config.Runtime, name):
-				s.runtime = append(s.runtime, name)
-			case !slices.Contains(config.Names(), name) && !slices.Contains(config.Tuning, name) &&
-				!strings.HasPrefix(name, "FLY_") && name != "PRIMARY_REGION":
+			if !slices.Contains(config.Names(), name) && !slices.Contains(config.Tuning, name) &&
+				!strings.HasPrefix(name, "FLY_") && name != "PRIMARY_REGION" {
 				s.others = append(s.others, name)
 			}
 		}

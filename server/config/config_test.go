@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -199,40 +200,31 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 	}
 }
 
-// The runtime reads GOTRACEBACK and GODEBUG before main, so the boot refuses what would leak memory: a core dump, or
-// net/http's HTTP/2 debug log of headers and bodies. Each refusal says why, never quoting the value; the levels that
-// only print stay allowed.
-func TestLoadRefusesARuntimeSettingThatLeaksMemory(t *testing.T) {
+// The Go runtime and the server's libraries read Runtime's variables themselves, past Load, so a staging or
+// production boot refuses each that is set, naming it without its value. Dev allows them: a shell sets TMPDIR and PWD.
+func TestOnlyDevSetsARuntimeVariable(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, value, want string }{
-		{"GOTRACEBACK", "crash", "GOTRACEBACK asks for a core dump"},
-		{"GOTRACEBACK", "wer", "GOTRACEBACK asks for a core dump"},
-		{"GOTRACEBACK", "2" + logtest.Sentinel, "GOTRACEBACK does not parse"},
-		{"GODEBUG", "http2debug=2," + logtest.Sentinel, "GODEBUG sets http2debug"},
-		{"GODEBUG", "gctrace=0,http2debug=1", "GODEBUG sets http2debug"},
-	} {
-		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
-			t.Parallel()
-			env := maps.Clone(bucket)
-			env[tc.name] = tc.value
-			_, err := Load(func(name string) string { return env[name] })
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Load = %v, want %q", err, tc.want)
+	for _, env := range []Environment{Staging, Production} {
+		for _, name := range Runtime {
+			_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), name: logtest.Sentinel}))
+			if err == nil || !strings.Contains(err.Error(), name+" is set, which only dev allows") {
+				t.Errorf("a %s Load with %s set = %v, want it refused", env, name, err)
+				continue
 			}
 			if form, holds := logtest.Holds(err.Error()); holds {
 				t.Errorf("the error quotes the value, %s: %v", form, err)
 			}
-		})
-	}
-	for _, setting := range [][2]string{
-		{"GOTRACEBACK", "none"}, {"GOTRACEBACK", "single"}, {"GOTRACEBACK", "all"}, {"GOTRACEBACK", "system"},
-		{"GODEBUG", "madvdontneed=1"},
-	} {
-		env := maps.Clone(bucket)
-		env[setting[0]] = setting[1]
-		if _, err := Load(func(name string) string { return env[name] }); err != nil {
-			t.Errorf("%s=%s: %v, want it allowed", setting[0], setting[1], err)
 		}
+	}
+	every := map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": "http://localhost:" + examplePort}
+	for _, name := range slices.Concat(Runtime, Tuning) {
+		every[name] = logtest.Sentinel
+	}
+	if _, err := Load(with(every)); err != nil {
+		t.Errorf("a dev Load with every runtime variable set = %v, want it allowed", err)
+	}
+	if _, err := Load(with(map[string]string{"GOMEMLIMIT": "200MiB", "GOGC": "50"})); err != nil {
+		t.Errorf("a staging Load with tuning set = %v, want it allowed", err)
 	}
 }
 

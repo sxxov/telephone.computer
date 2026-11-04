@@ -117,7 +117,8 @@ func (l *lines) find(s string) string {
 
 // deployment checks how the server is deployed beside machine's server: no volume of the app has Fly's scheduled
 // snapshots or keeps a snapshot, and the bucket keeps no versions, since an older copy would bring back a deleted
-// account or removed access; and the server's environment sets none of server/config's Runtime variables.
+// account or removed access. It prints what else the server's environment sets, beside what server/config reads (whose
+// Load refuses its Runtime variables outside dev), a tuning variable and Fly's own.
 func deployment(ctx context.Context, f *fly, machine string, out io.Writer) error {
 	var d synthetic.Deployment
 	if err := f.agent(ctx, machine, &d, "deployment"); err != nil {
@@ -152,15 +153,10 @@ func deployment(ctx context.Context, f *fly, machine string, out io.Writer) erro
 		}
 	}
 	_, _ = fmt.Fprintf(out, "deployment: bucket versioning %q; %d volumes, scheduled snapshots on %q, snapshots kept on "+
-		"%q; runtime variables set: %q; other variables set: %q\n", d.Versioning, len(volumes), snapshotted, kept,
-		d.Runtime, d.Others)
+		"%q; other variables set: %q\n", d.Versioning, len(volumes), snapshotted, kept, d.Others)
 	if d.Versioning != "" || len(snapshotted) > 0 || len(kept) > 0 {
 		err = errors.New("the bucket keeps versions or a volume keeps snapshots: an older copy would bring back deleted " +
 			"accounts")
-	}
-	if len(d.Runtime) > 0 {
-		err = errors.Join(err, errors.New("the server's machine sets variables the runtime or its libraries read: "+
-			"server/config's Runtime"))
 	}
 	return err
 }

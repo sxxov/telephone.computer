@@ -4,7 +4,7 @@
 // variable is required, or required when another's value needs it, or optional: Load names each one that is missing
 // and each value that is refused, so a bad deploy fails at its first boot instead of at its first request. Nothing
 // else in the server's code reads the environment; the Go runtime and the server's libraries read a few variables of
-// their own, which Runtime lists and the deploy sets none of.
+// their own, which Runtime lists and Load refuses outside dev.
 package config
 
 import (
@@ -124,16 +124,6 @@ func ParseDSN(dsn string) (Reports, error) {
 
 // projectID is a Sentry project's id.
 var projectID = regexp.MustCompile(`^[0-9]+$`)
-
-// refusal is a set error for a value that parses but the server refuses: its text says why, and quotes nothing of
-// the value, so Load reports it beside the variable's name.
-type refusal string
-
-func (r refusal) Error() string { return string(r) }
-
-// tracebacks are the GOTRACEBACK levels the server boots with. crash, and wer on Windows, dump core after the
-// traceback, and a core file holds everything the process held in memory.
-var tracebacks = []string{"none", "single", "all", "system"}
 
 var vars = []variable{
 	{
@@ -281,32 +271,6 @@ var vars = []variable{
 			return nil
 		},
 	},
-	{
-		name: "GOTRACEBACK", example: "single", needed: optional,
-		doc: "Optional: what the Go runtime prints when the server crashes, which the runtime reads itself: none, " +
-			"single (its default), all or system. The server refuses crash, which also dumps core: a core file would " +
-			"hold what the server held in memory.",
-		set: func(_ *Config, v string) error {
-			if v == "crash" || v == "wer" {
-				return refusal("asks for a core dump, which would write what the server holds in memory to disk")
-			}
-			if !slices.Contains(tracebacks, v) {
-				return errors.New("not a level")
-			}
-			return nil
-		},
-	},
-	{
-		name: "GODEBUG", example: "", needed: optional,
-		doc: "Optional: the Go runtime's and standard library's settings, which they read themselves. The server " +
-			"refuses http2debug, under which net/http logs every request's Authorization header and the start of its body.",
-		set: func(_ *Config, v string) error {
-			if strings.Contains(v, "http2debug") {
-				return refusal("sets http2debug, under which net/http logs headers and bodies")
-			}
-			return nil
-		},
-	},
 }
 
 // ParseReplica parses a REPLICA value, the replica's location: s3://<bucket>/<prefix>, whose prefix may not be empty,
@@ -343,8 +307,8 @@ func list(items []string) error {
 }
 
 // Load reads every variable through getenv, which is os.Getenv outside tests. It returns an error naming each
-// variable that is unset though required, does not parse, or holds a value the server refuses, and each the environment
-// refuses, never a value, since some are secrets.
+// variable that is unset though required or does not parse, each the environment refuses, and, outside dev, each of
+// Runtime that is set; never a value, since some are secrets.
 func Load(getenv func(string) string) (Config, error) {
 	var c Config
 	var problems []error
@@ -356,11 +320,14 @@ func Load(getenv func(string) string) (Config, error) {
 			}
 			continue
 		}
-		var refused refusal
-		if err := v.set(&c, value); errors.As(err, &refused) {
-			problems = append(problems, fmt.Errorf("%s %s", v.name, refused))
-		} else if err != nil {
+		if err := v.set(&c, value); err != nil {
 			problems = append(problems, fmt.Errorf("%s does not parse", v.name))
+		}
+	}
+	for _, name := range Runtime {
+		if c.Environment != Dev && getenv(name) != "" {
+			problems = append(problems, fmt.Errorf("%s is set, which only dev allows: the Go runtime or a library "+
+				"the server uses reads it itself", name))
 		}
 	}
 	if c.Environment == Production && c.Identity.DevKey != nil {
