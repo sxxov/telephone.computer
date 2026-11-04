@@ -103,10 +103,11 @@ type Purged struct {
 }
 
 // Deployment is the agent's deployment answer: whether the bucket keeps old versions, as S3 names it, and which of
-// server/config's Runtime variables the server's environment sets. Both must be empty.
+// server/config's Runtime variables the server's environment sets, both of which must be empty; and the names of the
+// other variables it sets that are neither config's, a tuning variable's nor Fly's own, which the drill prints.
 type Deployment struct {
-	Versioning string
-	Runtime    []string
+	Versioning      string
+	Runtime, Others []string
 }
 
 // Provoked is the agent's provoke answer: what the step did, a phrase each.

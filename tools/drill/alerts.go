@@ -151,7 +151,8 @@ func deployment(ctx context.Context, f *fly, machine string, out io.Writer) erro
 		}
 	}
 	_, _ = fmt.Fprintf(out, "deployment: bucket versioning %q; %d volumes, scheduled snapshots on %q, snapshots kept on "+
-		"%q; runtime variables set: %q\n", d.Versioning, len(volumes), snapshotted, kept, d.Runtime)
+		"%q; runtime variables set: %q; other variables set: %q\n", d.Versioning, len(volumes), snapshotted, kept,
+		d.Runtime, d.Others)
 	if d.Versioning != "" || len(snapshotted) > 0 || len(kept) > 0 {
 		err = errors.New("the bucket keeps versions or a volume keeps snapshots: an older copy would bring back deleted " +
 			"accounts")

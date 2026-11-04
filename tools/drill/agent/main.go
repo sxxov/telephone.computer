@@ -22,9 +22,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -93,7 +95,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return purge(ctx, server)
 	case "deployment":
 		versioning, err := server.replica().Versioning(ctx)
-		return synthetic.Deployment{Versioning: versioning, Runtime: server.runtime}, err
+		return synthetic.Deployment{Versioning: versioning, Runtime: server.runtime, Others: server.others}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
 	}
@@ -160,13 +162,15 @@ func actAsServer(s server) error {
 	return syscall.Setuid(s.uid)
 }
 
-// server is the server process beside the agent, its real uid and gid, and which of config.Runtime its environment
-// sets, by name.
+// server is the server process beside the agent, its real uid and gid, which of config.Runtime its environment sets,
+// and which other variables it sets that are neither config's, a tuning variable's nor Fly's own (FLY_*,
+// PRIMARY_REGION), each by name.
 type server struct {
 	pid      int
 	config   config.Config
 	uid, gid int
 	runtime  []string
+	others   []string
 }
 
 // status reads process pid's /proc/<pid>/status: each field's value by its name, its runs of space made one.
@@ -262,9 +266,13 @@ func findServer() (server, error) {
 			return server{}, err
 		}
 		s := server{pid: pid, config: c}
-		for _, name := range config.Runtime {
-			if _, set := env[name]; set {
+		for _, name := range slices.Sorted(maps.Keys(env)) {
+			switch {
+			case slices.Contains(config.Runtime, name):
 				s.runtime = append(s.runtime, name)
+			case !slices.Contains(config.Names(), name) && !slices.Contains(config.Tuning, name) &&
+				!strings.HasPrefix(name, "FLY_") && name != "PRIMARY_REGION":
+				s.others = append(s.others, name)
 			}
 		}
 		s.uid, s.gid, err = ids(pid)
