@@ -20,8 +20,7 @@ import (
 // agentPath is where the agent is uploaded on a drill machine: the image's /tmp, gone with the machine.
 const agentPath = "/tmp/drill-agent"
 
-// app is what the drill reads of server/fly.toml: the app, its region, its machine, its environment and where its
-// volume is mounted.
+// app is what the drill reads of server/fly.toml: the app, its region, its machine, its environment and its volume.
 type app struct {
 	Name   string            `json:"app"`
 	Region string            `json:"primary_region"`
@@ -30,9 +29,33 @@ type app struct {
 		Size   string `json:"size"`
 		Memory string `json:"memory"`
 	} `json:"vm"`
-	Mounts []struct {
-		Destination string `json:"destination"`
-	} `json:"mounts"`
+	Mounts []mount `json:"mounts"`
+	// volumeArgs are fly volume create's flags for a volume as Mounts[0] makes one.
+	volumeArgs []string
+}
+
+// mount is fly.toml's [mounts]: where the volume is mounted, its size, and whether Fly snapshots it.
+type mount struct {
+	Destination        string `json:"destination"`
+	InitialSize        string `json:"initial_size"`
+	ScheduledSnapshots *bool  `json:"scheduled_snapshots"`
+}
+
+// createArgs are fly volume create's flags for a volume as m makes one: its size, in the GB fly volume create takes as
+// a bare number, and its scheduled snapshots, each left to Fly's default where m leaves it.
+func (m mount) createArgs() ([]string, error) {
+	var args []string
+	if m.InitialSize != "" {
+		gb, ok := strings.CutSuffix(strings.ToLower(m.InitialSize), "gb")
+		if !ok {
+			return nil, fmt.Errorf("[mounts] initial_size %q is not in gb, the unit fly volume create takes", m.InitialSize)
+		}
+		args = append(args, "--size", gb)
+	}
+	if m.ScheduledSnapshots != nil {
+		args = append(args, fmt.Sprintf("--scheduled-snapshots=%t", *m.ScheduledSnapshots))
+	}
+	return args, nil
 }
 
 // readApp parses the fly.toml at path through flyctl.
@@ -48,7 +71,8 @@ func readApp(ctx context.Context, path string) (app, error) {
 	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || len(a.Mounts) != 1 || a.Env["REPLICA"] == "" {
 		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]", path)
 	}
-	return a, nil
+	a.volumeArgs, err = a.Mounts[0].createArgs()
+	return a, err
 }
 
 // replica is the REPLICA of a drill named run: the app's bucket, under the run's own prefix.
@@ -78,10 +102,11 @@ func (f *fly) run(ctx context.Context, args ...string) ([]byte, error) {
 	return out, err
 }
 
-// volume creates a 1 GB volume in the region, without scheduled snapshots, and returns its id.
+// volume creates a volume in the region as fly.toml's [mounts] makes the server's, sized and snapshotted alike, and
+// returns its id.
 func (f *fly) volume(ctx context.Context) (string, error) {
-	out, err := f.run(ctx, "volume", "create", "drill", "--region", f.app.Region, "--size", "1",
-		"--scheduled-snapshots=false", "--yes", "--json")
+	args := append([]string{"volume", "create", "drill", "--region", f.app.Region, "--yes", "--json"}, f.app.volumeArgs...)
+	out, err := f.run(ctx, args...)
 	if err != nil {
 		return "", err
 	}
