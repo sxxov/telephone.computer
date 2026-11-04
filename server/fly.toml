@@ -14,6 +14,7 @@
 app = "telephone-computer-staging-v3"
 # The one region line (D18). The first deploy creates the volume here, and the machine follows its volume.
 primary_region = "sin"
+# kill_timeout stays Fly's default, which server/cmd/server's killTimeout names; change that constant with it.
 
 [build]
   dockerfile = "Dockerfile"

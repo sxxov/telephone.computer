@@ -37,18 +37,22 @@ import (
 	"telephone.computer/server/store"
 )
 
-// drainTimeout bounds how long in-flight calls may finish after the signal: under Fly's default kill_timeout of 5 s,
-// leaving time to close control.db.
-const drainTimeout = 4 * time.Second
+// killTimeout is how long Fly waits after the stop signal before it kills the process: its default
+// kill_timeout, which server/fly.toml leaves unset.
+const killTimeout = 5 * time.Second
+
+// drainTimeout bounds how long in-flight calls may finish after the signal, leaving a second of killTimeout
+// to close control.db and send the last error reports.
+const drainTimeout = killTimeout - time.Second
+
+// reportsTimeout bounds how long the last error reports may take to send once the server has stopped: half
+// of what drainTimeout leaves of killTimeout.
+const reportsTimeout = (killTimeout - drainTimeout) / 2
 
 // authBytesMax bounds an AuthService request body. SignIn is the one call the gate admits without a session, and it
 // carries an ID token within SignInRequest.id_token's max_len, a nonce and a device's description, so a caller with no
 // session costs authBytesMax of memory, not api.RequestBytesMax.
 const authBytesMax = 64 << 10
-
-// reportsTimeout bounds how long the last error reports may take to send once the server has stopped, within the
-// same kill_timeout.
-const reportsTimeout = time.Second / 2
 
 func main() {
 	logs, filter, err := harden.Output() // only the logger writes to stderr
