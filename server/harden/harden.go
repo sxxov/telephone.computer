@@ -1,6 +1,6 @@
 // Package harden sets up the server's process before it touches its data, so that what the server holds in memory
 // stays there and its files stay its own (RFC §7.4). Process, called first thing at boot, whoever runs the server:
-//   - sets the umask to 077, since SQLite creates its files 0644, and RFC §7.4's separate-uid option needs them
+//   - sets the umask to Umask, since SQLite creates its files 0644, and RFC §7.4's separate-uid option needs them
 //     unreadable to other users;
 //   - limits core files to nothing, so no crash writes memory to disk (GOTRACEBACK=crash, which would ask for one, is
 //     refused by server/config).
@@ -24,9 +24,29 @@
 // whatever else writes to standard output or error to a constant line.
 package harden
 
+import (
+	"fmt"
+	"syscall"
+)
+
 // User is the uid and gid the server runs as after dropping root: distroless's nonroot, which owns its home,
 // /home/nonroot, since the image's `COPY --from` keeps distroless's ownership.
 const User = 65532
 
-// umask makes every file and folder the server creates its own alone.
-const umask = 0o077
+// Umask makes every file and folder the server creates its own alone: no permission for its group or other users.
+const Umask = 0o077
+
+// Drop makes every thread of the process uid and gid, with no supplementary groups, which only root may do. syscall's
+// setgroups, setgid and setuid apply to every thread of a binary without cgo.
+func Drop(uid, gid int) error {
+	if err := syscall.Setgroups(nil); err != nil {
+		return fmt.Errorf("drop root's groups: %w", err)
+	}
+	if err := syscall.Setgid(gid); err != nil {
+		return fmt.Errorf("drop root's gid: %w", err)
+	}
+	if err := syscall.Setuid(uid); err != nil {
+		return fmt.Errorf("drop root's uid: %w", err)
+	}
+	return nil
+}

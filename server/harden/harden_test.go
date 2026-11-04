@@ -33,7 +33,7 @@ func TestProcessKeepsNewFilesPrivateAndCoreFilesOff(t *testing.T) {
 		}
 		files++
 		info, err := d.Info()
-		if err == nil && info.Mode().Perm()&0o077 != 0 {
+		if err == nil && info.Mode().Perm()&harden.Umask != 0 {
 			t.Errorf("%s is %v: another user may read it", d.Name(), info.Mode().Perm())
 		}
 		return err

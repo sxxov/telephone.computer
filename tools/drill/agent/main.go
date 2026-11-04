@@ -33,6 +33,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/harden"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/tools/drill/synthetic"
@@ -149,17 +150,11 @@ func purge(ctx context.Context, s server) (synthetic.Purged, error) {
 // read the server's environment: the files it seeds are then the server's own and private, as server/harden makes
 // the server's, and the server can open them.
 func actAsServer(s server) error {
-	syscall.Umask(0o077)
+	syscall.Umask(harden.Umask)
 	if os.Geteuid() != 0 || s.uid == 0 {
 		return nil
 	}
-	if err := syscall.Setgroups(nil); err != nil {
-		return err
-	}
-	if err := syscall.Setgid(s.gid); err != nil {
-		return err
-	}
-	return syscall.Setuid(s.uid)
+	return harden.Drop(s.uid, s.gid)
 }
 
 // server is the server process beside the agent, its real uid and gid, which of config.Runtime its environment sets,
@@ -207,7 +202,7 @@ func (s server) process() (synthetic.Process, error) {
 			return err
 		}
 		p.Entries++
-		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != s.uid || info.Mode().Perm()&0o077 != 0 {
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != s.uid || info.Mode().Perm()&harden.Umask != 0 {
 			p.Exposed++
 		}
 		return nil

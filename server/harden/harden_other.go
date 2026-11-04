@@ -31,7 +31,7 @@ func redirect(from, to int) error { return unix.Dup2(from, to) }
 // file in dir is opened, and before the server starts another process. Here it never touches dir: only Linux drops
 // root, which hands dir to User first.
 func Process(_ string) error {
-	unix.Umask(umask)
+	unix.Umask(Umask)
 	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
 		return fmt.Errorf("turn core files off: %w", err)
 	}
