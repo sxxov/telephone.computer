@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -134,6 +136,57 @@ func TestARestoreThatFailsLeavesNoControlDB(t *testing.T) {
 	if restored, err := newReplica(bucket, fresh).Restore(ctx); err != nil || restored.Files != 1+len(users) {
 		t.Fatalf("the next restore copied %v, %v; want every file", restored, err)
 	}
+}
+
+// A restore records when it began before it writes a file, so a restore that dies before control.db is in place
+// leaves the record, which the next boot's restore replaces. A boot that restores nothing changes no record, and a
+// volume never restored has none.
+func TestARestoreRecordsWhenItBegan(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		bucket, lost, fresh := t.TempDir(), t.TempDir(), t.TempDir()
+		blocker := filepath.Join(store.TenantPath(fresh, users[1]), "stuck")
+		if err := errors.Join(volume(ctx, lost), newReplica(bucket, lost).Sync(ctx), os.MkdirAll(blocker, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		at := func(dir string) time.Time {
+			at, err := replica.RestoredAt(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return at
+		}
+		if got := at(fresh); !got.IsZero() {
+			t.Fatalf("before any restore, RestoredAt = %v; want none", got)
+		}
+		died := time.Now()
+		if _, err := newReplica(bucket, fresh).Restore(ctx); err == nil {
+			t.Fatal("a restore renamed a file over a directory")
+		}
+		if got := at(fresh); !got.Equal(died) {
+			t.Errorf("after a restore that died, RestoredAt = %v; want %v, when it began", got, died)
+		}
+		time.Sleep(time.Minute)
+		if err := os.RemoveAll(store.TenantPath(fresh, users[1])); err != nil {
+			t.Fatal(err)
+		}
+		whole := time.Now()
+		if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		if _, err := newReplica(bucket, fresh).Restore(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := at(fresh); !got.Equal(whole) {
+			t.Errorf("after the restore that finished and a boot that restored nothing, RestoredAt = %v; want %v", got,
+				whole)
+		}
+		if got := at(lost); !got.IsZero() {
+			t.Errorf("on a volume never restored, RestoredAt = %v; want none", got)
+		}
+	})
 }
 
 // Every boot, restoring or not, first removes what a process killed while writing left: a pass's snapshots, which may

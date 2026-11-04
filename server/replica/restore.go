@@ -30,7 +30,7 @@ const fetchers = 16
 // beside its place, synced and renamed over it, removing side files that are not its own. Each is dated before the
 // restore began, by more than the passes' margin, and once every file is in place both markers move to now, naming the
 // location restored from, so the first passes copy only what changes after the restore, such as a migration the boot
-// applies.
+// applies. Before any file, it records when it began, for RestoredAt.
 func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	if err := removeLeftovers(r.dir); err != nil {
 		return Copied{}, err
@@ -47,6 +47,9 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	}
 	users, err := restorable(keys)
 	if err != nil {
+		return Copied{}, err
+	}
+	if err := markRestored(r.dir, start); err != nil {
 		return Copied{}, err
 	}
 	tenants := filepath.Join(r.dir, store.TenantsName)
@@ -75,6 +78,38 @@ func (r *Replica) Restore(ctx context.Context) (Copied, error) {
 	}
 	copied.Took = time.Since(start)
 	return copied, nil
+}
+
+// restoredName is the file in the data directory holding when the last restore into it began.
+const restoredName = ".restored"
+
+// RestoredAt returns when the last restore into the data directory dir began, or zero if none ever did. The bucket's
+// copy goes back by up to a pass, so whatever the lost host did in that gap is gone, the nonces it took among them:
+// the boot refuses every ID token issued before this time (idtoken.New). The record lasts with the volume, so a later
+// boot within a token's life refuses them still; one of a restore that died before control.db is in place is
+// replaced by the next boot's, which restores again.
+func RestoredAt(dir string) (time.Time, error) {
+	b, err := os.ReadFile(filepath.Join(dir, restoredName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	} else if err != nil {
+		return time.Time{}, err
+	}
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b)))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read %s: %w", restoredName, err)
+	}
+	return at, nil
+}
+
+// markRestored records, durably, that a restore into dir began at start, before it writes any file: control.db, the
+// last, is in place only once the record is.
+func markRestored(dir string, start time.Time) error {
+	at := start.UTC().Format(time.RFC3339Nano) + "\n"
+	if _, err := store.WriteFile(filepath.Join(dir, restoredName), strings.NewReader(at)); err != nil {
+		return err
+	}
+	return syncDir(dir)
 }
 
 // removeLeftovers removes the snapshots and the files written in part that a killed process left in the data
