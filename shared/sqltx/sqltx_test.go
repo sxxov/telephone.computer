@@ -5,9 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
 
-	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
@@ -75,8 +73,7 @@ func TestOpenMigratesTheFileOrClosesBothHandles(t *testing.T) {
 			if err := errors.Join(werr, rerr); err != nil {
 				t.Fatal(err)
 			}
-			f, applied, err := sqltx.Open(t.Context(), writer, readers,
-				fstest.MapFS{"0001_t.sql": {Data: []byte(tc.migration)}}, migrate.Up)
+			f, applied, err := sqltx.Open(t.Context(), writer, readers, files("0001_t.sql", tc.migration))
 			if (err == nil) != (tc.applied > 0) || applied != tc.applied {
 				t.Fatalf("Open applied %d, %v; want %d", applied, err, tc.applied)
 			}

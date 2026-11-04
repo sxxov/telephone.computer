@@ -28,7 +28,6 @@ import (
 	"telephone.computer/server/store/control"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/tenant"
-	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -168,7 +167,7 @@ func openFile(ctx context.Context, path string, migrations fs.FS) (*sqltx.File, 
 		return nil, 0, errors.Join(err, w.Close())
 	}
 	r.SetMaxOpenConns(readersMax)
-	f, applied, err := sqltx.Open(ctx, w, r, migrations, migrate.Up)
+	f, applied, err := sqltx.Open(ctx, w, r, migrations)
 	if err != nil {
 		return nil, 0, fmt.Errorf("migrate %s: %w", path, err)
 	}

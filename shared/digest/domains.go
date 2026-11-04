@@ -13,7 +13,7 @@ const (
 	CanonicalChat Domain = "canonical_chat.v1"
 	// WindowKey names one window of messages (window.Key).
 	WindowKey Domain = "window_key.v1"
-	// Migration names one migration file's SQL, as shared/migrate records it once applied.
+	// Migration names one migration file's SQL, as shared/sqltx records it once applied.
 	Migration Domain = "migration.v1"
 	// SignInNonce is what a device asks an identity provider to put in its ID token as the nonce: the digest of the
 	// nonce the device made, which it sends to the server beside the token.

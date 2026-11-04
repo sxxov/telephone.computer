@@ -1,11 +1,11 @@
-package migrate_test
+package sqltx_test
 
 import (
 	"testing"
 	"testing/fstest"
 
-	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
 )
 
 func files(names ...string) fstest.MapFS {
@@ -73,7 +73,7 @@ func TestUp(t *testing.T) {
 			t.Parallel()
 			db := sqlitetest.Empty.Open(t)
 			for i, s := range steps {
-				n, err := migrate.Up(t.Context(), db, s.files)
+				n, err := sqltx.Up(t.Context(), db, s.files)
 				got := ""
 				if err != nil {
 					got = err.Error()

@@ -1,8 +1,9 @@
 // Package sqltx is one SQLite file as the core and the server open it (RFC §5.4, §7.2). A File is the file's one
 // writer connection, which serializes every write to it, and a pool of read-only connections beside it. The file is
 // in WAL mode, so a read answers from the last commit while a write transaction is open, instead of waiting for the
-// writer. Each store opens the two handles with its own driver, DSN and pool limits, and Open migrates the file
-// before anything reads it.
+// writer. Each store opens the two handles with its own driver, DSN and pool limits, and Open migrates the file with
+// Up before anything reads it: Up applies the file's numbered SQL files in order, once each, and records what it
+// applied (RFC §8.2), so a failure fails the boot, before anything is served.
 //
 // A unit of work runs in one transaction (RFC §7.3: one transaction per unit of work, and no network call inside
 // one). Write commits what its function wrote unless the function fails; Read gives its function one commit to read
@@ -23,14 +24,11 @@ type File struct {
 
 // Open takes the writer and the read pool of one SQLite file, which the caller has opened (sql.Open and sql.OpenDB
 // connect only when used) with the writer's DSN making the file WAL. It sets the writer to one connection, migrates
-// the file through it with up and migrations before anything reads it, and returns how many migrations up applied.
-// up is shared/migrate's Up, which runs each migration through Write, so this package cannot call it itself. On
-// failure Open closes both handles.
-func Open(ctx context.Context, writer, readers *sql.DB, migrations fs.FS,
-	up func(context.Context, *sql.DB, fs.FS) (int, error),
-) (*File, int, error) {
+// the file through it (Up) before anything reads it, and returns how many migrations it applied. On failure Open
+// closes both handles.
+func Open(ctx context.Context, writer, readers *sql.DB, migrations fs.FS) (*File, int, error) {
 	writer.SetMaxOpenConns(1)
-	applied, err := up(ctx, writer, migrations)
+	applied, err := Up(ctx, writer, migrations)
 	if err != nil {
 		return nil, 0, errors.Join(err, readers.Close(), writer.Close())
 	}

@@ -1,5 +1,5 @@
 # Typed Go from SQL (RFC §8.2), run by `mise run gen`. Each database's entry arrives with its first query: its schema
-# is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/migrate/schema.sql,
+# is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/sqltx/schema.sql,
 # its queries are queries.sql beside them, and its output is gen/ there. sqlc refuses an entry without queries. Each
 # column whose CHECK names an enum is overridden to the enum's Go type, which stores it by name, so the rows carry the
 # enum (tools/storecheck checks both lists agree).
@@ -7,15 +7,15 @@ version: "2"
 sql:
   # The migration runner's own record, which every database holds.
   - engine: sqlite
-    schema: shared/migrate/schema.sql
-    queries: shared/migrate/queries.sql
+    schema: shared/sqltx/schema.sql
+    queries: shared/sqltx/queries.sql
     gen:
       go:
         package: migratedb
-        out: shared/migrate/gen
+        out: shared/sqltx/gen
   # core.sqlite (RFC §5.4). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
-    schema: [core/store, shared/migrate/schema.sql]
+    schema: [core/store, shared/sqltx/schema.sql]
     queries: core/store/queries.sql
     gen:
       go:
@@ -34,7 +34,7 @@ sql:
             go_type: bool
   # control.db (RFC §7.2).
   - engine: sqlite
-    schema: [server/store/control, shared/migrate/schema.sql]
+    schema: [server/store/control, shared/sqltx/schema.sql]
     queries: server/store/control/queries.sql
     gen:
       go:

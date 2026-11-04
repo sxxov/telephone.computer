@@ -39,7 +39,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
-  (and `Holds`), `shared/httpstub/httpstub.go#Cassette`; `shared/migrate/migrate_test.go#TestUp` on SQLite.
+  (and `Holds`), `shared/httpstub/httpstub.go#Cassette`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.

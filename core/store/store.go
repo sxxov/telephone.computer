@@ -11,7 +11,6 @@ import (
 	"github.com/mattn/go-sqlite3"
 
 	coredb "telephone.computer/core/store/gen"
-	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/searchtext"
 	"telephone.computer/shared/sqltx"
 )
@@ -59,7 +58,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	readers := open(path, fmt.Sprintf("mode=ro&_query_only=on&_busy_timeout=%d", busyTimeout))
 	readers.SetMaxOpenConns(readConns)
 	readers.SetMaxIdleConns(readConns)
-	file, _, err := sqltx.Open(ctx, writer, readers, Migrations, migrate.Up)
+	file, _, err := sqltx.Open(ctx, writer, readers, Migrations)
 	if err != nil {
 		return nil, fmt.Errorf("migrate core.sqlite: %w", err)
 	}

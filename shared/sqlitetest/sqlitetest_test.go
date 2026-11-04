@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"telephone.computer/shared/migrate"
+	"telephone.computer/shared/sqltx"
 )
 
 // seeded's one migration stores a random id, so two files hold the same id only when one migration made both.
@@ -22,7 +22,7 @@ func migrating(ctx context.Context, dsn string, migrations fs.FS) (*sql.DB, erro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := migrate.Up(ctx, db, migrations); err != nil {
+	if _, err := sqltx.Up(ctx, db, migrations); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return db, nil

@@ -23,7 +23,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
-	"telephone.computer/shared/migrate"
+	"telephone.computer/shared/sqltx"
 	"telephone.computer/shared/window"
 )
 
@@ -52,11 +52,11 @@ func TestBootMigratesAThousandTenantFilesBeforeServing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	controlFiles, err := migrate.Files(control.Migrations)
+	controlFiles, err := sqltx.Files(control.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tenantFiles, err := migrate.Files(tenant.Migrations)
+	tenantFiles, err := sqltx.Files(tenant.Migrations)
 	if err != nil {
 		t.Fatal(err)
 	}

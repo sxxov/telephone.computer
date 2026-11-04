@@ -1,7 +1,4 @@
-// Package migrate applies a database's numbered SQL files in order, once each, and records what it applied (RFC §8.2).
-// The server runs it on control.db and on every tenant file at boot, and on each tenant file it creates; the core runs
-// it on core.sqlite when it starts. Any failure fails the boot, before anything is served.
-package migrate
+package sqltx
 
 import (
 	"context"
@@ -11,15 +8,14 @@ import (
 	"io/fs"
 
 	"telephone.computer/shared/digest"
-	migratedb "telephone.computer/shared/migrate/gen"
-	"telephone.computer/shared/sqltx"
+	migratedb "telephone.computer/shared/sqltx/gen"
 )
 
 //go:embed schema.sql
 var schema string
 
-// file is a migration: the record Up keeps of it, and its SQL.
-type file struct {
+// migration is one migration file: the record Up keeps of it, and its SQL.
+type migration struct {
 	migratedb.RecordMigrationParams
 	body string
 }
@@ -74,25 +70,25 @@ func Files(migrations fs.FS) ([]migratedb.RecordMigrationParams, error) {
 }
 
 // read returns the migrations' .sql files in name order, numbered from 1.
-func read(migrations fs.FS) ([]file, error) {
+func read(migrations fs.FS) ([]migration, error) {
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
 		return nil, err
 	}
-	files := make([]file, len(names))
+	files := make([]migration, len(names))
 	for i, name := range names {
 		body, err := fs.ReadFile(migrations, name)
 		if err != nil {
 			return nil, err
 		}
-		files[i] = file{migratedb.RecordMigrationParams{Version: int64(i + 1), Name: name,
+		files[i] = migration{migratedb.RecordMigrationParams{Version: int64(i + 1), Name: name,
 			Digest: digest.Sum(digest.Migration, string(body))}, string(body)}
 	}
 	return files, nil
 }
 
-func apply(ctx context.Context, db *sql.DB, f file) error {
-	return sqltx.Write(ctx, db, func(tx *sql.Tx) error {
+func apply(ctx context.Context, db *sql.DB, f migration) error {
+	return Write(ctx, db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, f.body); err != nil {
 			return err
 		}

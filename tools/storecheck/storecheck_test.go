@@ -24,8 +24,8 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
 	_ "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/migrate"
 	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
 	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
 
@@ -39,11 +39,11 @@ var databases = map[string]fs.FS{
 // migrationName is a migration's file name: its four-digit number, then lower-case words, as in 0001_baseline.sql.
 var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
-// fileProblems reports each of a database's migrations that is misnamed, or whose number is not the version migrate.Up
+// fileProblems reports each of a database's migrations that is misnamed, or whose number is not the version sqltx.Up
 // records for it: Up numbers the files by name order, so they run from 0001_baseline.sql without a gap.
 func fileProblems(t *testing.T, migrations fs.FS) []string {
 	t.Helper()
-	records, err := migrate.Files(migrations)
+	records, err := sqltx.Files(migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +180,11 @@ func enumColumns(t *testing.T, db *sql.DB) []column {
 	return columns
 }
 
-// migrated opens an empty file and applies migrations to it, as migrate.Up applies them at start.
+// migrated opens an empty file and applies migrations to it, as sqltx.Up applies them at start.
 func migrated(t *testing.T, migrations fs.FS) *sql.DB {
 	t.Helper()
 	db := sqlitetest.Empty.Open(t)
-	if _, err := migrate.Up(t.Context(), db, migrations); err != nil {
+	if _, err := sqltx.Up(t.Context(), db, migrations); err != nil {
 		t.Fatal(err)
 	}
 	return db
