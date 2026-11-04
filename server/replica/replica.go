@@ -114,15 +114,24 @@ type Replica struct {
 	// is a channel of one slot, not a sync.Mutex, so a wait for one ends with its context, and a synctest bubble counts
 	// the waiter as durably blocked.
 	locks [64]chan struct{}
+	// nudge asks Run's control.db pass to start at once (Landed). It holds one ask, which covers every caller that finds
+	// it full.
+	nudge chan struct{}
 
 	mu     sync.Mutex
 	status Status
+	// begun counts each set's passes begun, by set name; landed is the number of the latest that copied all it tried.
+	begun, landed map[string]int
+	// passed is closed, and replaced, as each pass ends.
+	passed chan struct{}
 }
 
 // New returns the replica of the data directory dir that c describes. It touches neither.
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	r := &Replica{
-		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}},
+		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, nudge: make(chan struct{}, 1),
+		status: Status{Passes: map[string]Pass{}}, begun: map[string]int{}, landed: map[string]int{},
+		passed: make(chan struct{}),
 	}
 	for _, s := range sets {
 		r.status.Passes[s.name] = Pass{}
@@ -133,7 +142,8 @@ func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	return r
 }
 
-// Run copies each set's changed files every set.every, the first time at once, until ctx ends.
+// Run copies each set's changed files every set.every, the first time at once, and control.db's also when Landed
+// asks, until ctx ends.
 func (r *Replica) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, s := range sets {
@@ -144,10 +154,8 @@ func (r *Replica) Run(ctx context.Context) {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
 					r.logger.Error("replication failed", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Err(err))
 				}
-				select {
-				case <-ctx.Done():
+				if !r.tick(ctx, s, ticker) {
 					return
-				case <-ticker.C:
 				}
 			}
 		})
@@ -223,7 +231,9 @@ func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err erro
 // the marker to the pass's start. It keeps the files it fails to copy beside the marker, for the next pass to try
 // again, so one failing file holds back no other. A pass that ctx ends moves nothing, so the next copies whatever it
 // did not reach.
-func (r *Replica) pass(ctx context.Context, s set) error {
+func (r *Replica) pass(ctx context.Context, s set) (err error) {
+	n := r.begin(s.name)
+	defer func() { r.end(s.name, n, err == nil) }()
 	start := time.Now()
 	marker := filepath.Join(r.dir, s.marker)
 	since, err := changedSince(marker, r.location, start)
