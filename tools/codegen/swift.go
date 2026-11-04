@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
+	"telephone.computer/tools/internal/privacy"
 )
 
 type swift struct{}
@@ -191,7 +192,7 @@ func swiftRedacting(b *strings.Builder, m *protogen.Message) {
 	children := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := swiftName(f.Desc.JSONName())
-		if !printable(f) {
+		if !privacy.Printable(f.Desc) {
 			value = "Redacted()"
 		}
 		children = append(children, fmt.Sprintf("%q: %s", f.Desc.JSONName(), value))

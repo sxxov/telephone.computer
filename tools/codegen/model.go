@@ -8,7 +8,6 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	"telephone.computer/tools/codegen/lang"
 	"telephone.computer/tools/internal/privacy"
 )
@@ -173,20 +172,13 @@ func sealed(m protoreflect.MessageDescriptor) bool {
 	return m.Oneofs().Len() == 1 && m.Oneofs().Get(0).Fields().Len() == m.Fields().Len()
 }
 
-// printable reports a field the apps' printers show: one that declares NONE, or holds no text (privacy.Text) and
-// declares nothing. Any other prints as [redacted], as shared/sensitive's types do on the server: content, a
-// credential, an identifier, which may be reversible (a chat key is a hash of the chat), and a level this build does
-// not know yet.
-func printable(f *protogen.Field) bool {
-	level := privacy.Level(f.Desc)
-	return level == privacyv1.Sensitivity_SENSITIVITY_NONE ||
-		level == privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED && !privacy.Text(f.Desc)
-}
-
-// redacts reports a struct or data class with a field that is not printable, whose printers it replaces. A sealed
-// message has no field of its own to print: each case's message redacts its own.
+// redacts reports a struct or data class with a field that may not print (privacy.Printable), whose printers it
+// replaces so the field prints as shared/sensitive's types do on the server. A sealed message has no field of its own
+// to print: each case's message redacts its own.
 func redacts(m *protogen.Message) bool {
-	return !sealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool { return !printable(f) })
+	return !sealed(m.Desc) && slices.ContainsFunc(m.Fields, func(f *protogen.Field) bool {
+		return !privacy.Printable(f.Desc)
+	})
 }
 
 // payloadless reports a case whose message has no fields: a Swift case without a value, a Kotlin data object.

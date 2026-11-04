@@ -7,6 +7,7 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 
 	"telephone.computer/tools/codegen/lang"
+	"telephone.computer/tools/internal/privacy"
 )
 
 type kotlin struct{ pkg string }
@@ -125,7 +126,7 @@ func kotlinRedacting(b *strings.Builder, m *protogen.Message, in string) {
 	fields := make([]string, 0, len(m.Fields))
 	for _, f := range m.Fields {
 		value := "[redacted]"
-		if printable(f) {
+		if privacy.Printable(f.Desc) {
 			value = "${" + kotlinName(f.Desc.JSONName()) + "}"
 		}
 		fields = append(fields, f.Desc.JSONName()+"="+value)

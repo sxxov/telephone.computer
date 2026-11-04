@@ -47,6 +47,33 @@ func TestContent(t *testing.T) {
 	}
 }
 
+// The apps print only what is neither content nor an identifier.
+func TestPrintable(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	response := (&fixturev1.EchoResponse{}).ProtoReflect().Descriptor()
+	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
+	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want bool
+	}{
+		{field(request, "text"), false},     // CONTENT
+		{field(request, "chat_key"), false}, // IDENTIFIER
+		{field(notes, "keys"), false},       // an IDENTIFIER map
+		{field(response, "printed"), false}, // text that declares nothing
+		{field(wrapped, "draft"), false},    // a wrapper that declares nothing
+		{field(request, "digest"), true},    // bytes that declare NONE
+		{field(wrapped, "label"), true},     // a wrapper that declares NONE
+		{field(request, "limit"), true},     // a scalar
+		{field(request, "part"), true},      // a message, which prints its own fields
+	} {
+		if got := privacy.Printable(tc.fd); got != tc.want {
+			t.Errorf("Printable(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}
+
 // Text is whether a field declares a sensitivity, whatever it declares.
 func TestText(t *testing.T) {
 	t.Parallel()
