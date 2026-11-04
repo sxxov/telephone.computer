@@ -9,7 +9,13 @@
 //     and times it;
 //  5. checks every restored file and that every deleted user stays deleted, in the volume and in the bucket;
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
-//  7. purges its prefix and destroys what it made, also when a phase fails.
+//  7. checks the bucket keeps no versions and no volume of the app has scheduled snapshots;
+//  8. forces a panic in a Connect call served as the server serves one, here, and checks Sentry takes its reports;
+//  9. makes each alert fire once on the restored machine (server/alert, and a slow control.db pass), finding its line
+//     in the machine's log, then puts the volume back;
+//  10. purges its prefix and destroys what it made, also when a phase fails.
+//
+// Drill machines and the forced panic report to Sentry as fly.toml's SENTRY_ENVIRONMENT with "-drill" after it.
 //
 // It prints each phase's time and result. -tenants and -deleted default to synthetic.Tenants and synthetic.Deleted.
 //
@@ -100,6 +106,12 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	}
 	if probes {
 		measure(ctx, f, restored.machine, out)
+	}
+	if err := errors.Join(storage(ctx, f, restored.machine, out), report(ctx, f.app, out)); err != nil {
+		return err
+	}
+	if err := alerts(ctx, f, restored.machine, out); err != nil {
+		return err
 	}
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {

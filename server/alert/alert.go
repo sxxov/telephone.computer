@@ -33,6 +33,13 @@ const (
 	DeferredAge = time.Hour
 )
 
+// The alerts' messages, which the restore drill finds in the log.
+const (
+	DiskFull = "data volume nearly full"
+	Lags     = "replication lags"
+	Late     = "deferred work is late"
+)
+
 // Watched is what Run watches.
 type Watched struct {
 	// Disk is the share of the data volume in use, in whole percent: Disk(dir) on the server.
@@ -63,7 +70,7 @@ func check(now, start time.Time, w Watched, logger *slog.Logger) {
 	if percent, err := w.Disk(); err != nil {
 		logger.Error("data volume use unreadable", logging.Attr.Err(err))
 	} else if percent > DiskPercent {
-		logger.Error("data volume nearly full", logging.Attr.Percent(percent))
+		logger.Error(DiskFull, logging.Attr.Percent(percent))
 	}
 	for name, p := range w.Replica().Passes {
 		limit := TenantsLag
@@ -75,11 +82,11 @@ func check(now, start time.Time, w Watched, logger *slog.Logger) {
 			since = start
 		}
 		if lag := now.Sub(since); lag > limit {
-			logger.Error("replication lags", logging.Attr.Set(logging.Name(name)), logging.Attr.Age(lag))
+			logger.Error(Lags, logging.Attr.Set(logging.Name(name)), logging.Attr.Age(lag))
 		}
 	}
 	if age := w.Deferred(now); age > DeferredAge {
-		logger.Error("deferred work is late", logging.Attr.Age(age))
+		logger.Error(Late, logging.Attr.Age(age))
 	}
 }
 

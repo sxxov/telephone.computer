@@ -131,6 +131,9 @@ func (f *fly) machine(ctx context.Context, image, name, volume, replica string, 
 	}
 	env := maps.Clone(f.app.Env)
 	env["REPLICA"] = replica
+	if env["SENTRY_ENVIRONMENT"] != "" {
+		env["SENTRY_ENVIRONMENT"] = drillEnvironment(f.app)
+	}
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		args = append(args, "--env", k+"="+env[k])
 	}

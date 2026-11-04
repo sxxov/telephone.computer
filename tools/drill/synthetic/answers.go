@@ -59,6 +59,16 @@ type Purged struct {
 	Copies, Left int
 }
 
+// Storage is the agent's storage answer: whether the bucket keeps old versions, as S3 names it, which must be empty.
+type Storage struct {
+	Versioning string
+}
+
+// Provoked is the agent's provoke answer: what the step did, a phrase each.
+type Provoked struct {
+	Did []string
+}
+
 // Poll calls done every interval, the first time at once, until it reports true, fails, or ctx ends.
 func Poll(ctx context.Context, interval time.Duration, done func() (bool, error)) error {
 	for {

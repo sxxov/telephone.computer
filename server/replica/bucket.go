@@ -27,6 +27,9 @@ type bucket interface {
 	list(ctx context.Context) ([]string, error)
 	// remove deletes key, which may not exist.
 	remove(ctx context.Context, key string) error
+	// versioning is whether the bucket keeps old versions, as S3 names it: Enabled, Suspended, or empty when it never
+	// has.
+	versioning(ctx context.Context) (string, error)
 }
 
 func newBucket(c config.Replica) bucket {
@@ -89,6 +92,14 @@ func (b s3Bucket) remove(ctx context.Context, key string) error {
 	return err
 }
 
+func (b s3Bucket) versioning(ctx context.Context) (string, error) {
+	out, err := b.client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: aws.String(b.bucket)})
+	if err != nil {
+		return "", err
+	}
+	return string(out.Status), nil
+}
+
 // dirBucket is a directory on this machine, outside the data directory: the replica of mise run dev:server and of
 // the tests. A copy is written as store.WriteFile writes, so a key holds a whole copy or none.
 type dirBucket string
@@ -123,6 +134,9 @@ func (d dirBucket) list(context.Context) ([]string, error) {
 	}
 	return keys, err
 }
+
+// versioning is empty: a directory keeps no versions.
+func (dirBucket) versioning(context.Context) (string, error) { return "", nil }
 
 func (d dirBucket) remove(_ context.Context, key string) error {
 	if err := os.Remove(d.path(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {

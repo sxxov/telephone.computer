@@ -9,6 +9,8 @@
 //	agent wait -serving                       wait until the server serves, after any restore
 //	agent verify -run R -tenants N -deleted D check the restored data directory and bucket against the run
 //	agent purge                               delete every copy under the drill's prefix, and nothing else
+//	agent storage                             say whether the bucket keeps versions
+//	agent provoke -step slow|late|undo        make the alerts fire, then put the volume back
 //	agent probe -addr A                       serve the proxy probes on A until killed
 package main
 
@@ -63,6 +65,7 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 	after := flags.String("after", "", "wait: until every change before this time (RFC 3339) is copied")
 	serving := flags.Bool("serving", false, "wait: until the server serves")
 	addr := flags.String("addr", synthetic.ProbeAddr, "probe: the address to listen on")
+	step := flags.String("step", "", "provoke: slow, late or undo")
 	if err := flags.Parse(args); err != nil {
 		return nil, err
 	}
@@ -88,6 +91,11 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return verify(ctx, server, run)
 	case "purge":
 		return purge(ctx, server)
+	case "storage":
+		versioning, err := server.replica().Versioning(ctx)
+		return synthetic.Storage{Versioning: versioning}, err
+	case "provoke":
+		return provoke(ctx, server, *step)
 	}
 	return nil, fmt.Errorf("no command %q", command)
 }

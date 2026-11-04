@@ -63,6 +63,8 @@ const (
 	tmpName = ".replica-tmp"
 	// failedName ends the name of the file, beside a set's marker, listing the keys its last pass failed to copy.
 	failedName = ".failed"
+	// SlowPass is the message of a pass slower than its set allows, which the restore drill finds in the log.
+	SlowPass = "replication pass slower than its interval"
 )
 
 // set is files a pass copies together, on its own schedule.
@@ -198,6 +200,11 @@ func (r *Replica) Remove(ctx context.Context, key string) error {
 // Keys lists every key in the bucket.
 func (r *Replica) Keys(ctx context.Context) ([]string, error) { return r.bucket.list(ctx) }
 
+// Versioning is whether the bucket keeps old versions of what it holds, as S3 names it: Enabled, Suspended, or empty
+// when it never has. It must be empty: an older copy would bring back a deleted account or removed access (RFC §7.7).
+// The restore drill checks it.
+func (r *Replica) Versioning(ctx context.Context) (string, error) { return r.bucket.versioning(ctx) }
+
 // lock takes the lock on key, waiting at most until ctx ends, and returns its release.
 func (r *Replica) lock(ctx context.Context, key string) (unlock func(), err error) {
 	l := r.locks[crc32.ChecksumIEEE([]byte(key))%uint32(len(r.locks))]
@@ -278,7 +285,7 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
 	}
 	if copied.Files > 0 && s.slow > 0 && copied.Took > s.slow {
-		r.logger.Error("replication pass slower than its interval", logging.Attr.Set(logging.Name(s.name)),
+		r.logger.Error(SlowPass, logging.Attr.Set(logging.Name(s.name)),
 			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
 	}
 	if copyErr != nil {

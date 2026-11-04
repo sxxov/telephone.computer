@@ -1,0 +1,127 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"telephone.computer/server/alert"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/tools/drill/synthetic"
+)
+
+const (
+	// fillerMiB is how much the slow step adds to control.db, in deferred rows of a MiB each that fall due long after
+	// the drill: enough that a whole copy takes longer than replica.ControlEvery on the server's machine size, with
+	// room on the volume for the copy's snapshot beside the restored tenant files.
+	fillerMiB = 120
+	// fillerName is the file in the data directory the late step fills the volume with: no set the replica copies
+	// holds it.
+	fillerName = ".drill-filler"
+	// fullPercent is how full the late step makes the volume: past alert.DiskPercent.
+	fullPercent = alert.DiskPercent + 5
+)
+
+// provoke does one step of making each alert fire on the server's machine (tools/drill's alerts phase):
+//   - slow grows control.db, so its next copy is slower than its interval;
+//   - late schedules deferred work first due two hours ago that no handler runs, fills the volume past
+//     alert.DiskPercent, and makes control.db unreadable to the server, whose open handle goes on working while every
+//     copy fails, so the copy falls behind;
+//   - undo makes control.db readable again and empties the volume of the filler.
+func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, error) {
+	control := filepath.Join(s.config.DataDir, store.ControlName)
+	filler := filepath.Join(s.config.DataDir, fillerName)
+	switch step {
+	case "slow":
+		return synthetic.Provoked{Did: []string{fmt.Sprintf("added %d MiB to control.db", fillerMiB)}}, grow(ctx, control)
+	case "late":
+		err := schedule(ctx, control, controldb.ScheduleDeferredParams{
+			Kind: "drill-late", Key: "late", DueAt: time.Now().Add(-2 * time.Hour).UnixMilli(), Payload: []byte{},
+		})
+		var wrote int64
+		if err == nil {
+			wrote, err = fill(s.config.DataDir, filler)
+		}
+		if err == nil {
+			err = os.Chmod(control, 0)
+		}
+		return synthetic.Provoked{Did: []string{
+			"scheduled work first due 2h ago that no handler runs",
+			fmt.Sprintf("filled the volume to %d%% with %d MiB", fullPercent, wrote>>20),
+			"made control.db unreadable to the server",
+		}}, err
+	case "undo":
+		err := errors.Join(os.Chmod(control, 0o600), os.Remove(filler))
+		return synthetic.Provoked{Did: []string{"made control.db readable again", "removed the filler"}}, err
+	}
+	return synthetic.Provoked{}, fmt.Errorf("no step %q", step)
+}
+
+// grow adds fillerMiB rows of a MiB of random bytes to control.db's deferred work, due in a year, a write of ten at a
+// time.
+func grow(ctx context.Context, path string) error {
+	payload := make([]byte, 1<<20)
+	for i := 0; i < fillerMiB; i += 10 {
+		f, err := store.OpenControl(ctx, path)
+		if err != nil {
+			return err
+		}
+		err = f.Write(ctx, func(tx *sql.Tx) error {
+			q := controldb.New(tx)
+			for j := i; j < min(i+10, fillerMiB); j++ {
+				if _, err := rand.Read(payload); err != nil { // random, so the copy cannot shrink it
+					return err
+				}
+				if err := q.ScheduleDeferred(ctx, controldb.ScheduleDeferredParams{
+					Kind: "drill-filler", Key: fmt.Sprint(j), DueAt: time.Now().AddDate(1, 0, 0).UnixMilli(),
+					Payload: payload,
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err = errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// schedule schedules work in control.db at path, in a write of its own.
+func schedule(ctx context.Context, path string, work controldb.ScheduleDeferredParams) error {
+	f, err := store.OpenControl(ctx, path)
+	if err != nil {
+		return err
+	}
+	err = f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).ScheduleDeferred(ctx, work) })
+	return errors.Join(err, f.Close())
+}
+
+// fill writes zeros to the file at path, in the data directory dir, until the volume is fullPercent in use, and
+// returns how much it wrote.
+func fill(dir, path string) (int64, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	chunk := make([]byte, 8<<20)
+	var wrote int64
+	for {
+		percent, err := alert.Disk(dir)()
+		if err != nil || percent >= fullPercent {
+			return wrote, errors.Join(err, f.Sync(), f.Close())
+		}
+		n, err := f.Write(chunk)
+		wrote += int64(n)
+		if err != nil {
+			return wrote, errors.Join(err, f.Close())
+		}
+	}
+}

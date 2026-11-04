@@ -68,3 +68,5 @@ func (listed) get(_ context.Context, key string) (io.ReadCloser, error) {
 func (l listed) list(context.Context) ([]string, error) { return l, nil }
 
 func (listed) remove(context.Context, string) error { return nil }
+
+func (listed) versioning(context.Context) (string, error) { return "", nil }
