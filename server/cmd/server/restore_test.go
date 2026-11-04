@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
@@ -120,6 +121,44 @@ func TestRemovedAccessStaysRemovedWhenTheHostIsLost(t *testing.T) {
 	if _, err := apiv1connect.NewDeviceServiceClient(phone, url).List(t.Context(),
 		&apiv1.DeviceServiceListRequest{}); err != nil {
 		t.Errorf("after the second restore, the phone's session = %v; want it live", err)
+	}
+}
+
+// A boot that restored control.db refuses an ID token issued before it, whose nonce the lost host may have taken after
+// its last copy, and so does the next boot on that volume; a server that never restored lets the same token sign in.
+func TestABootThatRestoredRefusesTokensIssuedBeforeIt(t *testing.T) {
+	t.Parallel()
+	req, err := devSignIn("agent-1") // issued now, before any boot below
+	if err != nil {
+		t.Fatal(err)
+	}
+	bucket := t.TempDir()
+	if err := lostHost(t.Context(), t.TempDir(), bucket); err != nil {
+		t.Fatal(err)
+	}
+	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
+	restored := t.TempDir()
+	for _, boots := range []string{"the boot that restored", "the next boot on its volume"} {
+		url, stop, err := boot(environment(restored, bucket, dev), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+		if connect.CodeOf(err) != connect.CodeUnauthenticated || !strings.Contains(err.Error(), idtoken.ErrIssuedAt.Error()) {
+			t.Errorf("%s: a token issued before the restore = %v; want Unauthenticated: %v", boots, err,
+				idtoken.ErrIssuedAt)
+		}
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
+	if err := errors.Join(err, stop()); err != nil {
+		t.Errorf("the same token on a server that never restored = %v; want it signed in", err)
 	}
 }
 

@@ -167,7 +167,7 @@ var checkCases = []checkCase{
 // newChecker is a server offering Google and the dev provider, whose Google keys are answered by exchanges, logging to t.
 func newChecker(t *testing.T, exchanges ...httpstub.Exchange) *idtoken.Checker {
 	return idtoken.New(config.Identity{Google: []string{client}, DevKey: sensitive.NewSecret(logtest.Sentinel)},
-		httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
+		time.Time{}, httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
 }
 
 // Every check refuses a token that fails it, each case in its own bubble with keys of its own, and says which check
@@ -234,8 +234,8 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, httpstub.New(t),
-			logging.New(logtest.New(t)))
+		dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, time.Time{},
+			httpstub.New(t), logging.New(logtest.New(t)))
 		token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
@@ -253,7 +253,8 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
 		}
-		production := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t), logging.New(logtest.New(t)))
+		production := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t),
+			logging.New(logtest.New(t)))
 		if got := dev.Offered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_DEV}) {
 			t.Errorf("with a dev key alone, Offered = %v, want the dev provider", got)
 		}
@@ -269,6 +270,44 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 	})
 }
 
+// A server restored from its backup refuses every token issued before the restore, or within the clock skew after it,
+// since the lost host may have taken its nonce after the last copy; a token issued later passes, and a server never
+// restored refuses none for it.
+func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
+	t.Parallel()
+	restored := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		issued   time.Duration // after the restore
+		restored bool
+		want     error
+	}{
+		"issued before the restore":                     {-time.Minute, true, idtoken.ErrIssuedAt},
+		"issued at the restore":                         {0, true, idtoken.ErrIssuedAt},
+		"issued within the clock skew after it":         {idtoken.Leeway, true, idtoken.ErrIssuedAt},
+		"issued after it, past the clock skew":          {idtoken.Leeway + time.Second, true, nil},
+		"issued as long ago on a server never restored": {-time.Minute, false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			floor := time.Time{}
+			if tc.restored {
+				floor = restored
+			}
+			dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, floor, httpstub.New(t),
+				logging.New(logtest.New(t)))
+			issued := restored.Add(tc.issued)
+			token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, issued)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, issued.Add(time.Minute))
+			if !errors.Is(err, tc.want) {
+				t.Errorf("Check = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 // The keys are fetched again once they are no longer fresh (KeysFresh), or when a token names a key they lack, but at
 // most once each RefetchAfter: tokens naming made-up keys cost the provider one fetch each RefetchAfter. A fetch that
 // fails leaves no keys fresh, so a check answers ErrUnavailable until a later fetch succeeds, and the log says why
@@ -277,7 +316,7 @@ func TestTheKeysAreFetchedWhenStaleOrMissingAKeyButNotMoreOften(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
-		checker := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t,
+		checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t,
 			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1})),
 			published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1, "k2": k2})),
 			published(http.StatusServiceUnavailable, httpstub.Body(logtest.Sentinel)),
@@ -336,7 +375,8 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := logtest.New(t)
-				checker := idtoken.New(config.Identity{Google: []string{client}}, httpstub.New(t, answer), logging.New(log))
+				checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t, answer),
+					logging.New(log))
 				token, err := sign(jose.RS256, k1, "k1", good())
 				if err != nil {
 					t.Fatal(err)
@@ -354,7 +394,7 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 func TestSignInsAtOnceShareOneFetch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		checker := idtoken.New(config.Identity{Google: []string{client}},
+		checker := idtoken.New(config.Identity{Google: []string{client}}, time.Time{},
 			httpstub.New(t, published(http.StatusOK, keySet(map[string]*rsa.PrivateKey{"k1": k1}))),
 			logging.New(logtest.New(t)))
 		token, err := sign(jose.RS256, k1, "k1", good())

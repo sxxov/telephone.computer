@@ -99,6 +99,12 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 		logger.Info("restored", logging.Attr.Files(restored.Files), logging.Attr.Bytes(restored.Bytes),
 			logging.Attr.Elapsed(restored.Took))
 	}
+	// A restore goes back by up to a pass, losing the nonces the lost host took meanwhile: no ID token issued before it
+	// signs in again.
+	restoredAt, err := replica.RestoredAt(cfg.DataDir)
+	if err != nil {
+		return err
+	}
 	data, err := store.Open(ctx, cfg.DataDir, boot, copies.Erase)
 	if err != nil {
 		return err
@@ -107,7 +113,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	tokens := idtoken.New(cfg.Identity, &http.Client{Transport: direct.Transport()}, logger)
+	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport()}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
 	ids := identity.New(data.Control, tokens, copies.Landed, cfg.PublicURL, logger)
 	mux := api.NewMux(logger, session.Gate(data.Control))

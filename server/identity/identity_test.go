@@ -53,7 +53,7 @@ func serve(f *sqltx.File, log io.Writer) *identity.Service {
 // serveLanding is serve, waiting on landed for the bucket.
 func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) error) *identity.Service {
 	logger := logging.New(log)
-	return identity.New(f, idtoken.New(devIdentity, nil, logger), landed, publicURL, logger)
+	return identity.New(f, idtoken.New(devIdentity, time.Time{}, nil, logger), landed, publicURL, logger)
 }
 
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
@@ -389,8 +389,8 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				logger := logging.New(log)
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
-				s := identity.New(f, idtoken.New(offered, google, logger), func(context.Context) error { return nil },
-					publicURL, logger)
+				tokens := idtoken.New(offered, time.Time{}, google, logger)
+				s := identity.New(f, tokens, func(context.Context) error { return nil }, publicURL, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)

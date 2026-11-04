@@ -3,7 +3,9 @@
 // configuration names the key of. A token passes when its signature verifies with its provider's key, and its issuer,
 // audience, time claims and nonce are what the server expects. go-jose checks the audience and the time claims it
 // carries; Check adds what go-jose leaves optional or does not know. That the nonce is accepted once is the caller's
-// to record, until the time Check returns. A refusal's text names what failed and quotes nothing of the token.
+// to record, until the time Check returns; a server restored from its backup, which lost the nonces taken after its
+// last copy, refuses every token issued before the restore. A refusal's text names what failed and quotes nothing of
+// the token.
 package idtoken
 
 import (
@@ -78,6 +80,9 @@ type Identity struct {
 // Checker checks the tokens of the providers a server offers.
 type Checker struct {
 	providers map[apiv1.Provider]provider
+	// issuedAfter, unless zero, is the earliest issue time a token may carry: one issued earlier may have signed in on
+	// the host before a restore, which lost its nonce.
+	issuedAfter time.Time
 }
 
 type provider struct {
@@ -88,9 +93,14 @@ type provider struct {
 }
 
 // New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
-// a fetch that fails through logger.
-func New(cfg config.Identity, client *http.Client, logger *slog.Logger) *Checker {
+// a fetch that fails through logger. Unless restored is zero, the time the data directory was last restored from its
+// backup (replica.RestoredAt), it refuses every token issued before then, give or take the leeway: the lost host may
+// have taken its nonce after the last copy, so the restored server would take it again (RFC §7.2).
+func New(cfg config.Identity, restored time.Time, client *http.Client, logger *slog.Logger) *Checker {
 	c := &Checker{providers: map[apiv1.Provider]provider{}}
+	if !restored.IsZero() {
+		c.issuedAfter = restored.Add(leeway)
+	}
 	if len(cfg.Apple) > 0 {
 		keys := newKeySet(apiv1.Provider_PROVIDER_APPLE, AppleKeys, client, logger)
 		c.providers[apiv1.Provider_PROVIDER_APPLE] = provider{appleIssuers, cfg.Apple, jose.RS256, keys.key}
@@ -147,7 +157,7 @@ func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce stri
 	switch {
 	case cl.Expiry == nil:
 		return Identity{}, ErrExpired
-	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)):
+	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)) || !cl.IssuedAt.Time().After(c.issuedAfter):
 		return Identity{}, ErrIssuedAt
 	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(digest.Sum(digest.SignInNonce, nonce))) != 1:
 		return Identity{}, ErrNonce
