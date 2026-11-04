@@ -1,7 +1,15 @@
 -- name: ScheduleDeferred :exec
 -- Schedules work, in the transaction that decides it. A row of the same kind and key is replaced by a new one, with a
--- new id and no attempts.
-INSERT OR REPLACE INTO deferred (kind, key, due_at, payload) VALUES (?, ?, ?, ?);
+-- new id and no attempts, which first falls due when it is due.
+INSERT OR REPLACE INTO deferred (kind, key, due_at, first_due_at, payload)
+VALUES (sqlc.arg(kind), sqlc.arg(key), sqlc.arg(due_at), sqlc.arg(due_at), sqlc.arg(payload));
+
+-- name: DeferredSummary :one
+-- When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
+-- Each is one index lookup, so an idle ticker's minute costs this query alone.
+SELECT
+  CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
+  CAST(coalesce((SELECT min(first_due_at) FROM deferred), 0) AS INTEGER) AS first_due_at;
 
 -- name: DueDeferred :many
 -- The oldest work due by due_at, at most limit rows.

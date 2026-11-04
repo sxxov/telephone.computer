@@ -13,7 +13,7 @@ import (
 
 // Status is what the replica has done since the boot.
 type Status struct {
-	// Passes is each set's replication, by set name.
+	// Passes is each set's replication, by set name: every set, a zero Pass until its first.
 	Passes map[string]Pass
 }
 

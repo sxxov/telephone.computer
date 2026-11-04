@@ -73,14 +73,18 @@ type set struct {
 	// holds the replica's location that pass copied to.
 	marker string
 	every  time.Duration
+	// slow, unless zero, is how long a pass that copies may take before it is logged as an error: control.db's must
+	// stay within ControlEvery, or control.db needs WAL shipping instead of whole copies.
+	slow time.Duration
 	// keys lists the set's files in the data directory dir.
 	keys func(dir string) ([]string, error)
 }
 
 var sets = []set{
-	{name: store.ControlName, marker: ".replicated-control", every: ControlEvery, keys: func(string) ([]string, error) {
-		return []string{store.ControlName}, nil
-	}},
+	{
+		name: store.ControlName, marker: ".replicated-control", every: ControlEvery, slow: ControlEvery,
+		keys: func(string) ([]string, error) { return []string{store.ControlName}, nil },
+	},
 	{name: "tenant files", marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
 		users, err := store.Users(dir)
 		keys := make([]string, len(users))
@@ -114,6 +118,9 @@ type Replica struct {
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	r := &Replica{
 		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, status: Status{Passes: map[string]Pass{}},
+	}
+	for _, s := range sets {
+		r.status.Passes[s.name] = Pass{}
 	}
 	for i := range r.locks {
 		r.locks[i] = make(chan struct{}, 1)
@@ -268,6 +275,10 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	r.mu.Unlock()
 	if copied.Files > 0 {
 		r.logger.Info("replicated", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Files(copied.Files),
+			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
+	}
+	if copied.Files > 0 && s.slow > 0 && copied.Took > s.slow {
+		r.logger.Error("replication pass slower than its interval", logging.Attr.Set(logging.Name(s.name)),
 			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
 	}
 	if copyErr != nil {

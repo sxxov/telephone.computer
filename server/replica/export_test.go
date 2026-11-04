@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,24 @@ func Listed(dir string, keys ...string) *Replica {
 	r := New(config.Replica{Dir: "/listed"}, dir, logging.New(io.Discard))
 	r.bucket = listed(keys)
 	return r
+}
+
+// Slowed returns the replica of the data directory dir in the directory bucket, logging to logger, whose every put
+// first calls wait: an upload over a slow link, as long as wait takes.
+func Slowed(bucket, dir string, wait func(), logger *slog.Logger) *Replica {
+	r := New(config.Replica{Dir: bucket}, dir, logger)
+	r.bucket = slowed{r.bucket, wait}
+	return r
+}
+
+type slowed struct {
+	bucket
+	wait func()
+}
+
+func (s slowed) put(ctx context.Context, key string, f *os.File, size int64) error {
+	s.wait()
+	return s.bucket.put(ctx, key, f, size)
 }
 
 type listed []string

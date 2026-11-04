@@ -124,3 +124,11 @@ func (Attrs) Step(s apiv1.SetupStep) slog.Attr {
 func (Attrs) State(s apiv1.SetupState) slog.Attr {
 	return attr("state", slog.StringValue(s.String()), asTag)
 }
+
+// Age is how old something is, such as the replica's lag or the deferred queue's oldest work, in whole seconds.
+func (Attrs) Age(d time.Duration) slog.Attr {
+	return attr("age_s", slog.Int64Value(int64(d/time.Second)), asExtra)
+}
+
+// Percent is a share, such as of the data volume in use, in whole percent.
+func (Attrs) Percent(n int) slog.Attr { return attr("percent", slog.IntValue(n), asExtra) }

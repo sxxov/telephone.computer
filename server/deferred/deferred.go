@@ -1,6 +1,6 @@
 // Package deferred runs the work that must outlive a request (RFC §7.3): each row of control.db's deferred table is a
 // kind of work, a key and a due time. A ticker runs what is due once a minute, so an idle server makes one query a
-// minute. Work is scheduled with the generated ScheduleDeferred, inside the transaction that decides it, and a
+// minute, which also tells how late the queue runs (Ticker.Age). Work is scheduled with the generated ScheduleDeferred, inside the transaction that decides it, and a
 // restart loses nothing, since the rows are the queue.
 package deferred
 
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"sync/atomic"
 	"time"
 
 	"telephone.computer/server/logging"
@@ -40,6 +41,8 @@ type Ticker struct {
 	control  *sqltx.File
 	handlers map[string]Handler
 	logger   *slog.Logger
+	// firstDue is when the oldest work first fell due, in Unix milliseconds, as the last tick read it; 0 for none.
+	firstDue atomic.Int64
 }
 
 // New returns a Ticker over control.db that runs each kind of work with its handler.
@@ -64,9 +67,32 @@ func (t *Ticker) Run(ctx context.Context) {
 	}
 }
 
-// Tick runs every row due now, oldest first, one at a time. It reads what is due from the read pool, and claims and
+// Age is how long ago the oldest work in the queue first fell due, as of the last tick: how late the queue runs. It is
+// zero when no work has fallen due, and before the first tick. Work that keeps failing ages while it waits out its
+// backoff, so the deferred-queue age alert (server/alert) finds it.
+func (t *Ticker) Age(now time.Time) time.Duration {
+	first := t.firstDue.Load()
+	if first == 0 {
+		return 0
+	}
+	return max(now.Sub(time.UnixMilli(first)), 0)
+}
+
+// Tick runs every row due now, oldest first, one at a time. It reads first when the earliest work is due, and reads
+// the due rows only when some are, so an idle tick makes one query. It reads from the read pool, and claims and
 // finishes each row in a write of its own.
 func (t *Ticker) Tick(ctx context.Context) error {
+	var summary controldb.DeferredSummaryRow
+	if err := t.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		summary, err = controldb.New(tx).DeferredSummary(ctx)
+		return err
+	}); err != nil {
+		return err
+	}
+	t.firstDue.Store(summary.FirstDueAt)
+	if summary.NextDueAt == 0 || summary.NextDueAt > time.Now().UnixMilli() {
+		return nil
+	}
 	for {
 		now := time.Now()
 		var rows []controldb.DueDeferredRow

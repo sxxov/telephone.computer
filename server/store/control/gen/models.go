@@ -9,12 +9,13 @@ import (
 )
 
 type Deferred struct {
-	ID       int64
-	Kind     string
-	Key      string
-	DueAt    int64
-	Attempts int64
-	Payload  []byte
+	ID         int64
+	Kind       string
+	Key        string
+	DueAt      int64
+	Attempts   int64
+	Payload    []byte
+	FirstDueAt int64
 }
 
 type DeletionLog struct {

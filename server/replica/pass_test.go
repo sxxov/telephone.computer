@@ -5,13 +5,16 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/logtest"
 )
 
 // A change still in the WAL of a file the server holds open is copied, though the main file was last written long ago.
@@ -83,6 +86,35 @@ func TestAWriteDuringALongPassIsCopiedByTheNext(t *testing.T) {
 			t.Fatalf("the copy holds %d rows, %v; want 2, the second written during the pass before", n, err)
 		}
 	})
+}
+
+// A control.db pass that takes longer than ControlEvery is logged as an error, so it is reported: control.db then needs
+// WAL shipping. One within it, and a tenant files pass of any length, are not.
+func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		put  time.Duration
+		slow bool
+	}{
+		"within its interval": {replica.ControlEvery - time.Second, false},
+		"slower":              {replica.ControlEvery + time.Second, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dir, log := t.TempDir(), logtest.New(t)
+				r := replica.Slowed(t.TempDir(), dir, func() { time.Sleep(tc.put) }, logging.New(log))
+				if err := errors.Join(volume(t.Context(), dir), r.Sync(t.Context())); err != nil {
+					t.Fatal(err)
+				}
+				const line = `"level":"ERROR","msg":"replication pass slower than its interval","set":"control.db"`
+				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
+					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
+				}
+				logtest.Clean(t, log, `"msg":"replicated","set":"tenant files"`)
+			})
+		})
+	}
 }
 
 // fail makes user's file in dir one no pass can copy, a directory, until the returned mend puts it back as it was.

@@ -1,8 +1,8 @@
 // Command server is the one server binary (RFC §7.1). It reads its configuration and hardens its process
 // (server/harden), dropping root on Fly, before it touches the data directory, and reports each line it logs at Error
-// to Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from
-// its replica if the volume is new, opens it, re-applying the deletion log and migrating every file, then serves the
-// API and runs the deferred ticker and the replica until SIGTERM or SIGINT, when it drains in-flight calls and closes
+// to Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from its replica if the volume is
+// new, opens it, re-applying the deletion log and migrating every file, then serves the API and runs the deferred
+// ticker, the replica and the alerts (server/alert) until SIGTERM or SIGINT, when it drains in-flight calls and closes
 // control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
 package main
 
@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
@@ -123,6 +124,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	ticker := deferred.New(data.Control, nil, logger)
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
+	watched := alert.Watched{Disk: alert.Disk(cfg.DataDir), Replica: copies.Status, Deferred: ticker.Age}
+	wg.Go(func() { alert.Run(ctx, watched, logger) })
 
 	srv := api.NewServer(mux, logger)
 	served := make(chan error, 1)

@@ -198,6 +198,45 @@ func TestBackoffDoublesToAnHour(t *testing.T) {
 	}
 }
 
+// The queue's age, as of the last tick, is how long ago the oldest work first fell due: work that keeps failing ages
+// through its retries, work due later does not count until it is due, and work scheduled again starts over.
+func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		db := control.Open(t)
+		schedule := func(kind, key string, after time.Duration) error {
+			return scheduleIn(t.Context(), db, controldb.ScheduleDeferredParams{
+				Kind: kind, Key: key, DueAt: time.Now().Add(after).UnixMilli(), Payload: []byte{},
+			})
+		}
+		ticker := New(db, handlers(db, func(string) bool { return true }), logging.New(logtest.New(t)))
+		if err := errors.Join(schedule("recheck", "later", 3*time.Hour), ticker.Tick(t.Context())); err != nil {
+			t.Fatal(err)
+		}
+		if age := ticker.Age(time.Now()); age != 0 {
+			t.Errorf("with only work due later, the age is %v, want 0", age)
+		}
+		if err := schedule("email", "invite", 0); err != nil {
+			t.Fatal(err)
+		}
+		for range 90 {
+			if err := ticker.Tick(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(Interval)
+		}
+		if age := ticker.Age(time.Now()); age != 90*Interval {
+			t.Errorf("after 90 minutes of failing, the age is %v, want 1h30m", age)
+		}
+		if err := errors.Join(schedule("email", "invite", 0), ticker.Tick(t.Context())); err != nil {
+			t.Fatal(err)
+		}
+		if age := ticker.Age(time.Now()); age != 0 {
+			t.Errorf("after the work is scheduled again, the age is %v, want 0", age)
+		}
+	})
+}
+
 // Run ticks once every Interval, so an idle server queries control.db once a minute, and returns when its context ends.
 func TestRunTicksOnceAnInterval(t *testing.T) {
 	t.Parallel()

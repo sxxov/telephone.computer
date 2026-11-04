@@ -79,6 +79,26 @@ func (q *Queries) ClaimDeferred(ctx context.Context, arg ClaimDeferredParams) (i
 	return result.RowsAffected()
 }
 
+const deferredSummary = `-- name: DeferredSummary :one
+SELECT
+  CAST(coalesce((SELECT min(due_at) FROM deferred), 0) AS INTEGER) AS next_due_at,
+  CAST(coalesce((SELECT min(first_due_at) FROM deferred), 0) AS INTEGER) AS first_due_at
+`
+
+type DeferredSummaryRow struct {
+	NextDueAt  int64
+	FirstDueAt int64
+}
+
+// When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
+// Each is one index lookup, so an idle ticker's minute costs this query alone.
+func (q *Queries) DeferredSummary(ctx context.Context) (DeferredSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, deferredSummary)
+	var i DeferredSummaryRow
+	err := row.Scan(&i.NextDueAt, &i.FirstDueAt)
+	return i, err
+}
+
 const deletedUsers = `-- name: DeletedUsers :many
 SELECT user_id FROM deletion_log ORDER BY user_id
 `
@@ -249,7 +269,8 @@ func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) erro
 }
 
 const scheduleDeferred = `-- name: ScheduleDeferred :exec
-INSERT OR REPLACE INTO deferred (kind, key, due_at, payload) VALUES (?, ?, ?, ?)
+INSERT OR REPLACE INTO deferred (kind, key, due_at, first_due_at, payload)
+VALUES (?1, ?2, ?3, ?3, ?4)
 `
 
 type ScheduleDeferredParams struct {
@@ -260,7 +281,7 @@ type ScheduleDeferredParams struct {
 }
 
 // Schedules work, in the transaction that decides it. A row of the same kind and key is replaced by a new one, with a
-// new id and no attempts.
+// new id and no attempts, which first falls due when it is due.
 func (q *Queries) ScheduleDeferred(ctx context.Context, arg ScheduleDeferredParams) error {
 	_, err := q.db.ExecContext(ctx, scheduleDeferred,
 		arg.Kind,
