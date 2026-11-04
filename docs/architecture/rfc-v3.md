@@ -1439,6 +1439,7 @@ marked test.
 **Meta-tests and changes.** A meta-test per language fails if a rule file exists but is not switched on. Lint
 configuration changes only through a proposal (§11.6), never to get past a failure. Closing another route to what a
 rule already forbids is not a change: it lands with its marked case, and the commit body names the rule it serves.
+Writing a repeated message once, by anchor, changes no rule either.
 
 ### 10.4 CI
 

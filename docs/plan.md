@@ -61,8 +61,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14 (the envelopes: O-20) | G1 | todo |
 | V2-34 | Give one SQLite file's writer and read pool one owner | server-engineer | V2-12 | G1 | todo |
-| V2-36 | Name each repeated lint message and size cap once | tooling-engineer | — | G1 | todo |
-| V2-37 | Tell a token group from a colour by its values | contracts-engineer | — | G3 | todo |
+| V2-38 | Rerun the lint fixture test when the lint config changes | tooling-engineer | — | G1 | todo |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
@@ -735,21 +734,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   unless the deferred ticker shows why not. A preparatory commit under 300 lines.
 - **Done when.** No store holds its own writer and pool, and both stores' tests pass unchanged.
 
-### V2-36 · Name each repeated lint message and size cap once
+### V2-38 · Rerun the lint fixture test when the lint config changes
 **Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** No lint message or size cap is written twice.
-- **Notes.** The chief architect's batch-4 items 3 and 4: one YAML anchor per repeated message in `.golangci.yml`
-  (depguard's two `desc` lines, then the three process and two relative-path messages; the composed one stays), and
-  `tools/audit/sizes/sizes.go`'s `Doc` names the caps instead of restating them. The rules themselves don't change.
-- **Done when.** `mise run check` passes, and each message and cap is written once.
-
-### V2-37 · Tell a token group from a colour by its values
-**Role** contracts-engineer · **RFC** [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
-- **Goal.** The token generator's refusals name the right token.
-- **Notes.** The chief architect's batch-4 item 5: a mapping whose every value is a mapping is a group, and any other
-  mapping is a leaf; kinds without fields keep a scalar leaf. The fix sits in `kind.leaf`. Test first: `wash: {light:
-  {...}, heavy: {...}}` reads as a group, and each token's error names its own path.
-- **Done when.** That test passes, and every token file generates as before.
+- **Goal.** `mise run check` never passes on a cached lint test after `.golangci.yml` changes.
+- **Notes.** `TestLintRulesOnTheFixture` reads `../.golangci.yml`, which sits above the `tools` module's root, and go
+  test only rechecks the files a test opened inside its module. So a change to the lint config alone leaves the test
+  `(cached)` in check, and only the gate's `-count=1` catches it (V2-36). One idea: read the config through a path
+  inside the `tools` module, such as a testdata symlink, so the cache stats the real file.
+- **Done when.** Changing only `.golangci.yml` makes `mise run check` rerun the test.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
