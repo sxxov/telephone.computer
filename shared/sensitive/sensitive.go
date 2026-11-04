@@ -4,12 +4,15 @@
 //
 // Wrapping is allowed anywhere. The only ways back to the content are RevealText and RevealMedia. They are functions,
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of the two. No method
-// of this package returns content; Len returns only a length. An Err is the one value that keeps another: errors.As
-// hands back the error it wraps, but only to a caller that names that error's type.
+// of this package returns content; Len returns only a length. An Err is the one value that keeps another: errors.Is
+// and errors.As see the error it wraps, and errors.As hands it back to a target of its type or of any interface it
+// implements, such as interface{ Unwrap() error }, whose text then prints; Err refuses interface targets before raw
+// content reaches the server.
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
 //   - RevealText and RevealMedia are used only in server/ingest and server/llm (and here, by Len);
-//   - every error that leaves server/ingest or server/llm and was made outside them is an Err;
+//   - every error that leaves server/ingest or server/llm and was made outside them is an Err
+//     (tools/analyzers/sensitive/errs.go, a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
 //     reflect.Value.UnsafeAddr. With them, a caller can read the reveal field and call it, unsafe import or not.
 package sensitive

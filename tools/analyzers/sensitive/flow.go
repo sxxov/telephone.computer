@@ -21,7 +21,7 @@ import (
 //
 // It is a first cut. Content still gets past it through closures, bare returns and out-parameters, aliases, copy and
 // append, bytes' and strings' writers, the encoder's output, response bodies, interface method calls and struct
-// fields. V2-32 closes these.
+// fields. They close before raw content reaches the server.
 
 // pure are the packages whose functions only compute: what they return from a revealed value is revealed too.
 var pure = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "encoding/base64"}
@@ -76,8 +76,8 @@ func (f *flow) encoder(obj types.Object) bool {
 	return ok && slices.Contains(scope.Encoders, fn.FullName())
 }
 
-// fact says a value of type t holds no content: a bool, a number, an error (whose own rule is errs.go's), or a tuple
-// of them.
+// fact says a value of type t holds no content: a bool, a number, an error, or a tuple of them. errs.go's rule holds
+// an error only where the content path returns it.
 func fact(t types.Type) bool {
 	if tuple, ok := t.(*types.Tuple); ok {
 		for v := range tuple.Variables() {

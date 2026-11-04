@@ -1,8 +1,12 @@
-// Package nodisk reports file creation and file writes on the content path. Raw content never reaches disk (C21,
-// RFC §7.4): server/ingest and server/llm hold it in memory alone, so neither creates a file or a folder, opens one
-// for writing, writes, links, renames or truncates one, whatever name or folder the caller, a variable or the
-// environment gives. A rule on the folder alone cannot hold this: var dir string; os.MkdirTemp(dir, …) writes to
-// TMPDIR. Tests are not reported: a test's files are its temporary folder's.
+// Package nodisk reports file creation and file writes on the content path. It is a first cut, a list of os's,
+// io/ioutil's and syscall's file calls: golang.org/x/sys/unix, a descriptor os.NewFile wraps, and syscall's other
+// writes (Write, Pwrite, Ftruncate, Mknod) still get past it until the content path's rules are an import allowlist.
+// golangci-lint already refuses starting a process, raw system calls, Openat, heap dumps and SetTraceback.
+//
+// Raw content never reaches disk (C21, RFC §7.4): server/ingest and server/llm hold it in memory alone, so neither
+// creates a file or a folder, opens one for writing, writes, links, renames or truncates one, whatever name or folder
+// the caller, a variable or the environment gives. A rule on the folder alone cannot hold this: var dir string;
+// os.MkdirTemp(dir, …) writes to TMPDIR. Tests are not reported: a test's files are its temporary folder's.
 package nodisk
 
 import (

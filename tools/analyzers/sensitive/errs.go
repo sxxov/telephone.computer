@@ -20,7 +20,7 @@ import (
 //
 // It is a first cut. Errors still get past it as concrete error types, through sensitive.Err and errors.As, through
 // out-parameters, channels and structs, and through interface methods and fields the content path declares, which it
-// trusts. V2-32 closes these.
+// trusts. They close before raw content reaches the server.
 
 // errs checks one content-path package's returns.
 type errs struct {
