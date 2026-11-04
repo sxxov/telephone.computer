@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/logtest"
 )
 
 // wireHex is a value's bytes in testdata/wire.txt, in hex: what the Go core encodes, and what the Swift and Kotlin
@@ -166,6 +168,50 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 	garbled := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return []byte{0xff}, nil })
 	if got, err := garbled.TimeZone(&corev1.TimeZoneRequest{}); got != nil || err == nil {
 		t.Errorf("an answer that does not decode = %v, %v; want nil and an error", got, err)
+	}
+}
+
+// The core keeps its session token through the platform host's client, and no error the client returns quotes it: not
+// for a write that does not encode, an answer holding the token that is cut short or is not UTF-8, or a write the app
+// refuses, which fails with the app's error alone.
+func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
+	t.Parallel()
+	token := "session-" + logtest.Sentinel
+	answer, err := proto.Marshal(found(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answering := func(b []byte) corev1.PlatformHostService {
+		return corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return b, nil })
+	}
+	cut, garbled := answer[:len(answer)-1], append(answer[:len(answer)-1:len(answer)-1], 0xff)
+	refused := errors.New("locked")
+	write := func(value string, host corev1.PlatformHostService) error {
+		_, err := host.WriteSecret(&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: value})
+		return err
+	}
+	read := func(host corev1.PlatformHostService) error {
+		_, err := host.ReadSecret(&corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+		return err
+	}
+	for name, err := range map[string]error{
+		"a write that does not encode": write(token+"\xff", answering(nil)),
+		"an answer cut short":          read(answering(cut)),
+		"an answer that is not UTF-8":  read(answering(garbled)),
+	} {
+		if err == nil {
+			t.Errorf("%s: no error", name)
+			continue
+		}
+		for _, printed := range []string{err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err)} {
+			if form, holds := logtest.Holds(printed); holds {
+				t.Errorf("%s: the error quotes the session token, %s: %s", name, form, printed)
+			}
+		}
+	}
+	err = write(token, corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return nil, refused }))
+	if !errors.Is(err, refused) || err.Error() != refused.Error() {
+		t.Errorf("a refused write = %v, want the app's error as is", err)
 	}
 }
 

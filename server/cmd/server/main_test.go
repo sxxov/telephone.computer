@@ -163,8 +163,8 @@ func devSignIn(subject string) (*apiv1.SignInRequest, error) {
 }
 
 // The dev client's path through the binary's own wiring: a dev token signs in on a staging server, its session lists
-// the device and signs it out, and then the session is refused before its body is read. Neither the answers nor the
-// log hold the dev key, the token or the account.
+// the device and signs it out, and then the session is refused before its body is read, as is a made-up session that
+// is the sentinel. Neither the answers nor the log hold the dev key, the token, the account or that session.
 func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
@@ -200,6 +200,14 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 	}
 	if form, holds := logtest.Holds(err.Error()); holds {
 		t.Errorf("the refusal quotes the session, %s: %v", form, err)
+	}
+	made := &http.Client{Transport: bearer{strings.Repeat(logtest.Sentinel, 2)[:len(signedIn.GetSessionToken())]}}
+	_, err = apiv1connect.NewDeviceServiceClient(made, url).List(t.Context(), &apiv1.DeviceServiceListRequest{})
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Fatalf("List with a made-up session = %v, want Unauthenticated", err)
+	}
+	if form, holds := logtest.Holds(err.Error()); holds {
+		t.Errorf("the refusal quotes the made-up session, %s: %v", form, err)
 	}
 	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.AuthServiceSignOutProcedure+`"`,
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)

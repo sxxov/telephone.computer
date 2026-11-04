@@ -140,15 +140,16 @@ struct Transport: CoreTransport {
     }
 }
 
-/// Only a field declared NONE prints. A credential, raw content or a key reads [redacted] in interpolation,
-/// String(reflecting:) and dump, in its own message and in one that holds it.
+/// Only a field declared NONE prints. A secret such as the session token, raw content or a key reads [redacted] in
+/// interpolation, String(reflecting:) and dump, in its own message and in one that holds it.
 @Test func onlyFieldsDeclaredNonePrint() {
     let sentinel = "sentinel-6f1c"
+    let session = "session-sentinel-2b8e"
     let key = "key-sentinel-91d"
     let values: [Any] = [
-        WriteSecretRequest(secret: .sessionToken, value: sentinel),
+        WriteSecretRequest(secret: .sessionToken, value: session),
         SubmitLoginStepRequest(loginKey: key, stepKey: "s", inputs: [LoginInput(id: "code", value: sentinel)]),
-        ReadSecretResponse.found(.init(value: sentinel)),
+        ReadSecretResponse.found(.init(value: session)),
         SendRequest(chatKey: key, text: sentinel),
         Route.conversation(.init(chatKey: key)),
     ]
@@ -156,7 +157,7 @@ struct Transport: CoreTransport {
         var dumped = ""
         dump(value, to: &dumped)
         for printed in ["\(value)", String(reflecting: value), dumped] {
-            let leaked = printed.contains(sentinel) || printed.contains(key)
+            let leaked = [sentinel, session, key].contains { printed.contains($0) }
             #expect(!leaked && printed.contains("[redacted]"), "\(printed)")
         }
     }
