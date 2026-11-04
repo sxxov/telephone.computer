@@ -32,8 +32,8 @@ func main() {
 	os.Exit(run(context.Background(), os.Args[1:], gateway, key != "", os.Stdout, os.Stderr))
 }
 
-// run runs the evals the arguments name with models; keyed says the models can make calls.
-func run(ctx context.Context, args []string, models Models, keyed bool, out, errOut io.Writer) int {
+// run runs the evals the arguments name through models; keyed says it holds an API key, so it can make calls.
+func run(ctx context.Context, args []string, models *llm.Gateway, keyed bool, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("evals", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	task := flags.String("task", "", "the task to evaluate: "+extractWindow+" or "+classifyReplyability)

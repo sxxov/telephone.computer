@@ -141,7 +141,7 @@ func (c *extractCase) input() llm.ExtractInput {
 }
 
 // run makes the case's one extract_window call, as v1's runner did, and grades the answer.
-func (c *extractCase) run(ctx context.Context, models Models, call llm.Call) (map[string]grade, *confusion) {
+func (c *extractCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion) {
 	out, err := models.Extract(ctx, call, c.input())
 	return gradeExtract(c, out, llm.KindOf(err)), nil
 }

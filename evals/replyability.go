@@ -42,7 +42,7 @@ func (c *replyCase) check() error {
 type confusion struct{ tp, fp, fn, tn int }
 
 // run makes the case's one classify_replyability call, as v1's runner did, and grades the answer.
-func (c *replyCase) run(ctx context.Context, models Models, call llm.Call) (map[string]grade, *confusion) {
+func (c *replyCase) run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion) {
 	answers, err := models.Classify(ctx, call, llm.ClassifyInput{
 		Participants: participants(c.Input.Participants), Messages: messages(c.Input.Messages),
 		Targets: c.Input.Targets,

@@ -55,7 +55,7 @@ type header struct {
 type evalCase interface {
 	head() *header
 	check() error
-	run(ctx context.Context, models Models, call llm.Call) (map[string]grade, *confusion)
+	run(ctx context.Context, models *llm.Gateway, call llm.Call) (map[string]grade, *confusion)
 }
 
 // dataset is one task's cases, and the digest of the files they came from, which a baseline names.

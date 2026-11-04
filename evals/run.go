@@ -12,13 +12,6 @@ import (
 	"telephone.computer/server/llm"
 )
 
-// Models are the calls the evals make: the server's gateway, or a test's fake.
-type Models interface {
-	Extract(ctx context.Context, call llm.Call, input llm.ExtractInput) (llm.ExtractOutput, error)
-	Classify(ctx context.Context, call llm.Call, input llm.ClassifyInput) (llm.Answers, error)
-	Revision(task llm.Task) (model, prompt string)
-}
-
 const (
 	// concurrency is the cases in flight, as v1's runner kept: a run of 175 cases takes minutes.
 	concurrency = 4
@@ -57,7 +50,7 @@ type record struct {
 }
 
 // evaluate runs every case, at most concurrency at once, and keeps the records in case order.
-func evaluate(ctx context.Context, models Models, runID string, cases []evalCase) []record {
+func evaluate(ctx context.Context, models *llm.Gateway, runID string, cases []evalCase) []record {
 	records := make([]record, len(cases))
 	var next atomic.Int64
 	var wg sync.WaitGroup
@@ -72,7 +65,7 @@ func evaluate(ctx context.Context, models Models, runID string, cases []evalCase
 	return records
 }
 
-func runCase(ctx context.Context, models Models, runID string, c evalCase) record {
+func runCase(ctx context.Context, models *llm.Gateway, runID string, c evalCase) record {
 	r := record{head: c.head(), spend: &spend{}}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, spendKey{}, r.spend), caseDeadline)
 	defer cancel()
