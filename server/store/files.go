@@ -28,12 +28,24 @@ func TenantName(user string) string { return user + ".db" }
 // TenantPath is the path of user's tenant file in the data directory dir.
 func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
 
+// User returns the user whose tenant file's name is name, if it is one: the user is not empty, holds no path
+// separator, and TenantName gives name back from it.
+func User(name string) (string, bool) {
+	user, ok := strings.CutSuffix(name, TenantName(""))
+	if !ok || user == "" || strings.ContainsAny(user, "/"+string(filepath.Separator)) {
+		return "", false
+	}
+	return user, TenantName(user) == name
+}
+
 // Users returns the users with a tenant file in the data directory dir, in order.
 func Users(dir string) ([]string, error) {
 	files, err := filepath.Glob(TenantPath(dir, "*"))
-	users := make([]string, len(files))
-	for i, f := range files {
-		users[i] = strings.TrimSuffix(filepath.Base(f), TenantName(""))
+	var users []string
+	for _, f := range files {
+		if user, ok := User(filepath.Base(f)); ok {
+			users = append(users, user)
+		}
 	}
 	return users, err
 }
