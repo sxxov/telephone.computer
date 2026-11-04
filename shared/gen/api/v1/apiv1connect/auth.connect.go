@@ -45,7 +45,8 @@ type AuthServiceClient interface {
 	// person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
 	// server does not offer, answers Unauthenticated; the provider's keys out of reach answer Unavailable.
 	SignIn(context.Context, *v1.SignInRequest) (*v1.SignInResponse, error)
-	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device.
+	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
+	// answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
 	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
 }
 
@@ -106,7 +107,8 @@ type AuthServiceHandler interface {
 	// person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
 	// server does not offer, answers Unauthenticated; the provider's keys out of reach answer Unavailable.
 	SignIn(context.Context, *v1.SignInRequest) (*v1.SignInResponse, error)
-	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device.
+	// SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
+	// answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
 	SignOut(context.Context, *v1.SignOutRequest) (*v1.SignOutResponse, error)
 }
 

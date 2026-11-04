@@ -49,8 +49,10 @@ const (
 type DeviceServiceClient interface {
 	// List returns the caller's signed-in devices, oldest first.
 	List(context.Context, *v1.DeviceServiceListRequest) (*v1.DeviceServiceListResponse, error)
-	// Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. A device
-	// the caller no longer has is already signed out, so revoking it again succeeds.
+	// Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. The call
+	// answers once the server's backup holds the change, so a restore never brings the session back; a backup that has
+	// not caught up answers Unavailable, and the change stands. A device the caller no longer has is already signed out,
+	// so revoking it again succeeds, once the backup holds that.
 	Revoke(context.Context, *v1.DeviceServiceRevokeRequest) (*v1.DeviceServiceRevokeResponse, error)
 	// SetPushRegistration sets where the server rings the calling device, and gives it a new web push endpoint, which
 	// replaces the one before: the device registers it with each of its linked chat apps.
@@ -149,8 +151,10 @@ func (c *deviceServiceClient) ReportSetup(ctx context.Context, req *v1.ReportSet
 type DeviceServiceHandler interface {
 	// List returns the caller's signed-in devices, oldest first.
 	List(context.Context, *v1.DeviceServiceListRequest) (*v1.DeviceServiceListResponse, error)
-	// Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. A device
-	// the caller no longer has is already signed out, so revoking it again succeeds.
+	// Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. The call
+	// answers once the server's backup holds the change, so a restore never brings the session back; a backup that has
+	// not caught up answers Unavailable, and the change stands. A device the caller no longer has is already signed out,
+	// so revoking it again succeeds, once the backup holds that.
 	Revoke(context.Context, *v1.DeviceServiceRevokeRequest) (*v1.DeviceServiceRevokeResponse, error)
 	// SetPushRegistration sets where the server rings the calling device, and gives it a new web push endpoint, which
 	// replaces the one before: the device registers it with each of its linked chat apps.

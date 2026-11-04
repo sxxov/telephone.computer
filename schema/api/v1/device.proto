@@ -13,8 +13,10 @@ service DeviceService {
   rpc List(DeviceServiceListRequest) returns (DeviceServiceListResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. A device
-  // the caller no longer has is already signed out, so revoking it again succeeds.
+  // Revoke signs one of the caller's devices out, at once: its session ends and its push registration goes. The call
+  // answers once the server's backup holds the change, so a restore never brings the session back; a backup that has
+  // not caught up answers Unavailable, and the change stands. A device the caller no longer has is already signed out,
+  // so revoking it again succeeds, once the backup holds that.
   rpc Revoke(DeviceServiceRevokeRequest) returns (DeviceServiceRevokeResponse) {
     option idempotency_level = IDEMPOTENT;
   }
