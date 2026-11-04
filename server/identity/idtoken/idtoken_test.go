@@ -289,21 +289,23 @@ func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			floor := time.Time{}
-			if tc.restored {
-				floor = restored
-			}
-			dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, floor, httpstub.New(t),
-				logging.New(logtest.New(t)))
-			issued := restored.Add(tc.issued)
-			token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, issued)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, issued.Add(time.Minute))
-			if !errors.Is(err, tc.want) {
-				t.Errorf("Check = %v, want %v", err, tc.want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				floor := time.Time{}
+				if tc.restored {
+					floor = restored
+				}
+				dev := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(logtest.Sentinel)}, floor,
+					httpstub.New(t), logging.New(logtest.New(t)))
+				issued := restored.Add(tc.issued)
+				token, err := idtoken.SignDev([]byte(logtest.Sentinel), "agent-1", nonce, issued)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, issued.Add(time.Minute))
+				if !errors.Is(err, tc.want) {
+					t.Errorf("Check = %v, want %v", err, tc.want)
+				}
+			})
 		})
 	}
 }
