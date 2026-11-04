@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// SpaceService manages Spaces (RFC §7.6): paid groups whose members read the memories of the chats each member
+// assigns, never their raw messages (SP-3). Every call is authorized through server/authz, in the transaction that
+// makes its change. GetState returns the caller's Spaces.
+service SpaceService {
+  // Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
+  // chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
+  // nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
+  // is paid for through the stores; on staging, a dev sign-in's Space is entitled at once.
+  rpc Create(SpaceServiceCreateRequest) returns (SpaceServiceCreateResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
+  // the Space is paid for. A chat assigned already stays as it was.
+  rpc Assign(SpaceServiceAssignRequest) returns (SpaceServiceAssignResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // Unassign takes chats of the caller's out of a Space. Members lose their memories at once (SP-4), and the call
+  // answers once the server's backup holds the change, so a restore never brings the access back; a backup that has
+  // not caught up answers Unavailable, and the change stands. Taking a chat out of Select All will leave the rest
+  // assigned one by one, but until the server knows the caller's chats it has none to list: while Select All covers
+  // the chats it answers FailedPrecondition and changes nothing, so turn Select All off first.
+  rpc Unassign(SpaceServiceUnassignRequest) returns (SpaceServiceUnassignResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // SetSelectAll turns Select All on or off for the caller in a Space (C55): while it is on, every chat the caller
+  // registers is assigned. Turning it off takes back the chats it covered that are not assigned one by one, and
+  // answers as Unassign does.
+  rpc SetSelectAll(SetSelectAllRequest) returns (SetSelectAllResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// Plan is what a Space is sold as (BI-1): its seats and its monthly memorised messages.
+enum Plan {
+  PLAN_UNSPECIFIED = 0;
+  PLAN_PERSONAL = 1;
+  PLAN_TEAM = 2;
+  PLAN_COMPANY = 3;
+  // By contact, provisioned by an operator, never chosen in the app.
+  PLAN_ENTERPRISE = 4;
+}
+
+// Role is a member's role in a Space (SP-6).
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  // Holds the store subscription: changes the plan and roles, removes admins, transfers ownership, deletes the Space.
+  ROLE_OWNER = 1;
+  // Invites, accepts or declines join requests, removes members, and sees usage and seats.
+  ROLE_ADMIN = 2;
+  ROLE_MEMBER = 3;
+}
+
+// Space is one of the caller's Spaces, as GetState returns it.
+message Space {
+  // The id its creator chose.
+  string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The name every member sees.
+  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  Plan plan = 3;
+  // Unset while the Space is not paid for.
+  Entitlement entitlement = 4;
+  // The caller's role in it.
+  Role role = 5;
+  // Every member, the caller among them, in the order they joined.
+  repeated SpaceMember members = 6;
+  // The caller's chats assigned to it one by one, by chat key.
+  repeated string chats = 7 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Whether the caller's Select All is on in it: then every chat the caller registers is assigned too.
+  bool select_all = 8;
+}
+
+// Entitlement is how long a Space is paid for.
+message Entitlement {
+  // When the paid period ends; unset for a grant with no end, such as staging's for a dev sign-in's Space.
+  google.protobuf.Timestamp until = 1;
+}
+
+// SpaceMember is one member of a Space.
+message SpaceMember {
+  string user_id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  Role role = 2;
+  google.protobuf.Timestamp joined_at = 3;
+}
+
+// Chats is chats of the caller's, by chat key (shared/chatkey). More than one call holds is Select All's.
+message Chats {
+  repeated string keys = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 1000
+      unique: true
+      items: {
+        string: {
+          len: 64
+          pattern: "^[0-9a-f]*$"
+        }
+      }
+    }
+  ];
+}
+
+// SpaceServiceCreateRequest is a new Space, as SP-2's steps choose it.
+message SpaceServiceCreateRequest {
+  option (buf.validate.message).cel = {
+    id: "space.selection"
+    message: "a Space starts with at least one chat, or with Select All"
+    expression: "this.select_all || has(this.chats)"
+  };
+  // An id the caller made, a random UUID: a retry sends the same one.
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  // What members see the Space called: a line in a list.
+  string name = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }
+  ];
+  // The plan the caller chose; Enterprise is an operator's to provision.
+  Plan plan = 3 [(buf.validate.field).enum = {
+    in: [1, 2, 3]
+  }];
+  // The caller's chats to assign, unless Select All alone.
+  Chats chats = 4;
+  // Whether to turn the caller's Select All on.
+  bool select_all = 5;
+}
+
+// SpaceServiceCreateResponse is empty: the caller chose the Space's id, and GetState returns the Space.
+message SpaceServiceCreateResponse {}
+
+// SpaceServiceAssignRequest names a Space and chats of the caller's to assign to it.
+message SpaceServiceAssignRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  Chats chats = 2 [(buf.validate.field).required = true];
+}
+
+// SpaceServiceAssignResponse is empty.
+message SpaceServiceAssignResponse {}
+
+// SpaceServiceUnassignRequest names a Space and chats of the caller's to take out of it.
+message SpaceServiceUnassignRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  Chats chats = 2 [(buf.validate.field).required = true];
+}
+
+// SpaceServiceUnassignResponse is empty.
+message SpaceServiceUnassignResponse {}
+
+// SetSelectAllRequest turns the caller's Select All in a Space on or off.
+message SetSelectAllRequest {
+  string space_id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.uuid = true
+  ];
+  bool on = 2;
+}
+
+// SetSelectAllResponse is empty.
+message SetSelectAllResponse {}

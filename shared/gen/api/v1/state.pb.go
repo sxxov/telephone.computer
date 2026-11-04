@@ -13,6 +13,7 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
 	sync "sync"
+	_ "telephone.computer/shared/gen/privacy/v1"
 	unsafe "unsafe"
 )
 
@@ -63,8 +64,13 @@ func (*GetStateRequest) Descriptor() ([]byte, []int) {
 // GetStateResponse is the caller's user-level state.
 type GetStateResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do.
-	StateVersion  uint64 `protobuf:"varint,1,opt,name=state_version,json=stateVersion,proto3" json:"state_version,omitempty"`
+	// Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do. It is drawn from the
+	// server's clock, so a server restored from its backup never gives an older state a version a device holds.
+	StateVersion uint64 `protobuf:"varint,1,opt,name=state_version,json=stateVersion,proto3" json:"state_version,omitempty"`
+	// The caller's user id, as Spaces name their members.
+	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// The Spaces the caller is a member of, oldest first.
+	Spaces        []*Space `protobuf:"bytes,3,rep,name=spaces,proto3" json:"spaces,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -106,14 +112,30 @@ func (x *GetStateResponse) GetStateVersion() uint64 {
 	return 0
 }
 
+func (x *GetStateResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetStateResponse) GetSpaces() []*Space {
+	if x != nil {
+		return x.Spaces
+	}
+	return nil
+}
+
 var File_api_v1_state_proto protoreflect.FileDescriptor
 
 const file_api_v1_state_proto_rawDesc = "" +
 	"\n" +
-	"\x12api/v1/state.proto\x12\x06api.v1\"\x11\n" +
-	"\x0fGetStateRequest\"7\n" +
+	"\x12api/v1/state.proto\x12\x06api.v1\x1a\x12api/v1/space.proto\x1a\x18privacy/v1/privacy.proto\"\x11\n" +
+	"\x0fGetStateRequest\"}\n" +
 	"\x10GetStateResponse\x12#\n" +
-	"\rstate_version\x18\x01 \x01(\x04R\fstateVersion2R\n" +
+	"\rstate_version\x18\x01 \x01(\x04R\fstateVersion\x12\x1d\n" +
+	"\auser_id\x18\x02 \x01(\tB\x04\x88\xb5\x18\x02R\x06userId\x12%\n" +
+	"\x06spaces\x18\x03 \x03(\v2\r.api.v1.SpaceR\x06spaces2R\n" +
 	"\fStateService\x12B\n" +
 	"\bGetState\x12\x17.api.v1.GetStateRequest\x1a\x18.api.v1.GetStateResponse\"\x03\x90\x02\x01B}\n" +
 	"\n" +
@@ -136,15 +158,17 @@ var file_api_v1_state_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_api_v1_state_proto_goTypes = []any{
 	(*GetStateRequest)(nil),  // 0: api.v1.GetStateRequest
 	(*GetStateResponse)(nil), // 1: api.v1.GetStateResponse
+	(*Space)(nil),            // 2: api.v1.Space
 }
 var file_api_v1_state_proto_depIdxs = []int32{
-	0, // 0: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
-	1, // 1: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: api.v1.GetStateResponse.spaces:type_name -> api.v1.Space
+	0, // 1: api.v1.StateService.GetState:input_type -> api.v1.GetStateRequest
+	1, // 2: api.v1.StateService.GetState:output_type -> api.v1.GetStateResponse
+	2, // [2:3] is the sub-list for method output_type
+	1, // [1:2] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_state_proto_init() }
@@ -152,6 +176,7 @@ func file_api_v1_state_proto_init() {
 	if File_api_v1_state_proto != nil {
 		return
 	}
+	file_api_v1_space_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

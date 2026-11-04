@@ -104,3 +104,30 @@ func (x Provider) Value() (driver.Value, error) { return storedValue(x, provider
 
 // Scan sets x from its stored name.
 func (x *Provider) Scan(src any) error { return scanStored(x, src, providerStored) }
+
+// planStored is each Plan case's stored name, as the CHECK in enums.sql lists them.
+var planStored = map[Plan]string{
+	Plan_PLAN_PERSONAL:   "personal",
+	Plan_PLAN_TEAM:       "team",
+	Plan_PLAN_COMPANY:    "company",
+	Plan_PLAN_ENTERPRISE: "enterprise",
+}
+
+// Value is x's stored name.
+func (x Plan) Value() (driver.Value, error) { return storedValue(x, planStored) }
+
+// Scan sets x from its stored name.
+func (x *Plan) Scan(src any) error { return scanStored(x, src, planStored) }
+
+// roleStored is each Role case's stored name, as the CHECK in enums.sql lists them.
+var roleStored = map[Role]string{
+	Role_ROLE_OWNER:  "owner",
+	Role_ROLE_ADMIN:  "admin",
+	Role_ROLE_MEMBER: "member",
+}
+
+// Value is x's stored name.
+func (x Role) Value() (driver.Value, error) { return storedValue(x, roleStored) }
+
+// Scan sets x from its stored name.
+func (x *Role) Scan(src any) error { return scanStored(x, src, roleStored) }

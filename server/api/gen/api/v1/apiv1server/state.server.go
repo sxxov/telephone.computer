@@ -16,7 +16,7 @@ import (
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type StateServer interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-	// unchanged state answers 304 Not Modified.
+	// unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
 	GetState(ctx context.Context, req GetStateRequest) (*v1.GetStateResponse, error)
 }
 

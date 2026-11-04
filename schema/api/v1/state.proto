@@ -3,10 +3,13 @@ syntax = "proto3";
 // The server API, served over Connect: JSON or binary over HTTP POST, and GET where a method has no side effects.
 package api.v1;
 
-// StateService serves the user-level state every device of a user shares.
+import "api/v1/space.proto";
+import "privacy/v1/privacy.proto";
+
+// StateService serves the user-level state every device of a user shares (RFC §7.8).
 service StateService {
   // GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-  // unchanged state answers 304 Not Modified.
+  // unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
   rpc GetState(GetStateRequest) returns (GetStateResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -17,6 +20,11 @@ message GetStateRequest {}
 
 // GetStateResponse is the caller's user-level state.
 message GetStateResponse {
-  // Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do.
+  // Bumps only when this state changes. Usage counters do not bump it; only usage-state edges do. It is drawn from the
+  // server's clock, so a server restored from its backup never gives an older state a version a device holds.
   uint64 state_version = 1;
+  // The caller's user id, as Spaces name their members.
+  string user_id = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The Spaces the caller is a member of, oldest first.
+  repeated Space spaces = 3;
 }

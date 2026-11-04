@@ -41,7 +41,7 @@ const (
 // StateServiceClient is a client for the api.v1.StateService service.
 type StateServiceClient interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-	// unchanged state answers 304 Not Modified.
+	// unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
 	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 
@@ -83,7 +83,7 @@ func (c *stateServiceClient) GetState(ctx context.Context, req *v1.GetStateReque
 // StateServiceHandler is an implementation of the api.v1.StateService service.
 type StateServiceHandler interface {
 	// GetState returns the caller's user-level state. Clients call it with HTTP GET and the last ETag, and an
-	// unchanged state answers 304 Not Modified.
+	// unchanged state answers 304 Not Modified. The ETag is the state_version, quoted.
 	GetState(context.Context, *v1.GetStateRequest) (*v1.GetStateResponse, error)
 }
 
