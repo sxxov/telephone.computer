@@ -80,3 +80,37 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 		t.Fatalf("Verify = %+v, %v; want a changed file and a deleted user's copy found", v, err)
 	}
 }
+
+// A process as server/harden leaves it passes; each id of root's, a capability, a core file limit, or a data entry another
+// user may read fails, as does a report the agent read nothing into.
+func TestAProcessIsHardenedOnlyAsServerHardenLeavesIt(t *testing.T) {
+	t.Parallel()
+	hardened := synthetic.Process{
+		UID: "65532 65532 65532 65532", GID: "65532 65532 65532 65532", NoNewPrivs: "0", CapEff: "0000000000000000",
+		CapPrm: "0000000000000000", CoreLimit: "0 0 bytes", Entries: 3,
+	}
+	for name, tc := range map[string]struct {
+		change func(*synthetic.Process)
+		ok     bool
+	}{
+		"as server/harden leaves it": {func(*synthetic.Process) {}, true},
+		"a saved uid of root's":      {func(p *synthetic.Process) { p.UID = "65532 65532 0 65532" }, false},
+		"a gid of root's":            {func(p *synthetic.Process) { p.GID = "0 65532 65532 65532" }, false},
+		"root's group":               {func(p *synthetic.Process) { p.Groups = "0" }, false},
+		"no uid read":                {func(p *synthetic.Process) { p.UID = "" }, false},
+		"a capability kept":          {func(p *synthetic.Process) { p.CapPrm = "0000000000000400" }, false},
+		"no capability read":         {func(p *synthetic.Process) { p.CapEff = "" }, false},
+		"a core file allowed":        {func(p *synthetic.Process) { p.CoreLimit = "0 unlimited bytes" }, false},
+		"an exposed entry":           {func(p *synthetic.Process) { p.Exposed = 1 }, false},
+		"no entry read":              {func(p *synthetic.Process) { p.Entries = 0 }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := hardened
+			tc.change(&p)
+			if err := errors.Join(p.Hardened(), p.Unexposed()); (err == nil) != tc.ok {
+				t.Errorf("%s: %v, want ok %v", p, err, tc.ok)
+			}
+		})
+	}
+}

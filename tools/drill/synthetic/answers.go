@@ -2,7 +2,11 @@ package synthetic
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,16 +34,55 @@ type Volume struct {
 }
 
 // Process is how the server runs (server/harden), as the kernel lists it in /proc/<pid>/status and limits: its uids,
-// gids, supplementary groups and no_new_privs, and its core file limit; then of the entries in its data directory,
-// how many there are, and how many another user owns or may read.
+// gids and supplementary groups, no_new_privs, its effective and permitted capabilities (hexadecimal masks), and its
+// core file limit; then of the entries in its data directory, how many there are, and how many another user owns or
+// may read.
 type Process struct {
-	UID, GID, Groups, NoNewPrivs, CoreLimit string
-	Entries, Exposed                        int
+	UID, GID, Groups, NoNewPrivs, CapEff, CapPrm, CoreLimit string
+	Entries, Exposed                                        int
 }
 
 func (p Process) String() string {
-	return fmt.Sprintf("uid %s, gid %s, groups [%s], no_new_privs %s, core file limit %s; %d of %d data entries exposed",
-		p.UID, p.GID, p.Groups, p.NoNewPrivs, p.CoreLimit, p.Exposed, p.Entries)
+	return fmt.Sprintf("uid %s, gid %s, groups [%s], no_new_privs %s, capabilities %s effective, %s permitted, "+
+		"core file limit %s; %d of %d data entries exposed",
+		p.UID, p.GID, p.Groups, p.NoNewPrivs, p.CapEff, p.CapPrm, p.CoreLimit, p.Exposed, p.Entries)
+}
+
+// Hardened fails unless the server runs as server/harden makes it: no uid, gid or group of root's, no capability
+// effective or permitted, and a core file limit of 0, soft and hard. It names each that is not.
+func (p Process) Hardened() error {
+	var problems []error
+	if ids := strings.Fields(p.UID); len(ids) == 0 || slices.Contains(ids, "0") {
+		problems = append(problems, fmt.Errorf("uids %q: root's, or none read", p.UID))
+	}
+	if ids := strings.Fields(p.GID); len(ids) == 0 || slices.Contains(ids, "0") {
+		problems = append(problems, fmt.Errorf("gids %q: root's, or none read", p.GID))
+	}
+	if slices.Contains(strings.Fields(p.Groups), "0") {
+		problems = append(problems, fmt.Errorf("groups %q: root's", p.Groups))
+	}
+	if !none(p.CapEff) || !none(p.CapPrm) {
+		problems = append(problems, fmt.Errorf("capabilities %q effective and %q permitted, want none", p.CapEff,
+			p.CapPrm))
+	}
+	if limit := strings.Fields(p.CoreLimit); len(limit) < 2 || limit[0] != "0" || limit[1] != "0" {
+		problems = append(problems, fmt.Errorf("core file limit %q, want 0", p.CoreLimit))
+	}
+	return errors.Join(problems...)
+}
+
+// none is whether a capability mask, as /proc/<pid>/status writes it in hexadecimal, holds no capability.
+func none(mask string) bool {
+	n, err := strconv.ParseUint(mask, 16, 64)
+	return err == nil && n == 0
+}
+
+// Unexposed fails unless no entry of the data directory is another user's or readable by one.
+func (p Process) Unexposed() error {
+	if p.Exposed != 0 || p.Entries == 0 {
+		return fmt.Errorf("%d of %d data entries exposed, want 0 of some", p.Exposed, p.Entries)
+	}
+	return nil
 }
 
 // Waited is the agent's wait answer: the server's last /healthz, how long the wait took, the server's memory and

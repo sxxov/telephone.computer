@@ -169,24 +169,25 @@ type server struct {
 	runtime  []string
 }
 
+// status reads process pid's /proc/<pid>/status: each field's value by its name, its runs of space made one.
+func status(pid int) (map[string]string, error) {
+	text, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	fields := map[string]string{}
+	for line := range strings.Lines(string(text)) {
+		if key, value, ok := strings.Cut(line, ":"); ok {
+			fields[key] = strings.Join(strings.Fields(value), " ")
+		}
+	}
+	return fields, err
+}
+
 // process reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data directory.
 func (s server) process() (synthetic.Process, error) {
-	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", s.pid))
+	fields, err := status(s.pid)
 	limits, limitsErr := os.ReadFile(fmt.Sprintf("/proc/%d/limits", s.pid))
-	var p synthetic.Process
-	for line := range strings.Lines(string(status)) {
-		key, value, _ := strings.Cut(line, ":")
-		value = strings.Join(strings.Fields(value), " ")
-		switch key {
-		case "Uid":
-			p.UID = value
-		case "Gid":
-			p.GID = value
-		case "Groups":
-			p.Groups = value
-		case "NoNewPrivs":
-			p.NoNewPrivs = value
-		}
+	p := synthetic.Process{
+		UID: fields["Uid"], GID: fields["Gid"], Groups: fields["Groups"], NoNewPrivs: fields["NoNewPrivs"],
+		CapEff: fields["CapEff"], CapPrm: fields["CapPrm"],
 	}
 	for line := range strings.Lines(string(limits)) {
 		if value, ok := strings.CutPrefix(line, "Max core file size"); ok {
@@ -215,16 +216,8 @@ func (s server) replica() *replica.Replica {
 }
 
 func (s server) memory() (synthetic.Memory, error) {
-	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", s.pid))
-	var m synthetic.Memory
-	for line := range strings.Lines(string(status)) {
-		if value, ok := strings.CutPrefix(line, "VmRSS:"); ok {
-			m.RSS = strings.TrimSpace(value)
-		} else if value, ok := strings.CutPrefix(line, "VmHWM:"); ok {
-			m.Peak = strings.TrimSpace(value)
-		}
-	}
-	return m, err
+	fields, err := status(s.pid)
+	return synthetic.Memory{RSS: fields["VmRSS"], Peak: fields["VmHWM"]}, err
 }
 
 // volume reads the /proc/mounts line of the server's data directory and the kernel's release.
@@ -282,25 +275,15 @@ func findServer() (server, error) {
 
 // ids reads process pid's real uid and gid from its status.
 func ids(pid int) (uid, gid int, err error) {
-	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	fields, err := status(pid)
 	if err != nil {
 		return 0, 0, err
 	}
-	found := 0
-	for line := range strings.Lines(string(status)) {
-		if value, ok := strings.CutPrefix(line, "Uid:"); ok {
-			_, err = fmt.Sscan(value, &uid)
-			found++
-		} else if value, ok := strings.CutPrefix(line, "Gid:"); ok {
-			_, err = fmt.Sscan(value, &gid)
-			found++
-		}
-		if err != nil {
-			return 0, 0, err
-		}
+	if _, err := fmt.Sscan(fields["Uid"], &uid); err != nil {
+		return 0, 0, fmt.Errorf("/proc/%d/status's Uid: %w", pid, err)
 	}
-	if found != 2 {
-		return 0, 0, fmt.Errorf("/proc/%d/status lists no Uid or Gid", pid)
+	if _, err := fmt.Sscan(fields["Gid"], &gid); err != nil {
+		return 0, 0, fmt.Errorf("/proc/%d/status's Gid: %w", pid, err)
 	}
 	return uid, gid, nil
 }

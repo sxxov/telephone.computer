@@ -7,7 +7,9 @@
 //  3. loses that host: destroys its machine and its volume;
 //  4. boots a server on another new volume, which restores the copy and re-applies the deletion log before it serves,
 //     and times it;
-//  5. checks every restored file and that every deleted user stays deleted, in the volume and in the bucket;
+//  5. checks every restored file and that every deleted user stays deleted, in the volume and in the bucket, and that
+//     both servers ran as server/harden makes them: no id of root's, no capability, no core file, and nothing in the
+//     restored data directory that another user owns or may read;
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
 //  7. checks the deployment: the bucket keeps no versions, no volume of the app has or keeps snapshots, and the
 //     server's environment sets none of server/config's Runtime variables;
@@ -92,7 +94,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	if err != nil {
 		return err
 	}
-	lost, err := seed(ctx, f, run, image, replica, agent, out)
+	lost, lostProcess, err := seed(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
@@ -101,17 +103,17 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "lost the host: machine and volume destroyed in %s\n", time.Since(start).Round(time.Second))
-	restored, err := restore(ctx, f, run, image, replica, agent, out)
+	restored, restoredProcess, err := restore(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
 	if probes {
 		measure(ctx, f, restored.machine, out)
 	}
-	// A deployment that keeps old copies, a report Sentry did not take or an alert that did not fire fails the drill,
-	// once the rest has run and the prefix is purged.
-	checked := errors.Join(deployment(ctx, f, restored.machine, out), report(ctx, f.app, out),
-		alerts(ctx, f, restored.machine, out))
+	// A server not hardened, a deployment that keeps old copies, a report Sentry did not take or an alert that did not
+	// fire fails the drill, once the rest has run and the prefix is purged.
+	checked := errors.Join(hardened(lostProcess, restoredProcess), deployment(ctx, f, restored.machine, out),
+		report(ctx, f.app, out), alerts(ctx, f, restored.machine, out))
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
 		return errors.Join(checked, err)
