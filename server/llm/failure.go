@@ -12,7 +12,8 @@ type Kind string
 // The kinds. A call ends OK, or fails as one of the others.
 const (
 	OK Kind = "ok"
-	// Refused: the model refused, or a content filter stopped it. Asking again gives the same answer.
+	// Refused: the model refused, or a content filter stopped it. Another sample may answer, so a caller may ask once
+	// more at once, as v1's pipeline did. It is not Retryable: a later run of the same input is no likelier to answer.
 	Refused Kind = "refused"
 	// InvalidOutput: an answer arrived but is unusable: malformed, off its schema, or cut short.
 	InvalidOutput Kind = "invalid_output"
