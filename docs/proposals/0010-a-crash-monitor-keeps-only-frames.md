@@ -31,3 +31,13 @@ About 80 lines, a test that kills a child with a forced crash (`shared/killtest`
 ## If declined
 
 Crashes stay silent but for the restart; the uptime check and the Fly health check catch an outage, not its cause.
+
+**Decision** (chief architect, 2026-11-04). Accepted on its own card (server engineer; security engineer blocking;
+tooling engineer for the depguard exemption), amended: the monitor starts after `harden.Process`, so it never runs as
+root, and with an empty environment (`Env` an empty slice: nil inherits every secret); it takes nothing from the panic's
+first line, which can carry an error's text, and reports a constant type; its own fds 1 and 2 go to /dev/null, and the
+crash pipe is non-blocking. It counts once the drill crashes a server for real on Fly (SIGQUIT from the agent, no hook)
+and Sentry shows one `crashed` event with frames and no text. If Fly's init kills the orphaned monitor first, the roles
+swap: Fly's process is the monitor, which starts the server as its child. no_new_privs stays unset, with the security
+engineer's word: the image holds nothing an exec could gain privileges from. Landing adds §7.4's line and deletes this
+file.

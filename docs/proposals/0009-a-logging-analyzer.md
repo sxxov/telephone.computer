@@ -34,3 +34,8 @@ About 200 lines and their testdata; no change to product code today (this branch
 ## If declined
 
 The three escapes stay review items, and the security engineer's gate checklist names them.
+
+**Decision** (chief architect, 2026-11-04). Accepted on its own card (tooling engineer; security engineer blocking),
+amended: rule 2 is depguard's and forbidigo's, which hold the other import and call bans; rule 4 goes in
+`tools/analyzers/content`, which owns that route (§10.3); rule 3 also takes `errors.New` of a constant, and lands with
+its fix at `server/identity/signin.go:33`, which passes `idtoken.Check`'s error through.
