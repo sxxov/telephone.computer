@@ -53,7 +53,50 @@ var (
 	}
 	classifyInput = llm.ClassifyInput{Participants: participants, Messages: messages, Targets: []string{"s1"}}
 	call          = llm.Call{Tenant: "t1", Key: "k"}
+	// apiKey is the gateway's key: the stubs answer whatever key a request carries.
+	apiKey = sensitive.NewSecret("key")
 )
+
+// authorization keeps the Authorization header of each request it passes on to next.
+type authorization struct {
+	next http.RoundTripper
+	seen *[]string
+}
+
+func (a authorization) RoundTrip(req *http.Request) (*http.Response, error) {
+	*a.seen = append(*a.seen, req.Header.Get("Authorization"))
+	return a.next.RoundTrip(req)
+}
+
+// The gateway sends OpenAI its key as the bearer token, revealed there alone: printing the gateway, as a value or
+// inside one, shows no key.
+func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
+	t.Parallel()
+	key := "sk-" + logtest.Sentinel
+	requests, err := v1Requests()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
+		httpstub.Answer(t, "gpt-6-luna", noTargets)))
+	var seen []string
+	stub.Transport = authorization{next: stub.Transport, seen: &seen}
+	gateway := llm.New(stub, sensitive.NewSecret(key), (&ledger{}).record)
+	if _, err := gateway.Classify(t.Context(), call, classifyInput); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0] != "Bearer "+key {
+		t.Errorf("the requests carried %d Authorization headers, want one bearer of the key", len(seen))
+	}
+	for _, printed := range []string{
+		fmt.Sprintf("%v", gateway), fmt.Sprintf("%+v", gateway), fmt.Sprintf("%#v", gateway),
+		fmt.Sprintf("%+v", struct{ Models *llm.Gateway }{gateway}),
+	} {
+		if form, holds := logtest.Holds(printed); holds {
+			t.Errorf("printing the gateway shows its key, %s: %s", form, printed)
+		}
+	}
+}
 
 // status is an error answer of code, with header and body.
 func status(code int, header http.Header, body string) httpstub.Response {
@@ -118,7 +161,7 @@ func TestRequestsAreV1s(t *testing.T) {
 				t.Fatal(err)
 			}
 			var l ledger
-			gateway := llm.New(httpstub.New(t, httpstub.Post(tc.url, requests[tc.request], tc.answer)), "key", l.record)
+			gateway := llm.New(httpstub.New(t, httpstub.Post(tc.url, requests[tc.request], tc.answer)), apiKey, l.record)
 			if err := tc.call(t.Context(), gateway); err != nil {
 				t.Fatalf("call: %v", err)
 			}
@@ -143,7 +186,7 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 	var l ledger
 	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
 		httpstub.Answer(t, "gpt-6-luna", text)))
-	out, err := llm.New(stub, "key", l.record).Extract(t.Context(), call, extractInput)
+	out, err := llm.New(stub, apiKey, l.record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +224,7 @@ func TestExtractDropsWhatTheCallDidNotShow(t *testing.T) {
 	}
 	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[extractRequest],
 		httpstub.Answer(t, "gpt-6-luna", text)))
-	out, err := llm.New(stub, "key", (&ledger{}).record).Extract(t.Context(), call, extractInput)
+	out, err := llm.New(stub, apiKey, (&ledger{}).record).Extract(t.Context(), call, extractInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +258,7 @@ func TestClassifyKeepsEachTargetsFirstAnswer(t *testing.T) {
 			}
 			stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
 				httpstub.Answer(t, "gpt-6-luna", tc.text)))
-			got, err := llm.New(stub, "key", (&ledger{}).record).Classify(t.Context(), call, classifyInput)
+			got, err := llm.New(stub, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 			if err != nil || fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", tc.want) {
 				t.Errorf("Classify = %+v, %v; want %+v", got, err, tc.want)
 			}
@@ -275,7 +318,7 @@ func TestFailures(t *testing.T) {
 				}
 				var l ledger
 				stub := httpstub.New(t, exchanges...)
-				_, err = llm.New(stub, "key", l.record).Classify(t.Context(), call, classifyInput)
+				_, err = llm.New(stub, apiKey, l.record).Classify(t.Context(), call, classifyInput)
 				var f *llm.Failure
 				switch {
 				case tc.kind == llm.OK && err != nil:
@@ -306,7 +349,7 @@ func TestFailuresHoldNoContent(t *testing.T) {
 		echo := status(code, http.Header{"Retry-After": {"90"}},
 			`{"error":{"message":"Invalid input: `+logtest.Sentinel+`","code":"invalid_value"}}`)
 		stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest], echo))
-		_, err = llm.New(stub, "key", (&ledger{}).record).Classify(t.Context(), call, classifyInput)
+		_, err = llm.New(stub, apiKey, (&ledger{}).record).Classify(t.Context(), call, classifyInput)
 		if err == nil {
 			t.Fatal("no error")
 		}

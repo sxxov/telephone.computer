@@ -63,16 +63,17 @@ type Ledger func(context.Context, Usage)
 // Gateway makes model calls. It holds no state between calls.
 type Gateway struct {
 	client *http.Client
-	key    string
+	key    sensitive.Secret
 	ledger Ledger
 	// dims is the width every embedding is asked for and checked against.
 	dims int
 }
 
-// New returns a gateway that sends through a copy of client with the API key, and records usage to ledger. The copy
-// follows no redirect: OpenAI sends none, and a request body is never resent elsewhere. A client without a Transport
-// gets the gateway's own, never net/http's default, which would send content through any proxy HTTP_PROXY names.
-func New(client *http.Client, key string, ledger Ledger) *Gateway {
+// New returns a gateway that sends through a copy of client with the API key, which it reveals only into a request's
+// header (authorize), and records usage to ledger. The copy follows no redirect: OpenAI sends none, and a request body
+// is never resent elsewhere. A client without a Transport gets the gateway's own, never net/http's default, which would
+// send content through any proxy HTTP_PROXY names.
+func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 	own := *client
 	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if own.Transport == nil {

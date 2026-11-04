@@ -38,6 +38,9 @@ func v1Window() ([]string, error) { return httpstub.Lines("testdata/v1-window.tx
 
 var png = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
 
+// apiKey is the gateway's key: the stubs answer whatever key a request carries.
+var apiKey = sensitive.NewSecret("key")
+
 func at(minute int) time.Time { return time.Date(2026, 10, 3, 9, minute, 0, 0, time.UTC) }
 
 func text(s string) []ingest.Part { return []ingest.Part{{Text: sensitive.NewText(s)}} }
@@ -88,7 +91,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		httpstub.Post(httpstub.ResponsesURL, v1[extractRequest], httpstub.Answer(t, luna, memories)),
 		httpstub.Post(httpstub.EmbeddingsURL, v1[memoryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
 		httpstub.Post(httpstub.ResponsesURL, v1[classifyRequest], httpstub.Answer(t, luna, replyable)),
-	), "key", func(context.Context, llm.Usage) {})
+	), apiKey, func(context.Context, llm.Usage) {})
 	var asked []float32
 	got, err := ingest.Process(t.Context(), models, sample(), func(_ context.Context, query []float32) ([]ingest.Prior,
 		error) {
@@ -153,7 +156,7 @@ func TestProcessFailsOnlyWhatTheProviderCannotDo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			models := llm.New(httpstub.New(t, tc.answers...), "key", func(context.Context, llm.Usage) {})
+			models := llm.New(httpstub.New(t, tc.answers...), apiKey, func(context.Context, llm.Usage) {})
 			_, err := ingest.Process(t.Context(), models, tc.window, func(context.Context, []float32) ([]ingest.Prior,
 				error) {
 				return prior(), nil
@@ -170,7 +173,7 @@ func TestAWindowItsCallerLeftFailsAsAborted(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	models := llm.New(httpstub.New(t), "key", func(context.Context, llm.Usage) {})
+	models := llm.New(httpstub.New(t), apiKey, func(context.Context, llm.Usage) {})
 	_, err := ingest.Process(ctx, models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
 		return prior(), nil
 	})
@@ -191,7 +194,7 @@ func TestAContextErrorLeavesProcessRedacted(t *testing.T) {
 	models := llm.New(httpstub.New(t,
 		httpstub.Post(httpstub.ResponsesURL, v1[describeRequest], httpstub.Answer(t, luna, `{"text":"OPEN 9-5"}`)),
 		httpstub.Post(httpstub.EmbeddingsURL, v1[queryRequest], httpstub.Embeddings(t, embedModel, 1, llm.EmbeddingDims)),
-	), "key", func(context.Context, llm.Usage) {})
+	), apiKey, func(context.Context, llm.Usage) {})
 	stored := fmt.Errorf("read %q: %w", logtest.Sentinel, context.DeadlineExceeded)
 	_, err = ingest.Process(t.Context(), models, sample(), func(context.Context, []float32) ([]ingest.Prior, error) {
 		return nil, stored

@@ -91,7 +91,7 @@ func TestTranscriptsAndTheirCost(t *testing.T) {
 func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
 	t.Parallel()
 	caller := &http.Client{}
-	own, ok := New(caller, "key", nil).client.Transport.(*http.Transport)
+	own, ok := New(caller, sensitive.NewSecret("key"), nil).client.Transport.(*http.Transport)
 	if !ok || own.Proxy != nil || caller.Transport != nil || caller.CheckRedirect != nil {
 		t.Errorf("transport %#v, caller's client %+v: want a transport of the gateway's own with no proxy", own, caller)
 	}

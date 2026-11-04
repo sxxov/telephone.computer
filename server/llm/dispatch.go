@@ -84,6 +84,12 @@ func (g *Gateway) send(ctx context.Context, x exchange) ([]byte, usage, error) {
 	}
 }
 
+// authorize gives req the API key, the one place the gateway reveals it. It is a request encoder (scope.Encoders), so
+// the content path's rule lets the key go into the header as it is, and follows it anywhere else.
+func authorize(req *http.Request, key sensitive.Secret) {
+	req.Header.Set("Authorization", "Bearer "+sensitive.RevealSecret(key))
+}
+
 // attempt sends x once. It returns the 200 answer; or the error answer, which the provider did not run; or an error,
 // with neither, for a request that may have run.
 func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refused, error) {
@@ -93,7 +99,7 @@ func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refu
 	if err != nil {
 		return nil, nil, sensitive.NewErr(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+g.key)
+	authorize(req, g.key)
 	req.Header.Set("Content-Type", x.contentType)
 	req.Header.Set("X-Client-Request-Id", x.call.Key+"."+strconv.Itoa(n))
 	resp, err := g.client.Do(req)

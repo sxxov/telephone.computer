@@ -80,11 +80,15 @@ func checkReveals(pass *analysis.Pass) {
 	}
 }
 
-// short names packages as messages do (scope.Short): "server/ingest and server/llm".
+// short names packages as messages do (scope.Short), the last after "and": "server/ingest and server/llm", or
+// "server/identity, server/llm and server/replica".
 func short(packages []string) string {
 	names := make([]string, len(packages))
 	for i, pkg := range packages {
 		names[i] = scope.Short(pkg)
 	}
-	return strings.Join(names, " and ")
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

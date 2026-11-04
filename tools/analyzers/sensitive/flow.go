@@ -13,11 +13,12 @@ import (
 )
 
 // Where a revealed value may go (RFC §7.4, T7), in server/ingest and server/llm outside tests. The rule follows a
-// value RevealText or RevealMedia returns through local variables, direct calls to the content path's functions (their
-// parameters and returns), conversions, operators, slicing and composite literals, and reports it reaching another
-// package's function, a field of another package's struct, a package variable, a channel or an exported function's
-// return. It allows sensitive.NewText and NewMedia, the request encoder (scope.Encoders), facts (a length, a
-// comparison), the strings, bytes, unicode, utf8 and base64 packages, and a JSON encoder over a local buffer.
+// value a Reveal function returns, content or llm's API key, through local variables, direct calls to the content
+// path's functions (their parameters and returns), conversions, operators, slicing and composite literals, and reports
+// it reaching another package's function, a field of another package's struct, a package variable, a channel or an
+// exported function's return. It allows sensitive.NewText and NewMedia, the request encoder (scope.Encoders, which
+// writes the key into a request's header too), facts (a length, a comparison), the strings, bytes, unicode, utf8 and
+// base64 packages, and a JSON encoder over a local buffer.
 //
 // It is a first cut. Content still gets past it through closures, bare returns and out-parameters, aliases, copy and
 // append, bytes' and strings' writers, the encoder's output, response bodies, interface method calls and struct

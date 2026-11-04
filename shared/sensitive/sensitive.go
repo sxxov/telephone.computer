@@ -12,7 +12,7 @@
 //
 // The types alone cannot stop a determined caller, so an analyzer enforces the rest:
 //   - RevealText and RevealMedia are used only in server/ingest and server/llm, and RevealSecret only in the packages
-//     that check or use a credential, server/identity and server/replica (and each here, by Len);
+//     that check or use a credential, server/identity, server/llm and server/replica (and each here, by Len);
 //   - every error that leaves server/ingest or server/llm and was made outside them is an Err
 //     (tools/analyzers/sensitive/errs.go, a first cut that names what it misses);
 //   - first-party code under server/ and shared/ uses no unsafe, reflect.NewAt, reflect.Value.UnsafePointer or
@@ -112,8 +112,8 @@ type Secret struct {
 // NewSecret wraps a credential.
 func NewSecret(secret string) Secret { return Secret{reveal: func() string { return secret }} }
 
-// RevealSecret returns the credential. Only the packages that check or use one, server/identity and server/replica,
-// may call it.
+// RevealSecret returns the credential. Only the packages that check or use one, server/identity, server/llm and
+// server/replica, may call it.
 func RevealSecret(secret Secret) string {
 	if secret.reveal == nil {
 		return ""

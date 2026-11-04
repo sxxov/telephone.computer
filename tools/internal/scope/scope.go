@@ -31,14 +31,16 @@ const Sensitive = Root + "/shared/sensitive"
 // reveal raw content (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
 var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 
-// Encoders are the request encoder: the functions of server/llm that write content into a request body, the one place
-// on the content path a revealed value may go as it is (tools/analyzers/sensitive).
-var Encoders = []string{Root + "/server/llm.encode", Root + "/server/llm.encodeForm"}
+// Encoders are the request encoder: the functions of server/llm that write a request, content into its body and the
+// API key into its header, the one place on the content path a revealed value may go as it is
+// (tools/analyzers/sensitive).
+var Encoders = []string{Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize"}
 
 // SecretReaders are the packages that check or use a secret, a credential: they may reveal one
 // (sensitive.RevealSecret), and use a schema field that declares SENSITIVITY_SECRET. server/identity checks the
-// sign-in providers' ID tokens and issues and checks sessions; server/replica signs the bucket's requests with its key.
-var SecretReaders = []string{Root + "/server/identity", Root + "/server/replica"}
+// sign-in providers' ID tokens and issues and checks sessions; server/llm sends OpenAI its API key; server/replica
+// signs the bucket's requests with its key.
+var SecretReaders = []string{Root + "/server/identity", Root + "/server/llm", Root + "/server/replica"}
 
 // A schema package's generated Go has two packages beside its own, named for it with a suffix: its Connect code, as
 // protoc-gen-connect-go names it, and its server's side, as tools/codegen's go-server writes it (apiv1connect and
