@@ -14,16 +14,16 @@ import (
 func (swift) client(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
-		param, arg, input, closure := "", "", typeName(m.Input.Desc)+"()", "()"
+		input := typeName(m.Input.Desc) + "()"
 		if len(m.Input.Fields) > 0 {
-			param, arg, input, closure = "_ request: "+typeName(m.Input.Desc), "request", "request", "("+typeName(m.Input.Desc)+")"
+			input = "request"
 		}
 		fail := fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name)
-		effects, ret, try := " async throws", "Void", "try await "
+		effects, ret := " async throws", "Void"
 		body := fmt.Sprintf("try await transport.unary(%q, %s, %s.self)", procedure(m.Method), input, typeName(m.Output.Desc))
 		switch {
 		case m.row != nil:
-			effects, ret, try = "", "AsyncThrowingStream<Observed<"+typeName(m.row.Desc)+">, any Error>", ""
+			effects, ret = "", "AsyncThrowingStream<Observed<"+typeName(m.row.Desc)+">, any Error>"
 			body = fmt.Sprintf("transport.observe(%q, %s, %s.self)", procedure(m.Method), input, typeName(m.Output.Desc))
 			fail = ".failed(" + strings.TrimPrefix(fail, "throw ") + ")"
 		case len(m.Output.Fields) > 0:
@@ -31,18 +31,10 @@ func (swift) client(a *api) (string, string) {
 		default:
 			body = "_ = " + body
 		}
-		sig := fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
-		if ret != "Void" {
-			sig += " -> " + ret
-		}
-		on, ignore := "on"+strings.ToUpper(m.name[:1])+m.name[1:], ""
-		if arg != "" {
-			ignore = "_ in "
-		}
+		sig, member := swiftMember(m, effects, ret, fail)
 		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
 		fmt.Fprintf(&live, "\n    public %s {\n        %s\n    }\n", sig, body)
-		fmt.Fprintf(&fake, "    public var %s: @Sendable %s%s -> %s = { %s%s }\n", on, closure, effects, ret, ignore, fail)
-		fmt.Fprintf(&fake, "    public %s { %s%s(%s) }\n\n", sig, try, on, arg)
+		fake.WriteString(member)
 	}
 	return "CoreAPI.swift", fmt.Sprintf(`%s
 
@@ -65,9 +57,8 @@ public struct CoreAPIClient: CoreAPI {
 /// FakeCoreAPI answers each call with its closure. A closure left unset fails with CoreAPIError.unimplemented.
 public struct FakeCoreAPI: CoreAPI {
     public init() {}
-
 %s}
-%s`, header("//"), api.String(), live.String(), strings.TrimSuffix(fake.String(), "\n"), swiftHost(a))
+%s`, header("//"), api.String(), live.String(), fake.String(), swiftHost(a))
 }
 
 // swiftHost writes the platform host's side in Swift: the protocol the app implements, the dispatcher that answers the
@@ -79,17 +70,17 @@ func swiftHost(a *api) string {
 	}
 	var protocol, cases, fake strings.Builder
 	for _, m := range a.host {
-		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
-		param, decode, arg, closure, ignore := "", "", "", "()", ""
+		out, decode, ret := typeName(m.Output.Desc), "", "Void"
 		if len(m.Input.Fields) > 0 {
-			param, decode, arg, closure, ignore = "_ request: "+in, in+"(proto: &reader)", "request", "("+in+")", "_ in "
+			decode = typeName(m.Input.Desc) + "(proto: &reader)"
 		}
-		sig, call := fmt.Sprintf("func %s(%s) throws", m.name, param), fmt.Sprintf("try %s(%s)", m.name, decode)
-		answer, ret := "return "+call+".encoded()", "Void"
 		if len(m.Output.Fields) > 0 {
-			sig += " -> " + out
 			ret = out
-		} else {
+		}
+		sig, member := swiftMember(m, " throws", ret, fmt.Sprintf("throw CoreAPIError.unimplemented(%q)", m.name))
+		call := fmt.Sprintf("try %s(%s)", m.name, decode)
+		answer := "return " + call + ".encoded()"
+		if ret == "Void" {
 			answer = call + "\n            return " + out + "().encoded()"
 		}
 		fmt.Fprintf(&protocol, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "///"), sig)
@@ -98,10 +89,7 @@ func swiftHost(a *api) string {
 			cases.WriteString("            var reader = ProtoReader(request)\n")
 		}
 		fmt.Fprintf(&cases, "            %s\n", answer)
-		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
-		fmt.Fprintf(&fake, "\n    public var %s: @Sendable %s throws -> %s = { %sthrow CoreAPIError.unimplemented(%q) }\n",
-			on, closure, ret, ignore, m.name)
-		fmt.Fprintf(&fake, "    public %s { try %s(%s) }\n", sig, on, arg)
+		fake.WriteString(member)
 	}
 	return fmt.Sprintf(`
 %spublic protocol PlatformHost: Sendable {
@@ -125,6 +113,28 @@ public struct FakePlatformHost: PlatformHost {
 `, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "///"), protocol.String(), cases.String(), fake.String())
 }
 
+// swiftTry is what calls a function with each of swiftMember's effects.
+var swiftTry = map[string]string{" async throws": "try await ", " throws": "try ", "": ""}
+
+// swiftMember is a method's signature in Swift, and its fake's member: the closure that answers the method and the
+// method that calls it. effects are the method's: " async throws", " throws", or "" for one that returns a stream. ret
+// is its result, Void for none, and fail what the fake does while the closure is unset. A method with an empty request
+// takes no argument.
+func swiftMember(m *method, effects, ret, fail string) (sig, fake string) {
+	param, arg, closure, ignore := "", "", "()", ""
+	if len(m.Input.Fields) > 0 {
+		in := typeName(m.Input.Desc)
+		param, arg, closure, ignore = "_ request: "+in, "request", "("+in+")", "_ in "
+	}
+	sig = fmt.Sprintf("func %s(%s)%s", m.name, param, effects)
+	if ret != "Void" {
+		sig += " -> " + ret
+	}
+	fake = fmt.Sprintf("\n    public var %s: @Sendable %s%s -> %s = { %s%s }\n    public %s { %s%s(%s) }\n",
+		m.fake, closure, effects, ret, ignore, fail, sig, swiftTry[effects], m.fake, arg)
+	return sig, fake
+}
+
 // procedure is a method's name on the transport, as Connect spells it.
 func procedure(m *protogen.Method) string {
 	return "/" + string(m.Parent.Desc.FullName()) + "/" + string(m.Desc.Name())
@@ -135,9 +145,9 @@ func (k kotlin) client(a *api) (string, string) {
 	var api, live, fake strings.Builder
 	for _, m := range a.methods {
 		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
-		param, arg, value, params := "", "", in, "()"
+		value := in
 		if len(m.Input.Fields) > 0 {
-			param, arg, value, params = "request: "+in, "request", "request", "("+in+")"
+			value = "request"
 		}
 		fail := fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name)
 		suspend, ret := "suspend ", "Unit"
@@ -149,18 +159,15 @@ func (k kotlin) client(a *api) (string, string) {
 		case len(m.Output.Fields) > 0:
 			ret = out
 		}
-		sig := fmt.Sprintf("%sfun %s(%s)", suspend, m.name, param)
+		sig, member := kotlinMember(m, suspend, ret, fail)
 		if ret == "Unit" {
 			body = fmt.Sprintf("override %s {\n        %s\n    }", sig, body)
 		} else {
-			sig += ": " + ret
 			body = fmt.Sprintf("override %s =\n        %s", sig, body)
 		}
-		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
 		fmt.Fprintf(&api, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
 		fmt.Fprintf(&live, "\n    %s\n", body)
-		fmt.Fprintf(&fake, "\n    var %s: %s%s -> %s = { %s }\n\n    override %s = %s(%s)\n", on, suspend, params, ret,
-			fail, sig, on, arg)
+		fake.WriteString(member)
 	}
 	return lang.KotlinPath(k.pkg, "CoreAPI.kt"), fmt.Sprintf(`%s
 
@@ -189,24 +196,22 @@ func kotlinHost(a *api) string {
 	}
 	var iface, cases, fake strings.Builder
 	for _, m := range a.host {
-		in, out := typeName(m.Input.Desc), typeName(m.Output.Desc)
-		param, decode, arg, params := "", "", "", "()"
+		out, decode, ret := typeName(m.Output.Desc), "", "Unit"
 		if len(m.Input.Fields) > 0 {
-			param, decode, arg, params = "request: "+in, in+".read(ProtoReader(request))", "request", "("+in+")"
+			decode = typeName(m.Input.Desc) + ".read(ProtoReader(request))"
 		}
-		sig, call, ret := fmt.Sprintf("fun %s(%s)", m.name, param), fmt.Sprintf("%s(%s)", m.name, decode), "Unit"
-		answer := fmt.Sprintf("encode(%s, %s)", call, out)
 		if len(m.Output.Fields) > 0 {
-			sig += ": " + out
 			ret = out
-		} else {
+		}
+		sig, member := kotlinMember(m, "", ret, fmt.Sprintf("throw CoreAPIException.Unimplemented(%q)", m.name))
+		call := fmt.Sprintf("%s(%s)", m.name, decode)
+		answer := fmt.Sprintf("encode(%s, %s)", call, out)
+		if ret == "Unit" {
 			answer = fmt.Sprintf("{\n            %s\n            encode(%s, %s)\n        }", call, out, out)
 		}
 		fmt.Fprintf(&iface, "%s    %s\n", lang.Doc(string(m.Comments.Leading), "    ", "//"), sig)
 		fmt.Fprintf(&cases, "        %q -> %s\n", procedure(m.Method), answer)
-		on := "on" + strings.ToUpper(m.name[:1]) + m.name[1:]
-		fmt.Fprintf(&fake, "\n    var %s: %s -> %s = { throw CoreAPIException.Unimplemented(%q) }\n\n    override %s = %s(%s)\n",
-			on, params, ret, m.name, sig, on, arg)
+		fake.WriteString(member)
 	}
 	return fmt.Sprintf(`
 %sinterface PlatformHost {
@@ -223,4 +228,23 @@ fun PlatformHost.answer(method: String, request: ByteArray): ByteArray =
 // CoreAPIException.Unimplemented.
 class FakePlatformHost : PlatformHost {%s}
 `, lang.Doc(string(a.host[0].Parent.Comments.Leading), "", "//"), iface.String(), cases.String(), fake.String())
+}
+
+// kotlinMember is a method's signature in Kotlin, and its fake's member: the function that answers the method and the
+// override that calls it. effects are the method's: "suspend ", or "" for one that returns a flow or answers the core.
+// ret is its result, Unit for none, and fail what the fake does while the function is unset. A method with an empty
+// request takes no argument.
+func kotlinMember(m *method, effects, ret, fail string) (sig, fake string) {
+	param, arg, params := "", "", "()"
+	if len(m.Input.Fields) > 0 {
+		in := typeName(m.Input.Desc)
+		param, arg, params = "request: "+in, "request", "("+in+")"
+	}
+	sig = fmt.Sprintf("%sfun %s(%s)", effects, m.name, param)
+	if ret != "Unit" {
+		sig += ": " + ret
+	}
+	fake = fmt.Sprintf("\n    var %s: %s%s -> %s = { %s }\n\n    override %s = %s(%s)\n",
+		m.fake, effects, params, ret, fail, sig, m.fake, arg)
+	return sig, fake
 }

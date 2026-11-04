@@ -32,6 +32,7 @@ func isHost(s *protogen.Service) bool { return s.Desc.Name() == hostService }
 type method struct {
 	*protogen.Method
 	name string // lowerCamel
+	fake string // the fake's closure or function that answers it: on, then name in UpperCamel
 	row  *protogen.Message
 }
 
@@ -44,7 +45,8 @@ func newAPI(files []*protogen.File) (*api, error) {
 				if m.Desc.IsStreamingClient() {
 					return nil, fmt.Errorf("%s: client streaming is not supported", m.Desc.FullName())
 				}
-				x := &method{Method: m, name: lowerCamel(string(m.Desc.Name()))}
+				name := lowerCamel(string(m.Desc.Name()))
+				x := &method{Method: m, name: name, fake: "on" + strings.ToUpper(name[:1]) + name[1:]}
 				if other, ok := names[x.name]; ok {
 					return nil, fmt.Errorf("%s and %s share the client name %s", m.Desc.FullName(), other, x.name)
 				}
