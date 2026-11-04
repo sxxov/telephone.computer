@@ -41,10 +41,14 @@ import (
 // proxy passes it.
 var RequestBytesMax = base64.StdEncoding.EncodedLen(window.MediaBytesMax) + 1<<20
 
+// uploadBitsMin is the slowest upload, in bits a second, over which a client still sends the largest body within
+// ReadTimeout.
+const uploadBitsMin = 1_500_000
+
 // ReadTimeout bounds reading a whole request, its body included, so a client that sends slowly holds a connection's
-// goroutine and buffer for no longer: the largest body (RequestBytesMax, about 22 MiB) arrives within it at 1.5 Mbit/s.
-// A handler that runs longer is not cut off, since net/http clears the deadline once the body is read.
-const ReadTimeout = 2 * time.Minute
+// goroutine and buffer for no longer: the largest body, RequestBytesMax, arrives within it at uploadBitsMin. A handler
+// that runs longer is not cut off, since net/http clears the deadline once the body is read.
+var ReadTimeout = time.Duration(RequestBytesMax) * 8 * time.Second / uploadBitsMin
 
 // HeaderBytesMax bounds a request's header block. The session gate hashes the whole Authorization header, and net/http
 // reads up to this plus 4 KiB before it refuses the request with 431.
