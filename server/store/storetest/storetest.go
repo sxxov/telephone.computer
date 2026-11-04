@@ -1,10 +1,11 @@
 // Package storetest builds the server's data directories for the tests of what reads and copies them: control.db and
 // tenant files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a
-// rows table of text rows, which Rows reads back.
+// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as.
 package storetest
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"os"
@@ -14,6 +15,8 @@ import (
 
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -80,6 +83,22 @@ func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
 			}
 		}
 		return err
+	})
+}
+
+// SignedIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
+// device's session token, which session.Gate admits as theirs. A user added already gets another device.
+func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token string, err error) {
+	token = rand.Text()
+	return token, f.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
+		if err := q.AddUser(ctx, controldb.AddUserParams{ID: user, Provider: provider, Subject: user}); err != nil {
+			return err
+		}
+		return q.AddDevice(ctx, controldb.AddDeviceParams{
+			ID: rand.Text(), UserID: user, Session: digest.Sum(digest.Session, token),
+			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
+		})
 	})
 }
 

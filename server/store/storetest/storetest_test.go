@@ -4,15 +4,21 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/storetest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 )
 
 var users = []string{"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"}
@@ -84,6 +90,38 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 					v.Deferred)
 			}
 		})
+	}
+}
+
+// A token SignedIn returns passes the gate as its user's, on a device of its own: signing the user in again adds a
+// second device, and both tokens pass.
+func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	first, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devices := map[string]bool{}
+	for _, token := range []string{first, second} {
+		admitted, err := session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure},
+			connect.Peer{}, http.Header{"Authorization": {"Bearer " + token}})
+		if err != nil || session.CallerOf(admitted).User != users[0] {
+			t.Fatalf("the gate admits a SignedIn token with %v; want it as %s", err, users[0])
+		}
+		devices[session.CallerOf(admitted).Device] = true
+	}
+	if len(devices) != 2 {
+		t.Errorf("two sign-ins gave devices %v; want two", devices)
 	}
 }
 

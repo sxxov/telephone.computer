@@ -18,8 +18,9 @@ import (
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/digest"
+	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )
@@ -36,25 +37,16 @@ var (
 	chatC = strings.Repeat("c", 64) // never assigned
 )
 
-// signedIn adds user to f, signed in through provider on a device of their own, and returns ctx as a call runs as
-// them once the gate has admitted it.
+// signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
+// admitted it.
 func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (context.Context, error) {
-	token := "session of " + user
-	err := f.Write(ctx, func(tx *sql.Tx) error {
-		q := controldb.New(tx)
-		if err := q.AddUser(ctx, controldb.AddUserParams{ID: user, Provider: provider, Subject: user}); err != nil {
-			return err
-		}
-		return q.AddDevice(ctx, controldb.AddDeviceParams{
-			ID: "device of " + user, UserID: user, Session: digest.Sum(digest.Session, token),
-			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
-		})
-	})
+	token, err := storetest.SignedIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
 	}
 	header := http.Header{"Authorization": {"Bearer " + token}}
-	return session.Gate(f)(ctx, connect.Spec{Procedure: "/api.v1.SpaceService/Create"}, connect.Peer{}, header)
+	return session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.SpaceServiceCreateProcedure}, connect.Peer{},
+		header)
 }
 
 // landing stands in for replica.Landed: it counts its calls and answers err.
