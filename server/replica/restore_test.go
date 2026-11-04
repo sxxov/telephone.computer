@@ -132,7 +132,7 @@ func TestABootRemovesWhatAKilledProcessLeft(t *testing.T) {
 				dir = lost
 			}
 			left := []string{
-				filepath.Join(dir, ".replica-tmp", "tenants_"+store.TenantName(users[0])),
+				filepath.Join(dir, replica.TmpName, "a snapshot"),
 				store.TenantPath(dir, users[1]) + store.Partial,
 				filepath.Join(dir, store.ControlName) + store.Partial,
 			}

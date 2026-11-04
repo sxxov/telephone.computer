@@ -134,7 +134,7 @@ func TestTheFirstPassesAfterARestoreCopyOnlyWhatTheBootChanged(t *testing.T) {
 	if err := newReplica(bucket, lost).Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := filepath.Glob(filepath.Join(lost, ".replica-tmp", "*")); err != nil || len(left) != 0 {
+	if left, err := filepath.Glob(filepath.Join(lost, replica.TmpName, "*")); err != nil || len(left) != 0 {
 		t.Errorf("the passes left %q of their snapshots, %v; want nothing", left, err)
 	}
 	restoring := newReplica(bucket, fresh)
