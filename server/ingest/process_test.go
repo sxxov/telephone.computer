@@ -76,7 +76,7 @@ func prior() []ingest.Prior {
 	return []ingest.Prior{{ID: "P1", Text: `The workshop is on 2026-10-05 <b>"early"</b>`,
 		SpeakerRef: ingest.SenderRef("chat-1", aisha), SubjectRef: ingest.SenderRef("chat-1", me),
 		SourceStart: time.Date(2026, 9, 23, 1, 0, 0, 0, time.UTC),
-		Calendar:    []llm.CalendarHead{{ID: "e1", Kind: "date", FromDate: "2026-10-05", ToDate: "2026-10-06"}}}}
+		Calendar:    []llm.CalendarHead{{ID: "e1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"}}}}
 }
 
 // The model's answers: one memory that cites s1, supersedes the workshop and moves its date, and one citing a
@@ -126,7 +126,7 @@ func TestProcessAsksWhatV1AskedAndResolvesTheAnswers(t *testing.T) {
 		Memories: []ingest.Memory{{Content: "Aisha invited Daniel to dinner at Rasa.",
 			Sources: []ingest.Source{{Message: "m1", Revision: "r1"}}, Speaker: v1[aishaRef], Subject: v1[meRef],
 			Supersedes:  []string{"P1"},
-			Calendar:    []ingest.Entry{{Kind: "date", Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
+			Calendar:    []ingest.Entry{{Kind: llm.CalendarDate, Previous: "e1", FromDate: "2026-10-10", ToDate: "2026-10-11"}},
 			SourceStart: at(30), SourceEnd: at(30).Add(time.Millisecond), Vector: unit}},
 		Counts: ingest.Counts{MediaSkipped: 1, Rejected: map[llm.Reason]int{llm.CitationNotAdmitted: 1},
 			Targets: 2, WithoutText: 1, Foreign: 1},

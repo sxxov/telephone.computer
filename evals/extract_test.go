@@ -23,9 +23,9 @@ const workshopCase = `{"id":"en-test","tags":["update","timezone"],"input":{"max
 	`"speaker":"p2"}]}}`
 
 var (
-	moved = llm.CalendarEntry{Kind: "date", PreviousEntryID: "c1", FromDate: "2026-10-07", ToDate: "2026-10-08"}
+	moved = llm.CalendarEntry{Kind: llm.CalendarDate, PreviousEntryID: "c1", FromDate: "2026-10-07", ToDate: "2026-10-08"}
 	call  = llm.CalendarEntry{
-		Kind: "instant", FromAt: "2026-10-08T02:00:00.000Z", ToAt: "2026-10-08T02:00:00.000Z", TimeZone: "+08:00",
+		Kind: llm.CalendarInstant, FromAt: "2026-10-08T02:00:00.000Z", ToAt: "2026-10-08T02:00:00.000Z", TimeZone: "+08:00",
 		TimeZoneSourceRefID: "s1",
 	}
 )
@@ -113,7 +113,7 @@ var extractGrades = []struct {
 	{"no memories keep the contract", "schema", "item", memories(), "", "ok"},
 	{"a source twice", "schema", "item", dropping(llm.InvalidShape, func(m *llm.Extracted) { m.SourceRefIDs = []string{"s1", "s1"} }), "", "contract"},
 	{"an empty date range", "schema", "item", dropping(llm.InvalidShape, func(m *llm.Extracted) {
-		m.Calendar = []llm.CalendarEntry{{Kind: "date", PreviousEntryID: "c1", FromDate: "2026-10-08", ToDate: "2026-10-08"}}
+		m.Calendar = []llm.CalendarEntry{{Kind: llm.CalendarDate, PreviousEntryID: "c1", FromDate: "2026-10-08", ToDate: "2026-10-08"}}
 	}), "", "contract"},
 	{"an instant that lasts", "schema", "item", dropping(llm.InvalidShape, func(m *llm.Extracted) {
 		m.Calendar = []llm.CalendarEntry{as2(call, func(e *llm.CalendarEntry) { e.ToAt = "2026-10-08T03:00:00.000Z" })}

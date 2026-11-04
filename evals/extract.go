@@ -63,24 +63,24 @@ type prior struct {
 	ID       string `json:"id"`
 	Memory   string `json:"memory"`
 	Calendar []struct {
-		ID       string `json:"id"`
-		Kind     string `json:"kind"`
-		FromDate string `json:"fromDate"`
-		ToDate   string `json:"toDate"`
-		FromAt   string `json:"fromAt"`
-		ToAt     string `json:"toAt"`
-		TimeZone string `json:"timeZone"`
+		ID       string           `json:"id"`
+		Kind     llm.CalendarKind `json:"kind"`
+		FromDate string           `json:"fromDate"`
+		ToDate   string           `json:"toDate"`
+		FromAt   string           `json:"fromAt"`
+		ToAt     string           `json:"toAt"`
+		TimeZone string           `json:"timeZone"`
 	} `json:"calendar"`
 }
 
 type expectedEntry struct {
-	Kind            string `json:"kind"`
-	FromDate        string `json:"fromDate"`
-	ToDate          string `json:"toDate"`
-	FromAt          string `json:"fromAt"`
-	ToAt            string `json:"toAt"`
-	TimeZone        string `json:"timeZone"`
-	PreviousEntryID string `json:"previousEntryId"`
+	Kind            llm.CalendarKind `json:"kind"`
+	FromDate        string           `json:"fromDate"`
+	ToDate          string           `json:"toDate"`
+	FromAt          string           `json:"fromAt"`
+	ToAt            string           `json:"toAt"`
+	TimeZone        string           `json:"timeZone"`
+	PreviousEntryID string           `json:"previousEntryId"`
 }
 
 func (c *extractCase) head() *header { return &c.header }
@@ -299,13 +299,15 @@ func calendar(c *extractCase, memories []llm.Extracted, kind llm.Kind) grade {
 
 // entryKey is what the calendar grade compares of an entry: its kind's own fields and its predecessor.
 func entryKey(e llm.CalendarEntry) string {
+	kind := string(e.Kind)
 	switch e.Kind {
-	case "date":
-		return "date|" + e.FromDate + "|" + e.ToDate + "|" + e.PreviousEntryID
-	case "instant", "range":
-		return e.Kind + "|" + e.FromAt + "|" + e.ToAt + "|" + e.TimeZone + "|" + e.PreviousEntryID
+	case llm.CalendarDate:
+		return kind + "|" + e.FromDate + "|" + e.ToDate + "|" + e.PreviousEntryID
+	case llm.CalendarInstant, llm.CalendarRange:
+		return kind + "|" + e.FromAt + "|" + e.ToAt + "|" + e.TimeZone + "|" + e.PreviousEntryID
+	case llm.CalendarCancel:
 	}
-	return e.Kind + "|" + e.PreviousEntryID
+	return kind + "|" + e.PreviousEntryID
 }
 
 // remember: the hinted message ends in memories that all cite it, as many as the case expects, or in none when it

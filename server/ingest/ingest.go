@@ -115,7 +115,7 @@ type Source struct {
 // Entry is one calendar entry: kind date (FromDate, ToDate), instant or range (FromAt, ToAt, TimeZone and the
 // message that states the zone), or cancel. Previous is the stored id of the entry it replaces, or "".
 type Entry struct {
-	Kind             string
+	Kind             llm.CalendarKind
 	Previous         string
 	FromDate, ToDate string
 	FromAt, ToAt     string

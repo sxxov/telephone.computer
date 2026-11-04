@@ -16,13 +16,13 @@ func calendarSchema() object {
 	instant := object{{"type", "string"}, {"pattern", instantPattern}}
 	return object{{"anyOf", []any{
 		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []string{"date"}}}},
+			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarDate}}}},
 			{"previousEntryId", nullableIDSchema()},
 			{"fromDate", date},
 			{"toDate", date},
 		}),
 		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []string{"instant", "range"}}}},
+			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarInstant, CalendarRange}}}},
 			{"previousEntryId", nullableIDSchema()},
 			{"fromAt", instant},
 			{"toAt", instant},
@@ -32,7 +32,7 @@ func calendarSchema() object {
 			{"timeZoneSourceRefId", idSchema()},
 		}),
 		closedObject(object{
-			{"kind", object{{"type", "string"}, {"enum", []string{"cancel"}}}},
+			{"kind", object{{"type", "string"}, {"enum", []CalendarKind{CalendarCancel}}}},
 			{"previousEntryId", idSchema()},
 		}),
 	}}}

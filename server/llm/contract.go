@@ -50,16 +50,16 @@ func unique(ids []string) bool {
 // of, or a cancellation of an entry.
 func entryValid(entry CalendarEntry, sources []string) bool {
 	switch entry.Kind {
-	case "date":
+	case CalendarDate:
 		return isDate(entry.FromDate) && isDate(entry.ToDate) && entry.FromDate < entry.ToDate
-	case "instant", "range":
+	case CalendarInstant, CalendarRange:
 		ordered := entry.FromAt < entry.ToAt
-		if entry.Kind == "instant" {
+		if entry.Kind == CalendarInstant {
 			ordered = entry.FromAt == entry.ToAt
 		}
 		return isInstant(entry.FromAt) && isInstant(entry.ToAt) && ordered && isZone(entry.TimeZone) &&
 			slices.Contains(sources, entry.TimeZoneSourceRefID)
-	case "cancel":
+	case CalendarCancel:
 		return entry.PreviousEntryID != ""
 	}
 	return false

@@ -130,7 +130,7 @@ func parseMemory(raw json.RawMessage) (Extracted, bool) {
 // parseEntry decodes one calendar entry by its kind, each kind with exactly its own keys.
 func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	var head struct {
-		Kind string `json:"kind"`
+		Kind CalendarKind `json:"kind"`
 	}
 	if json.Unmarshal(raw, &head) != nil {
 		return CalendarEntry{}, false
@@ -138,7 +138,7 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 	out := CalendarEntry{Kind: head.Kind}
 	var each [5]bool
 	switch head.Kind {
-	case "date":
+	case CalendarDate:
 		m, ok := members(raw, "kind", "previousEntryId", "fromDate", "toDate")
 		if !ok {
 			return CalendarEntry{}, false
@@ -147,7 +147,7 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 		out.FromDate, each[1] = matching(m["fromDate"], dateRE)
 		out.ToDate, each[2] = matching(m["toDate"], dateRE)
 		each[3], each[4] = true, true
-	case "instant", "range":
+	case CalendarInstant, CalendarRange:
 		m, ok := members(raw, "kind", "previousEntryId", "fromAt", "toAt", "timeZone", "timeZoneSourceRefId")
 		if !ok {
 			return CalendarEntry{}, false
@@ -158,7 +158,7 @@ func parseEntry(raw json.RawMessage) (CalendarEntry, bool) {
 		out.TimeZone, each[3] = matching(m["timeZone"], timeZoneRE)
 		each[3] = each[3] && out.TimeZone != "" && utf8.RuneCountInString(out.TimeZone) <= TimeZoneLengthMax
 		out.TimeZoneSourceRefID, each[4] = id(m["timeZoneSourceRefId"])
-	case "cancel":
+	case CalendarCancel:
 		m, ok := members(raw, "kind", "previousEntryId")
 		if !ok {
 			return CalendarEntry{}, false

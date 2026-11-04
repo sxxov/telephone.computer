@@ -28,7 +28,7 @@ func memory(change func(*written)) written {
 	return m
 }
 
-func timed(kind, from, to, zone, source string) CalendarEntry {
+func timed(kind CalendarKind, from, to, zone, source string) CalendarEntry {
 	return CalendarEntry{Kind: kind, FromAt: from, ToAt: to, TimeZone: zone, TimeZoneSourceRefID: source}
 }
 
@@ -48,34 +48,34 @@ func TestTheContractHoldsWhatTheSchemaCannot(t *testing.T) {
 		"JSON of 64 KiB":          {func(m *written) { m.bytes = 64 << 10 }, true},
 		"JSON past 64 KiB":        {func(m *written) { m.bytes = 64<<10 + 1 }, false},
 		"a real date range": {func(m *written) {
-			m.Calendar = []CalendarEntry{{Kind: "date", FromDate: "2028-02-29", ToDate: "2028-03-01"}}
+			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2028-02-29", ToDate: "2028-03-01"}}
 		}, true},
 		"a day no calendar has": {func(m *written) {
-			m.Calendar = []CalendarEntry{{Kind: "date", FromDate: "2026-02-29", ToDate: "2026-03-01"}}
+			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2026-02-29", ToDate: "2026-03-01"}}
 		}, false},
 		"a date range that ends where it starts": {func(m *written) {
-			m.Calendar = []CalendarEntry{{Kind: "date", FromDate: "2026-10-05", ToDate: "2026-10-05"}}
+			m.Calendar = []CalendarEntry{{Kind: CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-05"}}
 		}, false},
 		"an instant in a named zone": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("instant", at, at, "Asia/Kuala_Lumpur", "s1")}
+			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Asia/Kuala_Lumpur", "s1")}
 		}, true},
 		"an instant at an offset": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("instant", at, at, "+08:00", "s1")}
+			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "+08:00", "s1")}
 		}, true},
 		"an instant that spans time": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("instant", at, "2026-10-05T12:00:00.000Z", "UTC", "s1")}
+			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, "2026-10-05T12:00:00.000Z", "UTC", "s1")}
 		}, false},
 		"a range that runs backwards": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("range", at, "2026-10-05T10:00:00.000Z", "UTC", "s1")}
+			m.Calendar = []CalendarEntry{timed(CalendarRange, at, "2026-10-05T10:00:00.000Z", "UTC", "s1")}
 		}, false},
 		"a zone no database knows": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("instant", at, at, "Mars/Olympus_Mons", "s1")}
+			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "Mars/Olympus_Mons", "s1")}
 		}, false},
 		"a zone stated by a message it does not cite": {func(m *written) {
-			m.Calendar = []CalendarEntry{timed("instant", at, at, "UTC", "s2")}
+			m.Calendar = []CalendarEntry{timed(CalendarInstant, at, at, "UTC", "s2")}
 		}, false},
 		"two entries replacing one": {func(m *written) {
-			m.Calendar = []CalendarEntry{{Kind: "cancel", PreviousEntryID: "c1"}, {Kind: "cancel", PreviousEntryID: "c1"}}
+			m.Calendar = []CalendarEntry{{Kind: CalendarCancel, PreviousEntryID: "c1"}, {Kind: CalendarCancel, PreviousEntryID: "c1"}}
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestAdmitKeepsOnlyWhatTheCallShowed(t *testing.T) {
 	replaces := func(memory, entry string) func(*written) {
 		return func(m *written) {
 			m.SupersedesIDs = []string{memory}
-			m.Calendar = []CalendarEntry{{Kind: "cancel", PreviousEntryID: entry}}
+			m.Calendar = []CalendarEntry{{Kind: CalendarCancel, PreviousEntryID: entry}}
 		}
 	}
 	for name, tc := range map[string]struct {

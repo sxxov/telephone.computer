@@ -86,13 +86,13 @@ type (
 		Calendar []wireHead `json:"calendar"`
 	}
 	wireHead struct {
-		ID       string `json:"id"`
-		Kind     string `json:"kind"`
-		FromDate string `json:"fromDate,omitempty"`
-		ToDate   string `json:"toDate,omitempty"`
-		FromAt   string `json:"fromAt,omitempty"`
-		ToAt     string `json:"toAt,omitempty"`
-		TimeZone string `json:"timeZone,omitempty"`
+		ID       string       `json:"id"`
+		Kind     CalendarKind `json:"kind"`
+		FromDate string       `json:"fromDate,omitempty"`
+		ToDate   string       `json:"toDate,omitempty"`
+		FromAt   string       `json:"fromAt,omitempty"`
+		ToAt     string       `json:"toAt,omitempty"`
+		TimeZone string       `json:"timeZone,omitempty"`
 	}
 	// wireImage is describe_media's user content: one image as a data URL.
 	wireImage struct {

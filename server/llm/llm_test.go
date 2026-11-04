@@ -59,8 +59,8 @@ var (
 		Memories: []llm.PriorMemory{{
 			ID: "m1", Memory: `<memory speaker="p1" time="2026-09-23T01:00:00.000Z">The workshop is on 2026-10-05.</memory>`,
 			Calendar: []llm.CalendarHead{
-				{ID: "c1", Kind: "date", FromDate: "2026-10-05", ToDate: "2026-10-06"},
-				{ID: "c2", Kind: "instant", FromAt: "2026-10-08T02:00:00.000Z", ToAt: "2026-10-08T02:00:00.000Z",
+				{ID: "c1", Kind: llm.CalendarDate, FromDate: "2026-10-05", ToDate: "2026-10-06"},
+				{ID: "c2", Kind: llm.CalendarInstant, FromAt: "2026-10-08T02:00:00.000Z", ToAt: "2026-10-08T02:00:00.000Z",
 					TimeZone: "+08:00"},
 			},
 		}},
@@ -198,10 +198,10 @@ func TestExtractReadsTheMemoriesAndPricesTheCall(t *testing.T) {
 		Content: "Aisha invited Daniel to dinner at Rasa.", SourceRefIDs: []string{"s1"}, SpeakerRef: "p1",
 		SupersedesIDs: []string{"m1"},
 		Calendar: []llm.CalendarEntry{
-			{Kind: "date", PreviousEntryID: "c1", FromDate: "2026-10-05", ToDate: "2026-10-06"},
-			{Kind: "range", FromAt: "2026-10-05T11:00:00.000Z", ToAt: "2026-10-05T13:00:00.000Z",
+			{Kind: llm.CalendarDate, PreviousEntryID: "c1", FromDate: "2026-10-05", ToDate: "2026-10-06"},
+			{Kind: llm.CalendarRange, FromAt: "2026-10-05T11:00:00.000Z", ToAt: "2026-10-05T13:00:00.000Z",
 				TimeZone: "Asia/Kuala_Lumpur", TimeZoneSourceRefID: "s1"},
-			{Kind: "cancel", PreviousEntryID: "c2"},
+			{Kind: llm.CalendarCancel, PreviousEntryID: "c2"},
 		},
 	}}}
 	if fmt.Sprintf("%+v", out) != fmt.Sprintf("%+v", want) {
