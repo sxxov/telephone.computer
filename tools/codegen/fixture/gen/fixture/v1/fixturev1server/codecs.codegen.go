@@ -21,9 +21,9 @@ var codecs = []connect.HandlerOption{
 	connect.WithCodec(jsonCodec{"json; charset=utf-8"}),
 }
 
-// withCodecs is opts, then the codecs, so no option replaces them.
-func withCodecs(opts []connect.HandlerOption) []connect.HandlerOption {
-	return append(slices.Clip(opts), codecs...)
+// withFixed is opts, then the codecs and the read limits, so no option replaces them.
+func withFixed(opts []connect.HandlerOption) []connect.HandlerOption {
+	return append(append(slices.Clip(opts), codecs...), readLimits)
 }
 
 type protoCodec struct{}

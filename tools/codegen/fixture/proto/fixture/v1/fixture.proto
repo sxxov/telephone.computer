@@ -4,14 +4,88 @@ syntax = "proto3";
 // It is not a product API; tools/codegen/fixture serves it in a test.
 package fixture.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
 import "privacy/v1/privacy.proto";
 
 // EchoService answers with what its handler received.
 service EchoService {
-  // Echo describes the request its handler saw.
+  // Echo describes the request its handler saw. Its request bounds no field, so the call has no read limit.
   rpc Echo(EchoRequest) returns (EchoResponse);
+  // Bounded describes the request its handler saw, whose every field its rules bound: the call has a read limit.
+  rpc Bounded(BoundedRequest) returns (BoundedResponse);
+}
+
+// BoundedRequest holds each shape a read limit derives from, every one bounded: text by its runes, its bytes or both,
+// bytes, repeated text and numbers by their count, and scalars, an enum, a timestamp and a message, whose shape bounds
+// them.
+message BoundedRequest {
+  // Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+  string name = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string.max_len = 8
+  ];
+  // Text bounded in bytes.
+  string code = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.max_bytes = 16
+  ];
+  // Text bounded in both, whichever is tighter counting.
+  string both = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).string = {
+      max_len: 8
+      max_bytes: 10
+    }
+  ];
+  // Bytes, as base64 in JSON.
+  bytes blob = 4 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).bytes.max_len = 10
+  ];
+  // Repeated text, bounded in count and in each item's runes.
+  repeated string tags = 5 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).repeated = {
+      max_items: 3
+      items: {
+        string: {max_len: 4}
+      }
+    }
+  ];
+  // Repeated numbers, packed or not.
+  repeated int64 counts = 6 [(buf.validate.field).repeated.max_items = 2];
+  // An enum.
+  Kind kind = 7;
+  // A boolean.
+  bool flag = 8;
+  // A number.
+  uint32 small = 9;
+  // A timestamp.
+  google.protobuf.Timestamp at = 10;
+  // A message, bounded in turn.
+  Inner inner = 11;
+  // A secret.
+  string token = 12 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string.max_len = 4
+  ];
+
+  // Inner is a nested message.
+  message Inner {
+    // Text bounded in runes.
+    string note = 1 [
+      (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+      (buf.validate.field).string.max_len = 3
+    ];
+  }
+}
+
+// BoundedResponse describes the request as the handler saw it.
+message BoundedResponse {
+  // fmt's rendering of the request struct, which must show no content.
+  string printed = 1;
 }
 
 // EchoRequest holds one field of each shape.

@@ -10,6 +10,7 @@
 package fixturev1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -80,6 +81,199 @@ func (Kind) EnumDescriptor() ([]byte, []int) {
 	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{0}
 }
 
+// BoundedRequest holds each shape a read limit derives from, every one bounded: text by its runes, its bytes or both,
+// bytes, repeated text and numbers by their count, and scalars, an enum, a timestamp and a message, whose shape bounds
+// them.
+type BoundedRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Text bounded in bytes.
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// Text bounded in both, whichever is tighter counting.
+	Both string `protobuf:"bytes,3,opt,name=both,proto3" json:"both,omitempty"`
+	// Bytes, as base64 in JSON.
+	Blob []byte `protobuf:"bytes,4,opt,name=blob,proto3" json:"blob,omitempty"`
+	// Repeated text, bounded in count and in each item's runes.
+	Tags []string `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty"`
+	// Repeated numbers, packed or not.
+	Counts []int64 `protobuf:"varint,6,rep,packed,name=counts,proto3" json:"counts,omitempty"`
+	// An enum.
+	Kind Kind `protobuf:"varint,7,opt,name=kind,proto3,enum=fixture.v1.Kind" json:"kind,omitempty"`
+	// A boolean.
+	Flag bool `protobuf:"varint,8,opt,name=flag,proto3" json:"flag,omitempty"`
+	// A number.
+	Small uint32 `protobuf:"varint,9,opt,name=small,proto3" json:"small,omitempty"`
+	// A timestamp.
+	At *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=at,proto3" json:"at,omitempty"`
+	// A message, bounded in turn.
+	Inner *BoundedRequest_Inner `protobuf:"bytes,11,opt,name=inner,proto3" json:"inner,omitempty"`
+	// A secret.
+	Token         string `protobuf:"bytes,12,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BoundedRequest) Reset() {
+	*x = BoundedRequest{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoundedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoundedRequest) ProtoMessage() {}
+
+func (x *BoundedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoundedRequest.ProtoReflect.Descriptor instead.
+func (*BoundedRequest) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *BoundedRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BoundedRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *BoundedRequest) GetBoth() string {
+	if x != nil {
+		return x.Both
+	}
+	return ""
+}
+
+func (x *BoundedRequest) GetBlob() []byte {
+	if x != nil {
+		return x.Blob
+	}
+	return nil
+}
+
+func (x *BoundedRequest) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *BoundedRequest) GetCounts() []int64 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+func (x *BoundedRequest) GetKind() Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return Kind_KIND_UNSPECIFIED
+}
+
+func (x *BoundedRequest) GetFlag() bool {
+	if x != nil {
+		return x.Flag
+	}
+	return false
+}
+
+func (x *BoundedRequest) GetSmall() uint32 {
+	if x != nil {
+		return x.Small
+	}
+	return 0
+}
+
+func (x *BoundedRequest) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *BoundedRequest) GetInner() *BoundedRequest_Inner {
+	if x != nil {
+		return x.Inner
+	}
+	return nil
+}
+
+func (x *BoundedRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+// BoundedResponse describes the request as the handler saw it.
+type BoundedResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// fmt's rendering of the request struct, which must show no content.
+	Printed       string `protobuf:"bytes,1,opt,name=printed,proto3" json:"printed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BoundedResponse) Reset() {
+	*x = BoundedResponse{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoundedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoundedResponse) ProtoMessage() {}
+
+func (x *BoundedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoundedResponse.ProtoReflect.Descriptor instead.
+func (*BoundedResponse) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *BoundedResponse) GetPrinted() string {
+	if x != nil {
+		return x.Printed
+	}
+	return ""
+}
+
 // EchoRequest holds one field of each shape.
 type EchoRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -111,7 +305,7 @@ type EchoRequest struct {
 
 func (x *EchoRequest) Reset() {
 	*x = EchoRequest{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[0]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -123,7 +317,7 @@ func (x *EchoRequest) String() string {
 func (*EchoRequest) ProtoMessage() {}
 
 func (x *EchoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[0]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -136,7 +330,7 @@ func (x *EchoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EchoRequest.ProtoReflect.Descriptor instead.
 func (*EchoRequest) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{0}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EchoRequest) GetText() string {
@@ -229,7 +423,7 @@ type EchoResponse struct {
 
 func (x *EchoResponse) Reset() {
 	*x = EchoResponse{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[1]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -241,7 +435,7 @@ func (x *EchoResponse) String() string {
 func (*EchoResponse) ProtoMessage() {}
 
 func (x *EchoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[1]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -254,7 +448,7 @@ func (x *EchoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EchoResponse.ProtoReflect.Descriptor instead.
 func (*EchoResponse) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{1}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *EchoResponse) GetPrinted() string {
@@ -287,7 +481,7 @@ type Said struct {
 
 func (x *Said) Reset() {
 	*x = Said{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -299,7 +493,7 @@ func (x *Said) String() string {
 func (*Said) ProtoMessage() {}
 
 func (x *Said) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[2]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -312,7 +506,7 @@ func (x *Said) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Said.ProtoReflect.Descriptor instead.
 func (*Said) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{2}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Said) GetBody() isSaid_Body {
@@ -376,7 +570,7 @@ type Notes struct {
 
 func (x *Notes) Reset() {
 	*x = Notes{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +582,7 @@ func (x *Notes) String() string {
 func (*Notes) ProtoMessage() {}
 
 func (x *Notes) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[3]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +595,7 @@ func (x *Notes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notes.ProtoReflect.Descriptor instead.
 func (*Notes) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{3}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Notes) GetKeys() map[string]string {
@@ -445,7 +639,7 @@ type Captions struct {
 
 func (x *Captions) Reset() {
 	*x = Captions{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -457,7 +651,7 @@ func (x *Captions) String() string {
 func (*Captions) ProtoMessage() {}
 
 func (x *Captions) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[4]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -470,7 +664,7 @@ func (x *Captions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Captions.ProtoReflect.Descriptor instead.
 func (*Captions) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{4}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Captions) GetNext() *Captions {
@@ -501,7 +695,7 @@ type Wrapped struct {
 
 func (x *Wrapped) Reset() {
 	*x = Wrapped{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -513,7 +707,7 @@ func (x *Wrapped) String() string {
 func (*Wrapped) ProtoMessage() {}
 
 func (x *Wrapped) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[5]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -526,7 +720,7 @@ func (x *Wrapped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Wrapped.ProtoReflect.Descriptor instead.
 func (*Wrapped) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{5}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Wrapped) GetLabel() *wrapperspb.StringValue {
@@ -556,7 +750,7 @@ type Credential struct {
 
 func (x *Credential) Reset() {
 	*x = Credential{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +762,7 @@ func (x *Credential) String() string {
 func (*Credential) ProtoMessage() {}
 
 func (x *Credential) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[6]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +775,7 @@ func (x *Credential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Credential.ProtoReflect.Descriptor instead.
 func (*Credential) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{6}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Credential) GetToken() string {
@@ -598,6 +792,52 @@ func (x *Credential) GetDeviceId() string {
 	return ""
 }
 
+// Inner is a nested message.
+type BoundedRequest_Inner struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Text bounded in runes.
+	Note          string `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BoundedRequest_Inner) Reset() {
+	*x = BoundedRequest_Inner{}
+	mi := &file_fixture_v1_fixture_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoundedRequest_Inner) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoundedRequest_Inner) ProtoMessage() {}
+
+func (x *BoundedRequest_Inner) ProtoReflect() protoreflect.Message {
+	mi := &file_fixture_v1_fixture_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoundedRequest_Inner.ProtoReflect.Descriptor instead.
+func (*BoundedRequest_Inner) Descriptor() ([]byte, []int) {
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *BoundedRequest_Inner) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
 // Part is a nested message.
 type EchoRequest_Part struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -609,7 +849,7 @@ type EchoRequest_Part struct {
 
 func (x *EchoRequest_Part) Reset() {
 	*x = EchoRequest_Part{}
-	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -621,7 +861,7 @@ func (x *EchoRequest_Part) String() string {
 func (*EchoRequest_Part) ProtoMessage() {}
 
 func (x *EchoRequest_Part) ProtoReflect() protoreflect.Message {
-	mi := &file_fixture_v1_fixture_proto_msgTypes[7]
+	mi := &file_fixture_v1_fixture_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -634,7 +874,7 @@ func (x *EchoRequest_Part) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EchoRequest_Part.ProtoReflect.Descriptor instead.
 func (*EchoRequest_Part) Descriptor() ([]byte, []int) {
-	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{0, 0}
+	return file_fixture_v1_fixture_proto_rawDescGZIP(), []int{2, 0}
 }
 
 func (x *EchoRequest_Part) GetCaption() string {
@@ -649,7 +889,27 @@ var File_fixture_v1_fixture_proto protoreflect.FileDescriptor
 const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\n" +
 	"\x18fixture/v1/fixture.proto\x12\n" +
-	"fixture.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x18privacy/v1/privacy.proto\"\xb0\x03\n" +
+	"fixture.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x18privacy/v1/privacy.proto\"\xe1\x03\n" +
+	"\x0eBoundedRequest\x12\x1f\n" +
+	"\x04name\x18\x01 \x01(\tB\v\xbaH\x04r\x02\x18\b\x88\xb5\x18\x01R\x04name\x12\x1f\n" +
+	"\x04code\x18\x02 \x01(\tB\v\xbaH\x04r\x02(\x10\x88\xb5\x18\x02R\x04code\x12!\n" +
+	"\x04both\x18\x03 \x01(\tB\r\xbaH\x06r\x04\x18\b(\n" +
+	"\x88\xb5\x18\x03R\x04both\x12\x1f\n" +
+	"\x04blob\x18\x04 \x01(\fB\v\xbaH\x04z\x02\x18\n" +
+	"\x88\xb5\x18\x01R\x04blob\x12&\n" +
+	"\x04tags\x18\x05 \x03(\tB\x12\xbaH\v\x92\x01\b\x10\x03\"\x04r\x02\x18\x04\x88\xb5\x18\x03R\x04tags\x12 \n" +
+	"\x06counts\x18\x06 \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10\x02R\x06counts\x12$\n" +
+	"\x04kind\x18\a \x01(\x0e2\x10.fixture.v1.KindR\x04kind\x12\x12\n" +
+	"\x04flag\x18\b \x01(\bR\x04flag\x12\x14\n" +
+	"\x05small\x18\t \x01(\rR\x05small\x12*\n" +
+	"\x02at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x126\n" +
+	"\x05inner\x18\v \x01(\v2 .fixture.v1.BoundedRequest.InnerR\x05inner\x12!\n" +
+	"\x05token\x18\f \x01(\tB\v\xbaH\x04r\x02\x18\x04\x88\xb5\x18\x04R\x05token\x1a(\n" +
+	"\x05Inner\x12\x1f\n" +
+	"\x04note\x18\x01 \x01(\tB\v\xbaH\x04r\x02\x18\x03\x88\xb5\x18\x03R\x04note\"+\n" +
+	"\x0fBoundedResponse\x12\x18\n" +
+	"\aprinted\x18\x01 \x01(\tR\aprinted\"\xb0\x03\n" +
 	"\vEchoRequest\x12\x18\n" +
 	"\x04text\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12\x1a\n" +
 	"\x05media\x18\x02 \x01(\fB\x04\x88\xb5\x18\x01R\x05media\x12\x1f\n" +
@@ -707,9 +967,10 @@ const file_fixture_v1_fixture_proto_rawDesc = "" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\n" +
 	"\n" +
 	"\x06KIND_A\x10\x01\x12\x12\n" +
-	"\x0eKIND_TWO_WORDS\x10\x022H\n" +
+	"\x0eKIND_TWO_WORDS\x10\x022\x8c\x01\n" +
 	"\vEchoService\x129\n" +
-	"\x04Echo\x12\x17.fixture.v1.EchoRequest\x1a\x18.fixture.v1.EchoResponseB\xaa\x01\n" +
+	"\x04Echo\x12\x17.fixture.v1.EchoRequest\x1a\x18.fixture.v1.EchoResponse\x12B\n" +
+	"\aBounded\x12\x1a.fixture.v1.BoundedRequest\x1a\x1b.fixture.v1.BoundedResponseB\xaa\x01\n" +
 	"\x0ecom.fixture.v1B\fFixtureProtoP\x01ZAtelephone.computer/tools/codegen/fixture/gen/fixture/v1;fixturev1\xa2\x02\x03FXX\xaa\x02\n" +
 	"Fixture.V1\xca\x02\n" +
 	"Fixture\\V1\xe2\x02\x16Fixture\\V1\\GPBMetadata\xea\x02\vFixture::V1b\x06proto3"
@@ -727,46 +988,54 @@ func file_fixture_v1_fixture_proto_rawDescGZIP() []byte {
 }
 
 var file_fixture_v1_fixture_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_fixture_v1_fixture_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_fixture_v1_fixture_proto_goTypes = []any{
 	(Kind)(0),                      // 0: fixture.v1.Kind
-	(*EchoRequest)(nil),            // 1: fixture.v1.EchoRequest
-	(*EchoResponse)(nil),           // 2: fixture.v1.EchoResponse
-	(*Said)(nil),                   // 3: fixture.v1.Said
-	(*Notes)(nil),                  // 4: fixture.v1.Notes
-	(*Captions)(nil),               // 5: fixture.v1.Captions
-	(*Wrapped)(nil),                // 6: fixture.v1.Wrapped
-	(*Credential)(nil),             // 7: fixture.v1.Credential
-	(*EchoRequest_Part)(nil),       // 8: fixture.v1.EchoRequest.Part
-	nil,                            // 9: fixture.v1.Notes.KeysEntry
-	nil,                            // 10: fixture.v1.Notes.NotesEntry
-	nil,                            // 11: fixture.v1.Notes.DraftsEntry
-	nil,                            // 12: fixture.v1.Notes.CountsEntry
-	nil,                            // 13: fixture.v1.Captions.CaptionsEntry
-	(*timestamppb.Timestamp)(nil),  // 14: google.protobuf.Timestamp
-	(*wrapperspb.StringValue)(nil), // 15: google.protobuf.StringValue
+	(*BoundedRequest)(nil),         // 1: fixture.v1.BoundedRequest
+	(*BoundedResponse)(nil),        // 2: fixture.v1.BoundedResponse
+	(*EchoRequest)(nil),            // 3: fixture.v1.EchoRequest
+	(*EchoResponse)(nil),           // 4: fixture.v1.EchoResponse
+	(*Said)(nil),                   // 5: fixture.v1.Said
+	(*Notes)(nil),                  // 6: fixture.v1.Notes
+	(*Captions)(nil),               // 7: fixture.v1.Captions
+	(*Wrapped)(nil),                // 8: fixture.v1.Wrapped
+	(*Credential)(nil),             // 9: fixture.v1.Credential
+	(*BoundedRequest_Inner)(nil),   // 10: fixture.v1.BoundedRequest.Inner
+	(*EchoRequest_Part)(nil),       // 11: fixture.v1.EchoRequest.Part
+	nil,                            // 12: fixture.v1.Notes.KeysEntry
+	nil,                            // 13: fixture.v1.Notes.NotesEntry
+	nil,                            // 14: fixture.v1.Notes.DraftsEntry
+	nil,                            // 15: fixture.v1.Notes.CountsEntry
+	nil,                            // 16: fixture.v1.Captions.CaptionsEntry
+	(*timestamppb.Timestamp)(nil),  // 17: google.protobuf.Timestamp
+	(*wrapperspb.StringValue)(nil), // 18: google.protobuf.StringValue
 }
 var file_fixture_v1_fixture_proto_depIdxs = []int32{
-	0,  // 0: fixture.v1.EchoRequest.kind:type_name -> fixture.v1.Kind
-	8,  // 1: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
-	8,  // 2: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
-	14, // 3: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
-	9,  // 4: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
-	10, // 5: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
-	11, // 6: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
-	12, // 7: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
-	5,  // 8: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
-	13, // 9: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
-	15, // 10: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
-	15, // 11: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
-	8,  // 12: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
-	1,  // 13: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
-	2,  // 14: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
-	14, // [14:15] is the sub-list for method output_type
-	13, // [13:14] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	0,  // 0: fixture.v1.BoundedRequest.kind:type_name -> fixture.v1.Kind
+	17, // 1: fixture.v1.BoundedRequest.at:type_name -> google.protobuf.Timestamp
+	10, // 2: fixture.v1.BoundedRequest.inner:type_name -> fixture.v1.BoundedRequest.Inner
+	0,  // 3: fixture.v1.EchoRequest.kind:type_name -> fixture.v1.Kind
+	11, // 4: fixture.v1.EchoRequest.part:type_name -> fixture.v1.EchoRequest.Part
+	11, // 5: fixture.v1.EchoRequest.parts:type_name -> fixture.v1.EchoRequest.Part
+	17, // 6: fixture.v1.EchoRequest.at:type_name -> google.protobuf.Timestamp
+	12, // 7: fixture.v1.Notes.keys:type_name -> fixture.v1.Notes.KeysEntry
+	13, // 8: fixture.v1.Notes.notes:type_name -> fixture.v1.Notes.NotesEntry
+	14, // 9: fixture.v1.Notes.drafts:type_name -> fixture.v1.Notes.DraftsEntry
+	15, // 10: fixture.v1.Notes.counts:type_name -> fixture.v1.Notes.CountsEntry
+	7,  // 11: fixture.v1.Captions.next:type_name -> fixture.v1.Captions
+	16, // 12: fixture.v1.Captions.captions:type_name -> fixture.v1.Captions.CaptionsEntry
+	18, // 13: fixture.v1.Wrapped.label:type_name -> google.protobuf.StringValue
+	18, // 14: fixture.v1.Wrapped.draft:type_name -> google.protobuf.StringValue
+	11, // 15: fixture.v1.Captions.CaptionsEntry.value:type_name -> fixture.v1.EchoRequest.Part
+	3,  // 16: fixture.v1.EchoService.Echo:input_type -> fixture.v1.EchoRequest
+	1,  // 17: fixture.v1.EchoService.Bounded:input_type -> fixture.v1.BoundedRequest
+	4,  // 18: fixture.v1.EchoService.Echo:output_type -> fixture.v1.EchoResponse
+	2,  // 19: fixture.v1.EchoService.Bounded:output_type -> fixture.v1.BoundedResponse
+	18, // [18:20] is the sub-list for method output_type
+	16, // [16:18] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_fixture_v1_fixture_proto_init() }
@@ -774,7 +1043,7 @@ func file_fixture_v1_fixture_proto_init() {
 	if File_fixture_v1_fixture_proto != nil {
 		return
 	}
-	file_fixture_v1_fixture_proto_msgTypes[2].OneofWrappers = []any{
+	file_fixture_v1_fixture_proto_msgTypes[4].OneofWrappers = []any{
 		(*Said_Text)(nil),
 		(*Said_Joined)(nil),
 	}
@@ -784,7 +1053,7 @@ func file_fixture_v1_fixture_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fixture_v1_fixture_proto_rawDesc), len(file_fixture_v1_fixture_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -6,6 +6,9 @@ version: v2
 clean: true
 managed:
   enabled: true
+  # protovalidate's rules keep their own go_package, as in buf.gen.yaml.
+  disable:
+    - module: buf.build/bufbuild/protovalidate
   override:
     - file_option: go_package_prefix
       value: telephone.computer/shared/gen

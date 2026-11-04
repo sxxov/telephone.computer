@@ -32,6 +32,10 @@ func (echo) Echo(_ context.Context, req fixturev1server.EchoRequest) (*v1.EchoRe
 	return &v1.EchoResponse{Printed: fmt.Sprintf("%+v", req), Lengths: lengths}, nil
 }
 
+func (echo) Bounded(_ context.Context, req fixturev1server.BoundedRequest) (*v1.BoundedResponse, error) {
+	return &v1.BoundedResponse{Printed: fmt.Sprintf("%+v", req)}, nil
+}
+
 func call(t *testing.T, req *v1.EchoRequest) *v1.EchoResponse {
 	t.Helper()
 	srv := serve(t, generated)

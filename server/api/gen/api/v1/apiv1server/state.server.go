@@ -20,10 +20,11 @@ type StateServer interface {
 	GetState(ctx context.Context, req GetStateRequest) (*v1.GetStateResponse, error)
 }
 
-// NewStateServiceHandler serves srv over Connect, at the path it returns. Its codecs, which no option
-// replaces, fail a request that does not decode without quoting it.
+// NewStateServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
+// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than
+// ReadBytesMax: no option replaces either.
 func NewStateServiceHandler(srv StateServer, opts ...connect.HandlerOption) (string, http.Handler) {
-	return apiv1connect.NewStateServiceHandler(stateService{srv}, withCodecs(opts)...)
+	return apiv1connect.NewStateServiceHandler(stateService{srv}, withFixed(opts)...)
 }
 
 type stateService struct{ srv StateServer }

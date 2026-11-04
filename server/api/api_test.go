@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
@@ -250,18 +252,52 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	}
 }
 
+// revoke serves api.v1.DeviceService, whose Revoke calls the function. Revoke's request bounds no length (its device
+// id's uuid format is no bound tools/codegen counts), so the call has no read limit of its own and reads what every
+// service shares. The other calls answer empty.
+type revoke func(context.Context) (*apiv1.DeviceServiceRevokeResponse, error)
+
+func (r revoke) Revoke(ctx context.Context, _ apiv1server.DeviceServiceRevokeRequest) (*apiv1.DeviceServiceRevokeResponse,
+	error,
+) {
+	return r(ctx)
+}
+
+func (revoke) List(context.Context, apiv1server.DeviceServiceListRequest) (*apiv1.DeviceServiceListResponse, error) {
+	return &apiv1.DeviceServiceListResponse{}, nil
+}
+
+func (revoke) SetPushRegistration(context.Context, apiv1server.SetPushRegistrationRequest) (
+	*apiv1.SetPushRegistrationResponse, error,
+) {
+	return &apiv1.SetPushRegistrationResponse{}, nil
+}
+
+func (revoke) ReportSetup(context.Context, apiv1server.ReportSetupRequest) (*apiv1.ReportSetupResponse, error) {
+	return &apiv1.ReportSetupResponse{}, nil
+}
+
 // JSON carries a window's media base64-encoded, a third larger than the bytes. A JSON body holding a full window's
-// media, padded to the read limit, reaches the handler; one byte more is refused before the handler runs.
+// media, padded to the limit every service shares, reaches the handler of a call with no limit of its own; one byte
+// more is refused before the handler runs.
 func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
 	t.Parallel()
+	if n, ok := apiv1server.ReadBytesMax(apiv1connect.DeviceServiceRevokeProcedure); ok {
+		t.Fatalf("Revoke has a read limit of its own, %d: serve this test through a call that has none", n)
+	}
 	reached := 0
-	ts, _ := apitest.ServeState(logging.New(io.Discard), func(context.Context) (*apiv1.GetStateResponse, error) {
+	mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(revoke(func(context.Context) (
+		*apiv1.DeviceServiceRevokeResponse, error,
+	) {
 		reached++
-		return &apiv1.GetStateResponse{}, nil
-	})
+		return &apiv1.DeviceServiceRevokeResponse{}, nil
+	})))
+	ts := apitest.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
 	media := base64.StdEncoding.EncodeToString(make([]byte, window.MediaBytesMax))
-	frame := `{"media":"` + media + `","text":""}` // fields GetState lacks, which JSON decoding drops
+	// Fields Revoke lacks, which JSON decoding drops, beside a device id its rules pass.
+	frame := `{"deviceId":"00000000-0000-4000-8000-000000000001","media":"` + media + `","text":""}`
 	if len(frame) > api.RequestBytesMax {
 		t.Fatalf("a window's media as JSON is %d bytes, over the read limit of %d", len(frame), api.RequestBytesMax)
 	}
@@ -270,7 +306,7 @@ func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
 		status int
 	}{{api.RequestBytesMax, http.StatusOK}, {api.RequestBytesMax + 1, http.StatusTooManyRequests}} {
 		body := frame[:len(frame)-2] + strings.Repeat("a", tc.size-len(frame)) + `"}`
-		res, err := ts.Client().Post(ts.URL+apiv1connect.StateServiceGetStateProcedure, "application/json",
+		res, err := ts.Client().Post(ts.URL+apiv1connect.DeviceServiceRevokeProcedure, "application/json",
 			strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
@@ -372,6 +408,35 @@ func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
 	}
 	if reached != 1 {
 		t.Errorf("the handler ran %d times, want once: for the header within the limit", reached)
+	}
+}
+
+// A call's own read limit, which its handler applies last, only ever narrows the limit every service shares: a call
+// whose schema allows more than that is held to it by no option.
+func TestNoCallReadsMoreThanEveryServiceShares(t *testing.T) {
+	t.Parallel()
+	calls, limited := 0, 0
+	pkg := apiv1.File_api_v1_state_proto.Package() // every file in api.v1, whose calls apiv1server serves
+	protoregistry.GlobalFiles.RangeFilesByPackage(pkg, func(file protoreflect.FileDescriptor) bool {
+		for i := range file.Services().Len() {
+			svc := file.Services().Get(i)
+			for j := range svc.Methods().Len() {
+				procedure := "/" + string(svc.FullName()) + "/" + string(svc.Methods().Get(j).Name())
+				calls++
+				n, ok := apiv1server.ReadBytesMax(procedure)
+				if !ok {
+					continue
+				}
+				limited++
+				if n > api.RequestBytesMax {
+					t.Errorf("%s reads %d bytes, over the %d every service shares", procedure, n, api.RequestBytesMax)
+				}
+			}
+		}
+		return true
+	})
+	if limited == 0 {
+		t.Errorf("none of the %d calls in %s has a limit of its own, want the bounded ones to", calls, pkg)
 	}
 }
 

@@ -24,10 +24,11 @@ type AuthServer interface {
 	SignOut(ctx context.Context, req SignOutRequest) (*v1.SignOutResponse, error)
 }
 
-// NewAuthServiceHandler serves srv over Connect, at the path it returns. Its codecs, which no option
-// replaces, fail a request that does not decode without quoting it.
+// NewAuthServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
+// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than
+// ReadBytesMax: no option replaces either.
 func NewAuthServiceHandler(srv AuthServer, opts ...connect.HandlerOption) (string, http.Handler) {
-	return apiv1connect.NewAuthServiceHandler(authService{srv}, withCodecs(opts)...)
+	return apiv1connect.NewAuthServiceHandler(authService{srv}, withFixed(opts)...)
 }
 
 type authService struct{ srv AuthServer }

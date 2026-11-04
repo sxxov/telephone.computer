@@ -17,6 +17,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
@@ -26,7 +28,6 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
-	"telephone.computer/shared/window"
 )
 
 // environment is a staging server's over the data directory dir, replicated to the directory replica, listening on a
@@ -204,9 +205,10 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
-// SignIn is the one call admitted without a session, so AuthService reads at most authBytesMax of a body: a SignIn as
-// large as a window's media, which the limit every service shares would read whole, is refused with ResourceExhausted.
-func TestASignInOverItsServicesLimitIsRefused(t *testing.T) {
+// SignIn is the one call admitted without a session, so it reads no more of a body than its schema allows
+// (apiv1server.ReadBytesMax): a SignIn whose ID token alone is that long, which the limit every service shares would
+// read whole, is refused with ResourceExhausted.
+func TestASignInOverItsSchemasLimitIsRefused(t *testing.T) {
 	t.Parallel()
 	dev := map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}
 	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), dev), io.Discard)
@@ -222,10 +224,15 @@ func TestASignInOverItsServicesLimitIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.IdToken = strings.Repeat("a", window.MediaBytesMax)
+	limit, ok := apiv1server.ReadBytesMax(apiv1connect.AuthServiceSignInProcedure)
+	if !ok || limit >= api.RequestBytesMax {
+		t.Fatalf("SignIn reads %d bytes, bounded %t; want fewer than the %d every service shares", limit, ok,
+			api.RequestBytesMax)
+	}
+	req.IdToken = strings.Repeat("a", limit)
 	_, err = apiv1connect.NewAuthServiceClient(http.DefaultClient, url).SignIn(t.Context(), req)
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
-		t.Fatalf("a SignIn of %d bytes without a session = %v, want ResourceExhausted", window.MediaBytesMax, err)
+		t.Fatalf("a SignIn of over %d bytes without a session = %v, want ResourceExhausted", limit, err)
 	}
 }
 

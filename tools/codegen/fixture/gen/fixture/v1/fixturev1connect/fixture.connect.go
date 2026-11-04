@@ -37,12 +37,16 @@ const (
 const (
 	// EchoServiceEchoProcedure is the fully-qualified name of the EchoService's Echo RPC.
 	EchoServiceEchoProcedure = "/fixture.v1.EchoService/Echo"
+	// EchoServiceBoundedProcedure is the fully-qualified name of the EchoService's Bounded RPC.
+	EchoServiceBoundedProcedure = "/fixture.v1.EchoService/Bounded"
 )
 
 // EchoServiceClient is a client for the fixture.v1.EchoService service.
 type EchoServiceClient interface {
-	// Echo describes the request its handler saw.
+	// Echo describes the request its handler saw. Its request bounds no field, so the call has no read limit.
 	Echo(context.Context, *v1.EchoRequest) (*v1.EchoResponse, error)
+	// Bounded describes the request its handler saw, whose every field its rules bound: the call has a read limit.
+	Bounded(context.Context, *v1.BoundedRequest) (*v1.BoundedResponse, error)
 }
 
 // NewEchoServiceClient constructs a client for the fixture.v1.EchoService service. By default, it
@@ -62,12 +66,19 @@ func NewEchoServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(echoServiceMethods.ByName("Echo")),
 			connect.WithClientOptions(opts...),
 		),
+		bounded: connect.NewClient[v1.BoundedRequest, v1.BoundedResponse](
+			httpClient,
+			baseURL+EchoServiceBoundedProcedure,
+			connect.WithSchema(echoServiceMethods.ByName("Bounded")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // echoServiceClient implements EchoServiceClient.
 type echoServiceClient struct {
-	echo *connect.Client[v1.EchoRequest, v1.EchoResponse]
+	echo    *connect.Client[v1.EchoRequest, v1.EchoResponse]
+	bounded *connect.Client[v1.BoundedRequest, v1.BoundedResponse]
 }
 
 // Echo calls fixture.v1.EchoService.Echo.
@@ -79,10 +90,21 @@ func (c *echoServiceClient) Echo(ctx context.Context, req *v1.EchoRequest) (*v1.
 	return nil, err
 }
 
+// Bounded calls fixture.v1.EchoService.Bounded.
+func (c *echoServiceClient) Bounded(ctx context.Context, req *v1.BoundedRequest) (*v1.BoundedResponse, error) {
+	response, err := c.bounded.CallUnary(ctx, connect.NewRequest(req))
+	if response != nil {
+		return response.Msg, err
+	}
+	return nil, err
+}
+
 // EchoServiceHandler is an implementation of the fixture.v1.EchoService service.
 type EchoServiceHandler interface {
-	// Echo describes the request its handler saw.
+	// Echo describes the request its handler saw. Its request bounds no field, so the call has no read limit.
 	Echo(context.Context, *v1.EchoRequest) (*v1.EchoResponse, error)
+	// Bounded describes the request its handler saw, whose every field its rules bound: the call has a read limit.
+	Bounded(context.Context, *v1.BoundedRequest) (*v1.BoundedResponse, error)
 }
 
 // NewEchoServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -98,10 +120,18 @@ func NewEchoServiceHandler(svc EchoServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(echoServiceMethods.ByName("Echo")),
 		connect.WithHandlerOptions(opts...),
 	)
+	echoServiceBoundedHandler := connect.NewUnaryHandlerSimple(
+		EchoServiceBoundedProcedure,
+		svc.Bounded,
+		connect.WithSchema(echoServiceMethods.ByName("Bounded")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/fixture.v1.EchoService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case EchoServiceEchoProcedure:
 			echoServiceEchoHandler.ServeHTTP(w, r)
+		case EchoServiceBoundedProcedure:
+			echoServiceBoundedHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -113,4 +143,8 @@ type UnimplementedEchoServiceHandler struct{}
 
 func (UnimplementedEchoServiceHandler) Echo(context.Context, *v1.EchoRequest) (*v1.EchoResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("fixture.v1.EchoService.Echo is not implemented"))
+}
+
+func (UnimplementedEchoServiceHandler) Bounded(context.Context, *v1.BoundedRequest) (*v1.BoundedResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("fixture.v1.EchoService.Bounded is not implemented"))
 }

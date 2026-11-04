@@ -29,10 +29,11 @@ type DeviceServer interface {
 	ReportSetup(ctx context.Context, req ReportSetupRequest) (*v1.ReportSetupResponse, error)
 }
 
-// NewDeviceServiceHandler serves srv over Connect, at the path it returns. Its codecs, which no option
-// replaces, fail a request that does not decode without quoting it.
+// NewDeviceServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
+// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than
+// ReadBytesMax: no option replaces either.
 func NewDeviceServiceHandler(srv DeviceServer, opts ...connect.HandlerOption) (string, http.Handler) {
-	return apiv1connect.NewDeviceServiceHandler(deviceService{srv}, withCodecs(opts)...)
+	return apiv1connect.NewDeviceServiceHandler(deviceService{srv}, withFixed(opts)...)
 }
 
 type deviceService struct{ srv DeviceServer }

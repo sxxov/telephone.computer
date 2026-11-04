@@ -19,8 +19,6 @@ import (
 	"syscall"
 	"time"
 
-	"connectrpc.com/connect"
-
 	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
@@ -48,11 +46,6 @@ const drainTimeout = killTimeout - time.Second
 // reportsTimeout bounds how long the last error reports may take to send once the server has stopped: half
 // of what drainTimeout leaves of killTimeout.
 const reportsTimeout = (killTimeout - drainTimeout) / 2
-
-// authBytesMax bounds an AuthService request body. SignIn is the one call the gate admits without a session, and it
-// carries an ID token within SignInRequest.id_token's max_len, a nonce and a device's description, so a caller with no
-// session costs authBytesMax of memory, not api.RequestBytesMax.
-const authBytesMax = 64 << 10
 
 func main() {
 	logs, filter, err := harden.Output() // only the logger writes to stderr
@@ -117,9 +110,9 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	ids := identity.New(data.Control, tokens, cfg.PublicURL, logger)
 	mux := api.NewMux(logger, session.Gate(data.Control))
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
-	// Each Connect service mounts here, through its generated server package.
-	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids),
-		connect.WithReadMaxBytes(authBytesMax))
+	// Each Connect service mounts here, through its generated server package, whose handlers read no more of a request
+	// than its schema allows (apiv1server.ReadBytesMax).
+	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
 	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
 
 	listener, err := net.Listen("tcp", cfg.Addr)

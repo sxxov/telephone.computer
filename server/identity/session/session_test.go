@@ -11,6 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
@@ -86,6 +88,23 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 		}
 		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
 			t.Errorf("%s: the refusal quotes the session %s: %v", name, form, err)
+		}
+	}
+}
+
+// A call the gate admits without a session costs whoever makes it nothing, so it reads no more of a body than its
+// schema allows: each such procedure's request is bounded (apiv1server.ReadBytesMax), within the limit every service
+// shares.
+func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
+	t.Parallel()
+	if len(session.Public()) == 0 {
+		t.Fatal("no call is admitted without a session, so SignIn cannot be made")
+	}
+	for _, procedure := range session.Public() {
+		n, ok := apiv1server.ReadBytesMax(procedure)
+		if !ok || n >= api.RequestBytesMax {
+			t.Errorf("%s, admitted without a session, reads %d bytes, bounded %t; want its schema to bound it under %d",
+				procedure, n, ok, api.RequestBytesMax)
 		}
 	}
 }

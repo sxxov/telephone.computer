@@ -1,0 +1,131 @@
+package fixture
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	v1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
+	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1connect"
+	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
+)
+
+// widest is BoundedRequest at its largest as binary: four-byte runes up to each rune bound, every byte bound full, and
+// negative varints, ten bytes each.
+func widest() *v1.BoundedRequest {
+	const r = "\U0001F600" // four bytes
+	return &v1.BoundedRequest{
+		Name: strings.Repeat(r, 8), Code: strings.Repeat("c", 16), Both: r + r + "ab", Blob: make([]byte, 10),
+		Tags: []string{strings.Repeat(r, 4), strings.Repeat(r, 4), strings.Repeat(r, 4)}, Counts: []int64{-1, -1},
+		Kind: v1.Kind(-1), Flag: true, Small: math.MaxUint32, At: &timestamppb.Timestamp{Seconds: -1, Nanos: -1},
+		Inner: &v1.BoundedRequest_Inner{Note: strings.Repeat(r, 3)}, Token: strings.Repeat(r, 4),
+	}
+}
+
+// longest is BoundedRequest at its longest as JSON: control characters, six bytes each as \u00XX, up to each bound,
+// and the longest numbers, enum name and timestamp protojson writes.
+func longest() *v1.BoundedRequest {
+	const c = "\x01"
+	return &v1.BoundedRequest{
+		Name: strings.Repeat(c, 8), Code: strings.Repeat(c, 16), Both: strings.Repeat(c, 8), Blob: make([]byte, 10),
+		Tags:   []string{strings.Repeat(c, 4), strings.Repeat(c, 4), strings.Repeat(c, 4)},
+		Counts: []int64{math.MinInt64, math.MinInt64}, Kind: v1.Kind_KIND_TWO_WORDS, Flag: true, Small: math.MaxUint32,
+		At:    timestamppb.New(time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)),
+		Inner: &v1.BoundedRequest_Inner{Note: strings.Repeat(c, 3)}, Token: strings.Repeat(c, 4),
+	}
+}
+
+// sized is a request whose binary encoding is n bytes, padded by a field a newer schema might add.
+func sized(n int) (*v1.BoundedRequest, error) {
+	for pad := n; pad >= 0; pad-- {
+		req := &v1.BoundedRequest{}
+		req.ProtoReflect().SetUnknown(protowire.AppendBytes(protowire.AppendTag(nil, 1000, protowire.BytesType),
+			make([]byte, pad)))
+		if proto.Size(req) == n {
+			return req, nil
+		}
+	}
+	return nil, fmt.Errorf("no padded request is %d bytes", n)
+}
+
+// bounded calls Bounded on srv with req.
+func bounded(srv *served, req *v1.BoundedRequest, opts ...connect.ClientOption) error {
+	_, err := fixturev1connect.NewEchoServiceClient(srv.Client(), srv.URL, opts...).Bounded(context.Background(), req)
+	return err
+}
+
+// A call whose request the schema bounds reads no more than the schema allows. Its handler reads a request with every
+// field at its largest, as binary and as JSON, and one exactly at the limit, and refuses one byte more with
+// ResourceExhausted, before any interceptor, even served with a looser limit.
+func TestACallReadsNoMoreThanItsSchemaAllows(t *testing.T) {
+	t.Parallel()
+	limit, ok := fixturev1server.ReadBytesMax(fixturev1connect.EchoServiceBoundedProcedure)
+	if !ok {
+		t.Fatal("Bounded has no read limit")
+	}
+	binary, err := proto.Marshal(widest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	json, err := protojson.Marshal(longest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The binary bound is reached exactly (tools/codegen's limits test adds it up), and JSON's within the bytes a
+	// zero-valued enum name and false would add, and the spaces protojson may leave out.
+	if len(binary) != 229 {
+		t.Errorf("the largest request as binary is %d bytes, want 229", len(binary))
+	}
+	if len(json) > limit {
+		t.Errorf("the largest request as JSON is %d bytes, over the limit of %d", len(json), limit)
+	}
+	at, err := sized(limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over, err := sized(limit + 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := serve(t, generated)
+	for name, err := range map[string]error{
+		"the largest request as binary":             bounded(srv, widest()),
+		"the largest request as JSON":               bounded(srv, longest(), connect.WithProtoJSON()),
+		fmt.Sprintf("a request of %d bytes", limit): bounded(srv, at),
+	} {
+		if err != nil {
+			t.Errorf("%s: %v, want it read", name, err)
+		}
+	}
+	if n := srv.intercepted.Load(); n != 3 {
+		t.Errorf("%d calls reached the interceptors, want 3", n)
+	}
+	for name, opts := range map[string][]connect.HandlerOption{
+		"its own options": nil, "a looser limit": {connect.WithReadMaxBytes(2 * limit)},
+	} {
+		srv := serve(t, generated, opts...)
+		if err := bounded(srv, over); connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Errorf("served with %s, a request of %d bytes: %v, want ResourceExhausted", name, limit+1, err)
+		}
+		if n := srv.intercepted.Load(); n != 0 {
+			t.Errorf("served with %s, %d calls reached the interceptors, want none", name, n)
+		}
+	}
+}
+
+// A call whose request holds a field no rule bounds has no read limit of its own: it reads what its options allow.
+func TestACallWithAnUnboundedFieldHasNoLimit(t *testing.T) {
+	t.Parallel()
+	if n, ok := fixturev1server.ReadBytesMax(fixturev1connect.EchoServiceEchoProcedure); ok {
+		t.Errorf("Echo, whose text no rule bounds, has a read limit of %d", n)
+	}
+}

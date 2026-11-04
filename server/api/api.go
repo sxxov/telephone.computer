@@ -81,8 +81,9 @@ func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 }
 
 // Mount serves a Connect service with the options every service shares, then opts, which override them for this
-// service alone, such as a smaller read limit. newHandler is the constructor in the service's generated server
-// package, such as apiv1server.NewStateServiceHandler, which installs the codecs whose decode errors quote nothing; srv
+// service alone. newHandler is the constructor in the service's generated server package, such as
+// apiv1server.NewStateServiceHandler, which installs the codecs whose decode errors quote nothing and, for each call
+// whose schema bounds its request, that schema's read limit (apiv1server.ReadBytesMax), which no option replaces; srv
 // implements the service.
 func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S,
 	opts ...connect.HandlerOption,

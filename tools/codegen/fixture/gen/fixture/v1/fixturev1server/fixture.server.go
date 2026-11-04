@@ -17,20 +17,27 @@ import (
 // content is sensitive.Text or sensitive.Media, and whose secrets are sensitive.Secret, never as the proto
 // message. Headers travel in the context (connect.CallInfoForHandlerContext).
 type EchoServer interface {
-	// Echo describes the request its handler saw.
+	// Echo describes the request its handler saw. Its request bounds no field, so the call has no read limit.
 	Echo(ctx context.Context, req EchoRequest) (*v1.EchoResponse, error)
+	// Bounded describes the request its handler saw, whose every field its rules bound: the call has a read limit.
+	Bounded(ctx context.Context, req BoundedRequest) (*v1.BoundedResponse, error)
 }
 
-// NewEchoServiceHandler serves srv over Connect, at the path it returns. Its codecs, which no option
-// replaces, fail a request that does not decode without quoting it.
+// NewEchoServiceHandler serves srv over Connect, at the path it returns. Its codecs fail a request that
+// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than
+// ReadBytesMax: no option replaces either.
 func NewEchoServiceHandler(srv EchoServer, opts ...connect.HandlerOption) (string, http.Handler) {
-	return fixturev1connect.NewEchoServiceHandler(echoService{srv}, withCodecs(opts)...)
+	return fixturev1connect.NewEchoServiceHandler(echoService{srv}, withFixed(opts)...)
 }
 
 type echoService struct{ srv EchoServer }
 
 func (s echoService) Echo(ctx context.Context, req *v1.EchoRequest) (*v1.EchoResponse, error) {
 	return s.srv.Echo(ctx, fromEchoRequest(req))
+}
+
+func (s echoService) Bounded(ctx context.Context, req *v1.BoundedRequest) (*v1.BoundedResponse, error) {
+	return s.srv.Bounded(ctx, fromBoundedRequest(req))
 }
 
 // EchoRequest is fixture.v1.EchoRequest as a handler receives it.
@@ -89,5 +96,67 @@ type EchoRequest_Part struct {
 func fromEchoRequest_Part(m *v1.EchoRequest_Part) EchoRequest_Part {
 	return EchoRequest_Part{
 		Caption: sensitive.NewText(m.GetCaption()),
+	}
+}
+
+// BoundedRequest is fixture.v1.BoundedRequest as a handler receives it.
+type BoundedRequest struct {
+	// Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+	Name sensitive.Text
+	// Text bounded in bytes.
+	Code string
+	// Text bounded in both, whichever is tighter counting.
+	Both string
+	// Bytes, as base64 in JSON.
+	Blob sensitive.Media
+	// Repeated text, bounded in count and in each item's runes.
+	Tags []string
+	// Repeated numbers, packed or not.
+	Counts []int64
+	// An enum.
+	Kind v1.Kind
+	// A boolean.
+	Flag bool
+	// A number.
+	Small uint32
+	// A timestamp.
+	At time.Time
+	// A message, bounded in turn.
+	Inner BoundedRequest_Inner
+	// A secret.
+	Token sensitive.Secret
+}
+
+func fromBoundedRequest(m *v1.BoundedRequest) BoundedRequest {
+	r := BoundedRequest{
+		Name:  sensitive.NewText(m.GetName()),
+		Code:  m.GetCode(),
+		Both:  m.GetBoth(),
+		Blob:  sensitive.NewMedia(m.GetBlob()),
+		Kind:  m.GetKind(),
+		Flag:  m.GetFlag(),
+		Small: m.GetSmall(),
+		At:    m.GetAt().AsTime(),
+		Inner: fromBoundedRequest_Inner(m.GetInner()),
+		Token: sensitive.NewSecret(m.GetToken()),
+	}
+	for _, v := range m.GetTags() {
+		r.Tags = append(r.Tags, v)
+	}
+	for _, v := range m.GetCounts() {
+		r.Counts = append(r.Counts, v)
+	}
+	return r
+}
+
+// BoundedRequest_Inner is fixture.v1.BoundedRequest.Inner as a handler receives it.
+type BoundedRequest_Inner struct {
+	// Text bounded in runes.
+	Note string
+}
+
+func fromBoundedRequest_Inner(m *v1.BoundedRequest_Inner) BoundedRequest_Inner {
+	return BoundedRequest_Inner{
+		Note: m.GetNote(),
 	}
 }

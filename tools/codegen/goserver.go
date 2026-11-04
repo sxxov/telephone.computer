@@ -30,37 +30,60 @@ var errShape = errors.New("a shape check:sensitivity refuses, so the server pack
 // goServer writes the server's side of each server API, in a package beside its Connect code: per service, the
 // interface its handlers implement, whose requests are plain structs with content and secrets in shared/sensitive
 // types, and the Connect handler that converts each request before a handler sees it, with codecs whose errors quote
-// nothing (serverCodecs). A method with no side effects may take no field that may not print (unfitForURL). prefix is
-// the output directory's import path.
+// nothing (serverCodecs) and each call's read limit from its schema's bounds (serverLimits). A method with no side
+// effects may take no field that may not print (unfitForURL). prefix is the output directory's import path.
 func goServer(gen *protogen.Plugin, files []*protogen.File, prefix string) error {
 	if prefix == "" {
 		return errors.New("go-server needs go_package_prefix, the import path of its output directory")
 	}
 	s := &server{seen: map[*protogen.Message]bool{}}
-	packages := map[string]bool{}
+	packages := map[string]*serverPackage{}
+	var order []*serverPackage
 	for _, f := range files {
 		if len(f.Services) == 0 {
 			continue
 		}
 		dir := path.Dir(f.Desc.Path()) + "/" + string(f.GoPackageName) + scope.ServerSuffix
 		pkg := protogen.GoImportPath(prefix + "/" + dir)
-		if !packages[dir] {
-			packages[dir] = true
-			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), string(f.GoPackageName)+scope.ServerSuffix)
+		if packages[dir] == nil {
+			packages[dir] = &serverPackage{dir: dir, path: pkg, name: string(f.GoPackageName) + scope.ServerSuffix}
+			order = append(order, packages[dir])
+			serverCodecs(gen.NewGeneratedFile(dir+"/codecs.codegen.go", pkg), packages[dir].name)
 		}
 		s.g = gen.NewGeneratedFile(dir+"/"+path.Base(f.GeneratedFilenamePrefix)+".server.go", pkg)
+		s.pkg = packages[dir]
 		s.connect = protogen.GoImportPath(string(f.GoImportPath) + "/" + string(f.GoPackageName) + scope.ConnectSuffix)
 		if err := s.file(f); err != nil {
 			return err
 		}
+	}
+	for _, p := range order {
+		serverLimits(gen.NewGeneratedFile(p.dir+"/limits.codegen.go", p.path), p)
 	}
 	return nil
 }
 
 type server struct {
 	g       *protogen.GeneratedFile
+	pkg     *serverPackage
 	connect protogen.GoImportPath
 	seen    map[*protogen.Message]bool // the request structs written so far, for the whole package
+}
+
+// serverPackage is one server package, and the calls of every service it serves, in the schema's order.
+type serverPackage struct {
+	dir, name string
+	path      protogen.GoImportPath
+	calls     []call
+}
+
+// call is one method: its name, its procedure's constant in the Connect package, and its read limit (readLimit), or
+// why its request has none.
+type call struct {
+	method    protoreflect.FullName
+	procedure protogen.GoIdent
+	limit     int
+	unbounded error
 }
 
 func (s *server) file(f *protogen.File) error {
@@ -94,15 +117,19 @@ func (s *server) file(f *protogen.File) error {
 			g.P(m.Comments.Leading, m.GoName, "(ctx ", goContext.Ident("Context"), ", req ", m.Input.GoIdent.GoName, ") (*",
 				m.Output.GoIdent, ", error)")
 			requests = append(requests, m.Input)
+			limit, err := readLimit(m.Input.Desc)
+			s.pkg.calls = append(s.pkg.calls,
+				call{m.Desc.FullName(), s.connect.Ident(svc.GoName + m.GoName + "Procedure"), limit, err})
 		}
 		g.P("}")
 		g.P()
 		impl := lowerCamel(svc.GoName)
-		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns. Its codecs, which no option")
-		g.P("// replaces, fail a request that does not decode without quoting it.")
+		g.P("// New", svc.GoName, "Handler serves srv over Connect, at the path it returns. Its codecs fail a request that")
+		g.P("// does not decode without quoting it, and each call whose request the schema bounds reads no more of one than")
+		g.P("// ReadBytesMax: no option replaces either.")
 		g.P("func New", svc.GoName, "Handler(srv ", name, "Server, opts ...", goConnect.Ident("HandlerOption"), ") (string, ",
 			goHTTP.Ident("Handler"), ") {")
-		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, withCodecs(opts)...)")
+		g.P("return ", s.connect.Ident("New"+svc.GoName+"Handler"), "(", impl, "{srv}, withFixed(opts)...)")
 		g.P("}")
 		g.P()
 		g.P("type ", impl, " struct{ srv ", name, "Server }")
@@ -255,9 +282,9 @@ func serverCodecs(g *protogen.GeneratedFile, pkg string) {
 	g.P(goConnect.Ident("WithCodec"), "(jsonCodec{\"json; charset=utf-8\"}),")
 	g.P("}")
 	g.P()
-	g.P("// withCodecs is opts, then the codecs, so no option replaces them.")
-	g.P("func withCodecs(opts []", goConnect.Ident("HandlerOption"), ") []", goConnect.Ident("HandlerOption"), " {")
-	g.P("return append(", goSlices.Ident("Clip"), "(opts), codecs...)")
+	g.P("// withFixed is opts, then the codecs and the read limits, so no option replaces them.")
+	g.P("func withFixed(opts []", goConnect.Ident("HandlerOption"), ") []", goConnect.Ident("HandlerOption"), " {")
+	g.P("return append(append(", goSlices.Ident("Clip"), "(opts), codecs...), readLimits)")
 	g.P("}")
 	g.P()
 	g.P("type protoCodec struct{}")

@@ -1,0 +1,252 @@
+package main
+
+import (
+	"fmt"
+	"math"
+
+	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	"google.golang.org/protobuf/compiler/protogen"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"telephone.computer/tools/internal/privacy"
+)
+
+// readLimit is the most bytes a request of md can take that its schema allows, encoded as binary (proto.Marshal) or
+// as JSON (protojson.Marshal), whichever is larger: every field at the most its protovalidate rules allow. It is the
+// call's read limit, so a request that takes more is refused before it is decoded. A JSON string counts 6 bytes a
+// rune, protojson's \u00XX for a control character, and each comma the space protojson may add after it. It fails,
+// naming the field, on a field no rule bounds: text or bytes with no maximum length, a repeated field with no maximum
+// count, a field whose rules are ignored, a message that holds itself, or a shape a server request cannot take.
+//
+// A field from a newer schema, which a newer client may send, counts against the limit: the server reads it only as
+// far as the bounds of the fields it knows leave room.
+func readLimit(md protoreflect.MessageDescriptor) (int, error) {
+	s, err := messageSize(md, map[protoreflect.FullName]bool{})
+	if err != nil {
+		return 0, err
+	}
+	if n := max(s.binary, s.json); n <= math.MaxInt32 {
+		return int(n), nil
+	}
+	return 0, fmt.Errorf("%s: its bounds allow more bytes than a read limit holds", md.FullName())
+}
+
+// serverLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the tests and
+// the server read, and the option that applies it, which every handler installs last (serverCodecs' withFixed). A
+// call whose request no rule bounds has none, and a comment says why.
+func serverLimits(g *protogen.GeneratedFile, p *serverPackage) {
+	g.P(header("//"))
+	g.P()
+	g.P("package ", p.name)
+	g.P()
+	g.P("// ReadBytesMax is the most bytes a request of procedure can take that its schema allows, as binary or as JSON,")
+	g.P("// and whether the schema bounds it: a call whose request holds a field no rule bounds has none, and reads what")
+	g.P("// the options it is served with allow. Its handler reads no more of a request.")
+	g.P("func ReadBytesMax(procedure string) (int, bool) {")
+	g.P("n, ok := readBytesMax[procedure]")
+	g.P("return n, ok")
+	g.P("}")
+	g.P()
+	g.P("// readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).")
+	var unbounded []call
+	for _, c := range p.calls {
+		if c.unbounded != nil {
+			unbounded = append(unbounded, c)
+		}
+	}
+	if len(unbounded) > 0 {
+		g.P("// The calls with none, each with the field no rule bounds:")
+		for _, c := range unbounded {
+			g.P("//   - ", c.method, ": ", c.unbounded.Error())
+		}
+	}
+	g.P("var readBytesMax = map[string]int{")
+	for _, c := range p.calls {
+		if c.unbounded == nil {
+			g.P(c.procedure, ": ", c.limit, ",")
+		}
+	}
+	g.P("}")
+	g.P()
+	g.P("// readLimits gives each call ReadBytesMax as its read limit, where it has one.")
+	g.P("var readLimits = ", goConnect.Ident("WithConditionalHandlerOptions"), "(func(spec ", goConnect.Ident("Spec"),
+		") []", goConnect.Ident("HandlerOption"), " {")
+	g.P("if n, ok := ReadBytesMax(spec.Procedure); ok {")
+	g.P("return []", goConnect.Ident("HandlerOption"), "{", goConnect.Ident("WithReadMaxBytes"), "(n)}")
+	g.P("}")
+	g.P("return nil")
+	g.P("})")
+}
+
+// size is the most bytes a message, a field or a value takes as binary and as JSON. A field's counts its tag and its
+// JSON name; a value's does not. Each is held at tooLarge, past which no read limit holds it anyway, so that no sum
+// or product of them overflows.
+type size struct{ binary, json int64 }
+
+const tooLarge = math.MaxInt32 + 1
+
+func (s size) held() size { return size{min(s.binary, tooLarge), min(s.json, tooLarge)} }
+
+// unbounded fails fd, which no rule bounds, saying why.
+func unbounded(fd protoreflect.FieldDescriptor, why string) error {
+	return fmt.Errorf("%s %s", fd.FullName(), why)
+}
+
+// timestampSize is a Timestamp's most: its seconds and nanos as negative varints, each with its tag, and RFC 3339 to
+// the nanosecond, quoted.
+var timestampSize = size{
+	binary: 2 * int64(1+protowire.SizeVarint(math.MaxUint64)),
+	json:   int64(len(`"9999-12-31T23:59:59.999999999Z"`)),
+}
+
+func messageSize(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
+	if md.FullName() == privacy.Timestamp {
+		return timestampSize, nil
+	}
+	if seen[md.FullName()] {
+		return size{}, fmt.Errorf("%s holds itself", md.FullName())
+	}
+	seen[md.FullName()] = true
+	defer delete(seen, md.FullName())
+	total := size{json: int64(len("{}"))}
+	fields := md.Fields()
+	for i := range fields.Len() {
+		s, err := fieldSize(fields.Get(i), seen)
+		if err != nil {
+			return size{}, err
+		}
+		total.binary += s.binary
+		total.json += s.json
+		if i > 0 {
+			total.json += int64(len(", ")) // a comma, and the space protojson may add after it
+		}
+	}
+	return total.held(), nil
+}
+
+func fieldSize(fd protoreflect.FieldDescriptor, seen map[protoreflect.FullName]bool) (size, error) {
+	rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
+	switch {
+	case rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS:
+		return size{}, unbounded(fd, "ignores its rules")
+	case fd.IsMap() || fd.ContainingOneof() != nil:
+		return size{}, unbounded(fd, "is a map or in a oneof, which a server request does not hold")
+	}
+	tag := int64(protowire.SizeTag(fd.Number()))
+	// The decoder takes either name, so the longer counts, as "name": with its quotes and its colon.
+	name := int64(max(len(fd.JSONName()), len(fd.Name())) + len(`"":`))
+	if !fd.IsList() {
+		v, err := valueSize(fd, rules, seen)
+		return size{binary: tag + v.binary, json: name + v.json}.held(), err
+	}
+	if !rules.GetRepeated().HasMaxItems() {
+		return size{}, unbounded(fd, "bounds no count")
+	}
+	items := int64(min(rules.GetRepeated().GetMaxItems(), tooLarge))
+	v, err := valueSize(fd, rules.GetRepeated().GetItems(), seen)
+	if err != nil || items == 0 {
+		return size{json: name + int64(len("[]"))}, err
+	}
+	binary := items * (tag + v.binary)
+	if packable(fd.Kind()) {
+		packed := items * v.binary
+		binary = max(binary, tag+int64(protowire.SizeVarint(uint64(packed)))+packed)
+	}
+	json := name + int64(len("[]")) + items*v.json + (items-1)*int64(len(", "))
+	return size{binary: binary, json: json}.held(), nil
+}
+
+// packable reports whether a repeated field of kind may be packed: a number, a boolean or an enum.
+func packable(kind protoreflect.Kind) bool {
+	_, scalar := scalarSizes[kind]
+	return scalar || kind == protoreflect.EnumKind
+}
+
+// valueSize is the most one value of fd takes under rules: the field's own, or a repeated field's items'.
+func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen map[protoreflect.FullName]bool) (
+	size, error,
+) {
+	if rules.GetIgnore() == validate.Ignore_IGNORE_ALWAYS {
+		return size{}, unbounded(fd, "ignores its items' rules")
+	}
+	switch kind := fd.Kind(); kind {
+	case protoreflect.BoolKind, protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Uint32Kind,
+		protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Uint64Kind, protoreflect.Sfixed32Kind,
+		protoreflect.Fixed32Kind, protoreflect.FloatKind, protoreflect.Sfixed64Kind, protoreflect.Fixed64Kind,
+		protoreflect.DoubleKind:
+		return scalarSizes[kind], nil
+	case protoreflect.StringKind:
+		return stringSize(fd, rules.GetString())
+	case protoreflect.BytesKind:
+		b := rules.GetBytes()
+		n := least(b.HasLen(), b.GetLen(), b.HasMaxLen(), b.GetMaxLen())
+		if n == tooLarge {
+			return size{}, unbounded(fd, "bounds no length")
+		}
+		return lengthDelimited(n, int64(len(`""`))+4*((n+2)/3)), nil // base64, padded
+	case protoreflect.MessageKind:
+		if fd.Message().ParentFile().Package() == "google.protobuf" && fd.Message().FullName() != privacy.Timestamp {
+			return size{}, unbounded(fd, "holds "+string(fd.Message().FullName())+", which a server request does not")
+		}
+		m, err := messageSize(fd.Message(), seen)
+		return lengthDelimited(m.binary, max(m.json, int64(len("null")))), err
+	case protoreflect.EnumKind:
+		longest := 0
+		values := fd.Enum().Values()
+		for i := range values.Len() {
+			longest = max(longest, len(values.Get(i).Name()))
+		}
+		// An int32, sign-extended as a varint; in JSON a quoted name, or a number for a value this schema lacks.
+		json := int64(max(longest+len(`""`), len("-2147483648")))
+		return size{binary: int64(protowire.SizeVarint(math.MaxUint64)), json: json}, nil
+	case protoreflect.GroupKind: // proto2's, which no schema here holds: unbounded, as below
+	}
+	return size{}, unbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
+}
+
+// stringSize bounds a string by its rules' rune and byte lengths: as binary, 4 bytes a rune; as JSON, 6.
+func stringSize(fd protoreflect.FieldDescriptor, s *validate.StringRules) (size, error) {
+	runes := least(s.HasLen(), s.GetLen(), s.HasMaxLen(), s.GetMaxLen())
+	bytes := least(s.HasLenBytes(), s.GetLenBytes(), s.HasMaxBytes(), s.GetMaxBytes())
+	if runes == tooLarge && bytes == tooLarge {
+		return size{}, unbounded(fd, "bounds no length")
+	}
+	return lengthDelimited(min(4*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
+}
+
+// lengthDelimited is a value of n bytes as binary, after its length, and of json bytes as JSON.
+func lengthDelimited(n, json int64) size {
+	return size{binary: int64(protowire.SizeVarint(uint64(n))) + n, json: json}.held()
+}
+
+// least is the smaller of the two bounds that are set, held at tooLarge, which it is when neither is.
+func least(hasA bool, a uint64, hasB bool, b uint64) int64 {
+	n := uint64(tooLarge)
+	if hasA {
+		n = min(n, a)
+	}
+	if hasB {
+		n = min(n, b)
+	}
+	return int64(n)
+}
+
+// scalarSizes are the most each scalar takes: as binary, a varint at its widest or the fixed width; as JSON, the
+// longest number protojson writes, with the quotes it puts around a 64-bit integer.
+var scalarSizes = map[protoreflect.Kind]size{
+	protoreflect.BoolKind:     {1, int64(len("false"))},
+	protoreflect.Int32Kind:    {10, int64(len("-2147483648"))}, // a negative int32 is sign-extended to 10 bytes
+	protoreflect.Sint32Kind:   {5, int64(len("-2147483648"))},
+	protoreflect.Uint32Kind:   {5, int64(len("4294967295"))},
+	protoreflect.Sfixed32Kind: {4, int64(len("-2147483648"))},
+	protoreflect.Fixed32Kind:  {4, int64(len("4294967295"))},
+	protoreflect.Int64Kind:    {10, int64(len(`"-9223372036854775808"`))},
+	protoreflect.Sint64Kind:   {10, int64(len(`"-9223372036854775808"`))},
+	protoreflect.Uint64Kind:   {10, int64(len(`"18446744073709551615"`))},
+	protoreflect.Sfixed64Kind: {8, int64(len(`"-9223372036854775808"`))},
+	protoreflect.Fixed64Kind:  {8, int64(len(`"18446744073709551615"`))},
+	protoreflect.FloatKind:    {4, int64(len("-1.23456789e-38"))},          // nine significant digits
+	protoreflect.DoubleKind:   {8, int64(len("-2.2250738585072014e-308"))}, // seventeen
+}
