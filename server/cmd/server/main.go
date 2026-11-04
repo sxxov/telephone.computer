@@ -109,7 +109,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 
 	tokens := idtoken.New(cfg.Identity, &http.Client{Transport: direct.Transport()}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
-	ids := identity.New(data.Control, tokens, cfg.PublicURL, logger)
+	ids := identity.New(data.Control, tokens, copies.Landed, cfg.PublicURL, logger)
 	mux := api.NewMux(logger, session.Gate(data.Control))
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 	// Each Connect service mounts here, through its generated server package, whose handlers read no more of a request

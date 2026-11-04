@@ -44,10 +44,16 @@ var devIdentity = config.Identity{DevKey: sensitive.NewSecret(string(devKey))}
 // publicURL is the tests' server as devices reach it, with no path, as config.Load keeps it.
 const publicURL = "https://server.test"
 
-// serve returns identity over f, offering the dev provider, logging to log.
+// serve returns identity over f, offering the dev provider, logging to log, over a bucket that holds every write at
+// once.
 func serve(f *sqltx.File, log io.Writer) *identity.Service {
+	return serveLanding(f, log, func(context.Context) error { return nil })
+}
+
+// serveLanding is serve, waiting on landed for the bucket.
+func serveLanding(f *sqltx.File, log io.Writer, landed func(context.Context) error) *identity.Service {
 	logger := logging.New(log)
-	return identity.New(f, idtoken.New(devIdentity, nil, logger), publicURL, logger)
+	return identity.New(f, idtoken.New(devIdentity, nil, logger), landed, publicURL, logger)
 }
 
 // signInAs is the request of a device signing in as the dev account subject, with nonce. The subject holds the
@@ -383,7 +389,8 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				logger := logging.New(log)
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
-				s := identity.New(f, idtoken.New(offered, google, logger), publicURL, logger)
+				s := identity.New(f, idtoken.New(offered, google, logger), func(context.Context) error { return nil },
+					publicURL, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)
@@ -500,6 +507,70 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		}
 		if n, err := count(f, "push_registrations", "device_id = ?", lostID); err != nil || n != 0 {
 			t.Errorf("the revoked device keeps %d push registrations, %v; want none", n, err)
+		}
+	})
+}
+
+// Revoke and SignOut end the session at their commit, then answer only once the bucket holds that. A bucket that has
+// not caught up answers the wait's refusal while the change stands, and revoking again waits again.
+func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		log := logtest.New(t)
+		f := control.Open(t)
+		ctx := t.Context()
+		var (
+			s        *identity.Service
+			waits    int
+			answer   error
+			sessions []string // whose sessions must be refused while the call waits
+		)
+		s = serveLanding(f, log, func(context.Context) error {
+			waits++
+			for _, gone := range sessions {
+				if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err, session.ErrSignIn) {
+					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
+				}
+			}
+			return answer
+		})
+		phone, err := signIn(ctx, s, "ana", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lost, err := signIn(ctx, s, "ana", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		laptop, err := signIn(ctx, s, "ana", 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lostCtx, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, lost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		phoneCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, phone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions, answer = []string{lost}, connect.NewError(connect.CodeUnavailable, errors.New("not landed"))
+		revoke := apiv1server.DeviceServiceRevokeRequest{DeviceId: session.CallerOf(lostCtx).Device}
+		if _, err := s.Revoke(phoneCtx, revoke); connect.CodeOf(err) != connect.CodeUnavailable || waits != 1 {
+			t.Fatalf("Revoke while the bucket lags = %v after %d waits; want the wait's Unavailable after one", err,
+				waits)
+		}
+		answer = nil
+		if _, err := s.Revoke(phoneCtx, revoke); err != nil || waits != 2 {
+			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, waits)
+		}
+		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, laptop)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions = []string{laptop}
+		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil || waits != 3 {
+			t.Errorf("SignOut = %v after %d waits; want an answer after its own", err, waits)
 		}
 	})
 }

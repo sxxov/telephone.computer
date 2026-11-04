@@ -41,8 +41,8 @@ func (s *Service) List(ctx context.Context, _ apiv1server.DeviceServiceListReque
 	return &apiv1.DeviceServiceListResponse{Devices: devices}, nil
 }
 
-// Revoke signs one of the caller's devices out. A device id that is not the caller's, or no longer is, changes
-// nothing, and answers as one that was.
+// Revoke signs one of the caller's devices out, and answers once the bucket holds that. A device id that is not the
+// caller's, or no longer is, changes nothing, and answers as one that was.
 func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevokeRequest) (
 	*apiv1.DeviceServiceRevokeResponse, error,
 ) {
@@ -53,11 +53,15 @@ func (s *Service) Revoke(ctx context.Context, req apiv1server.DeviceServiceRevok
 }
 
 // revoke deletes user's device: its session ends with the row, and its push registration goes with it in the same
-// transaction (RFC §7.7).
+// transaction (RFC §7.7). It returns once the bucket holds a copy with the deletion, waiting outside the transaction
+// every time, so a retry of one whose wait failed waits again (RFC §7.2).
 func (s *Service) revoke(ctx context.Context, user, device string) error {
-	return s.control.Write(ctx, func(tx *sql.Tx) error {
+	if err := s.control.Write(ctx, func(tx *sql.Tx) error {
 		return controldb.New(tx).RevokeDevice(ctx, controldb.RevokeDeviceParams{ID: device, UserID: user})
-	})
+	}); err != nil {
+		return err
+	}
+	return s.landed(ctx)
 }
 
 // errTokenElsewhere refuses a gateway token another user's device holds: whoever sends it may not hold the device, and
