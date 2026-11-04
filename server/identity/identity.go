@@ -62,10 +62,9 @@ type Service struct {
 }
 
 // New returns the Service over control, which checks ID tokens with tokens and gives web push endpoints under
-// publicURL, the server's URL as devices reach it.
+// publicURL, the server's URL as devices reach it, with no path, as config.Load keeps it.
 func New(control *store.File, tokens *idtoken.Checker, publicURL string, logger *slog.Logger) *Service {
-	return &Service{control: control, tokens: tokens, pushURL: strings.TrimSuffix(publicURL, "/") + "/push/",
-		logger: logger}
+	return &Service{control: control, tokens: tokens, pushURL: publicURL + "/push/", logger: logger}
 }
 
 // Gate admits a call from its headers: SignIn with none, every other call with a live session as

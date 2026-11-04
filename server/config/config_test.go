@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"maps"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -56,6 +57,12 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			return c
 		}},
 		{"a directory, which needs no bucket's credentials", required, func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			return c
+		}},
+		{"a public URL ending in a slash, kept without it", over(required, map[string]string{
+			"PUBLIC_URL": "https://telephone-computer-staging-v3.fly.dev/",
+		}), func(c Config) Config {
 			c.Replica = Replica{Dir: "/srv/replica"}
 			return c
 		}},
@@ -209,7 +216,29 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 	}
 }
 
-// .env.example loads, and offers no dev provider: a server copying it gets no key anyone could know.
+// A web push endpoint carries its secret in its path, so only a dev server may be reached over http: staging and
+// production refuse to boot with an http PUBLIC_URL, and say so without quoting it.
+func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
+	t.Parallel()
+	plain := "http://" + logtest.Sentinel + ".test:" + examplePort
+	for _, env := range []Environment{Staging, Production} {
+		_, err := Load(with(map[string]string{"ENVIRONMENT": string(env), "PUBLIC_URL": plain}))
+		if err == nil || !strings.Contains(err.Error(), "PUBLIC_URL is http, which only dev allows") {
+			t.Errorf("a %s Load with an http PUBLIC_URL = %v, want it refused", env, err)
+			continue
+		}
+		if form, holds := logtest.Holds(err.Error()); holds {
+			t.Errorf("the error quotes the URL, %s: %v", form, err)
+		}
+	}
+	c, err := Load(with(map[string]string{"ENVIRONMENT": string(Dev), "PUBLIC_URL": plain}))
+	if err != nil || c.PublicURL != plain {
+		t.Errorf("a dev Load with an http PUBLIC_URL = %q, %v; want it kept", c.PublicURL, err)
+	}
+}
+
+// .env.example loads, and offers no dev provider: a server copying it gets no key anyone could know. Its PUBLIC_URL
+// reaches the port its ADDR listens on.
 func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{}
@@ -224,5 +253,8 @@ func TestTheExampleLoadsWithoutADevKey(t *testing.T) {
 	c, err := Load(func(name string) string { return env[name] })
 	if err != nil || c.Identity.DevKey != nil {
 		t.Fatalf("Load(.env.example) = %+v, %v; want no dev key", c.Identity, err)
+	}
+	if _, port, err := net.SplitHostPort(c.Addr); err != nil || !strings.HasSuffix(c.PublicURL, ":"+port) {
+		t.Errorf(".env.example's PUBLIC_URL is %s and its ADDR %s; want the URL to reach the port", c.PublicURL, c.Addr)
 	}
 }

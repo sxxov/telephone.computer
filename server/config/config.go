@@ -21,7 +21,7 @@ import (
 // Environment is which deployment a server is: what it may be configured with depends on it.
 type Environment string
 
-// The environments. Only dev and staging may offer the dev provider (RFC §7.7).
+// The environments. Only dev and staging may offer the dev provider (RFC §7.7), and only dev may be reached over http.
 const (
 	Dev        Environment = "dev"
 	Staging    Environment = "staging"
@@ -38,7 +38,7 @@ type Config struct {
 	Replica Replica
 	// Environment is which deployment this is.
 	Environment Environment
-	// PublicURL is the server's URL as devices and chat apps reach it.
+	// PublicURL is the server's URL as devices and chat apps reach it: its scheme and host, with no path.
 	PublicURL string
 	// Identity is which identity providers the server offers.
 	Identity Identity
@@ -84,6 +84,9 @@ func inBucket(c Config) bool { return c.Replica.Bucket != "" }
 // optional requires nothing: unset, the server goes without what the variable gives, as its comment says.
 func optional(Config) bool { return false }
 
+// examplePort is the port .env.example's ADDR listens on and its PUBLIC_URL reaches, so the two agree.
+const examplePort = "8080"
+
 var vars = []variable{
 	{
 		name: "DATA_DIR", example: "/data",
@@ -95,7 +98,7 @@ var vars = []variable{
 		},
 	},
 	{
-		name: "ADDR", example: ":8080",
+		name: "ADDR", example: ":" + examplePort,
 		doc: "The address to listen on, host:port. On Fly the port is fly.toml's internal_port.",
 		set: func(c *Config, v string) error {
 			c.Addr = v
@@ -151,7 +154,8 @@ var vars = []variable{
 	},
 	{
 		name: "ENVIRONMENT", example: string(Dev),
-		doc: "Which deployment this is: dev, staging or production. Only dev and staging may offer the dev provider.",
+		doc: "Which deployment this is: dev, staging or production. Only dev and staging may offer the dev provider, " +
+			"and only dev may be reached over http.",
 		set: func(c *Config, v string) error {
 			c.Environment = Environment(v)
 			if !slices.Contains([]Environment{Dev, Staging, Production}, c.Environment) {
@@ -161,16 +165,17 @@ var vars = []variable{
 		},
 	},
 	{
-		name: "PUBLIC_URL", example: "http://localhost:8787",
-		doc: "The server's URL as devices and chat apps reach it, http or https with no path: web push endpoints " +
-			"start with it.",
+		name: "PUBLIC_URL", example: "http://localhost:" + examplePort,
+		doc: "The server's URL as devices and chat apps reach it, with no path: web push endpoints start with it and " +
+			"carry their secret in their path, so it is https, and only a dev server's may be http.",
 		set: func(c *Config, v string) error {
-			c.PublicURL = v
 			u, err := url.Parse(v)
 			if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.User != nil ||
 				strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 				return errors.New("not a server's URL")
 			}
+			// Kept as its scheme and host alone, so whoever builds on it appends a route and nothing else.
+			c.PublicURL = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 			return nil
 		},
 	},
@@ -263,6 +268,10 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.Environment == Production && c.Identity.DevKey != nil {
 		problems = append(problems, errors.New("DEV_SIGN_IN_KEY is set, which production refuses: it lets anyone "+
 			"holding the key sign in as anyone"))
+	}
+	if c.Environment != Dev && strings.HasPrefix(c.PublicURL, "http://") {
+		problems = append(problems, errors.New("PUBLIC_URL is http, which only dev allows: a web push endpoint "+
+			"carries its secret in its path"))
 	}
 	if len(problems) > 0 {
 		return Config{}, fmt.Errorf("configuration: %w", errors.Join(problems...))
