@@ -583,7 +583,7 @@ type LoginInput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The field's id.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// What the user typed.
+	// What the user typed: a password, a code, a token or a captcha answer, so a credential.
 	Value         string `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1540,7 +1540,7 @@ type LoginStepKind_DisplayAndWait struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What to show.
 	Display LoginDisplay `protobuf:"varint,1,opt,name=display,proto3,enum=core.v1.LoginDisplay" json:"display,omitempty"`
-	// The code, or the QR code's text; empty when there is nothing to show.
+	// The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
 	Data          string `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1753,7 +1753,7 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\n" +
 	"LoginInput\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x88\xb5\x18\x03R\x02id\x12\x1a\n" +
-	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05value\"\xfd\x01\n" +
+	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\"\xfd\x01\n" +
 	"\x17SubmitLoginStepResponse\x12G\n" +
 	"\baccepted\x18\x01 \x01(\v2).core.v1.SubmitLoginStepResponse.AcceptedH\x00R\baccepted\x12D\n" +
 	"\arefused\x18\x02 \x01(\v2(.core.v1.SubmitLoginStepResponse.RefusedH\x00R\arefused\x1a\n" +
@@ -1788,7 +1788,7 @@ const file_core_v1_account_proto_rawDesc = "" +
 	"\x06failed\x18\x05 \x01(\v2\x1d.core.v1.LoginStepKind.FailedH\x00R\x06failed\x1a[\n" +
 	"\x0eDisplayAndWait\x12/\n" +
 	"\adisplay\x18\x01 \x01(\x0e2\x15.core.v1.LoginDisplayR\adisplay\x12\x18\n" +
-	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04data\x1a8\n" +
+	"\x04data\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x04data\x1a8\n" +
 	"\tUserInput\x12+\n" +
 	"\x06fields\x18\x01 \x03(\v2\x13.core.v1.LoginFieldR\x06fields\x1a1\n" +
 	"\bComplete\x12%\n" +

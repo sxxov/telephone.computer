@@ -31,14 +31,19 @@ type Sensitivity int32
 
 const (
 	Sensitivity_SENSITIVITY_UNSPECIFIED Sensitivity = 0
-	// Raw content or a credential: message text, media, a prompt, a model's output, a session token, a typed login code.
-	// In a request, handlers receive it as sensitive.Text or sensitive.Media, so it never prints; in a response nothing
-	// wraps it. Validation rules on it bound size only; a pattern rule would echo it.
+	// Raw content: message text, media, a prompt, a model's output. In a request, handlers receive it as sensitive.Text
+	// or sensitive.Media, so it never prints; in a response nothing wraps it. Validation rules on it bound size only; a
+	// pattern rule would echo it.
 	Sensitivity_SENSITIVITY_CONTENT Sensitivity = 1
 	// An identifier that names a person, chat or device: it may appear in logs only through the allowlisted logger.
 	Sensitivity_SENSITIVITY_IDENTIFIER Sensitivity = 2
 	// Neither content nor an identifier: a version, an enum name, a locale.
 	Sensitivity_SENSITIVITY_NONE Sensitivity = 3
+	// A credential: an ID token, a nonce, a session token, a web push endpoint, a key. It is never logged or printed,
+	// and the server keeps one only as its digest (shared/digest). In a request, handlers receive it as
+	// sensitive.Secret, which only the code that checks or uses a credential reveals; in a response nothing wraps it.
+	// Validation rules on it bound size only, as on content.
+	Sensitivity_SENSITIVITY_SECRET Sensitivity = 4
 )
 
 // Enum value maps for Sensitivity.
@@ -48,12 +53,14 @@ var (
 		1: "SENSITIVITY_CONTENT",
 		2: "SENSITIVITY_IDENTIFIER",
 		3: "SENSITIVITY_NONE",
+		4: "SENSITIVITY_SECRET",
 	}
 	Sensitivity_value = map[string]int32{
 		"SENSITIVITY_UNSPECIFIED": 0,
 		"SENSITIVITY_CONTENT":     1,
 		"SENSITIVITY_IDENTIFIER":  2,
 		"SENSITIVITY_NONE":        3,
+		"SENSITIVITY_SECRET":      4,
 	}
 )
 
@@ -97,8 +104,8 @@ var file_privacy_v1_privacy_proto_extTypes = []protoimpl.ExtensionInfo{
 
 // Extension fields to descriptorpb.FieldOptions.
 var (
-	// What the field may hold. The server's generated handlers wrap CONTENT request fields in shared/sensitive types;
-	// they do not wrap response fields, which reach the wire as the plain message.
+	// What the field may hold. The server's generated handlers wrap CONTENT and SECRET request fields in
+	// shared/sensitive types; they do not wrap response fields, which reach the wire as the plain message.
 	//
 	// optional privacy.v1.Sensitivity sensitivity = 50001;
 	E_Sensitivity = &file_privacy_v1_privacy_proto_extTypes[0]
@@ -109,12 +116,13 @@ var File_privacy_v1_privacy_proto protoreflect.FileDescriptor
 const file_privacy_v1_privacy_proto_rawDesc = "" +
 	"\n" +
 	"\x18privacy/v1/privacy.proto\x12\n" +
-	"privacy.v1\x1a google/protobuf/descriptor.proto*u\n" +
+	"privacy.v1\x1a google/protobuf/descriptor.proto*\x8d\x01\n" +
 	"\vSensitivity\x12\x1b\n" +
 	"\x17SENSITIVITY_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13SENSITIVITY_CONTENT\x10\x01\x12\x1a\n" +
 	"\x16SENSITIVITY_IDENTIFIER\x10\x02\x12\x14\n" +
-	"\x10SENSITIVITY_NONE\x10\x03:Z\n" +
+	"\x10SENSITIVITY_NONE\x10\x03\x12\x16\n" +
+	"\x12SENSITIVITY_SECRET\x10\x04:Z\n" +
 	"\vsensitivity\x12\x1d.google.protobuf.FieldOptions\x18ц\x03 \x01(\x0e2\x17.privacy.v1.SensitivityR\vsensitivityB\x9b\x01\n" +
 	"\x0ecom.privacy.v1B\fPrivacyProtoP\x01Z2telephone.computer/shared/gen/privacy/v1;privacyv1\xa2\x02\x03PXX\xaa\x02\n" +
 	"Privacy.V1\xca\x02\n" +

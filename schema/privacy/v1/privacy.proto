@@ -7,8 +7,8 @@ package privacy.v1;
 import "google/protobuf/descriptor.proto";
 
 extend google.protobuf.FieldOptions {
-  // What the field may hold. The server's generated handlers wrap CONTENT request fields in shared/sensitive types;
-  // they do not wrap response fields, which reach the wire as the plain message.
+  // What the field may hold. The server's generated handlers wrap CONTENT and SECRET request fields in
+  // shared/sensitive types; they do not wrap response fields, which reach the wire as the plain message.
   Sensitivity sensitivity = 50001;
 }
 
@@ -16,12 +16,17 @@ extend google.protobuf.FieldOptions {
 // only when it declares NONE, or holds no text and declares nothing; any other prints as [redacted].
 enum Sensitivity {
   SENSITIVITY_UNSPECIFIED = 0;
-  // Raw content or a credential: message text, media, a prompt, a model's output, a session token, a typed login code.
-  // In a request, handlers receive it as sensitive.Text or sensitive.Media, so it never prints; in a response nothing
-  // wraps it. Validation rules on it bound size only; a pattern rule would echo it.
+  // Raw content: message text, media, a prompt, a model's output. In a request, handlers receive it as sensitive.Text
+  // or sensitive.Media, so it never prints; in a response nothing wraps it. Validation rules on it bound size only; a
+  // pattern rule would echo it.
   SENSITIVITY_CONTENT = 1;
   // An identifier that names a person, chat or device: it may appear in logs only through the allowlisted logger.
   SENSITIVITY_IDENTIFIER = 2;
   // Neither content nor an identifier: a version, an enum name, a locale.
   SENSITIVITY_NONE = 3;
+  // A credential: an ID token, a nonce, a session token, a web push endpoint, a key. It is never logged or printed,
+  // and the server keeps one only as its digest (shared/digest). In a request, handlers receive it as
+  // sensitive.Secret, which only the code that checks or uses a credential reveals; in a response nothing wraps it.
+  // Validation rules on it bound size only, as on content.
+  SENSITIVITY_SECRET = 4;
 }

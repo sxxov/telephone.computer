@@ -74,8 +74,8 @@ message SubmitLoginStepRequest {
 message LoginInput {
   // The field's id.
   string id = 1 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
-  // What the user typed.
-  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // What the user typed: a password, a code, a token or a captcha answer, so a credential.
+  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // SubmitLoginStepResponse is a submission's closed outcome.
@@ -166,8 +166,8 @@ message LoginStepKind {
   message DisplayAndWait {
     // What to show.
     LoginDisplay display = 1;
-    // The code, or the QR code's text; empty when there is nothing to show.
-    string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
+    string data = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
   }
 
   // UserInput asks for fields, which SubmitLoginStep answers.

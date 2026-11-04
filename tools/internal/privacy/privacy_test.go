@@ -55,10 +55,20 @@ func TestContent(t *testing.T) {
 	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
 	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
+	secret, err := declaring(privacyv1.Sensitivity_SENSITIVITY_SECRET)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := declaring(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		fd   protoreflect.FieldDescriptor
 		want bool
 	}{
+		{field(secret, "text"), false},  // SECRET: a secret's, not content's
+		{field(unknown, "text"), false}, // a level this build does not know: a secret's too
 		{field(request, "text"), true},  // CONTENT string
 		{field(request, "media"), true}, // CONTENT bytes
 		{field(request, "lines"), true}, // repeated CONTENT
@@ -82,6 +92,39 @@ func TestContent(t *testing.T) {
 	}
 }
 
+// A secret is what declares SECRET, whatever its kind, or a level this build does not know yet, until a build
+// classifies it.
+func TestSecret(t *testing.T) {
+	t.Parallel()
+	request := (&fixturev1.EchoRequest{}).ProtoReflect().Descriptor()
+	secret, err := declaring(privacyv1.Sensitivity_SENSITIVITY_SECRET)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := declaring(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		fd   protoreflect.FieldDescriptor
+		want bool
+	}{
+		{field(secret, "text"), true},    // SECRET
+		{field(secret, "number"), true},  // SECRET on no text, which check:sensitivity refuses (Shapes)
+		{field(unknown, "text"), true},   // a level this build does not know
+		{field(unknown, "number"), true}, // the same, on no text
+		{field(request, "text"), false},  // CONTENT
+		{field((&fixturev1.EchoResponse{}).ProtoReflect().Descriptor(), "printed"), false}, // text that declares nothing
+		{field(request, "chat_key"), false},                                                // IDENTIFIER
+		{field(request, "digest"), false},                                                  // NONE
+		{field(request, "limit"), false},                                                   // a scalar
+	} {
+		if got := privacy.Secret(tc.fd); got != tc.want {
+			t.Errorf("Secret(%s) = %v; want %v", tc.fd.FullName(), got, tc.want)
+		}
+	}
+}
+
 // The apps print only what declares NONE, or holds no text and declares nothing: no other level, a newer one included.
 func TestPrintable(t *testing.T) {
 	t.Parallel()
@@ -89,6 +132,10 @@ func TestPrintable(t *testing.T) {
 	response := (&fixturev1.EchoResponse{}).ProtoReflect().Descriptor()
 	notes := (&fixturev1.Notes{}).ProtoReflect().Descriptor()
 	wrapped := (&fixturev1.Wrapped{}).ProtoReflect().Descriptor()
+	secret, err := declaring(privacyv1.Sensitivity_SENSITIVITY_SECRET)
+	if err != nil {
+		t.Fatal(err)
+	}
 	unknown, err := declaring(newer)
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +149,7 @@ func TestPrintable(t *testing.T) {
 		{field(notes, "keys"), false},       // an IDENTIFIER map
 		{field(response, "printed"), false}, // text that declares nothing
 		{field(wrapped, "draft"), false},    // a wrapper that declares nothing
+		{field(secret, "text"), false},      // SECRET
 		{field(unknown, "text"), false},     // a level this build does not know
 		{field(unknown, "number"), false},   // the same, on no text
 		{field(request, "digest"), true},    // bytes that declare NONE

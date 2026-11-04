@@ -553,12 +553,12 @@ const file_core_v1_host_proto_rawDesc = "" +
 	"\x05found\x18\x01 \x01(\v2!.core.v1.ReadSecretResponse.FoundH\x00R\x05found\x12?\n" +
 	"\amissing\x18\x02 \x01(\v2#.core.v1.ReadSecretResponse.MissingH\x00R\amissing\x1a#\n" +
 	"\x05Found\x12\x1a\n" +
-	"\x05value\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x05value\x1a\t\n" +
+	"\x05value\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\x1a\t\n" +
 	"\aMissingB\t\n" +
 	"\aoutcome\"Y\n" +
 	"\x12WriteSecretRequest\x12'\n" +
 	"\x06secret\x18\x01 \x01(\x0e2\x0f.core.v1.SecretR\x06secret\x12\x1a\n" +
-	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05value\"\x15\n" +
+	"\x05value\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\x05value\"\x15\n" +
 	"\x13WriteSecretResponse\">\n" +
 	"\x13DeleteSecretRequest\x12'\n" +
 	"\x06secret\x18\x01 \x01(\x0e2\x0f.core.v1.SecretR\x06secret\"\x16\n" +

@@ -44,7 +44,7 @@ message ReadSecretResponse {
   // Found is the secret's value.
   message Found {
     // The value.
-    string value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    string value = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
   }
 
   // Missing says the store holds no such secret.
@@ -56,7 +56,7 @@ message WriteSecretRequest {
   // The secret.
   Secret secret = 1;
   // Its new value.
-  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  string value = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // WriteSecretResponse is empty: the value is stored.

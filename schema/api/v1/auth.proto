@@ -41,7 +41,7 @@ message SignInRequest {
   ];
   // The ID token the provider's sign-in returned: a JWT the provider signed, naming the person.
   string id_token = 2 [
-    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
     (buf.validate.field).string = {
       min_len: 1
       max_len: 4096
@@ -51,7 +51,7 @@ message SignInRequest {
   // SignInNonce) in the token, so a token taken on its way is no use without the nonce, and the server accepts each
   // token's nonce once.
   string nonce = 3 [
-    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
     (buf.validate.field).string = {
       // At least 128 bits, base64url.
       min_len: 22
@@ -66,7 +66,7 @@ message SignInRequest {
 message SignInResponse {
   // An opaque secret, sent as Authorization: Bearer <session_token> on every other call. The server keeps only its
   // digest. It lasts until the device signs out or is revoked.
-  string session_token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  string session_token = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // SignOutRequest is empty: the session names the device.

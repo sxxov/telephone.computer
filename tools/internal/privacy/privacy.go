@@ -23,14 +23,31 @@ func Level(fd protoreflect.FieldDescriptor) privacyv1.Sensitivity {
 }
 
 // Content reports whether fd is content: it declares CONTENT, whatever its kind, or it holds text (Text) and declares
-// nothing. check:sensitivity fails the second; until it is fixed, it counts as content.
+// nothing. check:sensitivity fails the second; until it is fixed, it counts as content. A level this build does not
+// know is no content: Secret holds it.
 func Content(fd protoreflect.FieldDescriptor) bool {
 	switch Level(fd) {
 	case privacyv1.Sensitivity_SENSITIVITY_CONTENT:
 		return true
 	case privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED:
 		return Text(fd)
-	case privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER, privacyv1.Sensitivity_SENSITIVITY_NONE:
+	case privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER, privacyv1.Sensitivity_SENSITIVITY_NONE,
+		privacyv1.Sensitivity_SENSITIVITY_SECRET:
+		return false
+	}
+	return false // a level this build does not know yet, which Secret holds
+}
+
+// Secret reports whether fd is a secret, a credential: it declares SECRET, whatever its kind, or a level this build
+// does not know yet. A newer level gets a secret's handling until a build classifies it: never printed or logged, in
+// no URL, held to its size alone, and revealed only where a credential is checked or used, never where content is
+// made into a prompt.
+func Secret(fd protoreflect.FieldDescriptor) bool {
+	switch Level(fd) {
+	case privacyv1.Sensitivity_SENSITIVITY_SECRET:
+		return true
+	case privacyv1.Sensitivity_SENSITIVITY_UNSPECIFIED, privacyv1.Sensitivity_SENSITIVITY_CONTENT,
+		privacyv1.Sensitivity_SENSITIVITY_IDENTIFIER, privacyv1.Sensitivity_SENSITIVITY_NONE:
 		return false
 	}
 	return true // a level this build does not know yet

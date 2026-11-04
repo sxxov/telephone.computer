@@ -116,7 +116,7 @@ message SetPushRegistrationRequest {
 message SetPushRegistrationResponse {
   // The URL through which a chat app's web push reaches the device: <server>/push/<secret>. The server keeps only the
   // secret's digest, and the endpoint the call before gave stops working.
-  string endpoint = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  string endpoint = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // SetupStep is one step of a device's first run (C131).

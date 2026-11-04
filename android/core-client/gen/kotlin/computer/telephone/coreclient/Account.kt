@@ -216,7 +216,7 @@ data class SubmitLoginStepRequest(
 data class LoginInput(
     // The field's id.
     val id: String = "",
-    // What the user typed.
+    // What the user typed: a password, a code, a token or a captcha answer, so a credential.
     val value: String = "",
 ) {
     override fun toString(): String = "LoginInput(id=${id}, value=[redacted])"
@@ -475,7 +475,7 @@ sealed interface LoginStepKind {
     data class DisplayAndWait(
         // What to show.
         val display: LoginDisplay,
-        // The code, or the QR code's text; empty when there is nothing to show.
+        // The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
         val data: String = "",
     ) : LoginStepKind {
         override fun toString(): String = "DisplayAndWait(display=${display}, data=[redacted])"

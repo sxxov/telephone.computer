@@ -127,7 +127,7 @@ public struct SubmitLoginStepRequest: Hashable, Sendable {
 public struct LoginInput: Hashable, Sendable {
     /// The field's id.
     public var id: String
-    /// What the user typed.
+    /// What the user typed: a password, a code, a token or a captcha answer, so a credential.
     public var value: String
 
     public init(id: String = "", value: String = "") {
@@ -247,7 +247,7 @@ public enum LoginStepKind: Hashable, Sendable {
     public struct DisplayAndWait: Hashable, Sendable {
         /// What to show.
         public var display: LoginDisplay
-        /// The code, or the QR code's text; empty when there is nothing to show.
+        /// The pairing code, or the QR code's text, which holds the link's secret; empty when there is nothing to show.
         public var data: String
 
         public init(display: LoginDisplay, data: String = "") {
