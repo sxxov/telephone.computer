@@ -45,8 +45,8 @@ func with(more map[string]string) func(string) string {
 // withoutSecrets is c with its secrets taken out, which no comparison can test, and their lengths: all that code here,
 // which may not reveal them, can know of them.
 func withoutSecrets(c Config) (Config, []int) {
-	lengths := []int{c.Identity.DevKey.Len()}
-	c.Identity.DevKey = sensitive.Secret{}
+	lengths := []int{c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len()}
+	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
 	return c, lengths
 }
 
@@ -63,7 +63,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		{"a bucket", bucket, func(c Config) Config {
 			c.Replica = Replica{
 				Bucket: "backups", Prefix: "data", Endpoint: "https://fly.storage.tigris.dev", Region: "auto",
-				AccessKeyID: "tid_example", SecretAccessKey: "tsec_example",
+				AccessKeyID: "tid_example", SecretAccessKey: sensitive.NewSecret("tsec_example"),
 			}
 			return c
 		}},
@@ -125,16 +125,19 @@ func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
 	c, err := Load(func(name string) string {
-		return over(bucket, map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel})[name]
+		return over(bucket, map[string]string{
+			"DEV_SIGN_IN_KEY": logtest.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + logtest.Sentinel,
+		})[name]
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	printed := fmt.Sprintf("%v %+v %#v %s", c, c, c, c.Identity.DevKey)
+	printed := fmt.Sprintf("%v %+v %#v %s %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey)
 	if form, holds := logtest.Holds(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
-	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "key", c.Identity.DevKey)
+	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
+		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey)
 	logtest.Clean(t, log, `"msg":"configured"`)
 }
 

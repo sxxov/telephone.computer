@@ -66,9 +66,11 @@ type Replica struct {
 	Bucket, Prefix string
 	// Dir is the copy's directory (file://<dir>), outside the data directory; empty for a bucket.
 	Dir string
-	// Endpoint, Region, AccessKeyID and SecretAccessKey reach the bucket: the secrets `fly storage create` sets.
-	// SecretAccessKey is a secret: nothing prints it.
-	Endpoint, Region, AccessKeyID, SecretAccessKey string
+	// Endpoint, Region, AccessKeyID and SecretAccessKey reach the bucket: the secrets `fly storage create` sets. The
+	// access key id names the key, an identifier.
+	Endpoint, Region, AccessKeyID string
+	// SecretAccessKey signs the bucket's requests. Only server/replica reveals it.
+	SecretAccessKey sensitive.Secret
 }
 
 // Identity is which identity providers a server offers (RFC §7.7). A provider with no client ids, or the dev provider
@@ -191,7 +193,7 @@ var vars = []variable{
 		name: "AWS_SECRET_ACCESS_KEY", example: "tsec_example", needed: inBucket,
 		doc: "The bucket's secret key, when REPLICA is s3://. On Fly, a secret `fly storage create` sets.",
 		set: func(c *Config, v string) error {
-			c.Replica.SecretAccessKey = v
+			c.Replica.SecretAccessKey = sensitive.NewSecret(v)
 			return nil
 		},
 	},
@@ -295,7 +297,7 @@ func ParseReplica(v string) (Replica, error) {
 }
 
 // String is r's location as REPLICA gives it, which ParseReplica reads back. It holds no credential, so printing a
-// Replica never prints its secret key.
+// Replica prints neither its access key id nor its secret key, which no print shows anyway (sensitive.Secret).
 func (r Replica) String() string {
 	if r.Bucket == "" {
 		return (&url.URL{Scheme: "file", Path: r.Dir}).String()

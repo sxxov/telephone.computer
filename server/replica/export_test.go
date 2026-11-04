@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 )
@@ -49,6 +51,15 @@ type slowed struct {
 func (s slowed) put(ctx context.Context, key string, f *os.File, size int64) error {
 	s.wait()
 	return s.bucket.put(ctx, key, f, size)
+}
+
+// Credentials are what the bucket c names signs its requests with.
+func Credentials(ctx context.Context, c config.Replica) (aws.Credentials, error) {
+	b, ok := newBucket(c).(s3Bucket)
+	if !ok {
+		return aws.Credentials{}, errors.New("no bucket: a directory")
+	}
+	return b.client.Options().Credentials.Retrieve(ctx)
 }
 
 type listed []string

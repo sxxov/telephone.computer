@@ -17,6 +17,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/direct"
+	"telephone.computer/shared/sensitive"
 )
 
 // bucket holds the copy. A key is a file's path in the data directory, slash-separated, such as tenants/<user>.db.
@@ -46,8 +47,11 @@ func newBucket(c config.Replica) bucket {
 		HTTPClient:   &http.Client{Transport: t},
 		Region:       c.Region,
 		BaseEndpoint: aws.String(c.Endpoint),
+		// The secret key stays a Secret until the SDK asks for it to sign a request.
 		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-			return aws.Credentials{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey}, nil
+			return aws.Credentials{
+				AccessKeyID: c.AccessKeyID, SecretAccessKey: sensitive.RevealSecret(c.SecretAccessKey),
+			}, nil
 		}),
 		// Only the checksums S3 requires: Tigris, like other S3-compatible stores, need not take the SDK's default
 		// CRC trailers. TLS carries each body intact, and SigV4 signs the payload's SHA-256.
