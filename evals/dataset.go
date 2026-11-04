@@ -27,9 +27,6 @@ const (
 	classifyReplyability = "classify_replyability"
 )
 
-// languages are the dataset's languages, one file each, in the order the digest reads them.
-var languages = []string{"en", "zh", "ms"}
-
 // casesPerLanguage is the fewest cases a language has per task, so one case moves a rate by about 3%.
 const casesPerLanguage = 30
 
@@ -67,9 +64,10 @@ type dataset struct {
 	digest string
 }
 
-// load reads a task's files, one case a line, as v1's eval-datasets.ts did: each line decodes into the case with no
-// unknown key and passes its check, ids are unique and carry their language, and every language covers what it
-// must. The digest is v1's: SHA-256 over each language's "task/lang\n" and file, in order.
+// load reads a task's files, one per language the product understands (llm.Languages), one case a line, as v1's
+// eval-datasets.ts did: each line decodes into the case with no unknown key and passes its check, ids are unique and
+// carry their language, and every language covers what it must. The digest is v1's: SHA-256 over each language's
+// "task/lang\n" and file, in llm.Languages' order.
 func load[C any, P interface {
 	*C
 	evalCase
@@ -77,7 +75,7 @@ func load[C any, P interface {
 	hash := sha256.New()
 	var all []evalCase
 	ids := map[string]bool{}
-	for _, lang := range languages {
+	for _, lang := range llm.Languages {
 		name := "datasets/" + task + "/" + lang + ".jsonl"
 		data, err := files.ReadFile(name)
 		if err != nil {

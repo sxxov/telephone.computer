@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"telephone.computer/server/llm"
@@ -56,8 +57,12 @@ func run(ctx context.Context, args []string, models Models, keyed bool, out, err
 	for _, c := range d.cases {
 		perLang[c.head().Lang]++
 	}
-	say(out, "eval %s: model %s, prompt %s; %d cases (en %d, zh %d, ms %d), dataset %.12s\n", *task, model,
-		prompt, len(d.cases), perLang["en"], perLang["zh"], perLang["ms"], d.digest)
+	counts := make([]string, len(llm.Languages))
+	for i, lang := range llm.Languages {
+		counts[i] = fmt.Sprintf("%s %d", lang, perLang[lang])
+	}
+	say(out, "eval %s: model %s, prompt %s; %d cases (%s), dataset %.12s\n", *task, model, prompt, len(d.cases),
+		strings.Join(counts, ", "), d.digest)
 	if *dryRun {
 		say(out, "dry run: no call made\n")
 		return 0

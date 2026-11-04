@@ -121,7 +121,10 @@ type transcriptAnswer struct {
 	} `json:"usage"`
 }
 
-// Transcribe returns a voice note's words, hinted at the languages the product understands (C60).
+// Languages are the languages the product understands (C60), as ISO 639-1 codes.
+var Languages = []string{"en", "zh", "ms"}
+
+// Transcribe returns a voice note's words, hinted at the languages the product understands (Languages).
 func (g *Gateway) Transcribe(ctx context.Context, call Call, audio Audio) (sensitive.Text, error) {
 	if !AudioType(audio.Type) || audio.Bytes.Len() == 0 || audio.Bytes.Len() > AudioBytesMax ||
 		audio.Seconds < 0 || audio.Seconds > AudioSecondsMax {
@@ -132,7 +135,7 @@ func (g *Gateway) Transcribe(ctx context.Context, call Call, audio Audio) (sensi
 		seconds = AudioSecondsMax
 	}
 	fields := [][2]string{{"model", transcribeModel}, {"response_format", "json"}}
-	for _, language := range []string{"en", "zh", "ms"} {
+	for _, language := range Languages {
 		fields = append(fields, [2]string{"languages[]", language})
 	}
 	body, contentType, err := encodeForm(fields, audioFile(audio.Type), audio.Type, audio.Bytes)
