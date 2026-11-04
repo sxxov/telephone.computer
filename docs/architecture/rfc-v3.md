@@ -1865,7 +1865,8 @@ in product code. On the chief architect's ruling on V2-12's session header, §8.
 `server/identity/session`'s `Gate`, which admits a call by its session on the headers, before the body is read. On the
 chief architect's ruling on V2-14's conformance review, §8.3 makes OpenAI's answers a boundary: `server/llm` checks each
 against its schema, the memory contract and the call it answers, dropping a memory that fails with its reason, and
-`server/ingest` trusts what it returns.
+`server/ingest` trusts what it returns. On the chief architect's ruling on V2-36's review, §10.3 says that writing a
+repeated lint message once, by anchor, changes no rule.
 
 **Owner decisions:**
 

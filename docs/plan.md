@@ -32,7 +32,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider | V3-02, V4-01 | Sprint 3 |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 | O-19 | Go-ahead to download golang.org/x/net v0.61.0 (1.87 MB) and golang.org/x/crypto v0.58.0 (2.34 MB), plus the go.mod files of x/tools v0.49.0 and x/sys v0.28.0, from proxy.golang.org, checked against sum.golang.org | V2-33 | Sprint 2 |
-| O-20 | Go-ahead for V2-14's paid eval run, and to record three OpenAI envelopes on synthetic input (a few cents) in it; and a project key with no credit, so a real `insufficient_quota` answer can be recorded | V2-14, V2-35 | Sprint 2 |
+| O-20 | Go-ahead for V2-40's paid eval run, and to record three OpenAI envelopes on synthetic input (a few cents) in it; and a project key with no credit, so a real `insufficient_quota` answer can be recorded | V2-40, V2-35 | Sprint 2 |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
@@ -56,7 +56,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | in progress |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | in progress |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
-| V2-14 | Port the pipeline and the evals | memory-ai-engineer | — | G1 | in review |
+| V2-40 | Prove the Go pipeline with a paid eval run | memory-ai-engineer | O-20 | G1 | todo |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14, V2-39 (the envelopes: O-20) | G1 | todo |
 | V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | todo |
@@ -430,25 +430,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - deleting a cancelled Space's state after 30 days (BI-6).
 - **Done when.** L4 tests cover every SP-6 rule, including that the last owner cannot leave.
 
-### V2-14 · Port the pipeline and the evals
-**Role** memory-ai-engineer · **With** tooling-engineer (the taint analyzer) · **RFC** [§7.5](architecture/rfc-v3.md#75-ai-pipeline) [§2.1](architecture/rfc-v3.md#21-threat-model) (T7)
+### V2-40 · Prove the Go pipeline with a paid eval run
+**Role** memory-ai-engineer · **RFC** [§7.5](architecture/rfc-v3.md#75-ai-pipeline)
 - **Goal.** Today's extraction quality, in Go, proven by today's evals.
-- **Notes.** `server/llm` handles timeouts, structured outputs, the usage ledger and deferral at the spend limit (C141,
-  C143). Every request sends `store: false`, and nothing uses OpenAI's Files API (NF-1). Prompts are verbatim, with
-  revision hashes. `ingest.Process` is a pure function. The Go eval runner uses today's thresholds. No decision
-  authorizes eval or recording spend, so each paid run needs the owner's go-ahead (O-20); record its cost. The OpenAI SDK's own errors never escape: they become a status
-  plus a `sensitive.Text` body. An analyzer limits where a revealed value may flow in `server/ingest` and
-  `server/llm`: only to the request encoder, `sensitive.NewText`/`NewMedia` or the typed extraction result. Every
-  foreign error leaving those two packages is wrapped in a new `sensitive.Err` (prints `[redacted]`, keeps
-  `errors.Is`/`As`), enforced by the `sensitive` analyzer, under the security engineer's review. Each dependency on
-  the content path gets a log audit when it is adopted; for openai-go, `WithDebugLog` is banned. Its first cassette
-  makes `httpstub` refuse a cassette file with no stamp for its exact bytes, reusing replay's stamp (V2-27), and the
-  security engineer adds cassettes to the T8 row.
-
-  From V1-27's security review: with the first code in `server/ingest` and `server/llm`, a rule refuses creating or
-  writing files in them, so the content path stays off disk. `http.ProxyFromEnvironment`, `DefaultTransport`,
-  `DefaultClient` and the package-level `Get`, `Head`, `Post` and `PostForm` join validateonce's environment list,
-  because they read `HTTP_PROXY`; the OpenAI client gets an explicit transport.
+- **Notes.** V2-14 ported the pipeline, the gateway and the eval runner, but made no paid run on the merged code. Once
+  O-20 is answered, run the evals once through `*llm.Gateway` at today's thresholds. A dry run is free. Record the
+  cost per 1,000 messages and per suggestion. Round 1's partial runs put a case at 118.6 micro-USD for extraction
+  (v1: 88.2) and 103.8 for replyability (v1: 91.6). One difference from v1 stays: no guard refuses an oversized
+  request, so OpenAI refuses it, since ingest bounds what it sends.
 - **Done when.** The evals pass at today's thresholds, with the cost in the commit body.
 
 ### V2-15 · Build `UploadWindow`
@@ -617,7 +606,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   mautrix-whatsapp decodes as an object. With the core engineer: the core's push registration mints each login's
   reference at random, never from the network's account id, and keeps the mapping in `core.sqlite`. The FCM sender
   now; the APNs sender in V4-14. As the first `deferred` kind lands, `kind` becomes a stored enum (§8.2) with a
-  generated CHECK, and each kind's payload a generated message that `tools/sensitivity` holds to no CONTENT field.
+  generated CHECK, and each kind's payload a generated message that `tools/sensitivity` holds to no CONTENT or SECRET field.
 
   Before the FCM sender rings a gateway token, the device proves it holds it: the server sends a challenge doorbell
   and the device echoes it. Only a proven registration may take a token from another user's device, which also lifts
@@ -712,7 +701,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - test first, `httpstub`'s `keptHeaders` keeps `Retry-After-Ms`, which the gateway reads before `Retry-After`;
   - once O-20 is answered: record a structured answer, an embeddings answer and one cut short by `max_output_tokens`,
     on synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The
-    first OpenAI cassette brings the httpstub stamp rule and T8's cassette row.
+    first OpenAI cassette brings the httpstub stamp rule and T8's cassette row;
+  - until then, add-test's "Not built yet" names the interim: OpenAI's answers are hand-built in
+    `shared/httpstub/openai.go` until the three envelopes are recorded (the chief architect's batch-4 item 11).
 - **Done when.** Both recipes pass `check:recipes`, and no hand-built OpenAI envelope is left where a recorded one exists.
 
 ### V2-39 · Rerun each tools test when a file it reads from outside the module changes
@@ -1060,7 +1051,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 **Role** tooling-engineer · **With** chief-architect · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) [§10.2](architecture/rfc-v3.md#102-one-task-runner)
 - **Goal.** One codebase.
 - **Notes.** Delete `packages/`, `tests/`, `scripts/`, `tooling/`, `patches/`, the Bun workspace, the TS configs and the
-  old core.
+  old core. `evals/graders/*.ts` and `evals/runs/`, which v1's `scripts/eval*.ts` use, sit beside the Go port in
+  `evals/` and go too.
 - **Done when.** The gate is green on the v3 tree alone.
 
 ### V5-04 · Condense the RFC into `docs/architecture.md`
