@@ -137,7 +137,8 @@ func TestAReportLikeOneSentWithinTheHourIsDropped(t *testing.T) {
 }
 
 // After Sentry answers 429, nothing is sent until the time it names, in seconds or as an HTTP date, or for RetryAfter
-// when it names none, and a 0 asks for no wait; each report dropped meanwhile, up to the second before, is logged.
+// when it names none, and for Every at most; a 0 asks for no wait. Each report dropped meanwhile, up to the second
+// before, is logged.
 func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 	t.Parallel()
 	const named = 2 * time.Minute
@@ -149,6 +150,9 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 		"as an HTTP date": {func(now time.Time) string { return now.Add(named).UTC().Format(http.TimeFormat) }, named},
 		"no header":       {func(time.Time) string { return "" }, sentry.RetryAfter},
 		"0":               {func(time.Time) string { return "0" }, 0},
+		"past Every": {
+			func(time.Time) string { return strconv.Itoa(int((2 * sentry.Every).Seconds())) }, sentry.Every,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

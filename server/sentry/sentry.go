@@ -9,7 +9,7 @@
 // type and innermost frame) is dropped too: a condition logged every alert.Every while it lasts, as server/alert's are,
 // costs one event per Every of the free plan's quota, and Sentry still sees it recur. After Sentry answers 429 it sends
 // nothing until the time Sentry names, in seconds or as an HTTP date (direct.RetryAfter), or for retryAfter when it
-// names none.
+// names none, and for Every at most: a longer silence would hide every new error past the time a recurring one waits.
 package sentry
 
 import (
@@ -160,6 +160,7 @@ func (c *Client) post(r logging.Report) error {
 		if wait < 0 {
 			wait = retryAfter
 		}
+		wait = min(wait, Every)
 		c.mu.Lock()
 		c.quiet = time.Now().Add(wait)
 		c.mu.Unlock()

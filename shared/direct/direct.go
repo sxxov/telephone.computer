@@ -6,6 +6,8 @@
 package direct
 
 import (
+	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -20,12 +22,13 @@ func Transport() *http.Transport {
 	return t
 }
 
-// RetryAfter is how long an answer's standard Retry-After asks to wait: its seconds, or until its HTTP date (0 once
-// that has passed), or -1 when the answer has none or it is neither.
+// RetryAfter is how long an answer's standard Retry-After asks to wait: its delay-seconds, digits only (RFC 9110
+// §10.2.3), up to the longest time.Duration; or until its HTTP date, 0 once that has passed; or -1 when the answer has
+// none or it is neither.
 func RetryAfter(header http.Header) time.Duration {
 	value := header.Get("Retry-After")
-	if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 {
-		return time.Duration(seconds * float64(time.Second))
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+		return time.Duration(min(seconds, uint64(math.MaxInt64/time.Second))) * time.Second
 	}
 	if at, err := http.ParseTime(value); err == nil {
 		return max(0, time.Until(at))

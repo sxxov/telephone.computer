@@ -1,6 +1,7 @@
 package direct_test
 
 import (
+	"math"
 	"net/http"
 	"testing"
 	"testing/synctest"
@@ -23,20 +24,28 @@ func TestATransportTakesNoProxyAndIsItsOwn(t *testing.T) {
 	}
 }
 
-// Retry-After asks for seconds or until an HTTP date, a date passed asks for none, and an answer without one, or with
-// one that is neither, asks for nothing it names.
+// Retry-After asks for delay-seconds, digits only, or until an HTTP date; a date passed asks for none, and more seconds
+// than a time.Duration holds ask for the longest one. An answer without one, or with one that is neither, as a
+// fraction, an exponent, infinity or a sign is, asks for nothing it names.
 func TestRetryAfterReadsSecondsOrAnHTTPDate(t *testing.T) {
 	t.Parallel()
+	longest := time.Duration(math.MaxInt64).Truncate(time.Second)
 	for name, tc := range map[string]struct {
 		value func(now time.Time) string // the header's value; empty: no header
 		want  time.Duration
 	}{
-		"seconds":           {value: func(time.Time) string { return "2" }, want: 2 * time.Second},
-		"an HTTP date":      {value: date(5 * time.Second), want: 5 * time.Second},
-		"an HTTP date gone": {value: date(-5 * time.Second), want: 0},
-		"no header":         {value: func(time.Time) string { return "" }, want: -1},
-		"neither":           {value: func(time.Time) string { return "soon" }, want: -1},
-		"negative seconds":  {value: func(time.Time) string { return "-2" }, want: -1},
+		"seconds":                  {value: is("2"), want: 2 * time.Second},
+		"an HTTP date":             {value: date(5 * time.Second), want: 5 * time.Second},
+		"an HTTP date gone":        {value: date(-5 * time.Second), want: 0},
+		"more than a Duration":     {value: is("10000000000"), want: longest},
+		"more than a uint64":       {value: is("99999999999999999999"), want: longest},
+		"no header":                {value: is(""), want: -1},
+		"neither":                  {value: is("soon"), want: -1},
+		"negative seconds":         {value: is("-2"), want: -1},
+		"a signed number":          {value: is("+2"), want: -1},
+		"a fraction":               {value: is("1.5"), want: -1},
+		"an exponent past a range": {value: is("1e300"), want: -1},
+		"infinity":                 {value: is("inf"), want: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -52,6 +61,9 @@ func TestRetryAfterReadsSecondsOrAnHTTPDate(t *testing.T) {
 		})
 	}
 }
+
+// is is a Retry-After value that is value whenever it is read.
+func is(value string) func(now time.Time) string { return func(time.Time) string { return value } }
 
 // date is a Retry-After value that names the time in after from now as an HTTP date.
 func date(after time.Duration) func(now time.Time) string {
