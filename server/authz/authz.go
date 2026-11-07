@@ -1,7 +1,9 @@
 // Package authz is the one door of Space authorization (RFC §7.6, §8.4). Check decides every action in a Space, once
 // per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
-// between them; Spaces is what a user sees of their own. No other package reads space_members or space_assignments
-// (tools/authzcheck). The other packages write them, each write behind a Check.
+// between them; Spaces is what a user sees of their own. No other package reads space_members or space_assignments:
+// the queries that read them are this package's own (queries.sql), generated into internal/gen, so Go's internal rule
+// lets no other package call them; and tools/authzcheck asks SQLite which tables each other control.db query reads.
+// The other packages write them, each write behind a Check, and learn of a write only how many rows it changed.
 //
 // A refusal is a *connect.Error made for its call: PermissionDenied, or AlreadyExists for a Space id that is someone
 // else's. It says what would change the answer, and quotes nothing beyond the action. A Space that does not exist is
@@ -16,6 +18,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	authzdb "telephone.computer/server/authz/internal/gen"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -68,10 +71,10 @@ var (
 // Check decides whether actor may do action on r, at this moment, reading through tx, the transaction that then acts
 // on the decision. A refusal is a *connect.Error; any other error is the database's.
 func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource) (Grant, error) {
-	q := controldb.New(tx)
+	q := authzdb.New(tx)
 	switch action {
 	case ReadMemories:
-		readable, err := q.Readable(ctx, controldb.ReadableParams{
+		readable, err := q.Readable(ctx, authzdb.ReadableParams{
 			SpaceID: r.Space, Reader: actor, Owner: r.Owner, ChatKey: r.Chat, Now: time.Now().UnixMilli(),
 		})
 		if err != nil || !readable {
@@ -79,7 +82,7 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 		}
 		return membership(ctx, q, actor, r.Space)
 	case Process:
-		space, err := q.FundingSpace(ctx, controldb.FundingSpaceParams{
+		space, err := q.FundingSpace(ctx, authzdb.FundingSpaceParams{
 			Owner: actor, ChatKey: r.Chat, Now: time.Now().UnixMilli(),
 		})
 		if err != nil {
@@ -92,7 +95,7 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 		case err == nil && g.Role == apiv1.Role_ROLE_OWNER:
 			return g, nil
 		case errors.Is(err, ErrNotMember):
-			exists, err := q.SpaceExists(ctx, r.Space)
+			exists, err := controldb.New(tx).SpaceExists(ctx, r.Space)
 			if err != nil || exists {
 				return Grant{}, refused(err, connect.CodeAlreadyExists, ErrSpaceTaken)
 			}
@@ -108,8 +111,8 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 }
 
 // membership is actor's Grant in space, refusing one who is no member.
-func membership(ctx context.Context, q *controldb.Queries, actor, space string) (Grant, error) {
-	m, err := q.Membership(ctx, controldb.MembershipParams{SpaceID: space, UserID: actor})
+func membership(ctx context.Context, q *authzdb.Queries, actor, space string) (Grant, error) {
+	m, err := q.Membership(ctx, authzdb.MembershipParams{SpaceID: space, UserID: actor})
 	if err != nil {
 		return Grant{}, refused(err, connect.CodePermissionDenied, ErrNotMember)
 	}

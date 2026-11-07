@@ -7,7 +7,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	controldb "telephone.computer/server/store/control/gen"
+	authzdb "telephone.computer/server/authz/internal/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
@@ -16,8 +16,8 @@ import (
 // period while it is paid for now. It decides nothing: a member sees their Spaces' members, and their own assignments
 // alone.
 func Spaces(ctx context.Context, tx *sql.Tx, user string) ([]*apiv1.Space, error) {
-	q := controldb.New(tx)
-	rows, err := q.UserSpaces(ctx, controldb.UserSpacesParams{UserID: user, Now: time.Now().UnixMilli()})
+	q := authzdb.New(tx)
+	rows, err := q.UserSpaces(ctx, authzdb.UserSpacesParams{UserID: user, Now: time.Now().UnixMilli()})
 	if err != nil {
 		return nil, err
 	}

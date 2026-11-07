@@ -2,7 +2,10 @@
 # is its migrations directory (server/store/control, server/store/tenant, core/store) plus shared/sqltx/schema.sql,
 # its queries are queries.sql beside them, and its output is gen/ there. sqlc refuses an entry without queries. Each
 # column whose CHECK names an enum is overridden to the enum's Go type, which stores it by name, so the rows carry the
-# enum (tools/storecheck checks both lists agree).
+# enum (tools/storecheck checks both lists agree). control.db has a second entry, server/authz's own: the queries that
+# read space_members or space_assignments, generated into server/authz/internal/gen, so Go's internal rule lets no
+# package outside server/authz call them (RFC §7.6, tools/authzcheck). It shares controldb's overrides through a YAML
+# anchor, and omits the table structs its queries do not return.
 version: "2"
 sql:
   # The migration runner's own record, which every database holds.
@@ -40,7 +43,7 @@ sql:
       go:
         package: controldb
         out: server/store/control/gen
-        overrides:
+        overrides: &control-overrides
           - column: users.provider
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Provider }
           - column: devices.platform
@@ -51,3 +54,13 @@ sql:
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Plan }
           - column: space_members.role
             go_type: { import: telephone.computer/shared/gen/api/v1, type: Role }
+  # control.db's queries that read Space membership or assignment, server/authz's alone (RFC §7.6).
+  - engine: sqlite
+    schema: [server/store/control, shared/sqltx/schema.sql]
+    queries: server/authz/queries.sql
+    gen:
+      go:
+        package: authzdb
+        out: server/authz/internal/gen
+        omit_unused_structs: true
+        overrides: *control-overrides

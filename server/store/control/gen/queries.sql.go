@@ -7,7 +7,6 @@ package controldb
 
 import (
 	"context"
-	"database/sql"
 
 	api "telephone.computer/shared/gen/api/v1"
 )
@@ -281,35 +280,6 @@ func (q *Queries) ForgetSignInNonces(ctx context.Context, now int64) error {
 	return err
 }
 
-const fundingSpace = `-- name: FundingSpace :one
-SELECT m.space_id FROM space_members AS m
-JOIN entitlements AS paid ON paid.space_id = m.space_id
-LEFT JOIN space_assignments AS a ON a.space_id = m.space_id AND a.owner_id = m.user_id AND a.chat_key = ?1
-WHERE m.user_id = ?2 AND (paid.until IS NULL OR paid.until > CAST(?3 AS INTEGER))
-  AND (a.assigned_at IS NOT NULL OR m.select_all_since > 0)
-ORDER BY CASE
-  WHEN a.assigned_at IS NULL THEN m.select_all_since
-  WHEN m.select_all_since = 0 THEN a.assigned_at
-  ELSE min(a.assigned_at, m.select_all_since)
-END, m.space_id
-LIMIT 1
-`
-
-type FundingSpaceParams struct {
-	ChatKey string
-	Owner   string
-	Now     int64
-}
-
-// The Space that funds processing an owner's chat at now (C48): of the paid Spaces it is assigned to, one by one or by
-// Select All, the one it was assigned to first.
-func (q *Queries) FundingSpace(ctx context.Context, arg FundingSpaceParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, fundingSpace, arg.ChatKey, arg.Owner, arg.Now)
-	var space_id string
-	err := row.Scan(&space_id)
-	return space_id, err
-}
-
 const grantEntitlement = `-- name: GrantEntitlement :exec
 INSERT INTO entitlements (space_id, until) VALUES (?1, NULL) ON CONFLICT (space_id) DO NOTHING
 `
@@ -335,28 +305,6 @@ func (q *Queries) LogDeletion(ctx context.Context, arg LogDeletionParams) error 
 	return err
 }
 
-const membership = `-- name: Membership :one
-SELECT role, select_all_since FROM space_members WHERE space_id = ?1 AND user_id = ?2
-`
-
-type MembershipParams struct {
-	SpaceID string
-	UserID  string
-}
-
-type MembershipRow struct {
-	Role           api.Role
-	SelectAllSince int64
-}
-
-// A user's role in a Space, and since when their Select All is on (0 while it is off).
-func (q *Queries) Membership(ctx context.Context, arg MembershipParams) (MembershipRow, error) {
-	row := q.db.QueryRowContext(ctx, membership, arg.SpaceID, arg.UserID)
-	var i MembershipRow
-	err := row.Scan(&i.Role, &i.SelectAllSince)
-	return i, err
-}
-
 const pushTokenHeldElsewhere = `-- name: PushTokenHeldElsewhere :one
 SELECT EXISTS (
   SELECT 1 FROM push_registrations WHERE gateway = ?1 AND token = ?2 AND device_id != ?3
@@ -375,43 +323,6 @@ func (q *Queries) PushTokenHeldElsewhere(ctx context.Context, arg PushTokenHeldE
 	var held bool
 	err := row.Scan(&held)
 	return held, err
-}
-
-const readable = `-- name: Readable :one
-SELECT EXISTS (
-  SELECT 1 FROM space_members AS reader
-  JOIN space_members AS owner ON owner.space_id = reader.space_id
-  JOIN entitlements AS paid ON paid.space_id = reader.space_id
-  WHERE reader.space_id = ?1 AND reader.user_id = ?2 AND owner.user_id = ?3
-    AND (paid.until IS NULL OR paid.until > CAST(?4 AS INTEGER))
-    AND (owner.select_all_since > 0 OR EXISTS (
-      SELECT 1 FROM space_assignments AS a
-      WHERE a.space_id = owner.space_id AND a.owner_id = owner.user_id AND a.chat_key = ?5
-    ))
-) AS readable
-`
-
-type ReadableParams struct {
-	SpaceID string
-	Reader  string
-	Owner   string
-	Now     int64
-	ChatKey string
-}
-
-// Whether reader may read through a Space, at now, the memories owner keeps of a chat: both are its members, it is
-// paid for, and owner assigned the chat to it, one by one or by Select All (C17, C45).
-func (q *Queries) Readable(ctx context.Context, arg ReadableParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, readable,
-		arg.SpaceID,
-		arg.Reader,
-		arg.Owner,
-		arg.Now,
-		arg.ChatKey,
-	)
-	var readable bool
-	err := row.Scan(&readable)
-	return readable, err
 }
 
 const releasePushToken = `-- name: ReleasePushToken :exec
@@ -619,39 +530,6 @@ func (q *Queries) UnassignChat(ctx context.Context, arg UnassignChatParams) (int
 	return result.RowsAffected()
 }
 
-const userAssignments = `-- name: UserAssignments :many
-SELECT space_id, chat_key FROM space_assignments WHERE owner_id = ?1 ORDER BY space_id, chat_key
-`
-
-type UserAssignmentsRow struct {
-	SpaceID string
-	ChatKey string
-}
-
-// The chats a user assigned one by one, in each Space.
-func (q *Queries) UserAssignments(ctx context.Context, userID string) ([]UserAssignmentsRow, error) {
-	rows, err := q.db.QueryContext(ctx, userAssignments, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserAssignmentsRow
-	for rows.Next() {
-		var i UserAssignmentsRow
-		if err := rows.Scan(&i.SpaceID, &i.ChatKey); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const userBySubject = `-- name: UserBySubject :one
 SELECT id FROM users WHERE provider = ?1 AND subject = ?2
 `
@@ -718,104 +596,4 @@ func (q *Queries) UserProvider(ctx context.Context, id string) (api.Provider, er
 	var provider api.Provider
 	err := row.Scan(&provider)
 	return provider, err
-}
-
-const userSpaceMembers = `-- name: UserSpaceMembers :many
-SELECT m.space_id, m.user_id, m.role, m.joined_at FROM space_members AS m
-WHERE m.space_id IN (SELECT mine.space_id FROM space_members AS mine WHERE mine.user_id = ?1)
-ORDER BY m.space_id, m.joined_at, m.user_id
-`
-
-type UserSpaceMembersRow struct {
-	SpaceID  string
-	UserID   string
-	Role     api.Role
-	JoinedAt int64
-}
-
-// Every member of each Space a user is a member of, in the order they joined.
-func (q *Queries) UserSpaceMembers(ctx context.Context, userID string) ([]UserSpaceMembersRow, error) {
-	rows, err := q.db.QueryContext(ctx, userSpaceMembers, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserSpaceMembersRow
-	for rows.Next() {
-		var i UserSpaceMembersRow
-		if err := rows.Scan(
-			&i.SpaceID,
-			&i.UserID,
-			&i.Role,
-			&i.JoinedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const userSpaces = `-- name: UserSpaces :many
-SELECT s.id, s.name, s.plan, m.role, m.select_all_since, paid.space_id IS NOT NULL AS paid, paid.until
-FROM space_members AS m
-JOIN spaces AS s ON s.id = m.space_id
-LEFT JOIN entitlements AS paid ON paid.space_id = s.id
-  AND (paid.until IS NULL OR paid.until > CAST(?1 AS INTEGER))
-WHERE m.user_id = ?2
-ORDER BY s.created_at, s.id
-`
-
-type UserSpacesParams struct {
-	Now    int64
-	UserID string
-}
-
-type UserSpacesRow struct {
-	ID             string
-	Name           string
-	Plan           api.Plan
-	Role           api.Role
-	SelectAllSince int64
-	Paid           bool
-	Until          sql.NullInt64
-}
-
-// The Spaces a user is a member of, oldest first: each with the user's role and Select All, and its paid period while
-// it is paid for at now, as Readable and FundingSpace count it.
-func (q *Queries) UserSpaces(ctx context.Context, arg UserSpacesParams) ([]UserSpacesRow, error) {
-	rows, err := q.db.QueryContext(ctx, userSpaces, arg.Now, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UserSpacesRow
-	for rows.Next() {
-		var i UserSpacesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Plan,
-			&i.Role,
-			&i.SelectAllSince,
-			&i.Paid,
-			&i.Until,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
