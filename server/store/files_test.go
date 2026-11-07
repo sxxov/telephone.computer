@@ -28,31 +28,8 @@ func TestUserIsTenantNamesInverse(t *testing.T) {
 	}
 }
 
-// No tenant file is named by the suffix alone: the name and the path of no user's file are refused, before anything is
-// made in the data directory.
-func TestATenantFileForNoUserIsRefused(t *testing.T) {
-	t.Parallel()
-	for name, refuse := range map[string]func(dir string){
-		"its name": func(string) { store.TenantName("") },
-		"its path": func(dir string) { store.TenantPath(dir, "") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			refused := func() (refused bool) {
-				defer func() { refused = recover() != nil }()
-				refuse(dir)
-				return false
-			}()
-			if entries, err := os.ReadDir(dir); !refused || err != nil || len(entries) != 0 {
-				t.Errorf("a tenant file for no user: refused %v, and the data directory holds %v, %v; want refused and "+
-					"empty", refused, entries, err)
-			}
-		})
-	}
-}
-
-// Users lists the users whose tenant files are in the data directory, in order.
+// Users lists the users whose tenant files are in the data directory, in order, and skips a file named by the suffix
+// alone, which is no user's.
 func TestUsersListsTheTenantFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -60,8 +37,8 @@ func TestUsersListsTheTenantFiles(t *testing.T) {
 	if err := os.Mkdir(tenants, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, user := range []string{kept, deleted} {
-		if err := os.WriteFile(filepath.Join(tenants, store.TenantName(user)), nil, 0o600); err != nil {
+	for _, name := range []string{store.TenantName(kept), store.TenantName(deleted), ".db"} {
+		if err := os.WriteFile(filepath.Join(tenants, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

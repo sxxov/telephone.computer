@@ -89,8 +89,9 @@ func TestARestoreRefusesAStrayFileInTheBucket(t *testing.T) {
 	}
 }
 
-// Every key a pass writes is one a restore takes, whatever else the tenants folder holds: files of other kinds, and a
-// tenant file's side files. One stray key would make every later restore refuse the bucket.
+// Every key a pass writes is one a restore takes, whatever else the tenants folder holds: files of other kinds, a
+// tenant file's side files, and a file named by a tenant file's suffix alone, which is no user's. One stray key would
+// make every later restore refuse the bucket.
 func TestEveryKeyAPassWritesIsOneARestoreTakes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -100,7 +101,8 @@ func TestEveryKeyAPassWritesIsOneARestoreTakes(t *testing.T) {
 	}
 	tenants := filepath.Join(lost, store.TenantsName)
 	err := errors.Join(os.WriteFile(filepath.Join(tenants, "notes.txt"), []byte("stray"), 0o600),
-		os.WriteFile(store.TenantPath(lost, users[0])+"-journal", []byte("stray"), 0o600))
+		os.WriteFile(store.TenantPath(lost, users[0])+"-journal", []byte("stray"), 0o600),
+		os.WriteFile(filepath.Join(tenants, ".db"), []byte("stray"), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}

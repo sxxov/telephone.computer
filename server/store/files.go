@@ -25,26 +25,21 @@ const (
 // tenantSuffix ends every tenant file's name, after its user's id.
 const tenantSuffix = ".db"
 
-// TenantName is the file name of user's tenant file in TenantsName. It refuses an empty user, by panicking: every
-// tenant file is some user's, so no file named by the suffix alone is ever made, which a pass would copy and a
-// restore would refuse the bucket for. A user comes from control.db, or from a key restorable admitted, never empty.
-func TenantName(user string) string {
-	if user == "" {
-		panic("store: a tenant file for no user")
-	}
-	return user + tenantSuffix
-}
+// TenantName is the file name of user's tenant file in TenantsName.
+func TenantName(user string) string { return user + tenantSuffix }
 
-// TenantPath is the path of user's tenant file in the data directory dir. It refuses an empty user, as TenantName does.
+// TenantPath is the path of user's tenant file in the data directory dir.
 func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName, TenantName(user)) }
 
 // User is TenantName's inverse: the user whose tenant file's name is name, and whether name ends with the suffix. It
 // checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
 func User(name string) (string, bool) { return strings.CutSuffix(name, tenantSuffix) }
 
-// Users returns the users with a tenant file in the data directory dir, in order.
+// Users returns the users with a tenant file in the data directory dir, in order. A file named by the suffix alone is
+// no user's, and is never listed: the server would open it as a tenant file, and a pass would copy a key that every
+// restore refuses the bucket for.
 func Users(dir string) ([]string, error) {
-	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "*"+tenantSuffix))
+	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "?*"+tenantSuffix))
 	users := make([]string, 0, len(files))
 	for _, f := range files {
 		user, _ := User(filepath.Base(f))
