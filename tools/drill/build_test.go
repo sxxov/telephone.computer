@@ -15,6 +15,7 @@ import (
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/git"
 )
 
 // flyConfig is what the fake flyctl answers fly config show with: the app as a server/fly.toml makes it.
@@ -46,7 +47,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := head[:12]
+	label := git.Label(head)
 	if got.app.Name != "telephone-computer-staging-v3" || got.replica != "s3://backups/"+run.Name {
 		t.Errorf("app %q, replica %q; want flyConfig's app, and the run's prefix in its bucket", got.app.Name, got.replica)
 	}

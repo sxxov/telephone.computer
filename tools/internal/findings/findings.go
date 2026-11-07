@@ -152,7 +152,7 @@ func Across(builds []workspace.Build, run func(workspace.Build) ([]baselines.Fin
 // diff prints, per rule, the count in base's baseline (which equals what base found, since base's check passed) and
 // the count now, then each key that grew or shrank.
 func (c Check) diff(root, base string, found []baselines.Finding, stdout, stderr io.Writer) int {
-	if err := git.Run(root, "rev-parse", "--verify", "--quiet", base+"^{commit}"); err != nil {
+	if _, err := git.Hash(root, base); err != nil {
 		return c.fail(stderr, fmt.Errorf("%s is not a commit", base))
 	}
 	var before baselines.File

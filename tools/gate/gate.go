@@ -62,7 +62,7 @@ func (g Gate) Run(branches []string, opts Options) int {
 // so the time spent waiting for another gate does not count: RFC 9.1's p90 rule reads that number.
 func (g Gate) run(branches []string, opts Options) int {
 	start := time.Now()
-	base, err := git.Output(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
+	base, err := git.Hash(g.Repo, g.Base)
 	if err != nil {
 		return g.fail(err)
 	}
@@ -74,11 +74,11 @@ func (g Gate) run(branches []string, opts Options) int {
 		g.say("gate: no branch applies onto %s; nothing gated\n", g.Base)
 		return 1
 	}
-	tip, err := git.Output(g.Tree, "rev-parse", "HEAD")
+	tip, err := git.Hash(g.Tree, "HEAD")
 	if err != nil {
 		return g.fail(err)
 	}
-	g.say("gate: %s at %.12s plus %s: tree at %.12s\n", g.Base, base, strings.Join(applied, ", "), tip)
+	g.say("gate: %s at %s plus %s: tree at %s\n", g.Base, git.Label(base), strings.Join(applied, ", "), git.Label(tip))
 	// mise in the tree reads the tree's config alone and trusts it: the tree's parent is the git folder.
 	if !steps.Passed(steps.Run(g.Tree, mise.Isolated(g.Tree), g.Steps, g.Out, opts.Verbose)) {
 		g.say("gate: red in %s; nothing merged\n", steps.Since(start))
@@ -137,7 +137,7 @@ func (g Gate) pick(base, branch string) error {
 	if count, err := git.Output(g.Repo, "rev-list", "--count", fork+".."+branch); err != nil || count == "0" {
 		return errors.Join(err, fmt.Errorf("no commit beyond %s", g.Base))
 	}
-	head, err := git.Output(g.Tree, "rev-parse", "HEAD")
+	head, err := git.Hash(g.Tree, "HEAD")
 	if err != nil {
 		return err
 	}
@@ -156,24 +156,24 @@ func (g Gate) merge(base, tip string, applied []string, opts Options) int {
 		return 0
 	}
 	if !opts.Yes {
-		g.say("gate: would fast-forward %s %.12s -> %.12s; add -yes to merge\n", g.Base, base, tip)
+		g.say("gate: would fast-forward %s %s -> %s; add -yes to merge\n", g.Base, git.Label(base), git.Label(tip))
 		return 0
 	}
 	if err := g.fastForward(base, tip); err != nil {
 		g.say("gate: not merged: %v\n", err)
 		return 1
 	}
-	g.say("gate: merged %s into %s: %.12s -> %.12s\n", strings.Join(applied, ", "), g.Base, base, tip)
+	g.say("gate: merged %s into %s: %s -> %s\n", strings.Join(applied, ", "), g.Base, git.Label(base), git.Label(tip))
 	return 0
 }
 
 func (g Gate) fastForward(base, tip string) error {
-	now, err := git.Output(g.Repo, "rev-parse", "--verify", g.Base+"^{commit}")
+	now, err := git.Hash(g.Repo, g.Base)
 	if err != nil {
 		return err
 	}
 	if now != base {
-		return fmt.Errorf("%s moved to %.12s during the gate; gate again", g.Base, now)
+		return fmt.Errorf("%s moved to %s during the gate; gate again", g.Base, git.Label(now))
 	}
 	checkout, err := g.checkedOut()
 	if err != nil {
