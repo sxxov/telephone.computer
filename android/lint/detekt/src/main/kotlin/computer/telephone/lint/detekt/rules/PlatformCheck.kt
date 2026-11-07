@@ -1,5 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
+import computer.telephone.lint.detekt.spelled
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -39,14 +40,14 @@ class PlatformCheck(
     // Build.VERSION.SDK_INT is one finding, at Build.VERSION: the expression whose receiver is Build itself.
     override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
         super.visitDotQualifiedExpression(expression)
-        if (expression.receiverExpression.text in receivers) report(expression)
+        if (expression.receiverExpression.spelled() in receivers) report(expression)
     }
 
     // SDK_INT not reached through Build: imported on its own, or through an import of VERSION.
     override fun visitSimpleNameExpression(expression: KtSimpleNameExpression) {
         super.visitSimpleNameExpression(expression)
         if (expression.getReferencedName() != "SDK_INT") return
-        val on = (expression.parent as? KtDotQualifiedExpression)?.receiverExpression?.text.orEmpty()
+        val on = (expression.parent as? KtDotQualifiedExpression)?.receiverExpression?.spelled().orEmpty()
         if (receivers.none { on == it || on.startsWith("$it.") }) report(expression)
     }
 
