@@ -2,7 +2,7 @@
 // on machines and volumes of its own and a bucket prefix of its own, so the serving machine and its copy are never
 // touched, it:
 //  1. reads the app from server/fly.toml and builds the server's image on Fly's builder (pushed, not deployed) and the
-//     agent (tools/drill/agent), all from HEAD's commit as committed, the image labelled with the commit;
+//     agent (tools/drill/agent), all from HEAD's commit as committed, the image tagged drill-<the commit's label>;
 //  2. boots a server on a new volume, seeds synthetic tenant files and a synthetic deletion log, and waits until the
 //     server has copied them all;
 //  3. loses that host: destroys its machine and its volume;
@@ -152,13 +152,18 @@ func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, ou
 	return r, nil
 }
 
-// build pushes the server's image, built from tree, head's export, to app's registry, labelled with head, and builds
-// the agent for a Fly machine from tree into dir.
+// tagPrefix starts a drill image's tag, before its commit's label: deploy:staging tags its image with the bare label,
+// and a drill never overwrites that tag. A release refers to its image by digest, but nothing relies on that.
+const tagPrefix = "drill-"
+
+// build pushes the server's image, built from tree, head's export, to app's registry, tagged with tagPrefix and head's
+// label, and builds the agent for a Fly machine from tree into dir.
 func build(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
 	run command.Runner) (image, agent string, err error) {
 	start := time.Now()
+	tag := tagPrefix + head.Label()
 	if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", "deploy", "--config",
-		filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", head.Label(),
+		filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", tag,
 	); err != nil {
 		return "", "", err
 	}
@@ -167,7 +172,7 @@ func build(ctx context.Context, tree string, head git.Commit, app, dir string, o
 		"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
 		return "", "", err
 	}
-	image = "registry.fly.io/" + app + ":" + head.Label()
+	image = "registry.fly.io/" + app + ":" + tag
 	_, _ = fmt.Fprintf(out, "built %s and the agent in %s\n", image, time.Since(start).Round(time.Second))
 	return image, agent, nil
 }

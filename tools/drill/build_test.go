@@ -24,7 +24,8 @@ const flyConfig = `{"app": "telephone-computer-staging-v3", "primary_region": "s
 
 // A drill rehearses one commit throughout, HEAD's as committed, the branch under drill and not main: it reads the app
 // from that commit's server/fly.toml, and builds the image and the agent from it, never from the work tree's edits or
-// new files. The image is labelled with the commit, the log names it, and the export is gone once the drill has them.
+// new files. The image's tag is drill- and the commit's label, never the tag deploy:staging pushes for that commit, the
+// log names the commit, and the export is gone once the drill has them.
 func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	t.Parallel()
 	r := fixture.NewRepo(t)
@@ -49,7 +50,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	if got.app.Name != "telephone-computer-staging-v3" || got.replica != "s3://backups/"+run.Name {
 		t.Errorf("app %q, replica %q; want flyConfig's app, and the run's prefix in its bucket", got.app.Name, got.replica)
 	}
-	if want := "registry.fly.io/telephone-computer-staging-v3:" + label; got.image != want {
+	if want := "registry.fly.io/telephone-computer-staging-v3:drill-" + label; got.image != want {
 		t.Errorf("image = %q; want %q", got.image, want)
 	}
 	if want := filepath.Join(dir, "drill-agent"); got.agent != want {
@@ -57,7 +58,8 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	}
 	want := [][]string{
 		{"fly", "config", "show", "--local", "--config", "server/fly.toml"},
-		{"fly", "deploy", "--config", "server/fly.toml", "--build-only", "--push", "--remote-only", "--image-label", label},
+		{"fly", "deploy", "--config", "server/fly.toml", "--build-only", "--push", "--remote-only", "--image-label",
+			"drill-" + label},
 		{"go", "build", "-trimpath", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
 	}
 	if commands := commands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
