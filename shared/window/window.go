@@ -19,6 +19,20 @@ type Source struct {
 	Revision string
 }
 
+// Sources is what a window of messages carries, in window order: each part of each message, at the message's revision.
+// The device keys a window by the Sources of the messages it uploads, and the server by those of the messages it
+// receives, so both key it alike.
+func Sources(messages []*apiv1.WindowMessage) []Source {
+	var sources []Source
+	for _, message := range messages {
+		for _, part := range message.GetParts() {
+			sources = append(sources, Source{MessageID: message.GetId(), PartID: part.GetId(),
+				Revision: message.GetRevision()})
+		}
+	}
+	return sources
+}
+
 // Key is the window_key: the digest of the chat key, the kind by its stored name ("live", "history" or "edit") and
 // each source's message, part and revision, in window order. It holds no content and nothing one device alone knows,
 // so a window keeps its key when it is planned again after a restart, the server single-flights and acknowledges

@@ -1,6 +1,7 @@
 package window
 
 import (
+	"slices"
 	"testing"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
@@ -60,6 +61,21 @@ func TestKeyNamesTheChat(t *testing.T) {
 	other := "1e9c568eb55293109d01478c63655cd3fef8ad76fa5b35f0506b5e03123b029b"
 	if Key(groupChat, live, sources) == Key(other, live, sources) {
 		t.Error("two chats' windows of the same message ids share a key")
+	}
+}
+
+func TestSourcesAreEachPartAtItsMessagesRevision(t *testing.T) {
+	t.Parallel()
+	messages := []*apiv1.WindowMessage{
+		{Id: "3EB0A1", Revision: "2", Parts: []*apiv1.WindowPart{{Id: "1"}, {Id: "2"}}},
+		{Id: "3EB0A2", Parts: []*apiv1.WindowPart{{}}},
+	}
+	want := []Source{
+		{MessageID: "3EB0A1", PartID: "1", Revision: "2"}, {MessageID: "3EB0A1", PartID: "2", Revision: "2"},
+		{MessageID: "3EB0A2"},
+	}
+	if got := Sources(messages); !slices.Equal(got, want) {
+		t.Errorf("Sources = %+v, want %+v", got, want)
 	}
 }
 
