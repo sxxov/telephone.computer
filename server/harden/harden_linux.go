@@ -30,13 +30,9 @@ func chown(dir string, id int) error {
 	})
 }
 
-// Process hardens the running process, whose data directory is dir (the package's doc says how). It runs before any
-// file in dir is opened, and before the server starts another process.
-func Process(dir string) error {
-	unix.Umask(Umask)
-	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
-		return fmt.Errorf("turn core files off: %w", err)
-	}
+// perOS is Process's step on Linux: it drops root when the process starts as root, handing dir to User first, then
+// fails while any of its uids or gids is root's, makes the process undumpable, and fails on a machine with swap.
+func perOS(dir string) error {
 	if os.Geteuid() == 0 {
 		if err := chown(dir, User); err != nil {
 			return fmt.Errorf("hand the data directory to uid %d: %w", User, err)

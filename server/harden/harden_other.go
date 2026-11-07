@@ -4,7 +4,6 @@ package harden
 
 import (
 	"errors"
-	"fmt"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -27,14 +26,9 @@ func pipe() (read, write int, err error) {
 // redirect makes the descriptor to refer to what from does.
 func redirect(from, to int) error { return unix.Dup2(from, to) }
 
-// Process hardens the running process, whose data directory is dir (the package's doc says how). It runs before any
-// file in dir is opened, and before the server starts another process. Here it never touches dir: only Linux drops
-// root, which hands dir to User first.
-func Process(_ string) error {
-	unix.Umask(Umask)
-	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
-		return fmt.Errorf("turn core files off: %w", err)
-	}
+// perOS is Process's step off Linux: it refuses root. It never touches the data directory: only Linux drops root,
+// which hands the directory to User first.
+func perOS(string) error {
 	if os.Geteuid() == 0 {
 		return errors.New("run the server as a user other than root: it drops root itself only on Linux")
 	}

@@ -26,6 +26,8 @@ package harden
 import (
 	"fmt"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // User is the uid and gid the server runs as after dropping root: distroless's nonroot, which owns its home,
@@ -34,6 +36,18 @@ const User = 65532
 
 // Umask makes every file and folder the server creates its own alone: no permission for its group or other users.
 const Umask = 0o077
+
+// Process hardens the running process, whose data directory is dir (the package's doc says how). It runs before any
+// file in dir is opened, and before the server starts another process. It sets the umask and turns core files off,
+// whoever runs the server, then takes perOS's step: on Linux, dropping root and the checks after it; elsewhere,
+// refusing root.
+func Process(dir string) error {
+	unix.Umask(Umask)
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
+		return fmt.Errorf("turn core files off: %w", err)
+	}
+	return perOS(dir)
+}
 
 // Drop makes every thread of the process uid and gid, with no supplementary groups, which only root may do. syscall's
 // setgroups, setgid and setuid apply to every thread of a binary without cgo.
