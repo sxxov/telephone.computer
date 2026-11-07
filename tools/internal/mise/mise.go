@@ -58,8 +58,8 @@ func Isolated(dir string) []string {
 }
 
 // Tasks returns the tasks dir defines, hidden ones included, by name: those mise reads from dir's own configuration
-// and task folders, never a parent directory's or the global configuration. env is added to the environment. It
-// stats each task's source, so that go test keys a cached result on the files mise read.
+// and task folders, never a parent directory's or the global configuration. env is added to the environment. go test
+// keys a cached result on no file mise reads: a test of a repository's tasks calls fixture.Outside for its mise.toml.
 func Tasks(ctx context.Context, dir string, env []string) (map[string]Task, error) {
 	out, err := command.Output(ctx, command.Spec{Dir: dir, Env: env}, "mise", "tasks", "ls", "--json", "--hidden", "--no-global")
 	if err != nil {

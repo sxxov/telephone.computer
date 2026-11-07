@@ -47,7 +47,7 @@ func TestRunPassesAnAddedField(t *testing.T) {
 // so buf finds its pinned commit in the module cache that check:buf's lint fills, and the test downloads nothing more.
 func TestRunComparesABaselineThatImportsADependency(t *testing.T) {
 	t.Parallel()
-	lock, err := os.ReadFile("../../buf.lock")
+	lock, err := os.ReadFile(fixture.Outside(t, "buf.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}

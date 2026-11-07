@@ -20,9 +20,10 @@ import (
 
 var separator = regexp.MustCompile(`&&|\|\||;|\|`)
 
-// tasks reads the repository's tasks through mise.
+// tasks reads the repository's tasks through mise, which reads mise.toml (fixture.Outside).
 func tasks(t *testing.T) map[string]mise.Task {
 	t.Helper()
+	fixture.Outside(t, "mise.toml")
 	all, err := mise.Tasks(t.Context(), "..", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -374,7 +375,10 @@ func TestTasksKeepTheRules(t *testing.T) {
 // Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
 // stops a change that loosens the check itself. A gradle command's flags could (gradleVerifiesEveryDependency), and so
 // could mise.toml's environment, a gradle.properties, build code or the metadata's configuration (verificationLoosened).
+// It reads mise.toml and the metadata from the repository's root (fixture.Outside), and walks android/ there.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
+	fixture.Outside(t, "mise.toml")
+	fixture.Outside(t, "android/gradle/verification-metadata.xml")
 	found, err := verificationLoosened("..")
 	if err != nil {
 		t.Fatal(err)

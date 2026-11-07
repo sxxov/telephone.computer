@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -17,8 +18,10 @@ import (
 const sample = "add-recipe"
 
 // TestSampleRecipe checks the sample recipe against this repository: it passes, and hiding any path it names, or
-// renaming a symbol it names, makes it fail with that name.
+// renaming a symbol it names, makes it fail with that name. It reads the recipe, and mise.toml for the task the recipe
+// names, from the repository's root (fixture.Outside).
 func TestSampleRecipe(t *testing.T) {
+	fixture.Outside(t, "mise.toml")
 	tree := os.DirFS(repoRoot(t))
 	tasks, err := mise.Tasks(t.Context(), repoRoot(t), nil)
 	if err != nil {
@@ -28,7 +31,7 @@ func TestSampleRecipe(t *testing.T) {
 	if got := sampleProblems(t, tree, tasks); len(got) != 0 {
 		t.Fatalf("the sample recipe fails on this repository: %v", got)
 	}
-	src, err := fs.ReadFile(tree, file)
+	src, err := os.ReadFile(fixture.Outside(t, file))
 	if err != nil {
 		t.Fatal(err)
 	}

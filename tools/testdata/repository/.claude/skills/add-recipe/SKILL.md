@@ -1,0 +1,1 @@
+../../../../../../.claude/skills/add-recipe/SKILL.md
