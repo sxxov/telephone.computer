@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -26,8 +27,6 @@ const (
 	SpaceID = "00000000-0000-4000-8000-0000000000de"
 	// SpaceName is what the dev user sees the Space called.
 	SpaceName = "Dev"
-	// keyBytes is the key's randomness: HS256's, as long as its hash, which config.DevKeyBytesMin asks of a key's text.
-	keyBytes = 32
 )
 
 // ensureKey makes a dev sign-in key at path, readable by its owner alone, unless a file is there already.
@@ -35,7 +34,7 @@ func ensureKey(path string) error {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	b := make([]byte, keyBytes)
+	b := make([]byte, config.DevKeyBytesMin)
 	if _, err := rand.Read(b); err != nil {
 		return err
 	}
