@@ -8,6 +8,7 @@ package alert
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -96,18 +97,24 @@ func check(now, start time.Time, w Watched, logger *slog.Logger) {
 }
 
 // Disk returns the share in use of the file system that holds dir, in whole percent rounded up, as df counts it: of
-// the blocks a process that is not root may use.
+// the blocks a process that is not root may use. A file system that reports no blocks, as a tmpfs with no size limit
+// does, is an error, never 0%.
 func Disk(dir string) func() (int, error) {
 	return func() (int, error) {
 		var st unix.Statfs_t
 		if err := unix.Statfs(dir, &st); err != nil {
 			return 0, err
 		}
-		used := st.Blocks - st.Bfree
-		total := used + st.Bavail
-		if total == 0 {
-			return 0, nil
-		}
-		return int((used*100 + total - 1) / total), nil
+		return use(&st)
 	}
+}
+
+// use is the share of st's blocks in use, as Disk counts it.
+func use(st *unix.Statfs_t) (int, error) {
+	used := st.Blocks - st.Bfree
+	total := used + st.Bavail
+	if total == 0 {
+		return 0, errors.New("the file system reports no blocks")
+	}
+	return int((used*100 + total - 1) / total), nil
 }

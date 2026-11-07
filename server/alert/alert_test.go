@@ -8,6 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"telephone.computer/server/alert"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
@@ -98,7 +100,7 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 }
 
 // Disk reads the use of the file system that holds a directory as a whole percent, and fails on a directory that does
-// not exist.
+// not exist and on a file system that reports no blocks, as a tmpfs with no size limit does.
 func TestDiskReadsTheVolumesUse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -107,5 +109,8 @@ func TestDiskReadsTheVolumesUse(t *testing.T) {
 	}
 	if _, err := alert.Disk(dir + "/missing")(); err == nil {
 		t.Error("Disk of a missing directory succeeded")
+	}
+	if percent, err := alert.Use(&unix.Statfs_t{}); err == nil {
+		t.Errorf("a file system that reports no blocks is %d%% in use, want an error", percent)
 	}
 }
