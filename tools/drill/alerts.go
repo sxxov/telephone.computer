@@ -100,6 +100,13 @@ func (l *lines) Write(p []byte) (int, error) {
 	return l.buf.Write(p)
 }
 
+// count is how many times s appears.
+func (l *lines) count(s string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Count(l.buf.String(), s)
+}
+
 // find returns the JSON of the first line holding s, without fly's prefix, or nothing.
 func (l *lines) find(s string) string {
 	l.mu.Lock()

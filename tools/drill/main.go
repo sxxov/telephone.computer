@@ -9,15 +9,17 @@
 //  4. boots a server on another new volume, which restores the copy and re-applies the deletion log before it serves,
 //     and times it;
 //  5. checks every restored file and that every deleted user stays deleted, in the volume and in the bucket, and that
-//     both servers ran as server/harden makes them: no id of root's, no capability, no core file, and nothing in the
-//     restored data directory that another user owns or may read;
+//     both servers and their monitors ran as server/harden makes them: no id of root's, no capability, no core file,
+//     and nothing in the restored data directory that another user owns or may read;
 //  6. measures Fly's proxy limits on that machine: how long a silent request lives, and how large a body passes;
 //  7. checks the deployment: the bucket keeps no versions, and no volume of the app has or keeps snapshots; and prints
 //     which other variables the server's environment sets;
 //  8. logs a panic here as server/api logs one, its type and frames, and checks Sentry takes the report;
 //  9. makes each alert fire once on the restored machine (server/alert, and a slow control.db pass), finding its line
 //     in the machine's log, then puts the volume back;
-//  10. purges its prefix and destroys what it made, also when a phase fails.
+//  10. crashes the restored machine's server for real, with SIGQUIT from the agent, and checks that its monitor logs
+//     one crashed line of frames, which Sentry takes, and ends with the crash's code; then starts the machine again;
+//  11. purges its prefix and destroys what it made, also when a phase fails.
 //
 // Drill machines and the logged panic report to Sentry as fly.toml's SENTRY_ENVIRONMENT with "-drill" after it.
 //
@@ -89,7 +91,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 			_, _ = fmt.Fprintf(out, "drill: the bucket's prefix %s was not purged: boot a drill machine on it and run the agent's purge\n", run.Name)
 		}
 	}()
-	lost, lostProcess, err := seed(ctx, f, run, image, replica, agent, out)
+	lost, lostRun, err := seed(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
@@ -98,17 +100,17 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 		return err
 	}
 	_, _ = fmt.Fprintf(out, "lost the host: machine and volume destroyed in %s\n", time.Since(start).Round(time.Second))
-	restored, restoredProcess, err := restore(ctx, f, run, image, replica, agent, out)
+	restored, restoredRun, err := restore(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
 	}
 	if probes {
 		measure(ctx, f, restored.machine, out)
 	}
-	// A server not hardened, a deployment that keeps old copies, a report Sentry did not take or an alert that did not
-	// fire fails the drill, once the rest has run and the prefix is purged.
-	checked := errors.Join(hardened(lostProcess, restoredProcess), deployment(ctx, f, restored.machine, out),
-		report(ctx, f.app, out), alerts(ctx, f, restored.machine, out))
+	// A server not hardened, a deployment that keeps old copies, a report Sentry did not take, an alert that did not
+	// fire or a crash its monitor did not report fails the drill, once the rest has run and the prefix is purged.
+	checked := errors.Join(hardened(lostRun, restoredRun), deployment(ctx, f, restored.machine, out),
+		report(ctx, f.app, out), alerts(ctx, f, restored.machine, out), crash(ctx, f, restored.machine, agent, out))
 	var p synthetic.Purged
 	if err := f.agent(ctx, restored.machine, &p, "purge"); err != nil {
 		return errors.Join(checked, err)

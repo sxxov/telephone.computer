@@ -11,6 +11,7 @@
 //	agent purge                               delete every copy under the drill's prefix, and nothing else
 //	agent deployment                          say whether the bucket keeps versions, and which other variables are set
 //	agent provoke -step slow|late|undo        make the alerts fire, then put the volume back
+//	agent crash                               crash the server for real: SIGQUIT, which its monitor reports
 //	agent probe -addr A                       serve the proxy probes on A until killed
 package main
 
@@ -99,6 +100,10 @@ func dispatch(ctx context.Context, command string, args []string) (any, error) {
 		return synthetic.Deployment{Versioning: versioning, Others: server.others}, err
 	case "provoke":
 		return provoke(ctx, server, *step)
+	case "crash":
+		// The runtime's own answer to SIGQUIT: it prints every goroutine and ends the process, as a crash does.
+		did := fmt.Sprintf("sent SIGQUIT to the server, pid %d, under its monitor, pid %d", server.pid, server.monitor)
+		return synthetic.Provoked{Did: []string{did}}, syscall.Kill(server.pid, syscall.SIGQUIT)
 	}
 	return nil, fmt.Errorf("no command %q", command)
 }
@@ -157,14 +162,21 @@ func actAsServer(s server) error {
 	return harden.Drop(s.uid, s.gid)
 }
 
-// server is the server process beside the agent, its real uid and gid, and which variables its environment sets that
-// are neither config's, a tuning variable's nor Fly's own (FLY_*, PRIMARY_REGION), each by name. config.Load refuses
-// the server's environment as the server's own boot does, so none of them is one of config.Runtime.
+// server is the server process beside the agent and its monitor's, the server's real uid and gid, and which variables
+// its environment sets that are neither config's, a tuning variable's nor Fly's own (FLY_*, PRIMARY_REGION), each by
+// name. config.Load refuses the server's environment as the server's own boot does, so none of them is one of
+// config.Runtime.
 type server struct {
-	pid      int
-	config   config.Config
-	uid, gid int
-	others   []string
+	pid, monitor int
+	config       config.Config
+	uid, gid     int
+	others       []string
+}
+
+// runsServer is whether process pid runs /server: the server, or its monitor.
+func runsServer(pid int) bool {
+	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	return err == nil && exe == "/server"
 }
 
 // status reads process pid's /proc/<pid>/status: each field's value by its name, its runs of space made one.
@@ -238,18 +250,20 @@ func (s server) volume() (synthetic.Volume, error) {
 	return v, errors.Join(err, releaseErr)
 }
 
-// findServer finds the process running /server and loads its configuration from its environment.
+// findServer finds the server, the process running /server whose parent, its monitor, runs /server too, and loads its
+// configuration from its environment.
 func findServer() (server, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return server{}, err
 	}
 	for _, e := range entries {
-		var pid int
-		if _, err := fmt.Sscan(e.Name(), &pid); err != nil {
+		var pid, monitor int
+		if _, err := fmt.Sscan(e.Name(), &pid); err != nil || !runsServer(pid) {
 			continue
 		}
-		if exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)); err != nil || exe != "/server" {
+		fields, err := status(pid)
+		if _, scanErr := fmt.Sscan(fields["PPid"], &monitor); err != nil || scanErr != nil || !runsServer(monitor) {
 			continue
 		}
 		environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
@@ -266,7 +280,7 @@ func findServer() (server, error) {
 		if err != nil {
 			return server{}, err
 		}
-		s := server{pid: pid, config: c}
+		s := server{pid: pid, monitor: monitor, config: c}
 		for _, name := range slices.Sorted(maps.Keys(env)) {
 			if !slices.Contains(config.Names(), name) && !slices.Contains(config.Tuning, name) &&
 				!strings.HasPrefix(name, "FLY_") && name != "PRIMARY_REGION" {
@@ -276,7 +290,7 @@ func findServer() (server, error) {
 		s.uid, s.gid, err = ids(pid)
 		return s, err
 	}
-	return server{}, errors.New("no /server process: is the server running?")
+	return server{}, errors.New("no /server process under its monitor: is the server running?")
 }
 
 // ids reads process pid's real uid and gid from its status.

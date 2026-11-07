@@ -97,12 +97,13 @@ func (p Process) Unexposed() error {
 }
 
 // Waited is the agent's wait answer: the server's last /healthz, how long the wait took, the server's memory and
-// process then, and the machine's volume.
+// process then, its monitor's process, and the machine's volume.
 type Waited struct {
 	Healthz string
 	Took    time.Duration
 	Memory  Memory
 	Process Process
+	Monitor Process
 	Volume  Volume
 }
 
