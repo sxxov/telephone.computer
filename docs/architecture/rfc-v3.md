@@ -921,7 +921,8 @@ enforce:
   it read our data, act as us or a user, or spend our money. Their `String`, `GoString`, `MarshalJSON` and
   `slog.LogValuer` print `[redacted]`. A key that only submits events, as Sentry's DSN key does on the free tier
   (C111), is no credential. The session token in a call's Authorization header is no `Secret`:
-  `server/identity/session`'s `Gate` digests it as soon as it reads it, and keeps only the device row the digest finds.
+  `server/identity/session`'s `Gate` reads it, deletes the header and digests it before any interceptor or handler
+  runs, so the call keeps only the device row the digest finds.
 - **Access.** Only `server/ingest` and `server/llm` may unwrap content. Only the packages that check or use a
   credential, which `scope.SecretReaders` lists, may unwrap a `Secret`, and the server stores a credential only as its
   `shared/digest` digest.

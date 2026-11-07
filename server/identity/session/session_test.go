@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,8 +13,10 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
+	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
@@ -92,6 +95,73 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 				t.Errorf("the refusal quotes the session %s: %v", form, err)
 			}
 		})
+	}
+}
+
+// heard serves AuthService and StateService: each method hands heard the Authorization headers its call reached it
+// with, then answers.
+type heard chan []string
+
+func (h heard) hear(ctx context.Context) {
+	call, _ := connect.CallInfoForHandlerContext(ctx)
+	h <- call.RequestHeader().Values("Authorization")
+}
+
+func (h heard) SignIn(ctx context.Context, _ apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
+	h.hear(ctx)
+	return &apiv1.SignInResponse{}, nil
+}
+
+func (h heard) SignOut(ctx context.Context, _ apiv1server.SignOutRequest) (*apiv1.SignOutResponse, error) {
+	h.hear(ctx)
+	return &apiv1.SignOutResponse{}, nil
+}
+
+func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
+	h.hear(ctx)
+	return &apiv1.GetStateResponse{}, nil
+}
+
+// The gate takes the session token off every call before anything after it reads the call: a call it admits reaches
+// its handler with no Authorization header, whether the call needed the session, as GetState does, or not, as SignIn.
+func TestNoHandlerSeesTheSessionToken(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	live := rand.Text()
+	if _, err := signedIn(ctx, f, live); err != nil {
+		t.Fatal(err)
+	}
+	logger := logging.New(io.Discard)
+	handlers := make(heard, 1)
+	mux := api.NewMux(logger, session.Gate(f))
+	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(handlers))
+	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(handlers))
+	ts := apitest.Serve(mux, logger)
+	t.Cleanup(ts.Close)
+	bearer, info := connect.NewClientContext(ctx)
+	info.RequestHeader().Set("Authorization", "Bearer "+live)
+	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
+	auth := apiv1connect.NewAuthServiceClient(ts.Client(), ts.URL)
+	signIn := &apiv1.SignInRequest{
+		Provider: apiv1.Provider_PROVIDER_DEV, IdToken: "an ID token", Nonce: rand.Text(),
+		Device: &apiv1.DeviceDescription{Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1"},
+	}
+	for name, call := range map[string]func() error{
+		"GetState": func() error {
+			_, err := states.GetState(bearer, &apiv1.GetStateRequest{})
+			return err
+		},
+		"SignIn": func() error {
+			_, err := auth.SignIn(bearer, signIn)
+			return err
+		},
+	} {
+		if err := call(); err != nil {
+			t.Fatalf("%s with a live session = %v, want it served", name, err)
+		}
+		if got := <-handlers; len(got) != 0 {
+			t.Errorf("%s with a live session reached its handler with %d Authorization headers, want none", name, len(got))
+		}
 	}
 }
 

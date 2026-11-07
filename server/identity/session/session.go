@@ -51,21 +51,24 @@ func CallerOf(ctx context.Context) Caller {
 }
 
 // Gate returns the gate api.NewMux admits each call through, over control.db: SignIn with no session, and every other
-// call with a live one as Authorization: Bearer <session token>, which it runs as the session's Caller. It reads one
-// row, from the read pool: the digest lookup alone decides, so a token of the wrong length is refused as one never
-// issued, with NotSignedIn.
+// call with a live one as Authorization: Bearer <session token>, which it runs as the session's Caller. It reads the
+// header, deletes it and digests the token first, on every call, SignIn's too, so no interceptor or handler after it
+// sees the token. It reads one row, from the read pool: the digest lookup alone decides, so a token of the wrong
+// length is refused as one never issued, with NotSignedIn.
 func Gate(control *sqltx.File) connect.RequestGateFunc {
 	return func(ctx context.Context, spec connect.Spec, _ connect.Peer, header http.Header) (context.Context, error) {
+		token, bearer := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
+		header.Del("Authorization")
+		sum := digest.Sum(digest.Session, token)
 		if public[spec.Procedure] {
 			return ctx, nil
 		}
-		token, ok := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
-		if !ok {
+		if !bearer {
 			return nil, NotSignedIn()
 		}
 		var device controldb.SessionDeviceRow
 		err := control.Read(ctx, func(tx *sql.Tx) (err error) {
-			device, err = controldb.New(tx).SessionDevice(ctx, digest.Sum(digest.Session, token))
+			device, err = controldb.New(tx).SessionDevice(ctx, sum)
 			return err
 		})
 		if errors.Is(err, sql.ErrNoRows) {
