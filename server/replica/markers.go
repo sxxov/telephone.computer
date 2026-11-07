@@ -48,6 +48,39 @@ func touch(path, location string, t time.Time) error {
 	return os.Chtimes(path, t, t)
 }
 
+// restoredName is the marker in the data directory of the last restore into it: dated when it began, naming the
+// location it restored from.
+const restoredName = ".restored"
+
+// RestoredAt returns when the last restore into the data directory dir began, or zero if none ever did. The bucket's
+// copy goes back by up to a pass, so whatever the lost host did in that gap is gone, the nonces it took among them:
+// the boot refuses every ID token issued before this time (idtoken.New). The marker lasts with the volume, so a later
+// boot within a token's life refuses them still; one of a restore that died before control.db is in place is
+// replaced by the next boot's, which restores again.
+func RestoredAt(dir string) (time.Time, error) {
+	fi, err := os.Stat(filepath.Join(dir, restoredName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	} else if err != nil {
+		return time.Time{}, err
+	}
+	return fi.ModTime(), nil
+}
+
+// markRestored records, durably, its date synced with it, that a restore into dir from location began at start,
+// before it writes any file: control.db, the last, is in place only once the marker is.
+func markRestored(dir, location string, start time.Time) error {
+	path := filepath.Join(dir, restoredName)
+	if err := touch(path, location, start); err != nil {
+		return err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close(), syncDir(dir))
+}
+
 // readFailed returns the keys the last pass of the set whose marker is marker failed to copy.
 func readFailed(marker string) ([]string, error) {
 	b, err := os.ReadFile(marker + failedName)
