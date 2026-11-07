@@ -1015,8 +1015,11 @@ It cost a great deal, measured:
   owner cannot be removed or leave.
 - **Reads** require membership, an active entitlement, and the chat assigned to the Space by its owner (C17, C45).
 - **Enforcement.** The queries that read `space_members` or `space_assignments` are `server/authz`'s own, generated
-  into its `internal/gen`, so Go lets no other package call them. An arch test asks SQLite which tables each other
-  control.db query reads and fails one that reads either, and no hand-written SQL outside `server/authz` names them.
+  into its `internal/gen`, so Go lets no other package call them. An arch test asks SQLite which tables each query of
+  every other sqlc entry over control.db reads, and fails one that reads either. A write with no SELECT or RETURNING
+  passes, since `server/spaces` writes assignments, and its caller learns only how many rows it changed. No view or
+  trigger of control.db names either, and an analyzer fails a string naming either in product code outside
+  `server/authz`.
 
 **Select All (C55).**
 - An assignment row `(space, owner, select_all)` makes `authz` treat every chat that owner registers as assigned.
