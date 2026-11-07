@@ -2,7 +2,7 @@ package replica
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
@@ -13,9 +13,10 @@ import (
 // LandedWithin bounds Landed's wait: the pass it asks for and, should that one fail, the scheduled pass after it.
 const LandedWithin = 2 * ControlEvery
 
-// ErrNotLanded is why Landed refuses: no copy of control.db holding the write landed in the bucket within LandedWithin.
-var ErrNotLanded = errors.New("the server's backup has not caught up with this change, which stands: call again in a " +
-	"minute")
+// ErrNotLanded is why Landed refuses: no copy of control.db holding the write landed in the bucket within LandedWithin,
+// which it names. The change stands, and the retry waits as long again.
+var ErrNotLanded = fmt.Errorf("the server's backup has not caught up with this change within %s, and the change "+
+	"stands: call again", LandedWithin)
 
 // Landed returns once a copy of control.db holding every write committed before the call has landed in the bucket. A
 // write that removes access answers only then, so that a restore, which goes back by up to a pass, never brings the

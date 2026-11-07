@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -129,6 +130,9 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 		}
 		if waited := time.Since(asked); waited != replica.LandedWithin {
 			t.Errorf("Landed refused after %v; want %v", waited, replica.LandedWithin)
+		}
+		if !strings.Contains(err.Error(), "within "+replica.LandedWithin.String()+",") {
+			t.Errorf("Landed refused with %q; want it to say how long it waited, %v", err, replica.LandedWithin)
 		}
 		impatient, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
