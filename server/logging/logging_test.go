@@ -23,6 +23,7 @@ import (
 
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
+	"telephone.computer/shared/traceback"
 )
 
 // The tests that log run in a bubble: logging is synchronous, so a line the log never gets fails logtest.Clean at
@@ -242,6 +243,34 @@ func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 	if found := takesText(reflect.TypeFor[badAttrs]()); !slices.Equal(found, want) {
 		t.Errorf("the check found %q in badAttrs, want %q", found, want)
 	}
+}
+
+// A crash is logged and reported as one line of the traceback's frames under a constant type, and nothing else: not
+// its first line, where the runtime prints a panic's value, nor a traceback that value forges.
+func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var r reports
+		out := logtest.New(t)
+		real := debug.Stack()
+		forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
+		Crash(NewReporting(out, &r), []byte("panic: "+logtest.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
+		logtest.Clean(t, out, `"level":"ERROR","msg":"`+Crashed+`","panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
+			`"telephone.computer/server/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
+
+		if len(r.got) != 1 {
+			t.Fatalf("%d reports, want one", len(r.got))
+		}
+		crash := r.got[0]
+		if want := traceback.Frames(real); crash.Message() != Crashed ||
+			crash.Exception() != CrashType || !slices.Equal(crash.Frames(), want) || crash.Transaction() != "" ||
+			len(crash.Tags()) > 0 || len(crash.Extra()) > 0 {
+			t.Errorf("the crash reported %+v, want %q of type %q with the frames %q", crash, Crashed, CrashType, want)
+		}
+		if form, holds := logtest.Holds(fmt.Sprintf("%+v", crash)); holds {
+			t.Errorf("the report holds the sentinel, %s: %+v", form, crash)
+		}
+	})
 }
 
 // net/http logs a panic it recovers with the client's address, the value and the stack: "http: panic serving", or

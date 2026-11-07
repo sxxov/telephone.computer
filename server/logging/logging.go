@@ -8,8 +8,8 @@
 // handlers' codecs fix their decode errors.
 //
 // net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
-// lines, without the arguments Go prints beside them. What other code logs through log/slog's default logger or the
-// log package becomes one constant message (SetDefault).
+// lines, without the arguments Go prints beside them. So is a crash, whose output Crash reads. What other code logs
+// through log/slog's default logger or the log package becomes one constant message (SetDefault).
 //
 // A logger NewReporting makes also hands each line at Error or above to a Reporter, as a Report: the line reduced to
 // what an error report may carry (NF-12), each Attr method saying where its value goes, if anywhere.
@@ -164,3 +164,20 @@ func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 func (h httpErrors) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h httpErrors) WithGroup(string) slog.Handler { return h }
+
+// Crashed is the message of the line that reports the server's crash: a panic nothing recovered, a fatal error or a
+// fatal signal, which the runtime prints as it ends the process, and server/cmd/server's monitor reads.
+const Crashed = "crashed"
+
+// CrashType is the panic type a Crashed line reports, the same for every crash: the runtime names a crash's cause only
+// on its first line, beside a panic's value or a fatal error's text, which can carry an error's text.
+const CrashType = "fatal"
+
+// Crash logs output, what the runtime printed of a crash (runtime/debug.SetCrashOutput), as one Crashed line at Error:
+// CrashType and the frames of the last goroutine output shows, and nothing else of it. That goroutine is the one that
+// panicked when, as for a panic, the runtime prints it alone; for a fatal error or signal it prints every goroutine,
+// and the last is any of them.
+func Crash(logger *slog.Logger, output []byte) {
+	logger.Error(Crashed, attr("panic", slog.StringValue(CrashType), asException),
+		attr("frames", slog.AnyValue(traceback.Frames(output)), asFrames))
+}
