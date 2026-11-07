@@ -9,7 +9,10 @@
 // package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
 // handlers take content as sensitive types. Only those generated files may call a generated connect package's
 // New…Handler or connect.WithCodec, and only the generated connect packages may call connect's own New…Handler
-// functions: anything else would serve requests, or decode them under another content type, past those codecs.
+// functions: anything else would serve requests, or decode them under another content type, past those codecs. A
+// generated server package's New…Handler is for server/api's Mount alone, as the function it is passed: Mux.Handle
+// takes any handler, so one mounted any other way would serve its service past the session gate, whose handlers would
+// then see the session token, and past the options every service shares.
 package layers
 
 import (
@@ -19,6 +22,7 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/scope"
 )
@@ -81,9 +85,11 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 // checkServing reports each use in file of a function that serves Connect calls or decodes them, unless file is
-// generated code of the kind of package that function is for.
+// generated code of the kind of package that function is for, and each use of a generated server package's
+// New…Handler other than as an argument of api.Mount.
 func checkServing(pass *analysis.Pass, file *ast.File) {
 	generated := scope.GeneratedFile(pass, file)
+	mounted := mountArguments(pass, file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		ident, ok := node.(*ast.Ident)
 		if !ok {
@@ -91,6 +97,13 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 		}
 		fn, ok := pass.TypesInfo.Uses[ident].(*types.Func)
 		if !ok {
+			return true
+		}
+		if mountable(fn) {
+			if !mounted[ident] {
+				pass.Reportf(ident.Pos(), "%s.%s is for api.Mount alone: served any other way, a service is past the "+
+					"session gate and the options every service shares", fn.Pkg().Name(), fn.Name())
+			}
 			return true
 		}
 		kind := serving(fn)
@@ -102,6 +115,41 @@ func checkServing(pass *analysis.Pass, file *ast.File) {
 			"handlers take content as sensitive types", fn.Pkg().Name(), fn.Name(), kind)
 		return true
 	})
+}
+
+// mount is server/api's Mount, which serves a service with the options every service shares, the session gate first.
+const mount = server + "/api.Mount"
+
+// mountArguments returns the names that file passes straight to api.Mount, as the function it is called with.
+func mountArguments(pass *analysis.Pass, file *ast.File) map[*ast.Ident]bool {
+	mounted := map[*ast.Ident]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if fn, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func); !ok || fn.Origin().FullName() != mount {
+			return true
+		}
+		for _, arg := range call.Args {
+			switch arg := ast.Unparen(arg).(type) {
+			case *ast.Ident:
+				mounted[arg] = true
+			case *ast.SelectorExpr:
+				mounted[arg.Sel] = true
+			}
+		}
+		return true
+	})
+	return mounted
+}
+
+// mountable reports whether fn is a generated server package's New…Handler, which api.Mount alone may take.
+func mountable(fn *types.Func) bool {
+	name := fn.Name()
+	return fn.Pkg() != nil && fn.Signature().Recv() == nil && strings.HasPrefix(name, "New") &&
+		strings.Contains(name, "Handler") && scope.Generated(fn.Pkg().Path()) &&
+		strings.HasSuffix(fn.Pkg().Name(), scope.ServerSuffix)
 }
 
 // serving is the kind of generated package that alone may use fn: "connect" for connect's own New…Handler functions,

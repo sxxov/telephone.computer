@@ -20,6 +20,7 @@ func TestLayers(t *testing.T) {
 		"telephone.computer/shared/gen/api/v1/apiv1connect",
 		"telephone.computer/server/api/gen/api/v1/apiv1server",
 		"telephone.computer/server/api",
+		"telephone.computer/server/services",
 		"telephone.computer/server/fakeserver",
 		"telephone.computer/core/client",
 		"telephone.computer/tools/debug",
