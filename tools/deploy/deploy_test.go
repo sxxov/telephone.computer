@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -19,29 +18,6 @@ import (
 var committed = map[string]string{
 	"server/fly.toml":                        "app = \"main\"\n",
 	"server/store/control/0004_identity.sql": "-- main's 0004\n",
-}
-
-// shipped is what a fake flyctl was run on: its folder, its arguments, and the files the folder held then.
-type shipped struct {
-	dir   string
-	args  []string
-	files map[string]string
-}
-
-// record is a flyctl that runs nothing and keeps what it was run on in s.
-func record(s *shipped) flyctl {
-	return func(_ context.Context, dir string, args ...string) error {
-		s.dir, s.args, s.files = dir, args, map[string]string{}
-		return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			data, err := os.ReadFile(path)
-			rel, relErr := filepath.Rel(dir, path)
-			s.files[filepath.ToSlash(rel)] = string(data)
-			return errors.Join(err, relErr)
-		})
-	}
 }
 
 // deploy:staging ships main's commit as committed, whatever the folder it runs in holds: an edit or a file not
@@ -74,21 +50,24 @@ func TestStagingShipsMainAsCommitted(t *testing.T) {
 			t.Parallel()
 			r := fixture.NewRepo(t)
 			main := r.Commit("main", committed)
-			var got shipped
-			if err := deploy(t.Context(), change(t, r), Options{}, io.Discard, record(&got)); err != nil {
+			var ran []fixture.Ran
+			if err := deploy(t.Context(), change(t, r), Options{}, io.Discard, fixture.Runner(t, &ran)); err != nil {
 				t.Fatal(err)
 			}
-			if !maps.Equal(got.files, committed) {
-				t.Errorf("shipped %q; want main's %q", got.files, committed)
+			if len(ran) != 1 {
+				t.Fatalf("ran %d commands; want flyctl once", len(ran))
+			}
+			if !maps.Equal(ran[0].Files, committed) {
+				t.Errorf("shipped %q; want main's %q", ran[0].Files, committed)
 			}
 			want := []string{
-				"deploy", "--config", "server/fly.toml", "--remote-only", "--ha=false", "--image-label", main[:12],
+				"fly", "deploy", "--config", "server/fly.toml", "--remote-only", "--ha=false", "--image-label", main[:12],
 			}
-			if !slices.Equal(got.args, want) {
-				t.Errorf("ran fly %q; want fly %q", got.args, want)
+			if !slices.Equal(ran[0].Args, want) {
+				t.Errorf("ran %q; want %q", ran[0].Args, want)
 			}
-			if _, err := os.Stat(got.dir); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("the export %s is still there once flyctl returned: %v", got.dir, err)
+			if _, err := os.Stat(ran[0].Dir); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the export %s is still there once flyctl returned: %v", ran[0].Dir, err)
 			}
 		})
 	}
@@ -100,13 +79,9 @@ func TestADryRunShipsNothing(t *testing.T) {
 	r := fixture.NewRepo(t)
 	main := r.Commit("Ship the identity tables", committed)
 	var out strings.Builder
-	ran := false
-	err := deploy(t.Context(), r.Dir, Options{DryRun: true}, &out, func(context.Context, string, ...string) error {
-		ran = true
-		return nil
-	})
-	if err != nil || ran {
-		t.Fatalf("deploy -dry-run = %v, and ran flyctl: %t", err, ran)
+	var ran []fixture.Ran
+	if err := deploy(t.Context(), r.Dir, Options{DryRun: true}, &out, fixture.Runner(t, &ran)); err != nil || ran != nil {
+		t.Fatalf("deploy -dry-run = %v, and ran %+v", err, ran)
 	}
 	for _, want := range []string{main[:12], "Ship the identity tables", "--image-label " + main[:12]} {
 		if !strings.Contains(out.String(), want) {

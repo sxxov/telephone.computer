@@ -1,6 +1,9 @@
 package git_test
 
 import (
+	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +50,47 @@ func TestFilesAndTracked(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %q; want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A commit resolves once, by any name for it, and exports as committed: none of the work tree's edits or new files,
+// nor another branch's commits. The export is gone once its use returns, and a use's failure is the export's.
+func TestACommitExportsAsCommitted(t *testing.T) {
+	t.Parallel()
+	repo := fixture.NewRepo(t)
+	repo.Commit("Main", map[string]string{"server/fly.toml": "main\n"})
+	repo.Git("checkout", "--quiet", "-b", "work")
+	hash := repo.Commit("Number the deferred table 0004", map[string]string{"server/0004_deferred.sql": "work\n"})
+	fixture.Write(t, repo.Dir, map[string]string{"server/fly.toml": "edited\n", "server/0005_new.sql": "new\n"})
+	head, err := git.Resolve(repo.Dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (git.Commit{Hash: hash, Subject: "Number the deferred table 0004"}); head != want {
+		t.Fatalf("Resolve(HEAD) = %+v; want %+v", head, want)
+	}
+	if head.Label() != hash[:12] {
+		t.Errorf("Label() = %q; want %q", head.Label(), hash[:12])
+	}
+	used := errors.New("use failed")
+	var tree string
+	err = head.Export(repo.Dir, func(dir string) error {
+		tree = dir
+		if got, want := fixture.Read(t, dir), map[string]string{
+			"server/fly.toml": "main\n", "server/0004_deferred.sql": "work\n",
+		}; !maps.Equal(got, want) {
+			t.Errorf("exported %q; want %q", got, want)
+		}
+		return used
+	})
+	if !errors.Is(err, used) {
+		t.Errorf("Export = %v; want the use's error", err)
+	}
+	if _, err := os.Stat(tree); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the export %s is still there once its use returned: %v", tree, err)
+	}
+	if _, err := git.Resolve(repo.Dir, "refs/heads/trunk"); err == nil {
+		t.Error("Resolve(refs/heads/trunk) found a branch the repository lacks")
 	}
 }
 

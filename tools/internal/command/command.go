@@ -74,6 +74,10 @@ func (e *Error) ExitCode() int {
 	return -1
 }
 
+// Runner runs a command as Run does. A tool that takes one is given Run, and its test a fake that runs nothing
+// (fixture.Runner).
+type Runner func(ctx context.Context, spec Spec, name string, args ...string) error
+
 // Run runs name with args as spec says, and waits for it.
 func Run(ctx context.Context, spec Spec, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
