@@ -135,8 +135,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	ticker := deferred.New(data.Control, nil, logger)
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
-	watched := alert.Watched{Disk: alert.Disk(cfg.DataDir), Replica: copies.Status, Deferred: ticker.Age}
-	wg.Go(func() { alert.Run(ctx, watched, logger) })
+	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })
 
 	srv := api.NewServer(mux, logger)
 	served := make(chan error, 1)

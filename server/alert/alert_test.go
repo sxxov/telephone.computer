@@ -1,12 +1,9 @@
 package alert_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -64,40 +61,27 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				log := logtest.New(t)
-				start := time.Now()
-				through := func(offset *time.Duration) time.Time {
-					if offset == nil {
-						return time.Time{}
-					}
-					return start.Add(-*offset)
+			log := logtest.New(t)
+			start := time.Date(2026, 11, 8, 9, 0, 0, 0, time.UTC)
+			through := func(offset *time.Duration) time.Time {
+				if offset == nil {
+					return time.Time{}
 				}
-				w := alert.Watched{
-					Disk: func() (int, error) { return tc.state.disk, tc.state.diskErr },
-					Replica: func() replica.Status {
-						return replica.Status{Passes: map[string]replica.Pass{
-							store.ControlName: {Through: through(tc.state.control)},
-							"tenant files":    {Through: through(tc.state.tenants)},
-						}}
-					},
-					Deferred: func(time.Time) time.Duration { return tc.state.deferred },
+				return start.Add(-*offset)
+			}
+			status := replica.Status{Passes: map[string]replica.Pass{
+				store.ControlName: {Through: through(tc.state.control)},
+				"tenant files":    {Through: through(tc.state.tenants)},
+			}}
+			alert.Check(start.Add(alert.Every), start, tc.state.disk, tc.state.diskErr, status, tc.state.deferred,
+				logging.New(log))
+			if len(tc.log) == 0 {
+				if out := log.String(); out != "" {
+					t.Errorf("logged %s, want nothing", out)
 				}
-				ctx, stop := context.WithCancel(t.Context())
-				var running sync.WaitGroup
-				running.Go(func() { alert.Run(ctx, w, logging.New(log)) })
-				time.Sleep(alert.Every)
-				synctest.Wait()
-				stop()
-				running.Wait()
-				if len(tc.log) == 0 {
-					if out := log.String(); out != "" {
-						t.Errorf("logged %s, want nothing", out)
-					}
-					return
-				}
-				logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
-			})
+				return
+			}
+			logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
 		})
 	}
 }
@@ -107,10 +91,10 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 func TestDiskReadsTheVolumesUse(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if percent, err := alert.Disk(dir)(); err != nil || percent < 0 || percent > 100 {
+	if percent, err := alert.Disk(dir); err != nil || percent < 0 || percent > 100 {
 		t.Errorf("Disk(%s) = %d, %v; want a percent", dir, percent, err)
 	}
-	if _, err := alert.Disk(dir + "/missing")(); err == nil {
+	if _, err := alert.Disk(dir + "/missing"); err == nil {
 		t.Error("Disk of a missing directory succeeded")
 	}
 	if percent, err := alert.Use(&unix.Statfs_t{}); err == nil {

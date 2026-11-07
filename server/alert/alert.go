@@ -46,39 +46,37 @@ const (
 	Late     = "deferred work is late"
 )
 
-// Watched is what Run watches.
-type Watched struct {
-	// Disk is the share of the data volume in use, in whole percent: Disk(dir) on the server.
-	Disk func() (int, error)
-	// Replica is how far each set is replicated: (*replica.Replica).Status.
-	Replica func() replica.Status
-	// Deferred is the deferred queue's age: (*deferred.Ticker).Age.
-	Deferred func(now time.Time) time.Duration
-}
-
-// Run checks w every Every, the first time an Every after it starts, until ctx ends. A set not yet replicated lags
-// from Run's start.
-func Run(ctx context.Context, w Watched, logger *slog.Logger) {
+// Run checks every Every, the first time an Every after it starts, until ctx ends: the use of the volume that holds
+// the data directory dir, how far copies has replicated each set, and the age of ticker's queue as of its last tick. A
+// set not yet replicated lags from Run's start.
+func Run(ctx context.Context, dir string, copies *replica.Replica, ticker *deferred.Ticker, logger *slog.Logger) {
 	start := time.Now()
-	ticker := time.NewTicker(Every)
-	defer ticker.Stop()
+	every := time.NewTicker(Every)
+	defer every.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			check(time.Now(), start, w, logger)
+		case <-every.C:
+			now := time.Now()
+			percent, err := Disk(dir)
+			check(now, start, percent, err, copies.Status(), ticker.Age(now), logger)
 		}
 	}
 }
 
-func check(now, start time.Time, w Watched, logger *slog.Logger) {
-	if percent, err := w.Disk(); err != nil {
-		logger.Error("data volume use unreadable", logging.Attr.Err(err))
+// check logs each alert past its limit at now, for a Run that started at start, from what it read: the data volume's
+// use in whole percent, or diskErr when it could not be read; status, how far each set is replicated; and age, the
+// deferred queue's.
+func check(now, start time.Time, percent int, diskErr error, status replica.Status, age time.Duration,
+	logger *slog.Logger,
+) {
+	if diskErr != nil {
+		logger.Error("data volume use unreadable", logging.Attr.Err(diskErr))
 	} else if percent > DiskPercent {
 		logger.Error(DiskFull, logging.Attr.Percent(percent))
 	}
-	for name, p := range w.Replica().Passes {
+	for name, p := range status.Passes {
 		limit := TenantsLag
 		if name == store.ControlName {
 			limit = ControlLag
@@ -91,7 +89,7 @@ func check(now, start time.Time, w Watched, logger *slog.Logger) {
 			logger.Error(Lags, logging.Attr.Set(logging.Name(name)), logging.Attr.Age(lag))
 		}
 	}
-	if age := w.Deferred(now); age > DeferredAge {
+	if age > DeferredAge {
 		logger.Error(Late, logging.Attr.Age(age))
 	}
 }
@@ -99,14 +97,12 @@ func check(now, start time.Time, w Watched, logger *slog.Logger) {
 // Disk returns the share in use of the file system that holds dir, in whole percent rounded up, as df counts it: of
 // the blocks a process that is not root may use. A file system that reports no blocks, as a tmpfs with no size limit
 // does, is an error, never 0%.
-func Disk(dir string) func() (int, error) {
-	return func() (int, error) {
-		var st unix.Statfs_t
-		if err := unix.Statfs(dir, &st); err != nil {
-			return 0, err
-		}
-		return use(&st)
+func Disk(dir string) (int, error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(dir, &st); err != nil {
+		return 0, err
 	}
+	return use(&st)
 }
 
 // use is the share of st's blocks in use, as Disk counts it.
