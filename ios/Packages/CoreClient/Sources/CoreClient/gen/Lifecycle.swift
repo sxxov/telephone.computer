@@ -9,9 +9,15 @@ public struct StartRequest: Hashable, Sendable {
     /// directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
     /// protects what is in it (C102).
     public var dataDirectory: String
+    /// The base URL of the server the core talks to (RFC §5.7), with no trailing slash, such as
+    /// https://telephone-computer-staging-v3.fly.dev: the build's own, which mise.toml's TELEPHONE_SERVER sets (on iOS the
+    /// Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
+    /// memory windows on the device and uploads none.
+    public var serverUrl: String
 
-    public init(dataDirectory: String = "") {
+    public init(dataDirectory: String = "", serverUrl: String = "") {
         self.dataDirectory = dataDirectory
+        self.serverUrl = serverUrl
     }
 }
 
@@ -87,23 +93,26 @@ public struct NetworkChangedResponse: Hashable, Sendable {
 extension StartRequest: ProtoMessage {
     init(proto r: inout ProtoReader) throws {
         var dataDirectory: String = ""
+        var serverUrl: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: dataDirectory = try r.string()
+            case 2: serverUrl = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(dataDirectory: dataDirectory)
+        self.init(dataDirectory: dataDirectory, serverUrl: serverUrl)
     }
 
     func write(to w: inout ProtoWriter) {
         w.string(1, dataDirectory)
+        w.string(2, serverUrl)
     }
 }
 
 extension StartRequest: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["dataDirectory": Redacted()], displayStyle: .struct)
+        Mirror(self, children: ["dataDirectory": Redacted(), "serverUrl": serverUrl], displayStyle: .struct)
     }
 }
 

@@ -34,6 +34,11 @@ type StartRequest struct {
 	// directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
 	// protects what is in it (C102).
 	DataDirectory string `protobuf:"bytes,1,opt,name=data_directory,json=dataDirectory,proto3" json:"data_directory,omitempty"`
+	// The base URL of the server the core talks to (RFC §5.7), with no trailing slash, such as
+	// https://telephone-computer-staging-v3.fly.dev: the build's own, which mise.toml's TELEPHONE_SERVER sets (on iOS the
+	// Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
+	// memory windows on the device and uploads none.
+	ServerUrl     string `protobuf:"bytes,2,opt,name=server_url,json=serverUrl,proto3" json:"server_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -71,6 +76,13 @@ func (*StartRequest) Descriptor() ([]byte, []int) {
 func (x *StartRequest) GetDataDirectory() string {
 	if x != nil {
 		return x.DataDirectory
+	}
+	return ""
+}
+
+func (x *StartRequest) GetServerUrl() string {
+	if x != nil {
+		return x.ServerUrl
 	}
 	return ""
 }
@@ -454,9 +466,11 @@ var File_core_v1_lifecycle_proto protoreflect.FileDescriptor
 
 const file_core_v1_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\";\n" +
+	"\x17core/v1/lifecycle.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"`\n" +
 	"\fStartRequest\x12+\n" +
-	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\"\x0f\n" +
+	"\x0edata_directory\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\rdataDirectory\x12#\n" +
+	"\n" +
+	"server_url\x18\x02 \x01(\tB\x04\x88\xb5\x18\x03R\tserverUrl\"\x0f\n" +
 	"\rStartResponse\"\x13\n" +
 	"\x11ForegroundRequest\"\x14\n" +
 	"\x12ForegroundResponse\"K\n" +

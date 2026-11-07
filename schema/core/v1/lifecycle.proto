@@ -45,6 +45,11 @@ message StartRequest {
   // directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
   // protects what is in it (C102).
   string data_directory = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // The base URL of the server the core talks to (RFC §5.7), with no trailing slash, such as
+  // https://telephone-computer-staging-v3.fly.dev: the build's own, which mise.toml's TELEPHONE_SERVER sets (on iOS the
+  // Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
+  // memory windows on the device and uploads none.
+  string server_url = 2 [(privacy.v1.sensitivity) = SENSITIVITY_NONE];
 }
 
 // StartResponse is empty: the core is ready when Start returns.

@@ -11,24 +11,32 @@ data class StartRequest(
     // directory, or on iOS the App Group container that the app and its Notification Service Extension share. The OS
     // protects what is in it (C102).
     val dataDirectory: String = "",
+    // The base URL of the server the core talks to (RFC §5.7), with no trailing slash, such as
+    // https://telephone-computer-staging-v3.fly.dev: the build's own, which mise.toml's TELEPHONE_SERVER sets (on iOS the
+    // Info.plist's TelephoneServer, on Android BuildConfig.SERVER_URL). Empty, the core talks to no server: it keeps its
+    // memory windows on the device and uploads none.
+    val serverUrl: String = "",
 ) {
-    override fun toString(): String = "StartRequest(dataDirectory=[redacted])"
+    override fun toString(): String = "StartRequest(dataDirectory=[redacted], serverUrl=${serverUrl})"
 
     companion object : ProtoCodec<StartRequest> {
         override fun read(r: ProtoReader): StartRequest {
             var dataDirectory = ""
+            var serverUrl = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
                     1 -> dataDirectory = r.string()
+                    2 -> serverUrl = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return StartRequest(dataDirectory = dataDirectory)
+            return StartRequest(dataDirectory = dataDirectory, serverUrl = serverUrl)
         }
 
         override fun write(w: ProtoWriter, value: StartRequest) {
             w.string(1, value.dataDirectory)
+            w.string(2, value.serverUrl)
         }
     }
 }
