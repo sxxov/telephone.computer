@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-// TimelineHarnessActivity is the conversation over a recorded timeline stream, for the jank harness
+// TimelineHarnessActivity is the conversation over the fake timeline stream (tools/faketimeline), for the jank harness
 // (android/benchmark). The stream is ObserveTimeline's updates as the core encodes them, each after its length as a
 // varint, in the asset STREAM: the client splits and decodes them through the generated codec, as it decodes the
 // bound core's, and the screen draws them through the same fold. The first update is the snapshot; each later one
@@ -43,7 +43,7 @@ class TimelineHarnessActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val STREAM = "timeline.stream"
+        const val STREAM = "timeline.pb"
         const val INTERVAL = "interval"
         const val DEFAULT_INTERVAL = 250L
         const val TITLE = "Timeline"

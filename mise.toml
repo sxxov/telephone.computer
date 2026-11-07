@@ -270,8 +270,8 @@ description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares every feature
 run = "gradle --no-daemon -p android verifyRoborazziDebug"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the recorded timeline stream; results in android/benchmark/build/outputs/connected_android_test_additional_output"
-depends = ["build:core:android"]
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); results in android/benchmark/build/outputs/connected_android_test_additional_output"
+depends = ["build:core:android", "build:fake-timeline"]
 run = "gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
 
 [tasks."test:android-l6"]

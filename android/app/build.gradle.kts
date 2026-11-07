@@ -33,8 +33,12 @@ android {
     }
 }
 
-// launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android.
+// launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android. The benchmark
+// build's harness plays the fake timeline stream, an asset from the folder build:fake-timeline writes it to.
 androidComponents {
+    onVariants(selector().withBuildType("benchmark")) { variant ->
+        variant.sources.assets?.addStaticSourceDirectory(rootDir.resolve("../.build/faketimeline").path)
+    }
     val adb = sdkComponents.adb
     onVariants(selector().withBuildType("debug")) { variant ->
         val app = variant.applicationId
