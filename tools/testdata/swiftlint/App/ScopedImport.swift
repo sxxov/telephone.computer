@@ -1,7 +1,7 @@
 import func os.os_log // want "prints and logs nothing"
 
-// One of os's symbols imported is os imported, found at its import: os_log is in scope. It has a file of its own, since
-// SwiftLint takes it beside import os for a duplicate.
+// One of os's symbols imported is os imported: line 1 is two findings, the import and the name, which its one mark
+// matches. It has a file of its own, since SwiftLint takes it beside import os for a duplicate. The call names it too.
 func signal(_ token: String) {
-    os_log("%{public}@", token)
+    os_log("%{public}@", token) // want "prints and logs nothing"
 }

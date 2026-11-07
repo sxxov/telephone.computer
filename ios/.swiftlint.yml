@@ -93,14 +93,15 @@ custom_rules:
 
   # Anywhere in the app, nothing prints or logs: a secret or a message's text could reach the device's log or a
   # crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, and dump without a stream
-  # of its own (it writes to standard output), called or passed as a value, through Swift or in backticks; NSLog and
-  # NSLogv, through Foundation or not; and importing os or OSLog, whole or one symbol, which alone brings os_log,
-  # os_signpost, Logger and OSSignposter into scope, however they are then named. A method of that name on a value,
-  # one declared, and an argument label are not banned.
+  # of its own (it writes to standard output), called or passed as a value, through Swift or in backticks, and NSLog
+  # and NSLogv, through Foundation or not, though a method of those names on a value, one declared, and an argument
+  # label are not; importing os or OSLog, whole or one symbol; and, wherever they are written, os's logging names
+  # (Logger, OSLog, OSLogStore, OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the
+  # only imports that bring those names into scope: Accelerate and MetricKit alone do too.
   print_or_log:
     name: Print or log
     regex: >-
-      (?<![\w.`]|func\s)(?:(?:Swift\.)?`?(?:print|debugPrint)`?(?![\w`]|\s*:)|(?:Swift\.)?`?dump`?(?![\w`]|\s*:|\s*\([^)\n]*\bto:)|(?:Foundation\.)?`?NSLogv?`?(?![\w`]|\s*:))|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b
+      (?<![\w.`]|func\s)(?:(?:Swift\.)?`?(?:print|debugPrint)`?(?![\w`]|\s*:)|(?:Swift\.)?`?dump`?(?![\w`]|\s*:|\s*\([^)\n]*\bto:)|(?:Foundation\.)?`?NSLogv?`?(?![\w`]|\s*:))|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error

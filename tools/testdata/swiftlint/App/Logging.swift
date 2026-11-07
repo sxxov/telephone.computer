@@ -24,17 +24,18 @@ struct Session {
         let printing = Swift.print // want "prints and logs nothing"
         printing(token)
 
-        // Found at the imports alone: os and OSLog bring these into scope, and Foundation, SwiftUI and UIKit do not.
-        let log = Logger(subsystem: "computer.telephone", category: "session")
-        let made: Logger = .init()
-        let named = Logger.init()
+        // Found by name, beside the imports: os and OSLog are not the only imports that bring these into scope
+        // (Waveform.swift, Diagnostics.swift). A logger's own calls name none of them.
+        let log = Logger(subsystem: "computer.telephone", category: "session") // want "prints and logs nothing"
+        let made: Logger = .init() // want "prints and logs nothing"
+        let named = Logger.init() // want "prints and logs nothing"
         log.info("\(token)")
         made.info("\(token)")
         named.info("\(token)")
-        os_log("%{public}@", token)
-        os.os_log("%{public}@", token)
-        os_signpost(.event, log: .default, name: "session")
-        OSSignposter().emitEvent("session")
+        os_log("%{public}@", token) // want "prints and logs nothing"
+        os.os_log("%{public}@", token) // want "prints and logs nothing"
+        os_signpost(.event, log: .default, name: "session") // want "prints and logs nothing"
+        OSSignposter().emitEvent("session") // want "prints and logs nothing"
 
         // Allowed: a stream of one's own, a method of that name on a value or declared, an argument label, and the
         // word in a string.
@@ -47,8 +48,8 @@ struct Session {
     }
 }
 
-// A name for os's logger is found at the import too.
-typealias SessionLog = Logger
+// A name for os's logger is found by the name it renames.
+typealias SessionLog = Logger // want "prints and logs nothing"
 
 // Printer is any value with a method named print.
 struct Printer {
