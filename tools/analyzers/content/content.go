@@ -8,10 +8,10 @@
 // reaches a handler only as a shared/sensitive value, through the generated handlers, and a response carries none. Nor
 // may it use a secret field, but in the packages that issue or check one (scope.SecretFields), which issue one in a
 // response. Anywhere in product code, code may not pass a content or secret field, or a message that holds one, to
-// fmt, log, log/slog, errors, Sentry or panic, nor call such a message's String(), which prints every field, nor write
-// it out whole with protojson's or prototext's Format or Marshal or with encoding/json, which do too. The core may read
-// and write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
-// that wraps a message.
+// fmt, log, log/slog, errors, zerolog, Sentry or panic, nor call such a message's String(), which prints every field,
+// nor write it out whole with protojson's or prototext's Format or Marshal or with encoding/json, which do too. The
+// core may read and write its own requests' content and secrets. Generated code and tests are not judged; nor is a
+// hand-written value that wraps a message.
 //
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
 // core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to
@@ -127,10 +127,14 @@ func goMembers() (map[string]protoreflect.FieldDescriptor, error) {
 
 func goName(ident protogen.GoIdent) string { return string(ident.GoImportPath) + "." + ident.GoName }
 
-// sinks are the packages that print or keep what they are given; Sentry's by prefix.
+// sinks are the packages that print or keep what they are given; Sentry's and zerolog's by prefix.
 var sinks = map[string]bool{"fmt": true, "log": true, "log/slog": true, "errors": true}
 
-const sentry = "github.com/getsentry/sentry-go"
+const (
+	sentry = "github.com/getsentry/sentry-go"
+	// zerolog is bridgev2's logger, which the core reaches through each login's Log.
+	zerolog = "github.com/rs/zerolog"
+)
 
 // writers write a message out whole, every field, as its String() does.
 var writers = map[string]bool{
@@ -355,7 +359,7 @@ func (c *checker) sink(call *ast.CallExpr) string {
 			return fn.Name()
 		}
 	case *types.Func:
-		if pkg := fn.Pkg(); pkg != nil && (sinks[pkg.Path()] || scope.Under(pkg.Path(), sentry)) {
+		if pkg := fn.Pkg(); pkg != nil && (sinks[pkg.Path()] || scope.Under(pkg.Path(), sentry, zerolog)) {
 			return fn.FullName()
 		}
 	}

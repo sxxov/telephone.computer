@@ -6,6 +6,8 @@ import (
 	"log"
 	"log/slog"
 
+	"github.com/rs/zerolog"
+
 	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
 
@@ -31,4 +33,12 @@ func Logging(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, c 
 	log.Print(n.GetKeys())
 	_, _ = json.Marshal(r)    // want `encoding/json.Marshal writes every field, content field fixture.v1.EchoRequest.text`
 	return errors.New(r.Text) // want `passes content field fixture.v1.EchoRequest.text to errors.New`
+}
+
+// Logged writes the content and the secret it holds through bridgev2's logger, which each login's Log is.
+func Logged(log zerolog.Logger, r *fixturev1.EchoRequest, c *fixturev1.Credential) {
+	log.Info().Str("chat", r.GetChatKey()).Msg("sending")
+	log.Info().Str("text", r.GetText()).Msg("sent")        // want `passes content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Str`
+	log.Info().Interface("credential", c).Msg("signed in") // want `passes a message holding secret field fixture.v1.Credential.token to \(\*github.com/rs/zerolog.Event\).Interface`
+	log.Info().Msg(r.Text)                                 // want `passes content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Msg`
 }

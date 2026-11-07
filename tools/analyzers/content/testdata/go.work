@@ -1,8 +1,9 @@
-// The test packages, the tools module that holds the codegen fixture's generated Go, and a stub of Sentry.
+// The test packages, the tools module that holds the codegen fixture's generated Go, and stubs of Sentry and zerolog.
 go 1.27.0
 
 use (
 	.
 	../../..
 	./sentry
+	./zerolog
 )
