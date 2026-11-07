@@ -6,16 +6,11 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -23,9 +18,7 @@ import (
 
 	"telephone.computer/server/store/control"
 	"telephone.computer/shared/sqlitetest"
-	"telephone.computer/tools/internal/fixture"
-	"telephone.computer/tools/internal/scope"
-	"telephone.computer/tools/workspace"
+	"telephone.computer/tools/analyzers/guardedtable"
 )
 
 const (
@@ -35,11 +28,12 @@ const (
 	queries = "server/store/control/queries.sql"
 )
 
-// guarded are the tables only the door reads.
-var guarded = []string{"space_members", "space_assignments"}
-
-// named matches a guarded table's name in SQL.
-var named = regexp.MustCompile(`\b(` + strings.Join(guarded, "|") + `)\b`)
+// guarded are the tables only the door reads, and named matches one's name in SQL: guardedtable's, whose analyzer
+// holds every string of product code outside the door to them.
+var (
+	guarded = guardedtable.Tables
+	named   = guardedtable.Named
+)
 
 // header is a query's header in a sqlc queries file, which names the query's method.
 var header = regexp.MustCompile(`(?m)^--\s*name:\s*(\w+)\s+:\w+`)
@@ -266,94 +260,5 @@ CREATE TRIGGER clearing AFTER DELETE ON spaces BEGIN DELETE FROM copy; END;
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("views = %q, %v; want %q", got, err, want)
-	}
-}
-
-// literals returns each string in the hand-written Go of root's workspace modules, outside the door and its tests,
-// that names a guarded table.
-func literals(t *testing.T, root string) []string {
-	t.Helper()
-	modules, err := workspace.Modules(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	var out []string
-	for _, module := range modules {
-		err := filepath.WalkDir(filepath.Join(root, filepath.FromSlash(module)), func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel, err := filepath.Rel(root, p)
-			if err != nil {
-				return err
-			}
-			rel = filepath.ToSlash(rel)
-			if d.IsDir() {
-				if d.Name() == "testdata" || scope.InGen(rel+"/") || scope.Within(rel, door) {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
-				return nil
-			}
-			file, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
-			if err != nil {
-				return err
-			}
-			ast.Inspect(file, func(node ast.Node) bool {
-				if lit, ok := node.(*ast.BasicLit); ok && lit.Kind == token.STRING && named.MatchString(lit.Value) {
-					out = append(out, fmt.Sprintf("%s:%d: SQL naming %s, which only %s reads: decide through "+
-						"authz.Check, and write through a query in %s", rel, fset.Position(lit.Pos()).Line,
-						named.FindString(lit.Value), door, queries))
-				}
-				return true
-			})
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	return out
-}
-
-// No hand-written Go outside server/authz names space_members or space_assignments in SQL of its own.
-func TestNoSQLOutsideAuthzNamesMembershipOrAssignment(t *testing.T) {
-	t.Parallel()
-	for _, problem := range literals(t, filepath.Join("..", "..")) {
-		t.Error(problem)
-	}
-}
-
-// Outside the door, SQL that names a guarded table fails; the door's own code, tests, generated code and test data do
-// not, and neither does a module go.work does not use.
-func TestSQLNamingAGuardedTablePastTheDoorFails(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	fixture.Write(t, root, map[string]string{
-		"go.work":                        "go 1.27.0\n\nuse (\n\t./server\n\t./shared\n)\n",
-		"server/authz/authz.go":          "package authz\n\nconst sql = \"SELECT 1 FROM space_members\"\n",
-		"server/spaces/raw.go":           "package spaces\n\nconst sql = `\n  SELECT 1 FROM space_assignments`\n",
-		"server/spaces/spaces_test.go":   "package spaces\n\nconst sql = \"space_members\"\n",
-		"server/store/gen/queries.go":    "package gen\n\nconst role = \"SELECT role FROM space_members\"\n",
-		"server/spaces/testdata/case.go": "package spaces\n\nconst sql = \"space_members\"\n",
-		"shared/other/other.go":          "package other\n\nvar tables = []string{\"spaces\", \"space_members\"}\n",
-		"packages/v1/v1.go":              "package v1\n\nconst sql = \"space_members\"\n",
-	})
-	want := []string{
-		"server/spaces/raw.go:3: SQL naming space_assignments, which only server/authz reads",
-		"shared/other/other.go:3: SQL naming space_members, which only server/authz reads",
-	}
-	got := literals(t, root)
-	slices.Sort(got)
-	if len(got) != len(want) {
-		t.Fatalf("problems:\n%s\nwant %d, starting:\n%s", strings.Join(got, "\n"), len(want), strings.Join(want, "\n"))
-	}
-	for i := range want {
-		if !strings.HasPrefix(got[i], want[i]) {
-			t.Errorf("problem %d = %s, want it to start %s", i, got[i], want[i])
-		}
 	}
 }

@@ -5,6 +5,7 @@
 // SQLite reports that it reads a guarded table, unless it writes that table, holds no SELECT and returns no rows, so
 // that a write's row count is all its caller learns, as server/spaces uses it. No view or trigger of control.db names a
 // guarded table: hand-written SQL could read one through a view, and a trigger could copy its rows into a table anyone
-// reads. No string in hand-written Go outside server/authz names one. Writes stay with the packages that make them,
-// each behind authz.Check. Tests are left out: they decide nothing that ships.
+// reads. A string in product code outside server/authz that names one is the analyzer tools/analyzers/guardedtable's to
+// report. Writes stay with the packages that make them, each behind authz.Check. Tests are left out: they decide
+// nothing that ships.
 package authzcheck

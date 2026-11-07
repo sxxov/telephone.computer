@@ -7,6 +7,7 @@ import (
 
 	"telephone.computer/tools/analyzers/connecterror"
 	"telephone.computer/tools/analyzers/content"
+	"telephone.computer/tools/analyzers/guardedtable"
 	"telephone.computer/tools/analyzers/interceptors"
 	"telephone.computer/tools/analyzers/layers"
 	"telephone.computer/tools/analyzers/networkname"
@@ -25,6 +26,7 @@ import (
 var All = []*analysis.Analyzer{
 	connecterror.Analyzer,
 	content.Analyzer,
+	guardedtable.Analyzer,
 	interceptors.Analyzer,
 	layers.Analyzer,
 	networkname.Analyzer,

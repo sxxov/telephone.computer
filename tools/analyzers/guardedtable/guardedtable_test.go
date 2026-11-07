@@ -1,0 +1,20 @@
+package guardedtable_test
+
+import (
+	"testing"
+
+	"golang.org/x/tools/go/analysis/analysistest"
+
+	"telephone.computer/tools/analyzers/guardedtable"
+)
+
+func TestGuardedTable(t *testing.T) {
+	t.Parallel()
+	analysistest.Run(t, analysistest.TestData(), guardedtable.Analyzer,
+		"telephone.computer/server/spaces",
+		"telephone.computer/server/authz",
+		"telephone.computer/server/store/control/gen",
+		"telephone.computer/shared/other",
+		"telephone.computer/tools/x",
+	)
+}
