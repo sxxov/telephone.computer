@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/pem"
 	"fmt"
 	"maps"
 	"net"
@@ -45,8 +46,11 @@ func with(more map[string]string) func(string) string {
 // withoutSecrets is c with its secrets taken out, which no comparison can test, and their lengths: all that code here,
 // which may not reveal them, can know of them.
 func withoutSecrets(c Config) (Config, []int) {
-	lengths := []int{c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len()}
+	lengths := []int{
+		c.Identity.DevKey.Len(), c.Replica.SecretAccessKey.Len(), c.Billing.AppStore.Key.Len(), c.Billing.Play.Key.Len(),
+	}
 	c.Identity.DevKey, c.Replica.SecretAccessKey = sensitive.Secret{}, sensitive.Secret{}
+	c.Billing.AppStore.Key, c.Billing.Play.Key = sensitive.Secret{}, sensitive.Secret{}
 	return c, lengths
 }
 
@@ -129,20 +133,30 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 func TestPrintingOrLoggingAConfigurationShowsNoSecret(t *testing.T) {
 	t.Parallel()
 	log := logtest.New(t)
+	// A PEM header is text the key's parse ignores, so the keys can carry the sentinel.
+	block, _ := pem.Decode([]byte(appStoreKey))
+	block.Headers = map[string]string{"Comment": logtest.Sentinel}
+	marked := string(pem.EncodeToMemory(block))
 	c, err := Load(func(name string) string {
-		return over(bucket, map[string]string{
+		return over(over(bucket, stores), map[string]string{
 			"DEV_SIGN_IN_KEY": logtest.Sentinel, "AWS_SECRET_ACCESS_KEY": "tsec_" + logtest.Sentinel,
+			"APP_STORE_KEY":            marked,
+			"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey("service_account", "b@x.iam.gserviceaccount.com", playKey),
 		})[name]
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	printed := fmt.Sprintf("%v %+v %#v %s %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey)
+	printed := fmt.Sprintf("%v %+v %#v %s %s %s", c, c, c, c.Identity.DevKey, c.Replica.SecretAccessKey,
+		c.Billing.AppStore.Key)
 	if form, holds := logtest.Holds(printed); holds {
 		t.Errorf("printing the configuration shows a secret, %s: %s", form, printed)
 	}
+	if strings.Contains(printed, "PRIVATE KEY") {
+		t.Errorf("printing the configuration shows a store's key: %s", printed)
+	}
 	logging.New(log).Info("configured", "config", c, "identity", c.Identity, "replica", c.Replica,
-		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey)
+		"key", c.Identity.DevKey, "secret", c.Replica.SecretAccessKey, "billing", c.Billing)
 	logtest.Clean(t, log, `"msg":"configured"`)
 }
 
@@ -171,7 +185,16 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 				"DATA_DIR is not set", "ADDR is not set", "REPLICA is not set", "ENVIRONMENT is not set",
 				"PUBLIC_URL is not set",
 			},
-			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY"},
+			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY", "APP_STORE_", "PLAY_"},
+		},
+		{
+			"the stores' apps without their keys",
+			map[string]string{"APP_STORE_BUNDLE_ID": "computer.telephone.app", "PLAY_PACKAGE_NAME": "computer.telephone.app"},
+			[]string{
+				"APP_STORE_KEY_ID is not set", "APP_STORE_ISSUER_ID is not set", "APP_STORE_KEY is not set",
+				"PLAY_SERVICE_ACCOUNT_KEY is not set", "PLAY_PUSH_AUDIENCE is not set", "PLAY_PUSH_ACCOUNT is not set",
+			},
+			nil,
 		},
 		{
 			"a bucket without its credentials", map[string]string{"REPLICA": "s3://backups/data"},
@@ -225,10 +248,22 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a DSN with a secret key", "SENTRY_DSN", "https://k:" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
 		{"a DSN without a project", "SENTRY_DSN", "https://" + logtest.Sentinel + "@o0.ingest.sentry.io/"},
 		{"a DSN without a key", "SENTRY_DSN", "https://o0.ingest.sentry.io/1?" + logtest.Sentinel},
+		{"a bundle id with a space", "APP_STORE_BUNDLE_ID", "computer.telephone " + logtest.Sentinel},
+		{"an App Store key that is not PEM", "APP_STORE_KEY", logtest.Sentinel},
+		{"an RSA key for the App Store", "APP_STORE_KEY", playKey + logtest.Sentinel},
+		{"a package name of one word", "PLAY_PACKAGE_NAME", logtest.Sentinel},
+		{"a service account key that is not JSON", "PLAY_SERVICE_ACCOUNT_KEY", logtest.Sentinel},
+		{"a service account holding an EC key", "PLAY_SERVICE_ACCOUNT_KEY",
+			serviceAccountKey("service_account", logtest.Sentinel+"@x.iam.gserviceaccount.com", appStoreKey)},
+		{"a user's key, not a service account's", "PLAY_SERVICE_ACCOUNT_KEY",
+			serviceAccountKey("authorized_user", logtest.Sentinel+"@x.iam.gserviceaccount.com", playKey)},
+		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", logtest.Sentinel},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()
-			_, err := Load(func(name string) string { return over(bucket, map[string]string{tc.name: tc.value})[name] })
+			_, err := Load(func(name string) string {
+				return over(over(bucket, stores), map[string]string{tc.name: tc.value})[name]
+			})
 			if err == nil || !strings.Contains(err.Error(), tc.name+" does not parse") {
 				t.Fatalf("Load = %v, want %s named as not parsing", err, tc.name)
 			}

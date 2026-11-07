@@ -1,0 +1,87 @@
+package config
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"reflect"
+	"slices"
+	"testing"
+)
+
+// pkcs8 is key as a PKCS #8 PEM, as the stores' consoles give keys out.
+func pkcs8(key any) string {
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		panic(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+// The keys the stores' consoles would give out: App Store Connect's P-256 key, and a service account's RSA key.
+var appStoreKey, playKey = func() (string, string) {
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	r, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return pkcs8(ec), pkcs8(r)
+}()
+
+// serviceAccountKey is a service account's JSON key of kind for email holding key, as the Google Cloud console gives
+// one out.
+func serviceAccountKey(kind, email, key string) string {
+	b, err := json.Marshal(map[string]string{
+		"type": kind, "project_id": "telephone-test", "private_key_id": "0123", "private_key": key,
+		"client_email": email, "client_id": "1", "token_uri": "https://oauth2.googleapis.com/token",
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// stores is every variable that turns both stores on.
+var stores = map[string]string{
+	"APP_STORE_BUNDLE_ID": "computer.telephone.app", "APP_STORE_KEY_ID": "2X9R4HXF34",
+	"APP_STORE_ISSUER_ID": "57246542-96fe-1a63-e053-0824d011072a", "APP_STORE_KEY": appStoreKey,
+	"PLAY_PACKAGE_NAME": "computer.telephone.app",
+	"PLAY_SERVICE_ACCOUNT_KEY": serviceAccountKey("service_account", "billing@telephone-test.iam.gserviceaccount.com",
+		playKey),
+	"PLAY_PUSH_AUDIENCE": "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
+	"PLAY_PUSH_ACCOUNT":  "rtdn-push@telephone-test.iam.gserviceaccount.com",
+}
+
+// Both stores load whole, their keys as secrets; with neither app set, billing is off and needs no key.
+func TestLoadReadsTheStores(t *testing.T) {
+	t.Parallel()
+	loaded, err := Load(with(stores))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, lengths := withoutSecrets(loaded)
+	want := Billing{
+		AppStore: AppStore{
+			BundleID: "computer.telephone.app", KeyID: "2X9R4HXF34", IssuerID: "57246542-96fe-1a63-e053-0824d011072a",
+		},
+		Play: Play{
+			PackageName: "computer.telephone.app", Account: "billing@telephone-test.iam.gserviceaccount.com",
+			PushAudience: "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
+			PushAccount:  "rtdn-push@telephone-test.iam.gserviceaccount.com",
+		},
+	}
+	if !reflect.DeepEqual(got.Billing, want) || !slices.Equal(lengths[2:], []int{len(appStoreKey), len(playKey)}) {
+		t.Errorf("Load reads %+v with keys of %v bytes, want %+v", got.Billing, lengths[2:], want)
+	}
+	off, err := Load(with(nil))
+	if err != nil || !reflect.DeepEqual(off.Billing, Billing{}) {
+		t.Errorf("Load without the stores = %+v, %v; want billing off", off.Billing, err)
+	}
+}

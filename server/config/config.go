@@ -53,6 +53,8 @@ type Config struct {
 	// staging may turn on, until billing lands. It checks no account's own id yet, since RegisterChats, which carries
 	// one, is not built, so it may be on only while the server offers neither Apple nor Google.
 	PaymentBypass bool
+	// Billing is which stores sell Spaces to this server's users.
+	Billing Billing
 }
 
 // Reports is the Sentry project that error reports go to, from SENTRY_DSN: its envelope endpoint and the public key
@@ -138,7 +140,11 @@ func ParseDSN(dsn string) (Reports, error) {
 // projectID is a Sentry project's id.
 var projectID = regexp.MustCompile(`^[0-9]+$`)
 
-var vars = []variable{
+// vars are every variable Load reads, in the order .env.example lists them.
+var vars = slices.Concat(serverVars, storeVars)
+
+// serverVars are the server's own variables; storeVars the stores'.
+var serverVars = []variable{
 	{
 		name: "DATA_DIR", example: "/data",
 		doc: "The data volume's mount point, which must already exist: it holds control.db, tenants/ and the volume " +
