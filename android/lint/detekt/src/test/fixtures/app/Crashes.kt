@@ -123,6 +123,7 @@ object SignedOut : Exception() {
 }
 
 typealias Oops = IllegalStateException // want "^CrashMessage: typealias Oops = IllegalStateException may put"
+typealias MaybeOops = IllegalStateException? // want "^CrashMessage: typealias MaybeOops = IllegalStateException\? may put"
 
 // Allowed: a throwable named as one, its message fixed, and an alias that says it is one.
 class StateException(

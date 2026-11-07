@@ -29,7 +29,6 @@ import org.jetbrains.kotlin.psi.KtSecondaryConstructor
 import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.KtSuperTypeCallEntry
 import org.jetbrains.kotlin.psi.KtTypeAlias
-import org.jetbrains.kotlin.psi.KtUserType
 import org.jetbrains.kotlin.psi.KtValueArgument
 import org.jetbrains.kotlin.psi.ValueArgument
 
@@ -79,7 +78,7 @@ class CrashMessage(
     // class SessionException(token: String) : Exception("session $token").
     override fun visitSuperTypeCallEntry(call: KtSuperTypeCallEntry) {
         super.visitSuperTypeCallEntry(call)
-        if (throwable(call.typeReference?.typeElement as? KtUserType)) reportBuilt(call.valueArguments)
+        if (throwable(call.typeReference?.spelled())) reportBuilt(call.valueArguments)
     }
 
     // constructor(token: String) : super("session $token"), or this(...), in a throwable's class.
@@ -120,7 +119,7 @@ class CrashMessage(
     override fun visitTypeAlias(typeAlias: KtTypeAlias) {
         super.visitTypeAlias(typeAlias)
         val type = typeAlias.getTypeReference() ?: return
-        if (throwable(type.typeElement as? KtUserType) && !throwable(typeAlias.name)) {
+        if (throwable(type.spelled()) && !throwable(typeAlias.name)) {
             report(type, "typealias ${typeAlias.name} = ${type.text}")
         }
     }
@@ -214,11 +213,7 @@ class CrashMessage(
             }
 
         fun throwable(classOrObject: KtClassOrObject?) =
-            classOrObject?.superTypeListEntries.orEmpty().any {
-                throwable(it.typeReference?.typeElement as? KtUserType)
-            }
-
-        fun throwable(type: KtUserType?) = throwable(type?.spelled())
+            classOrObject?.superTypeListEntries.orEmpty().any { throwable(it.typeReference?.spelled()) }
 
         // Whether a name, in full or not, is a throwable's: its last part a type's, one of throwables or an Exception.
         fun throwable(name: String?): Boolean {

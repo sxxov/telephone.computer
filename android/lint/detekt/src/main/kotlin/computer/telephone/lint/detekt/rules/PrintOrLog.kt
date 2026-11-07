@@ -13,11 +13,9 @@ import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtImportList
-import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSuperTypeListEntry
 import org.jetbrains.kotlin.psi.KtTypeAlias
-import org.jetbrains.kotlin.psi.KtUserType
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
@@ -88,8 +86,7 @@ class PrintOrLog(
     override fun visitTypeAlias(typeAlias: KtTypeAlias) {
         super.visitTypeAlias(typeAlias)
         val type = typeAlias.getTypeReference() ?: return
-        val element = type.typeElement.let { (it as? KtNullableType)?.innerType ?: it }
-        if (element is KtUserType && sinkOrHolder(element.spelled())) {
+        if (sinkOrHolder(type.spelled())) {
             report(type, "typealias ${typeAlias.name} = ${type.text}")
         }
     }
@@ -99,8 +96,7 @@ class PrintOrLog(
     // dumpStack is found by name.
     override fun visitSuperTypeListEntry(specifier: KtSuperTypeListEntry) {
         super.visitSuperTypeListEntry(specifier)
-        val element = specifier.typeReference?.typeElement
-        if (element is KtUserType && sink(element.spelled())) report(specifier)
+        if (sink(specifier.typeReference?.spelled())) report(specifier)
     }
 
     // An element's own text, or an import's path, which leaves out the comment Kotlin binds to the end of its line.

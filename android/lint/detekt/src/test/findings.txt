@@ -4,6 +4,7 @@ app/Crashes.kt:114: CrashMessage: val message may put a value in a crash's messa
 app/Crashes.kt:116: CrashMessage: fun toString may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:122: CrashMessage: val message may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:125: CrashMessage: typealias Oops = IllegalStateException may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:126: CrashMessage: typealias MaybeOops = IllegalStateException? may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:18: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:19: CrashMessage: token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:20: CrashMessage: "session " + token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
