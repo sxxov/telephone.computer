@@ -49,7 +49,7 @@ type SpaceServiceClient interface {
 	// Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
 	// chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
 	// nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-	// is paid for through the stores; on staging, a dev sign-in's Space is entitled at once.
+	// is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
 	Create(context.Context, *v1.SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error)
 	// Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
 	// the Space is paid for. A chat assigned already stays as it was.
@@ -157,7 +157,7 @@ type SpaceServiceHandler interface {
 	// Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
 	// chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
 	// nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-	// is paid for through the stores; on staging, a dev sign-in's Space is entitled at once.
+	// is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
 	Create(context.Context, *v1.SpaceServiceCreateRequest) (*v1.SpaceServiceCreateResponse, error)
 	// Assign adds chats of the caller's to a Space the caller is a member of: its members may read their memories while
 	// the Space is paid for. A chat assigned already stays as it was.

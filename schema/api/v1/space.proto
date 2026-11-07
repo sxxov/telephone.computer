@@ -13,7 +13,7 @@ service SpaceService {
   // Create makes a Space under the id the caller chose, with the caller as its owner and its first selection: the
   // chats it names, Select All, or both. Calling it again with the same id answers the Space as it stands and changes
   // nothing, so a retry never makes a second Space; an id another person's Space holds answers AlreadyExists. A Space
-  // is paid for through the stores; on staging, a dev sign-in's Space is entitled at once.
+  // is paid for through the stores; a dev or staging server with the payment bypass on entitles each at once.
   rpc Create(SpaceServiceCreateRequest) returns (SpaceServiceCreateResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -79,7 +79,7 @@ message Space {
 
 // Entitlement is how long a Space is paid for.
 message Entitlement {
-  // When the paid period ends; unset for a grant with no end, such as staging's for a dev sign-in's Space.
+  // When the paid period ends; unset for a grant with no end, such as the payment bypass gives on staging.
   google.protobuf.Timestamp until = 1;
 }
 

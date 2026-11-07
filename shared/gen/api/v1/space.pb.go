@@ -247,7 +247,7 @@ func (x *Space) GetSelectAll() bool {
 // Entitlement is how long a Space is paid for.
 type Entitlement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// When the paid period ends; unset for a grant with no end, such as staging's for a dev sign-in's Space.
+	// When the paid period ends; unset for a grant with no end, such as the payment bypass gives on staging.
 	Until         *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=until,proto3" json:"until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
