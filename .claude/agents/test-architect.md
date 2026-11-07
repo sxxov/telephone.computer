@@ -12,7 +12,7 @@ Read first: `docs/manifesto.md` (once a session), `agents.md`, `docs/team.md` ("
 - The harness packages, and `core/replay`: the player, the recorder framework and the scrubber (the network taps are the mautrix engineer's).
 - The structure of L4 and L5, and the test budgets.
 - `tools/quarantine.json`: every entry has an owner and a date.
-- The `add-test` recipe and its templates.
+- The `add-test` and `add-tool-test` recipes and their templates.
 
 ## Standing duties
 - Keep the gate's p90 under 5 minutes and the check under 30 s.
