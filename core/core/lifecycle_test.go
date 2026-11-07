@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/shared/logtest"
 )
 
-// conn is what a fake link's probe meets.
+// conn is what a test client's probe meets.
 type conn int
 
 const (
@@ -25,54 +26,78 @@ const (
 	halfOpen             // the socket looks open and nothing answers, as after the OS suspended the app
 )
 
-// link is a Link over a connection the test sets. It records each call with the bubble's time since the case began,
-// so a case reads exactly when the core acted.
-type link struct {
+// client is a login's client as a network connector makes it: bridgev2's NetworkAPI with background sync, over a
+// connection the test sets. It records each call with the bubble's time since the case began, so a case reads exactly
+// when the core acted. It implements the calls the lifecycle makes; any other reaches the nil NetworkAPI it embeds,
+// and panics.
+type client struct {
+	bridgev2.NetworkAPI
 	mu    sync.Mutex
 	start time.Time
 	conn  conn
 	calls []string
 	// broken, when set, fails ConnectBackground at once.
 	broken error
-	// raw is the doorbell the last ConnectBackground took.
+	// raw is the RawData the last ConnectBackground took.
 	raw string
 }
 
-func newLink(c conn) *link { return &link{start: time.Now(), conn: c} }
+var _ bridgev2.BackgroundSyncingNetworkAPI = (*client)(nil)
 
-// doorbell is the doorbell that names l, as the core decodes it.
-func (l *link) doorbell() string { return fmt.Sprintf("a doorbell for %p", l) }
+func newClient(c conn) *client { return &client{start: time.Now(), conn: c} }
 
-func (l *link) set(to conn) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.conn = to
+// doorbell is the doorbell that names c's login, as the OS delivers it.
+func (c *client) doorbell() string { return fmt.Sprintf(`{"login":"%p"}`, c) }
+
+func (c *client) set(to conn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.conn = to
 }
 
-func (l *link) record(call string) {
-	l.calls = append(l.calls, fmt.Sprintf("%s@%s", call, time.Since(l.start)))
+func (c *client) record(call string) {
+	c.calls = append(c.calls, fmt.Sprintf("%s@%s", call, time.Since(c.start)))
 }
 
-func (l *link) Connect(context.Context) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.record("connect")
-	l.conn = alive
+func (c *client) Connect(context.Context) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.record("connect")
+	c.conn = alive
 }
 
-func (l *link) Disconnect() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.record("disconnect")
-	l.conn = closed
+func (c *client) Disconnect() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.record("disconnect")
+	c.conn = closed
 }
 
-func (l *link) Probe(ctx context.Context) error {
-	l.mu.Lock()
-	l.record("probe")
-	c := l.conn
-	l.mu.Unlock()
-	switch c {
+// ConnectBackground runs until ctx ends, as a pass that has more to catch up on than time to do it, unless the client
+// is broken.
+func (c *client) ConnectBackground(ctx context.Context, params *bridgev2.ConnectBackgroundParams) error {
+	c.mu.Lock()
+	c.record("background")
+	c.raw = string(params.RawData)
+	broken := c.broken
+	c.mu.Unlock()
+	if broken != nil {
+		return broken
+	}
+	<-ctx.Done()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.record("background ended")
+	return ctx.Err()
+}
+
+// probe is the network package's probe, over this client: it returns when the network answers or ctx ends.
+func (c *client) probe(ctx context.Context) error {
+	c.mu.Lock()
+	c.record("probe")
+	conn := c.conn
+	c.mu.Unlock()
+	switch conn {
 	case alive:
 		return nil
 	case closed:
@@ -83,45 +108,57 @@ func (l *link) Probe(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// ConnectBackground runs until ctx ends, as a pass that has more to catch up on than time to do it, unless the link is
-// broken.
-func (l *link) ConnectBackground(ctx context.Context, doorbell string) error {
-	l.mu.Lock()
-	l.record("background")
-	l.raw = doorbell
-	broken := l.broken
-	l.mu.Unlock()
-	if broken != nil {
-		return broken
+// reset replaces c's connection, as a connector's ResetNetworkConnections does.
+func (c *client) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.record("reset")
+	c.conn = alive
+}
+
+// made returns the calls c recorded.
+func (c *client) made() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls
+}
+
+// plain is a client whose connector has no background sync: it offers bridgev2's NetworkAPI alone.
+type plain struct{ bridgev2.NetworkAPI }
+
+// clientOf is the test client behind ul.
+func clientOf(ul *bridgev2.UserLogin) *client {
+	if p, ok := ul.Client.(plain); ok {
+		return p.NetworkAPI.(*client)
 	}
-	<-ctx.Done()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.record("background ended")
-	return ctx.Err()
+	return ul.Client.(*client)
 }
 
-// made returns the calls l recorded.
-func (l *link) made() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.calls
+// logins is a bridge's cache of logins, as bridgev2's Bridge holds it; its reset resets every login's connection.
+type logins []*bridgev2.UserLogin
+
+func (ls logins) GetAllCachedUserLogins() []*bridgev2.UserLogin { return ls }
+
+func (ls logins) ResetNetworkConnections() {
+	for _, ul := range ls {
+		clientOf(ul).reset()
+	}
 }
 
-// started is a core with links, as the bridge will give it, which knows each link's doorbell.
-func started(links ...*link) *Core {
+// started is a core whose bridge has a login per client, with the network package's probe, and which knows each
+// login's doorbell.
+func started(clients ...*client) *Core {
+	ls := make(logins, len(clients))
+	for i, cl := range clients {
+		ls[i] = &bridgev2.UserLogin{Client: cl}
+	}
 	c := New(nil)
-	c.links = func() []Link {
-		ls := make([]Link, len(links))
-		for i, l := range links {
-			ls[i] = l
-		}
-		return ls
-	}
-	c.named = func(doorbell string) Link {
-		for _, l := range links {
-			if l.doorbell() == doorbell {
-				return l
+	c.bridge = ls
+	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return clientOf(ul).probe(ctx) }
+	c.named = func(doorbell string) *bridgev2.UserLogin {
+		for _, ul := range ls {
+			if clientOf(ul).doorbell() == doorbell {
+				return ul
 			}
 		}
 		return nil
@@ -132,17 +169,17 @@ func started(links ...*link) *Core {
 // in is a deadline d from now.
 func in(d time.Duration) *timestamppb.Timestamp { return timestamppb.New(time.Now().Add(d)) }
 
-// step is one thing the app, the OS or the network does to a core with links a and b.
-type step func(c *Core, a, b *link) error
+// step is one thing the app, the OS or the network does to a core with the logins of clients a and b.
+type step func(c *Core, a, b *client) error
 
-func foreground(c *Core, _, _ *link) error {
+func foreground(c *Core, _, _ *client) error {
 	_, err := c.Foreground(context.Background(), &corev1.ForegroundRequest{})
 	return err
 }
 
 // background sends Background with a deadline d from now.
 func background(d time.Duration) step {
-	return func(c *Core, _, _ *link) error {
+	return func(c *Core, _, _ *client) error {
 		_, err := c.Background(context.Background(), &corev1.BackgroundRequest{Deadline: in(d)})
 		return err
 	}
@@ -153,19 +190,19 @@ func wake(c *Core, doorbell string, d time.Duration) error {
 	return err
 }
 
-// ring sends Wake with the doorbell that names a, and a deadline d from now.
+// ring sends Wake with the doorbell that names a's login, and a deadline d from now.
 func ring(d time.Duration) step {
-	return func(c *Core, a, _ *link) error { return wake(c, a.doorbell(), d) }
+	return func(c *Core, a, _ *client) error { return wake(c, a.doorbell(), d) }
 }
 
 // refresh sends Wake with no doorbell, and a deadline d from now.
 func refresh(d time.Duration) step {
-	return func(c *Core, _, _ *link) error { return wake(c, "", d) }
+	return func(c *Core, _, _ *client) error { return wake(c, "", d) }
 }
 
 // network reports the device's connectivity.
 func network(online bool) step {
-	return func(c *Core, _, _ *link) error {
+	return func(c *Core, _, _ *client) error {
 		_, err := c.NetworkChanged(context.Background(), &corev1.NetworkChangedRequest{Online: online})
 		return err
 	}
@@ -173,16 +210,26 @@ func network(online bool) step {
 
 // meet sets what a's and b's probes meet.
 func meet(toA, toB conn) step {
-	return func(_ *Core, a, b *link) error {
+	return func(_ *Core, a, b *client) error {
 		a.set(toA)
 		b.set(toB)
 		return nil
 	}
 }
 
+// withoutBackgroundSync gives a's login a connector with no background sync.
+func withoutBackgroundSync(c *Core, a, _ *client) error {
+	for _, ul := range c.bridge.GetAllCachedUserLogins() {
+		if ul.Client == bridgev2.NetworkAPI(a) {
+			ul.Client = plain{a}
+		}
+	}
+	return nil
+}
+
 // takes runs s, and fails unless s answered after d.
 func takes(d time.Duration, s step) step {
-	return func(c *Core, a, b *link) error {
+	return func(c *Core, a, b *client) error {
 		begin := time.Now()
 		err := s(c, a, b)
 		if took := time.Since(begin); took != d {
@@ -192,10 +239,10 @@ func takes(d time.Duration, s step) step {
 	}
 }
 
-// scenario is one case of the lifecycle, on a core whose links a and b start disconnected. Its steps run in order.
+// scenario is one case of the lifecycle, on a core whose logins a and b start disconnected. Its steps run in order.
 // Then each meanwhile call runs on a goroutine of its own, as the app's binding runs each call, once the one before it
 // waits; 5 s later the then steps run in order, and the case waits for every meanwhile call to end. took is how long
-// all that takes, and a and b are the calls each link made, timed from the start.
+// all that takes, and a and b are the calls each login's client took, timed from the start.
 type scenario struct {
 	steps, meanwhile, then []step
 	took                   time.Duration
@@ -203,7 +250,7 @@ type scenario struct {
 }
 
 // differs returns how a and b's calls, and took, differ from what s says, or nil.
-func (s scenario) differs(took time.Duration, a, b *link) error {
+func (s scenario) differs(took time.Duration, a, b *client) error {
 	var errs []error
 	if took != s.took {
 		errs = append(errs, fmt.Errorf("the calls took %s; want %s", took, s.took))
@@ -218,14 +265,14 @@ func (s scenario) differs(took time.Duration, a, b *link) error {
 }
 
 // Each case sends lifecycle calls to a core whose two logins start disconnected, and says how long the calls take and
-// what each login did, and when.
+// what each login's client did, and when.
 func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 	t.Parallel()
 	for name, s := range scenarios {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				a, b := newLink(closed), newLink(closed)
+				a, b := newClient(closed), newClient(closed)
 				c := started(a, b)
 				begin := time.Now()
 				var errs []error
@@ -264,12 +311,19 @@ var scenarios = map[string]scenario{
 		steps: []step{foreground, foreground},
 		a:     []string{"connect@0s", "probe@0s"}, b: []string{"connect@0s", "probe@0s"},
 	},
+	"a dead connection fails Foreground's probe at once, and every connection is reset": {
+		steps: []step{foreground, meet(closed, alive), foreground},
+		a:     []string{"connect@0s", "probe@0s", "reset@0s"}, b: []string{"connect@0s", "probe@0s", "reset@0s"},
+	},
 	// The replay's claim at L1.
-	"Foreground replaces a dead connection at once, and a half-open one once probeDeadline runs out": {
-		steps: []step{foreground, meet(closed, halfOpen), foreground},
+	"a half-open connection is reset with every other once probeDeadline runs out": {
+		steps: []step{foreground, meet(alive, halfOpen), foreground},
 		took:  3 * time.Second,
-		a:     []string{"connect@0s", "probe@0s", "disconnect@0s", "connect@0s"},
-		b:     []string{"connect@0s", "probe@0s", "disconnect@3s", "connect@3s"},
+		a:     []string{"connect@0s", "probe@0s", "reset@3s"}, b: []string{"connect@0s", "probe@0s", "reset@3s"},
+	},
+	"a dead connection ends the probe of a half-open one at once": {
+		steps: []step{foreground, meet(closed, halfOpen), foreground},
+		a:     []string{"connect@0s", "probe@0s", "reset@0s"}, b: []string{"connect@0s", "probe@0s", "reset@0s"},
 	},
 	"Background keeps the connections for backgroundGrace, then disconnects every login and answers": {
 		steps: []step{foreground, background(time.Minute)},
@@ -281,6 +335,12 @@ var scenarios = map[string]scenario{
 		took:  9 * time.Second,
 		a:     []string{"connect@0s", "disconnect@9s"}, b: []string{"connect@0s", "disconnect@9s"},
 	},
+	// bridgev2's UserLogin.Disconnect disconnects a login once in its life.
+	"every Background disconnects every login, the second as the first": {
+		steps: []step{foreground, background(0), foreground, background(0)},
+		a:     []string{"connect@0s", "disconnect@0s", "connect@0s", "disconnect@0s"},
+		b:     []string{"connect@0s", "disconnect@0s", "connect@0s", "disconnect@0s"},
+	},
 	"Foreground ends Background's grace, and the connections stay": {
 		steps: []step{foreground}, meanwhile: []step{background(time.Minute)}, then: []step{foreground},
 		took: 5 * time.Second,
@@ -290,7 +350,7 @@ var scenarios = map[string]scenario{
 	// can reach the core after the Foreground. The order the adapter sent them in decides, not the scheduler: the
 	// app stays in the foreground, connected, and a doorbell then runs no background pass.
 	"a Background sent before a Foreground that runs first does nothing": {
-		steps: []step{foreground, func(c *Core, _, _ *link) error {
+		steps: []step{foreground, func(c *Core, _, _ *client) error {
 			away := c.Sent(context.Background(), corev1.LifecycleServiceBackgroundProcedure)
 			back := c.Sent(context.Background(), corev1.LifecycleServiceForegroundProcedure)
 			if _, err := c.Foreground(back, &corev1.ForegroundRequest{}); err != nil {
@@ -303,7 +363,7 @@ var scenarios = map[string]scenario{
 	},
 	// Running another login would show its network that the two accounts are linked.
 	"a doorbell runs the pass of the login it names alone, with the doorbell as the OS delivered it": {
-		steps: []step{ring(30 * time.Second), func(_ *Core, a, _ *link) error {
+		steps: []step{ring(30 * time.Second), func(_ *Core, a, _ *client) error {
 			if a.raw != a.doorbell() {
 				return fmt.Errorf("a's pass took the doorbell %q; want %q", a.raw, a.doorbell())
 			}
@@ -313,12 +373,12 @@ var scenarios = map[string]scenario{
 		a:    []string{"background@0s", "background ended@29s"},
 	},
 	"a doorbell that names no login the core knows runs nothing and answers at once": {
-		steps: []step{func(c *Core, _, _ *link) error {
-			return wake(c, "a doorbell for a login since removed", 30*time.Second)
+		steps: []step{func(c *Core, _, _ *client) error {
+			return wake(c, `{"login":"a login since removed"}`, 30*time.Second)
 		}},
 	},
 	"no doorbell names a login while the core registers no push channel": {
-		steps: []step{func(c *Core, _, _ *link) error {
+		steps: []step{func(c *Core, _, _ *client) error {
 			c.named = nil
 			return nil
 		}, ring(30 * time.Second)},
@@ -326,7 +386,7 @@ var scenarios = map[string]scenario{
 	// The adapter sees a pass that failed, rather than ran out of time. The error is the core's own: the connector's
 	// text may name accounts.
 	"a pass that fails fails the Wake, with none of the connector's text": {
-		steps: []step{func(c *Core, a, _ *link) error {
+		steps: []step{func(c *Core, a, _ *client) error {
 			a.broken = errors.New("logged out of " + logtest.Sentinel)
 			err := wake(c, a.doorbell(), 10*time.Second)
 			if !errors.Is(err, errPass) {
@@ -338,6 +398,17 @@ var scenarios = map[string]scenario{
 			return nil
 		}},
 		a: []string{"background@0s"},
+	},
+	// As bridgev2's RunOnce falls back.
+	"a doorbell connects its login for refreshFor when the connector has no background sync, then disconnects it": {
+		steps: []step{withoutBackgroundSync, ring(time.Minute)},
+		took:  20 * time.Second,
+		a:     []string{"connect@0s", "disconnect@20s"},
+	},
+	"Foreground ends a doorbell's connection without background sync, and connects every login afresh": {
+		steps: []step{withoutBackgroundSync}, meanwhile: []step{ring(time.Minute)}, then: []step{foreground},
+		took: 5 * time.Second,
+		a:    []string{"connect@0s", "disconnect@5s", "connect@5s"}, b: []string{"connect@5s"},
 	},
 	"a refresh connects every login for refreshFor, and runs no background pass": {
 		steps: []step{refresh(time.Minute)},
@@ -404,7 +475,7 @@ var scenarios = map[string]scenario{
 		steps: []step{refresh(-time.Second)},
 	},
 	"a Wake with no deadline does nothing": {
-		steps: []step{func(c *Core, a, _ *link) error {
+		steps: []step{func(c *Core, a, _ *client) error {
 			_, refreshed := c.Wake(context.Background(), &corev1.WakeRequest{})
 			_, rung := c.Wake(context.Background(), &corev1.WakeRequest{Doorbell: a.doorbell()})
 			return errors.Join(refreshed, rung)
@@ -412,7 +483,7 @@ var scenarios = map[string]scenario{
 	},
 	// Every adapter sends one, so a Background without one fails safe.
 	"a Background without a deadline disconnects at once": {
-		steps: []step{foreground, func(c *Core, _, _ *link) error {
+		steps: []step{foreground, func(c *Core, _, _ *client) error {
 			_, err := c.Background(context.Background(), &corev1.BackgroundRequest{})
 			return err
 		}},
@@ -424,10 +495,9 @@ var scenarios = map[string]scenario{
 		a:     []string{"connect@0s", "disconnect@0s"}, b: []string{"connect@0s", "disconnect@0s"},
 	},
 	// A connection made on the old network is dead.
-	"back online in the foreground, every connection is replaced at once": {
+	"back online in the foreground, every connection is reset at once": {
 		steps: []step{foreground, network(true)},
-		a:     []string{"connect@0s", "disconnect@0s", "connect@0s"},
-		b:     []string{"connect@0s", "disconnect@0s", "connect@0s"},
+		a:     []string{"connect@0s", "reset@0s"}, b: []string{"connect@0s", "reset@0s"},
 	},
 	"back online in the background, the core waits": {
 		steps: []step{foreground, background(0), network(true)},

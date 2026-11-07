@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
+	"maunium.net/go/mautrix/bridgev2"
+
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 )
@@ -25,14 +27,18 @@ type Core struct {
 	host corev1.PlatformHostService
 	// store is core.sqlite, which Start opens.
 	store atomic.Pointer[store.Store]
-	// links lists the logins' connections, which the lifecycle drives; nil while the core links no network.
-	links func() []Link
-	// named finds the link of the login a doorbell names, by the reference the core minted when it registered that
-	// login's push channel, or returns nil. It is nil while the core registers no push channel, so no doorbell names a
-	// login the core knows. A doorbell names a login, and the content analyzer judges only content, so nothing but this
-	// rule keeps it out of logs: the core only looks a doorbell up here and passes it to ConnectBackground as RawData,
-	// never to fmt, a log or an error.
-	named func(doorbell string) Link
+	// bridge is the network's bridgev2 Bridge, whose logins the lifecycle drives; nil while the core links no network.
+	// Nothing the bridge calls back, the Matrix side's handlers and the logins' bridge states among them, makes or waits
+	// on a lifecycle call: the lifecycle calls the bridge while it has its turn, so that call would wait on itself.
+	bridge bridge
+	// probe is the network package's liveness probe, which Foreground runs on each login.
+	probe probe
+	// named finds the login a doorbell names, by the reference the core minted when it registered that login's push
+	// channel, or returns nil. It is nil while the core registers no push channel, so no doorbell names a login the core
+	// knows. A doorbell names a login, and the content analyzer judges only content, so nothing but this rule keeps it
+	// out of logs: the core only looks a doorbell up here and passes it to ConnectBackground as RawData, never to fmt,
+	// a log or an error.
+	named func(doorbell string) *bridgev2.UserLogin
 	life  lifecycle
 }
 

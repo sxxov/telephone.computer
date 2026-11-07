@@ -2,38 +2,42 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"maunium.net/go/mautrix/bridgev2"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// Link stands in for bridgev2's own calls until the core imports bridgev2 (RFC §5.6); nothing new calls it. It is one
-// login's connection to its network, as the lifecycle drives it: bridgev2's NetworkAPI, with a probe.
-type Link interface {
-	// Connect starts connecting and returns; the connection then lives, and reconnects, on its own (bridgev2's
-	// NetworkAPI.Connect). ctx carries values only: Disconnect ends the connection.
-	Connect(ctx context.Context)
-	// Disconnect closes the connection, if there is one.
-	Disconnect()
-	// Probe proves the connection alive by a round trip to the network, for WhatsApp a keepalive IQ. It fails when the
-	// link is not connected, and returns when the network answers or ctx ends.
-	Probe(ctx context.Context) error
-	// ConnectBackground connects, waits for what arrived while the app was away, and disconnects, returning by the time
-	// ctx ends (bridgev2's BackgroundSyncingNetworkAPI). doorbell, exactly as the OS delivered it, is its
-	// ConnectBackgroundParams' RawData, and ExtraData stays empty.
-	ConnectBackground(ctx context.Context, doorbell string) error
+// bridge is what the lifecycle calls on bridgev2's Bridge, with bridgev2's own signatures: *bridgev2.Bridge is one.
+// The lifecycle drives bridgev2's own calls (RFC 5.6): each login's client connects and disconnects, Wake runs the
+// background sync of the login a doorbell names, and a failed probe or a new network resets every connection.
+type bridge interface {
+	GetAllCachedUserLogins() (logins []*bridgev2.UserLogin)
+	ResetNetworkConnections()
 }
 
+var _ bridge = (*bridgev2.Bridge)(nil)
+
+// probe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one thing a
+// network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
+// ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past
+// probeDeadline.
+type probe func(ctx context.Context, login *bridgev2.UserLogin) error
+
 const (
-	// probeDeadline bounds Foreground's probes (RFC 5.6): a half-open socket answers nothing, and is replaced after it.
+	// probeDeadline bounds Foreground's probes (RFC 5.6): a half-open socket answers nothing, and is reset after it.
 	probeDeadline = 3 * time.Second
 	// backgroundGrace is the longest the connections outlive Background, so a quick return to the app keeps them (RFC
 	// 5.6). The OS's deadline cuts it shorter.
 	backgroundGrace = 30 * time.Second
 	// refreshFor is how long a refresh, a Wake with no doorbell, keeps every login connected (RFC 5.6), as bridgev2's
-	// RunOnce does without a login. The OS's deadline cuts it shorter.
+	// RunOnce does without a login, and how long a doorbell keeps its login connected when the login's connector has
+	// no background sync, as RunOnce's fallback does. The OS's deadline cuts it shorter.
 	refreshFor = 20 * time.Second
 	// deadlineMargin is how long before the OS's deadline Background and Wake answer, so the OS never suspends the core
 	// mid-call.
@@ -41,7 +45,7 @@ const (
 )
 
 var (
-	// errForeground ends a Background or Wake, waiting for its turn or running, when the app comes to the front.
+	// errForeground ends a Background or Wake, waiting for its turn or running, when the app comes to the foreground.
 	errForeground = errors.New("the app came to the foreground")
 	// errPass is Wake's failure when a login's background sync failed rather than ran out of time. It carries none of
 	// the connector's text, which may name accounts.
@@ -57,8 +61,8 @@ type lifecycle struct {
 	turn chan struct{}
 	// foreground is set from Foreground until Background.
 	foreground bool
-	// connected is set while the links are connected: from the Foreground or refresh that connects them until the
-	// Background, Wake or Close that disconnects them.
+	// connected is set while every login's client is connected: from the Foreground or refresh that connects them
+	// until the Background, Wake or Close that disconnects them.
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
@@ -136,10 +140,10 @@ func (c *Core) enter(ctx context.Context) bool {
 // leave gives the turn back.
 func (c *Core) leave() { <-c.life.turn }
 
-// Foreground ends every Background and Wake sent before it. It connects every link if they are not connected; otherwise
-// it probes every link at once, each within probeDeadline, and replaces each connection whose probe fails or runs out.
-// It returns once every probe has passed or its replacement has begun. While the OS reports no network it probes
-// nothing: NetworkChanged replaces the connections once the network returns.
+// Foreground ends every Background and Wake sent before it. It connects every login if they are not connected;
+// otherwise it probes every login at once, each within probeDeadline, and resets every connection at once if a probe
+// fails or runs out. It returns once every probe has passed or the reset is done. While the OS reports no network it
+// probes nothing: NetworkChanged resets the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	c.sent(ctx, true)
 	c.enter(context.Background())
@@ -149,28 +153,31 @@ func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*co
 	case !c.life.connected:
 		c.life.connected = true
 		// A connection lives, and reconnects, on its own after Foreground answers, so it keeps ctx's values alone.
-		ctx = context.WithoutCancel(ctx)
-		c.eachLink(func(l Link) { l.Connect(ctx) })
-	case !c.life.offline:
-		replace := reconnect(ctx)
-		c.eachLink(func(l Link) {
-			if probe(ctx, l) != nil {
-				replace(l)
-			}
-		})
+		c.connect(context.WithoutCancel(ctx))
+	case !c.life.offline && c.anyProbeFails(ctx):
+		c.bridge.ResetNetworkConnections()
 	}
 	return &corev1.ForegroundResponse{}, nil
 }
 
-// probe runs l's probe within probeDeadline. A probe honours ctx, so it returns by then.
-func probe(ctx context.Context, l Link) error {
+// anyProbeFails probes every login at once, each within probeDeadline, and reports whether one failed or ran out. The
+// first failure ends the other probes, since the reset that follows replaces every connection. With no bridge there is
+// no login, so none fails.
+func (c *Core) anyProbeFails(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, probeDeadline)
 	defer cancel()
-	return l.Probe(ctx)
+	var failed atomic.Bool
+	c.eachLogin(func(ul *bridgev2.UserLogin) {
+		if c.probe(ctx, ul) != nil {
+			failed.Store(true)
+			cancel()
+		}
+	})
+	return failed.Load()
 }
 
 // Background keeps the connections for its grace, backgroundGrace, ending deadlineMargin before the request's deadline,
-// so a quick return to the app keeps them; then it disconnects every link and returns. A missing deadline reads as
+// so a quick return to the app keeps them; then it disconnects every login and returns. A missing deadline reads as
 // 1970, as Wake's does, so a Background without one disconnects at once. Foreground ends the grace early, and the
 // connections stay; a Background sent before the latest Foreground does nothing, as does one whose deadline passes
 // while it waits for its turn. The outbox's flush, and the gate that holds SQLite transactions until the next
@@ -193,14 +200,15 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 }
 
 // Wake runs one bounded pass while the app is away, and returns deadlineMargin before the request's deadline at the
-// latest. A doorbell runs the background sync of the one login it names, with the doorbell, and nothing when it names
-// no login the core knows: running another login would show its network that the two accounts are linked. A refresh,
-// which has no doorbell, connects every link for refreshFor and then disconnects them; it runs no background sync,
-// which would read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since
-// its timers stop while the OS suspends it, so a link still marked connected is disconnected first. Foreground ends a
-// pass at once, and a refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one
-// whose deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification
-// pass and the memory windows are not built.
+// latest. A doorbell runs the background sync of the one login it names, with the doorbell, or connects that login for
+// refreshFor when its connector has no background sync (pass), and runs nothing when it names no login the core
+// knows: running another login would show its network that the two accounts are linked. A refresh, which has no
+// doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
+// read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers
+// stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client refuses
+// to connect again. Foreground ends a pass at once, and a refresh's connections stay. A Wake sent before the latest
+// Foreground does nothing, as does one whose deadline has passed, or passes while it waits for its turn; a missing
+// deadline reads as 1970. The notification pass and the memory windows are not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
@@ -218,28 +226,50 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 	if doorbell == "" {
 		c.life.connected = true
 		// The connections end when hold disconnects them, so they keep ctx's values alone.
-		live := context.WithoutCancel(ctx)
-		c.eachLink(func(l Link) { l.Connect(live) })
+		c.connect(context.WithoutCancel(ctx))
 		c.hold(ctx, refreshFor)
 		return &corev1.WakeResponse{}, nil
 	}
-	l := c.login(doorbell)
-	// A pass that ran out of time did what it could, and the next catches up the rest.
-	if l != nil && l.ConnectBackground(ctx, doorbell) != nil && ctx.Err() == nil {
-		return nil, errPass
+	if ul := c.login(doorbell); ul != nil {
+		if err := pass(ctx, ul, doorbell); err != nil {
+			return nil, err
+		}
 	}
 	return &corev1.WakeResponse{}, nil
 }
 
-// login is the link of the login doorbell names, or nil.
-func (c *Core) login(doorbell string) Link {
+// login is the login doorbell names, or nil.
+func (c *Core) login(doorbell string) *bridgev2.UserLogin {
 	if c.named == nil {
 		return nil
 	}
 	return c.named(doorbell)
 }
 
-// hold keeps the connections for at most d, ending when ctx does, then disconnects every link, unless the app came to
+// pass runs ul's background sync within ctx, with the doorbell that named ul as its RawData, as bridgev2's RunOnce
+// runs a login's. A connector with no background sync has its login connected for at most refreshFor instead, as
+// RunOnce's fallback does, and then disconnected, even when a Foreground ends the pass: that Foreground then connects
+// every login.
+func pass(ctx context.Context, ul *bridgev2.UserLogin, doorbell string) error {
+	ctx = ul.Log.WithContext(ctx)
+	client, ok := ul.Client.(bridgev2.BackgroundSyncingNetworkAPI)
+	if !ok {
+		ul.Client.Connect(context.WithoutCancel(ctx))
+		held, cancel := context.WithTimeout(ctx, refreshFor)
+		defer cancel()
+		<-held.Done()
+		ul.Client.Disconnect()
+		return nil
+	}
+	// A pass that ran out of time did what it could, and the next catches up the rest.
+	if client.ConnectBackground(ctx, &bridgev2.ConnectBackgroundParams{RawData: json.RawMessage(doorbell)}) != nil &&
+		ctx.Err() == nil {
+		return errPass
+	}
+	return nil
+}
+
+// hold keeps the connections for at most d, ending when ctx does, then disconnects every login, unless the app came to
 // the foreground: then the connections stay. The caller has the turn.
 func (c *Core) hold(ctx context.Context, d time.Duration) {
 	held, cancel := context.WithTimeout(ctx, d)
@@ -284,20 +314,20 @@ func (c *Core) preemptible(ctx context.Context, sent uint64, until time.Time) (_
 	}
 }
 
-// NetworkChanged records the device's connectivity. Back online in the foreground, it replaces every connection at
-// once, since a connection made on the old network is dead.
-func (c *Core) NetworkChanged(ctx context.Context, req *corev1.NetworkChangedRequest,
+// NetworkChanged records the device's connectivity. Back online in the foreground, it resets every connection at once,
+// since a connection made on the old network is dead.
+func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
 	c.enter(context.Background())
 	defer c.leave()
 	c.life.offline = !req.GetOnline()
-	if req.GetOnline() && c.life.foreground {
-		c.eachLink(reconnect(ctx))
+	if req.GetOnline() && c.life.foreground && c.bridge != nil {
+		c.bridge.ResetNetworkConnections()
 	}
 	return &corev1.NetworkChangedResponse{}, nil
 }
 
-// Close ends the core: it disconnects the links and closes core.sqlite, so a test leaves nothing running. The core
+// Close ends the core: it disconnects the logins and closes core.sqlite, so a test leaves nothing running. The core
 // takes no call after it.
 func (c *Core) Close() error {
 	c.enter(context.Background())
@@ -311,29 +341,27 @@ func (c *Core) Close() error {
 	return nil
 }
 
-// disconnect disconnects every link. The caller has the turn.
-func (c *Core) disconnect() {
-	c.life.connected = false
-	c.eachLink(Link.Disconnect)
+// connect connects every login's client, as bridgev2's StartLogins does, but starts no backfill queue: StartLogins
+// starts another on every call. The caller has the turn.
+func (c *Core) connect(ctx context.Context) {
+	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Connect(ul.Log.WithContext(ctx)) })
 }
 
-// eachLink runs fn on every link at once, and returns when every run has.
-func (c *Core) eachLink(fn func(Link)) {
-	if c.links == nil {
+// disconnect disconnects every login's client. It calls the client, never UserLogin.Disconnect, which disconnects a
+// login once in its life, so the next Background would leave it connected. The caller has the turn.
+func (c *Core) disconnect() {
+	c.life.connected = false
+	c.eachLogin(func(ul *bridgev2.UserLogin) { ul.Client.Disconnect() })
+}
+
+// eachLogin runs fn on every login at once, and returns when every run has. With no bridge there is no login.
+func (c *Core) eachLogin(fn func(*bridgev2.UserLogin)) {
+	if c.bridge == nil {
 		return
 	}
 	var wg sync.WaitGroup
-	for _, l := range c.links() {
-		wg.Go(func() { fn(l) })
+	for _, ul := range c.bridge.GetAllCachedUserLogins() {
+		wg.Go(func() { fn(ul) })
 	}
 	wg.Wait()
-}
-
-// reconnect replaces a link's connection with a new one, made with ctx's values but not its end.
-func reconnect(ctx context.Context) func(Link) {
-	ctx = context.WithoutCancel(ctx)
-	return func(l Link) {
-		l.Disconnect()
-		l.Connect(ctx)
-	}
 }
