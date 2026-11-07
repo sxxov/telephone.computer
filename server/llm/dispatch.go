@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"telephone.computer/server/direct"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -180,18 +181,11 @@ func spendLimit(body []byte) (string, bool) {
 	return "", false
 }
 
-// retryAfter is how long an answer asks to wait, from OpenAI's retry-after-ms or the standard Retry-After (seconds,
-// or an HTTP date), or -1.
+// retryAfter is how long an answer asks to wait, from OpenAI's retry-after-ms, or else the standard Retry-After
+// (direct.RetryAfter: seconds, or an HTTP date), or -1.
 func retryAfter(header http.Header) time.Duration {
 	if ms, err := strconv.ParseFloat(header.Get("Retry-After-Ms"), 64); err == nil && ms >= 0 {
 		return time.Duration(ms * float64(time.Millisecond))
 	}
-	value := header.Get("Retry-After")
-	if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 {
-		return time.Duration(seconds * float64(time.Second))
-	}
-	if at, err := http.ParseTime(value); err == nil {
-		return max(0, time.Until(at))
-	}
-	return -1
+	return direct.RetryAfter(header)
 }

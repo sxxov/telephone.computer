@@ -135,38 +135,48 @@ func TestAReportLikeOneSentWithinTheHourIsDropped(t *testing.T) {
 	})
 }
 
-// After Sentry answers 429, nothing is sent until the time it names; each report dropped meanwhile is logged.
+// After Sentry answers 429, nothing is sent until the time it names, in seconds or as an HTTP date; each report
+// dropped meanwhile, up to the second before, is logged.
 func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		const wait = 2 * time.Minute
-		up := &ingest{answer: func(n int) *http.Response {
-			if n > 0 {
-				return nil
-			}
-			return &http.Response{StatusCode: http.StatusTooManyRequests,
-				Header: http.Header{"Retry-After": {strconv.Itoa(int(wait.Seconds()))}}}
-		}}
-		reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
-		logger := logging.NewReporting(log, reports)
-		for _, kind := range []logging.Name{"refused", "dropped"} {
-			logger.Error("deferred work panicked", logging.Attr.Kind(kind))
-			synctest.Wait() // until the client has sent it, or not
-		}
-		time.Sleep(wait)
-		logger.Error("deferred work panicked", logging.Attr.Kind("sent"))
-		if err := reports.Close(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		if got, want := up.tag("kind", "refused", "dropped", "sent"), []string{"refused", "sent"}; !slices.Equal(got,
-			want) {
-			t.Errorf("Sentry got kinds %q, want %q", got, want)
-		}
-		if n := strings.Count(log.String(), `"msg":"error report not sent"`); n != 2 {
-			t.Errorf("the log says %d reports were not sent, want 2:\n%s", n, log)
-		}
-	})
+	const wait = 2 * time.Minute
+	for name, after := range map[string]func(now time.Time) string{
+		"in seconds":      func(time.Time) string { return strconv.Itoa(int(wait.Seconds())) },
+		"as an HTTP date": func(now time.Time) string { return now.Add(wait).UTC().Format(http.TimeFormat) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				header := http.Header{"Retry-After": {after(time.Now())}}
+				up := &ingest{answer: func(n int) *http.Response {
+					if n > 0 {
+						return nil
+					}
+					return &http.Response{StatusCode: http.StatusTooManyRequests, Header: header}
+				}}
+				reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
+				logger := logging.NewReporting(log, reports)
+				logger.Error("deferred work panicked", logging.Attr.Kind("refused"))
+				synctest.Wait() // until the client has sent it
+				time.Sleep(wait - time.Second)
+				logger.Error("deferred work panicked", logging.Attr.Kind("dropped"))
+				synctest.Wait() // until the client has dropped it
+				time.Sleep(time.Second)
+				logger.Error("deferred work panicked", logging.Attr.Kind("sent"))
+				if err := reports.Close(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if got, want := up.tag("kind", "refused", "dropped", "sent"), []string{"refused", "sent"}; !slices.Equal(
+					got, want) {
+					t.Errorf("Sentry got kinds %q, want %q", got, want)
+				}
+				if n := strings.Count(log.String(), `"msg":"`+sentry.NotSent+`"`); n != 2 {
+					t.Errorf("the log says %d reports were not sent, want 2:\n%s", n, log)
+				}
+			})
+		})
+	}
 }
 
 // Without SENTRY_DSN the client sends nothing, and closes at once.

@@ -8,7 +8,8 @@
 // report the queue has no room for. A report like one queued within Every (the same message, transaction, tags, panic
 // type and innermost frame) is dropped too: a condition logged every alert.Every while it lasts, as server/alert's are,
 // costs one event per Every of the free plan's quota, and Sentry still sees it recur. After Sentry answers 429 it sends
-// nothing until the time Sentry names.
+// nothing until the time Sentry names, in seconds or as an HTTP date (direct.RetryAfter), or for retryAfter when it
+// names none.
 package sentry
 
 import (
@@ -23,12 +24,12 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"telephone.computer/server/config"
+	"telephone.computer/server/direct"
 	"telephone.computer/server/logging"
 )
 
@@ -155,9 +156,9 @@ func (c *Client) post(r logging.Report) error {
 	}
 	switch {
 	case res.StatusCode == http.StatusTooManyRequests:
-		wait := retryAfter
-		if s, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && s > 0 {
-			wait = time.Duration(s) * time.Second
+		wait := direct.RetryAfter(res.Header)
+		if wait < 0 {
+			wait = retryAfter
 		}
 		c.mu.Lock()
 		c.quiet = time.Now().Add(wait)
