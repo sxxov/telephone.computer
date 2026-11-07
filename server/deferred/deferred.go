@@ -39,14 +39,16 @@ type Handler func(ctx context.Context, key string, payload []byte) error
 // Ticker runs due work.
 type Ticker struct {
 	control  *sqltx.File
-	handlers map[string]Handler
+	handlers map[logging.Name]Handler
 	logger   *slog.Logger
 	// firstDue is when the oldest work first fell due, in Unix milliseconds, as the last tick read it; 0 for none.
 	firstDue atomic.Int64
 }
 
-// New returns a Ticker over control.db that runs each kind of work with its handler.
-func New(control *sqltx.File, handlers map[string]Handler, logger *slog.Logger) *Ticker {
+// New returns a Ticker over control.db that runs each kind of work with its handler. The kinds are the code's own
+// constants, so the log names a row's kind as its handler's is named here, and the kind of a row no handler runs, which
+// only the database holds, not at all.
+func New(control *sqltx.File, handlers map[logging.Name]Handler, logger *slog.Logger) *Ticker {
 	return &Ticker{control: control, handlers: handlers, logger: logger}
 }
 
@@ -129,8 +131,9 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 	if err != nil || claimed == 0 {
 		return err
 	}
-	if handler, ok := t.handlers[row.Kind]; ok {
-		err = t.call(ctx, handler, row)
+	kind, handler := t.handler(row.Kind)
+	if handler != nil {
+		err = t.call(ctx, kind, handler, row)
 	} else {
 		err = errNoHandler
 	}
@@ -138,19 +141,30 @@ func (t *Ticker) run(ctx context.Context, row controldb.DueDeferredRow, now time
 		done := context.WithoutCancel(ctx)
 		return t.control.Write(done, func(tx *sql.Tx) error { return controldb.New(tx).FinishDeferred(done, row.ID) })
 	}
-	t.logger.Warn("deferred work failed", logging.Attr.Kind(logging.Name(row.Kind)), logging.Attr.Attempts(row.Attempts+1),
+	t.logger.Warn("deferred work failed", logging.Attr.Kind(kind), logging.Attr.Attempts(row.Attempts+1),
 		logging.Attr.Err(err))
 	return nil
+}
+
+// handler returns the handler of a row's kind, and that kind as New was given it: a constant of the code's, where the
+// row's copy came from the database. A kind no handler runs gives "" and nil.
+func (t *Ticker) handler(kind string) (logging.Name, Handler) {
+	for name, handler := range t.handlers {
+		if string(name) == kind {
+			return name, handler
+		}
+	}
+	return "", nil
 }
 
 // call runs a row's handler where the job enters, as Connect does a call (RFC §7.4; scope.Recovers lists this
 // package): a panic fails only this row, which its claim has backed off like any failure, and the ticker goes on to the
 // next. The panic is logged as its type and the frames, never its value, which may quote the work's payload, a value
 // treated as hostile. A panic on a goroutine the handler starts is not caught.
-func (t *Ticker) call(ctx context.Context, handler Handler, row controldb.DueDeferredRow) (err error) {
+func (t *Ticker) call(ctx context.Context, kind logging.Name, handler Handler, row controldb.DueDeferredRow) (err error) {
 	defer func() {
 		if value := recover(); value != nil {
-			t.logger.Error("deferred work panicked", logging.Attr.Kind(logging.Name(row.Kind)),
+			t.logger.Error("deferred work panicked", logging.Attr.Kind(kind),
 				logging.Attr.Panic(reflect.TypeOf(value)), logging.Attr.Stack())
 			err = errPanicked
 		}

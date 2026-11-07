@@ -56,8 +56,8 @@ type tick struct {
 
 // handlers are the cases' handlers, each telling run the key it runs: recheck succeeds, email fails, boom panics with
 // its payload the first time it runs a key, and chain replaces b's work. No handler runs doorbell.
-func handlers(f *sqltx.File, run func(key string) (first bool)) map[string]Handler {
-	return map[string]Handler{
+func handlers(f *sqltx.File, run func(key string) (first bool)) map[logging.Name]Handler {
+	return map[logging.Name]Handler{
 		"recheck": func(_ context.Context, key string, _ []byte) error {
 			run(key)
 			return nil
@@ -104,9 +104,10 @@ var ticking = map[string]struct {
 		left: map[string]int64{"invite-1": 4},
 		log:  []string{`"msg":"deferred work failed","kind":"email","attempts":4,"err":"resend is down"`},
 	},
+	// Its line names no kind: only the database holds it, and a logged name is one of the code's own.
 	"work without a handler stays": {
 		work: []work{{"doorbell", keyed, 0}}, ticks: []tick{{0, nil}}, left: map[string]int64{keyed: 1},
-		log: []string{`"msg":"deferred work failed","kind":"doorbell","attempts":1,"err":"no handler for this kind"`},
+		log: []string{`"msg":"deferred work failed","kind":"","attempts":1,"err":"no handler for this kind"`},
 	},
 	// The panic fails only its own work: the tick goes on to the next, and the panicked work runs again after its
 	// backoff. The log has the panic's type and frames, but not its value.
@@ -248,7 +249,7 @@ func TestRunTicksOnceAnInterval(t *testing.T) {
 			t.Fatal(err)
 		}
 		var ran atomic.Int32
-		ticker := New(db, map[string]Handler{"recheck": func(context.Context, string, []byte) error {
+		ticker := New(db, map[logging.Name]Handler{"recheck": func(context.Context, string, []byte) error {
 			ran.Add(1)
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -301,7 +302,7 @@ func TestWorkIsClaimedBeforeItsHandlerRuns(t *testing.T) {
 		}
 		var dueNow, dueAfterBackoff []controldb.DueDeferredRow
 		var readErr error
-		ticker := New(db, map[string]Handler{"boom": func(ctx context.Context, _ string, _ []byte) error {
+		ticker := New(db, map[logging.Name]Handler{"boom": func(ctx context.Context, _ string, _ []byte) error {
 			dueNow, readErr = due(ctx, restarted, time.Now())
 			if readErr == nil {
 				dueAfterBackoff, readErr = due(ctx, restarted, time.Now().Add(Backoff(1)))
@@ -331,7 +332,7 @@ func TestATickDrainsMoreThanABatch(t *testing.T) {
 			}
 		}
 		ran := 0
-		ticker := New(db, map[string]Handler{"recheck": func(context.Context, string, []byte) error {
+		ticker := New(db, map[logging.Name]Handler{"recheck": func(context.Context, string, []byte) error {
 			ran++
 			return nil
 		}}, slog.New(slog.DiscardHandler))
@@ -360,7 +361,7 @@ func TestWorkScheduledWhileItRunsIsKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		started, release := make(chan struct{}), make(chan struct{})
-		ticker := New(db, map[string]Handler{"doorbell": func(_ context.Context, _ string, payload []byte) error {
+		ticker := New(db, map[logging.Name]Handler{"doorbell": func(_ context.Context, _ string, payload []byte) error {
 			if string(payload) == "old" {
 				close(started)
 				<-release
