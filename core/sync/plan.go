@@ -1,21 +1,127 @@
 package sync
 
 import (
-	"cmp"
+	"context"
+	"encoding/json"
 	"slices"
 	"time"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/window"
 )
 
+// planBatch bounds the rows one plan transaction reads, so a chat's long history plans in short writes.
+const planBatch = 2000
+
+// plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
+// once. It reads the time zone first, since no host call waits inside a write.
+func (s *Sync) plan(ctx context.Context, keys string) error {
+	zone, err := s.zone(ctx)
+	if err != nil {
+		return err
+	}
+	var chats []coredb.PlannedChatsRow
+	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
+		chats, err = q.PlannedChats(ctx, keys)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, chat := range chats {
+		if err := s.planChat(ctx, chat, zone); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// planChat cuts the rows chat wrote since its last plan into windows, planBatch rows at a time: it reads a batch on a
+// reader, then writes its windows and moves the chat's plan to the seq it read through, and writes nothing when the
+// plan does not move, as while a send holds it. The pass's turn makes it the plan's one writer, and a row that changes
+// in between is uploaded as it stands then. The first plan of a chat starts it: its messages sent from then on are
+// live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet.
+func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *time.Location) error {
+	started, liveFrom, after := chat.LiveFrom.Valid, chat.LiveFrom.Int64, chat.PlannedSeq.Int64
+	if started && after >= chat.LastSeq {
+		return nil
+	}
+	for {
+		now := time.Now().UnixMilli()
+		if !started {
+			liveFrom = now
+		}
+		var rows []coredb.Message
+		if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
+			rows, err = q.MessagesToPlan(ctx, coredb.MessagesToPlanParams{ChatID: chat.ID, After: after, Limit: planBatch})
+			return err
+		}); err != nil {
+			return err
+		}
+		full := len(rows) == planBatch
+		if full {
+			rows = whole(rows)
+		}
+		windows, through := cut(rows, after, time.UnixMilli(liveFrom), zone)
+		if started && through == after {
+			return nil
+		}
+		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
+			if !started {
+				if err := q.StartPlan(ctx, coredb.StartPlanParams{ChatID: chat.ID, LiveFrom: liveFrom}); err != nil {
+					return err
+				}
+			}
+			for _, w := range windows {
+				if err := queue(ctx, q, chat, w, now); err != nil {
+					return err
+				}
+			}
+			return q.SetPlanned(ctx, coredb.SetPlannedParams{PlannedSeq: through, ChatID: chat.ID})
+		}); err != nil {
+			return err
+		}
+		started, after = true, through
+		if !full {
+			return nil
+		}
+	}
+}
+
+// whole is rows without the parts of its last message, unless they are all it holds.
+func whole(rows []coredb.Message) []coredb.Message {
+	last := rows[len(rows)-1].SourceID
+	for i := len(rows) - 1; i > 0; i-- {
+		if rows[i-1].SourceID != last {
+			return rows[:i]
+		}
+	}
+	return rows
+}
+
+// queue writes w as an upload row of chat's, due at now.
+func queue(ctx context.Context, q *coredb.Queries, chat coredb.PlannedChatsRow, w cutWindow, now int64) error {
+	rowids := make([]int64, len(w.rows))
+	for i, row := range w.rows {
+		rowids[i] = row.Rowid
+	}
+	b, err := json.Marshal(rowids)
+	if err != nil {
+		return err
+	}
+	return q.InsertUpload(ctx, coredb.InsertUploadParams{
+		WindowKey: window.Key(chat.Key, w.kind, window.Sources(store.WindowMessages(w.rows))), ChatID: chat.ID,
+		Kind: w.kind, Rowids: string(b), FirstTs: w.rows[0].SortTs, NextAt: now,
+	})
+}
+
 // cutWindow is one window the planner cut: its kind, and its message rows in timeline order, each message's parts
 // together.
 type cutWindow struct {
 	kind apiv1.WindowKind
-	rows []coredb.MessagesToPlanRow
+	rows []coredb.Message
 }
 
 // cut cuts the rows a chat wrote after the seq after, in the order it wrote them (MessagesToPlan), into windows (RFC
@@ -30,7 +136,7 @@ type cutWindow struct {
 // one sent before it is history; a window holds one kind, and messages of one day in zone. Within those, a window takes
 // messages until the next would pass window.MessagesMax or window.TokensMax, so a busy day is cut into several; a
 // message over the budget alone is a window alone, whose text the server truncates.
-func cut(rows []coredb.MessagesToPlanRow, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
+func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
 	through, read := after, 0
 	for _, row := range rows {
 		if !row.SourceID.Valid && owned(row.Status) {
@@ -38,22 +144,20 @@ func cut(rows []coredb.MessagesToPlanRow, after int64, liveFrom time.Time, zone 
 		}
 		through, read = row.Seq, read+1
 	}
-	var kept []coredb.MessagesToPlanRow
+	var kept []coredb.Message
 	for _, row := range rows[:read] {
 		if row.SourceID.Valid && !row.Deleted {
 			kept = append(kept, row)
 		}
 	}
-	slices.SortFunc(kept, func(a, b coredb.MessagesToPlanRow) int {
-		return cmp.Or(cmp.Compare(a.SortTs, b.SortTs), cmp.Compare(a.Seq, b.Seq))
-	})
+	slices.SortFunc(kept, store.TimelineOrder)
 	var (
 		windows []cutWindow
 		day     time.Time // the open window's day, or zero
 		count   int       // its messages
 		tokens  int       // its message tokens
 	)
-	for _, message := range messages(kept) {
+	for _, message := range store.Messages(kept) {
 		sent := time.UnixMilli(message[0].SortTs)
 		kind := apiv1.WindowKind_WINDOW_KIND_HISTORY
 		if !sent.Before(liveFrom) {
@@ -81,17 +185,4 @@ func cut(rows []coredb.MessagesToPlanRow, after int64, liveFrom time.Time, zone 
 func owned(status corev1.MessageStatus) bool {
 	return status == corev1.MessageStatus_MESSAGE_STATUS_PENDING ||
 		status == corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
-}
-
-// messages groups rows in timeline order into messages: each run of rows with one network id, its parts.
-func messages(rows []coredb.MessagesToPlanRow) [][]coredb.MessagesToPlanRow {
-	var out [][]coredb.MessagesToPlanRow
-	for i, row := range rows {
-		if i > 0 && rows[i-1].SourceID.String == row.SourceID.String {
-			out[len(out)-1] = append(out[len(out)-1], row)
-			continue
-		}
-		out = append(out, []coredb.MessagesToPlanRow{row})
-	}
-	return out
 }

@@ -11,6 +11,10 @@ RETURNING id;
 -- name: SetAccountState :exec
 UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), ''), name) WHERE id = @id;
 
+-- SetAccountSelf records a login's own user id on the network, which its windows name as the owner's (core/sync).
+-- name: SetAccountSelf :exec
+UPDATE account SET self_id = ? WHERE id = ?;
+
 -- UpsertChat writes a chat as its room was made, and returns its id. A chat with the key keeps its id and rows, and
 -- takes the new room's state.
 -- name: UpsertChat :one
@@ -236,10 +240,80 @@ WHERE m.rowid IN (SELECT message_fts.rowid FROM message_fts WHERE message_fts.te
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT @limit;
 
--- MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the sync planner has
--- not read yet (core/sync).
+-- PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
+-- most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan.
+-- name: PlannedChats :many
+SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq
+FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
+WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
+ORDER BY c.sort_ts DESC, c.id;
+
+-- name: StartPlan :exec
+INSERT INTO plan (chat_id, live_from) VALUES (?, ?);
+
+-- name: SetPlanned :exec
+UPDATE plan SET planned_seq = @planned_seq WHERE chat_id = @chat_id;
+
+-- MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the planner has not
+-- read yet.
 -- name: MessagesToPlan :many
-SELECT m.rowid, m.source_id, m.part, m.sort_ts, m.seq, m.text, m.status, m.deleted
-FROM message AS m WHERE m.chat_id = @chat_id AND m.seq > @after
-ORDER BY m.seq
+SELECT * FROM message WHERE chat_id = @chat_id AND seq > @after ORDER BY seq LIMIT @limit;
+
+-- InsertUpload queues a window, due at once. A window of the same messages queued already stays as it is.
+-- name: InsertUpload :exec
+INSERT INTO upload (window_key, chat_id, kind, rowids, first_ts, next_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (window_key) DO NOTHING;
+
+-- DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: live before history, then the
+-- most recently active chat first, then a chat's live windows oldest first and its history newest first.
+-- name: DueUploads :many
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id
+FROM upload AS u
+JOIN chat AS c ON c.id = u.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE u.next_at <= @now AND c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
+ORDER BY u.kind <> 'live', c.sort_ts DESC, c.id, CASE u.kind WHEN 'live' THEN u.first_ts ELSE -u.first_ts END
 LIMIT @limit;
+
+-- NextUpload is when the next window of the chats of keys, a JSON array of chat keys, is due, or 0 when none waits.
+-- name: NextUpload :one
+SELECT CAST(coalesce(min(u.next_at), 0) AS INTEGER) FROM upload AS u JOIN chat AS c ON c.id = u.chat_id
+WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)));
+
+-- MessagesOf is the rows of rowids, a JSON array, in no order.
+-- name: MessagesOf :many
+SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT)));
+
+-- MessagesBefore is a chat's rows a server could cite before a timeline position, newest first: a window's context.
+-- name: MessagesBefore :many
+SELECT * FROM message
+WHERE chat_id = @chat_id AND (sort_ts, seq) < (@sort_ts, @seq) AND source_id IS NOT NULL AND NOT deleted
+ORDER BY sort_ts DESC, seq DESC
+LIMIT @limit;
+
+-- MessagesByID is a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window quotes.
+-- name: MessagesByID :many
+SELECT * FROM message
+WHERE chat_id = @chat_id AND source_id IN (SELECT value FROM json_each(CAST(@ids AS TEXT))) AND NOT deleted
+ORDER BY sort_ts, seq;
+
+-- SenderNames is the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
+-- name: SenderNames :many
+SELECT p.id, p.display_name FROM person AS p
+JOIN account AS a ON a.network = p.network
+JOIN chat AS c ON c.account_id = a.id
+WHERE c.id = @chat_id AND p.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)))
+ORDER BY p.id;
+
+-- AcknowledgeUpload forgets a window the server has a receipt for, or one with nothing left to cite.
+-- name: AcknowledgeUpload :exec
+DELETE FROM upload WHERE id = ?;
+
+-- UploadPending records that the server accepted a window it has no receipt for yet, under the key it was uploaded
+-- with, and when to upload it again.
+-- name: UploadPending :exec
+UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = 0 WHERE id = @id;
+
+-- UploadFailed records an upload that failed, and when to try again.
+-- name: UploadFailed :exec
+UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = failures + 1 WHERE id = @id;

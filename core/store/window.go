@@ -1,0 +1,173 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	coredb "telephone.computer/core/store/gen"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/window"
+)
+
+// TimelineOrder orders rows as a chat's timeline does: by sort_ts, then by seq.
+func TimelineOrder(a, b coredb.Message) int {
+	return cmp.Or(cmp.Compare(a.SortTs, b.SortTs), cmp.Compare(a.Seq, b.Seq))
+}
+
+// Messages groups rows in timeline order into messages: each run of rows with one network id, its parts.
+func Messages(rows []coredb.Message) [][]coredb.Message {
+	var out [][]coredb.Message
+	for i, row := range rows {
+		if i > 0 && rows[i-1].SourceID == row.SourceID {
+			out[len(out)-1] = append(out[len(out)-1], row)
+			continue
+		}
+		out = append(out, []coredb.Message{row})
+	}
+	return out
+}
+
+// WindowMessages composes rows, in timeline order, as a memory window carries them: each message's parts together, at
+// the revision of its last edit, its time in milliseconds, or "" as first sent. window.Sources of them keys the
+// window.
+func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
+	var out []*apiv1.WindowMessage
+	for _, message := range Messages(rows) {
+		head := message[0]
+		var edited int64
+		parts := make([]*apiv1.WindowPart, len(message))
+		for i, part := range message {
+			edited = max(edited, part.EditedTs)
+			parts[i] = &apiv1.WindowPart{Id: part.Part, Text: part.Text}
+		}
+		m := &apiv1.WindowMessage{Id: head.SourceID.String, SentAt: timestamppb.New(time.UnixMilli(head.SortTs)),
+			Sender: head.Sender, ReplyTo: head.ReplyTo, Parts: parts}
+		if edited != 0 {
+			m.Revision = strconv.FormatInt(edited, 10)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// Window composes the upload of a queued window (core/sync) from its rows as they stand now, in one read, or returns
+// nil when none is left. A row deleted since, from the device or for everyone, is left out; an edited one carries its
+// new text and revision, and the window_key is of what the upload carries. Its context bundle is the
+// window.ContextMessages rows before its first and each message it quotes from further back; its participants are the
+// senders of both that the device has a name for, and self is the account's own id. wait_ms is the caller's.
+func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.UploadWindowRequest, error) {
+	var req *apiv1.UploadWindowRequest
+	err := s.Read(ctx, func(q *coredb.Queries) error {
+		rows, err := windowRows(ctx, q, u.Rowids)
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		bundle, err := contextOf(ctx, q, u.ChatID, rows)
+		if err != nil {
+			return err
+		}
+		participants, err := participantsOf(ctx, q, u.ChatID, slices.Concat(rows, bundle))
+		if err != nil {
+			return err
+		}
+		messages := WindowMessages(rows)
+		req = &apiv1.UploadWindowRequest{
+			WindowKey: window.Key(u.ChatKey, u.Kind, window.Sources(messages)), ChatKey: u.ChatKey, Kind: u.Kind,
+			Messages: messages, Context: WindowMessages(bundle), Participants: participants,
+		}
+		if u.SelfID != "" {
+			req.Self = []string{u.SelfID}
+		}
+		return nil
+	})
+	return req, err
+}
+
+// windowRows is the rows of rowids, a JSON array, in its order, without those gone since.
+func windowRows(ctx context.Context, q *coredb.Queries, rowids string) ([]coredb.Message, error) {
+	var order []int64
+	if err := json.Unmarshal([]byte(rowids), &order); err != nil {
+		return nil, err
+	}
+	found, err := q.MessagesOf(ctx, rowids)
+	if err != nil {
+		return nil, err
+	}
+	byRowid := make(map[int64]coredb.Message, len(found))
+	for _, row := range found {
+		byRowid[row.Rowid] = row
+	}
+	var rows []coredb.Message
+	for _, rowid := range order {
+		if row, ok := byRowid[rowid]; ok && !row.Deleted {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
+}
+
+// contextOf is the context bundle of a window's rows, in timeline order: the window.ContextMessages rows before its
+// first, and each message it quotes that neither holds.
+func contextOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message) ([]coredb.Message, error) {
+	bundle, err := q.MessagesBefore(ctx, coredb.MessagesBeforeParams{ChatID: chatID, SortTs: rows[0].SortTs,
+		Seq: rows[0].Seq, Limit: window.ContextMessages})
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]bool{}
+	for _, row := range slices.Concat(rows, bundle) {
+		held[row.SourceID.String] = true
+	}
+	var quoted []string
+	for _, row := range rows {
+		if row.ReplyTo != "" && !held[row.ReplyTo] {
+			held[row.ReplyTo] = true
+			quoted = append(quoted, row.ReplyTo)
+		}
+	}
+	if len(quoted) > 0 {
+		ids, err := json.Marshal(quoted)
+		if err != nil {
+			return nil, err
+		}
+		targets, err := q.MessagesByID(ctx, coredb.MessagesByIDParams{ChatID: chatID, Ids: string(ids)})
+		if err != nil {
+			return nil, err
+		}
+		bundle = append(bundle, targets...)
+	}
+	slices.SortFunc(bundle, TimelineOrder)
+	return bundle, nil
+}
+
+// participantsOf names each sender of rows that the device has a name for, by id.
+func participantsOf(ctx context.Context, q *coredb.Queries, chatID int64, rows []coredb.Message,
+) ([]*apiv1.Participant, error) {
+	var senders []string
+	for _, row := range rows {
+		if !slices.Contains(senders, row.Sender) {
+			senders = append(senders, row.Sender)
+		}
+	}
+	ids, err := json.Marshal(senders)
+	if err != nil {
+		return nil, err
+	}
+	names, err := q.SenderNames(ctx, coredb.SenderNamesParams{ChatID: chatID, Ids: string(ids)})
+	if err != nil {
+		return nil, err
+	}
+	var out []*apiv1.Participant
+	for _, name := range names {
+		if name.DisplayName != "" {
+			out = append(out, &apiv1.Participant{Id: name.ID, Name: name.DisplayName})
+		}
+	}
+	return out, nil
+}

@@ -28,12 +28,12 @@ type rowOf struct {
 	gone   bool // deleted for everyone
 }
 
-func (r rowOf) row() coredb.MessagesToPlanRow {
+func (r rowOf) row() coredb.Message {
 	status := r.status
 	if status == corev1.MessageStatus_MESSAGE_STATUS_UNSPECIFIED {
 		status = corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
 	}
-	return coredb.MessagesToPlanRow{
+	return coredb.Message{
 		Rowid: r.seq, SourceID: sql.NullString{String: r.id, Valid: r.id != ""}, Part: r.part,
 		SortTs: r.at.UnixMilli(), Seq: r.seq, Text: r.text, Status: status, Deleted: r.gone,
 	}
@@ -88,7 +88,7 @@ func cuts(t *testing.T, cases map[string]cutCase) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var rows []coredb.MessagesToPlanRow
+			var rows []coredb.Message
 			for _, r := range tc.rows {
 				rows = append(rows, r.row())
 			}

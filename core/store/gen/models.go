@@ -9,6 +9,7 @@ import (
 
 	core "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
+	api "telephone.computer/shared/gen/api/v1"
 )
 
 type Account struct {
@@ -72,6 +73,12 @@ type Person struct {
 	DisplayName string
 }
 
+type Plan struct {
+	ChatID     int64
+	LiveFrom   int64
+	PlannedSeq int64
+}
+
 type Reaction struct {
 	ChatID   int64
 	SourceID string
@@ -94,4 +101,15 @@ type SchemaMigration struct {
 	Name      string
 	Digest    string
 	AppliedAt string
+}
+
+type Upload struct {
+	ID        int64
+	WindowKey string
+	ChatID    int64
+	Kind      api.WindowKind
+	Rowids    string
+	FirstTs   int64
+	NextAt    int64
+	Failures  int64
 }

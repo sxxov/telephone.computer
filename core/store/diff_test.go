@@ -45,8 +45,8 @@ func rows(specs ...string) []*corev1.TimelineRow {
 	return out
 }
 
-// window is a random list of up to n distinct rows, each with one of two texts.
-func window(random *rand.Rand, n int) []*corev1.TimelineRow {
+// randomRows is a random list of up to n distinct rows, each with one of two texts.
+func randomRows(random *rand.Rand, n int) []*corev1.TimelineRow {
 	var out []*corev1.TimelineRow
 	for _, i := range random.Perm(n)[:random.IntN(n+1)] {
 		out = append(out, row(fmt.Sprint(i), fmt.Sprint(random.IntN(2))))
@@ -129,7 +129,7 @@ func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 	t.Parallel()
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {
-		before, after := window(random, 12), window(random, 12)
+		before, after := randomRows(random, 12), randomRows(random, 12)
 		update, changed := Diff(before, after, corev1.NewObserveTimelineResponse)
 		if changed == equalRows(before, after) || update.GetSnapshot() && !equalRows(update.GetRows(), after) {
 			t.Fatalf("%v to %v: %q (changed %v)", keys(before), keys(after), describe(update), changed)
@@ -167,7 +167,7 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	}
 	random := rand.New(rand.NewPCG(3, 4))
 	for i := range 64 {
-		line(fmt.Sprintf("random_%02d", i), window(random, 8), window(random, 8))
+		line(fmt.Sprintf("random_%02d", i), randomRows(random, 8), randomRows(random, 8))
 	}
 	goldentest.Check(t, diffGolden, []byte(strings.Join(lines, "\n")+"\n"))
 }

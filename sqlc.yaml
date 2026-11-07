@@ -40,6 +40,8 @@ sql:
             go_type: bool
           - column: chat.shared
             go_type: bool
+          - column: upload.kind
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: WindowKind }
   # control.db (RFC §7.2).
   - engine: sqlite
     schema: [server/store/control, shared/sqltx/schema.sql]

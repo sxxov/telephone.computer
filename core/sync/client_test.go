@@ -11,8 +11,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	apiv1 "telephone.computer/shared/gen/api/v1"
-
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 )
@@ -41,10 +39,9 @@ func (hanging) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 	t.Parallel()
-	// A live window in the foreground, which may wait 20 s for its summary.
+	// A live window in the foreground, which may wait for its summary.
 	req := upload("3EB0A1")
-	req.WaitMs = 20_000
-	receipt := &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{Receipt: &apiv1.WindowReceipt{}}}
+	req.WaitMs = uint32(liveWait / time.Millisecond)
 	acknowledged, err := answer(req, receipt)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +64,7 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 		},
 		"a server that does not answer is given up at the deadline": {
 			host: host{token: "t"}, hang: true, want: errDeadline,
-			bearers: []string{"Bearer t"}, took: callOverhead + 20*time.Second,
+			bearers: []string{"Bearer t"}, took: callOverhead + liveWait,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

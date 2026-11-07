@@ -11,6 +11,7 @@ import (
 
 	core "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
+	api "telephone.computer/shared/gen/api/v1"
 )
 
 const account = `-- name: Account :one
@@ -58,6 +59,16 @@ func (q *Queries) AccountOf(ctx context.Context, arg AccountOfParams) (Account, 
 		&i.LastDataAt,
 	)
 	return i, err
+}
+
+const acknowledgeUpload = `-- name: AcknowledgeUpload :exec
+DELETE FROM upload WHERE id = ?
+`
+
+// AcknowledgeUpload forgets a window the server has a receipt for, or one with nothing left to cite.
+func (q *Queries) AcknowledgeUpload(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, acknowledgeUpload, id)
+	return err
 }
 
 const archiveChat = `-- name: ArchiveChat :exec
@@ -299,6 +310,67 @@ func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) 
 	return err
 }
 
+const dueUploads = `-- name: DueUploads :many
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id
+FROM upload AS u
+JOIN chat AS c ON c.id = u.chat_id
+JOIN account AS a ON a.id = c.account_id
+WHERE u.next_at <= ?1 AND c.key IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+ORDER BY u.kind <> 'live', c.sort_ts DESC, c.id, CASE u.kind WHEN 'live' THEN u.first_ts ELSE -u.first_ts END
+LIMIT ?3
+`
+
+type DueUploadsParams struct {
+	Now   int64
+	Keys  string
+	Limit int64
+}
+
+type DueUploadsRow struct {
+	ID        int64
+	WindowKey string
+	ChatID    int64
+	Kind      api.WindowKind
+	Rowids    string
+	Failures  int64
+	ChatKey   string
+	SelfID    string
+}
+
+// DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: live before history, then the
+// most recently active chat first, then a chat's live windows oldest first and its history newest first.
+func (q *Queries) DueUploads(ctx context.Context, arg DueUploadsParams) ([]DueUploadsRow, error) {
+	rows, err := q.db.QueryContext(ctx, dueUploads, arg.Now, arg.Keys, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DueUploadsRow
+	for rows.Next() {
+		var i DueUploadsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WindowKey,
+			&i.ChatID,
+			&i.Kind,
+			&i.Rowids,
+			&i.Failures,
+			&i.ChatKey,
+			&i.SelfID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const editMessage = `-- name: EditMessage :exec
 UPDATE message SET text = ?, markup = ?, edited_ts = ? WHERE rowid = ?
 `
@@ -425,6 +497,33 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 	return rowid, err
 }
 
+const insertUpload = `-- name: InsertUpload :exec
+INSERT INTO upload (window_key, chat_id, kind, rowids, first_ts, next_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (window_key) DO NOTHING
+`
+
+type InsertUploadParams struct {
+	WindowKey string
+	ChatID    int64
+	Kind      api.WindowKind
+	Rowids    string
+	FirstTs   int64
+	NextAt    int64
+}
+
+// InsertUpload queues a window, due at once. A window of the same messages queued already stays as it is.
+func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) error {
+	_, err := q.db.ExecContext(ctx, insertUpload,
+		arg.WindowKey,
+		arg.ChatID,
+		arg.Kind,
+		arg.Rowids,
+		arg.FirstTs,
+		arg.NextAt,
+	)
+	return err
+}
+
 const markChatUnread = `-- name: MarkChatUnread :exec
 UPDATE chat SET marked_unread = ? WHERE id = ?
 `
@@ -439,11 +538,168 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 	return err
 }
 
+const messagesBefore = `-- name: MessagesBefore :many
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message
+WHERE chat_id = ?1 AND (sort_ts, seq) < (?2, ?3) AND source_id IS NOT NULL AND NOT deleted
+ORDER BY sort_ts DESC, seq DESC
+LIMIT ?4
+`
+
+type MessagesBeforeParams struct {
+	ChatID int64
+	SortTs int64
+	Seq    int64
+	Limit  int64
+}
+
+// MessagesBefore is a chat's rows a server could cite before a timeline position, newest first: a window's context.
+func (q *Queries) MessagesBefore(ctx context.Context, arg MessagesBeforeParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, messagesBefore,
+		arg.ChatID,
+		arg.SortTs,
+		arg.Seq,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.ChatID,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
+			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
+			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
+			&i.Deleted,
+			&i.CommandID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const messagesByID = `-- name: MessagesByID :many
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message
+WHERE chat_id = ?1 AND source_id IN (SELECT value FROM json_each(CAST(?2 AS TEXT))) AND NOT deleted
+ORDER BY sort_ts, seq
+`
+
+type MessagesByIDParams struct {
+	ChatID int64
+	Ids    string
+}
+
+// MessagesByID is a chat's rows of the network ids ids, a JSON array, in timeline order: the messages a window quotes.
+func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, messagesByID, arg.ChatID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.ChatID,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
+			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
+			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
+			&i.Deleted,
+			&i.CommandID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const messagesOf = `-- name: MessagesOf :many
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+// MessagesOf is the rows of rowids, a JSON array, in no order.
+func (q *Queries) MessagesOf(ctx context.Context, rowids string) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, messagesOf, rowids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.ChatID,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
+			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
+			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
+			&i.Deleted,
+			&i.CommandID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const messagesToPlan = `-- name: MessagesToPlan :many
-SELECT m.rowid, m.source_id, m.part, m.sort_ts, m.seq, m.text, m.status, m.deleted
-FROM message AS m WHERE m.chat_id = ?1 AND m.seq > ?2
-ORDER BY m.seq
-LIMIT ?3
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE chat_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3
 `
 
 type MessagesToPlanParams struct {
@@ -452,37 +708,35 @@ type MessagesToPlanParams struct {
 	Limit  int64
 }
 
-type MessagesToPlanRow struct {
-	Rowid    int64
-	SourceID sql.NullString
-	Part     string
-	SortTs   int64
-	Seq      int64
-	Text     string
-	Status   core.MessageStatus
-	Deleted  bool
-}
-
-// MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the sync planner has
-// not read yet (core/sync).
-func (q *Queries) MessagesToPlan(ctx context.Context, arg MessagesToPlanParams) ([]MessagesToPlanRow, error) {
+// MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the planner has not
+// read yet.
+func (q *Queries) MessagesToPlan(ctx context.Context, arg MessagesToPlanParams) ([]Message, error) {
 	rows, err := q.db.QueryContext(ctx, messagesToPlan, arg.ChatID, arg.After, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MessagesToPlanRow
+	var items []Message
 	for rows.Next() {
-		var i MessagesToPlanRow
+		var i Message
 		if err := rows.Scan(
 			&i.Rowid,
+			&i.ChatID,
 			&i.SourceID,
 			&i.Part,
 			&i.SortTs,
 			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
 			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
 			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
 			&i.Deleted,
+			&i.CommandID,
 		); err != nil {
 			return nil, err
 		}
@@ -509,6 +763,19 @@ type MuteChatParams struct {
 func (q *Queries) MuteChat(ctx context.Context, arg MuteChatParams) error {
 	_, err := q.db.ExecContext(ctx, muteChat, arg.MutedUntil, arg.ID)
 	return err
+}
+
+const nextUpload = `-- name: NextUpload :one
+SELECT CAST(coalesce(min(u.next_at), 0) AS INTEGER) FROM upload AS u JOIN chat AS c ON c.id = u.chat_id
+WHERE c.key IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+// NextUpload is when the next window of the chats of keys, a JSON array of chat keys, is due, or 0 when none waits.
+func (q *Queries) NextUpload(ctx context.Context, keys string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextUpload, keys)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const noteMessages = `-- name: NoteMessages :exec
@@ -586,6 +853,52 @@ WHERE chat.id = ?1
 func (q *Queries) PinChat(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, pinChat, id)
 	return err
+}
+
+const plannedChats = `-- name: PlannedChats :many
+SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq
+FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
+WHERE c.key IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+ORDER BY c.sort_ts DESC, c.id
+`
+
+type PlannedChatsRow struct {
+	ID         int64
+	Key        string
+	LastSeq    int64
+	LiveFrom   sql.NullInt64
+	PlannedSeq sql.NullInt64
+}
+
+// PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
+// most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan.
+func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChatsRow, error) {
+	rows, err := q.db.QueryContext(ctx, plannedChats, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlannedChatsRow
+	for rows.Next() {
+		var i PlannedChatsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.LastSeq,
+			&i.LiveFrom,
+			&i.PlannedSeq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const readChat = `-- name: ReadChat :exec
@@ -675,6 +988,48 @@ func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) 
 	return items, nil
 }
 
+const senderNames = `-- name: SenderNames :many
+SELECT p.id, p.display_name FROM person AS p
+JOIN account AS a ON a.network = p.network
+JOIN chat AS c ON c.account_id = a.id
+WHERE c.id = ?1 AND p.id IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
+ORDER BY p.id
+`
+
+type SenderNamesParams struct {
+	ChatID int64
+	Ids    string
+}
+
+type SenderNamesRow struct {
+	ID          string
+	DisplayName string
+}
+
+// SenderNames is the name the app shows for each sender of ids, a JSON array, on a chat's network, by id.
+func (q *Queries) SenderNames(ctx context.Context, arg SenderNamesParams) ([]SenderNamesRow, error) {
+	rows, err := q.db.QueryContext(ctx, senderNames, arg.ChatID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SenderNamesRow
+	for rows.Next() {
+		var i SenderNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sentPart = `-- name: SentPart :exec
 UPDATE message SET source_id = ?1, part = ?2, status = ?3
 WHERE rowid = ?4 AND chat_id = ?5 AND status IN (?6, ?7)
@@ -701,6 +1056,21 @@ func (q *Queries) SentPart(ctx context.Context, arg SentPartParams) error {
 		arg.Pending,
 		arg.Waiting,
 	)
+	return err
+}
+
+const setAccountSelf = `-- name: SetAccountSelf :exec
+UPDATE account SET self_id = ? WHERE id = ?
+`
+
+type SetAccountSelfParams struct {
+	SelfID string
+	ID     int64
+}
+
+// SetAccountSelf records a login's own user id on the network, which its windows name as the owner's (core/sync).
+func (q *Queries) SetAccountSelf(ctx context.Context, arg SetAccountSelfParams) error {
+	_, err := q.db.ExecContext(ctx, setAccountSelf, arg.SelfID, arg.ID)
 	return err
 }
 
@@ -884,6 +1254,34 @@ type SetPersonNumberParams struct {
 
 func (q *Queries) SetPersonNumber(ctx context.Context, arg SetPersonNumberParams) error {
 	_, err := q.db.ExecContext(ctx, setPersonNumber, arg.Network, arg.ID, arg.Pn)
+	return err
+}
+
+const setPlanned = `-- name: SetPlanned :exec
+UPDATE plan SET planned_seq = ?1 WHERE chat_id = ?2
+`
+
+type SetPlannedParams struct {
+	PlannedSeq int64
+	ChatID     int64
+}
+
+func (q *Queries) SetPlanned(ctx context.Context, arg SetPlannedParams) error {
+	_, err := q.db.ExecContext(ctx, setPlanned, arg.PlannedSeq, arg.ChatID)
+	return err
+}
+
+const startPlan = `-- name: StartPlan :exec
+INSERT INTO plan (chat_id, live_from) VALUES (?, ?)
+`
+
+type StartPlanParams struct {
+	ChatID   int64
+	LiveFrom int64
+}
+
+func (q *Queries) StartPlan(ctx context.Context, arg StartPlanParams) error {
+	_, err := q.db.ExecContext(ctx, startPlan, arg.ChatID, arg.LiveFrom)
 	return err
 }
 
@@ -1073,6 +1471,39 @@ UPDATE chat SET archived = 0, pinned_rank = NULL WHERE id = ?
 // UntagChat neither pins nor archives a chat.
 func (q *Queries) UntagChat(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, untagChat, id)
+	return err
+}
+
+const uploadFailed = `-- name: UploadFailed :exec
+UPDATE upload SET window_key = ?1, next_at = ?2, failures = failures + 1 WHERE id = ?3
+`
+
+type UploadFailedParams struct {
+	WindowKey string
+	NextAt    int64
+	ID        int64
+}
+
+// UploadFailed records an upload that failed, and when to try again.
+func (q *Queries) UploadFailed(ctx context.Context, arg UploadFailedParams) error {
+	_, err := q.db.ExecContext(ctx, uploadFailed, arg.WindowKey, arg.NextAt, arg.ID)
+	return err
+}
+
+const uploadPending = `-- name: UploadPending :exec
+UPDATE upload SET window_key = ?1, next_at = ?2, failures = 0 WHERE id = ?3
+`
+
+type UploadPendingParams struct {
+	WindowKey string
+	NextAt    int64
+	ID        int64
+}
+
+// UploadPending records that the server accepted a window it has no receipt for yet, under the key it was uploaded
+// with, and when to upload it again.
+func (q *Queries) UploadPending(ctx context.Context, arg UploadPendingParams) error {
+	_, err := q.db.ExecContext(ctx, uploadPending, arg.WindowKey, arg.NextAt, arg.ID)
 	return err
 }
 
