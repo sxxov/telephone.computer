@@ -6,23 +6,18 @@
 package direct
 
 import (
-	"net"
 	"net/http"
 	"strconv"
 	"time"
 )
 
-// Transport returns a new transport with no proxy, for one client to tune and own. Its settings are those of
-// net/http's DefaultTransport, written out, since DefaultTransport itself takes its proxy from the environment.
+// Transport returns a new transport with no proxy, for one client to tune and own: a clone of net/http's
+// DefaultTransport, whose settings each Go release keeps, without its Proxy, which takes the proxy from the
+// environment. This is the one package that may name DefaultTransport (tools/analyzers/validateonce).
 func Transport() *http.Transport {
-	return &http.Transport{
-		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: time.Second,
-	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	return t
 }
 
 // RetryAfter is how long an answer's standard Retry-After asks to wait: its seconds, or until its HTTP date (0 once

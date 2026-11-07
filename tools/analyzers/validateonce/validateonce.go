@@ -47,7 +47,7 @@ var decoders = map[string]int{
 // folders os takes from it (HOME, XDG_CACHE_HOME, XDG_CONFIG_HOME and TMPDIR among them), the syscall and
 // golang.org/x/sys/unix ones that os's call, and net/http's proxy from the environment (HTTP_PROXY, HTTPS_PROXY,
 // NO_PROXY) with the default transport and client that use it and the package-level requests that send through them.
-// A client is built with an explicit Transport instead.
+// A client is built with an explicit Transport instead, shared/direct's.
 var environment = map[string]bool{
 	"os.Getenv": true, "os.LookupEnv": true, "os.Environ": true, "os.ExpandEnv": true,
 	"os.UserHomeDir": true, "os.UserCacheDir": true, "os.UserConfigDir": true, "os.TempDir": true,
@@ -56,6 +56,11 @@ var environment = map[string]bool{
 	"net/http.ProxyFromEnvironment": true, "net/http.DefaultTransport": true, "net/http.DefaultClient": true,
 	"net/http.Get": true, "net/http.Head": true, "net/http.Post": true, "net/http.PostForm": true,
 }
+
+// cloners name, for a value of environment's, the one package that may name it, to copy it without what reads the
+// environment: shared/direct clones net/http's DefaultTransport with no Proxy, so every client takes a Go release's
+// settings and none a proxy from the environment.
+var cloners = map[string]string{"net/http.DefaultTransport": scope.Root + "/shared/direct"}
 
 func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
@@ -75,7 +80,8 @@ func run(pass *analysis.Pass) (any, error) {
 				if !boundary && obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.Validators...) {
 					pass.Reportf(node.Pos(), "protovalidate runs once, at the boundary: trust the typed message here")
 				}
-				if name := names.Full(obj); !readsEnvironment && environment[name] {
+				name := names.Full(obj)
+				if !readsEnvironment && environment[name] && cloners[name] != pass.Pkg.Path() {
 					pass.Reportf(node.Pos(), "%s reads the environment, which only server/config and a main package "+
 						"read: take the value from the configuration they pass in", name)
 				}
