@@ -23,10 +23,10 @@ private val fixtures = Path.of("src/test/fixtures").absolute()
 
 private val provider = TelephoneRuleSetProvider()
 
-// What our rule set finds over the fixtures, with detekt.yml as check:android runs it, each at its file relative to the
-// fixtures.
+// What detekt finds over the fixtures, with detekt.yml as check:android runs it, by rule set, each at its file relative
+// to the fixtures.
 @OptIn(UnstableApi::class)
-private val findings: List<Finding> by lazy {
+private val found: Map<String, List<Finding>> by lazy {
     val spec =
         ProcessingSpec {
             project { inputPaths = listOf(fixtures) }
@@ -42,21 +42,27 @@ private val findings: List<Finding> by lazy {
         }
     val result = DetektProvider.load().get(spec).run()
     assertNull(result.error)
-    result.container!!
-        .findings[provider.ruleSetId]
-        .orEmpty()
-        .map {
+    result.container!!.findings.mapValues { (_, findings) ->
+        findings.map {
             val file =
                 it.location.filePath.absolutePath
                     .relativeTo(fixtures)
                     .invariantSeparatorsPathString
             Finding(file, it.location.source.line, it.id, it.message)
         }
+    }
 }
+
+// Our rule set's findings.
+private val ours by lazy { found[provider.ruleSetId].orEmpty() }
+
+// detekt's ForbiddenImport, which detekt.yml configures to refuse importing a printer or a logger: the half of
+// PrintOrLog's ban that imports are.
+private val imports by lazy { found["style"].orEmpty().filter { it.rule == "ForbiddenImport" } }
 
 class RulesTest {
     @Test
-    fun rulesFindTheListedFindings() = assertListed(findings)
+    fun rulesFindTheListedFindings() = assertListed(ours + imports)
 
     // A rule is a file in rules/, in the provider, and switched on in detekt.yml.
     @Test
@@ -66,6 +72,6 @@ class RulesTest {
                 .of("src/main/kotlin/computer/telephone/lint/detekt/rules")
                 .listDirectoryEntries("*.kt")
                 .map { it.nameWithoutExtension }
-        assertEveryRuleIsOn(files, provider.instance(Config.empty).rules.map { it.ruleId }, findings)
+        assertEveryRuleIsOn(files, provider.instance(Config.empty).rules.map { it.ruleId }, ours)
     }
 }

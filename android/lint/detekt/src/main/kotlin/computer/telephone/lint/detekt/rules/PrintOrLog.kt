@@ -9,15 +9,20 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
-import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtElement
-import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtExpression
+import org.jetbrains.kotlin.psi.KtImportList
+import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
-// report (C21); the app has no logger that keeps them out. It finds println and print called or referenced on their
-// own or through kotlin.io, anything reached through System.out or System.err, printStackTrace, and android.util.Log
-// by its name, written out in full or imported. A method named print on a value is not banned, as on iOS.
+// report (C21); the app has no logger that keeps them out. Importing a printer or a logger is detekt's
+// style>ForbiddenImport's to refuse (detekt.yml); this rule finds the calls and references: println, print and
+// dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
+// System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging),
+// by its short name or written out, however it is used. A method named print on a value is not banned, as on iOS. It
+// reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the detekt
+// run (lint/detekt's JavaExec) passes no --classpath.
 class PrintOrLog(
     config: Config,
 ) : Rule(config) {
@@ -29,52 +34,71 @@ class PrintOrLog(
             Debt.FIVE_MINS,
         )
 
-    // An import of Log, renamed or not, or of kotlin.io's printers, is one finding, so its own names are not visited.
-    override fun visitImportDirective(importDirective: KtImportDirective) {
-        val name = importDirective.importedFqName?.asString() ?: return
-        if (name == LOG || name.startsWith("$LOG.") || name in printers.map { "$KOTLIN_IO.$it" }) {
-            report(importDirective, "import ${importDirective.importPath}")
-        }
-    }
-
-    // println(...) on its own; kotlin.io.println(...) and System.out.println(...) are their qualified expression's one
-    // finding, and printer.print(...) is a method of the printer's.
+    // println(...) and `println`(...) on their own, and printStackTrace() on anything. In a qualified expression a call
+    // is that expression's: kotlin.io.println(...) and LogPrinter(...).println(...) are one finding each, and
+    // printer.print(...) is a method of the printer's.
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        val name = expression.calleeExpression?.text ?: return
-        val qualified = (expression.parent as? KtQualifiedExpression)?.selectorExpression == expression
-        if (name == STACK_TRACE || (name in printers && !qualified)) report(expression)
+        val name = expression.calleeExpression?.spelled() ?: return
+        if (name == STACK_TRACE || (name in alone && expression.parent !is KtQualifiedExpression)) report(expression)
     }
 
-    // Log.d(...), android.util.Log.d(...), System.err.write(...) and kotlin.io.print(...): one finding, at the
-    // expression whose receiver is Log, the stream or kotlin.io.
-    override fun visitDotQualifiedExpression(expression: KtDotQualifiedExpression) {
-        super.visitDotQualifiedExpression(expression)
-        val on = expression.receiverExpression.text
-        val selector = (expression.selectorExpression as? KtCallExpression)?.calleeExpression?.text
-        if (on in sinks || (on == KOTLIN_IO && selector in printers)) report(expression)
+    // Log.d(...), System.out and android.util.EventLog.writeEvent(...), called, passed or kept in a value: one finding,
+    // at the longest expression whose name starts with a sink's.
+    override fun visitQualifiedExpression(expression: KtQualifiedExpression) {
+        super.visitQualifiedExpression(expression)
+        val outer = expression.parent as? KtQualifiedExpression
+        val longer = outer != null && outer.receiverExpression == expression && sink(outer.spelled())
+        if (sink(expression.spelled()) && !longer) report(expression)
     }
 
-    // ::println, Log::d and System.out::println, passed where a function goes.
+    // ::println, Log::d, Thread::dumpStack and failure::printStackTrace, passed where a function goes. A qualified
+    // receiver that names a sink is the finding instead: System.out::println is System.out's.
     override fun visitCallableReferenceExpression(expression: KtCallableReferenceExpression) {
         super.visitCallableReferenceExpression(expression)
-        val on = expression.receiverExpression?.text
-        val name = expression.callableReference.text
-        if ((on == null && name in printers) || on in sinks) report(expression)
+        val name = expression.callableReference.getReferencedName()
+        val on = expression.receiverExpression
+        val receiver = on?.spelled()
+        val found = on is KtQualifiedExpression && sink(receiver)
+        val named = if (on == null) name in alone else receiver != null && !found && sink("$receiver.$name")
+        if (name == STACK_TRACE || named) report(expression)
     }
 
-    private fun report(
-        element: KtElement,
-        text: String = element.text,
-    ) = report(CodeSmell(issue, Entity.from(element), "$text prints or logs: the app writes nothing to the device log"))
+    // An import's names are not visited: importing a printer or a logger is ForbiddenImport's finding (detekt.yml).
+    override fun visitImportList(importList: KtImportList) = Unit
+
+    // The name an expression spells: a.b.c for names joined by dots, a call by its callee's, each as it is read,
+    // without backticks. Null for anything else.
+    private fun KtExpression.spelled(): String? =
+        when (this) {
+            is KtNameReferenceExpression -> getReferencedName()
+            is KtCallExpression -> calleeExpression?.spelled()
+            is KtQualifiedExpression -> dotted(receiverExpression.spelled(), selectorExpression?.spelled())
+            else -> null
+        }
+
+    private fun dotted(
+        receiver: String?,
+        selector: String?,
+    ) = if (receiver == null || selector == null) null else "$receiver.$selector"
+
+    private fun report(element: KtElement) = report(CodeSmell(issue, Entity.from(element), "${element.text} $MESSAGE"))
 
     private companion object {
-        const val LOG = "android.util.Log"
-        const val KOTLIN_IO = "kotlin.io"
+        const val MESSAGE = "prints or logs: the app writes nothing to the device log"
         const val STACK_TRACE = "printStackTrace"
-        val printers = setOf("println", "print")
 
-        // Log, and the standard streams, by their names or written out in full.
-        val sinks = setOf("Log", LOG) + listOf("System", "java.lang.System").flatMap { listOf("$it.out", "$it.err") }
+        // Sinks named alone, as when called or referenced with no receiver: kotlin.io's printers, Thread's static
+        // dumpStack in a subclass of it, and android.util's LogPrinter, made.
+        val alone = setOf("println", "print", "dumpStack", "LogPrinter")
+
+        // Each sink by its short name and written out in full.
+        val sinks =
+            listOf("System.out", "System.err", "Thread.dumpStack").flatMap { listOf(it, "java.lang.$it") } +
+                listOf("Log", "LogPrinter", "EventLog").flatMap { listOf(it, "android.util.$it") } +
+                listOf("kotlin.io.print", "kotlin.io.println", "java.util.logging") + alone
+
+        // Whether a name is a sink's, or a member reached through one.
+        fun sink(name: String?) = name != null && sinks.any { name == it || name.startsWith("$it.") }
     }
 }

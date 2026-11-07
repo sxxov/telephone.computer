@@ -30,5 +30,39 @@ naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
 style:
+  # No module imports a printer or a logger (C21): this is that ban's owner, and PrintOrLog finds the calls and
+  # references. A wildcard import is WildcardImport's, whose default lets java.util's through, so java.util.logging's
+  # own is listed.
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'android.util.Log'
+        reason: &printsOrLogs 'the app prints and logs nothing, so no secret or raw content reaches the device log'
+      - value: 'android.util.Log.*'
+        reason: *printsOrLogs
+      - value: 'android.util.LogPrinter'
+        reason: *printsOrLogs
+      - value: 'android.util.EventLog'
+        reason: *printsOrLogs
+      - value: 'android.util.EventLog.*'
+        reason: *printsOrLogs
+      - value: 'kotlin.io.print'
+        reason: *printsOrLogs
+      - value: 'kotlin.io.println'
+        reason: *printsOrLogs
+      - value: 'java.lang.System.out'
+        reason: *printsOrLogs
+      - value: 'java.lang.System.err'
+        reason: *printsOrLogs
+      - value: 'java.lang.Thread.dumpStack'
+        reason: *printsOrLogs
+      - value: 'java.util.logging'
+        reason: *printsOrLogs
+      - value: 'java.util.logging.*'
+        reason: *printsOrLogs
   UnusedPrivateMember:
     ignoreAnnotated: ['Preview', 'PreviewLightDark']
+# PrintOrLog owns printStackTrace on any receiver; this rule only sees it on a catch's own parameter.
+exceptions:
+  PrintStackTrace:
+    active: false
