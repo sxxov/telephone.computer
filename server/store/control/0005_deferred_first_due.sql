@@ -4,5 +4,5 @@
 ALTER TABLE deferred ADD COLUMN first_due_at INTEGER NOT NULL DEFAULT 0;
 UPDATE deferred SET first_due_at = due_at;
 
--- The ticker's one query a minute reads the earliest of each, from these indexes alone.
+-- The ticker's one query, once per deferred.Interval, reads the earliest of each from these indexes alone.
 CREATE INDEX deferred_first_due ON deferred (first_due_at);

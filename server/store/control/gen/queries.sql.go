@@ -91,7 +91,7 @@ type DeferredSummaryRow struct {
 }
 
 // When the earliest work is due, and when the oldest first fell due, in Unix milliseconds; each 0 when there is none.
-// Each is one index lookup, so an idle ticker's minute costs this query alone.
+// Each is one index lookup, so an idle ticker costs this query alone, once per deferred.Interval.
 func (q *Queries) DeferredSummary(ctx context.Context) (DeferredSummaryRow, error) {
 	row := q.db.QueryRowContext(ctx, deferredSummary)
 	var i DeferredSummaryRow
