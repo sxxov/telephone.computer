@@ -1,6 +1,7 @@
 // Package apitest serves the server's API in tests as the server serves it: a mux from api.NewMux under the server
 // api.NewServer configures, on an httptest server. server/api's own tests use it, and those of what a call's log line
-// reaches, such as server/sentry's.
+// reaches, such as server/sentry's. Admitted gives a handler's test the context a call runs in once the session gate
+// has admitted it, without serving it.
 package apitest
 
 import (
@@ -13,13 +14,26 @@ import (
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	"telephone.computer/server/identity/session"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/sqltx"
 )
 
 // Open admits every call, as session.Gate admits SignIn: the gate of a test whose subject is not who may call.
 func Open(ctx context.Context, _ connect.Spec, _ connect.Peer, _ http.Header) (context.Context, error) {
 	return ctx, nil
+}
+
+// Admitted runs a call to procedure carrying token, as Authorization: Bearer <token>, through session.Gate over
+// control, as the server does before the call's handler, and returns the context the handler runs it in, or the gate's
+// refusal. An empty token sends no Authorization header.
+func Admitted(ctx context.Context, control *sqltx.File, procedure, token string) (context.Context, error) {
+	header := http.Header{}
+	if token != "" {
+		header.Set("Authorization", "Bearer "+token)
+	}
+	return session.Gate(control)(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
 }
 
 // State serves api.v1.StateService through its generated handler: GetState calls the function.

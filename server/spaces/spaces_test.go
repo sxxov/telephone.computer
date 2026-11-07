@@ -4,16 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
 	"sync"
 	"testing"
 	"testing/synctest"
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/authz"
-	"telephone.computer/server/identity/session"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/store"
@@ -45,9 +44,7 @@ func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 	if err != nil {
 		return nil, err
 	}
-	header := http.Header{"Authorization": {"Bearer " + token}}
-	return session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.SpaceServiceCreateProcedure}, connect.Peer{},
-		header)
+	return apitest.Admitted(ctx, f, apiv1connect.SpaceServiceCreateProcedure, token)
 }
 
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.

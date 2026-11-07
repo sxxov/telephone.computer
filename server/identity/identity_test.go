@@ -16,6 +16,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity"
@@ -70,15 +71,6 @@ func signInAs(subject, nonce string) (apiv1server.SignInRequest, error) {
 // nonce is the n-th nonce a device makes.
 func nonce(n int) string { return fmt.Sprintf("nonce-%022d", n) }
 
-// as runs procedure through the gate as the device holding the session token, as the server does before its handler.
-func as(ctx context.Context, s *identity.Service, procedure, token string) (context.Context, error) {
-	header := http.Header{}
-	if token != "" {
-		header.Set("Authorization", "Bearer "+token)
-	}
-	return session.Gate(s.Control())(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
-}
-
 // signIn signs a device in as subject and returns its session.
 func signIn(ctx context.Context, s *identity.Service, subject string, n int) (string, error) {
 	req, err := signInAs(subject, nonce(n))
@@ -94,7 +86,7 @@ func signIn(ctx context.Context, s *identity.Service, subject string, n int) (st
 
 // devices lists the devices of the user whose session token is held, with the current one marked.
 func devices(ctx context.Context, s *identity.Service, held string) ([]*apiv1.Device, error) {
-	ctx, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, held)
+	ctx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, held)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +138,7 @@ func dumpTable(b *strings.Builder, tx *sql.Tx, table string) error {
 // register sets the FCM token of the device whose session token is held, and returns the device's id and its new
 // endpoint.
 func register(ctx context.Context, s *identity.Service, held, token string) (device, endpoint string, err error) {
-	ctx, err = as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
+	ctx, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, held)
 	if err != nil {
 		return "", "", err
 	}
@@ -197,11 +189,11 @@ func TestSignInStartsASessionBoundToANewDevice(t *testing.T) {
 		if d := listed[0].GetDescription(); d.GetPlatform() != apiv1.Platform_PLATFORM_IOS || d.GetModel() != "iPhone18,1" {
 			t.Errorf("the phone is described as %v, want as it signed in", d)
 		}
-		mine, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, phone)
+		mine, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		theirs, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, other)
+		theirs, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, other)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -429,21 +421,21 @@ func TestASessionThatSignedOutIsRefusedAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, gone)
+		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, gone)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.SignOut(out, apiv1server.SignOutRequest{}); err != nil {
 			t.Fatal(err)
 		}
-		_, err = as(ctx, s, apiv1connect.DeviceServiceListProcedure, gone)
+		_, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
 		if !errors.Is(err, session.ErrSignIn) {
 			t.Errorf("a session that signed out = %v, want %v", err, session.ErrSignIn)
 		}
 		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), gone) {
 			t.Errorf("the refusal quotes the session %s: %v", form, err)
 		}
-		if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, live); err != nil {
+		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, live); err != nil {
 			t.Errorf("the other session = %v, want it admitted", err)
 		}
 	})
@@ -470,7 +462,7 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -481,17 +473,17 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 		}
 		lostID := session.CallerOf(lostCtx).Device
 
-		benCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, ben)
+		benCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, ben)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Revoke(benCtx, apiv1server.DeviceServiceRevokeRequest{DeviceId: lostID}); err != nil {
 			t.Fatalf("revoking another user's device = %v, want it to succeed and change nothing", err)
 		}
-		if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, lost); err != nil {
+		if _, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost); err != nil {
 			t.Fatalf("another user revoked ana's device: %v", err)
 		}
-		phoneCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -500,7 +492,8 @@ func TestRevokeSignsADeviceOutAtOnce(t *testing.T) {
 				t.Fatalf("Revoke = %v", err)
 			}
 		}
-		if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, lost); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		_, err = apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
+		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Errorf("the revoked device's next call = %v, want Unauthenticated", err)
 		}
 		if listed, err := devices(ctx, s, phone); err != nil || len(listed) != 1 || !listed[0].GetCurrent() {
@@ -527,7 +520,8 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		s := serveLanding(f, log, landing.Landed)
 		landing.During(func() {
 			for _, gone := range sessions {
-				if _, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, gone); !errors.Is(err, session.ErrSignIn) {
+				_, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, gone)
+				if !errors.Is(err, session.ErrSignIn) {
 					t.Errorf("while the call waits for the bucket, its session = %v; want refused from the commit on", err)
 				}
 			}
@@ -544,11 +538,11 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := as(ctx, s, apiv1connect.DeviceServiceListProcedure, lost)
+		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceListProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
-		phoneCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -563,7 +557,7 @@ func TestARevocationAnswersOnceTheBucketHoldsIt(t *testing.T) {
 		if _, err := s.Revoke(phoneCtx, revoke); err != nil || landing.Calls() != 2 {
 			t.Fatalf("revoking again = %v after %d waits; want it to wait again, and answer", err, landing.Calls())
 		}
-		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, laptop)
+		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, laptop)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -591,11 +585,11 @@ func TestARevokeRacingAPushRegistrationLeavesNone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		phoneCtx, err := as(ctx, s, apiv1connect.DeviceServiceRevokeProcedure, phone)
+		phoneCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceRevokeProcedure, phone)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lostCtx, err := as(ctx, s, apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
+		lostCtx, err := apitest.Admitted(ctx, s.Control(), apiv1connect.DeviceServiceSetPushRegistrationProcedure, lost)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -714,7 +708,7 @@ func TestAPushTokenIsNotTakenFromAnotherUser(t *testing.T) {
 		if n, err := count(f, "push_registrations", "device_id = ? AND token = 'fcm-ana'", anaID); err != nil || n != 1 {
 			t.Errorf("ana's device keeps %d registrations of her token, %v; want 1", n, err)
 		}
-		out, err := as(ctx, s, apiv1connect.AuthServiceSignOutProcedure, ana)
+		out, err := apitest.Admitted(ctx, s.Control(), apiv1connect.AuthServiceSignOutProcedure, ana)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -738,7 +732,7 @@ func TestReportSetupLogsTheStepsHeldUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx, err := as(t.Context(), s, apiv1connect.DeviceServiceReportSetupProcedure, held)
+		ctx, err := apitest.Admitted(t.Context(), s.Control(), apiv1connect.DeviceServiceReportSetupProcedure, held)
 		if err != nil {
 			t.Fatal(err)
 		}
