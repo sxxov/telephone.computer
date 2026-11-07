@@ -18,6 +18,7 @@ import (
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
+	"telephone.computer/shared/direct"
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
 )
@@ -173,7 +174,7 @@ func report(ctx context.Context, a app, out io.Writer) error {
 	}
 	reports.Environment = drillEnvironment(a)
 	var log lines
-	client := sentry.New(reports, &http.Client{}, logging.New(&log))
+	client := sentry.New(reports, &http.Client{Transport: direct.Transport()}, logging.New(&log))
 	logging.NewReporting(&log, client).ErrorContext(ctx, logging.Panicked,
 		logging.Attr.Panic(reflect.TypeFor[forced]()), logging.Attr.Stack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
