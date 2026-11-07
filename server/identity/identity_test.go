@@ -383,7 +383,7 @@ func TestSignInRefusesATokenThatDoesNotPass(t *testing.T) {
 				offered := devIdentity
 				offered.Google = []string{"client-1"}
 				tokens := idtoken.New(offered, time.Time{}, google, logger)
-				s := identity.New(f, tokens, func(context.Context) error { return nil }, publicURL, logger)
+				s := identity.New(f, tokens, (&replicatest.Landing{}).Landed, publicURL, logger)
 				req, err := signInAs("ana", nonce(1))
 				if err != nil {
 					t.Fatal(err)

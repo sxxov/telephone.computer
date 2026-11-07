@@ -2,7 +2,6 @@ package main
 
 import (
 	"io"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
@@ -62,7 +62,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	f := control.Open(t)
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
-	ts := httptest.NewServer(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger))
+	ts := apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger), logger)
 	t.Cleanup(ts.Close)
 
 	var out strings.Builder
