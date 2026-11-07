@@ -89,8 +89,8 @@ func TestARestoreRefusesAStrayFileInTheBucket(t *testing.T) {
 	}
 }
 
-// Every key a pass writes is one a restore takes, whatever else the tenants folder holds: files of other kinds, and a
-// tenant file's side files. One stray key would make every later restore refuse the bucket.
+// Every key a pass writes is one a restore takes, whatever else the server and SQLite leave in the tenants folder:
+// files of other kinds and a tenant file's side files. One stray key would make every later restore refuse the bucket.
 func TestEveryKeyAPassWritesIsOneARestoreTakes(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
