@@ -244,54 +244,12 @@ func TestNoAttrTakesARequestURLOrText(t *testing.T) {
 	}
 }
 
-// text returns each frame as the log writes it.
-func text(frames []Frame) []string {
-	out := make([]string, len(frames))
-	for i, f := range frames {
-		out[i] = f.String()
-	}
-	return out
-}
-
 //go:noinline
-func traceback(_ string, n int) []byte {
+func stack(_ string, n int) []byte {
 	if n > 0 {
-		return traceback(logtest.Sentinel, n-1)
+		return stack(logtest.Sentinel, n-1)
 	}
 	return debug.Stack()
-}
-
-func TestFramesKeepFunctionsAndLinesWithoutArguments(t *testing.T) {
-	t.Parallel()
-	got := text(frames(traceback(logtest.Sentinel, 2)))
-	var ours int
-	for _, frame := range got {
-		if strings.Contains(frame, "0x") || strings.HasSuffix(frame, ")") {
-			t.Errorf("frame %q keeps argument words or a pc offset", frame)
-		}
-		if strings.HasPrefix(frame, "telephone.computer/server/logging.traceback ") &&
-			strings.Contains(frame, "logging_test.go:") {
-			ours++
-		}
-	}
-	if ours != 3 {
-		t.Errorf("found %d traceback frames, want 3, in:\n%s", ours, strings.Join(got, "\n"))
-	}
-}
-
-// net/http prints the panic's value before the stack, so a value can forge a traceback; only the real one, the last,
-// is read.
-func TestFramesIgnoreATracebackForgedByThePanicValue(t *testing.T) {
-	t.Parallel()
-	forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
-	message := "http: panic serving 10.0.0.1:5: " + forged + "\n" + string(traceback("", 0))
-	got := text(frames([]byte(message)))
-	if form, holds := logtest.Holds(strings.Join(got, "\n")); len(got) == 0 || holds {
-		t.Fatalf("frames %q hold the panic value's forgery (%s), or nothing", got, form)
-	}
-	if frames([]byte(logtest.Sentinel)) != nil {
-		t.Error("a message without a traceback gave frames")
-	}
 }
 
 // net/http logs a panic it recovers with the client's address, the value and the stack: "http: panic serving", or
@@ -304,8 +262,8 @@ func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				out := logtest.New(t)
 				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
-				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, traceback(logtest.Sentinel, 0))
-				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["`, `"telephone.computer/server/logging.traceback `)
+				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, stack(logtest.Sentinel, 0))
+				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["`, `"telephone.computer/server/logging.stack `)
 				if strings.Contains(out.String(), "10.0.0.1") {
 					t.Errorf("the log holds the client's address:\n%s", out)
 				}

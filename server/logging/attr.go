@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/traceback"
 )
 
 // Attrs makes the only attributes the logger keeps, one method per key. No method takes a string, bytes, a request, a
@@ -79,7 +80,9 @@ func (Attrs) Panic(t reflect.Type) slog.Attr {
 
 // Stack is the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
-func (Attrs) Stack() slog.Attr { return attr("frames", slog.AnyValue(frames(debug.Stack())), asFrames) }
+func (Attrs) Stack() slog.Attr {
+	return attr("frames", slog.AnyValue(traceback.Frames(debug.Stack())), asFrames)
+}
 
 // Files is a count of database files.
 func (Attrs) Files(n int) slog.Attr { return attr("files", slog.IntValue(n), unreported) }

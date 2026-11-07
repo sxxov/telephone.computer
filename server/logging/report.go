@@ -3,8 +3,9 @@ package logging
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"time"
+
+	"telephone.computer/shared/traceback"
 )
 
 // A Reporter sends error reports, such as server/sentry's client: the logger hands it each line logged at Error or
@@ -25,7 +26,7 @@ type Report struct {
 	tags        map[string]string
 	extra       map[string]int64
 	exception   string
-	frames      []Frame
+	frames      []traceback.Frame
 }
 
 // Time is when the line was logged.
@@ -47,7 +48,7 @@ func (r Report) Extra() map[string]int64 { return maps.Clone(r.extra) }
 func (r Report) Exception() string { return r.exception }
 
 // Frames are the stack the line holds, innermost first, or none.
-func (r Report) Frames() []Frame { return slices.Clone(r.frames) }
+func (r Report) Frames() []traceback.Frame { return slices.Clone(r.frames) }
 
 // reported says where an error report keeps an attribute's value, if anywhere. Each Attr method chooses.
 type reported int
@@ -58,7 +59,7 @@ const (
 	asTag                         // a tag: a name the code chose
 	asExtra                       // a number
 	asException                   // a panic's type
-	asFrames                      // a stack's frames, a []Frame
+	asFrames                      // a stack's frames, a []traceback.Frame
 )
 
 // add places the value of an attribute Attr made where its method chose, under its key.
@@ -79,24 +80,7 @@ func (r *Report) add(m made) {
 	case asException:
 		r.exception = m.value.String()
 	case asFrames:
-		r.frames = m.value.Any().([]Frame)
+		r.frames = m.value.Any().([]traceback.Frame)
 	case unreported:
 	}
 }
-
-// Frame is one frame of a goroutine's stack: its function, and the file and line it was at. The log writes it as
-// "function file:line".
-type Frame struct {
-	Function, File string
-	Line           int
-}
-
-func (f Frame) String() string {
-	if f.Line == 0 {
-		return f.Function + " " + f.File
-	}
-	return f.Function + " " + f.File + ":" + strconv.Itoa(f.Line)
-}
-
-// MarshalText writes the frame as String does, so a log line's frames are strings.
-func (f Frame) MarshalText() ([]byte, error) { return []byte(f.String()), nil }
