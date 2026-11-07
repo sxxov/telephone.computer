@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -19,22 +18,25 @@ import (
 	"telephone.computer/tools/internal/git"
 )
 
-// flyConfig is what the fake flyctl answers fly config show with: the app as a server/fly.toml makes it.
-const flyConfig = `{"app": "telephone-computer-staging-v3", "primary_region": "sin",
-	"env": {"REPLICA": "s3://backups/data"}, "vm": [{"size": "shared-cpu-1x", "memory": "256mb"}],
-	"mounts": [{"destination": "/data", "initial_size": "1gb"}]}`
+// fixtureApp is the app testdata/fly.toml names.
+const fixtureApp = "telephone-computer-staging-v3-fixture"
 
 // A drill rehearses one commit throughout, HEAD's as committed, the branch under drill and not main: it reads the app
-// from that commit's server/fly.toml, and builds the image and the agent from it, never from the work tree's edits or
-// new files. Its image is tagged as a rehearsal (flyctl.DrillTag), never as deploy:staging tags a release of that
-// commit, the log names the commit, and the export is gone once the drill has them.
+// from that commit's server/fly.toml, as flyctl at mise.toml's pin parses it, and builds the image and the agent from
+// it, never from the work tree's edits or new files. Its image is tagged as a rehearsal (flyctl.DrillTag), never as
+// deploy:staging tags a release of that commit, the log names the commit, and the export is gone once the drill has
+// them.
 func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	t.Parallel()
+	config, err := os.ReadFile(filepath.Join("testdata", "fly.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	r := fixture.NewRepo(t)
 	r.Commit("main", map[string]string{"server/fly.toml": "app = \"main\"\n"})
 	r.Git("checkout", "--quiet", "-b", "work")
 	committed := map[string]string{
-		"server/fly.toml": "app = \"main\"\n", "server/store/control/0005_deferred_first_due.sql": "-- work's 0005\n",
+		"server/fly.toml": string(config), "server/store/control/0005_deferred_first_due.sql": "-- work's 0005\n",
 	}
 	head := r.Commit("Number the deferred table 0005", committed)
 	fixture.Write(t, r.Dir, map[string]string{
@@ -44,15 +46,19 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	var ran []fixture.Ran
 	var out strings.Builder
 	run := synthetic.Run{Name: synthetic.Prefix + "test", Tenants: 3, Deleted: 1}
-	got, err := prepare(t.Context(), r.Dir, run, dir, &out, answering(fixture.Runner(t, &ran)))
+	got, err := prepare(t.Context(), r.Dir, run, dir, &out, showing(t, fixture.Runner(t, &ran)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	commit := git.Commit{Hash: head}
-	if got.app.Name != "telephone-computer-staging-v3" || got.replica != "s3://backups/"+run.Name {
-		t.Errorf("app %q, replica %q; want flyConfig's app, and the run's prefix in its bucket", got.app.Name, got.replica)
+	if got.app.Name != fixtureApp || got.app.Region != "sin" || got.app.VM[0].Size != "shared-cpu-1x" ||
+		!slices.Equal(got.app.volumeArgs, []string{"--size", "1", "--scheduled-snapshots=false"}) {
+		t.Errorf("read %+v; want testdata/fly.toml's app, region, VM and mount", got.app)
 	}
-	if want := flyctl.Image("telephone-computer-staging-v3", flyctl.DrillTag(commit)); got.image != want {
+	if want := "s3://telephone-computer-staging-v3-fixture-backups/" + run.Name; got.replica != want {
+		t.Errorf("replica = %q; want the run's prefix in the app's bucket, %q", got.replica, want)
+	}
+	if want := flyctl.Image(fixtureApp, flyctl.DrillTag(commit)); got.image != want {
 		t.Errorf("image = %q; want a rehearsal's, %q", got.image, want)
 	}
 	if want := filepath.Join(dir, "drill-agent"); got.agent != want {
@@ -81,15 +87,28 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	}
 }
 
-// answering is record, which also answers fly config show with flyConfig.
-func answering(record command.Runner) command.Runner {
+// closed is a base URL at a port of this machine where nothing listens.
+const closed = "http://127.0.0.1:9"
+
+// showing is record, which also runs flyctl.Show for real, at mise.toml's pin, and offline. Show parses the file
+// alone: run once with the network denied (sandbox-exec, deny network*), it answered in full. It wants a token before
+// it parses, though, so it gets one that is none, in a home of the test's own where no login of this machine's is
+// read, with no update check. Every base URL it reads points at closed, so whatever it might send never leaves the
+// machine.
+func showing(t *testing.T, record command.Runner) command.Runner {
+	if !command.Installed("fly") {
+		t.Fatal("fly is not on PATH; run the tests through mise")
+	}
+	home := t.TempDir()
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		err := record(ctx, spec, name, args...)
 		if err != nil || !slices.Equal(args, flyctl.Show()) {
 			return err
 		}
-		_, err = io.WriteString(spec.Stdout, flyConfig)
-		return err
+		spec.Env = append(spec.Env, "HOME="+home, "FLY_ACCESS_TOKEN=not-a-token", "FLY_API_TOKEN=",
+			"FLY_NO_UPDATE_CHECK=1", "FLY_API_BASE_URL="+closed, "FLY_FLAPS_BASE_URL="+closed,
+			"FLY_METRICS_BASE_URL="+closed)
+		return command.Run(ctx, spec, name, args...)
 	}
 }
 

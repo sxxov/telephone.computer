@@ -1,0 +1,40 @@
+# server/fly.toml's shape, for an app of its own that nothing deploys. The drill's tests commit it as a branch's
+# server/fly.toml, and flyctl parses it as readApp has it parse the real one.
+app = "telephone-computer-staging-v3-fixture"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+  ignorefile = "Dockerfile.dockerignore"
+
+[env]
+  DATA_DIR = "/data"
+  ADDR = ":8080"
+  REPLICA = "s3://telephone-computer-staging-v3-fixture-backups/data"
+  ENVIRONMENT = "staging"
+  PUBLIC_URL = "https://telephone-computer-staging-v3-fixture.fly.dev"
+  SENTRY_ENVIRONMENT = "staging-v3-fixture"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+  scheduled_snapshots = false
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    grace_period = "5s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
