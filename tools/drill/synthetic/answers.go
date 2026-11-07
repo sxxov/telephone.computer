@@ -35,21 +35,23 @@ type Volume struct {
 
 // Process is how the server runs (server/harden), as the kernel lists it in /proc/<pid>/status and limits: its uids,
 // gids and supplementary groups, no_new_privs, its effective and permitted capabilities (hexadecimal masks), and its
-// core file limit; then of the entries in its data directory, how many there are, and how many another user owns or
-// may read.
+// core file limit; whether it is undumpable, which the kernel shows by making /proc/<pid>'s files root's while the
+// process runs as another user; then of the entries in its data directory, how many there are, and how many another
+// user owns or may read.
 type Process struct {
 	UID, GID, Groups, NoNewPrivs, CapEff, CapPrm, CoreLimit string
+	Undumpable                                              bool
 	Entries, Exposed                                        int
 }
 
 func (p Process) String() string {
 	return fmt.Sprintf("uid %s, gid %s, groups [%s], no_new_privs %s, capabilities %s effective, %s permitted, "+
-		"core file limit %s; %d of %d data entries exposed",
-		p.UID, p.GID, p.Groups, p.NoNewPrivs, p.CapEff, p.CapPrm, p.CoreLimit, p.Exposed, p.Entries)
+		"core file limit %s, undumpable %t; %d of %d data entries exposed",
+		p.UID, p.GID, p.Groups, p.NoNewPrivs, p.CapEff, p.CapPrm, p.CoreLimit, p.Undumpable, p.Exposed, p.Entries)
 }
 
 // Hardened fails unless the server runs as server/harden makes it: no uid, gid or group of root's, no capability
-// effective or permitted, and a core file limit of 0, soft and hard. It names each that is not.
+// effective or permitted, a core file limit of 0, soft and hard, and undumpable. It names each that is not.
 func (p Process) Hardened() error {
 	var problems []error
 	if ids := strings.Fields(p.UID); len(ids) == 0 || slices.Contains(ids, "0") {
@@ -67,6 +69,9 @@ func (p Process) Hardened() error {
 	}
 	if limit := strings.Fields(p.CoreLimit); len(limit) < 2 || limit[0] != "0" || limit[1] != "0" {
 		problems = append(problems, fmt.Errorf("core file limit %q, want 0", p.CoreLimit))
+	}
+	if !p.Undumpable {
+		problems = append(problems, errors.New("dumpable: /proc/<pid>'s files are not root's, want undumpable"))
 	}
 	return errors.Join(problems...)
 }

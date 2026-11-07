@@ -180,12 +180,20 @@ func status(pid int) (map[string]string, error) {
 }
 
 // process reads how the server runs from /proc/<pid>/status and limits, and checks the entries of its data directory.
+// The kernel makes /proc/<pid>'s files root's while the process is not dumpable, whoever it runs as, so status's owner
+// says whether it is: root's while no uid of the process is.
 func (s server) process() (synthetic.Process, error) {
 	fields, err := status(s.pid)
 	limits, limitsErr := os.ReadFile(fmt.Sprintf("/proc/%d/limits", s.pid))
+	statusFile, statErr := os.Stat(fmt.Sprintf("/proc/%d/status", s.pid))
 	p := synthetic.Process{
 		UID: fields["Uid"], GID: fields["Gid"], Groups: fields["Groups"], NoNewPrivs: fields["NoNewPrivs"],
 		CapEff: fields["CapEff"], CapPrm: fields["CapPrm"],
+	}
+	if statErr == nil {
+		st, ok := statusFile.Sys().(*syscall.Stat_t)
+		uids := strings.Fields(p.UID)
+		p.Undumpable = ok && st.Uid == 0 && len(uids) > 0 && !slices.Contains(uids, "0")
 	}
 	for line := range strings.Lines(string(limits)) {
 		if value, ok := strings.CutPrefix(line, "Max core file size"); ok {
@@ -206,7 +214,7 @@ func (s server) process() (synthetic.Process, error) {
 		}
 		return nil
 	})
-	return p, errors.Join(err, limitsErr, walkErr)
+	return p, errors.Join(err, limitsErr, statErr, walkErr)
 }
 
 func (s server) replica() *replica.Replica {

@@ -81,13 +81,13 @@ func TestVerifyFindsWhatARestoreBroke(t *testing.T) {
 	}
 }
 
-// A process as server/harden leaves it passes; each id of root's, a capability, a core file limit, or a data entry another
-// user may read fails, as does a report the agent read nothing into.
+// A process as server/harden leaves it passes; each id of root's, a capability, a core file limit, a dumpable process,
+// or a data entry another user may read fails, as does a report the agent read nothing into.
 func TestAProcessIsHardenedOnlyAsServerHardenLeavesIt(t *testing.T) {
 	t.Parallel()
 	hardened := synthetic.Process{
 		UID: "65532 65532 65532 65532", GID: "65532 65532 65532 65532", NoNewPrivs: "0", CapEff: "0000000000000000",
-		CapPrm: "0000000000000000", CoreLimit: "0 0 bytes", Entries: 3,
+		CapPrm: "0000000000000000", CoreLimit: "0 0 bytes", Undumpable: true, Entries: 3,
 	}
 	for name, tc := range map[string]struct {
 		change func(*synthetic.Process)
@@ -101,6 +101,7 @@ func TestAProcessIsHardenedOnlyAsServerHardenLeavesIt(t *testing.T) {
 		"a capability kept":          {func(p *synthetic.Process) { p.CapPrm = "0000000000000400" }, false},
 		"no capability read":         {func(p *synthetic.Process) { p.CapEff = "" }, false},
 		"a core file allowed":        {func(p *synthetic.Process) { p.CoreLimit = "0 unlimited bytes" }, false},
+		"dumpable":                   {func(p *synthetic.Process) { p.Undumpable = false }, false},
 		"an exposed entry":           {func(p *synthetic.Process) { p.Exposed = 1 }, false},
 		"no entry read":              {func(p *synthetic.Process) { p.Entries = 0 }, false},
 	} {
