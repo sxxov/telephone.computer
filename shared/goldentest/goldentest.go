@@ -16,13 +16,16 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+
+	"telephone.computer/shared/logtest"
 )
 
 var update = flag.Bool("update", false, "goldentest: rewrite each golden file from its test's output")
 
 // Check fails t unless file holds exactly got, naming the first line that differs. Under -update it writes got to
 // file instead, whole, and passes. file is a path from the test's package folder with a testdata folder in it, once
-// cleaned; Check refuses any other, and an absolute one, before it reads or writes anything.
+// cleaned; Check refuses any other, and an absolute one, before it reads or writes anything. A golden is committed,
+// so Check fails, and writes nothing, when got holds the content sentinel in any form logtest.Holds finds.
 func Check(t testing.TB, file string, got []byte) {
 	t.Helper()
 	if err := placed(file); err != nil {
@@ -58,6 +61,11 @@ func Hex(t testing.TB, m proto.Message) string {
 // check is Check, rewriting file when rewrite is set.
 func check(t testing.TB, file string, got []byte, rewrite bool) {
 	t.Helper()
+	if form, ok := logtest.Holds(string(got)); ok {
+		t.Errorf("goldentest: the output for %s holds content, the sentinel %s, and a golden is committed: hold the "+
+			"test's output to no content (C21)", file, form)
+		return
+	}
 	if rewrite {
 		if err := write(file, got); err != nil {
 			t.Errorf("goldentest: %v", err)

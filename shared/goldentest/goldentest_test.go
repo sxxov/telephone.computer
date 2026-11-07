@@ -155,6 +155,53 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 	}
 }
 
+// A golden is committed, so it holds no user's content (C21): output that holds the content sentinel, in any form
+// logtest.Holds finds, fails naming the form and not the output, and writes nothing, under -update or not, even when
+// the golden holds the same bytes.
+func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
+	t.Parallel()
+	content := "a " + logtest.Sentinel + "\n"
+	for name, tc := range map[string]struct {
+		golden  string // the golden's bytes before and after the check; empty: no golden
+		got     string
+		rewrite bool
+	}{
+		"a golden -update would rewrite":   {golden: "a\n", got: content, rewrite: true},
+		"a golden -update would make":      {got: content, rewrite: true},
+		"in hex":                           {golden: "a\n", got: hex.EncodeToString([]byte(content)), rewrite: true},
+		"a golden that holds the same too": {golden: content, got: content},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			file := filepath.Join(dir, "golden.txt")
+			if tc.golden != "" {
+				if err := os.WriteFile(file, []byte(tc.golden), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checked := &logtest.T{TB: t}
+			check(checked, file, []byte(tc.got), tc.rewrite)
+			failed := checked.End()
+			if len(failed) != 1 || !strings.Contains(failed[0], "holds content") {
+				t.Fatalf("failed with %q; want one failure that says the output holds content", failed)
+			}
+			if form, ok := logtest.Holds(failed[0]); ok {
+				t.Errorf("the failure holds the output's content, %s", form)
+			}
+			entries, err := os.ReadDir(dir)
+			after, readErr := os.ReadFile(file)
+			if tc.golden == "" && (err != nil || len(entries) > 0) {
+				t.Errorf("the folder holds %v, %v; want nothing written", entries, err)
+			}
+			if tc.golden != "" && (err != nil || len(entries) != 1 || readErr != nil || string(after) != tc.golden) {
+				t.Errorf("the folder holds %v, %v, and the golden %q, %v; want the golden alone, as it was", entries,
+					err, after, readErr)
+			}
+		})
+	}
+}
+
 // -update writes the golden through a file beside it that is new, and its own: a symlink left beside the golden, as
 // a commit could leave one under the name a fixed temporary file would take, is not followed, and a write that fails
 // leaves nothing beside the golden that could be committed.
