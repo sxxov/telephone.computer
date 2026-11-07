@@ -52,8 +52,12 @@ var Answers = []string{"(*" + Root + "/server/llm.Gateway).Extract", "(*" + Root
 
 // SecretReaders are the packages that check or use a secret, a credential: they may reveal one
 // (sensitive.RevealSecret). server/identity checks the sign-in providers' ID tokens and issues and checks sessions;
-// server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key.
-var SecretReaders = []string{Root + "/server/identity", Root + "/server/llm", Root + "/server/replica"}
+// server/llm sends OpenAI its API key; server/replica signs the bucket's requests with its key; server/billing signs
+// its requests to the stores' APIs with the owner's App Store Connect and Play service account keys, and sends Play
+// the access token Google's token endpoint gives for the latter.
+var SecretReaders = []string{
+	Root + "/server/identity", Root + "/server/llm", Root + "/server/replica", Root + "/server/billing",
+}
 
 // SecretFields are the packages that issue or check a credential a schema message carries, so they may use a field
 // that declares SENSITIVITY_SECRET (tools/analyzers/content): server/identity, which checks a sign-in's ID token and
