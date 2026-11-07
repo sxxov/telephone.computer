@@ -21,8 +21,12 @@ class FeatureConvention : Plugin<Project> {
             extensions.configure<LibraryExtension> {
                 this.namespace = namespace
                 testOptions.unitTests.isIncludeAndroidResources = true
-                // Robolectric draws with the hardware renderer, so a snapshot is what a device shows.
-                testOptions.unitTests.all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+                // Robolectric draws with the hardware renderer, so a snapshot is what a device shows. At API 36 it sets
+                // a FileDescriptor's descriptor through the JDK's SharedSecrets, which the JDK exports only when asked.
+                testOptions.unitTests.all {
+                    it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                    it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+                }
             }
             extensions.configure<RoborazziExtension> {
                 outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
