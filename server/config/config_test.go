@@ -88,6 +88,11 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 			}
 			return c
 		}},
+		{"the payment bypass", over(required, map[string]string{"PAYMENT_BYPASS": "true"}), func(c Config) Config {
+			c.Replica = Replica{Dir: "/srv/replica"}
+			c.PaymentBypass = true
+			return c
+		}},
 		{"error reports, to a Sentry project", over(required, map[string]string{
 			"SENTRY_DSN": "https://c3aaf876@o45.ingest.us.sentry.io/4512", "SENTRY_ENVIRONMENT": "staging-v3",
 		}), func(c Config) Config {
@@ -215,6 +220,7 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a URL with a path", "PUBLIC_URL", "https://" + logtest.Sentinel + ".fly.dev/path"},
 		{"an empty client id", "GOOGLE_CLIENT_IDS", logtest.Sentinel + ","},
 		{"a short dev key", "DEV_SIGN_IN_KEY", logtest.Sentinel[:DevKeyBytesMin-1]},
+		{"a bypass neither true nor false", "PAYMENT_BYPASS", logtest.Sentinel},
 		{"a DSN over plain HTTP", "SENTRY_DSN", "http://" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
 		{"a DSN with a secret key", "SENTRY_DSN", "https://k:" + logtest.Sentinel + "@o0.ingest.sentry.io/1"},
 		{"a DSN without a project", "SENTRY_DSN", "https://" + logtest.Sentinel + "@o0.ingest.sentry.io/"},
@@ -299,6 +305,28 @@ func TestProductionRefusesTheDevProvider(t *testing.T) {
 	c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "GOOGLE_CLIENT_IDS": "1-a.apps"}))
 	if err != nil || c.Identity.DevKey.Len() > 0 {
 		t.Errorf("a production Load = %+v, %v, want Google alone", c.Identity, err)
+	}
+}
+
+// The payment bypass pays for every Space without a payment, so production refuses to boot with it on (RFC §7.7),
+// and dev and staging turn it on; off, or unset, production boots.
+func TestProductionRefusesThePaymentBypass(t *testing.T) {
+	t.Parallel()
+	_, err := Load(with(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": "true"}))
+	if err == nil || !strings.Contains(err.Error(), "PAYMENT_BYPASS is on, which production refuses") {
+		t.Errorf("a production Load with the bypass on = %v, want it refused", err)
+	}
+	for _, env := range []string{"dev", "staging"} {
+		c, err := Load(with(map[string]string{"ENVIRONMENT": env, "PAYMENT_BYPASS": "true"}))
+		if err != nil || !c.PaymentBypass {
+			t.Errorf("a %s Load with the bypass on = %v, %v; want it on", env, c.PaymentBypass, err)
+		}
+	}
+	for _, set := range []string{"false", ""} {
+		c, err := Load(with(map[string]string{"ENVIRONMENT": "production", "PAYMENT_BYPASS": set}))
+		if err != nil || c.PaymentBypass {
+			t.Errorf("a production Load with PAYMENT_BYPASS=%q = %v, %v; want it off", set, c.PaymentBypass, err)
+		}
 	}
 }
 

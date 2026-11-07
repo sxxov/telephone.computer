@@ -30,6 +30,10 @@ var control = sqlitetest.New(store.OpenControl)
 // key is the tests' dev sign-in key: the sentinel, so a key quoted in the output fails the test.
 var key = []byte(logtest.Sentinel)
 
+// serving is the configuration the tests' server serves under: a dev server's, as mise run dev:server sets it, whose
+// payment bypass pays for each Space.
+var serving = config.Config{PublicURL: "https://server.test", PaymentBypass: true}
+
 // The key is made once, as long as a dev key must be, readable by its owner alone; a second run keeps it.
 func TestTheKeyIsMadeOnceAndKeptPrivate(t *testing.T) {
 	t.Parallel()
@@ -62,7 +66,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	f := control.Open(t)
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
-	ts := apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger), logger)
+	ts := apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, serving, logger), logger)
 	t.Cleanup(ts.Close)
 
 	var out strings.Builder

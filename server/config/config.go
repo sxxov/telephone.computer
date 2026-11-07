@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"telephone.computer/shared/sensitive"
@@ -24,7 +25,8 @@ import (
 // Environment is which deployment a server is: what it may be configured with depends on it.
 type Environment string
 
-// The environments. Only dev and staging may offer the dev provider (RFC §7.7), and only dev may be reached over http.
+// The environments. Only dev and staging may offer the dev provider or turn the payment bypass on (RFC §7.7), and only
+// dev may be reached over http.
 const (
 	Dev        Environment = "dev"
 	Staging    Environment = "staging"
@@ -47,6 +49,10 @@ type Config struct {
 	Identity Identity
 	// Reports is where error reports go (server/sentry).
 	Reports Reports
+	// PaymentBypass pays for every Space from its creation, with no end: RFC §7.7's payment bypass, which only dev and
+	// staging may turn on, until billing lands. It checks no account's own id yet, since RegisterChats, which carries
+	// one, is not built.
+	PaymentBypass bool
 }
 
 // Reports is the Sentry project that error reports go to, from SENTRY_DSN: its envelope endpoint and the public key
@@ -258,6 +264,15 @@ var vars = []variable{
 		},
 	},
 	{
+		name: "PAYMENT_BYPASS", example: "true", needed: optional,
+		doc: "The payment bypass (RFC §7.7), true or false: true pays for every Space from its creation, with no end, " +
+			"until billing lands. A production server refuses to boot with it on. Unset, no Space is paid for.",
+		set: func(c *Config, v string) (err error) {
+			c.PaymentBypass, err = strconv.ParseBool(v)
+			return err
+		},
+	},
+	{
 		name: "SENTRY_DSN", example: "https://0123456789abcdef0123456789abcdef@o0.ingest.us.sentry.io/0", needed: optional,
 		doc: "Optional: the Sentry project's DSN that error reports go to (server/sentry); unset, reports are off. It " +
 			"only submits events, so it is no secret.",
@@ -340,6 +355,10 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.Environment == Production && c.Identity.DevKey.Len() > 0 {
 		problems = append(problems, errors.New("DEV_SIGN_IN_KEY is set, which production refuses: it lets anyone "+
 			"holding the key sign in as anyone"))
+	}
+	if c.Environment == Production && c.PaymentBypass {
+		problems = append(problems, errors.New("PAYMENT_BYPASS is on, which production refuses: it pays for every "+
+			"Space without a payment"))
 	}
 	if c.Environment != Dev && strings.HasPrefix(c.PublicURL, "http://") {
 		problems = append(problems, errors.New("PUBLIC_URL is http, which only dev allows: a web push endpoint "+

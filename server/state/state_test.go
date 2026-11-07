@@ -30,12 +30,15 @@ var control = sqlitetest.New(store.OpenControl)
 
 const space = "00000000-0000-4000-8000-00000000000a"
 
+// serving is the configuration the tests' server serves under.
+var serving = config.Config{PublicURL: "https://server.test"}
+
 // serve starts every service over f, behind the gate, as the server serves them, and returns the server, which the
 // caller closes. It offers no identity provider: these tests' users sign in through storetest.
 func serve(f *sqltx.File) *httptest.Server {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
-	return apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger), logger)
+	return apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, serving, logger), logger)
 }
 
 // as is ctx for a call made with session, and the call's headers.

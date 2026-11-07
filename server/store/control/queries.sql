@@ -113,12 +113,9 @@ UPDATE space_members SET select_all_since = 0
 WHERE space_id = @space_id AND user_id = @user_id AND select_all_since != 0;
 
 -- name: GrantEntitlement :exec
--- Gives a Space a paid period with no end, as staging does a dev sign-in's. A Space paid for already keeps its period.
+-- Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps its
+-- period.
 INSERT INTO entitlements (space_id, until) VALUES (@space_id, NULL) ON CONFLICT (space_id) DO NOTHING;
-
--- name: UserProvider :one
--- The identity provider that vouched for a user.
-SELECT provider FROM users WHERE id = @id;
 
 -- name: BumpStateVersion :exec
 -- Moves a user's state version to now, in Unix microseconds, or one past the version before should that be later.

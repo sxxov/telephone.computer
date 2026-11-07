@@ -33,12 +33,15 @@ type Service struct {
 	// landed returns once the bucket holds a copy of control.db with every write committed before it
 	// (replica.Landed), or refuses.
 	landed func(context.Context) error
+	// paymentBypass pays for each Space from its creation (config.Config's PaymentBypass).
+	paymentBypass bool
 }
 
-// New returns the Service over control, which waits on landed before a call that removes access answers. A Space
-// created by a dev sign-in is paid for from its creation, with no end.
-func New(control *sqltx.File, landed func(context.Context) error) *Service {
-	return &Service{control: control, landed: landed}
+// New returns the Service over control, which waits on landed before a call that removes access answers. With
+// paymentBypass on, as only a dev or staging server may have it (config.Load), every Space is paid for from its
+// creation, with no end, until billing lands.
+func New(control *sqltx.File, landed func(context.Context) error, paymentBypass bool) *Service {
+	return &Service{control: control, landed: landed, paymentBypass: paymentBypass}
 }
 
 // Create makes the Space, with the caller as its owner and its first selection, or changes nothing when the caller
@@ -74,8 +77,10 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 				return err
 			}
 		}
-		if err := s.grant(ctx, q, req.SpaceId, user); err != nil {
-			return err
+		if s.paymentBypass {
+			if err := q.GrantEntitlement(ctx, req.SpaceId); err != nil {
+				return err
+			}
 		}
 		return bump(ctx, q, user, now)
 	})
@@ -83,16 +88,6 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 		return nil, err
 	}
 	return &apiv1.SpaceServiceCreateResponse{}, nil
-}
-
-// grant entitles space, with no end, when its creator user signed in through the dev provider, which only a dev or
-// staging server offers: config.Load refuses a production server a dev key.
-func (s *Service) grant(ctx context.Context, q *controldb.Queries, space, user string) error {
-	provider, err := q.UserProvider(ctx, user)
-	if err != nil || provider != apiv1.Provider_PROVIDER_DEV {
-		return err
-	}
-	return q.GrantEntitlement(ctx, space)
 }
 
 // Assign assigns the request's chats of the caller's to the Space.

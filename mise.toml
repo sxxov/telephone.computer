@@ -129,8 +129,8 @@ description = "Run one task's evals against OpenAI and hold them to evals/thresh
 run = "go run ./evals"
 
 [tasks."dev:server"]
-description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/devseed makes the key); mise run dev:seed gives it the dev user and a Space"
-env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica", ENVIRONMENT = "dev", PUBLIC_URL = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+description = "Run the server on this Mac at localhost on DEV_SERVER_PORT, over server/.dev/data, replicated to server/.dev/replica, offering the dev provider with the key in server/.dev/dev-sign-in-key (gitignored, kept between runs; tools/devseed makes the key) and paying for every Space (PAYMENT_BYPASS); mise run dev:seed gives it the dev user and a Space"
+env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}", REPLICA = "file://{{config_root}}/server/.dev/replica", ENVIRONMENT = "dev", PUBLIC_URL = "http://localhost:{{env.DEV_SERVER_PORT}}", PAYMENT_BYPASS = "true" }
 run = ["mkdir -p server/.dev/data", "go run ./tools/devseed key server/.dev/dev-sign-in-key", "DEV_SIGN_IN_KEY=\"$(cat server/.dev/dev-sign-in-key)\" go run ./server/cmd/server"]
 
 [tasks."dev:seed"]

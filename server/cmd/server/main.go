@@ -111,7 +111,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 
 	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport()}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
-	mux := services.Mux(data.Control, tokens, copies.Landed, cfg.PublicURL, logger)
+	mux := services.Mux(data.Control, tokens, copies.Landed, cfg, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 
 	listener, err := net.Listen("tcp", cfg.Addr)

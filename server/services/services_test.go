@@ -46,7 +46,7 @@ func TestEveryServiceOfTheAPIIsMounted(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
 	mux := services.Mux(control.Open(t), idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		(&replicatest.Landing{}).Landed, "https://server.test", logger)
+		(&replicatest.Landing{}).Landed, config.Config{PublicURL: "https://server.test"}, logger)
 	ts := apitest.Serve(mux, logger)
 	t.Cleanup(ts.Close)
 	all := procedures()

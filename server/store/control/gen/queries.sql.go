@@ -284,7 +284,8 @@ const grantEntitlement = `-- name: GrantEntitlement :exec
 INSERT INTO entitlements (space_id, until) VALUES (?1, NULL) ON CONFLICT (space_id) DO NOTHING
 `
 
-// Gives a Space a paid period with no end, as staging does a dev sign-in's. A Space paid for already keeps its period.
+// Gives a Space a paid period with no end, as the payment bypass does each new Space. A Space paid for already keeps its
+// period.
 func (q *Queries) GrantEntitlement(ctx context.Context, spaceID string) error {
 	_, err := q.db.ExecContext(ctx, grantEntitlement, spaceID)
 	return err
@@ -584,16 +585,4 @@ func (q *Queries) UserDevices(ctx context.Context, userID string) ([]UserDevices
 		return nil, err
 	}
 	return items, nil
-}
-
-const userProvider = `-- name: UserProvider :one
-SELECT provider FROM users WHERE id = ?1
-`
-
-// The identity provider that vouched for a user.
-func (q *Queries) UserProvider(ctx context.Context, id string) (api.Provider, error) {
-	row := q.db.QueryRowContext(ctx, userProvider, id)
-	var provider api.Provider
-	err := row.Scan(&provider)
-	return provider, err
 }

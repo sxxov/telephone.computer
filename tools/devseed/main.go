@@ -3,7 +3,7 @@
 //
 //	devseed key PATH        make the key at PATH unless it is there: dev:server's DEV_SIGN_IN_KEY
 //	devseed seed URL PATH   sign the dev user in on the server at URL with the key at PATH, give them the Space Dev,
-//	                        paid for at once as a dev server pays for a dev sign-in's, with Select All on, and sign out
+//	                        paid for at once by the dev server's payment bypass, with Select All on, and sign out
 //
 // The key lives in server/.dev, which git ignores, readable by its owner alone; it lets whoever holds it sign in as
 // anyone on that server, which listens on localhost. A second seed changes nothing: the Space's id is fixed, and Create

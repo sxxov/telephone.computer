@@ -211,12 +211,13 @@ func TestADevSignInIsServedThroughTheGate(t *testing.T) {
 		`"msg":"call refused","procedure":"`+apiv1connect.DeviceServiceListProcedure+`"`)
 }
 
-// The dev client's first Space through the binary's own wiring: on staging, a dev sign-in's Space is paid for at once,
-// GetState over GET shows it under a new ETag, and the same ETag then answers 304.
-func TestADevSignInsSpaceIsPaidForOnStaging(t *testing.T) {
+// The dev client's first Space through the binary's own wiring: on staging, whose payment bypass server/fly.toml turns
+// on, the Space is paid for at once, GetState over GET shows it under a new ETag, and the same ETag then answers 304.
+func TestTheBypassPaysForTheDevClientsSpaceOnStaging(t *testing.T) {
 	t.Parallel()
-	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{"DEV_SIGN_IN_KEY": logtest.Sentinel}),
-		io.Discard)
+	url, stop, err := boot(environment(t.TempDir(), t.TempDir(), map[string]string{
+		"DEV_SIGN_IN_KEY": logtest.Sentinel, "PAYMENT_BYPASS": "true",
+	}), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
