@@ -23,9 +23,11 @@ telephone:
   RawFont:
     active: true
     includes: ['**/feature/**']
+  # A test's counts, frames and indexes are no token's (docs/proposals/0012).
   RawNumber:
     active: true
     includes: ['**/feature/**']
+    excludes: ['**/feature/*/src/test/**', '**/feature/*/src/androidTest/**']
 
 # Compose names a composable like a type, and the tooling, not code, calls a preview.
 naming:

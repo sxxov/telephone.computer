@@ -226,3 +226,4 @@ feature/sample/Sample.kt:60: RawNumber: 16 is a number: take it from designsyste
 feature/sample/Sample.kt:6: RawDimension: GAP.dp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:7: RawDimension: gap.sp makes a dimension from a number: take a token from designsystem
 feature/sample/Sample.kt:8: RawDimension: Dp(gap) makes a dimension from a number: take a token from designsystem
+feature/sample/src/test/kotlin/computer/telephone/feature/sample/SampleTest.kt:10: RawDimension: gap.dp makes a dimension from a number: take a token from designsystem
