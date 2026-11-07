@@ -1,0 +1,25 @@
+---
+name: add-tool-test
+description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch test over the repository's files, or a tool's own test (the audit, the recipes check, a generator's staleness). Use when a change to tools/ or to a lint rule needs a test. A test of product code: the add-test recipe.
+---
+
+# Test our tooling
+
+## Steps
+1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
+2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
+3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
+4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
+   fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
+
+## Reference
+- `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
+  `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
+- Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`.
+
+## Done when
+- The test fails without the change and passes with it, and `mise run check` passes within 30 s.
+- A Kotlin rule: `mise run check:android`.
+
+## Anti-patterns
+- A test of a test runner, a shell script, a deploy wizard or a linter's built-in rule (RFC §9.4): test what we wrote.

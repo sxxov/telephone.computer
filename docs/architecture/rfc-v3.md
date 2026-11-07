@@ -1561,6 +1561,7 @@ names no longer exists.**
 | `add-screen` (an iOS and Android pair) | Chats (list), Conversation (composer flow), Link a network (multi-step) |
 | `add-design-component` | Bubble |
 | `add-test` | One template per tier (§9.4) |
+| `add-tool-test` | An analyzer's marked test (`nosleep`) and an arch test (`tools/storecheck`) |
 | `change-prompt-or-model` | An extraction prompt revision with evals |
 | `add-lint-rule` | The `sensitive` analyzer |
 | `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |

@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a codec golden, an analyzer, Kotlin rule or arch test, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. Replay, iOS snapshot, system and journey tests have no template yet.
+description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the add-tool-test recipe. Replay, iOS snapshot, system and journey tests have no template yet.
 ---
 
 # Add a test
@@ -12,49 +12,49 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    - time: run the case in `synctest.Test`, whose clock starts at 2000-01-01 UTC and moves only when every goroutine
      in it waits; a `time.Sleep` there advances it at once. A fake it calls talks over `net.Pipe`, never a socket;
    - SQLite: a package variable `sqlitetest.New(open)` of the product's opener; `Open(t)` per test, in its bubble;
-   - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types;
-   - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")`, its inputs synthetic (the test's own literals or stamped
-     replay fixtures), never a real chat. Record it once with `-record` (paid, owner-authorized), read its diff, and
-     commit it once the security engineer has reviewed it, as a T8 recording;
-   - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome;
+   - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
+     `Checked` for a body that differs on every send. A server in the bubble runs on `httptest.NewTestServer`;
+   - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")` on synthetic inputs, never a real chat, recorded once with
+     `-record` (paid, owner-authorized) and committed once the security engineer has read its diff (T8). An answer
+     the case picks wraps its text in a recorded envelope; a bare status or header is HTTP's, so a case may write it;
+   - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome. An interleaving
+     the bubble cannot force is closed by construction, and the commit body shows it failing with its window widened;
    - kill -9: `killtest.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
-3. Codec: a Go test writes a golden in `tools/codegen/testdata/` with `-update`; the Swift and Kotlin tests read it.
+3. Go output the apps consume: a Go test writes it to `tools/codegen/testdata/<name>.txt` with `-update` (a case per
+   line, its values in hex) and fails on drift; the apps' tests apply each case with their own code, never a Go copy
+   of it. A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
-6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
-7. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
-8. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
-   fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
-9. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
+6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
    package (`tools/internal/scope/scope.go#Harness`); a store's in `<store>/<store>test`. Only tests import one; its
    own test uses `logtest.T`. Setup that one package's tests share stays beside them, takes no `testing.TB` and
    returns an error, so `mise run audit` counts no helper.
 
 ## Not built yet
 - L2 replay (V2-27); iOS L3 snapshots and accessibility audits (V2-24); L5 system tests (V4-09); L6 journeys (V3-09).
+- Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/httpstub/openai.go` builds the API docs' shapes.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
-  (and `Holds`), `shared/httpstub/httpstub.go#Cassette`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+  (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check`, the
+  server's `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
-  decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` writes.
-- `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
-  `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
-- Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`. Android L3:
-  `android/build-logic/src/main/kotlin/FeatureConvention.kt`, Roborazzi under Robolectric; `mise run test:android-l3`.
+  read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
+  `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
+- Android L3, Roborazzi: `android/build-logic/src/main/kotlin/FeatureConvention.kt`; `mise run test:android-l3`.
 
 ## Done when
-- The test fails without the change and passes with it, and `mise run check` passes within 30 s.
-- Kotlin, a client test or a rule: `mise run check:android`. Swift: `mise run check:core-client-ios`.
+- The test fails without the change and passes with it, and `mise run check` (client tests too) passes within 30 s.
 
 ## Anti-patterns
 - A retry, or a longer timeout, for a flaky test: fix it or delete it within a day.
 - Reading source or `docs/`: read the package's own `testdata/<file>`, or call the code.
 - A hand-written protocol payload: a recorded cassette or replay, or bytes from generated types.
 - Pinning an internal shape (a private struct, a call order, a dp value): assert behaviour at the seam.
+- A test hook in product code, or an interface added only so a test can fake our own code: fake at a harness boundary.
 - A review or task id in a test's name: name the behaviour.
