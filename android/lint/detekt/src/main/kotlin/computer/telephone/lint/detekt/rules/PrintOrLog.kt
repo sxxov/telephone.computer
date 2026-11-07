@@ -11,6 +11,7 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtImportList
 import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
@@ -21,11 +22,12 @@ import org.jetbrains.kotlin.psi.KtUserType
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
 // print and dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
-// System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging),
-// by its short name or written out, however it is used. It finds a sink's class renamed too, by an import, a typealias
-// or a subclass, since a call through the new name spells no sink. A method named print on a value is not banned, as on
-// iOS. It reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the
-// detekt run (lint/detekt's JavaExec) passes no --classpath.
+// System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging,
+// and FileDescriptor.out and .err, standard output and error, which reach logcat once the core is loaded, since
+// gomobile redirects both), by its short name or written out, however it is used. It finds a sink's class renamed too,
+// by an import, a typealias or a subclass, since a call through the new name spells no sink. A method named print on a
+// value is not banned, as on iOS. It reads names, not types: style>ForbiddenMethodCall would match by type, but it
+// needs type resolution, and the detekt run (lint/detekt's JavaExec) passes no --classpath.
 class PrintOrLog(
     config: Config,
 ) : Rule(config) {
@@ -68,12 +70,18 @@ class PrintOrLog(
     }
 
     // An import of a sink or of anything under one, renamed or not: import android.util.Log as Logcat, import
-    // java.util.logging.*. Its names are not visited again as expressions. Kotlin imports System and Thread by default,
-    // so an import of either only renames it: import java.lang.System as Platform.
+    // java.util.logging.*. Its names are not visited again as expressions. An import that renames a holder: Kotlin
+    // imports System and Thread by default, so an import of either only renames it, as import java.lang.System as
+    // Platform does; java.io.FileDescriptor is renamed by as alone.
     override fun visitImportList(importList: KtImportList) {
         importList.imports
-            .filter { sinkOrHolder(it.importedFqName?.asString()) }
+            .filter { sink(it.importedFqName?.asString()) || renames(it) }
             .forEach { report(it, "import ${it.importPath}") }
+    }
+
+    private fun renames(import: KtImportDirective): Boolean {
+        val name = import.importedFqName?.asString()
+        return name in holders && (import.aliasName != null || name?.startsWith("java.lang.") == true)
     }
 
     // A typealias of a sink's class, whose name then spells none: typealias L = android.util.Log, then L.d(...).
@@ -113,13 +121,17 @@ class PrintOrLog(
         val sinks =
             listOf("System.out", "System.err", "Thread.dumpStack").flatMap { listOf(it, "java.lang.$it") } +
                 listOf("Log", "LogPrinter", "EventLog").flatMap { listOf(it, "android.util.$it") } +
+                listOf("FileDescriptor.out", "FileDescriptor.err").flatMap { listOf(it, "java.io.$it") } +
                 listOf("kotlin.io.print", "kotlin.io.println", "java.util.logging") + alone
 
         // Whether a name is a sink's, or a member reached through one.
         fun sink(name: String?) = name != null && sinks.any { name == it || name.startsWith("$it.") }
 
-        // System and Thread, by their short names and written out: no sink themselves, but the classes that hold some.
-        val holders = listOf("System", "Thread").flatMap { listOf(it, "java.lang.$it") }
+        // System, Thread and FileDescriptor, by their short names and written out: no sink themselves, but the classes
+        // that hold some.
+        val holders =
+            listOf("System", "Thread").flatMap { listOf(it, "java.lang.$it") } +
+                listOf("FileDescriptor", "java.io.FileDescriptor")
 
         // Whether a name is a sink's, a member reached through one, or a class that holds one.
         fun sinkOrHolder(name: String?) = sink(name) || name in holders

@@ -45,6 +45,14 @@ app/Logging.kt:6: PrintOrLog: import android.util.LogPrinter prints or logs: the
 app/Logging.kt:7: PrintOrLog: import java.lang.System as Platform prints or logs: the app writes nothing to the device log
 app/Logging.kt:8: PrintOrLog: import java.lang.System.out prints or logs: the app writes nothing to the device log
 app/Logging.kt:9: PrintOrLog: import java.lang.Thread as Worker prints or logs: the app writes nothing to the device log
+app/Streams.kt:15: PrintOrLog: FileDescriptor.err prints or logs: the app writes nothing to the device log
+app/Streams.kt:16: PrintOrLog: FileDescriptor.out prints or logs: the app writes nothing to the device log
+app/Streams.kt:17: PrintOrLog: java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log
+app/Streams.kt:18: PrintOrLog: FileDescriptor.err prints or logs: the app writes nothing to the device log
+app/Streams.kt:19: PrintOrLog: FileDescriptor.err prints or logs: the app writes nothing to the device log
+app/Streams.kt:33: PrintOrLog: typealias Descriptors = java.io.FileDescriptor prints or logs: the app writes nothing to the device log
+app/Streams.kt:5: PrintOrLog: import java.io.FileDescriptor as Descriptor prints or logs: the app writes nothing to the device log
+app/Streams.kt:6: PrintOrLog: import java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log
 feature/sample/Motion.kt:16: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:17: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:18: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion

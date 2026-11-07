@@ -15,6 +15,8 @@ struct Session {
         debugPrint(self) // want "prints and logs nothing"
         dump(self) // want "prints and logs nothing"
         Swift.dump(self) // want "prints and logs nothing"
+        dump(["to:": token]) // want "prints and logs nothing"
+        dump(tokens.map { $0 + "to:" }, name: "to:") // want "prints and logs nothing"
         NSLog("%@", token) // want "prints and logs nothing"
         Foundation.NSLog("%@", token) // want "prints and logs nothing"
         withVaList([token]) { NSLogv("%@", $0) } // want "prints and logs nothing"
