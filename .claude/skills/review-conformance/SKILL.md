@@ -5,56 +5,56 @@ description: Review a branch before it merges for a second implementation, a gua
 
 # Review a branch's conformance
 
-The delivery lead prepares the inputs once per branch; the `conformance-reviewer` role judges them without git.
-
 ## Starting it (the delivery lead)
-1. Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`: a
-   docs-only diff cannot hold items 2–4. A branch with any code or config file gets the review.
-2. Check the author's worktree is committed: `git -C <worktree> status --short` prints nothing.
-3. Write the inputs to your scratchpad without reading them: `git diff main...<branch> > <scratchpad>/<branch>.diff`
-   and `mise -C <worktree> run audit --diff > <scratchpad>/<branch>.audit`.
-4. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
-   `review-conformance` recipe. Diff: <file>. Audit: <file>. Worktree: <path>. Kind of change: the <name> recipe (or
-   RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>, merging in this order: <the
-   branches, this one included>." Never add the author's report, the ticket's text or a commit message.
-5. Review before `mise run gate`: only a branch with a PASS, or skipped in step 1, joins a gate batch.
-6. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
+1. Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`.
+2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`:
+   `git diff main...<branch> --output=<dir>/<branch>.diff`, `mise -C <worktree> run audit --diff > <dir>/<branch>.audit`
+   and `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits`.
+3. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
+   `review-conformance` recipe. Diff: <file>. Commits: <file>. Audit: <file>. Worktree: <path>. Kind of change: the
+   <name> recipe (or RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>, merging in this
+   order: <the branches, this one included>." Never add the author's report, the ticket's text or a commit message.
+4. Review before `mise run gate`: only a branch with a PASS, or skipped in step 1, joins a gate batch.
+5. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
    the chief architect, who decides them within a day.
 
 ## Steps
 1. Read the diff file: it is the change. Never run git: a commit message is the author's summary. The branch's files,
-   with their line numbers, are in the worktree.
-2. Read the audit file. Each `+` line is a finding at its key.
-3. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
-4. For each, look for an owner by what it computes, not its name, in the worktree and the pinned upstream modules and
-   tools (`mise.toml`): RFC §8.4's table, then a search for the same inputs or output, `shared/` first. The same derived
-   value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
-5. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
+   with their line numbers, are in the worktree. Read the audit file: each `+` line is a finding at its key.
+2. List what the diff adds: funcs, types, constants, patterns, SQL, test helpers and checks on values.
+3. For each, look for an owner by what it computes, not its name, in the worktree and the pinned upstream modules and
+   tools (`mise.toml`): RFC §8.4's table, then a search for the same inputs or output, `shared/` first. The same
+   derived value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
+4. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
    (RFC §8.3) and `tools/internal/scope/scope.go#Harness` (tests only). A tool's own flags and files are its boundary.
-6. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns (RFC §8.4's limits):
-   a copy anywhere but its declaration is item 4, a value restated in a message or comment too; fix: use or name it.
-7. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
+5. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns: a copy anywhere
+   but its declaration is item 4, a value restated in a message or comment too; fix: use or name it. A limit (RFC §8.4)
+   is any Go constant of ours that bounds a size, a count, a time or a rate: a timeout, an interval, a window, a backoff
+   or a cap. An upstream default that prose only describes is none; one our code computes with gets one constant of
+   ours, which every copy then names.
+6. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
-8. Items 1 and 5, a branch on a network's name outside the network packages, and a workaround around upstream code
-   never block (the analyzers block the known shapes): write them as PROPOSE lines.
-9. Take each line number from the worktree's file, never by counting lines in a hunk.
-10. Reply in at most 30 lines: `PASS` or `BLOCK`, then one line per finding,
-    `<item> <path>:<line>: <what>; owner <path>#<symbol> or boundary <name>; fix: <the move>`.
+7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
+   `schema/` change (RFC §8.1), a new boundary's row and `tools/internal/scope/scope.go#Boundaries` entry (RFC §8.3),
+   and a promotion to an owner (the rule of two). Each break is a PROPOSE line: its hashes and the reorder.
+8. Items 1 and 5, a branch on an owner's name outside that owner (a network's outside the network packages, a replica
+   set's outside `server/replica`, a deferred job's kind outside `server/deferred`), and a workaround around upstream
+   code never block (the analyzers block the known shapes): write them as PROPOSE lines.
+9. Reply in at most 30 lines: `PASS` or `BLOCK`, then one line per finding, its line number from the worktree's file,
+   never counted in a hunk: `<item> <path>:<line>: <what>; owner <path>#<symbol> or boundary <name>; fix: <the move>`.
 
 ## Reference
-- `.claude/agents/conformance-reviewer.md`: the five questions of RFC §11.5.
-- `docs/architecture/rfc-v3.md`: §8.3 (the boundaries) and §8.4 (the owners) are what items 2–4 are judged against.
+- `docs/architecture/rfc-v3.md`: §11.5 (the items), §8.1 and §8.3 (commit order), §8.3 (boundaries), §8.4 (owners).
 - `shared/chatkey/chatkey.go#Of`: an owner as item 2 expects one, a derived value computed once for core and server.
 - `tools/audit/reimpl/reimpl.go#Analyzer`: what the audit already counts against `shared/`; the review finds the rest.
-- `tools/cmd/audit/main.go#main`: `--diff` counts the worktree's files against its merge base with main.
 
 ## Done when
 - The first line is `PASS` or `BLOCK`, and each blocking finding names item 2, 3 or 4, a `path:line`, the owner or
-  boundary, and the fix.
-- Each `path:line` shows the finding: the worktree's file has it at that line.
+  boundary, and the fix. Each `path:line` shows the finding: the worktree's file has it at that line.
 - A copy of `shared/chatkey/chatkey.go#Of` under a new name and domain gets `BLOCK`, item 2, at its `path:line`.
+- A commit that changes `schema/` and code together gets a PROPOSE line naming its hash.
 
 ## Anti-patterns
-- Trusting a quiet audit or a green `mise run check`: both count known shapes. Search by behaviour, as in step 4.
+- Trusting a quiet audit or a green `mise run check`: both count known shapes. Search by behaviour, as in step 3.
 - Blocking on taste, naming or style: only items 2–4 block, and the rest is a PROPOSE line or nothing.
 - A prompt that carries the author's summary: say so in the verdict and judge the diff alone.
