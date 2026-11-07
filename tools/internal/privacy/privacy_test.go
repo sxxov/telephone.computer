@@ -237,7 +237,7 @@ func TestHeld(t *testing.T) {
 		{field(request, "part"), "fixture.v1.EchoRequest.Part", "fixture.v1.EchoRequest.Part"},                  // a message
 		{field(captions, "next"), "fixture.v1.Captions", "fixture.v1.Captions"},                                 // its own type
 		{field(captions, "captions"), "fixture.v1.EchoRequest.Part", "fixture.v1.EchoRequest.Part"},             // a map's values
-		{field(request, "at"), "google.protobuf.Timestamp", "google.protobuf.Timestamp"},                        // holds no text
+		{field(request, "at"), privacy.Timestamp, privacy.Timestamp},                                            // holds no text
 		{field((&fixturev1.Wrapped{}).ProtoReflect().Descriptor(), "label"), "google.protobuf.StringValue", ""}, // a carrier
 		{field((&fixturev1.Notes{}).ProtoReflect().Descriptor(), "notes"), "", ""},                              // a map of strings
 		{field(request, "text"), "", ""}, // a string

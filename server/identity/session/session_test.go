@@ -59,17 +59,17 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	gate := session.Gate(f)
-	call := func(procedure, authorization string) (context.Context, error) {
+	call := func(ctx context.Context, procedure, authorization string) (context.Context, error) {
 		header := http.Header{}
 		if authorization != "" {
 			header.Set("Authorization", authorization)
 		}
 		return gate(ctx, connect.Spec{Procedure: procedure}, connect.Peer{}, header)
 	}
-	if _, err := call(apiv1connect.AuthServiceSignInProcedure, ""); err != nil {
+	if _, err := call(ctx, apiv1connect.AuthServiceSignInProcedure, ""); err != nil {
 		t.Errorf("SignIn without a session = %v, want it admitted", err)
 	}
-	admitted, err := call(apiv1connect.DeviceServiceListProcedure, "Bearer "+live)
+	admitted, err := call(ctx, apiv1connect.DeviceServiceListProcedure, "Bearer "+live)
 	if err != nil {
 		t.Fatalf("a live session = %v, want it admitted", err)
 	}
@@ -82,13 +82,16 @@ func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 		"a session too short": "Bearer " + live[1:], "a session sent as Basic": "Basic " + live,
 		"a made-up session sent as Basic": "Basic " + made,
 	} {
-		_, err := call(apiv1connect.DeviceServiceListProcedure, authorization)
-		if !errors.Is(err, session.ErrSignIn) {
-			t.Errorf("%s = %v, want %v", name, err, session.ErrSignIn)
-		}
-		if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
-			t.Errorf("%s: the refusal quotes the session %s: %v", name, form, err)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, err := call(t.Context(), apiv1connect.DeviceServiceListProcedure, authorization)
+			if !errors.Is(err, session.ErrSignIn) {
+				t.Fatalf("the call = %v, want %v", err, session.ErrSignIn)
+			}
+			if form, holds := logtest.Holds(err.Error()); holds || strings.Contains(err.Error(), live) {
+				t.Errorf("the refusal quotes the session %s: %v", form, err)
+			}
+		})
 	}
 }
 
