@@ -110,9 +110,9 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	}
 }
 
-// A condition logged every minute while it lasts costs one event an hour: a report like one sent within the hour is
-// dropped, one unlike it is not, and an hour on it is sent again.
-func TestAReportLikeOneSentWithinTheHourIsDropped(t *testing.T) {
+// A condition logged every minute while it lasts costs one event per sentry.Every: a report like one queued within
+// sentry.Every is dropped, one unlike it is not, and sentry.Every on it is sent again.
+func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
