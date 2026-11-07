@@ -14,8 +14,8 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"telephone.computer/server/logging"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
 )
 
 // How a provider's published keys are cached. A set is fresh for keysFresh after it was fetched. It is fetched again

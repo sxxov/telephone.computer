@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )

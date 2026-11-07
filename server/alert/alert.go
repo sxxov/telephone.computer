@@ -15,9 +15,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
 )
 
 const (

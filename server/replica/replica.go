@@ -45,8 +45,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
 )
 
 const (

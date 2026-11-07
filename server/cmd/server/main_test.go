@@ -19,11 +19,11 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/store/control"
 	"telephone.computer/server/store/tenant"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqltx"
 )

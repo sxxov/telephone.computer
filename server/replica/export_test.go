@@ -12,7 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // Margin is how much earlier than the last pass's start a change still counts as new.

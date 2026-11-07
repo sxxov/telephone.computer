@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/logging"
 )
 
 var users = []string{

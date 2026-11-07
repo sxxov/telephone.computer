@@ -28,7 +28,7 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/validate"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/window"
 )
 

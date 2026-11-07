@@ -11,7 +11,7 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // The monitor is the process Fly starts, and the server its one child: the runtime freezes every goroutine of a

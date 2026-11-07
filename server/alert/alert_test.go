@@ -15,9 +15,9 @@ import (
 	"telephone.computer/server/alert"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
 )

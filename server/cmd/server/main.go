@@ -29,12 +29,12 @@ import (
 	"telephone.computer/server/deferred"
 	"telephone.computer/server/harden"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/direct"
+	"telephone.computer/shared/logging"
 )
 
 // stopSignals stop the server, which drains first: Fly's SIGTERM, and SIGINT from a terminal. The monitor passes each

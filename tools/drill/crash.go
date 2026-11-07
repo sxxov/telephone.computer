@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
+	"telephone.computer/shared/logging"
 	"telephone.computer/tools/drill/synthetic"
 )
 

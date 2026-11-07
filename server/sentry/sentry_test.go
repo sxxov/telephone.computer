@@ -16,7 +16,6 @@ import (
 
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
@@ -24,6 +23,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 

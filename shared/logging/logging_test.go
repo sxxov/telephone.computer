@@ -256,7 +256,7 @@ func TestACrashIsLoggedAsItsFramesAlone(t *testing.T) {
 		forged := "goroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
 		Crash(NewReporting(out, &r), []byte("panic: "+logtest.Sentinel+" [recovered]\n"+forged+"\n"+string(real)))
 		logtest.Clean(t, out, `"level":"ERROR","msg":"`+Crashed+`","panic":"`+CrashType+`","frames":["runtime/debug.Stack `,
-			`"telephone.computer/server/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
+			`"telephone.computer/shared/logging.TestACrashIsLoggedAsItsFramesAlone.func1 `)
 
 		if len(r.got) != 1 {
 			t.Fatalf("%d reports, want one", len(r.got))

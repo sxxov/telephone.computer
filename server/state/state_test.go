@@ -12,7 +12,6 @@ import (
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica/replicatest"
 	"telephone.computer/server/services"
 	"telephone.computer/server/state"
@@ -21,6 +20,7 @@ import (
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 )

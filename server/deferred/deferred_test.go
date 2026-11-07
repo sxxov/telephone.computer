@@ -14,9 +14,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 

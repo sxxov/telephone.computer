@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
 	"telephone.computer/tools/drill/synthetic"
 )
 

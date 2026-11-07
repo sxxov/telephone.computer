@@ -30,8 +30,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/harden"
-	"telephone.computer/server/logging"
 	"telephone.computer/shared/direct"
+	"telephone.computer/shared/logging"
 )
 
 const (

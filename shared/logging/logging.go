@@ -1,7 +1,8 @@
-// Package logging is the server's one logger (RFC §7.4): JSON lines whose attributes are only those the methods of
-// Attr make. Each method takes a type that cannot hold raw content, a request, a URL or a query string, and writes it
-// under its own key. Any other attribute is dropped, key and value alike, since a key can be a value passed in the
-// wrong place, and so is one Attr made whose key was renamed; the line says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
+// Package logging is the one logger of the server and of the core (RFC §7.4): JSON lines whose attributes are only
+// those the methods of Attr make, one list of keys for both. Each method takes a type that cannot hold raw content, a
+// request, a URL or a query string, and writes it under its own key. Any other attribute is dropped, key and value
+// alike, since a key can be a value passed in the wrong place, and so is one Attr made whose key was renamed; the line
+// says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
 // Messages are not filtered: they are constant strings. Errors are the one free text logged (Attr.Err), which holds
 // because errors are built without content: content travels in shared/sensitive values, and the generated

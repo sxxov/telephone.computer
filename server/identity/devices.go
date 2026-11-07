@@ -11,10 +11,10 @@ import (
 
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
-	"telephone.computer/server/logging"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
 )
 
 // List returns the caller's signed-in devices, oldest first, read from the read pool.

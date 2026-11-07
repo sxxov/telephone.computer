@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // dropped is the line the filter logs for each write to standard output or error that is not the logger's.

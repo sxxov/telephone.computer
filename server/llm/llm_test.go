@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 
 	"telephone.computer/server/llm"
-	"telephone.computer/server/logging"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sensitive"
 )

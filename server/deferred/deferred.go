@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"telephone.computer/server/logging"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqltx"
 )
 

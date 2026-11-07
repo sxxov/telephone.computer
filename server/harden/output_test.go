@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 

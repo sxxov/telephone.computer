@@ -11,10 +11,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 

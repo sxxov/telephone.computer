@@ -35,8 +35,8 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/harden"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
+	"telephone.computer/shared/logging"
 	"telephone.computer/tools/drill/synthetic"
 )
 

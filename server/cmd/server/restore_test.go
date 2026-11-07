@@ -16,13 +16,13 @@ import (
 
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
 )
 
