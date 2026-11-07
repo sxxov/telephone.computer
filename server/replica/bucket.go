@@ -47,17 +47,20 @@ func newBucket(c config.Replica) bucket {
 		HTTPClient:   &http.Client{Transport: t},
 		Region:       c.Region,
 		BaseEndpoint: aws.String(c.Endpoint),
-		// The secret key stays a Secret until the SDK asks for it to sign a request.
-		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-			return aws.Credentials{
-				AccessKeyID: c.AccessKeyID, SecretAccessKey: sensitive.RevealSecret(c.SecretAccessKey),
-			}, nil
-		}),
+		Credentials:  credentials(c.AccessKeyID, c.SecretAccessKey),
 		// Only the checksums S3 requires: Tigris, like other S3-compatible stores, need not take the SDK's default
 		// CRC trailers. TLS carries each body intact, and SigV4 signs the payload's SHA-256.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})}
+}
+
+// credentials hands the SDK the bucket's keys each time it signs a request: the secret key stays a Secret until then.
+// It is the secret key's one consumer (scope.Encoders), the one place the replica reveals it.
+func credentials(id string, secret sensitive.Secret) aws.CredentialsProviderFunc {
+	return func(context.Context) (aws.Credentials, error) {
+		return aws.Credentials{AccessKeyID: id, SecretAccessKey: sensitive.RevealSecret(secret)}, nil
+	}
 }
 
 // s3Bucket is a bucket in object storage, under a prefix, never empty (config.ParseReplica): Tigris on Fly.

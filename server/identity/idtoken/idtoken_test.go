@@ -188,7 +188,7 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				who, err := newChecker(t, keys...).Check(t.Context(), tc.sentAs(), token, nonce, now)
+				who, err := newChecker(t, keys...).Check(t.Context(), tc.sentAs(), sensitive.NewSecret(token), sensitive.NewSecret(nonce), now)
 				if !errors.Is(err, tc.want) {
 					t.Fatalf("Check = %v, want %v", err, tc.want)
 				}
@@ -222,7 +222,7 @@ func TestOneFetchServesEveryCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := shared.Check(t.Context(), tc.sentAs(), token, nonce, now); !errors.Is(err, tc.want) {
+			if _, err := shared.Check(t.Context(), tc.sentAs(), sensitive.NewSecret(token), sensitive.NewSecret(nonce), now); !errors.Is(err, tc.want) {
 				t.Errorf("%s: Check = %v, want %v", tc.name, err, tc.want)
 			}
 		}
@@ -240,25 +240,25 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); err != nil || who.Subject != "agent-1" {
+		if who, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); err != nil || who.Subject != "agent-1" {
 			t.Errorf("a dev token = %+v, %v; want agent-1", who, err)
 		}
 		req, err := idtoken.DevSignIn([]byte(logtest.Sentinel), "agent-2")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who, err := dev.Check(t.Context(), req.GetProvider(), req.GetIdToken(), req.GetNonce(), time.Now()); err != nil ||
-			who.Subject != "agent-2" {
+		if who, err := dev.Check(t.Context(), req.GetProvider(), sensitive.NewSecret(req.GetIdToken()),
+			sensitive.NewSecret(req.GetNonce()), time.Now()); err != nil || who.Subject != "agent-2" {
 			t.Errorf("DevSignIn's sign-in = %+v, %v; want agent-2's", who, err)
 		}
 		other, err := idtoken.SignDev([]byte(strings.Repeat("k", config.DevKeyBytesMin)), "agent-1", nonce, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, other, nonce, time.Now()); !errors.Is(err, idtoken.ErrSignature) {
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(other), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrSignature) {
 			t.Errorf("a dev token signed with another key = %v, want %v", err, idtoken.ErrSignature)
 		}
-		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
+		if _, err := dev.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token as Google's = %v, want %v", err, idtoken.ErrNotOffered)
 		}
 		production := idtoken.New(config.Identity{Google: []string{client}}, time.Time{}, httpstub.New(t),
@@ -269,10 +269,10 @@ func TestTheDevProviderPassesOnlyTokensSignedWithItsKey(t *testing.T) {
 		if got := production.Offered(); !slices.Equal(got, []apiv1.Provider{apiv1.Provider_PROVIDER_GOOGLE}) {
 			t.Errorf("with Google alone, Offered = %v, want Google", got)
 		}
-		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrNotOffered) {
 			t.Errorf("a dev token where no dev key is configured = %v, want %v", err, idtoken.ErrNotOffered)
 		}
-		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrMalformed) {
+		if _, err := production.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrMalformed) {
 			t.Errorf("a dev token sent as Google's = %v, want %v", err, idtoken.ErrMalformed)
 		}
 	})
@@ -309,7 +309,8 @@ func TestARestoredServerRefusesTokensIssuedBeforeItsRestore(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, token, nonce, issued.Add(time.Minute))
+				_, err = dev.Check(t.Context(), apiv1.Provider_PROVIDER_DEV, sensitive.NewSecret(token),
+					sensitive.NewSecret(nonce), issued.Add(time.Minute))
 				if !errors.Is(err, tc.want) {
 					t.Errorf("Check = %v, want %v", err, tc.want)
 				}
@@ -337,7 +338,7 @@ func TestTheKeysAreFetchedWhenStaleOrMissingAKeyButNotMoreOften(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now())
+			_, err = checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now())
 			return err
 		}
 		for _, step := range []struct {
@@ -391,7 +392,7 @@ func TestAKeySetThatIsNotOneLeavesTheProviderUnavailable(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); !errors.Is(err, idtoken.ErrUnavailable) {
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); !errors.Is(err, idtoken.ErrUnavailable) {
 					t.Errorf("Check = %v, want %v", err, idtoken.ErrUnavailable)
 				}
 				logtest.Clean(t, log, `"msg":"provider keys out of reach"`)
@@ -414,7 +415,7 @@ func TestSignInsAtOnceShareOneFetch(t *testing.T) {
 		var checks sync.WaitGroup
 		for range 8 {
 			checks.Go(func() {
-				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, token, nonce, time.Now()); err != nil {
+				if _, err := checker.Check(t.Context(), apiv1.Provider_PROVIDER_GOOGLE, sensitive.NewSecret(token), sensitive.NewSecret(nonce), time.Now()); err != nil {
 					t.Errorf("Check = %v", err)
 				}
 			})

@@ -12,182 +12,312 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// revealed says x holds a revealed value.
-func (f *flow) revealed(x ast.Expr) bool {
-	info := f.pass.TypesInfo
-	if t := info.TypeOf(x); t == nil || fact(t) {
-		return false
-	}
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		v, ok := info.Uses[x].(*types.Var)
-		return ok && f.tainted[v]
-	case *ast.SelectorExpr:
-		sel, ok := info.Selections[x]
-		return ok && sel.Kind() == types.FieldVal && f.revealed(x.X)
-	case *ast.CallExpr:
-		return f.callReveals(x)
-	case *ast.BinaryExpr:
-		return f.revealed(x.X) || f.revealed(x.Y)
-	case *ast.UnaryExpr:
-		return f.revealed(x.X)
-	case *ast.StarExpr:
-		return f.revealed(x.X)
-	case *ast.IndexExpr:
-		return f.revealed(x.X)
-	case *ast.SliceExpr:
-		return f.revealed(x.X)
-	case *ast.TypeAssertExpr:
-		return f.revealed(x.X)
-	case *ast.CompositeLit:
-		return slices.ContainsFunc(x.Elts, func(elt ast.Expr) bool {
-			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				elt = kv.Value
-			}
-			return f.revealed(elt)
-		})
-	}
-	return false
-}
-
-// callReveals says what call returns holds a revealed value: a reveal's, or what a content-path function, a pure
-// function or a buffer's method makes of one.
-func (f *flow) callReveals(call *ast.CallExpr) bool {
-	info := f.pass.TypesInfo
-	if info.Types[call.Fun].IsType() {
-		return f.revealed(call.Args[0])
-	}
-	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
-		return b.Name() == "append" && slices.ContainsFunc(call.Args, f.revealed)
-	}
-	fn := typeutil.StaticCallee(info, call)
-	switch {
-	case fn == nil || fn.Pkg() == nil || f.encoder(fn):
-		return false
-	case fn.Pkg().Path() == scope.Sensitive:
-		return strings.HasPrefix(fn.Name(), Reveal)
-	case mine(fn) && f.returning[fn]:
-		return true
-	}
-	given := slices.ContainsFunc(call.Args, f.revealed)
-	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && fn.Signature().Recv() != nil && f.revealed(sel.X) {
-		given = true
-	}
-	return given && (mine(fn) || slices.Contains(pure, fn.Pkg().Path()))
-}
-
-// returns marks fn as returning a revealed value when one of its returns, outside its function literals, does. It
-// says whether it marked fn.
-func (f *flow) returns(decl *ast.FuncDecl) bool {
-	fn, ok := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
-	if !ok || f.returning[fn] {
-		return false
-	}
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.ReturnStmt:
-			if slices.ContainsFunc(node.Results, f.revealed) {
-				f.returning[fn] = true
-			}
-		}
-		return true
-	})
-	return f.returning[fn]
-}
-
-// check reports each revealed value in decl that goes where it may leave.
+// check reports each revealed value in decl that goes where it may leave, and on the content path each error made
+// outside it.
 func (f *flow) check(decl *ast.FuncDecl) {
+	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
 	var stack []ast.Node
 	ast.Inspect(decl.Body, func(node ast.Node) bool {
 		if node == nil {
 			stack = stack[:len(stack)-1]
 			return true
 		}
-		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && f.revealed(x) && !f.allowed(x, stack, decl) {
-			f.pass.Reportf(x.Pos(), "a revealed value goes where it may leave the content path: only sensitive.NewText, "+
-				"sensitive.NewMedia, the request encoder and facts (a length, a comparison) may take one")
+		if _, ok := node.(*ast.FuncType); ok || f.pass.TypesInfo.Types[asExpr(node)].IsType() {
+			return false // a type and a literal's parameters hold no value
+		}
+		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
+			switch m := f.taint(x); {
+			case m != 0 && !f.allowed(x, m, stack, fn):
+				f.pass.Reportf(x.Pos(), "%s", f.message())
+			case m == 0 && f.foreign(x) && !f.allowedForeign(x, stack):
+				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
+					"content path, and its text may hold what it was given: wrap it in sensitive.NewErr first")
+			}
 		}
 		stack = append(stack, node)
 		return true
 	})
 }
 
-// allowed says the revealed x may go where its parent, the top of stack, takes it.
-func (f *flow) allowed(x ast.Expr, stack []ast.Node, decl *ast.FuncDecl) bool {
+func asExpr(node ast.Node) ast.Expr {
+	x, _ := node.(ast.Expr)
+	return x
+}
+
+// name says x names what its parent selects or a struct literal sets, and is no value itself.
+func (f *flow) name(x ast.Expr, parent ast.Node) bool {
+	switch parent := parent.(type) {
+	case *ast.SelectorExpr:
+		return x == parent.Sel
+	case *ast.KeyValueExpr: // a struct's field, which only a map's or an array's key is not
+		return x == parent.Key && f.pass.TypesInfo.Types[x].Type == nil
+	}
+	return false
+}
+
+func (f *flow) message() string {
+	if f.content {
+		return "a revealed value goes where it may leave the content path: only sensitive.NewText, " +
+			"sensitive.NewMedia, the request encoder and facts (a length, a comparison) may take one"
+	}
+	return "a revealed secret goes where it may leave: only its consumer (scope.Encoders) and facts (a length, a " +
+		"comparison) may take one"
+}
+
+// allowed says the revealed x, which holds m, may go where its parent, the top of stack, takes it in fn.
+func (f *flow) allowed(x ast.Expr, m mark, stack []ast.Node, fn *types.Func) bool {
 	info := f.pass.TypesInfo
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.CallExpr:
-		return x != parent.Fun && f.takes(parent)
+		return x == parent.Fun || f.takes(parent, x)
 	case *ast.SelectorExpr:
-		if sel, ok := info.Selections[parent]; ok && sel.Kind() == types.FieldVal {
+		if sel, ok := info.Selections[parent]; !ok || sel.Kind() == types.FieldVal {
 			return true
 		}
-		if len(stack) < 2 {
-			return false
+		call, ok := stack[len(stack)-2].(*ast.CallExpr) // a method takes its receiver as its call does
+		return ok && call.Fun == parent && f.takes(call, x)
+	case *ast.IndexExpr:
+		_, isMap := info.TypeOf(parent.X).Underlying().(*types.Map)
+		switch stmt := stack[len(stack)-2].(type) {
+		case *ast.AssignStmt: // a map's key is kept, in the map
+			return !isMap || x != parent.Index || !slices.Contains(stmt.Lhs, ast.Expr(parent)) || f.stays(parent.X, true)
+		case *ast.IncDecStmt:
+			return !isMap || x != parent.Index || f.stays(parent.X, true)
 		}
-		call, ok := stack[len(stack)-2].(*ast.CallExpr)
-		return ok && call.Fun == parent && f.takes(call)
-	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr, *ast.StarExpr, *ast.IndexExpr, *ast.SliceExpr,
-		*ast.TypeAssertExpr, *ast.ValueSpec, *ast.RangeStmt, *ast.ExprStmt, *ast.SwitchStmt, *ast.CaseClause,
-		*ast.IncDecStmt:
+		return true
+	case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr, *ast.StarExpr, *ast.SliceExpr, *ast.TypeAssertExpr,
+		*ast.ValueSpec, *ast.RangeStmt, *ast.ExprStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.IncDecStmt,
+		*ast.GoStmt, *ast.DeferStmt:
 		return true
 	case *ast.KeyValueExpr:
-		composite, ok := stack[len(stack)-2].(*ast.CompositeLit)
-		return ok && f.holds(composite)
+		return f.keeps(stack[len(stack)-2].(*ast.CompositeLit))
 	case *ast.CompositeLit:
-		return f.holds(parent)
+		return f.keeps(parent)
+	case *ast.SendStmt:
+		return x == parent.Chan || f.stays(parent.Chan, true)
 	case *ast.AssignStmt:
-		for i, rhs := range parent.Rhs {
-			if rhs == x && root(info, parent.Lhs[min(i, len(parent.Lhs)-1)]) == nil {
+		if slices.Contains(parent.Lhs, x) {
+			return true
+		}
+		if len(parent.Lhs) == len(parent.Rhs) {
+			return f.stays(parent.Lhs[slices.Index(parent.Rhs, x)], false)
+		}
+		for i, lhs := range parent.Lhs {
+			if f.result(x, i) != 0 && !f.stays(lhs, false) {
 				return false
 			}
 		}
 		return true
 	case *ast.ReturnStmt:
-		return !decl.Name.IsExported() || slices.ContainsFunc(stack, func(n ast.Node) bool {
-			_, lit := n.(*ast.FuncLit)
-			return lit
-		})
+		return f.returned(x, parent, stack, fn)
 	}
 	return false
 }
 
-// holds says a composite literal may hold a revealed value: a slice, array or map, or a struct the content path
-// declares.
-func (f *flow) holds(composite *ast.CompositeLit) bool {
-	t := f.pass.TypesInfo.TypeOf(composite)
-	_, isStruct := t.Underlying().(*types.Struct)
-	n, ok := types.Unalias(t).(*types.Named)
-	return !isStruct || ok && mine(n.Obj())
+// returned says a return may hand back x: from a function literal a followed call runs, or from a function only the
+// package calls; and from one of scope.Answers, what an answer holds as a result that is not an error.
+func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *types.Func) bool {
+	for _, node := range slices.Backward(stack) {
+		if lit, ok := node.(*ast.FuncLit); ok {
+			return f.kept[lit]
+		}
+	}
+	if !f.open(fn) {
+		return true
+	}
+	if !slices.Contains(scope.Answers, fn.FullName()) {
+		return false
+	}
+	results := fn.Signature().Results()
+	answer := func(m mark, i int) bool {
+		return m&^answered == 0 && (m == 0 || !holdsError(results.At(i).Type(), map[types.Type]bool{}))
+	}
+	if len(ret.Results) == results.Len() {
+		return answer(f.taint(x), slices.Index(ret.Results, x))
+	}
+	for i := range results.Len() { // return g(): each of its results
+		if !answer(f.result(x, i), i) {
+			return false
+		}
+	}
+	return true
 }
 
-// takes says call may take a revealed argument or receiver: a wrap, the request encoder, a content-path function
-// (checked in turn), a builtin other than print, println and panic, a conversion, a pure package's function or method
-// (a buffer's among them), a JSON encoder made over a buffer, or its Encode.
-func (f *flow) takes(call *ast.CallExpr) bool {
+// stays says a write into lhs keeps what it writes where the rule follows it: in _, a local variable or what one
+// refers to, or a field of the package's own. A write into a package variable leaves, and into another package's
+// struct; so does one into a named result of a function whose callers are unknown, or through its parameters or its
+// receiver into what they refer to. through says the write goes into what lhs refers to.
+func (f *flow) stays(lhs ast.Expr, through bool) bool {
+	if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
+		return true
+	}
+	v := root(f.pass.TypesInfo, lhs)
+	if v == nil || f.foreignField(lhs) {
+		return false
+	}
+	if r, ok := f.results[v]; ok && f.open(r.fn) {
+		return false
+	}
+	owner, isParam := f.params[v]
+	recv := f.receivers[v]
+	switch {
+	case !through && !f.reaches(lhs):
+		return true
+	case isParam:
+		return !f.open(owner.fn)
+	case recv != nil:
+		return !f.open(recv)
+	}
+	return true
+}
+
+// reaches says a write into lhs changes what the variable it names refers to.
+func (f *flow) reaches(lhs ast.Expr) bool {
+	info := f.pass.TypesInfo
+	switch lhs := ast.Unparen(lhs).(type) {
+	case *ast.SelectorExpr:
+		_, pointer := info.TypeOf(lhs.X).Underlying().(*types.Pointer)
+		return pointer || f.reaches(lhs.X)
+	case *ast.IndexExpr:
+		return reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+	case *ast.SliceExpr:
+		return reference(info.TypeOf(lhs.X)) || f.reaches(lhs.X)
+	case *ast.StarExpr:
+		return true
+	case *ast.UnaryExpr:
+		return f.reaches(lhs.X)
+	}
+	return false
+}
+
+// foreignField says lhs writes into another package's struct.
+func (f *flow) foreignField(lhs ast.Expr) bool {
+	switch lhs := ast.Unparen(lhs).(type) {
+	case *ast.SelectorExpr:
+		sel := f.pass.TypesInfo.Selections[lhs]
+		return sel == nil || sel.Obj().Pkg() != f.pass.Pkg || f.foreignField(lhs.X)
+	case *ast.IndexExpr:
+		return f.foreignField(lhs.X)
+	case *ast.SliceExpr:
+		return f.foreignField(lhs.X)
+	case *ast.StarExpr:
+		return f.foreignField(lhs.X)
+	case *ast.UnaryExpr:
+		return f.foreignField(lhs.X)
+	}
+	return false
+}
+
+// keeps says a composite literal may hold a revealed value: a slice, array or map, or a struct the package declares.
+func (f *flow) keeps(lit *ast.CompositeLit) bool {
+	t := f.pass.TypesInfo.TypeOf(lit)
+	st, isStruct := t.Underlying().(*types.Struct)
+	if !isStruct {
+		return true
+	}
+	if named := names.Named(t); named != nil {
+		return named.Obj().Pkg() == f.pass.Pkg
+	}
+	return st.NumFields() == 0 || st.Field(0).Pkg() == f.pass.Pkg
+}
+
+// takes says call may take the revealed x, an argument or its receiver: a conversion; a builtin other than print,
+// println and panic; sensitive's wrapping functions; an encoder or the sender; the package's own functions; a pure
+// function; a function that writes into a destination that stays; a buffer that stays, and a JSON encoder made over
+// one; a followed call of a function parameter; and Close.
+func (f *flow) takes(call *ast.CallExpr, x ast.Expr) bool {
 	info := f.pass.TypesInfo
 	if info.Types[call.Fun].IsType() {
 		return true
 	}
 	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
-		return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
+		switch b.Name() {
+		case "print", "println", "panic":
+			return false
+		case "copy", "append":
+			return x == call.Args[0] || f.stays(call.Args[0], true)
+		}
+		return true
 	}
 	fn := typeutil.StaticCallee(info, call)
-	if fn == nil || fn.Pkg() == nil {
-		return false
+	sel, _ := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if i, ok := f.destination(fn, sel); ok {
+		return i < len(call.Args) && (x == call.Args[i] || f.stays(call.Args[i], true))
+	}
+	if sel != nil && (sel.Sel.Name == "Close" || sel.Sel.Name == "Error") && len(call.Args) == 0 && x == sel.X {
+		return true // Error's text is followed in turn
+	}
+	if fn == nil {
+		return len(f.followed(call)) > 0
+	}
+	receiver := ""
+	if sel != nil {
+		receiver = typeName(info.TypeOf(sel.X))
 	}
 	switch {
-	case fn.FullName() == scope.Sensitive+".NewText", fn.FullName() == scope.Sensitive+".NewMedia":
+	case fn.Pkg() != nil && fn.Pkg().Path() == scope.Sensitive && strings.HasPrefix(fn.Name(), "New"):
 		return true
-	case f.encoder(fn), mine(fn), slices.Contains(pure, fn.Pkg().Path()):
+	case f.encoder(fn), f.sender(fn), fn.Pkg() == f.pass.Pkg:
 		return true
+	case slices.Contains(buffers, receiver):
+		return isPure(fn) && f.stays(sel.X, true)
 	case fn.FullName() == "encoding/json.NewEncoder":
 		return slices.Contains(buffers, typeName(info.TypeOf(call.Args[0])))
-	case fn.FullName() == "(*encoding/json.Encoder).Encode":
-		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-		return ok && f.encodesInto(sel.X) != nil
+	case receiver == "encoding/json.Encoder":
+		return f.encodesInto(sel.X) != nil
+	}
+	_, followed := f.funcArgs(call)
+	return isPure(fn) && followed
+}
+
+// allowedForeign says the foreign error x may go where its parent, the top of stack, takes it: where errs.go follows
+// it (an assignment, a send, a return, a struct of the content path's), to errors' and fmt's error functions, to
+// sensitive.NewErr and to the content path's functions; and its methods and fields, whose results the rule checks.
+func (f *flow) allowedForeign(x ast.Expr, stack []ast.Node) bool {
+	info := f.pass.TypesInfo
+	switch parent := stack[len(stack)-1].(type) {
+	case *ast.CallExpr:
+		if x == parent.Fun || info.Types[parent.Fun].IsType() {
+			return true
+		}
+		if b, ok := info.Uses[names.Ident(parent.Fun)].(*types.Builtin); ok {
+			return b.Name() != "print" && b.Name() != "println" && b.Name() != "panic"
+		}
+		fn := typeutil.StaticCallee(info, parent)
+		sel, _ := ast.Unparen(parent.Fun).(*ast.SelectorExpr)
+		if i, ok := f.destination(fn, sel); ok && i < len(parent.Args) && x == parent.Args[i] {
+			return true // a destination is written, not read
+		}
+		if fn == nil {
+			return false
+		}
+		switch fn.FullName() {
+		case "errors.Is", "errors.As", "errors.Join", "errors.Unwrap", "fmt.Errorf", scope.Sensitive + ".NewErr":
+			return true
+		}
+		return mine(fn)
+	case *ast.AssignStmt:
+		if slices.Contains(parent.Lhs, x) {
+			return true
+		}
+		for _, lhs := range parent.Lhs {
+			if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
+				continue
+			}
+			if root(info, lhs) == nil || f.foreignField(lhs) {
+				return false
+			}
+		}
+		return true
+	case *ast.KeyValueExpr:
+		lit := stack[len(stack)-2].(*ast.CompositeLit)
+		return f.keeps(lit) || f.errs.holdsError(info.TypeOf(lit))
+	case *ast.CompositeLit:
+		return f.keeps(parent) || f.errs.holdsError(info.TypeOf(parent))
+	case *ast.SelectorExpr, *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr, *ast.StarExpr, *ast.IndexExpr,
+		*ast.SliceExpr, *ast.TypeAssertExpr, *ast.ValueSpec, *ast.RangeStmt, *ast.ExprStmt, *ast.SwitchStmt,
+		*ast.TypeSwitchStmt, *ast.CaseClause, *ast.ReturnStmt, *ast.SendStmt, *ast.GoStmt, *ast.DeferStmt:
+		return true
 	}
 	return false
 }

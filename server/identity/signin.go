@@ -15,7 +15,6 @@ import (
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
-	"telephone.computer/shared/sensitive"
 )
 
 // errSignedIn refuses a token whose nonce signed in before: a copy of a token that was used.
@@ -25,8 +24,7 @@ var errSignedIn = errors.New("the ID token has signed in already: sign in with t
 // sign-in, gets a new device and its session, in the transaction that takes the token's nonce. A token that does not
 // pass answers Unauthenticated, saying which check failed; the provider's keys out of reach answer Unavailable.
 func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*apiv1.SignInResponse, error) {
-	who, err := s.tokens.Check(ctx, req.Provider, sensitive.RevealSecret(req.IdToken), sensitive.RevealSecret(req.Nonce),
-		time.Now())
+	who, err := s.tokens.Check(ctx, req.Provider, req.IdToken, req.Nonce, time.Now())
 	if errors.Is(err, idtoken.ErrUnavailable) {
 		return nil, connect.NewError(connect.CodeUnavailable,
 			errors.New("the provider's signing keys are out of reach: sign in again in a minute"))

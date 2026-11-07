@@ -95,16 +95,9 @@ func authorize(req *http.Request, key sensitive.Secret) {
 func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refused, error) {
 	ctx, cancel := context.WithTimeout(ctx, x.timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+x.path, bytes.NewReader(x.body))
+	resp, err := g.post(ctx, x, n)
 	if err != nil {
-		return nil, nil, sensitive.NewErr(err)
-	}
-	authorize(req, g.key)
-	req.Header.Set("Content-Type", x.contentType)
-	req.Header.Set("X-Client-Request-Id", x.call.Key+"."+strconv.Itoa(n))
-	resp, err := g.client.Do(req)
-	if err != nil {
-		return nil, nil, transportFailure(ctx, err)
+		return nil, nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, refusalOf(resp), nil
@@ -119,6 +112,24 @@ func (g *Gateway) attempt(ctx context.Context, x exchange, n int) ([]byte, *refu
 	return body, nil, nil
 }
 
+// post sends x's request, the n'th attempt, and returns the answer, whose body the caller reads and closes. It is the
+// one sender (scope.Sender): the request body the encoder wrote goes into the request as it is, with the key authorize
+// writes. A request that failed after it may have been sent fails as transportFailure.
+func (g *Gateway) post(ctx context.Context, x exchange, n int) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+x.path, bytes.NewReader(x.body))
+	if err != nil {
+		return nil, sensitive.NewErr(err)
+	}
+	authorize(req, g.key)
+	req.Header.Set("Content-Type", x.contentType)
+	req.Header.Set("X-Client-Request-Id", x.call.Key+"."+strconv.Itoa(n))
+	resp, err := g.client.Do(req)
+	if err != nil {
+		return nil, transportFailure(ctx, err)
+	}
+	return resp, nil
+}
+
 // readAll reads at most limit bytes and one more, so a longer body shows, then closes body.
 func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 	out, err := io.ReadAll(io.LimitReader(body, limit+1))
@@ -128,9 +139,9 @@ func readAll(body io.ReadCloser, limit int64) ([]byte, error) {
 // transportFailure is a request that failed after it may have been sent: it may have run, so it is never sent again.
 func transportFailure(ctx context.Context, err error) *Failure {
 	if ctx.Err() != nil {
-		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: sensitive.NewErr(err)}
+		return &Failure{Kind: Timeout, Retryable: true, Code: "timeout", cause: causeOf(err)}
 	}
-	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: sensitive.NewErr(err)}
+	return &Failure{Kind: ProviderError, Retryable: true, Code: "transport", cause: causeOf(err)}
 }
 
 // refusalOf reads an error answer. A 429 is a rate limit, asked again, unless its body names a spend limit, which no
@@ -163,7 +174,7 @@ func refusalOf(resp *http.Response) *refused {
 // is a rate limit; a spend code an answer shows joins the list.
 var spendCodes = []string{"insufficient_quota", "credit_balance_exhausted"}
 
-// spendLimit is the spend-limit code a 429's body names, in its error's code or type: a fixed identifier, never the
+// spendLimit is the spend-limit code a 429's body names, in its error's code or type: one of spendCodes, never the
 // body's text.
 func spendLimit(body []byte) (string, bool) {
 	var answer struct {
@@ -180,8 +191,8 @@ func spendLimit(body []byte) (string, bool) {
 		if json.Unmarshal(raw, &code) != nil {
 			continue
 		}
-		if slices.Contains(spendCodes, code) {
-			return code, true
+		if i := slices.Index(spendCodes, code); i >= 0 {
+			return spendCodes[i], true
 		}
 	}
 	return "", false

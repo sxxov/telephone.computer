@@ -90,7 +90,10 @@ type provider struct {
 	issuers   []string
 	audiences jwt.Audience
 	algorithm jose.SignatureAlgorithm
-	key       func(ctx context.Context, kid string) (any, error)
+	// key fetches the public key a token names; or, when nil, the provider signs with secret, the development
+	// provider's key, which stays a Secret in the Checker until verify reveals it.
+	key    func(ctx context.Context, kid string) (any, error)
+	secret sensitive.Secret
 }
 
 // New returns a Checker for the providers cfg offers, which fetches Apple's and Google's keys through client and logs
@@ -104,17 +107,20 @@ func New(cfg config.Identity, restored time.Time, client *http.Client, logger *s
 	}
 	if len(cfg.Apple) > 0 {
 		keys := newKeySet(apiv1.Provider_PROVIDER_APPLE, AppleKeys, client, logger)
-		c.providers[apiv1.Provider_PROVIDER_APPLE] = provider{appleIssuers, cfg.Apple, jose.RS256, keys.key}
+		c.providers[apiv1.Provider_PROVIDER_APPLE] = provider{
+			issuers: appleIssuers, audiences: cfg.Apple, algorithm: jose.RS256, key: keys.key,
+		}
 	}
 	if len(cfg.Google) > 0 {
 		keys := newKeySet(apiv1.Provider_PROVIDER_GOOGLE, GoogleKeys, client, logger)
-		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{googleIssuers, cfg.Google, jose.RS256, keys.key}
+		c.providers[apiv1.Provider_PROVIDER_GOOGLE] = provider{
+			issuers: googleIssuers, audiences: cfg.Google, algorithm: jose.RS256, key: keys.key,
+		}
 	}
 	if cfg.DevKey.Len() > 0 {
-		// The key stays a Secret in the Checker, revealed only for the check that needs it.
-		key := cfg.DevKey
-		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{[]string{DevIssuer}, []string{DevAudience}, jose.HS256,
-			func(context.Context, string) (any, error) { return []byte(sensitive.RevealSecret(key)), nil }}
+		c.providers[apiv1.Provider_PROVIDER_DEV] = provider{
+			issuers: []string{DevIssuer}, audiences: []string{DevAudience}, algorithm: jose.HS256, secret: cfg.DevKey,
+		}
 	}
 	return c
 }
@@ -132,17 +138,28 @@ type claims struct {
 
 // Check returns who token names, when it passes every check for provider at now, as the token of the device that
 // made nonce. Its error is one of the Err values, ErrUnavailable among them.
-func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce string, now time.Time) (Identity, error) {
+func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce sensitive.Secret, now time.Time) (Identity,
+	error) {
 	prov, ok := c.providers[p]
 	if !ok {
 		return Identity{}, ErrNotOffered
 	}
-	tok, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{prov.algorithm})
+	return verify(ctx, prov, token, nonce, now, c.issuedAfter)
+}
+
+// verify is Check's check of a token of a provider the server offers, at now, which refuses one issued before
+// issuedAfter (the Checker's). It is the sign-in's secrets' one consumer (scope.Encoders), the one place the package
+// reveals the token, the nonce and the development provider's key.
+func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, now, issuedAfter time.Time) (Identity,
+	error) {
+	tok, err := jwt.ParseSigned(sensitive.RevealSecret(token), []jose.SignatureAlgorithm{prov.algorithm})
 	if err != nil || len(tok.Headers) != 1 {
 		return Identity{}, ErrMalformed
 	}
-	key, err := prov.key(ctx, tok.Headers[0].KeyID)
-	if err != nil {
+	var key any
+	if prov.key == nil {
+		key = []byte(sensitive.RevealSecret(prov.secret))
+	} else if key, err = prov.key(ctx, tok.Headers[0].KeyID); err != nil {
 		return Identity{}, err
 	}
 	var cl claims
@@ -155,12 +172,13 @@ func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce stri
 	if err := cl.ValidateWithLeeway(jwt.Expected{AnyAudience: prov.audiences, Time: now}, leeway); err != nil {
 		return Identity{}, refusal(err)
 	}
+	made := digest.Sum(digest.SignInNonce, sensitive.RevealSecret(nonce))
 	switch {
 	case cl.Expiry == nil:
 		return Identity{}, ErrExpired
-	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)) || !cl.IssuedAt.Time().After(c.issuedAfter):
+	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)) || !cl.IssuedAt.Time().After(issuedAfter):
 		return Identity{}, ErrIssuedAt
-	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(digest.Sum(digest.SignInNonce, nonce))) != 1:
+	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(made)) != 1:
 		return Identity{}, ErrNonce
 	case cl.Subject == "":
 		return Identity{}, ErrSubject

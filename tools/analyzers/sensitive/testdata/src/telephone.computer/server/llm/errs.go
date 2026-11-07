@@ -14,9 +14,14 @@ import (
 
 // Failure is the package's own error: its text is its own.
 type Failure struct {
+	Kind  Kind
 	Code  string
 	cause error
 }
+
+type Kind string
+
+const ProviderError Kind = "provider_error"
 
 func (f *Failure) Error() string { return f.Code }
 

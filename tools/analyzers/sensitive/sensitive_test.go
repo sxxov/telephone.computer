@@ -1,21 +1,72 @@
 package sensitive_test
 
 import (
+	"go/types"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis/analysistest"
+	"golang.org/x/tools/go/packages"
 
 	"telephone.computer/tools/analyzers/sensitive"
+	"telephone.computer/tools/internal/scope"
 )
 
 func TestSensitive(t *testing.T) {
 	t.Parallel()
 	analysistest.Run(t, analysistest.TestData(), sensitive.Analyzer,
 		"telephone.computer/server/api",
+		"telephone.computer/server/identity/idtoken",
 		"telephone.computer/server/identity/session",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
 		"telephone.computer/server/replica",
 		"telephone.computer/shared/sensitive",
 	)
+}
+
+// The rule names the encoders, the secrets' consumers, the sender and the calls that answer by their full names: each
+// is a function the server declares, so a renamed one fails here instead of leaving its rule following nothing.
+func TestTheNamedFunctionsAreDeclared(t *testing.T) {
+	t.Parallel()
+	named := slices.Concat(scope.Encoders, []string{scope.Sender}, scope.Answers)
+	var paths []string
+	for _, name := range named {
+		path := strings.TrimPrefix(name, "(*")
+		slash := strings.LastIndex(path, "/")
+		path = path[:slash+strings.Index(path[slash:], ".")]
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	pkgs, err := packages.Load(&packages.Config{ // from source, which declares the unexported functions
+		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo,
+	}, paths...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []string
+	for _, pkg := range pkgs {
+		if pkg.Types == nil {
+			t.Fatalf("%s has no types: %v", pkg.PkgPath, pkg.Errors)
+		}
+		for _, name := range pkg.Types.Scope().Names() {
+			switch obj := pkg.Types.Scope().Lookup(name).(type) {
+			case *types.Func:
+				declared = append(declared, obj.FullName())
+			case *types.TypeName:
+				if named, ok := obj.Type().(*types.Named); ok {
+					for method := range named.Methods() {
+						declared = append(declared, method.FullName())
+					}
+				}
+			}
+		}
+	}
+	for _, name := range named {
+		if !slices.Contains(declared, name) {
+			t.Errorf("%s is not declared: the sensitive analyzer names it in tools/internal/scope", name)
+		}
+	}
 }

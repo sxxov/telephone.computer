@@ -2,114 +2,102 @@ package sensitive
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 
-	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/names"
-	"telephone.computer/tools/internal/scope"
 )
 
 // The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests. An error made outside them
-// may print what it was given, so the rule reports a return statement whose error may come from another package's
-// function or method, an interface method of another package (ctx.Err, Close), a package variable of another package,
-// or a parameter of an exported function or of a function literal, unless sensitive.NewErr wraps it. It follows
-// local variables by all their assignments and unexported functions' parameters through their calls; errors.New of a
-// constant, and errors.Join and fmt.Errorf of clean errors, are clean.
+// may print what it was given, so the rule reports a return of a value that holds an error (holdsError: an error, a
+// type that implements error, an interface that may be one, or a content-path struct with such a field) that may
+// have been made elsewhere, unless sensitive.NewErr wraps it: what another package's function or method returns, what
+// any interface's method returns (the content path's own interfaces' too, whose implementations may be anyone's), what
+// recover returns, a package variable of another package, a parameter of a function literal or of a function whose
+// callers are unknown (exported, or used other than called), errors.New of anything but a constant, and errors.Join,
+// fmt.Errorf or another package's error literal given anything but constants, numbers, bools and clean errors. A
+// function whose callers are unknown that hands them such an error through a parameter is reported where it writes it.
+// A function literal handed to another package returns to that package's code, so its returns are not reported.
 //
-// It is a first cut. Errors still get past it as concrete error types, through sensitive.Err and errors.As, through
-// out-parameters, channels and structs, and through interface methods and fields the content path declares, which it
-// trusts. They close before raw content reaches the server.
+// It follows local variables by every assignment, send (on a channel), errors.As target and type-switch binding;
+// the parameters of functions the package only calls, through their calls, and what such a function writes through a
+// parameter (a pointer, a slice, a map, a channel) back to its callers' arguments; and the package's struct fields by
+// every assignment and literal that sets them, so a field is clean only when each is. The content path's own
+// functions count as clean, since their own returns are checked in turn. The flow rule (flow.go) asks it which errors
+// are foreign, and reports them wherever else they go.
 
 // errs checks one content-path package's returns.
 type errs struct {
-	pass *analysis.Pass
-	// sources are what each local variable, or an element of it, is assigned.
+	*index
+	// sources are what each local variable, or what it refers to, is assigned; fields, each of the package's struct
+	// fields; outs, what each parameter's function writes through it.
 	sources map[*types.Var][]ast.Expr
-	// params are each declared parameter's function and index; a function literal's have no function.
-	params map[*types.Var]param
-	// calls are each static call of a function of the package; values, the functions used other than called.
-	calls  map[*types.Func][]*ast.CallExpr
-	values map[*types.Func]bool
+	fields  map[*types.Var][]ast.Expr
+	outs    map[*types.Var][]ast.Expr
 	// handed are the function literals handed to another package.
 	handed map[*ast.FuncLit]bool
-	// visiting holds the variables being decided, which count as clean: a cycle adds no foreign source.
+	// visiting holds the variables and fields being decided, which count as clean: a cycle adds no foreign source.
 	visiting map[*types.Var]bool
-}
-
-type param struct {
-	fn       *types.Func
-	index    int
-	variadic bool
-	exported bool
+	// decided are the variables decided outside any cycle, and whether each is clean.
+	decided map[*types.Var]bool
 }
 
 var errorType = types.Universe.Lookup("error").Type()
 
-// checkErrors reports each return, outside tests, of an error that may be foreign.
-func checkErrors(pass *analysis.Pass) {
+// errorFace is error's interface, for implements.
+var errorFace = errorType.Underlying().(*types.Interface)
+
+// checkErrors reports each return, outside tests, of an error that may be foreign, and returns the rule for the flow
+// rule to ask.
+func checkErrors(x *index) *errs {
 	e := &errs{
-		pass: pass, sources: map[*types.Var][]ast.Expr{}, params: map[*types.Var]param{},
-		calls: map[*types.Func][]*ast.CallExpr{}, values: map[*types.Func]bool{}, handed: map[*ast.FuncLit]bool{}, visiting: map[*types.Var]bool{},
+		index: x, sources: map[*types.Var][]ast.Expr{}, fields: map[*types.Var][]ast.Expr{},
+		outs: map[*types.Var][]ast.Expr{}, handed: map[*ast.FuncLit]bool{}, visiting: map[*types.Var]bool{},
+		decided: map[*types.Var]bool{},
 	}
-	var files []*ast.File
-	called := map[*ast.Ident]bool{}
-	for _, file := range pass.Files {
-		if !scope.TestFile(pass, file) {
-			files = append(files, file)
-			e.index(file, called)
-			continue
-		}
-		ast.Inspect(file, func(node ast.Node) bool { // a test's calls pass nothing that leaves
-			if call, ok := node.(*ast.CallExpr); ok {
-				called[names.Ident(call.Fun)] = true
-			}
-			return true
-		})
+	for _, file := range x.files {
+		e.record(file)
 	}
-	for ident, obj := range pass.TypesInfo.Uses {
-		if fn, ok := obj.(*types.Func); ok && fn.Pkg() == pass.Pkg && !called[ident] {
-			e.values[fn] = true
-		}
-	}
-	for _, file := range files {
+	e.handBack()
+	for _, file := range x.files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.FuncDecl:
-				if fn, ok := pass.TypesInfo.Defs[node.Name].(*types.Func); ok && node.Body != nil {
+				if fn, ok := x.pass.TypesInfo.Defs[node.Name].(*types.Func); ok && node.Body != nil {
 					e.returns(fn.Signature(), node.Body)
+					if x.open(fn) {
+						e.handsBack(node.Type.Params)
+					}
 				}
 			case *ast.FuncLit:
-				if sig, ok := pass.TypesInfo.TypeOf(node).(*types.Signature); ok && !e.handed[node] {
+				if sig, ok := x.pass.TypesInfo.TypeOf(node).(*types.Signature); ok && !e.handed[node] {
 					e.returns(sig, node.Body)
 				}
 			}
 			return true
 		})
 	}
+	return e
 }
 
-// index records file's assignments, parameters and calls, and the identifiers its calls name their functions by.
-func (e *errs) index(file *ast.File, called map[*ast.Ident]bool) {
+// record records file's assignments, sends, errors.As targets and type-switch bindings, and the function literals it
+// hands to another package.
+func (e *errs) record(file *ast.File) {
 	info := e.pass.TypesInfo
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.AssignStmt:
 			for i, lhs := range node.Lhs {
-				e.assign(lhs, node.Rhs[min(i, len(node.Rhs)-1)])
+				rhs := node.Rhs[min(i, len(node.Rhs)-1)]
+				e.assign(lhs, rhs)
 				if field, ok := ast.Unparen(lhs).(*ast.SelectorExpr); ok && !mine(info.ObjectOf(field.Sel)) {
-					e.hand(node.Rhs[min(i, len(node.Rhs)-1)])
+					e.hand(rhs)
 				}
 			}
 		case *ast.CompositeLit:
-			if named, ok := types.Unalias(info.TypeOf(node)).(*types.Named); ok && !mine(named.Obj()) {
-				for _, elt := range node.Elts {
-					if kv, ok := elt.(*ast.KeyValueExpr); ok {
-						e.hand(kv.Value)
-					}
-				}
-			}
+			e.literal(node)
 		case *ast.ValueSpec:
 			for i, name := range node.Names {
 				if len(node.Values) > 0 {
@@ -117,19 +105,27 @@ func (e *errs) index(file *ast.File, called map[*ast.Ident]bool) {
 				}
 			}
 		case *ast.RangeStmt:
-			if node.Value != nil {
+			switch _, channel := info.TypeOf(node.X).Underlying().(*types.Chan); {
+			case channel && node.Key != nil:
+				e.assign(node.Key, node.X)
+			case node.Value != nil:
 				e.assign(node.Value, node.X)
 			}
-		case *ast.FuncDecl:
-			fn, _ := info.Defs[node.Name].(*types.Func)
-			e.declare(node.Type, fn, node.Name.IsExported())
-		case *ast.FuncLit:
-			e.declare(node.Type, nil, false)
+		case *ast.SendStmt:
+			e.through(node.Chan, node.Value)
+		case *ast.TypeSwitchStmt:
+			if assign, ok := node.Assign.(*ast.AssignStmt); ok {
+				switched := assign.Rhs[0].(*ast.TypeAssertExpr).X
+				for _, clause := range node.Body.List {
+					if v, ok := info.Implicits[clause].(*types.Var); ok {
+						e.sources[v] = append(e.sources[v], switched)
+					}
+				}
+			}
 		case *ast.CallExpr:
 			fn := typeutil.StaticCallee(info, node)
-			if fn != nil && fn.Pkg() == e.pass.Pkg {
-				e.calls[fn] = append(e.calls[fn], node)
-				called[names.Ident(node.Fun)] = true
+			if fn != nil && fn.FullName() == "errors.As" && len(node.Args) == 2 {
+				e.through(node.Args[1], node.Args[0])
 			}
 			if fn != nil && !mine(fn) {
 				for _, arg := range node.Args {
@@ -141,6 +137,30 @@ func (e *errs) index(file *ast.File, called map[*ast.Ident]bool) {
 	})
 }
 
+// literal records a struct literal's elements as its fields' sources, and hands another package's struct its function
+// literals.
+func (e *errs) literal(lit *ast.CompositeLit) {
+	t := e.pass.TypesInfo.TypeOf(lit)
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	named, _ := types.Unalias(t).(*types.Named)
+	for i, elt := range lit.Elts {
+		field, value := st.Field(min(i, st.NumFields()-1)), elt
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			field, _ = e.pass.TypesInfo.ObjectOf(names.Ident(kv.Key)).(*types.Var)
+			value = kv.Value
+		}
+		if field != nil {
+			e.fields[field.Origin()] = append(e.fields[field.Origin()], value)
+		}
+		if named != nil && !mine(named.Obj()) {
+			e.hand(value)
+		}
+	}
+}
+
 // hand records x when it is a function literal handed to another package: what it returns goes to that package's
 // code, whose results are foreign where the content path receives them.
 func (e *errs) hand(x ast.Expr) {
@@ -149,29 +169,89 @@ func (e *errs) hand(x ast.Expr) {
 	}
 }
 
+// assign records rhs as what lhs holds: a variable, a field, or what a pointer, slice or map lhs indexes or
+// dereferences refers to.
 func (e *errs) assign(lhs, rhs ast.Expr) {
 	switch lhs := ast.Unparen(lhs).(type) {
 	case *ast.Ident:
 		if v, ok := e.pass.TypesInfo.ObjectOf(lhs).(*types.Var); ok {
 			e.sources[v] = append(e.sources[v], rhs)
 		}
+	case *ast.SelectorExpr:
+		if sel := e.pass.TypesInfo.Selections[lhs]; sel != nil && sel.Kind() == types.FieldVal {
+			field := sel.Obj().(*types.Var).Origin()
+			e.fields[field] = append(e.fields[field], rhs)
+		}
 	case *ast.IndexExpr:
-		e.assign(lhs.X, rhs)
+		e.through(lhs.X, rhs)
+	case *ast.StarExpr:
+		e.through(lhs.X, rhs)
 	}
 }
 
-func (e *errs) declare(ft *ast.FuncType, fn *types.Func, exported bool) {
-	i := 0
-	for _, field := range ft.Params.List {
-		_, variadic := field.Type.(*ast.Ellipsis)
-		for _, name := range field.Names {
-			if v, ok := e.pass.TypesInfo.Defs[name].(*types.Var); ok {
-				e.params[v] = param{fn: fn, index: i, variadic: variadic, exported: exported}
+// through records rhs written through x, into what x refers to: a variable's, and its function's caller's when the
+// variable is a parameter.
+func (e *errs) through(x, rhs ast.Expr) {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		e.assign(x, rhs)
+		if v, ok := e.pass.TypesInfo.ObjectOf(x).(*types.Var); ok {
+			if _, ok := e.params[v]; ok {
+				e.outs[v] = append(e.outs[v], rhs)
 			}
-			i++
 		}
-		if len(field.Names) == 0 {
-			i++
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			e.assign(x.X, rhs)
+		}
+	case *ast.IndexExpr:
+		e.through(x.X, rhs)
+	case *ast.SliceExpr:
+		e.through(x.X, rhs)
+	case *ast.StarExpr:
+		e.through(x.X, rhs)
+	case *ast.SelectorExpr:
+		e.assign(x, rhs)
+	}
+}
+
+// handBack hands what each unexported function writes through a parameter to each of its calls' arguments, until no
+// call adds one: a function may write through a parameter what its callee wrote.
+func (e *errs) handBack() {
+	done := map[[2]ast.Expr]bool{}
+	for added := true; added; {
+		added = false
+		for v, p := range e.params {
+			if p.fn == nil || e.open(p.fn) {
+				continue
+			}
+			for _, call := range e.calls[p.fn] {
+				for _, arg := range args(call, p) {
+					for _, rhs := range e.outs[v] {
+						if !done[[2]ast.Expr{arg, rhs}] {
+							done[[2]ast.Expr{arg, rhs}] = true
+							e.through(arg, rhs)
+							added = true
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// handsBack reports what an open function writes through its parameters, which reaches callers the rule cannot see.
+func (e *errs) handsBack(params *ast.FieldList) {
+	for _, field := range params.List {
+		for _, name := range field.Names {
+			v, _ := e.pass.TypesInfo.Defs[name].(*types.Var)
+			for _, rhs := range e.outs[v] {
+				if e.holdsError(e.pass.TypesInfo.TypeOf(rhs)) && !e.clean(rhs) {
+					e.pass.Reportf(rhs.Pos(), "hands its caller, through a parameter, an error made outside "+
+						"server/ingest and server/llm, whose text may hold what it was given: wrap it in "+
+						"sensitive.NewErr where it enters")
+				}
+			}
 		}
 	}
 }
@@ -187,175 +267,24 @@ func (e *errs) returns(sig *types.Signature, body *ast.BlockStmt) {
 			return !lit
 		case len(ret.Results) == results.Len():
 			for i, x := range ret.Results {
-				if types.Identical(results.At(i).Type(), errorType) && !e.clean(x) {
+				if e.holdsError(results.At(i).Type()) && !e.clean(x) {
 					e.report(x)
 				}
 			}
 		case len(ret.Results) == 0:
-			for i := range results.Len() {
-				if types.Identical(results.At(i).Type(), errorType) && !e.cleanVar(results.At(i)) {
+			for v := range results.Variables() {
+				if e.holdsError(v.Type()) && !e.cleanVar(v) {
 					e.report(ret)
 				}
 			}
-		case len(ret.Results) == 1 && hasError(results) && !e.clean(ret.Results[0]):
+		case len(ret.Results) == 1 && e.holdsError(results) && !e.clean(ret.Results[0]):
 			e.report(ret)
 		}
 		return true
 	})
 }
 
-func hasError(results *types.Tuple) bool {
-	for v := range results.Variables() {
-		if types.Identical(v.Type(), errorType) {
-			return true
-		}
-	}
-	return false
-}
-
 func (e *errs) report(at ast.Node) {
 	e.pass.Reportf(at.Pos(), "returns an error made outside server/ingest and server/llm, whose text may hold what it "+
 		"was given: wrap it in sensitive.NewErr where it enters")
-}
-
-// mine says obj is declared on the content path.
-func mine(obj types.Object) bool {
-	return obj != nil && obj.Pkg() != nil && scope.Under(obj.Pkg().Path(), scope.ContentPath...)
-}
-
-// clean says x holds no foreign error.
-func (e *errs) clean(x ast.Expr) bool {
-	info := e.pass.TypesInfo
-	if tv, ok := info.Types[x]; ok && (tv.IsNil() || tv.Value != nil) {
-		return true
-	}
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		return e.cleanObj(info.Uses[x])
-	case *ast.SelectorExpr:
-		if sel, ok := info.Selections[x]; ok {
-			return mine(sel.Obj())
-		}
-		return e.cleanObj(info.Uses[x.Sel])
-	case *ast.CallExpr:
-		return e.cleanCall(x)
-	case *ast.CompositeLit:
-		if named, ok := types.Unalias(info.TypeOf(x)).(*types.Named); ok && mine(named.Obj()) {
-			return true
-		}
-		for _, elt := range x.Elts {
-			if kv, ok := elt.(*ast.KeyValueExpr); ok {
-				elt = kv.Value
-			}
-			if !e.clean(elt) {
-				return false
-			}
-		}
-		return true
-	case *ast.FuncLit:
-		return true
-	case *ast.UnaryExpr:
-		return e.clean(x.X)
-	case *ast.StarExpr:
-		return e.clean(x.X)
-	case *ast.IndexExpr:
-		return e.clean(x.X)
-	case *ast.SliceExpr:
-		return e.clean(x.X)
-	case *ast.TypeAssertExpr:
-		return e.clean(x.X)
-	}
-	return false
-}
-
-func (e *errs) cleanObj(obj types.Object) bool {
-	switch obj := obj.(type) {
-	case *types.Nil, *types.Const:
-		return true
-	case *types.Func:
-		return mine(obj)
-	case *types.Var:
-		if obj.IsField() || obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
-			return mine(obj)
-		}
-		return e.cleanVar(obj)
-	}
-	return false
-}
-
-// cleanVar says every assignment of a local variable is clean, or, for a parameter, every argument.
-func (e *errs) cleanVar(v *types.Var) bool {
-	if e.visiting[v] {
-		return true
-	}
-	e.visiting[v] = true
-	defer delete(e.visiting, v)
-	if p, ok := e.params[v]; ok {
-		return e.cleanParam(p)
-	}
-	for _, src := range e.sources[v] {
-		if !e.clean(src) {
-			return false
-		}
-	}
-	return true
-}
-
-func (e *errs) cleanParam(p param) bool {
-	if p.fn == nil || p.exported || e.values[p.fn] {
-		return false
-	}
-	for _, call := range e.calls[p.fn] {
-		var args []ast.Expr
-		switch {
-		case p.index >= len(call.Args): // a variadic parameter given nothing
-		case p.variadic && !call.Ellipsis.IsValid():
-			args = call.Args[p.index:]
-		default:
-			args = call.Args[p.index : p.index+1]
-		}
-		for _, arg := range args {
-			if !e.clean(arg) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// cleanCall says what call returns holds no foreign error.
-func (e *errs) cleanCall(call *ast.CallExpr) bool {
-	info := e.pass.TypesInfo
-	if info.Types[call.Fun].IsType() {
-		return e.clean(call.Args[0])
-	}
-	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
-		return b.Name() != "append" || e.cleanArgs(call.Args)
-	}
-	fn := typeutil.StaticCallee(info, call)
-	if fn == nil {
-		return e.clean(call.Fun)
-	}
-	switch fn.FullName() {
-	case scope.Sensitive + ".NewErr":
-		return true
-	case "errors.New":
-		return info.Types[call.Args[0]].Value != nil
-	case "errors.Join", "fmt.Errorf":
-		return e.cleanArgs(call.Args)
-	}
-	return mine(fn)
-}
-
-// cleanArgs says each argument is a constant, a number, a bool or a clean error.
-func (e *errs) cleanArgs(args []ast.Expr) bool {
-	for _, arg := range args {
-		tv := e.pass.TypesInfo.Types[arg]
-		basic, ok := tv.Type.Underlying().(*types.Basic)
-		number := ok && basic.Info()&(types.IsNumeric|types.IsBoolean) != 0
-		if tv.Value == nil && !number && !e.clean(arg) {
-			return false
-		}
-	}
-	return true
 }

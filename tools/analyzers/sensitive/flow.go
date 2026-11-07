@@ -2,214 +2,272 @@ package sensitive
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
-
-	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
-// Where a revealed value may go (RFC §7.4, T7), in server/ingest and server/llm outside tests. The rule follows a
-// value a Reveal function returns, content or llm's API key, through local variables, direct calls to the content
-// path's functions (their parameters and returns), conversions, operators, slicing and composite literals, and reports
-// it reaching another package's function, a field of another package's struct, a package variable, a channel or an
-// exported function's return. It allows sensitive.NewText and NewMedia, the request encoder (scope.Encoders, which
-// writes the key into a request's header too), facts (a length, a comparison), the strings, bytes, unicode, utf8 and
-// base64 packages, and a JSON encoder over a local buffer.
+// Where a revealed value may go (RFC §7.4, T7), outside tests, in the packages that may reveal one: the content path
+// (scope.ContentPath) and the packages that check or use a secret (scope.SecretReaders). A revealed value is what a
+// Reveal function the package may call returns; on the content path, also what the request encoder writes (its
+// results but an error), what an http.Response's Body holds (an OpenAI answer, which may echo what it was sent), and
+// the text and fields of an error made outside the content path (errs.go decides which those are) or made of a revealed
+// value.
 //
-// It is a first cut. Content still gets past it through closures, bare returns and out-parameters, aliases, copy and
-// append, bytes' and strings' writers, the encoder's output, response bodies, interface method calls and struct
-// fields. They close before raw content reaches the server.
+// The rule follows one, within the package, through local variables, by every assignment; range keys and values;
+// type-switch bindings; channels, by their sends; the package's struct fields, by field, so that any value of a type
+// holding a marked field holds it; another package's struct, whose fields hold what it does; the package's functions,
+// by their parameters, results and named results, and what they write through a parameter or the receiver back to
+// their callers' arguments; the function literals and functions passed for a function-typed parameter of a function
+// the package only calls; conversions, operators, indexing, slicing and composite literals, maps' keys too; copy and
+// append, into the slice they write; the destinations a decoder, errors.As or a Read method writes (destinations); the
+// functions of pure and computes, which hand back what they are given and run a function literal with it; and the
+// buffers. A bool is a fact, and so is a number no conversion of a revealed value made: a length, a count, an index,
+// a number parsed or decoded.
+//
+// It reports one going anywhere else: another package's function but those, the other content-path package's too,
+// which follows no parameter of its exported functions; print, println and panic; a call through a function value it
+// does not follow; another package's struct, by literal or field; a package variable, a map key, buffer or slice it
+// holds too; a function literal's return, unless only calls the rule follows run the literal; and, from a function that
+// is exported or used other than called, a return, an assignment to a named result, and a write (a send, a copy, a
+// decoder's) through a parameter or the receiver. What an answer holds may go back to the gateway's caller as the
+// results, but an error, of the calls scope.Answers names.
+//
+// It allows sensitive's wrapping functions; the encoders and the secrets' consumers (scope.Encoders), and the one
+// sender (scope.Sender), which sends what the encoder wrote to OpenAI, whose bodies it does not read; a buffer that
+// stays, and a JSON encoder made over one; and Close and Error. On the content path, it also reports an error made
+// outside it going anywhere but where errs.go follows it (an assignment, a send, a return, a struct of the package's), a
+// destination, a builtin, errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its
+// methods' and fields' results are followed as revealed values. Reflection's way around the values is nounsafe's to
+// report.
 
-// pure are the packages whose functions only compute: what they return from a revealed value is revealed too.
-var pure = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "encoding/base64"}
+// mark says what a value holds.
+type mark uint8
+
+const (
+	// revealed is what a Reveal function returned, or an error's text where the error was made outside the content
+	// path.
+	revealed mark = 1 << iota
+	// answered is what an OpenAI answer's body held.
+	answered
+)
+
+// pure are the packages whose functions only compute: what one hands back from a revealed value is revealed too. A
+// function that returns nothing, or takes a writer, does more than compute (isPure).
+var pure = []string{
+	"bytes", "encoding/base64", "io", "maps", "math", "regexp", "slices", "strconv", "strings", "time", "unicode",
+	"unicode/utf16", "unicode/utf8",
+}
+
+// computes are other packages' functions that compute alike: a JSON decoder made over a revealed reader decodes
+// revealed values.
+var computes = []string{
+	"encoding/json.Marshal", "encoding/json.MarshalIndent", "encoding/json.Valid", "encoding/json.NewDecoder",
+	"errors.Is", "errors.Join", "errors.Unwrap",
+}
+
+// destinations are, by function, the argument a function writes into what its other arguments or its receiver hold.
+// Read and ReadAt methods write into their first.
+var destinations = map[string]int{
+	"encoding/json.Unmarshal": 1, "(*encoding/json.Decoder).Decode": 0, "errors.As": 1, "io.ReadFull": 1,
+	"io.ReadAtLeast": 1, "unicode/utf8.EncodeRune": 0,
+}
 
 // buffers are the in-memory types whose methods may take a revealed value, which their value then holds.
 var buffers = []string{"bytes.Buffer", "strings.Builder"}
 
-// flow checks one content-path package.
+// answerBody is the field an OpenAI answer is read from.
+const answerBody = "net/http.Response.Body"
+
+// flow checks one package.
 type flow struct {
-	pass    *analysis.Pass
-	tainted map[*types.Var]bool
-	// returning are the content path's functions that return a revealed value.
-	returning map[*types.Func]bool
-	// sources are each local variable's assignments, for an encoder's buffer.
+	*index
+	// errs is the content path's error rule, which says which errors were made outside it; nil elsewhere, where
+	// content says the package is not on the content path.
+	errs    *errs
+	content bool
+	// vars are the package's variables that hold a revealed value; fields, its struct fields; outs, what a function
+	// writes through each parameter; returning and lits, what each function's and function literal's results hold.
+	vars, fields, outs map[*types.Var]mark
+	returning          map[*types.Func][]mark
+	lits               map[*ast.FuncLit][]mark
+	// callees are what the calls of a function-typed parameter's function pass it: function literals and declarations.
+	// unknown says one passes something else. kept are the function literals only followed calls run.
+	callees map[*types.Var][]ast.Node
+	unknown map[*types.Var]bool
+	kept    map[*ast.FuncLit]bool
+	// sources are each local variable's assignments, for a JSON encoder's buffer.
 	sources map[*types.Var][]ast.Expr
+	// held is what each type holds through its fields, found since fields last changed.
+	held    map[types.Type]mark
+	changed bool
 }
 
-// checkFlow reports each use, outside tests and the request encoder, of a revealed value that may let it out.
-func checkFlow(pass *analysis.Pass) {
+// checkFlow reports each use, outside tests, the encoders and the sender, of a revealed value that may let it out. e
+// is the content path's error rule, or nil off it.
+func checkFlow(x *index, e *errs) {
 	f := &flow{
-		pass: pass, tainted: map[*types.Var]bool{}, returning: map[*types.Func]bool{}, sources: map[*types.Var][]ast.Expr{},
+		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...), vars: map[*types.Var]mark{},
+		fields: map[*types.Var]mark{}, outs: map[*types.Var]mark{}, returning: map[*types.Func][]mark{},
+		lits: map[*ast.FuncLit][]mark{}, callees: map[*types.Var][]ast.Node{}, unknown: map[*types.Var]bool{},
+		kept: map[*ast.FuncLit]bool{}, sources: map[*types.Var][]ast.Expr{}, held: map[types.Type]mark{},
 	}
 	var bodies []*ast.FuncDecl
-	for _, file := range pass.Files {
-		if scope.TestFile(pass, file) {
-			continue
-		}
-		for _, decl := range file.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil && !f.encoder(pass.TypesInfo.Defs[fn.Name]) {
-				bodies = append(bodies, fn)
-			}
+	for fn, decl := range x.decls {
+		if !f.encoder(fn) && !f.sender(fn) {
+			bodies = append(bodies, decl)
 		}
 	}
-	for changed := true; changed; {
-		changed = false
-		for _, fn := range bodies {
-			ast.Inspect(fn.Body, func(node ast.Node) bool {
-				changed = f.spread(node) || changed
+	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
+	f.follow()
+	for f.changed = true; f.changed; {
+		f.changed = false
+		for _, decl := range bodies {
+			ast.Inspect(decl.Body, func(node ast.Node) bool {
+				f.spread(node)
 				return true
 			})
-			changed = f.returns(fn) || changed
+			f.returns(decl)
 		}
 	}
-	for _, fn := range bodies {
-		f.check(fn)
+	for _, decl := range bodies {
+		f.check(decl)
 	}
 }
 
-// encoder says obj is the request encoder.
-func (f *flow) encoder(obj types.Object) bool {
-	fn, ok := obj.(*types.Func)
-	return ok && slices.Contains(scope.Encoders, fn.FullName())
-}
-
-// fact says a value of type t holds no content: a bool, a number, an error, or a tuple of them. errs.go's rule holds
-// an error only where the content path returns it.
-func fact(t types.Type) bool {
-	if tuple, ok := t.(*types.Tuple); ok {
-		for v := range tuple.Variables() {
-			if !fact(v.Type()) {
-				return false
-			}
+// follow finds what each function-typed parameter of an unexported function, used only by calling it, is given.
+func (f *flow) follow() {
+	for v, p := range f.params {
+		if _, ok := v.Type().Underlying().(*types.Signature); !ok || p.fn == nil {
+			continue
 		}
-		return true
-	}
-	if types.Identical(t, errorType) {
-		return true
-	}
-	basic, ok := t.Underlying().(*types.Basic)
-	return ok && basic.Info()&(types.IsBoolean|types.IsNumeric) != 0 && basic.Kind() != types.Byte &&
-		basic.Kind() != types.Rune
-}
-
-// spread marks what node makes revealed: the variables assigned a revealed value, and the parameters a call passes
-// one to. It says whether it marked one.
-func (f *flow) spread(node ast.Node) bool {
-	info := f.pass.TypesInfo
-	marked := false
-	mark := func(v *types.Var) {
-		if v != nil && !f.tainted[v] && !fact(v.Type()) {
-			f.tainted[v], marked = true, true
+		if f.open(p.fn) {
+			f.unknown[v] = true
+			continue
 		}
-	}
-	switch node := node.(type) {
-	case *ast.AssignStmt:
-		for i, lhs := range node.Lhs {
-			rhs := node.Rhs[min(i, len(node.Rhs)-1)]
-			if v := root(info, lhs); v != nil {
-				if !slices.Contains(f.sources[v], rhs) {
-					f.sources[v] = append(f.sources[v], rhs)
-				}
-				if f.revealed(rhs) {
-					mark(v)
+		for _, call := range f.calls[p.fn.Origin()] {
+			for _, arg := range args(call, p) {
+				switch arg := ast.Unparen(arg).(type) {
+				case *ast.FuncLit:
+					f.callees[v] = append(f.callees[v], arg)
+				default:
+					fn, ok := f.pass.TypesInfo.ObjectOf(names.Ident(arg)).(*types.Func)
+					if decl := f.decls[fn]; ok && decl != nil && fn.Pkg() == f.pass.Pkg {
+						f.callees[v] = append(f.callees[v], decl)
+					} else {
+						f.unknown[v] = true
+					}
 				}
 			}
 		}
-	case *ast.ValueSpec:
-		for i, name := range node.Names {
-			if len(node.Values) > 0 && f.revealed(node.Values[min(i, len(node.Values)-1)]) {
-				mark(root(info, name))
+	}
+	for v, callees := range f.callees {
+		for _, callee := range callees {
+			if lit, ok := callee.(*ast.FuncLit); ok && !f.unknown[v] {
+				f.kept[lit] = true
 			}
 		}
-	case *ast.RangeStmt:
-		if f.revealed(node.X) {
-			mark(root(info, node.Key))
-			mark(root(info, node.Value))
-		}
-	case *ast.CallExpr:
-		fn := typeutil.StaticCallee(info, node)
-		if fn == nil || !mine(fn) || f.encoder(fn) {
-			break
-		}
-		params := fn.Signature().Params()
-		for i, arg := range node.Args {
-			if f.revealed(arg) && params.Len() > 0 {
-				mark(params.At(min(i, params.Len()-1)))
-			}
-		}
-		if sel, ok := ast.Unparen(node.Fun).(*ast.SelectorExpr); ok && fn.Signature().Recv() != nil &&
-			f.revealed(sel.X) {
-			mark(fn.Signature().Recv())
-		}
 	}
-	if call, ok := node.(*ast.CallExpr); ok {
-		f.buffer(call, mark)
-	}
-	return marked
 }
 
-// buffer marks the in-memory buffer a call writes a revealed value into: a buffer's own, or a JSON encoder's over one.
-func (f *flow) buffer(call *ast.CallExpr, mark func(*types.Var)) {
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok || !slices.ContainsFunc(call.Args, f.revealed) {
+// encoder says fn is an encoder or a secret's consumer (scope.Encoders); sender, the one sender (scope.Sender).
+func (f *flow) encoder(fn *types.Func) bool {
+	return fn != nil && slices.Contains(scope.Encoders, fn.FullName())
+}
+
+func (f *flow) sender(fn *types.Func) bool { return fn != nil && fn.FullName() == scope.Sender }
+
+// markVar marks v as holding m, but what its type holds anyway: a variable of a struct whose field is marked holds
+// that field's mark alone, so its other fields hold none.
+func (f *flow) markVar(v *types.Var, m mark) {
+	if v == nil {
 		return
 	}
-	switch receiver := typeName(f.pass.TypesInfo.TypeOf(sel.X)); {
-	case slices.Contains(buffers, receiver):
-		mark(root(f.pass.TypesInfo, sel.X))
-	case receiver == "encoding/json.Encoder":
-		mark(f.encodesInto(sel.X))
+	if m &^= f.typed(v.Type()); m == 0 || f.vars[v]|m == f.vars[v] || boolean(v.Type()) {
+		return
+	}
+	f.vars[v] |= m
+	f.changed = true
+}
+
+func (f *flow) markField(v *types.Var, m mark) {
+	if v = v.Origin(); m == 0 || boolean(v.Type()) {
+		return
+	}
+	if m &^= f.typed(v.Type()); m == 0 || f.fields[v]|m == f.fields[v] {
+		return
+	}
+	f.fields[v] |= m
+	f.changed = true
+	clear(f.held)
+}
+
+func (f *flow) markOut(v *types.Var, m mark) {
+	if m != 0 && f.outs[v]|m != f.outs[v] {
+		f.outs[v] |= m
+		f.changed = true
 	}
 }
 
-// encodesInto is the in-memory buffer a JSON encoder variable was made over, or nil.
-func (f *flow) encodesInto(x ast.Expr) *types.Var {
-	v := root(f.pass.TypesInfo, x)
-	if v == nil || len(f.sources[v]) != 1 {
-		return nil
+func (f *flow) markResult(fn *types.Func, i int, m mark) {
+	results := fn.Signature().Results()
+	if m == 0 || i >= results.Len() {
+		return
 	}
-	call, ok := ast.Unparen(f.sources[v][0]).(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 {
-		return nil
+	if f.returning[fn] == nil {
+		f.returning[fn] = make([]mark, results.Len())
 	}
-	if fn := typeutil.StaticCallee(f.pass.TypesInfo, call); fn == nil || fn.FullName() != "encoding/json.NewEncoder" {
-		return nil
+	if f.returning[fn][i]|m != f.returning[fn][i] {
+		f.returning[fn][i] |= m
+		f.changed = true
 	}
-	if buf := root(f.pass.TypesInfo, call.Args[0]); buf != nil && slices.Contains(buffers, typeName(buf.Type())) {
-		return buf
-	}
-	return nil
 }
 
-// typeName is the package path and name of t's named type, through an alias and a pointer, or "".
-func typeName(t types.Type) string {
-	if n := names.Named(t); n != nil && n.Obj().Pkg() != nil {
-		return n.Obj().Pkg().Path() + "." + n.Obj().Name()
+// write marks what lhs names as holding m: a variable, a field, or what a pointer, slice, map or channel refers to.
+// through says the write goes through lhs into what it refers to, which a parameter's caller sees.
+func (f *flow) write(lhs ast.Expr, m mark, through bool) {
+	if m == 0 {
+		return
 	}
-	return ""
-}
-
-// root is the local variable an expression names, through fields, elements, dereferences and address-taking, or nil.
-func root(info *types.Info, x ast.Expr) *types.Var {
-	switch x := ast.Unparen(x).(type) {
+	info := f.pass.TypesInfo
+	switch lhs := ast.Unparen(lhs).(type) {
 	case *ast.Ident:
-		if v, ok := info.ObjectOf(x).(*types.Var); ok && !v.IsField() && (v.Pkg() == nil || v.Parent() != v.Pkg().Scope()) {
-			return v
+		v, ok := info.ObjectOf(lhs).(*types.Var)
+		if !ok || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
+			return
+		}
+		f.markVar(v, m)
+		if _, param := f.params[v]; through && (param || f.receivers[v] != nil) {
+			f.markOut(v, m)
+		}
+		if r, ok := f.results[v]; ok {
+			f.markResult(r.fn, r.index, m)
 		}
 	case *ast.SelectorExpr:
-		if _, ok := info.Selections[x]; ok {
-			return root(info, x.X)
+		if sel := info.Selections[lhs]; sel != nil && sel.Kind() == types.FieldVal {
+			f.markField(sel.Obj().(*types.Var), m)
 		}
 	case *ast.IndexExpr:
-		return root(info, x.X)
+		f.write(lhs.X, m, through || reference(info.TypeOf(lhs.X)))
+	case *ast.SliceExpr:
+		f.write(lhs.X, m, through || reference(info.TypeOf(lhs.X)))
 	case *ast.StarExpr:
-		return root(info, x.X)
+		f.write(lhs.X, m, true)
 	case *ast.UnaryExpr:
-		return root(info, x.X)
+		if lhs.Op == token.AND {
+			f.write(lhs.X, m, through)
+		}
 	}
-	return nil
+}
+
+// reference says a value of type t refers to what a write through it changes: a pointer, slice, map or channel.
+func reference(t types.Type) bool {
+	switch t.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map, *types.Chan:
+		return true
+	}
+	return false
 }

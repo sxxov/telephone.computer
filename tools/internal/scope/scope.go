@@ -31,10 +31,22 @@ const Sensitive = Root + "/shared/sensitive"
 // reveal raw content (sensitive.RevealText and RevealMedia), and they hold the content path's own rules.
 var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 
-// Encoders are the request encoder: the functions of server/llm that write a request, content into its body and the
-// API key into its header, the one place on the content path a revealed value may go as it is
-// (tools/analyzers/sensitive).
-var Encoders = []string{Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize"}
+// Encoders are the request encoder and the secrets' consumers, the one place a revealed value may go as it is
+// (tools/analyzers/sensitive), whose bodies the rule does not read: server/llm's functions that write a request's body,
+// whose output holds the content it was given, and the one function per secret that uses it: the API key into a
+// request's header, the bucket's key into the storage client's signer, and a sign-in's ID token, its nonce and the
+// development key into the token's check.
+var Encoders = []string{
+	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
+	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
+}
+
+// Sender is the one function that sends what the request encoder wrote, to OpenAI.
+const Sender = "(*" + Root + "/server/llm.Gateway).post"
+
+// Answers are the gateway's calls whose results, but an error, may hold what an OpenAI answer held: the memories it
+// extracted and the messages it classified, which the pipeline keeps.
+var Answers = []string{"(*" + Root + "/server/llm.Gateway).Extract", "(*" + Root + "/server/llm.Gateway).Classify"}
 
 // SecretReaders are the packages that check or use a secret, a credential: they may reveal one
 // (sensitive.RevealSecret). server/identity checks the sign-in providers' ID tokens and issues and checks sessions;

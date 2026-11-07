@@ -2,14 +2,15 @@
 // print as [redacted]. Only server/ingest and server/llm may reveal raw content, through sensitive.RevealText and
 // sensitive.RevealMedia (scope.ContentPath), and only the packages that check or use a credential may reveal a secret,
 // through sensitive.RevealSecret (scope.SecretReaders), so a reveal anywhere else is reported; any other Reveal
-// function no package may call, until this analyzer names its readers. In the content path, a revealed value may only
-// be wrapped again, given to the request encoder or reduced to a fact (flow.go); and an error made outside it may print
-// what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go). Reflection's way around the values
-// is nounsafe's to report.
+// function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
+// wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
+// made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go).
+// Reflection's way around the values is nounsafe's to report.
 package sensitive
 
 import (
 	"go/ast"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -32,14 +33,14 @@ var readers = map[string]struct {
 }
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
-// and in the content path, each use of a revealed value that may let it out, and each return of an error that may have
-// been made outside it, unwrapped.
+// in those packages, each use of a revealed value that may let it out; and on the content path, each error that may
+// have been made outside it leaving it unwrapped.
 var Analyzer = &analysis.Analyzer{
 	Name: "sensitive",
 	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
-		"server/llm, a secret outside the packages that check or use a credential; and in server/ingest and " +
-		"server/llm, a revealed value going elsewhere than a new sensitive value, the request encoder or a fact, and " +
-		"an error made outside them leaving them without sensitive.NewErr",
+		"server/llm, a secret outside the packages that check or use a credential; in those packages, a revealed value " +
+		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
+		"server/llm, an error made outside them leaving them without sensitive.NewErr",
 	Run: run,
 }
 
@@ -48,10 +49,15 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 	checkReveals(pass)
-	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
-		checkErrors(pass)
-		checkFlow(pass)
+	if !scope.Under(pass.Pkg.Path(), slices.Concat(scope.ContentPath, scope.SecretReaders)...) {
+		return nil, nil
 	}
+	x := newIndex(pass)
+	var e *errs
+	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
+		e = checkErrors(x)
+	}
+	checkFlow(x, e)
 	return nil, nil
 }
 
