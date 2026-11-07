@@ -2,11 +2,9 @@ package store
 
 import (
 	"encoding/hex"
-	"flag"
 	"fmt"
 	"maps"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/goldentest"
 )
 
 // diffGolden holds Diff's cases for the apps' tests, beside the other codec goldens: a line per case, its name, then the
@@ -23,8 +22,6 @@ import (
 // WireTests.swift and WireTest.kt apply each update to the rows before with the apps' own Observed and expect the rows
 // after, so Diff is held to the code that applies it, not to a copy of it.
 const diffGolden = "../../tools/codegen/testdata/diff.txt"
-
-var rewriteGolden = flag.Bool("update", false, "rewrite "+diffGolden+" from Diff")
 
 // row is a timeline row with a key and text, and the time and status every row carries.
 func row(key, text string) *corev1.TimelineRow {
@@ -173,16 +170,7 @@ func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	for i := range 64 {
 		line(fmt.Sprintf("random_%02d", i), window(random, 8), window(random, 8))
 	}
-	want := strings.Join(lines, "\n") + "\n"
-	if *rewriteGolden {
-		if err := os.WriteFile(diffGolden, []byte(want), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	if got, err := os.ReadFile(diffGolden); err != nil || string(got) != want {
-		t.Errorf("%s does not hold Diff's output (%v); rewrite it with -update and review its diff", diffGolden, err)
-	}
+	goldentest.Check(t, diffGolden, []byte(strings.Join(lines, "\n")+"\n"))
 }
 
 // fewestMoves counts the kept rows outside a longest run that keeps its order, by the quadratic method.

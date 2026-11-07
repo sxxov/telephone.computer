@@ -1,0 +1,71 @@
+// Package goldentest holds a test's output to a golden file: a file of the package's own testdata that keeps what the
+// code under test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the
+// output fails until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
+package goldentest
+
+import (
+	"bytes"
+	"flag"
+	"os"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "goldentest: rewrite each golden file from its test's output")
+
+// Check fails t unless file holds exactly got, naming the first line that differs. Under -update it writes got to
+// file instead, whole, and passes.
+func Check(t testing.TB, file string, got []byte) {
+	t.Helper()
+	check(t, file, got, *update)
+}
+
+// check is Check, rewriting file when rewrite is set.
+func check(t testing.TB, file string, got []byte, rewrite bool) {
+	t.Helper()
+	if rewrite {
+		if err := write(file, got); err != nil {
+			t.Errorf("goldentest: %v", err)
+		}
+		return
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Errorf("goldentest: %v; write it with go test -run %s -update, and review it", err, t.Name())
+		return
+	}
+	if !bytes.Equal(got, want) {
+		line, held, wrote := differ(string(want), string(got))
+		t.Errorf("goldentest: %s differs from the test's output at line %d, which it holds as %q and the test writes "+
+			"as %q; rewrite it with go test -run %s -update, and review its diff", file, line, held, wrote, t.Name())
+	}
+}
+
+// write replaces file with got through a file beside it, so a test reading file meanwhile, as a package's other tests
+// may, reads the old bytes or the new, never a part.
+func write(file string, got []byte) error {
+	next := file + ".update"
+	if err := os.WriteFile(next, got, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(next, file)
+}
+
+// differ is the first line, from 1, at which want and got differ, and that line of each with its ending: empty in one
+// that ends before it.
+func differ(want, got string) (line int, inWant, inGot string) {
+	w, g := strings.SplitAfter(want, "\n"), strings.SplitAfter(got, "\n")
+	i := 0
+	for i < len(w) && i < len(g) && w[i] == g[i] {
+		i++
+	}
+	return i + 1, at(w, i), at(g, i)
+}
+
+// at is lines[i], or empty past the end.
+func at(lines []string, i int) string {
+	if i < len(lines) {
+		return lines[i]
+	}
+	return ""
+}

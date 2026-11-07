@@ -20,7 +20,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
    - kill -9: `killtest.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
-3. Codec: add `name value` lines to a golden in `tools/codegen/testdata/`; the Go, Swift and Kotlin tests read them.
+3. Codec: a Go test writes a golden in `tools/codegen/testdata/` with `-update`; the Swift and Kotlin tests read it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
@@ -42,7 +42,7 @@ description: Write a test: a Go unit or server test that fakes time, HTTP, SQLit
   (and `Holds`), `shared/httpstub/httpstub.go#Cassette`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
-  decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#wireHex` encodes: the one codec test.
+  decode `tools/codegen/testdata/wire.txt`, which `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` writes.
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 - Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`. Android L3:

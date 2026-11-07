@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/shared/goldentest"
 	"telephone.computer/shared/logtest"
 )
 
@@ -61,9 +64,12 @@ func changes() *corev1.ObserveTimelineResponse {
 	}
 }
 
+// wire.txt holds each value as the Go core encodes it, a line per value, sorted by name. A change to an encoding fails
+// here until `go test ./codegen -run TestWireBytesTheAppsDecode -update` rewrites the file, whose diff is reviewed and
+// whose values the apps' tests then decode.
 func TestWireBytesTheAppsDecode(t *testing.T) {
 	t.Parallel()
-	for name, m := range map[string]proto.Message{
+	values := map[string]proto.Message{
 		"refused": refusal(corev1.SendRefusal_SEND_REFUSAL_TOO_LONG),
 		// The apps refuse both: a refusal names its reason, and one they do not know means another schema.
 		"refused_no_reason":      refusal(0),
@@ -76,15 +82,16 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 			Outcome: &corev1.ReadSecretResponse_Missing_{Missing: &corev1.ReadSecretResponse_Missing{}},
 		},
 		"time_zone": &corev1.TimeZoneResponse{Name: "UTC"},
-	} {
-		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+	}
+	var wire strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(values[name])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := hex.EncodeToString(b), wireHex(t, name); got != want {
-			t.Errorf("%s encodes as %s, but testdata/wire.txt has %s", name, got, want)
-		}
+		fmt.Fprintf(&wire, "%s %x\n", name, b)
 	}
+	goldentest.Check(t, "testdata/wire.txt", []byte(wire.String()))
 }
 
 // core answers Send with a refusal and streams two updates for any timeline; its other methods are unbuilt.
