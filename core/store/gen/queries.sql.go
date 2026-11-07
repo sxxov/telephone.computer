@@ -439,6 +439,64 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 	return err
 }
 
+const messagesToPlan = `-- name: MessagesToPlan :many
+SELECT m.rowid, m.source_id, m.part, m.sort_ts, m.seq, m.text, m.status, m.deleted
+FROM message AS m WHERE m.chat_id = ?1 AND m.seq > ?2
+ORDER BY m.seq
+LIMIT ?3
+`
+
+type MessagesToPlanParams struct {
+	ChatID int64
+	After  int64
+	Limit  int64
+}
+
+type MessagesToPlanRow struct {
+	Rowid    int64
+	SourceID sql.NullString
+	Part     string
+	SortTs   int64
+	Seq      int64
+	Text     string
+	Status   core.MessageStatus
+	Deleted  bool
+}
+
+// MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the sync planner has
+// not read yet (core/sync).
+func (q *Queries) MessagesToPlan(ctx context.Context, arg MessagesToPlanParams) ([]MessagesToPlanRow, error) {
+	rows, err := q.db.QueryContext(ctx, messagesToPlan, arg.ChatID, arg.After, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MessagesToPlanRow
+	for rows.Next() {
+		var i MessagesToPlanRow
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Text,
+			&i.Status,
+			&i.Deleted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const muteChat = `-- name: MuteChat :exec
 UPDATE chat SET muted_until = ? WHERE id = ?
 `

@@ -1,0 +1,183 @@
+package sync
+
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/window"
+)
+
+// noon is when the chat's planning began in most cases: midday, so its day holds messages before and after.
+var noon = time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+
+// rowOf is a message row the chat wrote as seq, with network id id ("" for none yet), sent at, saying text. Rows of one
+// message share an id, and part names each.
+type rowOf struct {
+	seq    int64
+	id     string
+	part   string
+	at     time.Time
+	text   string
+	status corev1.MessageStatus
+	gone   bool // deleted for everyone
+}
+
+func (r rowOf) row() coredb.MessagesToPlanRow {
+	status := r.status
+	if status == corev1.MessageStatus_MESSAGE_STATUS_UNSPECIFIED {
+		status = corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
+	}
+	return coredb.MessagesToPlanRow{
+		Rowid: r.seq, SourceID: sql.NullString{String: r.id, Valid: r.id != ""}, Part: r.part,
+		SortTs: r.at.UnixMilli(), Seq: r.seq, Text: r.text, Status: status, Deleted: r.gone,
+	}
+}
+
+// received is n messages the chat wrote in turn from seq first, each sent a second after the last from at, saying
+// text.
+func received(first int64, n int, at time.Time, text string) []rowOf {
+	rows := make([]rowOf, n)
+	for i := range rows {
+		seq := first + int64(i)
+		rows[i] = rowOf{seq: seq, id: fmt.Sprintf("M%d", seq), at: at.Add(time.Duration(i) * time.Second), text: text}
+	}
+	return rows
+}
+
+// cutAs is a window as a case states it: its kind's stored name and its rows' seqs.
+func cutAs(windows []cutWindow) []string {
+	var out []string
+	for _, w := range windows {
+		kind, _ := w.kind.Value()
+		var seqs []string
+		for _, row := range w.rows {
+			seqs = append(seqs, fmt.Sprint(row.Seq))
+		}
+		out = append(out, fmt.Sprintf("%s %s", kind, strings.Join(seqs, ",")))
+	}
+	return out
+}
+
+// seqs spells the seqs from first to last, as cutAs writes them.
+func seqs(first, last int) string {
+	var out []string
+	for seq := first; seq <= last; seq++ {
+		out = append(out, fmt.Sprint(seq))
+	}
+	return strings.Join(out, ",")
+}
+
+// cutCase is a chat's rows after the seq after, in zone (UTC if nil), with planning begun at noon, and the windows
+// (cutAs) and seq cut gives for them.
+type cutCase struct {
+	rows    []rowOf
+	after   int64
+	zone    *time.Location
+	want    []string
+	through int64
+}
+
+// cuts runs each case in a subtest of its own.
+func cuts(t *testing.T, cases map[string]cutCase) {
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var rows []coredb.MessagesToPlanRow
+			for _, r := range tc.rows {
+				rows = append(rows, r.row())
+			}
+			zone := tc.zone
+			if zone == nil {
+				zone = time.UTC
+			}
+			windows, through := cut(rows, tc.after, noon, zone)
+			if got := cutAs(windows); !slices.Equal(got, tc.want) || through != tc.through {
+				t.Errorf("cut = %q through %d; want %q through %d", got, through, tc.want, tc.through)
+			}
+		})
+	}
+}
+
+func TestCutCutsByKindDayAndBudget(t *testing.T) {
+	t.Parallel()
+	kl := time.FixedZone("+08", 8*60*60)
+	thousand := strings.Repeat("abcd", window.TokensMax/24) // a thousand tokens
+	cuts(t, map[string]cutCase{
+		"nothing new": {after: 7, want: nil, through: 7},
+		"a day's messages are one live window": {
+			rows: received(1, 3, noon, "hi"), want: []string{"live 1,2,3"}, through: 3,
+		},
+		"messages from before planning began are history, the rest live": {
+			rows: received(1, 4, noon.Add(-2*time.Second), "hi"),
+			want: []string{"history 1,2", "live 3,4"}, through: 4,
+		},
+		"a midnight in the device's zone cuts two windows, though UTC's day is one": {
+			rows: append(received(1, 1, time.Date(2026, 11, 8, 15, 59, 0, 0, time.UTC), "hi"),
+				received(2, 1, time.Date(2026, 11, 8, 16, 1, 0, 0, time.UTC), "hi")...),
+			zone: kl, want: []string{"live 1", "live 2"}, through: 2,
+		},
+		"older history the network sends later takes its place in the timeline": {
+			rows: append(received(1, 1, noon, "hi"), received(2, 2, noon.Add(-48*time.Hour), "old")...),
+			want: []string{"history 2,3", "live 1"}, through: 3,
+		},
+		"a busy day is cut at the token budget": {
+			rows: received(1, 30, noon, thousand), want: []string{"live " + seqs(1, 24), "live " + seqs(25, 30)},
+			through: 30,
+		},
+		"a day is cut at the message bound": {
+			rows:    received(1, window.MessagesMax+1, noon, "ok"),
+			want:    []string{"live " + seqs(1, window.MessagesMax), fmt.Sprintf("live %d", window.MessagesMax+1)},
+			through: window.MessagesMax + 1,
+		},
+		"a message over the budget alone is a window alone": {
+			rows: append(received(1, 1, noon, strings.Repeat("abcd", window.TokensMax+1)),
+				received(2, 2, noon.Add(time.Minute), "hi")...),
+			want: []string{"live 1", "live 2,3"}, through: 3,
+		},
+		"a message's parts count once, and stay together": {
+			rows: append(received(1, window.MessagesMax-1, noon, "ok"),
+				rowOf{seq: window.MessagesMax, id: "album", part: "1", at: noon.Add(time.Hour)},
+				rowOf{seq: window.MessagesMax + 1, id: "album", part: "2", at: noon.Add(time.Hour)},
+				rowOf{seq: window.MessagesMax + 2, id: "after", at: noon.Add(2 * time.Hour)}),
+			want:    []string{"live " + seqs(1, window.MessagesMax+1), fmt.Sprintf("live %d", window.MessagesMax+2)},
+			through: window.MessagesMax + 2,
+		},
+	})
+}
+
+func TestCutReadsUpToTheOutboxsSendsAndLeavesOutWhatNoOneCanCite(t *testing.T) {
+	t.Parallel()
+	cuts(t, map[string]cutCase{
+		"a send the outbox owns holds the plan before it": {
+			rows: []rowOf{
+				{seq: 1, id: "M1", at: noon}, {seq: 2, at: noon.Add(time.Second), status: pending},
+				{seq: 3, id: "M3", at: noon.Add(2 * time.Second)},
+			},
+			want: []string{"live 1"}, through: 1,
+		},
+		"a send waiting for the network holds it too, from the first row": {
+			rows:  []rowOf{{seq: 5, at: noon, status: waiting}, {seq: 6, id: "M6", at: noon.Add(time.Second)}},
+			after: 4, want: nil, through: 4,
+		},
+		"a send the outbox let go of and a deleted message are read and left out": {
+			rows: []rowOf{
+				{seq: 1, id: "M1", at: noon}, {seq: 2, at: noon, status: failed}, {seq: 3, at: noon, status: unknown},
+				{seq: 4, id: "M4", at: noon, gone: true}, {seq: 5, id: "M5", at: noon.Add(time.Second)},
+			},
+			want: []string{"live 1,5"}, through: 5,
+		},
+	})
+}
+
+const (
+	pending = corev1.MessageStatus_MESSAGE_STATUS_PENDING
+	waiting = corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
+	failed  = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT
+	unknown = corev1.MessageStatus_MESSAGE_STATUS_UNKNOWN
+)

@@ -235,3 +235,11 @@ WHERE m.rowid IN (SELECT message_fts.rowid FROM message_fts WHERE message_fts.te
   AND NOT EXISTS (SELECT 1 FROM json_each(CAST(@confirm AS TEXT)) AS c WHERE instr(m.text, c.value) = 0)
 ORDER BY m.sort_ts DESC, m.seq DESC
 LIMIT @limit;
+
+-- MessagesToPlan is a chat's rows written after seq after, in the order they were written: what the sync planner has
+-- not read yet (core/sync).
+-- name: MessagesToPlan :many
+SELECT m.rowid, m.source_id, m.part, m.sort_ts, m.seq, m.text, m.status, m.deleted
+FROM message AS m WHERE m.chat_id = @chat_id AND m.seq > @after
+ORDER BY m.seq
+LIMIT @limit;
