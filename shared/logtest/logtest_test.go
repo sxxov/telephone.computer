@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +92,15 @@ func printed(format string, args ...any) string {
 	return w.String()
 }
 
+// commaSeparated writes each byte in decimal, a comma between them, as a JSON array of numbers holds them.
+func commaSeparated(data []byte) string {
+	numbers := make([]string, len(data))
+	for i, b := range data {
+		numbers[i] = strconv.Itoa(int(b))
+	}
+	return "[" + strings.Join(numbers, ",") + "]"
+}
+
 func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 	t.Parallel()
 	body := []byte("text=" + Sentinel)
@@ -113,6 +123,12 @@ func TestHoldsFindsTheSentinelInEveryForm(t *testing.T) {
 		"its bytes in an error, as %v prints":   {fmt.Errorf("decode %v: %w", body, io.EOF).Error(), true},
 		"a struct holding its bytes, as %+v":    {printed("%+v", struct{ Body []byte }{body}), true},
 		"its bytes as %#v prints":               {printed("%#v", body), true},
+		"its bytes as % #x prints":              {printed("% #x", body), true},
+		"its bytes as %c prints":                {printed("%c", body), true},
+		"its bytes as %o prints":                {printed("%o", body), true},
+		"its bytes as %U prints":                {printed("%U", body), true},
+		"its bytes as %b prints":                {printed("%b", body), true},
+		"its bytes as comma-separated decimals": {commaSeparated(body), true},
 		"a lower-cased preview":                 {strings.ToLower(Sentinel[:16]), true},
 		"an upper-cased preview":                {strings.ToUpper(Sentinel[4:20]), true},
 		"a truncated preview":                   {logged(textLog, Sentinel[:window]+"…"), true},
