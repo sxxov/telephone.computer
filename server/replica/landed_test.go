@@ -151,31 +151,33 @@ func TestLandedRefusesWhileTheBucketTakesNoCopy(t *testing.T) {
 // that began before a write committed never counts as its landing.
 func TestEveryLandedWriteIsInTheBucket(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-	bucket, dir := t.TempDir(), t.TempDir()
-	if err := volume(ctx, dir); err != nil {
-		t.Fatal(err)
-	}
-	r := newReplica(bucket, dir)
-	stop := running(t.Context(), r)
-	defer stop()
-	control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = control.Close() }()
-	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Go(func() {
-			key := "write " + strconv.Itoa(i)
-			if err := errors.Join(write(ctx, control, key), r.Landed(ctx)); err != nil {
-				t.Errorf("%s: %v", key, err)
-				return
-			}
-			if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, key) {
-				t.Errorf("a restore once %s landed brings back %q, %v; want it", key, keys, err)
-			}
-		})
-	}
-	wg.Wait()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		bucket, dir := t.TempDir(), t.TempDir()
+		if err := volume(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+		r := newReplica(bucket, dir)
+		stop := running(t.Context(), r)
+		defer stop()
+		control, err := store.OpenControl(ctx, filepath.Join(dir, store.ControlName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = control.Close() }()
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Go(func() {
+				key := "write " + strconv.Itoa(i)
+				if err := errors.Join(write(ctx, control, key), r.Landed(ctx)); err != nil {
+					t.Errorf("%s: %v", key, err)
+					return
+				}
+				if keys, err := restoredKeys(t.Context(), bucket, t.TempDir()); err != nil || !slices.Contains(keys, key) {
+					t.Errorf("a restore once %s landed brings back %q, %v; want it", key, keys, err)
+				}
+			})
+		}
+		wg.Wait()
+	})
 }
