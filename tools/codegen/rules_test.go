@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/compiler/protogen"
-	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -15,30 +14,23 @@ import (
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
 	routesv1 "telephone.computer/shared/gen/routes/v1"
 	"telephone.computer/shared/sensitive"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // plugin builds the request buf would send for one file of package t.v1, given in text format after its package.
 func plugin(t *testing.T, body string) *protogen.Plugin {
 	t.Helper()
-	return pluginOf(t, "t.v1", body, nil)
+	return pluginOf(t, fixture.Proto(t, "t.v1", body, nil))
 }
 
-// pluginOf builds the request for one file of package pkg; edit, when set, changes the file before the request.
-func pluginOf(t *testing.T, pkg, body string, edit func(*descriptorpb.FileDescriptorProto)) *protogen.Plugin {
+// pluginOf builds the request buf would send for f, a file fixture.Proto built.
+func pluginOf(t *testing.T, f *descriptorpb.FileDescriptorProto) *protogen.Plugin {
 	t.Helper()
-	var f descriptorpb.FileDescriptorProto
-	text := `name: "t/v1/t.proto" package: "` + pkg + `" syntax: "proto3" options { go_package: "t/v1" } ` + body
-	if err := prototext.Unmarshal([]byte(text), &f); err != nil {
-		t.Fatal(err)
-	}
-	if edit != nil {
-		edit(&f)
-	}
 	// The request crosses the wire, as from buf, so the options decode as they do there: through the extensions the
 	// plugin links.
 	b, err := proto.Marshal(&pluginpb.CodeGeneratorRequest{
 		FileToGenerate: []string{f.GetName()},
-		ProtoFile:      []*descriptorpb.FileDescriptorProto{protodesc.ToFileDescriptorProto(descriptorpb.File_google_protobuf_descriptor_proto), &f},
+		ProtoFile:      []*descriptorpb.FileDescriptorProto{protodesc.ToFileDescriptorProto(descriptorpb.File_google_protobuf_descriptor_proto), f},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -77,9 +69,9 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 	res := fmt.Sprintf(message, "snapshot", 1, "LABEL_OPTIONAL", "TYPE_BOOL", "") +
 		fmt.Sprintf(message, "rows", 2, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.Row"`) +
 		fmt.Sprintf(message, "changes", 3, "LABEL_REPEATED", "TYPE_MESSAGE", `type_name: ".core.v1.RowChange"`)
-	gen := pluginOf(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+res+` }`+
-		` service { name: "S" method { name: "Watch" input_type: ".core.v1.Req" output_type: ".core.v1.Res"`+
-		` server_streaming: true } }`, nil)
+	gen := pluginOf(t, fixture.Proto(t, "core.v1", row+` `+change+` message_type { name: "Req" } message_type { name: "Res" `+
+		res+` } service { name: "S" method { name: "Watch" input_type: ".core.v1.Req" output_type: ".core.v1.Res"`+
+		` server_streaming: true } }`, nil))
 	if err := golang(gen, generated(gen)); err != nil {
 		t.Fatal(err)
 	}
@@ -102,10 +94,11 @@ func TestGoBuildsEachObservedResponse(t *testing.T) {
 // and fake.
 func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` } message_type { name: "E" }`+
+	gen := pluginOf(t, fixture.Proto(t, "core.v1", `message_type { name: "M" `+field("a", 1, "TYPE_STRING")+` }`+
+		` message_type { name: "E" }`+
 		` service { name: "S" method { name: "Get" input_type: ".core.v1.M" output_type: ".core.v1.M" } }`+
 		` service { name: "PlatformHostService" method { name: "Read" input_type: ".core.v1.M" output_type: ".core.v1.M" }`+
-		` method { name: "Clear" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil)
+		` method { name: "Clear" input_type: ".core.v1.E" output_type: ".core.v1.E" } }`, nil))
 	if err := golang(gen, generated(gen)); err != nil {
 		t.Fatal(err)
 	}
@@ -268,18 +261,13 @@ func TestEnumsAreClosedAndCasesLoseTheirPrefix(t *testing.T) {
 // the languages print.
 func TestPrintersShowOnlyFieldsDeclaredNone(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+field("key", 2, "TYPE_STRING")+
-		field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+field("count", 5, "TYPE_INT32")+
-		field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+field("kind", 1, "TYPE_STRING")+
-		field("count", 2, "TYPE_INT32")+` }`, func(f *descriptorpb.FileDescriptorProto) {
-		login, plain := f.MessageType[0].Field, f.MessageType[1].Field
-		for fd, s := range map[*descriptorpb.FieldDescriptorProto]privacyv1.Sensitivity{
-			login[0]: content, login[1]: identifier, login[2]: none, login[5]: 9, plain[0]: none,
-		} {
-			fd.Options = &descriptorpb.FieldOptions{}
-			proto.SetExtension(fd.Options, privacyv1.E_Sensitivity, s)
-		}
-	})
+	gen := pluginOf(t, fixture.Proto(t, "t.v1", `message_type { name: "Login" `+field("token", 1, "TYPE_STRING")+
+		field("key", 2, "TYPE_STRING")+field("kind", 3, "TYPE_STRING")+field("note", 4, "TYPE_STRING")+
+		field("count", 5, "TYPE_INT32")+field("level", 6, "TYPE_STRING")+` } message_type { name: "Plain" `+
+		field("kind", 1, "TYPE_STRING")+field("count", 2, "TYPE_INT32")+` }`, map[string]privacyv1.Sensitivity{
+		"Login.token": content, "Login.key": identifier, "Login.kind": none, "Login.level": fixture.NewerLevel,
+		"Plain.kind": none,
+	}))
 	if err := emit(gen, generated(gen), swift{}); err != nil {
 		t.Fatal(err)
 	}
@@ -316,15 +304,15 @@ func TestDeepLinksNameEveryFieldOnceAndEveryCaseOrNone(t *testing.T) {
 		` field { name: "b" number: 2 label: LABEL_OPTIONAL type: TYPE_MESSAGE type_name: ".routes.v1.Route.B" oneof_index: 0 }` +
 		` nested_type { name: "A" } nested_type { name: "B" field { name: "id" json_name: "id" number: 1` +
 		` label: LABEL_OPTIONAL type: TYPE_STRING } } oneof_decl { name: "route" } }`
-	// links sets each case's (routes.v1.deep_link).
-	links := func(paths ...string) func(*descriptorpb.FileDescriptorProto) {
-		return func(f *descriptorpb.FileDescriptorProto) {
-			for i, path := range paths {
-				o := &descriptorpb.MessageOptions{}
-				proto.SetExtension(o, routesv1.E_DeepLink, path)
-				f.MessageType[0].NestedType[i].Options = o
-			}
+	// links is the route with each case's (routes.v1.deep_link) set.
+	links := func(paths ...string) *descriptorpb.FileDescriptorProto {
+		f := fixture.Proto(t, "routes.v1", route, nil)
+		for i, path := range paths {
+			o := &descriptorpb.MessageOptions{}
+			proto.SetExtension(o, routesv1.E_DeepLink, path)
+			f.MessageType[0].NestedType[i].Options = o
 		}
+		return f
 	}
 	for path, want := range map[string]string{
 		"/b":           `routes.v1.Route.B: "/b" must name every field`,
@@ -332,13 +320,13 @@ func TestDeepLinksNameEveryFieldOnceAndEveryCaseOrNone(t *testing.T) {
 		"/b/{nope}":    `routes.v1.Route.B: {nope} in "/b/{nope}" is not a string field used once`,
 		"/b/{id}":      "",
 	} {
-		gen := pluginOf(t, "routes.v1", route, links("/a", path))
+		gen := pluginOf(t, links("/a", path))
 		err := emit(gen, generated(gen), swift{})
 		if (err == nil) != (want == "") || err != nil && err.Error() != want {
 			t.Errorf("%s: got %v, want %q", path, err, want)
 		}
 	}
-	gen := pluginOf(t, "routes.v1", route, links("/a"))
+	gen := pluginOf(t, links("/a"))
 	err := emit(gen, generated(gen), kotlin{pkg: "p"})
 	if err == nil || err.Error() != "routes.v1.Route: every case needs a deep link, or none" {
 		t.Errorf("a route with one link: %v", err)

@@ -5,10 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/descriptorpb"
-
 	privacyv1 "telephone.computer/shared/gen/privacy/v1"
+	"telephone.computer/tools/internal/fixture"
 )
 
 const (
@@ -18,19 +16,8 @@ const (
 	none       = privacyv1.Sensitivity_SENSITIVITY_NONE
 	secret     = privacyv1.Sensitivity_SENSITIVITY_SECRET
 	// newer is a level no build knows yet, which gets a secret's type.
-	newer = privacyv1.Sensitivity(99)
+	newer = fixture.NewerLevel
 )
-
-// level sets the (privacy.v1.sensitivity) of the first message's field a; UNSPECIFIED leaves it unset.
-func level(s privacyv1.Sensitivity) func(*descriptorpb.FileDescriptorProto) {
-	return func(f *descriptorpb.FileDescriptorProto) {
-		if s != unset {
-			o := &descriptorpb.FieldOptions{}
-			proto.SetExtension(o, privacyv1.E_Sensitivity, s)
-			f.MessageType[0].Field[0].Options = o
-		}
-	}
-}
 
 // The end-to-end behaviour of go-server's output is tested in tools/codegen/fixture; these are the types it gives each
 // request field. check:sensitivity, not the plugin, fails a string or bytes field that declares nothing, and content or
@@ -57,7 +44,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 		{"UINT32", content, "t.v1.Req.a: a shape check:sensitivity refuses"},
 		{"UINT32", secret, "t.v1.Req.a: a shape check:sensitivity refuses"},
 	} {
-		gen := pluginOf(t, "t.v1", fmt.Sprintf(api, tc.kind), level(tc.level))
+		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(api, tc.kind), map[string]privacyv1.Sensitivity{"Req.a": tc.level}))
 		got := ""
 		if err := goServer(gen, generated(gen), "x/gen"); err != nil {
 			got = err.Error()
@@ -69,7 +56,7 @@ func TestServerRequestFieldsTakeTheTypeTheirSensitivityGives(t *testing.T) {
 			t.Errorf("%s at %s: want %q in\n%s", tc.kind, tc.level, tc.want, got)
 		}
 	}
-	gen := pluginOf(t, "t.v1", fmt.Sprintf(api, "UINT32"), nil)
+	gen := plugin(t, fmt.Sprintf(api, "UINT32"))
 	if err := goServer(gen, generated(gen), ""); err == nil {
 		t.Error("go-server ran without go_package_prefix")
 	}
@@ -92,6 +79,8 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 			` options { idempotency_level: %s } } }`
 		refusal = "t.v1.S.Get: its request holds content, a secret or an identifier, so it may not be NO_SIDE_EFFECTS"
 	)
+	// The field each request's level declares.
+	declares := map[string]string{own: "Req.a", nested: "Inner.a", itself: "Req.a"}
 	for _, tc := range []struct {
 		name, request, kind string
 		level               privacyv1.Sensitivity
@@ -108,7 +97,8 @@ func TestAMethodWithNoSideEffectsTakesNoContentOrIdentifier(t *testing.T) {
 		{"no text, in a message that holds itself", itself, "UINT32", unset, "NO_SIDE_EFFECTS", false},
 		{"content, in a method served over POST only", own, "STRING", content, "IDEMPOTENT", false},
 	} {
-		gen := pluginOf(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency), level(tc.level))
+		gen := pluginOf(t, fixture.Proto(t, "t.v1", fmt.Sprintf(tc.request+service, tc.kind, tc.idempotency),
+			map[string]privacyv1.Sensitivity{declares[tc.request]: tc.level}))
 		err := goServer(gen, generated(gen), "x/gen")
 		switch {
 		case tc.refused && (err == nil || !strings.HasPrefix(err.Error(), refusal)):

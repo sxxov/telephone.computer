@@ -1,4 +1,4 @@
-// Package fixture writes the file trees and git repositories that tests build their fixtures from.
+// Package fixture writes the file trees, git repositories and schema files that tests build their fixtures from.
 package fixture
 
 import (

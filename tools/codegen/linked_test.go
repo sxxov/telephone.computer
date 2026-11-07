@@ -8,7 +8,7 @@ import (
 // go-linked writes one package that imports every package it is run over, under their tree's all/.
 func TestLinkedImportsEveryPackage(t *testing.T) {
 	t.Parallel()
-	gen := pluginOf(t, "t.v1", `message_type { name: "M" }`, nil)
+	gen := plugin(t, `message_type { name: "M" }`)
 	if err := goLinked(gen, generated(gen), "x/gen"); err != nil {
 		t.Fatal(err)
 	}
