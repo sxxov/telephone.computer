@@ -134,8 +134,8 @@ env = { DATA_DIR = "server/.dev/data", ADDR = "localhost:{{env.DEV_SERVER_PORT}}
 run = ["mkdir -p server/.dev/data", "go run ./server/cmd/server"]
 
 [tasks."deploy:staging"]
-description = "Build the server on Fly's remote builder and deploy it to staging-v3 (server/fly.toml)"
-run = "fly deploy --config server/fly.toml --remote-only --ha=false"
+description = "Deploy main's commit as committed to staging-v3 (server/fly.toml), whatever this folder holds: exported to a folder of its own, built on Fly's remote builder, its image labelled with the commit (tools/deploy)"
+run = "go run ./tools/deploy"
 
 [tasks."drill:restore"]
 description = "Rehearse losing staging-v3's host on machines, volumes and a bucket prefix of its own: seed synthetic tenants and a deletion log, destroy the host, restore on a new one, verify, measure Fly's proxy limits, and remove what it made (tools/drill)"
