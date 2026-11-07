@@ -1,5 +1,6 @@
 package computer.telephone.lint.detekt.rules
 
+import computer.telephone.lint.detekt.spelled
 import io.gitlab.arturbosch.detekt.api.CodeSmell
 import io.gitlab.arturbosch.detekt.api.Config
 import io.gitlab.arturbosch.detekt.api.Debt
@@ -10,9 +11,7 @@ import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableReferenceExpression
 import org.jetbrains.kotlin.psi.KtElement
-import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtImportList
-import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.psi.KtSuperTypeListEntry
@@ -95,27 +94,6 @@ class PrintOrLog(
         val element = specifier.typeReference?.typeElement
         if (element is KtUserType && sink(element.spelled())) report(specifier)
     }
-
-    // The name an expression spells: a.b.c for names joined by dots, a call by its callee's, each as it is read,
-    // without backticks. Null for anything else.
-    private fun KtExpression.spelled(): String? =
-        when (this) {
-            is KtNameReferenceExpression -> getReferencedName()
-            is KtCallExpression -> calleeExpression?.spelled()
-            is KtQualifiedExpression -> dotted(receiverExpression.spelled(), selectorExpression?.spelled())
-            else -> null
-        }
-
-    // The name a type spells, a.b.C, as an expression's is read: without backticks or type arguments.
-    private fun KtUserType.spelled(): String? {
-        val outer = qualifier ?: return referencedName
-        return dotted(outer.spelled(), referencedName)
-    }
-
-    private fun dotted(
-        receiver: String?,
-        selector: String?,
-    ) = if (receiver == null || selector == null) null else "$receiver.$selector"
 
     // An element's own text, or an import's path, which leaves out the comment Kotlin binds to the end of its line.
     private fun report(
