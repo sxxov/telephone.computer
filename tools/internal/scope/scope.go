@@ -36,11 +36,12 @@ var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 // (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
 // write a request's body, whose output holds the content it was given, and the one function per secret that uses it:
 // the API key into a request's header, the bucket's key into the storage client's signer, a sign-in's ID token, its
-// nonce and the development key into the token's check, and an invite link's token into the digest control.db finds
-// the link by.
+// nonce and the development key into the token's check, an invite link's token into the digest control.db finds the
+// link by, the stores' keys into their signers, and a store API's token into a request's header.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify", Root + "/server/identity.LinkDigest",
+	Root + "/server/billing.parseKey", Root + "/server/billing.authorize",
 }
 
 // Sender is the one function that sends what the request encoder wrote, to OpenAI.
