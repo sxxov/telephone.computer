@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.psi.KtImportList
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
+import org.jetbrains.kotlin.psi.KtSuperTypeListEntry
 import org.jetbrains.kotlin.psi.KtTypeAlias
 import org.jetbrains.kotlin.psi.KtUserType
 
@@ -22,8 +23,8 @@ import org.jetbrains.kotlin.psi.KtUserType
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
 // print and dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
 // System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging),
-// by its short name or written out, however it is used. It finds a sink's class renamed too, by an import or a
-// typealias, since a call through the new name spells no sink. A method named print on a value is not banned, as on
+// by its short name or written out, however it is used. It finds a sink's class renamed too, by an import, a typealias
+// or a subclass, since a call through the new name spells no sink. A method named print on a value is not banned, as on
 // iOS. It reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the
 // detekt run (lint/detekt's JavaExec) passes no --classpath.
 class PrintOrLog(
@@ -72,7 +73,7 @@ class PrintOrLog(
     // so an import of either only renames it: import java.lang.System as Platform.
     override fun visitImportList(importList: KtImportList) {
         importList.imports
-            .filter { sinkClass(it.importedFqName?.asString()) }
+            .filter { sinkOrHolder(it.importedFqName?.asString()) }
             .forEach { report(it, "import ${it.importPath}") }
     }
 
@@ -81,9 +82,18 @@ class PrintOrLog(
         super.visitTypeAlias(typeAlias)
         val type = typeAlias.getTypeReference() ?: return
         val element = type.typeElement.let { (it as? KtNullableType)?.innerType ?: it }
-        if (element is KtUserType && sinkClass(element.spelled())) {
+        if (element is KtUserType && sinkOrHolder(element.spelled())) {
             report(type, "typealias ${typeAlias.name} = ${type.text}")
         }
+    }
+
+    // A sink's class subclassed, whose name then spells none: class Printing(p: Int, tag: String) :
+    // android.util.LogPrinter(p, tag), then Printing(3, tag).println(token). A subclass of Thread is allowed: its
+    // dumpStack is found by name.
+    override fun visitSuperTypeListEntry(specifier: KtSuperTypeListEntry) {
+        super.visitSuperTypeListEntry(specifier)
+        val element = specifier.typeReference?.typeElement
+        if (element is KtUserType && sink(element.spelled())) report(specifier)
     }
 
     // The name an expression spells: a.b.c for names joined by dots, a call by its callee's, each as it is read,
@@ -134,6 +144,6 @@ class PrintOrLog(
         val holders = listOf("System", "Thread").flatMap { listOf(it, "java.lang.$it") }
 
         // Whether a name is a sink's, a member reached through one, or a class that holds one.
-        fun sinkClass(name: String?) = sink(name) || name in holders
+        fun sinkOrHolder(name: String?) = sink(name) || name in holders
     }
 }

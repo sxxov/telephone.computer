@@ -74,6 +74,11 @@ class Session(
         Streams.err.println(token)
         Jul.getLogger(TAG).info(token)
 
+        // Found at their supertypes alone, below.
+        Printing(priority, TAG).println(token)
+        Lines(priority, TAG).println(token)
+        Journal(TAG).info(token)
+
         // Allowed: a method named print or println on a value, and the words in a string.
         printer.print(token)
         maybe?.println()
@@ -100,3 +105,10 @@ typealias Sys = java.lang.System // want "^PrintOrLog: typealias Sys = java.lang
 typealias Streams = System // want "^PrintOrLog: typealias Streams = System prints"
 typealias Jul = java.util.logging.Logger // want "^PrintOrLog: typealias Jul = java.util.logging.Logger prints"
 typealias Printers = List<Printer>
+
+// A sink's class subclassed, written out or not, is found at its supertype. A subclass of Thread is allowed: its
+// dumpStack() is found by name.
+class Printing(priority: Int, tag: String) : android.util.LogPrinter(priority, tag) // want "^PrintOrLog: android.util.LogPrinter\(priority, tag\) prints"
+class Lines(priority: Int, tag: String) : LogPrinter(priority, tag) // want "^PrintOrLog: LogPrinter\(priority, tag\) prints"
+class Journal(name: String) : java.util.logging.Logger(name, null) // want "^PrintOrLog: java.util.logging.Logger\(name, null\) prints"
+class Job : Thread()
