@@ -1242,6 +1242,7 @@ A shape the schema comes to need is added with such a test. A codec defect found
 | Webhooks | One decoder per store, with signature verification | Typed events |
 | Identity providers → server | `server/identity/idtoken`: the token's signature against its provider's published keys, then issuer, audience, expiry, issue time and nonce; a refusal quotes nothing | A verified identity; `SignIn` takes its nonce once |
 | Environment → server | `server/config.Load`, once at boot, which names each variable that is unset or does not parse, never its value | One typed `Config`; no other code of ours reads the environment. The Go runtime and libraries read a few variables of their own (`GOTRACEBACK`, `GODEBUG`, crypto/x509's certificate files, proxies, the AWS SDK's own), which `server/config`'s doc lists, and the deploy sets none of them |
+| Machine → server | `server/harden`'s `Process`, once at boot, before any file in the data directory is opened: on Linux, after dropping root, it fails the boot while any of the process's uids or gids is root's, or when the machine has swap; elsewhere it fails the boot when it runs as root. `server/alert`'s `Disk`, at each check: a file system that reports no blocks is an unreadable use, never 0% | The server runs as `harden.User` on a machine with no swap, and no other code reads the process's ids or the machine's swap; the disk alert compares a whole percent |
 | Bucket → server | `server/replica`'s restore: it accepts only the keys `control.db` and `tenants/<id>.db`, whose id is not empty, holds no separator and gives back the same name through `store.TenantName`; any other key fails the boot | Files written only inside the data directory, which `store.Open` then opens as its own |
 | OpenAI → server | `server/llm`, the only OpenAI client: each answer against the schema its request sent, refused whole if it breaks it; then each memory against the memory contract, and every ref an answer writes against the refs its call showed, dropping what fails with its reason; a refusal quotes nothing | Typed outputs that hold what passed, and what was dropped with its reason; `server/ingest` resolves their refs and trusts them |
 | Source network → core | The upstream connector converts; the Matrix side maps bridgev2's calls into product rows | Store and queries trust them |
@@ -1256,7 +1257,9 @@ is on, and the audit (§11.5) counts any regressions. A new boundary is decided 
 `scope.Boundaries` entry land in their own commit, before the code that validates. An answer that only paces its own
 client is no boundary: a status and a time to wait before the next call, read where the call is made and passed to
 nothing else, as `server/sentry` reads Sentry's. An answer whose content the server stores, serves or acts on gets a
-row, as APNs' word that a device token is gone will.
+row, as APNs' word that a device token is gone will. The data directory is no boundary: the server and its restore
+wrote what it holds, so code trusts its files as it trusts their rows, and a file put there by hand is the hand's to
+answer for.
 
 ### 8.4 Derived values have one owner
 
@@ -1880,7 +1883,12 @@ against its schema, the memory contract and the call it answers, dropping a memo
 repeated lint message once, by anchor, changes no rule. On the chief architect's rulings on V2-30's review, §7.10 and
 §7.4 say Sentry gets events that `server/sentry` builds field by field, through an envelope client of our own rather
 than the SDK; §8.3 says an answer that only paces its own client is no boundary; and §9.4 says a read a resource's
-owner makes of the real resource is no test hook, even when only the restore drill calls it.
+owner makes of the real resource is no test hook, even when only the restore drill calls it. On the chief architect's
+ruling on V2-30's second conformance review, §8.3 makes the machine a boundary: `server/harden` checks the process's
+uids and gids and the machine's swap once at boot, and `server/alert` the data volume's blocks at each check, where a
+file system that reports none is an unreadable use, never 0%. On the chief architect's ruling on its third, §8.3 says
+the data directory is no boundary: what it holds the server or a restore wrote, and a file put there by hand is not
+defended against.
 
 **Owner decisions:**
 
