@@ -11,13 +11,25 @@ import (
 	"regexp"
 	"strings"
 
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sensitive"
 )
 
-// Billing is the stores a server takes Space subscriptions from (RFC §7.7). A store whose app is unset is off.
+// Billing is the stores a server takes Space subscriptions from (RFC §7.7), and what they sell. A store whose app is
+// unset is off.
 type Billing struct {
 	AppStore AppStore
 	Play     Play
+	Products Products
+}
+
+// Products are the subscriptions the stores sell, each to the plan it pays for (BI-1, C134). The owner names them in
+// each store's console.
+type Products struct {
+	// AppStore maps an App Store product id to its plan.
+	AppStore map[string]apiv1.Plan
+	// Play maps a Play subscription's product id, then a base plan's id, to its plan.
+	Play map[string]map[string]apiv1.Plan
 }
 
 // AppStore is the app on the App Store, and the App Store Connect API key its server API is asked with.
@@ -50,6 +62,65 @@ type Play struct {
 func onAppStore(c Config) bool { return c.Billing.AppStore.BundleID != "" }
 
 func onPlay(c Config) bool { return c.Billing.Play.PackageName != "" }
+
+// onStores requires what the stores sell when either store is on.
+func onStores(c Config) bool { return onAppStore(c) || onPlay(c) }
+
+// productID and basePlanID are the forms of a product's id and a Play base plan's id: letters, digits, dots, dashes
+// and underscores, and a base plan's without dots or underscores. The stores' own, stricter rules are theirs.
+var (
+	productID  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	basePlanID = regexp.MustCompile(`^[A-Za-z0-9-]{1,63}$`)
+)
+
+// products parses STORE_PRODUCTS into c: each product's plan, by its stored name, one a store sells (an Enterprise
+// Space is provisioned by an operator, never bought), with a product for each store that is on.
+func products(c *Config, v string) error {
+	var listed struct {
+		AppStore   map[string]string            `json:"app_store"`
+		GooglePlay map[string]map[string]string `json:"google_play"`
+	}
+	dec := json.NewDecoder(strings.NewReader(v))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&listed); err != nil {
+		return errors.New("not a JSON object of the stores' products")
+	}
+	c.Billing.Products = Products{AppStore: map[string]apiv1.Plan{}, Play: map[string]map[string]apiv1.Plan{}}
+	for id, name := range listed.AppStore {
+		plan, ok := sold(name)
+		if !ok || !productID.MatchString(id) {
+			return errors.New("an App Store product's id is not one, or its plan is not one the stores sell")
+		}
+		c.Billing.Products.AppStore[id] = plan
+	}
+	for id, bases := range listed.GooglePlay {
+		if !productID.MatchString(id) || len(bases) == 0 {
+			return errors.New("a Play product's id is not one, or it lists no base plan")
+		}
+		c.Billing.Products.Play[id] = map[string]apiv1.Plan{}
+		for base, name := range bases {
+			plan, ok := sold(name)
+			if !ok || !basePlanID.MatchString(base) {
+				return errors.New("a Play base plan's id is not one, or its plan is not one the stores sell")
+			}
+			c.Billing.Products.Play[id][base] = plan
+		}
+	}
+	switch {
+	case onAppStore(*c) && len(c.Billing.Products.AppStore) == 0:
+		return errors.New("the App Store is on but sells no product")
+	case onPlay(*c) && len(c.Billing.Products.Play) == 0:
+		return errors.New("the Play app is on but sells no product")
+	}
+	return nil
+}
+
+// sold is the plan a stored name names, and whether the stores may sell it.
+func sold(name string) (apiv1.Plan, bool) {
+	var plan apiv1.Plan
+	err := plan.Scan(name)
+	return plan, err == nil && plan != apiv1.Plan_PLAN_ENTERPRISE
+}
 
 // appID is an app's id at a store, a bundle id or a package name: dot-separated words of letters, digits, dashes and
 // underscores.
@@ -163,5 +234,13 @@ var storeVars = []variable{
 			}
 			return nil
 		},
+	},
+	{
+		name: "STORE_PRODUCTS", example: "", needed: onStores,
+		doc: "The subscriptions the stores sell and the plan each pays for (personal, team or company), when either " +
+			"store is on, as JSON: App Store product ids, and Play product ids then base plan ids, such as " +
+			`{"app_store": {"space1.team": "team"}, "google_play": {"space1": {"team": "team"}}}. ` +
+			"A subscription to a product not listed is refused.",
+		set: products,
 	},
 }

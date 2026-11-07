@@ -185,7 +185,7 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 				"DATA_DIR is not set", "ADDR is not set", "REPLICA is not set", "ENVIRONMENT is not set",
 				"PUBLIC_URL is not set",
 			},
-			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY", "APP_STORE_", "PLAY_"},
+			[]string{"AWS_", "APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS", "DEV_SIGN_IN_KEY", "APP_STORE_", "PLAY_", "STORE_"},
 		},
 		{
 			"the stores' apps without their keys",
@@ -193,6 +193,7 @@ func TestLoadNamesEveryMissingVariableAtOnce(t *testing.T) {
 			[]string{
 				"APP_STORE_KEY_ID is not set", "APP_STORE_ISSUER_ID is not set", "APP_STORE_KEY is not set",
 				"PLAY_SERVICE_ACCOUNT_KEY is not set", "PLAY_PUSH_AUDIENCE is not set", "PLAY_PUSH_ACCOUNT is not set",
+				"STORE_PRODUCTS is not set",
 			},
 			nil,
 		},
@@ -258,6 +259,17 @@ func TestLoadNamesAValueThatDoesNotParseWithoutTheValue(t *testing.T) {
 		{"a user's key, not a service account's", "PLAY_SERVICE_ACCOUNT_KEY",
 			serviceAccountKey("authorized_user", logtest.Sentinel+"@x.iam.gserviceaccount.com", playKey)},
 		{"a push account that is no email", "PLAY_PUSH_ACCOUNT", logtest.Sentinel},
+		{"products that are not JSON", "STORE_PRODUCTS", logtest.Sentinel},
+		{"a store the server has not", "STORE_PRODUCTS", `{"stripe": {"` + logtest.Sentinel + `": "team"}}`},
+		{"a plan no store sells", "STORE_PRODUCTS", `{"app_store": {"` + logtest.Sentinel + `": "enterprise"}}`},
+		{"no such plan", "STORE_PRODUCTS", `{"app_store": {"space1.team": "` + logtest.Sentinel + `"}}`},
+		{"a product id with a space", "STORE_PRODUCTS", `{"app_store": {"a ` + logtest.Sentinel + `": "team"}}`},
+		{"a base plan id with a dot", "STORE_PRODUCTS",
+			`{"app_store": {"a": "team"}, "google_play": {"p": {"b.` + logtest.Sentinel + `": "team"}}}`},
+		{"a Play product with no base plan", "STORE_PRODUCTS",
+			`{"app_store": {"a": "team"}, "google_play": {"` + logtest.Sentinel + `": {}}}`},
+		{"the App Store on, selling nothing", "STORE_PRODUCTS", `{"google_play": {"p": {"team": "team"}}}`},
+		{"Google Play on, selling nothing", "STORE_PRODUCTS", `{"app_store": {"a": "team"}}`},
 	} {
 		t.Run(tc.why, func(t *testing.T) {
 			t.Parallel()

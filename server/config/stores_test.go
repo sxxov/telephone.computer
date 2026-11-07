@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // pkcs8 is key as a PKCS #8 PEM, as the stores' consoles give keys out.
@@ -57,6 +59,8 @@ var stores = map[string]string{
 		playKey),
 	"PLAY_PUSH_AUDIENCE": "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
 	"PLAY_PUSH_ACCOUNT":  "rtdn-push@telephone-test.iam.gserviceaccount.com",
+	"STORE_PRODUCTS": `{"app_store": {"space1.personal": "personal", "space1.team": "team"},
+		"google_play": {"space1": {"personal": "personal", "company": "company"}}}`,
 }
 
 // Both stores load whole, their keys as secrets; with neither app set, billing is off and needs no key.
@@ -75,6 +79,12 @@ func TestLoadReadsTheStores(t *testing.T) {
 			PackageName: "computer.telephone.app", Account: "billing@telephone-test.iam.gserviceaccount.com",
 			PushAudience: "https://telephone-computer-staging-v3.fly.dev/webhooks/google",
 			PushAccount:  "rtdn-push@telephone-test.iam.gserviceaccount.com",
+		},
+		Products: Products{
+			AppStore: map[string]apiv1.Plan{"space1.personal": apiv1.Plan_PLAN_PERSONAL, "space1.team": apiv1.Plan_PLAN_TEAM},
+			Play: map[string]map[string]apiv1.Plan{
+				"space1": {"personal": apiv1.Plan_PLAN_PERSONAL, "company": apiv1.Plan_PLAN_COMPANY},
+			},
 		},
 	}
 	if !reflect.DeepEqual(got.Billing, want) || !slices.Equal(lengths[2:], []int{len(appStoreKey), len(playKey)}) {
