@@ -40,6 +40,7 @@ import (
 
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/flyctl"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -152,19 +153,12 @@ func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, ou
 	return r, nil
 }
 
-// tagPrefix starts a drill image's tag, before its commit's label: deploy:staging tags its image with the bare label,
-// and a drill never overwrites that tag. A release refers to its image by digest, but nothing relies on that.
-const tagPrefix = "drill-"
-
-// build pushes the server's image, built from tree, head's export, to app's registry, tagged with tagPrefix and head's
-// label, and builds the agent for a Fly machine from tree into dir.
+// build pushes the server's image, built from tree, head's export, to app's registry as a rehearsal (flyctl.Rehearsal),
+// whose tag is never a release's, and builds the agent for a Fly machine from tree into dir.
 func build(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
 	run command.Runner) (image, agent string, err error) {
 	start := time.Now()
-	tag := tagPrefix + head.Label()
-	if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", "deploy", "--config",
-		filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", tag,
-	); err != nil {
+	if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", flyctl.Rehearsal(head)...); err != nil {
 		return "", "", err
 	}
 	agent = filepath.Join(dir, "drill-agent")
@@ -172,7 +166,7 @@ func build(ctx context.Context, tree string, head git.Commit, app, dir string, o
 		"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
 		return "", "", err
 	}
-	image = "registry.fly.io/" + app + ":" + tag
+	image = flyctl.Image(app, flyctl.DrillTag(head))
 	_, _ = fmt.Fprintf(out, "built %s and the agent in %s\n", image, time.Since(start).Round(time.Second))
 	return image, agent, nil
 }

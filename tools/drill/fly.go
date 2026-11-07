@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"telephone.computer/server/config"
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/flyctl"
 )
 
 // agentPath is where the agent is uploaded on a drill machine: the image's /tmp, gone with the machine.
@@ -59,12 +59,10 @@ func (m mount) createArgs() ([]string, error) {
 	return args, nil
 }
 
-// readApp parses tree's server/fly.toml through flyctl, which run runs.
+// readApp parses tree's server/fly.toml (flyctl.Config) through flyctl, which run runs.
 func readApp(ctx context.Context, tree string, run command.Runner) (app, error) {
-	path := filepath.Join("server", "fly.toml")
 	var out bytes.Buffer
-	spec := command.Spec{Dir: tree, Stdout: &out}
-	if err := run(ctx, spec, "fly", "config", "show", "--local", "--config", path); err != nil {
+	if err := run(ctx, command.Spec{Dir: tree, Stdout: &out}, "fly", flyctl.Show()...); err != nil {
 		return app{}, err
 	}
 	var a app
@@ -72,7 +70,8 @@ func readApp(ctx context.Context, tree string, run command.Runner) (app, error) 
 		return app{}, err
 	}
 	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || len(a.Mounts) != 1 || a.Env["REPLICA"] == "" {
-		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]", path)
+		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]",
+			flyctl.Config)
 	}
 	var err error
 	a.volumeArgs, err = a.Mounts[0].createArgs()

@@ -2,11 +2,11 @@
 // whatever the folder it runs in holds. flyctl uploads the folder it runs in as the build context, so run in a checkout
 // it shipped uncommitted edits and the checked-out branch: on 2026-11-04 a release went out with a migration 0004 main
 // never had, and main's next release refused to boot over the control database that release had migrated. So deploy
-// exports main's commit (git.Commit.Export) and runs flyctl in the export as the task did in the repository's root.
-// flyctl reads fly.toml's ignorefile, server/Dockerfile.dockerignore, from the export as it did from the root, so the
-// build context holds the same paths, as main holds them.
+// exports main's commit (git.Commit.Export) and runs flyctl's release (flyctl.Release) in the export, as the task ran
+// it in the repository's root. flyctl reads fly.toml's ignorefile, server/Dockerfile.dockerignore, from the export as
+// it did from the root, so the build context holds the same paths, as main holds them.
 //
-// The image is labelled with the commit (git.Commit.Label), so `fly releases --image` names the commit each release
+// The image is tagged with the commit (flyctl.ReleaseTag), so `fly releases --image` names the commit each release
 // shipped.
 //
 //	deploy [-dry-run] [-verbose] [-yes]
@@ -23,6 +23,7 @@ import (
 	"syscall"
 
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/flyctl"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -56,9 +57,7 @@ func deploy(ctx context.Context, repo string, opts Options, out io.Writer, run c
 	if err != nil {
 		return fmt.Errorf("refs/heads/main is no commit here, and only main ships: %w", err)
 	}
-	args := []string{
-		"deploy", "--config", "server/fly.toml", "--remote-only", "--ha=false", "--image-label", commit.Label(),
-	}
+	args := flyctl.Release(commit)
 	if opts.Verbose {
 		args = append(args, "--verbose")
 	}

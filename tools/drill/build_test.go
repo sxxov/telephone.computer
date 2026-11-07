@@ -15,6 +15,7 @@ import (
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
+	"telephone.computer/tools/internal/flyctl"
 	"telephone.computer/tools/internal/git"
 )
 
@@ -25,8 +26,8 @@ const flyConfig = `{"app": "telephone-computer-staging-v3", "primary_region": "s
 
 // A drill rehearses one commit throughout, HEAD's as committed, the branch under drill and not main: it reads the app
 // from that commit's server/fly.toml, and builds the image and the agent from it, never from the work tree's edits or
-// new files. The image's tag is drill- and the commit's label, never the tag deploy:staging pushes for that commit, the
-// log names the commit, and the export is gone once the drill has them.
+// new files. Its image is tagged as a rehearsal (flyctl.DrillTag), never as deploy:staging tags a release of that
+// commit, the log names the commit, and the export is gone once the drill has them.
 func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	t.Parallel()
 	r := fixture.NewRepo(t)
@@ -47,20 +48,19 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	label := git.Label(head)
+	commit := git.Commit{Hash: head}
 	if got.app.Name != "telephone-computer-staging-v3" || got.replica != "s3://backups/"+run.Name {
 		t.Errorf("app %q, replica %q; want flyConfig's app, and the run's prefix in its bucket", got.app.Name, got.replica)
 	}
-	if want := "registry.fly.io/telephone-computer-staging-v3:drill-" + label; got.image != want {
-		t.Errorf("image = %q; want %q", got.image, want)
+	if want := flyctl.Image("telephone-computer-staging-v3", flyctl.DrillTag(commit)); got.image != want {
+		t.Errorf("image = %q; want a rehearsal's, %q", got.image, want)
 	}
 	if want := filepath.Join(dir, "drill-agent"); got.agent != want {
 		t.Errorf("agent = %q; want %q", got.agent, want)
 	}
 	want := [][]string{
-		{"fly", "config", "show", "--local", "--config", "server/fly.toml"},
-		{"fly", "deploy", "--config", "server/fly.toml", "--build-only", "--push", "--remote-only", "--image-label",
-			"drill-" + label},
+		append([]string{"fly"}, flyctl.Show()...),
+		append([]string{"fly"}, flyctl.Rehearsal(commit)...),
 		{"go", "build", "-trimpath", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
 	}
 	if commands := commands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
@@ -74,7 +74,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 			t.Errorf("%q ran in %s, which is still there once the drill had the build: %v", c.Args, c.Dir, err)
 		}
 	}
-	for _, name := range []string{label, "Number the deferred table 0005"} {
+	for _, name := range []string{commit.Label(), "Number the deferred table 0005"} {
 		if !strings.Contains(out.String(), name) {
 			t.Errorf("logged %q; want it to name %q", out.String(), name)
 		}
@@ -85,7 +85,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 func answering(record command.Runner) command.Runner {
 	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
 		err := record(ctx, spec, name, args...)
-		if err != nil || !slices.Equal(args[:min(2, len(args))], []string{"config", "show"}) {
+		if err != nil || !slices.Equal(args, flyctl.Show()) {
 			return err
 		}
 		_, err = io.WriteString(spec.Stdout, flyConfig)
