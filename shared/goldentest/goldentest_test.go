@@ -141,6 +141,61 @@ func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {
 			if after, err := os.ReadFile(file); tc.after != "" && (err != nil || string(after) != tc.after) {
 				t.Errorf("the golden is %q, %v; want %q", after, err, tc.after)
 			}
+			if !tc.rewrite {
+				return
+			}
+			info, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode := info.Mode().Perm(); mode != 0o644 {
+				t.Errorf("-update wrote a golden of mode %v; want -rw-r--r--, as git checks one out", mode)
+			}
 		})
 	}
+}
+
+// -update writes the golden through a file beside it that is new, and its own: a symlink left beside the golden, as
+// a commit could leave one under the name a fixed temporary file would take, is not followed, and a write that fails
+// leaves nothing beside the golden that could be committed.
+func TestUpdateWritesThroughANewFileOfItsOwn(t *testing.T) {
+	t.Parallel()
+	t.Run("a symlink beside the golden is not followed", func(t *testing.T) {
+		t.Parallel()
+		dir, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "elsewhere.txt")
+		file := filepath.Join(dir, "golden.txt")
+		err := errors.Join(os.WriteFile(elsewhere, []byte("kept\n"), 0o600), os.Symlink(elsewhere, file+".update"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked := &logtest.T{TB: t}
+		check(checked, file, []byte("c\n"), true)
+		failed := checked.End()
+		kept, err := os.ReadFile(elsewhere)
+		golden, readErr := os.ReadFile(file)
+		info, statErr := os.Lstat(file)
+		if err = errors.Join(err, readErr, statErr); err != nil || len(failed) > 0 || string(kept) != "kept\n" ||
+			string(golden) != "c\n" {
+			t.Fatalf("-update failed with %q, %v; left the file the symlink names %q and the golden %q; want the "+
+				"golden written, and the other kept", failed, err, kept, golden)
+		}
+		if !info.Mode().IsRegular() {
+			t.Errorf("the golden is %v; want a file of its own", info.Mode())
+		}
+	})
+	t.Run("a write that fails leaves nothing beside the golden", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		file := filepath.Join(dir, "golden.txt")
+		if err := os.MkdirAll(filepath.Join(file, "in"), 0o700); err != nil { // a folder, which no file replaces
+			t.Fatal(err)
+		}
+		checked := &logtest.T{TB: t}
+		check(checked, file, []byte("c\n"), true)
+		failed := checked.End()
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(failed) != 1 || len(entries) != 1 {
+			t.Errorf("-update failed with %q; left %v, %v; want one failure and only the folder", failed, entries, err)
+		}
+	})
 }

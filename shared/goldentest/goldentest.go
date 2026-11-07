@@ -6,6 +6,7 @@ package goldentest
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -76,13 +77,27 @@ func check(t testing.TB, file string, got []byte, rewrite bool) {
 }
 
 // write replaces file with got through a file beside it, so a test reading file meanwhile, as a package's other tests
-// may, reads the old bytes or the new, never a part.
-func write(file string, got []byte) error {
-	next := file + ".update"
-	if err := os.WriteFile(next, got, 0o644); err != nil {
+// may, reads the old bytes or the new, never a part. That file is new and this write's own (os.CreateTemp never opens
+// a name that exists, so it follows no symlink and shares no file with another test's write), it gets the mode git
+// checks a file out with, and it is removed when the write fails, so nothing is left to commit.
+func write(file string, got []byte) (err error) {
+	next, err := os.CreateTemp(filepath.Dir(file), "."+filepath.Base(file)+"-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(next, file)
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.Remove(next.Name()))
+		}
+	}()
+	_, err = next.Write(got)
+	if err = errors.Join(err, next.Close()); err != nil {
+		return err
+	}
+	if err = os.Chmod(next.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(next.Name(), file)
 }
 
 // differ is the first line, from 1, at which want and got differ, and that line of each with its ending: empty in one
