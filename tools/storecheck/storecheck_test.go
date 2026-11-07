@@ -17,7 +17,6 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
-	"gopkg.in/yaml.v3"
 
 	_ "telephone.computer/core/api/gen/core/v1" // registers the enums a tag may name
 	corestore "telephone.computer/core/store"
@@ -27,6 +26,7 @@ import (
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/sqltx"
 	_ "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
+	"telephone.computer/tools/internal/sqlcconfig"
 )
 
 // databases are every database's migrations, by their directory, which sqlc.yaml names as the database's schema.
@@ -228,40 +228,20 @@ func goType(e protoreflect.EnumType) string {
 	return t.PkgPath() + "." + t.Name()
 }
 
-// sqlcConfig is the part of sqlc.yaml the override check reads.
-type sqlcConfig struct {
-	SQL []struct {
-		Schema any `yaml:"schema"` // a path, or a list of them
-		Gen    struct {
-			Go struct {
-				Overrides []struct {
-					Column string `yaml:"column"`
-					GoType any    `yaml:"go_type"` // "import/path.Type", or {import, type}
-				} `yaml:"overrides"`
-			} `yaml:"go"`
-		} `yaml:"gen"`
-	} `yaml:"sql"`
-}
-
 // overrideProblems reports each enum column that the sqlc.yaml entry for dir does not override to its enum's Go type,
 // and each column that entry overrides to an enum whose CHECK does not name it. A database without an entry has no
 // queries, so sqlc generates no rows for it yet.
 func overrideProblems(t *testing.T, columns []column, config []byte, dir string) []string {
 	t.Helper()
-	var c sqlcConfig
-	if err := yaml.Unmarshal(config, &c); err != nil {
+	entries, err := sqlcconfig.Parse(config)
+	if err != nil {
 		t.Fatal(err)
 	}
 	overrides, entry := map[string]string{}, false
-	for _, e := range c.SQL {
-		if schema, ok := e.Schema.([]any); e.Schema == dir || ok && slices.Contains(schema, any(dir)) {
+	for _, e := range entries {
+		if slices.Contains(e.Schema, dir) {
 			entry = true
-			for _, o := range e.Gen.Go.Overrides {
-				if m, ok := o.GoType.(map[string]any); ok {
-					o.GoType = fmt.Sprintf("%v.%v", m["import"], m["type"])
-				}
-				overrides[o.Column] = fmt.Sprint(o.GoType)
-			}
+			maps.Copy(overrides, e.Overrides)
 		}
 	}
 	if !entry {
