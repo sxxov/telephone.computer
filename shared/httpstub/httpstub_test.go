@@ -17,8 +17,21 @@ import (
 const api = "https://api.example.test/v1/items"
 
 func exchange(method, url, body string, status int, answer string) Exchange {
-	return Exchange{Request{method, url, Body(body)}, Response{Status: status, Body: Body(answer)}}
+	return Exchange{Request: Request{method, url, Body(body)}, Response: Response{Status: status, Body: Body(answer)}}
 }
+
+// holding is a check that passes a JSON request whose body holds part, whatever else it holds.
+func holding(part string) func(http.Header, []byte) error {
+	return func(header http.Header, body []byte) error {
+		if header.Get("Content-Type") != "application/json" || !strings.Contains(string(body), part) {
+			return fmt.Errorf("%s with %v does not hold %s", body, header, part)
+		}
+		return nil
+	}
+}
+
+// answered is an answer of status with a text body.
+func answered(status int, text string) Response { return Response{Status: status, Body: Body(text)} }
 
 var stubCases = map[string]struct {
 	expect  []Exchange
@@ -66,6 +79,26 @@ var stubCases = map[string]struct {
 		expect: []Exchange{exchange("GET", api, "", 200, "")},
 		errors: []string{"expected GET " + api + ", which the test never sent"},
 	},
+	"a checked exchange takes any body its check passes, seeing the header too": {
+		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made"))},
+		send:   []Request{{"POST", api, Body(`{"id":"7f3e","a":1}`)}}, answers: []string{"201 made"},
+	},
+	"a body its check refuses fails, with the check's reason": {
+		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made"))},
+		send:   []Request{{"POST", api, Body(`{"a":2}`)}}, answers: []string{"error"},
+		errors: []string{"POST " + api + `: {"a":2} with map[Content-Type:[application/json]] does not hold "a":1`},
+	},
+	"checked exchanges are answered in order": {
+		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, "one")),
+			Checked("POST", api, holding("b"), answered(200, "two"))},
+		send:    []Request{{"POST", api, Body(`{"a":1}`)}, {"POST", api, Body(`{"b":1}`)}},
+		answers: []string{"200 one", "200 two"},
+	},
+	"a checked exchange matches its method and URL": {
+		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, ""))},
+		send:   []Request{{"POST", api + "/1", Body(`{"a":1}`)}}, answers: []string{"error"},
+		errors: []string{"unexpected POST " + api + "/1", "expected POST " + api + ", which the test never sent"},
+	},
 }
 
 // Lines reads a file of expected bodies one a line, and refuses one that holds another count.
@@ -99,6 +132,7 @@ func TestTheStubAnswersOnlyWhatTheTestExpects(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				req.Header.Set("Content-Type", "application/json") // which a check sees, and a match never does
 				resp, err := client.Do(req)
 				if err != nil {
 					answers = append(answers, "error")
@@ -191,7 +225,8 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 		{"GET", "https://api.openai.example/v1/models?limit=10", nil},
 		{"POST", responses, Body(`{"model":"m","input":"hi","max_output_tokens":500,"store":false}`)},
 	}
-	network := New(t, Exchange{sends[0], answer}, Exchange{sends[1], refusal}, Exchange{sends[2], limited})
+	network := New(t, Exchange{Request: sends[0], Response: answer}, Exchange{Request: sends[1], Response: refusal},
+		Exchange{Request: sends[2], Response: limited})
 	cassette := filepath.Join(t.TempDir(), "testdata", "responses.json")
 	send := func(t *testing.T, client *http.Client, credentials bool) []string {
 		var got []string

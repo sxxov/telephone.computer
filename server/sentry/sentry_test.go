@@ -9,10 +9,8 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -27,6 +25,7 @@ import (
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 )
 
@@ -35,40 +34,79 @@ var project = config.Reports{
 	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "staging-v3",
 }
 
+// tenantFile is a tenant file a failed call's error names, which no event may hold.
+const tenantFile = "tenants/5f0c9a3e.db"
+
+// leaks are what no event holds besides the content: the tenant file, the error's text, the caller's address and its
+// credential's scheme.
+var leaks = []string{tenantFile, "disk I/O", "127.0.0.1", "Bearer"}
+
+// taken is Sentry's answer to an envelope it takes.
+var taken = httpstub.Response{Status: http.StatusOK}
+
+// sent is the exchange of an envelope Sentry's endpoint takes, with the project's key, answered with answer. An
+// envelope's event id and sent time are new on every send, so its event is checked rather than matched: it holds each
+// of want, and neither the content nor any of leaks.
+func sent(answer httpstub.Response, want ...string) httpstub.Exchange {
+	return httpstub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
+		if header.Get("Content-Type") != "application/x-sentry-envelope" ||
+			!strings.Contains(header.Get("X-Sentry-Auth"), "sentry_key="+project.Key) {
+			return fmt.Errorf("sent with %v, want the project's envelope type and key", header)
+		}
+		e, err := read(body)
+		if err = errors.Join(err, clean(body, leaks...)); err != nil {
+			return err
+		}
+		for _, line := range want {
+			if !strings.Contains(e, line) {
+				return fmt.Errorf("the event does not hold %s:\n%s", line, e)
+			}
+		}
+		return nil
+	}, answer)
+}
+
+// tag is how an event holds the tag key with value.
+func tag(key, value string) string { return fmt.Sprintf("%q:%q", key, value) }
+
 // A call that panics, carrying content in its value and a header, and a call that fails with an error naming a tenant
-// file, each reach Sentry as an event: the procedure as its transaction, the error's code, and the panic's type and
+// file, each reach Sentry as events: the procedure as their transaction, the error's code, and the panic's type and
 // frames. No event holds the content, the file, the error's text or anything of the request. Each event's lines are
 // checked as the log's are, by what they hold.
 func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	t.Parallel()
-	const file = "tenants/5f0c9a3e.db"
 	procedure := `"transaction":"` + apiv1connect.StateServiceGetStateProcedure + `","environment":"staging-v3"`
 	for name, tc := range map[string]struct {
-		call func(context.Context) (*apiv1.GetStateResponse, error)
-		want []string // the event's lines, its message first
+		call   func(context.Context) (*apiv1.GetStateResponse, error)
+		events [][]string // each event's lines, in the order they are sent
 	}{
 		"a panic": {
-			func(context.Context) (*apiv1.GetStateResponse, error) { panic(errors.New(logtest.Sentinel + file)) },
-			[]string{
+			func(context.Context) (*apiv1.GetStateResponse, error) {
+				panic(errors.New(logtest.Sentinel + tenantFile))
+			},
+			[][]string{{
 				`"logentry":{"formatted":"` + logging.Panicked + `"}`, procedure,
 				`"exception":{"values":[{"type":"*errors.errorString"`,
 				// tests build without -trimpath, so the file's path is absolute here
 				`{"function":"telephone.computer/server/sentry_test.TestAFailedCallReachesSentryWithoutItsContent.func`,
 				`/server/sentry/sentry_test.go","lineno":`, `"in_app":true}`,
-			},
+			}, {`"logentry":{"formatted":"call failed"}`, procedure, `"tags":{"code":"internal"}`}},
 		},
 		"an error the server caused": {
 			func(context.Context) (*apiv1.GetStateResponse, error) {
-				return nil, fmt.Errorf("select from %s: %w", file, errors.New("disk I/O error"))
+				return nil, fmt.Errorf("select from %s: %w", tenantFile, errors.New("disk I/O error"))
 			},
-			[]string{`"logentry":{"formatted":"call failed"}`, procedure, `"tags":{"code":"unknown"}`},
+			[][]string{{`"logentry":{"formatted":"call failed"}`, procedure, `"tags":{"code":"unknown"}`}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log := logtest.New(t)
-			up := &ingest{}
-			reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
+			var events []httpstub.Exchange
+			for _, want := range tc.events {
+				events = append(events, sent(taken, want...))
+			}
+			reports := sentry.New(project, httpstub.New(t, events...), logging.New(log))
 			authorized := connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 				return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 					req.Header().Set("Authorization", "Bearer "+logtest.Sentinel)
@@ -84,30 +122,6 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			if err := reports.Close(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-
-			found := false
-			for _, r := range up.requests() {
-				if r.url != project.Endpoint || r.header.Get("Content-Type") != "application/x-sentry-envelope" ||
-					!strings.Contains(r.header.Get("X-Sentry-Auth"), "sentry_key="+project.Key) {
-					t.Errorf("sent %s with %v, want the project's envelope endpoint and key", r.url, r.header)
-				}
-				e, err := read(r.body)
-				if err = errors.Join(err, clean(r.body, file, "disk I/O", "127.0.0.1", "Bearer")); err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(e, tc.want[0]) {
-					continue
-				}
-				found = true
-				for _, line := range tc.want[1:] {
-					if !strings.Contains(e, line) {
-						t.Errorf("the event does not hold %s:\n%s", line, e)
-					}
-				}
-			}
-			if !found {
-				t.Errorf("Sentry got no event holding %s", tc.want[0])
-			}
 		})
 	}
 }
@@ -118,8 +132,9 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		log := logtest.New(t)
-		up := &ingest{}
-		reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
+		up := httpstub.New(t, sent(taken, tag("set", store.ControlName)), sent(taken, tag("set", replica.TenantsSet)),
+			sent(taken, tag("set", store.ControlName)))
+		reports := sentry.New(project, up, logging.New(log))
 		logger := logging.NewReporting(log, reports)
 		for range 3 {
 			logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
@@ -130,11 +145,6 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 		logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
 		if err := reports.Close(t.Context()); err != nil {
 			t.Fatal(err)
-		}
-		got := up.tag("set", store.ControlName, replica.TenantsSet)
-		want := []string{store.ControlName, replica.TenantsSet, store.ControlName}
-		if !slices.Equal(got, want) {
-			t.Errorf("Sentry got sets %q, want %q", got, want)
 		}
 	})
 }
@@ -161,17 +171,13 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				log := logtest.New(t)
-				header := http.Header{}
+				limited := httpstub.Response{Status: http.StatusTooManyRequests, Header: http.Header{}}
 				if after := tc.after(time.Now()); after != "" {
-					header.Set("Retry-After", after)
+					limited.Header.Set("Retry-After", after)
 				}
-				up := &ingest{answer: func(n int) *http.Response {
-					if n > 0 {
-						return nil
-					}
-					return &http.Response{StatusCode: http.StatusTooManyRequests, Header: header}
-				}}
-				reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
+				// The report sent meanwhile, the dropped one, would take the second exchange and fail its check.
+				up := httpstub.New(t, sent(limited, tag("kind", "refused")), sent(taken, tag("kind", "sent")))
+				reports := sentry.New(project, up, logging.New(log))
 				logger := logging.NewReporting(log, reports)
 				logger.Error("deferred work panicked", logging.Attr.Kind("refused"))
 				synctest.Wait() // until the client has sent it
@@ -187,10 +193,6 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				if err := reports.Close(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				if got, want := up.tag("kind", "refused", "dropped", "sent"), []string{"refused", "sent"}; !slices.Equal(
-					got, want) {
-					t.Errorf("Sentry got kinds %q, want %q", got, want)
-				}
 				if n := strings.Count(log.String(), `"msg":"`+sentry.NotSent+`"`); n != notSent {
 					t.Errorf("the log says %d reports were not sent, want %d:\n%s", n, notSent, log)
 				}
@@ -203,74 +205,12 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 func TestWithoutADSNNothingIsSent(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		up := &ingest{}
-		reports := sentry.New(config.Reports{}, &http.Client{Transport: up}, logging.New(logtest.New(t)))
+		reports := sentry.New(config.Reports{}, httpstub.New(t), logging.New(logtest.New(t)))
 		logging.NewReporting(io.Discard, reports).Error("server stopped")
-		if err := reports.Close(t.Context()); err != nil || reports.On() || len(up.requests()) > 0 {
-			t.Errorf("an unset DSN sent %d reports and closed with %v, want none and nil", len(up.requests()), err)
+		if err := reports.Close(t.Context()); err != nil || reports.On() {
+			t.Errorf("an unset DSN closed with %v, on: %v; want nil, and off", err, reports.On())
 		}
 	})
-}
-
-// ingest stands in for Sentry's envelope endpoint: it keeps each request and answers it with answer, or 200 when answer
-// is nil or returns nil. httpstub answers only a body it is given whole, and an envelope's event id is random.
-type ingest struct {
-	answer func(n int) *http.Response // the answer to the nth request, from 0
-	mu     sync.Mutex
-	sent   []sent
-}
-
-// sent is a request the client sent to Sentry.
-type sent struct {
-	url    string
-	header http.Header
-	body   []byte
-}
-
-func (i *ingest) RoundTrip(req *http.Request) (*http.Response, error) {
-	body, err := io.ReadAll(req.Body)
-	if err = errors.Join(err, req.Body.Close()); err != nil {
-		return nil, err
-	}
-	i.mu.Lock()
-	n := len(i.sent)
-	i.sent = append(i.sent, sent{url: req.URL.String(), header: req.Header.Clone(), body: body})
-	i.mu.Unlock()
-	var res *http.Response
-	if i.answer != nil {
-		res = i.answer(n)
-	}
-	if res == nil {
-		res = &http.Response{StatusCode: http.StatusOK, Header: http.Header{}}
-	}
-	res.Body, res.Request = io.NopCloser(strings.NewReader(`{"id":"0"}`)), req
-	return res, nil
-}
-
-func (i *ingest) requests() []sent {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	return slices.Clone(i.sent)
-}
-
-// tag is the value of the tag key of every event sent, in order, among values; "none" when it is none of them, and
-// "unreadable" when the envelope does not read.
-func (i *ingest) tag(key string, values ...string) []string {
-	var out []string
-	for _, r := range i.requests() {
-		e, err := read(r.body)
-		value := "unreadable"
-		if err == nil {
-			value = "none"
-			for _, v := range values {
-				if strings.Contains(e, `"`+key+`":"`+v+`"`) {
-					value = v
-				}
-			}
-		}
-		out = append(out, value)
-	}
-	return out
 }
 
 // clean fails a body that holds the content, in any of the forms logtest.Holds knows, or any of leaks.

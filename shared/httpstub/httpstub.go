@@ -27,6 +27,8 @@ import (
 type Exchange struct {
 	Request  Request  `json:"request"`
 	Response Response `json:"response"`
+	// check, in an exchange Checked makes, judges the request's header and body in place of matching its body.
+	check func(header http.Header, body []byte) error
 }
 
 // Request is what a request must be to match: its method, its URL and its body. Headers never match, so a cassette
@@ -40,6 +42,13 @@ type Request struct {
 // Post is the exchange of a POST of body to url, answered by response.
 func Post(url, body string, response Response) Exchange {
 	return Exchange{Request: Request{Method: http.MethodPost, URL: url, Body: Body(body)}, Response: response}
+}
+
+// Checked is the exchange of a request to url by method, whatever its body, answered by response once check passes
+// the request's header and body; the error check returns fails the test. It is for a body that differs on every send,
+// such as one holding a random id or the time it was sent: any other is matched whole, as Post's is.
+func Checked(method, url string, check func(header http.Header, body []byte) error, response Response) Exchange {
+	return Exchange{Request: Request{Method: method, URL: url}, Response: response, check: check}
 }
 
 // Lines reads file, a test's expected request bodies one a line, as the code it ports printed them, and fails unless
@@ -105,8 +114,9 @@ func compact(b []byte) []byte {
 }
 
 // New returns a client whose transport answers exchanges, each once. A request takes the first unanswered exchange
-// with its method, URL and body, so identical requests are answered in order and others in any order. A request
-// that matches none fails the test and gets an error, and so does, when the test ends, an exchange never asked for.
+// with its method, URL and body, or with its method and URL when Checked made it, so identical requests are answered
+// in order and others in any order. A request that matches none, or that its exchange's check refuses, fails the test
+// and gets an error, and so does, when the test ends, an exchange never asked for.
 func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	t.Helper()
 	s := &stub{t: t, pending: slices.Clone(exchanges)}
@@ -129,10 +139,17 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	defer s.mu.Unlock()
 	url := req.URL.String()
 	for i, e := range s.pending {
-		if e.Request.Method == req.Method && e.Request.URL == url && e.Request.Body.equal(body) {
-			s.pending = slices.Delete(s.pending, i, i+1)
-			return e.Response.http(req), nil
+		if e.Request.Method != req.Method || e.Request.URL != url || e.check == nil && !e.Request.Body.equal(body) {
+			continue
 		}
+		s.pending = slices.Delete(s.pending, i, i+1)
+		if e.check != nil {
+			if err := e.check(req.Header, body); err != nil {
+				s.t.Errorf("httpstub: %s %s: %v", req.Method, url, err)
+				return nil, fmt.Errorf("httpstub: %s %s failed its check", req.Method, url)
+			}
+		}
+		return e.Response.http(req), nil
 	}
 	for _, e := range s.pending {
 		if e.Request.Method == req.Method && e.Request.URL == url {
