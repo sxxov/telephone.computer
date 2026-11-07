@@ -28,6 +28,8 @@ const (
 	fillerName = ".drill-filler"
 	// fullPercent is how full the late step makes the volume: past alert.DiskPercent.
 	fullPercent = alert.DiskPercent + 5
+	// lateBy is how long ago the late step's work first fell due: past alert.DeferredAge.
+	lateBy = 2 * alert.DeferredAge
 	// slowCopy is how long a pass may take to copy control.db at the slow step's size, rounded up: the drill's slow
 	// passes copied up to 84 MB in 18 s, about 28 s at the whole filler's 126 MB.
 	slowCopy = 30 * time.Second
@@ -39,7 +41,7 @@ const (
 // provoke does one step of making each alert fire on the server's machine (tools/drill's alerts phase):
 //   - slow grows control.db, so its next copy is slower than its interval;
 //   - late makes the replica's snapshot folder unusable to the server, so every copy fails and the copy falls behind,
-//     then schedules deferred work first due two hours ago that no handler runs, a change the next pass fails to copy,
+//     then schedules deferred work first due lateBy ago that no handler runs, a change the next pass fails to copy,
 //     and fills the volume past alert.DiskPercent;
 //   - undo makes the snapshot folder usable again, puts the late work off for a year, empties the volume of the
 //     filler, and waits until every change before it is in the bucket, so no pass is copying when the drill purges.
@@ -59,7 +61,7 @@ func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, er
 			err = os.Chmod(snapshots, 0)
 		}
 		if err == nil {
-			err = schedule(ctx, control, late(time.Now().Add(-2*time.Hour)))
+			err = schedule(ctx, control, late(time.Now().Add(-lateBy)))
 		}
 		var wrote int64
 		if err == nil {
@@ -67,7 +69,7 @@ func provoke(ctx context.Context, s server, step string) (synthetic.Provoked, er
 		}
 		return synthetic.Provoked{Did: []string{
 			"made the replica's snapshot folder unusable to the server",
-			"scheduled work first due 2h ago that no handler runs",
+			fmt.Sprintf("scheduled work first due %s ago that no handler runs", lateBy),
 			fmt.Sprintf("filled the volume to %d%% with %d MiB", fullPercent, wrote>>20),
 		}}, err
 	case "undo":
