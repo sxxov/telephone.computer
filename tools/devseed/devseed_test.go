@@ -11,16 +11,11 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica/replicatest"
-	"telephone.computer/server/spaces"
-	"telephone.computer/server/state"
+	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
@@ -67,14 +62,7 @@ func TestSeedGivesTheDevUserTheirSpaceOnce(t *testing.T) {
 	f := control.Open(t)
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{DevKey: sensitive.NewSecret(string(key))}, time.Time{}, nil, logger)
-	landed := (&replicatest.Landing{}).Landed
-	mux := api.NewMux(logger, session.Gate(f))
-	ids := identity.New(f, tokens, landed, "https://server.test", logger)
-	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
-	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
-	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(spaces.New(f, landed)))
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
-	ts := httptest.NewServer(mux)
+	ts := httptest.NewServer(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger))
 	t.Cleanup(ts.Close)
 
 	var out strings.Builder

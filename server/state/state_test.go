@@ -5,15 +5,16 @@ import (
 	"io"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/api"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
-	"telephone.computer/server/identity/session"
+	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/config"
+	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica/replicatest"
-	"telephone.computer/server/spaces"
+	"telephone.computer/server/services"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
@@ -29,18 +30,12 @@ var control = sqlitetest.New(store.OpenControl)
 
 const space = "00000000-0000-4000-8000-00000000000a"
 
-// serve starts StateService and SpaceService over f, behind the gate, as the server mounts them, and returns their
-// clients, GetState's over GET, and how to stop them.
-func serve(f *sqltx.File) (apiv1connect.StateServiceClient, apiv1connect.SpaceServiceClient, func()) {
-	mux := api.NewMux(logging.New(io.Discard), session.Gate(f))
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
-	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(
-		spaces.New(f, (&replicatest.Landing{}).Landed)))
-	ts := httptest.NewUnstartedServer(nil)
-	ts.Config = api.NewServer(mux, logging.New(io.Discard))
-	ts.Start()
-	return apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet()),
-		apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL), ts.Close
+// serve starts every service over f, behind the gate, as the server serves them, and returns the server, which the
+// caller closes. It offers no identity provider: these tests' users sign in through storetest.
+func serve(f *sqltx.File) *httptest.Server {
+	logger := logging.New(io.Discard)
+	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
+	return apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, "https://server.test", logger), logger)
 }
 
 // as is ctx for a call made with session, and the call's headers.
@@ -72,8 +67,10 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	states, spacesClient, stop := serve(f)
-	t.Cleanup(stop)
+	ts := serve(f)
+	t.Cleanup(ts.Close)
+	states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
+	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
 		token, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
@@ -127,9 +124,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	mux := api.NewMux(logging.New(io.Discard), session.Gate(f))
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(f)))
-	ts := httptest.NewServer(mux)
+	ts := serve(f)
 	t.Cleanup(ts.Close)
 	token, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {

@@ -21,18 +21,14 @@ import (
 
 	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
 	"telephone.computer/server/harden"
-	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
-	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
-	"telephone.computer/server/spaces"
-	"telephone.computer/server/state"
+	"telephone.computer/server/services"
 	"telephone.computer/server/store"
 	"telephone.computer/shared/direct"
 )
@@ -115,15 +111,8 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 
 	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport()}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
-	ids := identity.New(data.Control, tokens, copies.Landed, cfg.PublicURL, logger)
-	mux := api.NewMux(logger, session.Gate(data.Control))
+	mux := services.Mux(data.Control, tokens, copies.Landed, cfg.PublicURL, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
-	// Each Connect service mounts here, through its generated server package, whose handlers read no more of a request
-	// than its schema allows (apiv1server.ReadBytesMax).
-	api.Mount(mux, apiv1server.NewAuthServiceHandler, apiv1server.AuthServer(ids))
-	api.Mount(mux, apiv1server.NewDeviceServiceHandler, apiv1server.DeviceServer(ids))
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(data.Control)))
-	api.Mount(mux, apiv1server.NewSpaceServiceHandler, apiv1server.SpaceServer(spaces.New(data.Control, copies.Landed)))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
