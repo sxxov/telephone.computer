@@ -86,14 +86,17 @@ func TestTranscriptsAndTheirCost(t *testing.T) {
 	}
 }
 
-// A client without a Transport gets the gateway's own, which takes no proxy from the environment, and the caller's
-// client is left as it was.
+// The gateway's own transport, which a client a main package hands over without one gets, takes no proxy from the
+// environment (validateonce refuses such a client anywhere else); and the caller's client is left as it was.
 func TestTheGatewayNeverSendsThroughAProxyFromTheEnvironment(t *testing.T) {
 	t.Parallel()
-	caller := &http.Client{}
-	own, ok := New(caller, sensitive.NewSecret("key"), nil).client.Transport.(*http.Transport)
-	if !ok || own.Proxy != nil || caller.Transport != nil || caller.CheckRedirect != nil {
-		t.Errorf("transport %#v, caller's client %+v: want a transport of the gateway's own with no proxy", own, caller)
+	if own := transport(); own.Proxy != nil {
+		t.Errorf("the gateway's transport %#v takes a proxy", own)
+	}
+	given := transport()
+	caller := &http.Client{Transport: given}
+	if New(caller, sensitive.NewSecret("key"), nil).client.Transport != given || caller.CheckRedirect != nil {
+		t.Errorf("caller's client %+v: want its transport kept, and the client left as it was", caller)
 	}
 }
 

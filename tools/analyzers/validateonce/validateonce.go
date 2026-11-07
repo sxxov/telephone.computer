@@ -7,6 +7,10 @@
 // function they list: /proc/self/environ is the environment, past the one read server/config makes; /proc/self/mem is
 // any Go memory, a shared/sensitive value's hidden content included; and another process's entries are its secrets.
 // /dev/fd and /dev/core lead there too. A need comes by proposal; a path built at run time is a matter for review.
+//
+// Nor does product code outside a main package make an http.Client without a Transport: one sends through net/http's
+// default transport, which takes its proxy from the environment, so a request body could go wherever HTTP_PROXY
+// names. A main package may leave the Transport to the callee it hands the client to, as llm.New supplies its own.
 package validateonce
 
 import (
@@ -14,6 +18,7 @@ import (
 	"go/constant"
 	"go/types"
 	"path"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -26,11 +31,13 @@ import (
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
 // the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
 // outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
-// harness too, whose files outlive a test; and anywhere, a constant path that leads into /proc.
+// harness too, whose files outlive a test; an http.Client made without a Transport outside main packages; and
+// anywhere, a constant path that leads into /proc.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
-		"harness, reading the environment outside server/config and main packages, and constant paths into /proc",
+		"harness, reading the environment outside server/config and main packages, an http.Client without a " +
+		"Transport outside main packages, and constant paths into /proc",
 	Run: run,
 }
 
@@ -68,8 +75,8 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	boundary := scope.Under(pass.Pkg.Path(), scope.Boundaries...)
 	decodes := boundary || scope.Under(pass.Pkg.Path(), scope.Harness...)
-	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) ||
-		strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
+	main := strings.TrimSuffix(pass.Pkg.Name(), "_test") == "main"
+	readsEnvironment := scope.Under(pass.Pkg.Path(), scope.Config) || main
 	readsTemporary := readsEnvironment || scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, file := range pass.Files {
 		given := map[*ast.Ident]bool{} // the temporary functions called with a folder
@@ -96,11 +103,65 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 				markGiven(pass, node, given)
 			}
+			if !main {
+				checkClient(pass, node)
+			}
 			return true
 		})
 		checkProc(pass, file)
 	}
 	return nil, nil
+}
+
+// client is net/http's client type, and transport the field it sends through.
+const client, transport = "net/http.Client", "Transport"
+
+// checkClient reports an http.Client node makes without a Transport: a literal that sets none or sets nil, new's, a
+// variable declared without a value, and nil set on a client's Transport.
+func checkClient(pass *analysis.Pass, node ast.Node) {
+	info := pass.TypesInfo
+	isClient := func(t types.Type) bool { return typeName(names.Named(t)) == client }
+	var at ast.Node
+	switch node := node.(type) {
+	case *ast.CompositeLit:
+		if isClient(info.TypeOf(node)) && !slices.ContainsFunc(node.Elts, func(elt ast.Expr) bool {
+			kv, ok := elt.(*ast.KeyValueExpr)
+			return ok && names.Ident(kv.Key).Name == transport && !info.Types[kv.Value].IsNil()
+		}) {
+			at = node
+		}
+	case *ast.CallExpr:
+		if b, ok := info.Uses[names.Ident(node.Fun)].(*types.Builtin); ok && b.Name() == "new" && len(node.Args) == 1 &&
+			isClient(info.TypeOf(node.Args[0])) {
+			at = node
+		}
+	case *ast.ValueSpec:
+		if node.Type != nil && len(node.Values) == 0 && isClient(info.TypeOf(node.Type)) {
+			if _, pointer := types.Unalias(info.TypeOf(node.Type)).(*types.Pointer); !pointer {
+				at = node
+			}
+		}
+	case *ast.AssignStmt:
+		for i, lhs := range node.Lhs {
+			sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+			if ok && sel.Sel.Name == transport && isClient(info.TypeOf(sel.X)) && len(node.Rhs) == len(node.Lhs) &&
+				info.Types[node.Rhs[i]].IsNil() {
+				at = node.Rhs[i]
+			}
+		}
+	}
+	if at != nil {
+		pass.Reportf(at.Pos(), "an http.Client without a Transport sends through net/http's default one, which takes "+
+			"its proxy from the environment: give it shared/direct's (only a main package may leave it to the callee)")
+	}
+}
+
+// typeName is the package path and name of named, or "".
+func typeName(named *types.Named) string {
+	if named == nil || named.Obj().Pkg() == nil {
+		return ""
+	}
+	return named.Obj().Pkg().Path() + "." + named.Obj().Name()
 }
 
 // temporary are os's functions that make a temporary file or folder in the folder their first argument names, and in
