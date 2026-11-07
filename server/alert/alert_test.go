@@ -3,6 +3,7 @@ package alert_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -48,10 +49,12 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				tenants: ago(alert.TenantsLag - alert.Every + time.Second), deferred: alert.DeferredAge + time.Second,
 			},
 			log: []string{
-				`"level":"ERROR","msg":"data volume nearly full","percent":81}`,
-				`"level":"ERROR","msg":"replication lags","set":"control.db","age_s":61}`,
-				`"level":"ERROR","msg":"replication lags","set":"tenant files","age_s":301}`,
-				`"level":"ERROR","msg":"deferred work is late","age_s":3601}`,
+				fmt.Sprintf(`"level":"ERROR","msg":%q,"percent":%d}`, alert.DiskFull, alert.DiskPercent+1),
+				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q,"age_s":%d}`, alert.Lags, store.ControlName,
+					(alert.ControlLag+time.Second)/time.Second),
+				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":"tenant files","age_s":%d}`, alert.Lags,
+					(alert.TenantsLag+time.Second)/time.Second),
+				fmt.Sprintf(`"level":"ERROR","msg":%q,"age_s":%d}`, alert.Late, (alert.DeferredAge+time.Second)/time.Second),
 			},
 		},
 		"a disk that cannot be read": {
