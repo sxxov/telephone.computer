@@ -22,7 +22,9 @@ import (
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
+	"telephone.computer/server/store"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
@@ -120,16 +122,17 @@ func TestAReportLikeOneQueuedWithinEveryIsDropped(t *testing.T) {
 		reports := sentry.New(project, &http.Client{Transport: up}, logging.New(log))
 		logger := logging.NewReporting(log, reports)
 		for range 3 {
-			logger.Error("replica pass failed", logging.Attr.Set("control.db"))
+			logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
 			time.Sleep(time.Minute)
 		}
-		logger.Error("replica pass failed", logging.Attr.Set("tenant files"))
+		logger.Error("replica pass failed", logging.Attr.Set(replica.TenantsSet))
 		time.Sleep(sentry.Every)
-		logger.Error("replica pass failed", logging.Attr.Set("control.db"))
+		logger.Error("replica pass failed", logging.Attr.Set(store.ControlName))
 		if err := reports.Close(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		got, want := up.tag("set", "control.db", "tenant files"), []string{"control.db", "tenant files", "control.db"}
+		got := up.tag("set", store.ControlName, replica.TenantsSet)
+		want := []string{store.ControlName, replica.TenantsSet, store.ControlName}
 		if !slices.Equal(got, want) {
 			t.Errorf("Sentry got sets %q, want %q", got, want)
 		}

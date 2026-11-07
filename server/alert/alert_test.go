@@ -49,7 +49,7 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				fmt.Sprintf(`"level":"ERROR","msg":%q,"percent":%d}`, alert.DiskFull, alert.DiskPercent+1),
 				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q,"age_s":%d}`, alert.Lags, store.ControlName,
 					(alert.ControlLag+time.Second)/time.Second),
-				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":"tenant files","age_s":%d}`, alert.Lags,
+				fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q,"age_s":%d}`, alert.Lags, replica.TenantsSet,
 					(alert.TenantsLag+time.Second)/time.Second),
 				fmt.Sprintf(`"level":"ERROR","msg":%q,"age_s":%d}`, alert.Late, (alert.DeferredAge+time.Second)/time.Second),
 			},
@@ -70,8 +70,8 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				return start.Add(-*offset)
 			}
 			status := replica.Status{Passes: map[string]replica.Pass{
-				store.ControlName: {Through: through(tc.state.control)},
-				"tenant files":    {Through: through(tc.state.tenants)},
+				store.ControlName:  {Through: through(tc.state.control)},
+				replica.TenantsSet: {Through: through(tc.state.tenants)},
 			}}
 			alert.Check(start.Add(alert.Every), start, tc.state.disk, tc.state.diskErr, status, tc.state.deferred,
 				logging.New(log))

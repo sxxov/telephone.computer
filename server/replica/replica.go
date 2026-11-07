@@ -54,6 +54,8 @@ const (
 	ControlEvery = 10 * time.Second
 	// TenantsEvery is how often a pass copies the tenant files that changed: theirs.
 	TenantsEvery = time.Minute
+	// TenantsSet is the tenant files' set, as the log and the status name it; control.db's is store.ControlName.
+	TenantsSet = "tenant files"
 	// margin is how much earlier than the last pass's start a change still counts as new, so a file whose modification
 	// time the file system rounded down is copied again rather than missed.
 	margin = 2 * time.Second
@@ -88,7 +90,7 @@ var sets = []set{
 		name: store.ControlName, marker: ".replicated-control", every: ControlEvery, slow: ControlEvery,
 		keys: func(string) ([]string, error) { return []string{store.ControlName}, nil },
 	},
-	{name: "tenant files", marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
+	{name: TenantsSet, marker: ".replicated-tenants", every: TenantsEvery, keys: func(dir string) ([]string, error) {
 		users, err := store.Users(dir)
 		keys := make([]string, len(users))
 		for i, user := range users {

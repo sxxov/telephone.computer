@@ -112,7 +112,7 @@ func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
 				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
 					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
 				}
-				logtest.Clean(t, log, `"msg":"replicated","set":"tenant files"`)
+				logtest.Clean(t, log, fmt.Sprintf(`"msg":"replicated","set":%q`, replica.TenantsSet))
 			})
 		})
 	}
@@ -202,7 +202,7 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 		t.Fatalf("after the passes, the bucket is complete through %v, %v; want the older's start, %v", complete, err,
 			first)
 	}
-	tenants := r.Status().Passes["tenant files"].Through
+	tenants := r.Status().Passes[replica.TenantsSet].Through
 	mend, err := fail(dir, users[1])
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +223,7 @@ func TestAFileThatKeepsFailingHoldsBackNoOther(t *testing.T) {
 	if through, err := replica.Through(dir); err != nil || !through.IsZero() {
 		t.Errorf("with a file failing, the bucket is complete through %v, %v; want no time", through, err)
 	}
-	if moved := r.Status().Passes["tenant files"].Through; !moved.Equal(tenants) {
+	if moved := r.Status().Passes[replica.TenantsSet].Through; !moved.Equal(tenants) {
 		t.Errorf("with a file failing, the status moved the tenant files from %v to %v", tenants, moved)
 	}
 	if err := errors.Join(mend(), r.Sync(ctx)); err != nil {
@@ -255,7 +255,7 @@ func TestAPassWhileTheClockIsBehindItsMarkerCopiesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	passes := restarted.Status().Passes
-	if passes["tenant files"].Copied.Files != len(users) || passes[store.ControlName].Copied.Files != 1 {
+	if passes[replica.TenantsSet].Copied.Files != len(users) || passes[store.ControlName].Copied.Files != 1 {
 		t.Fatalf("after the clock stepped back, the passes copied %+v; want every file", passes)
 	}
 }

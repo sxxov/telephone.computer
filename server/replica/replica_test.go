@@ -207,7 +207,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 	if err := first.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	through := first.Status().Passes["tenant files"].Through
+	through := first.Status().Passes[replica.TenantsSet].Through
 	rounded := through.Add(-time.Second)
 	if err := errors.Join(storetest.AddRow(t.Context(), store.TenantPath(dir, users[1]), "again"),
 		os.Chtimes(store.TenantPath(dir, users[2]), rounded, rounded)); err != nil {
@@ -218,7 +218,7 @@ func TestAPassCopiesWhatChangedSinceTheLastPassAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	passes := restarted.Status().Passes
-	if got := passes["tenant files"].Copied.Files; got != 2 {
+	if got := passes[replica.TenantsSet].Copied.Files; got != 2 {
 		t.Errorf("after a restart, a pass copied %d tenant files; want the changed one and the one dated just before", got)
 	}
 	if got := passes[store.ControlName]; got.Copied.Files != 0 || !got.Through.After(through) {
