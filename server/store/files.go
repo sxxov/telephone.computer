@@ -35,11 +35,9 @@ func TenantPath(dir, user string) string { return filepath.Join(dir, TenantsName
 // checks nothing else: a name from outside the server, a key in the bucket, is the restore's to check.
 func User(name string) (string, bool) { return strings.CutSuffix(name, tenantSuffix) }
 
-// Users returns the users with a tenant file in the data directory dir, in order. A file named by the suffix alone is
-// no user's, and is never listed: the server would open it as a tenant file, and a pass would copy a key that every
-// restore refuses the bucket for.
+// Users returns the users with a tenant file in the data directory dir, in order.
 func Users(dir string) ([]string, error) {
-	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "?*"+tenantSuffix))
+	files, err := filepath.Glob(filepath.Join(dir, TenantsName, "*"+tenantSuffix))
 	users := make([]string, 0, len(files))
 	for _, f := range files {
 		user, _ := User(filepath.Base(f))

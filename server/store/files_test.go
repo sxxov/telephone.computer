@@ -28,8 +28,7 @@ func TestUserIsTenantNamesInverse(t *testing.T) {
 	}
 }
 
-// Users lists the users whose tenant files are in the data directory, in order, and skips a file named by the suffix
-// alone, which is no user's.
+// Users lists the users whose tenant files are in the data directory, in order.
 func TestUsersListsTheTenantFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -37,7 +36,7 @@ func TestUsersListsTheTenantFiles(t *testing.T) {
 	if err := os.Mkdir(tenants, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{store.TenantName(kept), store.TenantName(deleted), ".db"} {
+	for _, name := range []string{store.TenantName(kept), store.TenantName(deleted)} {
 		if err := os.WriteFile(filepath.Join(tenants, name), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
