@@ -49,39 +49,62 @@ func TestOfMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing.T) {
 	}
 }
 
-// The canonical ids were computed by the server's former TypeScript canonicalChatId.
-func TestCanonicalIDSharesOnlyWhatsAppGroups(t *testing.T) {
+// The canonical ids of WhatsApp chats were computed by the server's former TypeScript canonicalChatId, which shared
+// only WhatsApp groups; the connectors share exactly those of WhatsApp's chats, so their ids stay.
+func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
+	t.Parallel()
 	const group = "6aa036cebd4335029fde6d9e50674ad6c6533e90127f37b80cd7033af4ab335c"
 	cases := []struct {
-		name, network, accountID, conversationID, canonical string
+		name, network, accountID, conversationID string
+		shared                                   bool
+		canonical                                string
 	}{
-		{"WhatsApp group", "whatsapp", "60123456789", "120363000000000001@g.us", group},
-		{"the same WhatsApp group on another account", "whatsapp", "60198765432", "120363000000000001@g.us", group},
+		{"WhatsApp group", "whatsapp", "60123456789", "120363000000000001@g.us", true, group},
 		{
-			"a WhatsApp direct chat is its chat key", "whatsapp", "60123456789", "60111111111@s.whatsapp.net",
+			"the same WhatsApp group on another account", "whatsapp", "60198765432", "120363000000000001@g.us", true,
+			group,
+		},
+		{
+			"a WhatsApp direct chat is its chat key", "whatsapp", "60123456789", "60111111111@s.whatsapp.net", false,
 			"1e9c568eb55293109d01478c63655cd3fef8ad76fa5b35f0506b5e03123b029b",
 		},
 		{
-			"a WhatsApp direct chat by LID is its chat key", "whatsapp", "60123456789", "123456789012345@lid",
+			"a WhatsApp direct chat by LID is its chat key", "whatsapp", "60123456789", "123456789012345@lid", false,
 			"65e715195e0e83ac21a0ae5efb2bcdb71cfe4adf311f1bd5c28e5ea718f8f23e",
 		},
 		{
-			"a Messenger thread is its chat key", "facebook_messenger", "100000000000001", "200000000000003",
-			"38e1bfbc008092481966a3b61eb8d380f8ec6eb65206c4797c617d8701194f8c",
+			"a Messenger direct thread is its chat key", "facebook_messenger", "100000000000001", "200000000000003",
+			false, "38e1bfbc008092481966a3b61eb8d380f8ec6eb65206c4797c617d8701194f8c",
 		},
 		{
-			"a group suffix on another network is its chat key", "instagram", "17841400000000001", "x@g.us",
-			"57fd2a3aa7c0b0d95384609fc83aa9aedd9431419cb30ad2343a4d65e4d97f85",
+			// split_portals gives a group a receiver: the id's shape decides nothing.
+			"a group's portal with a receiver is its chat key", "whatsapp", "60123456789", "120363000000000001@g.us",
+			false, "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := CanonicalID(tc.network, tc.accountID, tc.conversationID); got != tc.canonical {
+			t.Parallel()
+			if got := CanonicalID(tc.network, tc.accountID, tc.conversationID, tc.shared); got != tc.canonical {
 				t.Errorf("CanonicalID = %s, want %s", got, tc.canonical)
 			}
 		})
 	}
-	if Of("whatsapp", "60123456789", "120363000000000001@g.us") == group {
-		t.Error("a group's canonical id equals one member's chat key")
+}
+
+// A shared portal on any network is named alike on every member's account, and by no member's chat key.
+func TestASharedPortalIsNamedAlikeOnEveryAccount(t *testing.T) {
+	t.Parallel()
+	const network, thread = "facebook_messenger", "300000000000005"
+	one := CanonicalID(network, "100000000000001", thread, true)
+	other := CanonicalID(network, "100000000000002", thread, true)
+	if one != other {
+		t.Errorf("one shared thread has canonical ids %s and %s on two accounts", one, other)
+	}
+	if one == Of(network, "100000000000001", thread) || one == Of(network, "100000000000002", thread) {
+		t.Error("a shared thread's canonical id equals one member's chat key")
+	}
+	if one == CanonicalID("instagram", "100000000000001", thread, true) {
+		t.Error("one thread id on two networks has one canonical id")
 	}
 }

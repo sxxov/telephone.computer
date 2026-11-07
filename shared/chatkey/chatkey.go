@@ -7,11 +7,7 @@
 // ids, so they are safe to log.
 package chatkey
 
-import (
-	"strings"
-
-	"telephone.computer/shared/digest"
-)
+import "telephone.computer/shared/digest"
 
 // Of is the chat key: one chat as one linked account sees it, so the same WhatsApp group has a different key on each
 // member's account. It is the digest of [network, accountID, null, conversationID]. The null is a realm no network
@@ -20,13 +16,15 @@ func Of(network, accountID, conversationID string) string {
 	return digest.Sum(digest.ChatKey, []any{network, accountID, nil, conversationID})
 }
 
-// CanonicalID is the conversation every participant shares, so members of one WhatsApp group on different accounts
-// share its suggestion targets and doorbells. A WhatsApp group's JID names the group itself, the same for every
-// member; a direct chat's conversation id is the other party, different on each side, and other networks' thread ids
-// are not known to be global. So a WhatsApp group is named by its network and JID, and any other chat is its own
-// chat key.
-func CanonicalID(network, accountID, conversationID string) string {
-	if network != "whatsapp" || !strings.HasSuffix(conversationID, "@g.us") {
+// CanonicalID is the conversation every participant shares, so members of one group on different accounts share its
+// suggestion targets and doorbells. Whether a conversation is shared is the network connector's call, which bridgev2
+// carries in the portal's key: shared is PortalKey.Receiver == "". A shared portal's id names the conversation itself,
+// the same for every member's login (a WhatsApp group's JID, a Messenger group's thread id), so it is named by its
+// network and portal id. A portal with a receiver is one login's view of a conversation, such as a direct chat, whose
+// id is the other party and differs on each side, so it is its own chat key. Connectors give every portal a receiver
+// when the bridge's split_portals is set, which would share nothing.
+func CanonicalID(network, accountID, conversationID string, shared bool) string {
+	if !shared {
 		return Of(network, accountID, conversationID)
 	}
 	return digest.Sum(digest.CanonicalChat, []any{network, nil, conversationID})

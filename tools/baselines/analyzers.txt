@@ -2,4 +2,3 @@
 # mise run check fails on a finding not listed here and on an entry found less often than it says;
 # go run ./tools/cmd/analyze -shrink -yes lowers stale entries. Format: see tools/baselines.
 rules: analysed connecterror content guardedtable interceptors layers networkname newmc nodisk nodocs nosleep nosuppress nounsafe recorderpanic sensitive upstream validateonce
-2 networkname shared/chatkey/chatkey.go#CanonicalID
