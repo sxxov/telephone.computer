@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -40,13 +41,15 @@ func procedures() []string {
 	return out
 }
 
-// Every method of every api.v1 service is served: a call without a session reaches its service, which refuses it or
-// finds it invalid, and none finds no route.
-func TestEveryServiceOfTheAPIIsMounted(t *testing.T) {
+// Every method of every api.v1 service is served, behind the session gate: a call without a session finds its route,
+// and one the gate does not admit without a session, as it admits SignIn, is refused Unauthenticated before its
+// handler.
+func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
-	mux := services.Mux(control.Open(t), idtoken.New(config.Identity{}, time.Time{}, nil, logger),
-		(&replicatest.Landing{}).Landed, config.Config{PublicURL: "https://server.test"}, logger)
+	f := control.Open(t)
+	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger), (&replicatest.Landing{}).Landed,
+		config.Config{PublicURL: "https://server.test"}, logger)
 	ts := apitest.Serve(mux, logger)
 	t.Cleanup(ts.Close)
 	all := procedures()
@@ -56,15 +59,22 @@ func TestEveryServiceOfTheAPIIsMounted(t *testing.T) {
 	for _, procedure := range all {
 		t.Run(procedure, func(t *testing.T) {
 			t.Parallel()
+			_, refused := apitest.Admitted(t.Context(), f, procedure, "")
 			res, err := ts.Client().Post(ts.URL+procedure, "application/json", strings.NewReader("{}"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := res.Body.Close(); err != nil {
-				t.Error(err)
+			body, err := io.ReadAll(res.Body)
+			if err := errors.Join(err, res.Body.Close()); err != nil {
+				t.Fatal(err)
 			}
-			if res.StatusCode == http.StatusNotFound {
+			switch {
+			case res.StatusCode == http.StatusNotFound:
 				t.Errorf("%s answers %s: mount its service in services.Mux", procedure, res.Status)
+			case refused != nil && (res.StatusCode != http.StatusUnauthorized ||
+				!strings.Contains(string(body), `"code":"unauthenticated"`)):
+				t.Errorf("%s without a session answers %s, %s; want Unauthenticated from the gate: mount its service "+
+					"through api.Mount", procedure, res.Status, body)
 			}
 		})
 	}
