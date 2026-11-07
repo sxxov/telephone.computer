@@ -13,16 +13,6 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// bridge is what the lifecycle calls on bridgev2's Bridge, with bridgev2's own signatures: *bridgev2.Bridge is one.
-// The lifecycle drives bridgev2's own calls (RFC 5.6): each login's client connects and disconnects, Wake runs the
-// background sync of the login a doorbell names, and a failed probe or a new network resets every connection.
-type bridge interface {
-	GetAllCachedUserLogins() (logins []*bridgev2.UserLogin)
-	ResetNetworkConnections()
-}
-
-var _ bridge = (*bridgev2.Bridge)(nil)
-
 // probe proves a login's connection alive by a round trip to its network, for WhatsApp a keepalive IQ: the one thing a
 // network package adds to the lifecycle (RFC 5.6). It fails when the login is not connected, and returns by the time
 // ctx ends, whatever the network does: Foreground waits for every probe, so one that outlives ctx holds Foreground past

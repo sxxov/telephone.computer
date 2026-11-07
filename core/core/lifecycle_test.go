@@ -4,14 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rs/zerolog"
+	"go.mau.fi/util/dbutil"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/shared/logtest"
@@ -135,36 +141,87 @@ func clientOf(ul *bridgev2.UserLogin) *client {
 	return ul.Client.(*client)
 }
 
-// logins is a bridge's cache of logins, as bridgev2's Bridge holds it; its reset resets every login's connection.
-type logins []*bridgev2.UserLogin
+// connector is a network connector as a network package hands bridgev2 one: it loads each login's client, and resets
+// every login's connection as a NetworkResettingNetwork does. It implements the calls the bridge makes; any other
+// reaches the nil NetworkConnector it embeds, and panics.
+type connector struct {
+	bridgev2.NetworkConnector
+	br      *bridgev2.Bridge
+	clients map[networkid.UserLoginID]*client
+}
 
-func (ls logins) GetAllCachedUserLogins() []*bridgev2.UserLogin { return ls }
+var _ bridgev2.NetworkResettingNetwork = (*connector)(nil)
 
-func (ls logins) ResetNetworkConnections() {
-	for _, ul := range ls {
+func (n *connector) Init(br *bridgev2.Bridge) { n.br = br }
+
+func (*connector) GetDBMetaTypes() database.MetaTypes { return database.MetaTypes{} }
+
+func (n *connector) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error {
+	ul.Client = n.clients[ul.ID]
+	return nil
+}
+
+func (*connector) ResetHTTPTransport() {}
+
+func (n *connector) ResetNetworkConnections() {
+	for _, ul := range n.br.GetAllCachedUserLogins() {
 		clientOf(ul).reset()
 	}
 }
 
-// started is a core whose bridge has a login per client, with the network package's probe, and which knows each
-// login's doorbell.
-func started(clients ...*client) *Core {
-	ls := make(logins, len(clients))
+// noMatrix stands in for the Matrix side, which bridgev2.NewBridge inits and asks for its bot; the lifecycle reaches
+// nothing else of it. Any other call reaches the nil MatrixConnector it embeds, and panics.
+type noMatrix struct{ bridgev2.MatrixConnector }
+
+func (noMatrix) Init(*bridgev2.Bridge) {}
+
+func (noMatrix) BotIntent() bridgev2.MatrixAPI { return nil }
+
+// started is a core whose bridge is bridgev2's own, over a network file in dir, with a login per client and the
+// network package's probe, and which knows each login's doorbell. stop ends what the bridge started: each login's
+// bridge state queue, and the file.
+func started(dir string, clients ...*client) (_ *Core, stop func() error, _ error) {
+	db, err := dbutil.NewWithDialect(filepath.Join(dir, "network.sqlite"), "sqlite3")
+	if err != nil {
+		return nil, nil, err
+	}
+	network := &connector{clients: map[networkid.UserLoginID]*client{}}
+	br := bridgev2.NewBridge("test", db, zerolog.Nop(), nil, noMatrix{}, network,
+		func(*bridgev2.Bridge) bridgev2.CommandProcessor { return nil })
+	stop = func() error {
+		for _, ul := range br.GetAllCachedUserLogins() {
+			ul.BridgeState.Destroy()
+		}
+		return db.Close()
+	}
+	// StartConnectors sets it, among much the lifecycle does not use.
+	br.BackgroundCtx = context.Background()
+	if err := br.DB.Upgrade(br.BackgroundCtx); err != nil {
+		return nil, nil, errors.Join(err, stop())
+	}
+	user, err := br.GetUserByMXID(br.BackgroundCtx, "@user:example.com")
+	if err != nil {
+		return nil, nil, errors.Join(err, stop())
+	}
 	for i, cl := range clients {
-		ls[i] = &bridgev2.UserLogin{Client: cl}
+		id := networkid.UserLoginID(strconv.Itoa(i))
+		network.clients[id] = cl
+		if _, err := user.NewLogin(br.BackgroundCtx, &database.UserLogin{ID: id}, nil); err != nil {
+			return nil, nil, errors.Join(err, stop())
+		}
 	}
 	c := New(nil)
-	c.bridge = ls
+	c.bridge = br
 	c.probe = func(ctx context.Context, ul *bridgev2.UserLogin) error { return clientOf(ul).probe(ctx) }
 	c.named = func(doorbell string) *bridgev2.UserLogin {
-		for _, ul := range ls {
+		for _, ul := range br.GetAllCachedUserLogins() {
 			if clientOf(ul).doorbell() == doorbell {
 				return ul
 			}
 		}
 		return nil
 	}
-	return c
+	return c, stop, nil
 }
 
 // in is a deadline d from now.
@@ -284,7 +341,10 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
-				c := started(a, b)
+				c, stop, err := started(t.TempDir(), a, b)
+				if err != nil {
+					t.Fatal(err)
+				}
 				begin := time.Now()
 				var errs []error
 				for _, run := range s.steps {
@@ -304,7 +364,7 @@ func TestEachLifecycleCallDrivesTheLogins(t *testing.T) {
 				for range s.meanwhile {
 					errs = append(errs, <-done)
 				}
-				errs = append(errs, s.differs(time.Since(begin), a, b), c.Close())
+				errs = append(errs, s.differs(time.Since(begin), a, b), c.Close(), stop())
 				if err := errors.Join(errs...); err != nil {
 					t.Error(err)
 				}
