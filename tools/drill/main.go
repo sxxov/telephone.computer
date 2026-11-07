@@ -1,8 +1,8 @@
 // Command drill is the restore drill (RFC §7.2 and §7.7, risks R4 and R9): `mise run drill:restore`. In staging-v3,
 // on machines and volumes of its own and a bucket prefix of its own, so the serving machine and its copy are never
 // touched, it:
-//  1. builds the server's image on Fly's builder (pushed, not deployed) and the agent (tools/drill/agent), both from
-//     HEAD's commit as committed, the image labelled with the commit;
+//  1. reads the app from server/fly.toml and builds the server's image on Fly's builder (pushed, not deployed) and the
+//     agent (tools/drill/agent), all from HEAD's commit as committed, the image labelled with the commit;
 //  2. boots a server on a new volume, seeds synthetic tenant files and a synthetic deletion log, and waits until the
 //     server has copied them all;
 //  3. loses that host: destroys its machine and its volume;
@@ -68,11 +68,17 @@ type host struct{ machine, volume string }
 
 // drill runs every phase, then removes what it made whatever happened.
 func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (err error) {
-	a, err := readApp(ctx, filepath.Join("server", "fly.toml"))
+	dir, err := os.MkdirTemp("", "drill-agent-")
 	if err != nil {
 		return err
 	}
-	f := &fly{app: a, log: out}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	r, err := prepare(ctx, ".", run, dir, out, command.Run)
+	if err != nil {
+		return err
+	}
+	image, replica, agent := r.image, r.replica, r.agent // from one commit (prepare)
+	f := &fly{app: r.app, log: out}
 	purged := false
 	defer func() {
 		if cleanupErr := f.cleanup(); cleanupErr != nil {
@@ -82,20 +88,6 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 			_, _ = fmt.Fprintf(out, "drill: the bucket's prefix %s was not purged: boot a drill machine on it and run the agent's purge\n", run.Name)
 		}
 	}()
-	replica, err := a.replica(run.Name)
-	if err != nil {
-		return err
-	}
-	_, _ = fmt.Fprintf(out, "drill %s: %d tenant files, %d deleted users, replica %s\n", run.Name, run.Tenants, run.Deleted, replica)
-	dir, err := os.MkdirTemp("", "drill-agent-")
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	image, agent, err := build(ctx, ".", f.app.Name, dir, out, command.Run)
-	if err != nil {
-		return err
-	}
 	lost, lostProcess, err := seed(ctx, f, run, image, replica, agent, out)
 	if err != nil {
 		return err
@@ -125,31 +117,57 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	return errors.Join(checked, f.destroy(ctx, restored.machine, restored.volume))
 }
 
-// build builds what the drill rehearses from HEAD's commit in repo, as committed (git.Commit.Export), and never from
-// the work tree's edits: it pushes the server's image to app's registry, labelled with the commit, and builds the
-// agent for a Fly machine into dir. HEAD, not main, since a drill rehearses a branch before it merges.
-func build(ctx context.Context, repo, app, dir string, out io.Writer, run command.Runner) (image, agent string,
-	err error) {
-	start := time.Now()
+// rehearsal is what a drill rehearses, all from one commit: the app as its server/fly.toml says, the run's replica in
+// the app's bucket, the server's image and the agent.
+type rehearsal struct {
+	app                   app
+	replica, image, agent string
+}
+
+// prepare resolves HEAD in repo once and, in one export of its commit as committed (git.Commit.Export), reads the app,
+// names the run's replica, and builds the image and the agent into dir: a drill rehearses that commit throughout, and
+// never the work tree's edits. HEAD, not main, since a drill rehearses a branch before it merges.
+func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, out io.Writer,
+	runner command.Runner) (r rehearsal, err error) {
 	head, err := git.Resolve(repo, "HEAD")
 	if err != nil {
+		return rehearsal{}, err
+	}
+	err = head.Export(repo, func(tree string) error {
+		var err error
+		if r.app, err = readApp(ctx, tree, runner); err != nil {
+			return err
+		}
+		if r.replica, err = r.app.replica(run.Name); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(out, "drill %s of HEAD at %s, %s: %d tenant files, %d deleted users, replica %s\n",
+			run.Name, head.Label(), head.Subject, run.Tenants, run.Deleted, r.replica)
+		r.image, r.agent, err = build(ctx, tree, head, r.app.Name, dir, out, runner)
+		return err
+	})
+	if err != nil {
+		return rehearsal{}, err
+	}
+	return r, nil
+}
+
+// build pushes the server's image, built from tree, head's export, to app's registry, labelled with head, and builds
+// the agent for a Fly machine from tree into dir.
+func build(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
+	run command.Runner) (image, agent string, err error) {
+	start := time.Now()
+	if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", "deploy", "--config",
+		filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", head.Label(),
+	); err != nil {
 		return "", "", err
 	}
 	agent = filepath.Join(dir, "drill-agent")
-	err = head.Export(repo, func(tree string) error {
-		if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", "deploy", "--config",
-			filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", head.Label(),
-		); err != nil {
-			return err
-		}
-		return run(ctx, command.Spec{Dir: tree, Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
-			"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent")
-	})
-	if err != nil {
+	if err := run(ctx, command.Spec{Dir: tree, Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
+		"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
 		return "", "", err
 	}
 	image = "registry.fly.io/" + app + ":" + head.Label()
-	_, _ = fmt.Fprintf(out, "built %s and the agent from HEAD at %s, %s, in %s\n", image, head.Label(), head.Subject,
-		time.Since(start).Round(time.Second))
+	_, _ = fmt.Fprintf(out, "built %s and the agent in %s\n", image, time.Since(start).Round(time.Second))
 	return image, agent, nil
 }

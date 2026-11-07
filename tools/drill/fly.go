@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -58,19 +59,22 @@ func (m mount) createArgs() ([]string, error) {
 	return args, nil
 }
 
-// readApp parses the fly.toml at path through flyctl.
-func readApp(ctx context.Context, path string) (app, error) {
-	out, err := command.Output(ctx, command.Spec{}, "fly", "config", "show", "--local", "--config", path)
-	if err != nil {
+// readApp parses tree's server/fly.toml through flyctl, which run runs.
+func readApp(ctx context.Context, tree string, run command.Runner) (app, error) {
+	path := filepath.Join("server", "fly.toml")
+	var out bytes.Buffer
+	spec := command.Spec{Dir: tree, Stdout: &out}
+	if err := run(ctx, spec, "fly", "config", "show", "--local", "--config", path); err != nil {
 		return app{}, err
 	}
 	var a app
-	if err := json.Unmarshal(out, &a); err != nil {
+	if err := json.Unmarshal(out.Bytes(), &a); err != nil {
 		return app{}, err
 	}
 	if a.Name == "" || a.Region == "" || len(a.VM) != 1 || len(a.Mounts) != 1 || a.Env["REPLICA"] == "" {
 		return app{}, fmt.Errorf("%s: want an app, a primary_region, one [[vm]], one [mounts] and REPLICA in [env]", path)
 	}
+	var err error
 	a.volumeArgs, err = a.Mounts[0].createArgs()
 	return a, err
 }
