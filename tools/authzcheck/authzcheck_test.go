@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -19,6 +20,7 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/tools/analyzers/guardedtable"
+	"telephone.computer/tools/internal/sqlcconfig"
 )
 
 const (
@@ -117,28 +119,102 @@ func readers(ctx context.Context, db *sql.DB, file string) ([]string, error) {
 	return out, nil
 }
 
-// No query of control.db's queries.sql reads space_members or space_assignments, as SQLite reports what each reads on
-// the migrated control.db; the door's queries do, so the check sees them.
+// controlSchema is control.db's migrations folder, which an entry of sqlc.yaml over control.db names among its schema.
+const controlSchema = "server/store/control"
+
+// controlQueries returns the queries paths, a file or a folder each, of every entry of config, a sqlc.yaml, whose
+// schema is control.db's: each set of methods sqlc makes over control.db.
+func controlQueries(config []byte) ([]string, error) {
+	entries, err := sqlcconfig.Parse(config)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if slices.Contains(e.Schema, controlSchema) {
+			out = append(out, e.Queries...)
+		}
+	}
+	return out, nil
+}
+
+// sqlFiles returns the queries files at path: the file, or each .sql file of the folder, as sqlc reads a folder.
+func sqlFiles(path string) ([]string, error) {
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		return []string{path}, err
+	}
+	return filepath.Glob(filepath.Join(path, "*.sql"))
+}
+
+// No query of an entry of sqlc.yaml over control.db reads space_members or space_assignments, as SQLite reports what
+// each reads on the migrated control.db, unless the entry's queries are the door's; the door's do, so the check sees
+// them. Every such entry is checked, so a new one, as billing's will be, is held to the door from its first query.
 func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	t.Parallel()
+	config, err := os.ReadFile(filepath.Join("..", "..", "sqlc.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := controlQueries(config)
+	if err != nil || !slices.Contains(paths, queries) || !slices.Contains(paths, door+"/queries.sql") {
+		t.Fatalf("sqlc.yaml's entries over control.db read %q, %v; want %s and %s/queries.sql among them", paths, err,
+			queries, door)
+	}
 	db := sqlitetest.Migrated(t, control.Migrations)
-	for file, want := range map[string]bool{queries: false, door + "/queries.sql": true} {
-		text, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(file)))
+	doorReads := 0
+	for _, path := range paths {
+		files, err := sqlFiles(filepath.Join("..", "..", filepath.FromSlash(path)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		found, err := readers(t.Context(), db, string(text))
-		switch {
-		case err != nil:
-			t.Fatal(err)
-		case want && len(found) == 0:
-			t.Errorf("SQLite reports no query of %s reads a guarded table, so the check sees no reads", file)
-		case !want:
+		for _, file := range files {
+			text, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found, err := readers(t.Context(), db, string(text))
+			if err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			if strings.HasPrefix(path, door+"/") {
+				doorReads += len(found)
+				continue
+			}
 			for _, f := range found {
-				t.Errorf("%s: %s, which only %s reads: move the query to %s/queries.sql, behind authz.Check", file, f,
+				t.Errorf("%s: %s, which only %s reads: move the query to %s/queries.sql, behind authz.Check", path, f,
 					door, door)
 			}
 		}
+	}
+	if doorReads == 0 {
+		t.Errorf("SQLite reports no query of %s reads a guarded table, so the check sees no reads", door)
+	}
+}
+
+// Each entry of sqlc.yaml over control.db's schema is listed, the door's and any new one's among them, whether it
+// names its schema as a list or alone; an entry over another database's schema is not.
+func TestEveryEntryOverControlIsListed(t *testing.T) {
+	t.Parallel()
+	got, err := controlQueries([]byte(`version: "2"
+sql:
+  - schema: [core/store, shared/sqltx/schema.sql]
+    queries: core/store/queries.sql
+  - schema: [server/store/control, shared/sqltx/schema.sql]
+    queries: server/store/control/queries.sql
+  - schema: [server/store/control, shared/sqltx/schema.sql]
+    queries: server/authz/queries.sql
+  - schema: server/store/control
+    queries: [server/billing/queries.sql, server/billing/more]
+  - schema: [server/store/tenant, shared/sqltx/schema.sql]
+    queries: server/store/tenant/queries.sql
+`))
+	want := []string{
+		"server/store/control/queries.sql", "server/authz/queries.sql", "server/billing/queries.sql",
+		"server/billing/more",
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("controlQueries = %q, %v; want %q", got, err, want)
 	}
 }
 
