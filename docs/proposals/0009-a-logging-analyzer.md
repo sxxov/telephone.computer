@@ -15,8 +15,7 @@ In `core/`, a `[]byte` that encoding/json made from a message and then logged pa
 ## Proposal
 
 An analyzer, `tools/analyzers/logging`, in `mise run check`:
-1. In `server/`, every message passed to a `*slog.Logger` method is a constant expression (a literal or a named
-   constant, as `alert.DiskFull` is).
+1. In `server/`, every `*slog.Logger` method's message is a constant: a literal or a named one, as `alert.DiskFull` is.
 2. `server/` imports no `log`, and calls none of slog's package-level `Debug`, `Info`, `Warn`, `Error`, `Log` or
    `LogAttrs`; `logging.SetDefault` stays the one place that sets the default.
 3. `connect.NewError`'s error is a package-level sentinel (`var errX = errors.New(...)`) or wraps one with `%w` and
