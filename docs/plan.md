@@ -54,11 +54,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-31 | Add a secret sensitivity level | contracts-engineer | V2-06, V2-12 | G1 | in progress |
 | V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | in progress |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
 | V2-40 | Prove the Go pipeline with a paid eval run | memory-ai-engineer | O-20 | G1 | todo |
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
+| V2-43 | Keep secrets and content out of crash messages | tooling-engineer | V2-31 | G4 | todo |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14, V2-39 (the envelopes: O-20) | G1 | todo |
 | V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | todo |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
@@ -208,7 +208,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   non-alphanumeric run to one space and drops `0x`, catching `% #x`, `%c`, `%o`, `%U`, `%b` and comma-separated
   decimals. httpstub's query words add pass, pwd and credential, and a nameless query pair holding one is refused.
 
-  Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink.
+  Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink. The scrubber
+  treats the pairing code, the QR text and typed inputs as session material, and goldens show only their length
+  (V2-31's core review).
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
 
@@ -233,7 +235,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   upstream's level at Info, because whatsmeow and mautrix log event bodies at debug and trace. The cap alone is not
   enough: Meta's push handling logs the ids it decrypts at Warn (V2-06's second security review). Errors reaching the apps
   through `Sink.Done`, such as `Wake`'s joined connection errors, carry the core's own text or a code, never
-  upstream's text with JIDs.
+  upstream's text with JIDs. gomobile sends Go's `log` package to os_log and standard error on iOS, and to logcat
+  (tag GoLog) on Android, through fds 1 and 2. whatsmeow logs every node it sends and receives at Debug, pair-device
+  refs among them, so the Info cap also keeps the new SECRET fields out (V2-31's security review).
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -289,6 +293,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   them. bridgev2's display-and-wait carries no expiry, so V2-06 drops `DisplayAndWait.expires_at`; CN-1's countdown
   needs an upstream `ExpiresAt` in bridgev2 and the connectors, drafted here; sending it upstream is the owner's
   call, as for V2-28.
+
+  From V2-31's core review:
+  - login steps and inputs live in memory only: never in `core.sqlite`, the outbox, the upload queue, a deferred
+    payload or an error, and a login in progress dies with the process;
+  - a public URL the connector fixes, such as the cookies login page, gets a NONE field of its own, and `data` is
+    never lowered;
+  - cookie values are SECRET. Select options may be NONE, but the submitted value stays SECRET.
 - **Done when.** A replay links through the generic steps at the core API. The dev client then uses them live
   (V2-10).
 
@@ -368,7 +379,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** `core/cmd/devclient`, which V2-27 starts as the recorder, gains receiving, printing chats and messages,
   and uploading windows to staging-v3 through the dev sign-in provider. It keeps the recorder's companion slot, so the
   Mac holds one of WhatsApp's four. It can't import `server/`, so `idtoken`'s `DevIssuer`, `DevAudience` and `SignDev`
-  move to `shared/` when it first signs in (V2-12's contracts review).
+  move to `shared/` when it first signs in (V2-12's contracts review). The dev client is the core's one place that
+  reveals a SECRET field: through one named function, to the terminal. A sentinel test shows the pairing code stays out
+  of its log and its recording (V2-31's core review).
 - **Done when.** It links, receives a live message and uploads a window to staging-v3.
 
 ### V2-11 · Build the server client, planner and upload queue
@@ -463,7 +476,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - from V2-30's security reviews: the first code to open a tenant file for a request's user passes a user type that
     can't be empty, or `TenantPath` takes the session's user type. An empty user would write `tenants/.db`, which the
     next pass copies, and every later restore then refuses the bucket, so after a host loss the server doesn't boot
-    until that key is deleted.
+    until that key is deleted;
+  - with the contracts engineer: a surrogate-pair JSON escape takes 12 bytes, but the generated read limits allow 6
+    per rune, so a window full of such runes can be refused below its schema's bound (V2-31's security review).
 - **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, a quota refusal, and a
   restore whose tenant copy is older than `control.db`'s.
 
@@ -549,35 +564,37 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     be committed either (V1-27's security review).
   - The security engineer: `sensitive.Err.As` refuses interface targets, with a test, and holds its error in a closure
     as `Text` does; the package doc is corrected.
-- **Done when.** Every probe from V2-14's two reviews fails `mise run check`, and the security engineer updates T1–T7.
+  - Secrets too (V2-31's security reviews):
+    - the flow rule runs over `scope.ContentPath` and `scope.SecretReaders`;
+    - `scope.Encoders` names one consumer per secret: `llm.authorize`, replica's credentials provider, and one
+      idtoken function. `idtoken.Check` takes a `sensitive.Secret`;
+    - an exported function's return and an error count as leaving;
+    - the content analyzer reports a withheld field anywhere in a sink's argument, and through locals in `core/`;
+    - the two tests of the sensitive types' list read the package's exported types instead of a hand-written list.
+- **Done when.** Every probe from V2-14's two reviews fails `mise run check`, and the security engineer updates T1–T7
+  and T10's residual.
 
-### V2-31 · Add a secret sensitivity level
-**Role** contracts-engineer · **With** security-engineer (blocking; owns `sensitive.Secret` and the analyzer) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** A credential is never logged or printed, and the server still handles it.
-- **Notes.** IDENTIFIER may be logged through the allowlist, and the server can't touch CONTENT, so neither fits a
-  credential. After V2-06 and V2-12 the session token is CONTENT in core/ and IDENTIFIER in api/. One schema-first
-  commit:
-  - adds `SENSITIVITY_SECRET`: never logged or printed, kept on the server only as a `shared/digest` digest, its rules
-    bound size only;
-  - redeclares `id_token`, `nonce`, `session_token`, `endpoint` and the core's secret `value`s. The core engineer
-    decides `LoginInput.value` and `DisplayAndWait.data`. Device ids and the push gateway token stay IDENTIFIER;
-  - adds `privacy.Secret`, with Content's unknown-level default changed in the same commit;
-  - gives secrets content's rules, reach and shape checks in check:sensitivity and the content analyzer;
-  - generates a `sensitive.Secret` for secret request fields in apiv1server, revealed only in `server/identity`;
-  - makes `goserver.go`'s `unfitForURL` "any level but NONE";
-  - adds a secret sentinel to WireTest.kt and WireTests.swift. V2-06's printers already redact every level but NONE;
-  - has the rule that holds `deferred` payloads and the doorbell to no CONTENT field refuse SECRET too;
-  - with the tooling engineer: each app logs only through one allowlisted logger, and a Swift and a Kotlin rule refuse
-    `print`, `NSLog`, `os_log`, `Log.*` and `println` everywhere else. A printer can't cover a field read
-    (V2-06's second security review);
-  - makes the server's config secrets `sensitive.Secret`: `DEV_SIGN_IN_KEY`, the bucket's `SecretAccessKey`, revealed
-    only in `server/replica` (its access key id stays an identifier), and the OpenAI key, held by `server/llm`'s
-    Gateway, which `%+v` prints today.
+### V2-43 · Keep secrets and content out of crash messages
+**Role** tooling-engineer · **With** security-engineer (blocking), ios-engineer, android-engineer, core-engineer · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** No crash message, direct write to standard error or lint suppression carries off the phone a field the
+  apps' printers and lint withhold.
+- **Notes.** From V2-31's security reviews, the routes the apps' lint doesn't reach yet:
+  - crash messages: Swift's `fatalError`, `precondition` and `assert` with interpolation; Kotlin's `error()`, `check`,
+    `require` and exception message templates;
+  - on iOS, writes straight to standard error or syslog: `FileHandle.standardError.write`, `fputs(_, stderr)`,
+    `dump(_, to:)` into a standard-error stream, `vsyslog` and `CFShow`. SwiftLint's `to:` exemption for `dump` also
+    passes `dump(["to:": token])`;
+  - on Android, `FileDescriptor.out` and `.err`, which reach logcat once the core is loaded, since gomobile `dup3`s
+    fds 1 and 2;
+  - a suppression: detekt drops PrintOrLog's findings inside a declaration marked `@Suppress("PrintOrLog")`, and
+    SwiftLint honours `swiftlint:disable`. Since a suppression silences whichever rule would report, the check sits
+    outside both tools. It refuses `@Suppress` or `@SuppressWarnings` naming PrintOrLog, its rule set or "all", and
+    `swiftlint:disable` naming `print_or_log`. The rule-set, "all" and SwiftLint spellings come from the tools' docs,
+    unprobed.
 
-  Codegen also derives each call's read limit from its schema bounds, replacing V2-12's 64 KiB for `AuthService`,
-  with a meta-test that every call admitted without a session has one.
-- **Done when.** A sentinel session token in a core error, a server log and both apps' printed messages fails a test,
-  and a call admitted without a session reads no more than its schema allows.
+  Each route becomes a fixture case its rule reports. Landing shortens `docs/product.md`'s T1 Pending cell to what is
+  left.
+- **Done when.** Every route above is reported, and `mise run check` passes on today's code.
 
 ### V2-18 · Pass G1: a real message becomes a memory
 **Role** delivery-lead · **With** mautrix-engineer, core-engineer, server-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) (G1)
@@ -617,6 +634,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   and the device echoes it. Only a proven registration may take a token from another user's device, which also lifts
   V2-12's refusal of a phone whose previous account never signed out (V2-12's security review; the security engineer
   reviews).
+
+  `/push/<secret>` is the first plain route admitted without a session, unless V4-03's store webhooks land first. That
+  route reads its body through `http.MaxBytesReader`. Its path carries a secret, as a web push endpoint's does, so the
+  server logs its route pattern, never `r.URL.Path` (V2-31's and V2-30's security reviews).
 - **Done when.** L4 tests show a doorbell surviving a restart and coalescing a burst.
 
 ### V2-21 · Spike the iOS timeline
@@ -755,6 +776,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - The data directory gets `NSFileProtectionCompleteUntilFirstUserAuthentication` explicitly, with a test.
     `Complete` would crash on SQLite's mapped `-shm` file while the device is locked. The keychain item is
     `AfterFirstUnlockThisDeviceOnly`, in an access group shared with the extension.
+  - `ios/.swiftlint.yml` lints only `App` and `Packages`, so the Notification Service Extension lives under one of
+    them or joins the list (V2-31's security review).
 - **Done when.** Background, then foreground, then process death reconcile correctly in an L6 journey, and an L1 test
   with a transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
@@ -858,7 +881,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `--init-script` on a run line, and reads a future `buildSrc` as it reads build-logic.
   - detekt runs as a JavaExec in `android/lint/detekt`, not through its Gradle plugin, whose artifacts aren't in the
     verified cache. At the next detekt bump, move to the plugin from build-logic, with a regeneration the security
-    engineer reviews.
+    engineer reviews. Once detekt has type resolution, PrintOrLog's call checks become `ForbiddenMethodCall`
+    configuration and the custom rule goes (the chief architect, on V2-31).
   - The adaptor sends `Background` on ON_STOP with no deadline, and the core bounds it by `stopBound` (§5.6). Before
     the adaptor lands:
     - the Android engineer, with the systems debugger, measures how long a stopped app runs on the test devices before
@@ -876,7 +900,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   launch probably steps to the page's colour. Set `android:windowBackground` and `windowSplashScreenBackground` in
   values and values-night themes.xml to the generated `surface_screen_base_light` and `_dark`, measured on a device.
   `resource` in tokens.yaml then declares `[light, dark]`, which only the token fixture's bytes prove today: no build
-  compiles the fixture's output (V1-19's last contracts review).
+  compiles the fixture's output (V1-19's last contracts review). A Konsist rule refuses `.java` files in product
+  code, since detekt lints only Kotlin (V2-31's security review).
 - **Done when.** The chat parity rows are evidenced on Android, the art director passed it, and an L1 test with a
   transport double proves the lifecycle adaptor awaits each call before the next (§5.6).
 
@@ -1028,7 +1053,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     - a test diffs the linked packages' environment reads against `server/config`'s names, Runtime, Tuning and a
       reviewed list the server never reaches (HOME, XDG_*, PATH, GOROOT, SYSTEMROOT, AWS_ENDPOINT_URL), and reports
       writes to `net/http.DefaultTransport` or its fields, since `shared/direct` clones it;
-    - validateonce reports an `http.Client` built without a Transport;
     - imagecheck wants a literal `.dockerignore` line for every gitignored path under a folder the image copies.
   - The product steward records where Tigris stores and caches the bucket's data, and whether it keeps copies outside
     S3 versioning; `docs/product.md`'s T9 residual names that record.
