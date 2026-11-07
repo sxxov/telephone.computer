@@ -4,6 +4,8 @@ package apiv1server
 
 import (
 	connect "connectrpc.com/connect"
+	iter "iter"
+	maps "maps"
 	apiv1connect "telephone.computer/shared/gen/api/v1/apiv1connect"
 )
 
@@ -14,6 +16,9 @@ func ReadBytesMax(procedure string) (int, bool) {
 	n, ok := readBytesMax[procedure]
 	return n, ok
 }
+
+// BoundedCalls is each call whose schema bounds its request, by procedure, with its ReadBytesMax, in no order.
+func BoundedCalls() iter.Seq2[string, int] { return maps.All(readBytesMax) }
 
 // readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).
 // The calls with none, each with the field no rule bounds:

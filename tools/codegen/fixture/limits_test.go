@@ -3,6 +3,7 @@ package fixture
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -127,5 +128,18 @@ func TestACallWithAnUnboundedFieldHasNoLimit(t *testing.T) {
 	t.Parallel()
 	if n, ok := fixturev1server.ReadBytesMax(fixturev1connect.EchoServiceEchoProcedure); ok {
 		t.Errorf("Echo, whose text no rule bounds, has a read limit of %d", n)
+	}
+}
+
+// BoundedCalls yields each call whose schema bounds its request, with its read limit: Bounded, and not Echo.
+func TestBoundedCallsAreTheCallsWithALimit(t *testing.T) {
+	t.Parallel()
+	limit, ok := fixturev1server.ReadBytesMax(fixturev1connect.EchoServiceBoundedProcedure)
+	if !ok {
+		t.Fatal("Bounded has no read limit")
+	}
+	want := map[string]int{fixturev1connect.EchoServiceBoundedProcedure: limit}
+	if got := maps.Collect(fixturev1server.BoundedCalls()); !maps.Equal(got, want) {
+		t.Errorf("BoundedCalls yields %v, want %v", got, want)
 	}
 }

@@ -17,6 +17,8 @@ var (
 	goHTTP      = protogen.GoImportPath("net/http")
 	goTime      = protogen.GoImportPath("time")
 	goSlices    = protogen.GoImportPath("slices")
+	goIter      = protogen.GoImportPath("iter")
+	goMaps      = protogen.GoImportPath("maps")
 	goConnect   = protogen.GoImportPath(scope.Connect)
 	goProtoJSON = protogen.GoImportPath("google.golang.org/protobuf/encoding/protojson")
 	goSensitive = protogen.GoImportPath(scope.Sensitive)

@@ -36,9 +36,9 @@ func readLimit(md protoreflect.MessageDescriptor) (int, error) {
 	return 0, fmt.Errorf("%s: its bounds allow more bytes than a read limit holds", md.FullName())
 }
 
-// serverLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the tests and
-// the server read, and the option that applies it, which every handler installs last (serverCodecs' withFixed). A
-// call whose request no rule bounds has none, and a comment says why.
+// serverLimits writes, once per server package, each call's read limit (readLimit): ReadBytesMax, which the server and
+// the tests read, and BoundedCalls, each bounded call in turn, and the option that applies it, which every handler
+// installs last (serverCodecs' withFixed). A call whose request no rule bounds has none, and a comment says why.
 func serverLimits(g *protogen.GeneratedFile, p *serverPackage) {
 	g.P(header("//"))
 	g.P()
@@ -51,6 +51,9 @@ func serverLimits(g *protogen.GeneratedFile, p *serverPackage) {
 	g.P("n, ok := readBytesMax[procedure]")
 	g.P("return n, ok")
 	g.P("}")
+	g.P()
+	g.P("// BoundedCalls is each call whose schema bounds its request, by procedure, with its ReadBytesMax, in no order.")
+	g.P("func BoundedCalls() ", goIter.Ident("Seq2"), "[string, int] { return ", goMaps.Ident("All"), "(readBytesMax) }")
 	g.P()
 	g.P("// readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).")
 	var unbounded []call

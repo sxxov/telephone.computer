@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
@@ -415,28 +413,15 @@ func TestAHeaderBlockOverTheLimitIsRefused(t *testing.T) {
 // whose schema allows more than that is held to it by no option.
 func TestNoCallReadsMoreThanEveryServiceShares(t *testing.T) {
 	t.Parallel()
-	calls, limited := 0, 0
-	pkg := apiv1.File_api_v1_state_proto.Package() // every file in api.v1, whose calls apiv1server serves
-	protoregistry.GlobalFiles.RangeFilesByPackage(pkg, func(file protoreflect.FileDescriptor) bool {
-		for i := range file.Services().Len() {
-			svc := file.Services().Get(i)
-			for j := range svc.Methods().Len() {
-				procedure := "/" + string(svc.FullName()) + "/" + string(svc.Methods().Get(j).Name())
-				calls++
-				n, ok := apiv1server.ReadBytesMax(procedure)
-				if !ok {
-					continue
-				}
-				limited++
-				if n > api.RequestBytesMax {
-					t.Errorf("%s reads %d bytes, over the %d every service shares", procedure, n, api.RequestBytesMax)
-				}
-			}
+	bounded := 0
+	for procedure, n := range apiv1server.BoundedCalls() {
+		bounded++
+		if n > api.RequestBytesMax {
+			t.Errorf("%s reads %d bytes, over the %d every service shares", procedure, n, api.RequestBytesMax)
 		}
-		return true
-	})
-	if limited == 0 {
-		t.Errorf("none of the %d calls in %s has a limit of its own, want the bounded ones to", calls, pkg)
+	}
+	if bounded == 0 {
+		t.Error("no call has a read limit of its own, want the bounded ones to")
 	}
 }
 
