@@ -34,18 +34,19 @@ func TestRetryAfterReadsSecondsOrAnHTTPDate(t *testing.T) {
 		value func(now time.Time) string // the header's value; empty: no header
 		want  time.Duration
 	}{
-		"seconds":                  {value: is("2"), want: 2 * time.Second},
-		"an HTTP date":             {value: date(5 * time.Second), want: 5 * time.Second},
-		"an HTTP date gone":        {value: date(-5 * time.Second), want: 0},
-		"more than a Duration":     {value: is("10000000000"), want: longest},
-		"more than a uint64":       {value: is("99999999999999999999"), want: longest},
-		"no header":                {value: is(""), want: -1},
-		"neither":                  {value: is("soon"), want: -1},
-		"negative seconds":         {value: is("-2"), want: -1},
-		"a signed number":          {value: is("+2"), want: -1},
-		"a fraction":               {value: is("1.5"), want: -1},
-		"an exponent past a range": {value: is("1e300"), want: -1},
-		"infinity":                 {value: is("inf"), want: -1},
+		"seconds":                              {value: is("2"), want: 2 * time.Second},
+		"an HTTP date":                         {value: date(5 * time.Second), want: 5 * time.Second},
+		"an HTTP date gone":                    {value: date(-5 * time.Second), want: 0},
+		"more than a Duration":                 {value: is("10000000000"), want: longest},
+		"more than a uint64":                   {value: is("99999999999999999999"), want: longest},
+		"more than a uint64, then not a digit": {value: is("99999999999999999999x"), want: -1},
+		"no header":                            {value: is(""), want: -1},
+		"neither":                              {value: is("soon"), want: -1},
+		"negative seconds":                     {value: is("-2"), want: -1},
+		"a signed number":                      {value: is("+2"), want: -1},
+		"a fraction":                           {value: is("1.5"), want: -1},
+		"an exponent past a range":             {value: is("1e300"), want: -1},
+		"infinity":                             {value: is("inf"), want: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
