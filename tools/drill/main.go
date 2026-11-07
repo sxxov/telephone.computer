@@ -1,7 +1,8 @@
 // Command drill is the restore drill (RFC §7.2 and §7.7, risks R4 and R9): `mise run drill:restore`. In staging-v3,
 // on machines and volumes of its own and a bucket prefix of its own, so the serving machine and its copy are never
 // touched, it:
-//  1. builds the server's image on Fly's builder (pushed, not deployed) and the agent (tools/drill/agent);
+//  1. builds the server's image on Fly's builder (pushed, not deployed) and the agent (tools/drill/agent), both from
+//     HEAD's commit as committed, the image labelled with the commit;
 //  2. boots a server on a new volume, seeds synthetic tenant files and a synthetic deletion log, and waits until the
 //     server has copied them all;
 //  3. loses that host: destroys its machine and its volume;
@@ -39,6 +40,7 @@ import (
 
 	"telephone.computer/tools/drill/synthetic"
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/git"
 )
 
 // probePort is the port the restored machine's probe server answers on through Fly's proxy, with the same tls and
@@ -90,7 +92,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	image, agent, err := build(ctx, f, run.Name, dir, out)
+	image, agent, err := build(ctx, ".", f.app.Name, dir, out, command.Run)
 	if err != nil {
 		return err
 	}
@@ -123,19 +125,31 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 	return errors.Join(checked, f.destroy(ctx, restored.machine, restored.volume))
 }
 
-// build pushes the server's image, labelled with the run's name, and builds the agent for a Fly machine into dir.
-func build(ctx context.Context, f *fly, run, dir string, out io.Writer) (image, agent string, err error) {
+// build builds what the drill rehearses from HEAD's commit in repo, as committed (git.Commit.Export), and never from
+// the work tree's edits: it pushes the server's image to app's registry, labelled with the commit, and builds the
+// agent for a Fly machine into dir. HEAD, not main, since a drill rehearses a branch before it merges.
+func build(ctx context.Context, repo, app, dir string, out io.Writer, run command.Runner) (image, agent string,
+	err error) {
 	start := time.Now()
-	if err := command.Run(ctx, command.Spec{Stdout: io.Discard}, "fly", "deploy", "--config", filepath.Join("server", "fly.toml"),
-		"--build-only", "--push", "--remote-only", "--image-label", run); err != nil {
+	head, err := git.Resolve(repo, "HEAD")
+	if err != nil {
 		return "", "", err
 	}
 	agent = filepath.Join(dir, "drill-agent")
-	if err := command.Run(ctx, command.Spec{Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
-		"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
+	err = head.Export(repo, func(tree string) error {
+		if err := run(ctx, command.Spec{Dir: tree, Stdout: io.Discard}, "fly", "deploy", "--config",
+			filepath.Join("server", "fly.toml"), "--build-only", "--push", "--remote-only", "--image-label", head.Label(),
+		); err != nil {
+			return err
+		}
+		return run(ctx, command.Spec{Dir: tree, Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
+			"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent")
+	})
+	if err != nil {
 		return "", "", err
 	}
-	image = "registry.fly.io/" + f.app.Name + ":" + run
-	_, _ = fmt.Fprintf(out, "built %s and the agent in %s\n", image, time.Since(start).Round(time.Second))
+	image = "registry.fly.io/" + app + ":" + head.Label()
+	_, _ = fmt.Fprintf(out, "built %s and the agent from HEAD at %s, %s, in %s\n", image, head.Label(), head.Subject,
+		time.Since(start).Round(time.Second))
 	return image, agent, nil
 }
