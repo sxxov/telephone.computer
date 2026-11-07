@@ -250,7 +250,30 @@ func Approve(path, reviewer string, on time.Time) error {
 	if err := checkReport(path); err != nil {
 		return err
 	}
-	stamp, err := json.MarshalIndent(Stamp{Digest: review.Digest, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
+	return writeStamp(path, review.Digest, reviewer, on)
+}
+
+// ApproveOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
+// reviewer, who must be the Approver: the stamp CheckReviewed reads, for the file's exact bytes. Nothing decodes such
+// a file, so the reviewer reads it whole, as the review command prints it.
+func ApproveOutput(path, reviewer string, on time.Time) error {
+	if reviewer != Approver {
+		return fmt.Errorf("replay: only %s approves output made from a recording, not %q", Approver, reviewer)
+	}
+	output, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	sum, err := ReviewedDigest(output)
+	if err != nil {
+		return err
+	}
+	return writeStamp(path, sum, reviewer, on)
+}
+
+// writeStamp writes the stamp of the file at path, whose digest is sum, beside it.
+func writeStamp(path, sum, reviewer string, on time.Time) error {
+	stamp, err := json.MarshalIndent(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -275,8 +298,9 @@ func checkReport(path string) error {
 	return nil
 }
 
-// CheckReviewed reports whether the recording at path carries the
-// Approver's dated stamp for its exact bytes.
+// CheckReviewed reports whether the file at path, a recording or output made
+// from one (ApproveOutput), carries the Approver's dated stamp for its exact
+// bytes.
 func CheckReviewed(path string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {

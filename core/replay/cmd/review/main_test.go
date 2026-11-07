@@ -54,6 +54,30 @@ func TestAFolderReviewsAndStampsEveryRecordingWaitingInIt(t *testing.T) {
 	}
 }
 
+// A replay's golden waiting in a folder is printed whole, since nothing decodes it to summarise, and only the Approver
+// stamps it, for its exact bytes.
+func TestAGoldenIsPrintedWholeAndStampedOnlyByTheApprover(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	path := filepath.Join(folder, "phone-sends.golden")
+	if err := os.WriteFile(path, []byte("line 1 *events.Connected\nline 2 *events.Message text=5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if run(&bytes.Buffer{}, []string{folder}, "", true, "mautrix-engineer") == nil || replay.CheckReviewed(path) == nil {
+		t.Fatal("the author stamped a golden")
+	}
+	var out bytes.Buffer
+	if err := run(&out, []string{folder}, "", true, replay.Approver); err != nil {
+		t.Fatal(err)
+	}
+	if want := "== " + path + "\nline 1 *events.Connected\nline 2 *events.Message text=5\n"; !strings.HasPrefix(out.String(), want) {
+		t.Errorf("the review printed %q, not the golden whole", out.String())
+	}
+	if err := replay.CheckReviewed(path); err != nil {
+		t.Error(err)
+	}
+}
+
 // A folder where nothing waits is an error, so a mistyped folder never reads as a clean review.
 func TestAFolderWhereNothingWaitsIsAnError(t *testing.T) {
 	t.Parallel()
