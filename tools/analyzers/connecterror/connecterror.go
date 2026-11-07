@@ -17,9 +17,9 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports, in product code that is no test, a package-level variable whose type holds a *connect.Error,
-// and a Connect error made as the package initializes, in a package-level variable's value outside a function
-// literal.
+// Analyzer reports, in product code that is no test, a package-level variable whose type, or the type of the value it
+// is given, holds a *connect.Error, and a Connect error made as the package initializes, in a package-level
+// variable's value outside a function literal.
 var Analyzer = &analysis.Analyzer{
 	Name: "connecterror",
 	Doc: "reports a *connect.Error shared between calls, whose headers would reach every call refused with it: keep " +
@@ -53,11 +53,13 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-// check reports each of spec's package-level variables whose type holds a *connect.Error, and each Connect error its
-// values make outside a function literal.
+// check reports each of spec's package-level variables whose type holds a *connect.Error, or whose value's own type
+// does, as when a helper makes the error and the variable is typed error; and each Connect error its values make
+// outside a function literal.
 func check(pass *analysis.Pass, spec *ast.ValueSpec) {
-	for _, name := range spec.Names {
-		if v, ok := pass.TypesInfo.Defs[name].(*types.Var); ok && holdsError(v.Type()) {
+	for i, name := range spec.Names {
+		given := len(spec.Values) == len(spec.Names) && holdsError(pass.TypesInfo.TypeOf(spec.Values[i]))
+		if v, ok := pass.TypesInfo.Defs[name].(*types.Var); ok && (holdsError(v.Type()) || given) {
 			pass.Reportf(name.Pos(), "%s holds a *connect.Error that every call shares: keep a plain sentinel, and wrap "+
 				"it with connect.NewError in the call that returns it", name.Name)
 		}
