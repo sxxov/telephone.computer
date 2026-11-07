@@ -82,8 +82,8 @@ func New(reports config.Reports, httpClient *http.Client, logger *slog.Logger) *
 	return c
 }
 
-// On reports whether c sends reports: whether SENTRY_DSN is set.
-func (c *Client) On() bool { return c.reports.Endpoint != "" }
+// On reports whether c sends reports: whether its project's reports are on.
+func (c *Client) On() bool { return c.reports.On() }
 
 // Report queues r to be sent, unless one like it was queued within Every, the queue is full, or c is closed. It never
 // waits.

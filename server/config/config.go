@@ -54,6 +54,9 @@ type Reports struct {
 	Endpoint, Key, Environment string
 }
 
+// On reports whether error reports are on: whether SENTRY_DSN is set.
+func (r Reports) On() bool { return r.Endpoint != "" }
+
 // Replica is where server/replica keeps the data directory's copy: a bucket, or a directory on this machine.
 type Replica struct {
 	// Bucket and Prefix name the copy in object storage (s3://<bucket>/<prefix>); Bucket is empty for a directory. The
@@ -98,7 +101,7 @@ func optional(Config) bool { return false }
 const examplePort = "8080"
 
 // reporting requires a deployment's name when error reports are on.
-func reporting(c Config) bool { return c.Reports.Endpoint != "" }
+func reporting(c Config) bool { return c.Reports.On() }
 
 // environmentName is a Sentry environment's name as the server takes it: letters, digits, dots, dashes and
 // underscores.
