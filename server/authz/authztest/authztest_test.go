@@ -1,0 +1,71 @@
+package authztest_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	"telephone.computer/server/authz"
+	"telephone.computer/server/authz/authztest"
+	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/chatkey"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/sqlitetest"
+	"telephone.computer/shared/sqltx"
+)
+
+// control is control.db as the server opens it.
+var control = sqlitetest.New(store.OpenControl)
+
+const family = "space-family"
+
+var chat = chatkey.Of("testnet", "ana's login", "a")
+
+// shared fills f: ana owns family, which is paid for, and assigned chat to it; eve signed in and is in no Space.
+func shared(ctx context.Context, f *sqltx.File) error {
+	return f.Write(ctx, func(tx *sql.Tx) error {
+		q := controldb.New(tx)
+		for _, user := range []string{"ana", "eve"} {
+			err := q.AddUser(ctx, controldb.AddUserParams{ID: user, Provider: apiv1.Provider_PROVIDER_DEV, Subject: user})
+			if err != nil {
+				return err
+			}
+		}
+		err := q.AddSpace(ctx, controldb.AddSpaceParams{ID: family, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM})
+		if err != nil {
+			return err
+		}
+		err = q.AddMember(ctx, controldb.AddMemberParams{SpaceID: family, UserID: "ana", Role: apiv1.Role_ROLE_OWNER})
+		if err != nil {
+			return err
+		}
+		assigned := controldb.AssignChatParams{SpaceID: family, OwnerID: "ana", ChatKey: chat}
+		if _, err := q.AssignChat(ctx, assigned); err != nil {
+			return err
+		}
+		return q.GrantEntitlement(ctx, family)
+	})
+}
+
+// Check answers as authz.Check does: the owner of a paid Space reads the memories of her chat assigned to it, as its
+// owner, and one who is no member is refused, the chat not shared with them.
+func TestCheckAnswersAsAuthzDoes(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	if err := shared(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	r := authz.Resource{Space: family, Owner: "ana", Chat: chat}
+	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, r)
+	if want := (authz.Grant{Space: family, Role: apiv1.Role_ROLE_OWNER}); err != nil || g != want {
+		t.Errorf("ana's read = %+v, %v; want %+v", g, err, want)
+	}
+	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r)
+	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotShared) {
+		t.Errorf("eve's read = %v; want PermissionDenied, %v", err, authz.ErrNotShared)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/authz"
+	"telephone.computer/server/authz/authztest"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/chatkey"
@@ -100,17 +101,6 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 	})
 }
 
-// check runs authz.Check in a read transaction of f.
-func check(ctx context.Context, f *sqltx.File, actor string, action authz.Action, r authz.Resource) (
-	g authz.Grant, err error,
-) {
-	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		g, err = authz.Check(ctx, tx, actor, action, r)
-		return err
-	})
-	return g, err
-}
-
 // Each action is admitted exactly when its rule holds, with the Grant it acts through, and refused otherwise with the
 // code and reason the rule names, quoting nothing of what it was asked.
 func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
@@ -174,7 +164,7 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got, err := check(t.Context(), f, tc.actor, tc.action, tc.r)
+			got, err := authztest.Check(t.Context(), f, tc.actor, tc.action, tc.r)
 			if tc.why == nil {
 				if err != nil || got != tc.want {
 					t.Fatalf("Check = %+v, %v; want %+v", got, err, tc.want)
