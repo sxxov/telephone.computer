@@ -3,6 +3,7 @@ package replica_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -107,7 +108,7 @@ func TestAControlPassSlowerThanItsIntervalIsAnError(t *testing.T) {
 				if err := errors.Join(volume(t.Context(), dir), r.Sync(t.Context())); err != nil {
 					t.Fatal(err)
 				}
-				const line = `"level":"ERROR","msg":"replication pass slower than its interval","set":"control.db"`
+				line := fmt.Sprintf(`"level":"ERROR","msg":%q,"set":%q`, replica.SlowPass, store.ControlName)
 				if got := strings.Count(log.String(), line); got != 1 && tc.slow || got != 0 && !tc.slow {
 					t.Errorf("a pass whose put took %v logged %d slow passes, want slow %t:\n%s", tc.put, got, tc.slow, log)
 				}
