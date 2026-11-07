@@ -48,6 +48,40 @@ func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
 	}
 }
 
+// A golden lives in a testdata folder, which Check finds in the path its caller names, cleaned: testdata/golden.txt
+// holds "a\n". Check refuses any other path, or an absolute one, before it reads or writes the file, so a golden
+// whose output matches still fails there.
+func TestCheckTakesOnlyAGoldenInATestdataFolder(t *testing.T) {
+	t.Parallel()
+	absolute, err := filepath.Abs(filepath.Join("testdata", "golden.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		file    string
+		refused string // what the refusal says; empty: taken
+	}{
+		"a golden in the package's testdata":    {file: "testdata/golden.txt"},
+		"a golden in another folder's testdata": {file: "../goldentest/testdata/golden.txt"},
+		"an absolute path":                      {file: absolute, refused: "is absolute"},
+		"no testdata folder":                    {file: "golden.txt", refused: "in no testdata folder"},
+		"a testdata folder cleaned away":        {file: "testdata/../testdata.txt", refused: "in no testdata folder"},
+		"a folder named like it":                {file: "testdatas/golden.txt", refused: "in no testdata folder"},
+		"a file named testdata":                 {file: "golden/testdata", refused: "in no testdata folder"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checked := &logtest.T{TB: t}
+			Check(checked, tc.file, []byte("a\n"))
+			failed := checked.End()
+			if tc.refused == "" && len(failed) > 0 || tc.refused != "" && (len(failed) != 1 ||
+				!strings.Contains(failed[0], tc.refused)) {
+				t.Errorf("Check of %s failed with %q; want it refused: %q", tc.file, failed, tc.refused)
+			}
+		})
+	}
+}
+
 // A golden that holds the output passes, and one that differs fails naming the first line that differs, each side's
 // as it is, or says how to write a missing one. Under -update the output replaces the golden, or makes it, whole.
 func TestCheckHoldsTheOutputToTheGoldenOrRewritesIt(t *testing.T) {

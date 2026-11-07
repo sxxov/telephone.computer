@@ -1,13 +1,16 @@
-// Package goldentest holds a test's output to a golden file: a file of the package's own testdata that keeps what the
-// code under test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the
-// output fails until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
+// Package goldentest holds a test's output to a golden file: a file in a testdata folder that keeps what the code
+// under test wrote, which another language's tests, such as the apps' decoders, may read too. A change to the output
+// fails until go test -update rewrites the file, and the golden's diff is what review reads (RFC §9.2).
 package goldentest
 
 import (
 	"bytes"
 	"encoding/hex"
 	"flag"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,10 +20,26 @@ import (
 var update = flag.Bool("update", false, "goldentest: rewrite each golden file from its test's output")
 
 // Check fails t unless file holds exactly got, naming the first line that differs. Under -update it writes got to
-// file instead, whole, and passes.
+// file instead, whole, and passes. file is a path from the test's package folder with a testdata folder in it, once
+// cleaned; Check refuses any other, and an absolute one, before it reads or writes anything.
 func Check(t testing.TB, file string, got []byte) {
 	t.Helper()
+	if err := placed(file); err != nil {
+		t.Errorf("goldentest: %v", err)
+		return
+	}
 	check(t, file, got, *update)
+}
+
+// placed says why file is no place for a golden: it is absolute, or none of its folders, once cleaned, is testdata.
+func placed(file string) error {
+	if filepath.IsAbs(file) {
+		return fmt.Errorf("%s is absolute: name a golden from the test's package folder", file)
+	}
+	if !slices.Contains(strings.Split(filepath.ToSlash(filepath.Dir(filepath.Clean(file))), "/"), "testdata") {
+		return fmt.Errorf("%s is in no testdata folder", file)
+	}
+	return nil
 }
 
 // Hex is m's deterministic encoding in hex, a value as a golden's line holds it: the same message always writes the
