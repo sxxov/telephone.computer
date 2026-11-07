@@ -1013,7 +1013,9 @@ It cost a great deal, measured:
   transfer ownership (§7.7) or delete. Accepting a request, like joining by invite, needs a free seat (BI-3). The last
   owner cannot be removed or leave.
 - **Reads** require membership, an active entitlement, and the chat assigned to the Space by its owner (C17, C45).
-- **Enforcement.** An arch test fails if any other package reads `space_members` or `space_assignments`.
+- **Enforcement.** The queries that read `space_members` or `space_assignments` are `server/authz`'s own, generated
+  into its `internal/gen`, so Go lets no other package call them. An arch test asks SQLite which tables each other
+  control.db query reads and fails one that reads either, and no hand-written SQL outside `server/authz` names them.
 
 **Select All (C55).**
 - An assignment row `(space, owner, select_all)` makes `authz` treat every chat that owner registers as assigned.
@@ -1905,7 +1907,10 @@ the data directory is no boundary: what it holds the server or a restore wrote, 
 defended against. On the chief architect's rulings on V2-31's conformance review, §7.4 and §8.1 add `SECRET`, a
 credential never logged or printed, held in `sensitive.Secret` and revealed only where `scope.SecretReaders` allows,
 and count a level a build does not know as `SECRET`; §8.1 and §8.3 have each call read no more of a request than its
-schema's bounds allow; and §8.1 has both apps print and log nothing, by a SwiftLint and a detekt rule.
+schema's bounds allow; and §8.1 has both apps print and log nothing, by a SwiftLint and a detekt rule. On the chief
+architect's ruling on V2-13's conformance review, §7.6 makes the queries that read Space membership or assignment
+`server/authz`'s own, which Go's internal rule keeps from every other package, and has SQLite name the tables each
+other query reads.
 
 **Owner decisions:**
 
