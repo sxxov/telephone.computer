@@ -550,7 +550,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the monitor gets an empty environment (`Env` an empty slice, since nil inherits every secret), and its own fds 1
     and 2 go to /dev/null. The parent calls `debug.SetCrashOutput` on a non-blocking pipe;
   - the monitor takes nothing from the panic's first line, which can carry an error's text. It logs one Error line,
-    `crashed`, with the frames `logging` parses and a constant type;
+    `crashed`, with the frames `shared/traceback` reads and a constant type;
   - if Fly's init kills the orphaned monitor first, the roles swap: Fly's process is the monitor, and it starts the
     server as its child;
   - no_new_privs stays unset, on the security engineer's word: the image holds nothing an exec could gain privileges

@@ -939,6 +939,9 @@ enforce:
   - runs as `harden.User`, never root, and its data directory is its own;
   - panics recovered only where a call or a deferred job enters, failing that one alone and logging the stack
     without arguments;
+  - a crash reported as its frames alone: Fly's process is a monitor that, once hardened, starts the server from its
+    own binary, the one process product code starts, and logs what the runtime prints of the server's crash as one
+    `crashed` line of the last goroutine's frames under a constant type;
   - Sentry gets only the fields `server/sentry` builds from the logger's report: no request, body, header, user or
     local variable (§7.10).
 - **TLS** terminates at Fly's edge, which is an accepted transit point. Terminating TLS in the binary (a Fly TCP
