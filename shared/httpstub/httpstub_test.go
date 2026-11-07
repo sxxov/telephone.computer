@@ -165,8 +165,13 @@ const (
 
 const responses = "https://api.openai.example/v1/responses"
 
+// actedOn are the response headers a client acts on: the body's type, and how long a 429 asks it to wait, in seconds
+// and, as OpenAI also sends it, in milliseconds.
+var actedOn = []string{"Content-Type", "Retry-After", "Retry-After-Ms"}
+
 // The recorder sends through the strict stub, standing in for the network, and writes a cassette that the player
-// answers the same requests from, with no credential or account id left in it, and nothing else changed.
+// answers the same requests from, with every header a client acts on and no credential or account id left in it, and
+// nothing else changed.
 func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	t.Parallel()
 	answer := Response{Status: 200, Body: Body(`{"id":"resp_1","output_text":"hello","usage":{"output_tokens":10}}`),
@@ -177,11 +182,16 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	refusal := Response{Status: 401, Header: http.Header{"Content-Type": {"application/json"}},
 		Body: Body(`{"error":{"message":"Incorrect API key provided: ` + key + `, x-api-key ` + apiKey +
 			`, x-goog-api-key ` + googKey + `"}}`)}
+	limited := Response{Status: 429, Body: Body(`{"error":{"code":"rate_limit_exceeded"}}`), Header: http.Header{
+		"Content-Type": {"application/json"}, "Retry-After": {"2"}, "Retry-After-Ms": {"1500"},
+		"X-Ratelimit-Remaining-Requests": {"0"},
+	}}
 	sends := []Request{
 		{"POST", responses, Body(`{"model":"m","input":"hi","max_output_tokens":500,"store":false}`)},
 		{"GET", "https://api.openai.example/v1/models?limit=10", nil},
+		{"POST", responses, Body(`{"model":"m","input":"hi","max_output_tokens":500,"store":false}`)},
 	}
-	network := New(t, Exchange{sends[0], answer}, Exchange{sends[1], refusal})
+	network := New(t, Exchange{sends[0], answer}, Exchange{sends[1], refusal}, Exchange{sends[2], limited})
 	cassette := filepath.Join(t.TempDir(), "testdata", "responses.json")
 	send := func(t *testing.T, client *http.Client, credentials bool) []string {
 		var got []string
@@ -209,7 +219,11 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got = append(got, fmt.Sprintf("%d %s %s", resp.StatusCode, resp.Header.Get("Content-Type"), body))
+			line := fmt.Sprint(resp.StatusCode)
+			for _, name := range actedOn {
+				line += fmt.Sprintf(" %s=%q", name, resp.Header.Values(name))
+			}
+			got = append(got, line+" "+string(body))
 		}
 		return got
 	}
@@ -220,7 +234,7 @@ func TestACassetteReplaysWhatWasRecordedWithoutItsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{key, org, project, cookie, reqID, apiKey, googKey} {
+	for _, secret := range []string{key, org, project, cookie, reqID, apiKey, googKey, "X-Ratelimit"} {
 		if strings.Contains(string(data), secret) {
 			t.Errorf("the cassette holds %s:\n%s", secret, data)
 		}

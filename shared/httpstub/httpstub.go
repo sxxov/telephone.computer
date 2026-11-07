@@ -211,9 +211,10 @@ const shortestCredential = 8
 // X-Amz-Signature. The recorder refuses a URL with one, or with user information: a cassette keeps its URL whole.
 var credentialParams = []string{"key", "token", "secret", "sig", "auth"}
 
-// keptHeaders are the only response headers a cassette keeps: what a client acts on. The rest (cookies, request
-// and organization ids, rate limits) never reach it.
-var keptHeaders = []string{"Content-Type", "Retry-After"}
+// keptHeaders are the only response headers a cassette keeps: what a client acts on, such as OpenAI's Retry-After-Ms,
+// which server/llm reads before Retry-After. The rest (cookies, request and organization ids, rate limits) never
+// reach it.
+var keptHeaders = []string{"Content-Type", "Retry-After", "Retry-After-Ms"}
 
 // scrubbed replaces a credential.
 const scrubbed = "[scrubbed]"
