@@ -40,6 +40,8 @@ type generator struct {
 	text   texts
 	// limit is the most rows the chat ever holds, so the observed window is always the whole chat.
 	limit uint32
+	// chat is the chat's id, once seed has written it.
+	chat int64
 	// history is every message older than the stream's start, oldest first; late marks the ones held back from the
 	// pages, which arrive as gaps; oldest is the index of the oldest one written.
 	history []coredb.InsertMessageParams
@@ -86,11 +88,11 @@ func newGenerator(s *store.Store, seed uint64, rows int) *generator {
 // seed is the write of the account, the chat, its people, and the newest history the first snapshot shows.
 func (g *generator) seed(ctx context.Context) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
-		account, err := q.InsertAccount(ctx, coredb.InsertAccountParams{Network: network, LoginID: self, SelfID: self})
+		account, err := q.Account(ctx, coredb.AccountParams{Network: network, LoginID: self})
 		if err != nil {
 			return err
 		}
-		if err := q.InsertChat(ctx, coredb.InsertChatParams{Key: chatKey, AccountID: account,
+		if g.chat, err = q.UpsertChat(ctx, coredb.UpsertChatParams{Key: chatKey, AccountID: account,
 			Capabilities: "{}"}); err != nil {
 			return err
 		}
@@ -100,7 +102,7 @@ func (g *generator) seed(ctx context.Context) func(*coredb.Queries) error {
 				return err
 			}
 		}
-		return insert(ctx, g.page(snapshotRows)...)(q)
+		return g.insert(ctx, g.page(snapshotRows)...)(q)
 	}
 }
 
@@ -161,7 +163,7 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 	}
 	switch kind {
 	case Prepend:
-		return insert(ctx, g.page(pageRows)...), nil
+		return g.insert(ctx, g.page(pageRows)...), nil
 	case Incoming:
 		var messages []coredb.InsertMessageParams
 		for range g.burst() {
@@ -172,11 +174,12 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 			}
 			messages = append(messages, g.message(author, corev1.MessageStatus_MESSAGE_STATUS_DELIVERED))
 		}
-		return insert(ctx, messages...), nil
+		return g.insert(ctx, messages...), nil
 	case Send:
 		g.clock = g.clock.Add(g.liveStep())
 		message := g.message(self, corev1.MessageStatus_MESSAGE_STATUS_PENDING)
 		return func(q *coredb.Queries) error {
+			message.ChatID = g.chat
 			rowid, err := q.InsertMessage(ctx, message)
 			if err != nil {
 				return err
@@ -187,7 +190,7 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 	case Ticks:
 		return g.tick(ctx), nil
 	case Gap:
-		return insert(ctx, g.gap()), nil
+		return g.insert(ctx, g.gap()), nil
 	case Edit:
 		row, rowid, err := g.target(ctx)
 		if err != nil {
@@ -209,10 +212,11 @@ func (g *generator) event(ctx context.Context, kind Kind) (func(*coredb.Queries)
 	panic("unreachable: the snapshot is the observer's first update, which no write makes")
 }
 
-// insert is the write of messages, in order.
-func insert(ctx context.Context, messages ...coredb.InsertMessageParams) func(*coredb.Queries) error {
+// insert is the write of messages to the chat, in order.
+func (g *generator) insert(ctx context.Context, messages ...coredb.InsertMessageParams) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		for _, message := range messages {
+			message.ChatID = g.chat
 			if _, err := q.InsertMessage(ctx, message); err != nil {
 				return err
 			}
@@ -346,7 +350,7 @@ func (g *generator) author() string {
 // message is a new message by sender at the clock.
 func (g *generator) message(sender string, status corev1.MessageStatus) coredb.InsertMessageParams {
 	g.writer = sender
-	return coredb.InsertMessageParams{ChatKey: chatKey, SortTs: g.clock.UnixMilli(), Sender: sender,
+	return coredb.InsertMessageParams{SortTs: g.clock.UnixMilli(), Sender: sender,
 		FromMe: sender == self, Text: g.text.message(), Status: status}
 }
 

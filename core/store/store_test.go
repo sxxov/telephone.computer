@@ -26,17 +26,23 @@ const testNetwork = "testnet"
 // seedKey is the key of the chat seedChat writes.
 var seedKey = chatkey.Of(testNetwork, "login", "conversation")
 
+// seedChatID is the id of the chat seedChat writes: the first chat of a file.
+const seedChatID = 1
+
 // seedChat writes an account, a chat of it keyed seedKey, and the people in it: one with every name, one who only set
 // their own, and one known only by number.
 func seedChat(q *coredb.Queries) error {
-	account, err := q.InsertAccount(context.Background(), coredb.InsertAccountParams{Network: testNetwork,
-		LoginID: "login", SelfID: "me"})
+	account, err := q.Account(context.Background(), coredb.AccountParams{Network: testNetwork, LoginID: "login"})
 	if err != nil {
 		return err
 	}
-	if err := q.InsertChat(context.Background(), coredb.InsertChatParams{Key: seedKey, AccountID: account,
-		Capabilities: "{}"}); err != nil {
+	chat, err := q.UpsertChat(context.Background(), coredb.UpsertChatParams{Key: seedKey, AccountID: account,
+		Capabilities: "{}"})
+	if err != nil {
 		return err
+	}
+	if chat != seedChatID {
+		return fmt.Errorf("the seeded chat has id %d, want %d", chat, seedChatID)
 	}
 	for _, p := range []coredb.UpsertPersonParams{
 		{Network: testNetwork, ID: "alice", Pn: "+60111", SavedName: "Alice", PushName: "Al", BusinessName: "Shop"},
@@ -80,7 +86,7 @@ func message(sender string, sortTS int64, text string) coredb.InsertMessageParam
 	if sender == "me" {
 		status = corev1.MessageStatus_MESSAGE_STATUS_PENDING
 	}
-	return coredb.InsertMessageParams{ChatKey: seedKey, Sender: sender, FromMe: sender == "me", SortTs: sortTS,
+	return coredb.InsertMessageParams{ChatID: seedChatID, Sender: sender, FromMe: sender == "me", SortTs: sortTS,
 		Text: text, Status: status}
 }
 
@@ -378,7 +384,7 @@ func TestAMessageNeedsItsChatAndTakesItsNextSeq(t *testing.T) {
 			t.Errorf("seqs newest first %v, want [3 2 1]", seqs)
 		}
 		orphan := message("bob", 1000, "orphan")
-		orphan.ChatKey = "no such chat"
+		orphan.ChatID = seedChatID + 1
 		if err := s.Write(t.Context(), inserting(&rowids, orphan)); !errors.Is(err, sql.ErrNoRows) {
 			t.Errorf("writing a message of no chat: %v, want sql.ErrNoRows", err)
 		}

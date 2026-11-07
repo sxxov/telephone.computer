@@ -12,12 +12,237 @@ import (
 	core "telephone.computer/core/api/gen/core/v1"
 )
 
+const account = `-- name: Account :one
+
+INSERT INTO account (network, login_id) VALUES (?, ?)
+ON CONFLICT (network, login_id) DO UPDATE SET login_id = excluded.login_id
+RETURNING id
+`
+
+type AccountParams struct {
+	Network string
+	LoginID string
+}
+
+// core.sqlite's queries, which sqlc types into gen/ (package coredb). Writes run through Store.Write, reads through
+// Store.Read or an observed query. The core API names a chat by its key; the rows name it by chat.id.
+// Account is the id of a network's login, made on first use: the Matrix side names a login by its network and id.
+func (q *Queries) Account(ctx context.Context, arg AccountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, account, arg.Network, arg.LoginID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const accountOf = `-- name: AccountOf :one
+SELECT id, network, login_id, self_id, name, state, last_data_at FROM account WHERE network = ? AND login_id = ?
+`
+
+type AccountOfParams struct {
+	Network string
+	LoginID string
+}
+
+// AccountOf is a network login's account.
+func (q *Queries) AccountOf(ctx context.Context, arg AccountOfParams) (Account, error) {
+	row := q.db.QueryRowContext(ctx, accountOf, arg.Network, arg.LoginID)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.Network,
+		&i.LoginID,
+		&i.SelfID,
+		&i.Name,
+		&i.State,
+		&i.LastDataAt,
+	)
+	return i, err
+}
+
+const archiveChat = `-- name: ArchiveChat :exec
+UPDATE chat SET archived = 1, pinned_rank = NULL WHERE id = ?
+`
+
+// ArchiveChat archives a chat, which unpins it.
+func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, archiveChat, id)
+	return err
+}
+
+const chat = `-- name: Chat :one
+SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities FROM chat WHERE key = ?
+`
+
+// Chat is a chat's row, by its key.
+func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
+	row := q.db.QueryRowContext(ctx, chat, key)
+	var i Chat
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.AccountID,
+		&i.Kind,
+		&i.Title,
+		&i.Avatar,
+		&i.PinnedRank,
+		&i.Archived,
+		&i.MutedUntil,
+		&i.Unread,
+		&i.MarkedUnread,
+		&i.LastSeq,
+		&i.SortTs,
+		&i.Capabilities,
+	)
+	return i, err
+}
+
+const chatActivity = `-- name: ChatActivity :one
+SELECT sort_ts FROM chat WHERE id = ?
+`
+
+// ChatActivity is when a chat's newest message was sent, or 0.
+func (q *Queries) ChatActivity(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, chatActivity, id)
+	var sort_ts int64
+	err := row.Scan(&sort_ts)
+	return sort_ts, err
+}
+
+const chatParts = `-- name: ChatParts :many
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
+`
+
+// ChatParts are a chat's message parts, oldest first.
+func (q *Queries) ChatParts(ctx context.Context, chatID int64) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, chatParts, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.Rowid,
+			&i.ChatID,
+			&i.SourceID,
+			&i.Part,
+			&i.SortTs,
+			&i.Seq,
+			&i.Sender,
+			&i.FromMe,
+			&i.Text,
+			&i.Markup,
+			&i.ReplyTo,
+			&i.MediaJson,
+			&i.Status,
+			&i.Failure,
+			&i.EditedTs,
+			&i.Deleted,
+			&i.CommandID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chatReactions = `-- name: ChatReactions :many
+SELECT chat_id, source_id, sender, emoji, ts FROM reaction WHERE chat_id = ? ORDER BY source_id, sender, emoji
+`
+
+// ChatReactions are a chat's reactions, by message, sender and emoji.
+func (q *Queries) ChatReactions(ctx context.Context, chatID int64) ([]Reaction, error) {
+	rows, err := q.db.QueryContext(ctx, chatReactions, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Reaction
+	for rows.Next() {
+		var i Reaction
+		if err := rows.Scan(
+			&i.ChatID,
+			&i.SourceID,
+			&i.Sender,
+			&i.Emoji,
+			&i.Ts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteChat = `-- name: DeleteChat :exec
+DELETE FROM chat WHERE id = ?
+`
+
+func (q *Queries) DeleteChat(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteChat, id)
+	return err
+}
+
 const deleteMessage = `-- name: DeleteMessage :exec
 DELETE FROM message WHERE rowid = ?
 `
 
 func (q *Queries) DeleteMessage(ctx context.Context, rowid int64) error {
 	_, err := q.db.ExecContext(ctx, deleteMessage, rowid)
+	return err
+}
+
+const deletePart = `-- name: DeletePart :exec
+UPDATE message SET deleted = 1, text = '', markup = '', media_json = ''
+WHERE chat_id = ? AND source_id = ? AND part = ?
+`
+
+type DeletePartParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+}
+
+// DeletePart deletes a message part for everyone: its row stays, without its content.
+func (q *Queries) DeletePart(ctx context.Context, arg DeletePartParams) error {
+	_, err := q.db.ExecContext(ctx, deletePart, arg.ChatID, arg.SourceID, arg.Part)
+	return err
+}
+
+const deleteReactions = `-- name: DeleteReactions :exec
+DELETE FROM reaction
+WHERE chat_id = ?1 AND source_id = ?2 AND sender = ?3 AND (emoji = ?4 OR CAST(?4 AS TEXT) = '')
+`
+
+type DeleteReactionsParams struct {
+	ChatID   int64
+	SourceID string
+	Sender   string
+	Emoji    string
+}
+
+// DeleteReactions deletes a sender's reactions to a message: the one with the emoji, or all of them for ”.
+func (q *Queries) DeleteReactions(ctx context.Context, arg DeleteReactionsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteReactions,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Sender,
+		arg.Emoji,
+	)
 	return err
 }
 
@@ -42,51 +267,31 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) error 
 	return err
 }
 
-const insertAccount = `-- name: InsertAccount :one
-
-INSERT INTO account (network, login_id, self_id, name) VALUES (?, ?, ?, ?) RETURNING id
+const editPart = `-- name: EditPart :exec
+UPDATE message SET text = ?1, markup = ?2, media_json = ?3, edited_ts = ?4
+WHERE chat_id = ?5 AND source_id = ?6 AND part = ?7
 `
 
-type InsertAccountParams struct {
-	Network string
-	LoginID string
-	SelfID  string
-	Name    string
+type EditPartParams struct {
+	Text      string
+	Markup    string
+	MediaJson string
+	EditedTs  int64
+	ChatID    int64
+	SourceID  sql.NullString
+	Part      string
 }
 
-// core.sqlite's queries, which sqlc types into gen/ (package coredb). Writes run through Store.Write, reads through
-// Store.Read or an observed query. The core API names a chat by its key; the rows name it by chat.id.
-func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertAccount,
-		arg.Network,
-		arg.LoginID,
-		arg.SelfID,
-		arg.Name,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
-}
-
-const insertChat = `-- name: InsertChat :exec
-INSERT INTO chat (key, account_id, kind, title, capabilities) VALUES (?, ?, ?, ?, ?)
-`
-
-type InsertChatParams struct {
-	Key          string
-	AccountID    int64
-	Kind         string
-	Title        string
-	Capabilities string
-}
-
-func (q *Queries) InsertChat(ctx context.Context, arg InsertChatParams) error {
-	_, err := q.db.ExecContext(ctx, insertChat,
-		arg.Key,
-		arg.AccountID,
-		arg.Kind,
-		arg.Title,
-		arg.Capabilities,
+// EditPart replaces a message part's content, as its sender edited it.
+func (q *Queries) EditPart(ctx context.Context, arg EditPartParams) error {
+	_, err := q.db.ExecContext(ctx, editPart,
+		arg.Text,
+		arg.Markup,
+		arg.MediaJson,
+		arg.EditedTs,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Part,
 	)
 	return err
 }
@@ -98,7 +303,8 @@ INSERT INTO message (
 SELECT
   c.id, ?1, ?2, ?3, c.last_seq + 1, ?4, ?5, ?6, ?7, ?8, ?9,
   ?10, ?11
-FROM chat AS c WHERE c.key = ?12
+FROM chat AS c WHERE c.id = ?12
+ON CONFLICT (chat_id, source_id, part) DO NOTHING
 RETURNING rowid
 `
 
@@ -114,10 +320,11 @@ type InsertMessageParams struct {
 	MediaJson string
 	Status    core.MessageStatus
 	CommandID sql.NullString
-	ChatKey   string
+	ChatID    int64
 }
 
-// InsertMessage writes a message part with its chat's next seq, which message_seq then records on the chat.
+// InsertMessage writes a message part with its chat's next seq, which message_seq then records on the chat. A part
+// the chat already holds is kept as it is, and no row is returned.
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, insertMessage,
 		arg.SourceID,
@@ -131,11 +338,124 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.MediaJson,
 		arg.Status,
 		arg.CommandID,
-		arg.ChatKey,
+		arg.ChatID,
 	)
 	var rowid int64
 	err := row.Scan(&rowid)
 	return rowid, err
+}
+
+const markChatUnread = `-- name: MarkChatUnread :exec
+UPDATE chat SET marked_unread = ? WHERE id = ?
+`
+
+type MarkChatUnreadParams struct {
+	MarkedUnread bool
+	ID           int64
+}
+
+func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) error {
+	_, err := q.db.ExecContext(ctx, markChatUnread, arg.MarkedUnread, arg.ID)
+	return err
+}
+
+const muteChat = `-- name: MuteChat :exec
+UPDATE chat SET muted_until = ? WHERE id = ?
+`
+
+type MuteChatParams struct {
+	MutedUntil int64
+	ID         int64
+}
+
+func (q *Queries) MuteChat(ctx context.Context, arg MuteChatParams) error {
+	_, err := q.db.ExecContext(ctx, muteChat, arg.MutedUntil, arg.ID)
+	return err
+}
+
+const noteMessages = `-- name: NoteMessages :exec
+UPDATE chat SET unread = unread + ?1, sort_ts = max(sort_ts, CAST(?2 AS INTEGER)) WHERE id = ?3
+`
+
+type NoteMessagesParams struct {
+	Unread int64
+	SortTs int64
+	ID     int64
+}
+
+// NoteMessages adds a chat's newly received parts to its unread count, and moves its last activity to its newest.
+func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) error {
+	_, err := q.db.ExecContext(ctx, noteMessages, arg.Unread, arg.SortTs, arg.ID)
+	return err
+}
+
+const pinChat = `-- name: PinChat :exec
+UPDATE chat SET archived = 0, pinned_rank = coalesce(pinned_rank, (
+  SELECT coalesce(min(p.pinned_rank), 0) - 1 FROM chat AS p WHERE p.account_id = chat.account_id
+))
+WHERE chat.id = ?1
+`
+
+// PinChat pins a chat above its account's other pinned chats and takes it out of the archive. A pinned chat keeps its
+// place.
+func (q *Queries) PinChat(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, pinChat, id)
+	return err
+}
+
+const readChatTo = `-- name: ReadChatTo :exec
+UPDATE chat SET marked_unread = 0, unread = (
+  SELECT count(*) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
+  WHERE m.chat_id = chat.id AND NOT m.from_me AND t.source_id = ?1 AND t.part = ?2
+    AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
+)
+WHERE id = ?3
+`
+
+type ReadChatToParams struct {
+	SourceID sql.NullString
+	Part     string
+	ChatID   int64
+}
+
+// ReadChatTo is a chat read up to one of its message parts, as its user read it on any device: it is no longer marked
+// unread, and its unread count is the parts it received after that one. A part it does not hold reads it all.
+func (q *Queries) ReadChatTo(ctx context.Context, arg ReadChatToParams) error {
+	_, err := q.db.ExecContext(ctx, readChatTo, arg.SourceID, arg.Part, arg.ChatID)
+	return err
+}
+
+const readPartsTo = `-- name: ReadPartsTo :exec
+UPDATE message SET status = ?1
+WHERE message.chat_id = ?2 AND message.from_me = ?3 AND message.status IN (?4, ?5) AND EXISTS (
+  SELECT 1 FROM message AS t WHERE t.chat_id = ?2 AND t.source_id = ?6 AND t.part = ?7
+    AND (message.sort_ts, message.seq) <= (t.sort_ts, t.seq)
+)
+`
+
+type ReadPartsToParams struct {
+	Read     core.MessageStatus
+	ChatID   int64
+	FromMe   bool
+	Was      core.MessageStatus
+	OrWas    core.MessageStatus
+	SourceID sql.NullString
+	Part     string
+}
+
+// ReadPartsTo moves a chat's parts, the user's own or those they received, up to one of its parts to status read
+// when their status is one of the two given.
+func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error {
+	_, err := q.db.ExecContext(ctx, readPartsTo,
+		arg.Read,
+		arg.ChatID,
+		arg.FromMe,
+		arg.Was,
+		arg.OrWas,
+		arg.SourceID,
+		arg.Part,
+	)
+	return err
 }
 
 const searchMessages = `-- name: SearchMessages :many
@@ -177,6 +497,78 @@ func (q *Queries) SearchMessages(ctx context.Context, arg SearchMessagesParams) 
 	return items, nil
 }
 
+const setAccountState = `-- name: SetAccountState :exec
+UPDATE account SET state = ?1, name = coalesce(nullif(CAST(?2 AS TEXT), ''), name) WHERE id = ?3
+`
+
+type SetAccountStateParams struct {
+	State string
+	Name  string
+	ID    int64
+}
+
+// SetAccountState records a login's last bridge state, and its name unless the state names none.
+func (q *Queries) SetAccountState(ctx context.Context, arg SetAccountStateParams) error {
+	_, err := q.db.ExecContext(ctx, setAccountState, arg.State, arg.Name, arg.ID)
+	return err
+}
+
+const setChatAvatar = `-- name: SetChatAvatar :exec
+UPDATE chat SET avatar = ? WHERE id = ?
+`
+
+type SetChatAvatarParams struct {
+	Avatar string
+	ID     int64
+}
+
+func (q *Queries) SetChatAvatar(ctx context.Context, arg SetChatAvatarParams) error {
+	_, err := q.db.ExecContext(ctx, setChatAvatar, arg.Avatar, arg.ID)
+	return err
+}
+
+const setChatCapabilities = `-- name: SetChatCapabilities :exec
+UPDATE chat SET capabilities = ? WHERE id = ?
+`
+
+type SetChatCapabilitiesParams struct {
+	Capabilities string
+	ID           int64
+}
+
+func (q *Queries) SetChatCapabilities(ctx context.Context, arg SetChatCapabilitiesParams) error {
+	_, err := q.db.ExecContext(ctx, setChatCapabilities, arg.Capabilities, arg.ID)
+	return err
+}
+
+const setChatKind = `-- name: SetChatKind :exec
+UPDATE chat SET kind = ? WHERE id = ?
+`
+
+type SetChatKindParams struct {
+	Kind string
+	ID   int64
+}
+
+func (q *Queries) SetChatKind(ctx context.Context, arg SetChatKindParams) error {
+	_, err := q.db.ExecContext(ctx, setChatKind, arg.Kind, arg.ID)
+	return err
+}
+
+const setChatTitle = `-- name: SetChatTitle :exec
+UPDATE chat SET title = ? WHERE id = ?
+`
+
+type SetChatTitleParams struct {
+	Title string
+	ID    int64
+}
+
+func (q *Queries) SetChatTitle(ctx context.Context, arg SetChatTitleParams) error {
+	_, err := q.db.ExecContext(ctx, setChatTitle, arg.Title, arg.ID)
+	return err
+}
+
 const setMessageStatus = `-- name: SetMessageStatus :exec
 UPDATE message SET status = ? WHERE rowid = ?
 `
@@ -188,6 +580,30 @@ type SetMessageStatusParams struct {
 
 func (q *Queries) SetMessageStatus(ctx context.Context, arg SetMessageStatusParams) error {
 	_, err := q.db.ExecContext(ctx, setMessageStatus, arg.Status, arg.Rowid)
+	return err
+}
+
+const setPartStatus = `-- name: SetPartStatus :exec
+UPDATE message SET status = ?1 WHERE chat_id = ?2 AND source_id = ?3 AND part = ?4 AND status = ?5
+`
+
+type SetPartStatusParams struct {
+	Status   core.MessageStatus
+	ChatID   int64
+	SourceID sql.NullString
+	Part     string
+	Was      core.MessageStatus
+}
+
+// SetPartStatus moves a message part to status when its status is was: a status only moves forward.
+func (q *Queries) SetPartStatus(ctx context.Context, arg SetPartStatusParams) error {
+	_, err := q.db.ExecContext(ctx, setPartStatus,
+		arg.Status,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Part,
+		arg.Was,
+	)
 	return err
 }
 
@@ -345,6 +761,48 @@ func (q *Queries) TimelinePosition(ctx context.Context, arg TimelinePositionPara
 	return i, err
 }
 
+const untagChat = `-- name: UntagChat :exec
+UPDATE chat SET archived = 0, pinned_rank = NULL WHERE id = ?
+`
+
+// UntagChat neither pins nor archives a chat.
+func (q *Queries) UntagChat(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, untagChat, id)
+	return err
+}
+
+const upsertChat = `-- name: UpsertChat :one
+INSERT INTO chat (key, account_id, kind, title, avatar, capabilities) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (key) DO UPDATE SET
+  kind = excluded.kind, title = excluded.title, avatar = excluded.avatar, capabilities = excluded.capabilities
+RETURNING id
+`
+
+type UpsertChatParams struct {
+	Key          string
+	AccountID    int64
+	Kind         string
+	Title        string
+	Avatar       string
+	Capabilities string
+}
+
+// UpsertChat writes a chat as its room was made, and returns its id. A chat with the key keeps its id and rows, and
+// takes the new room's state.
+func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, upsertChat,
+		arg.Key,
+		arg.AccountID,
+		arg.Kind,
+		arg.Title,
+		arg.Avatar,
+		arg.Capabilities,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const upsertPerson = `-- name: UpsertPerson :exec
 INSERT INTO person (network, id, pn, saved_name, push_name, business_name) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (network, id) DO UPDATE SET
@@ -369,6 +827,30 @@ func (q *Queries) UpsertPerson(ctx context.Context, arg UpsertPersonParams) erro
 		arg.SavedName,
 		arg.PushName,
 		arg.BusinessName,
+	)
+	return err
+}
+
+const upsertReaction = `-- name: UpsertReaction :exec
+INSERT INTO reaction (chat_id, source_id, sender, emoji, ts) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (chat_id, source_id, sender, emoji) DO UPDATE SET ts = excluded.ts
+`
+
+type UpsertReactionParams struct {
+	ChatID   int64
+	SourceID string
+	Sender   string
+	Emoji    string
+	Ts       int64
+}
+
+func (q *Queries) UpsertReaction(ctx context.Context, arg UpsertReactionParams) error {
+	_, err := q.db.ExecContext(ctx, upsertReaction,
+		arg.ChatID,
+		arg.SourceID,
+		arg.Sender,
+		arg.Emoji,
+		arg.Ts,
 	)
 	return err
 }
