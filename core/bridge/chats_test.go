@@ -1,0 +1,187 @@
+package bridge
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/bridgev2/status"
+	"maunium.net/go/mautrix/event"
+
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/sqlitetest"
+)
+
+// resynced is the network sending a chat's info anew.
+func resynced(key networkid.PortalKey, n int, info bridgev2.ChatInfo) *simplevent.ChatResync {
+	return &simplevent.ChatResync{EventMeta: in(key, bridgev2.RemoteEventChatResync, bridgev2.EventSender{}, n),
+		ChatInfo: &info}
+}
+
+// tagged is chat info whose user-local part tags the chat, and mutes it until a time unless that is zero.
+func tagged(tag event.RoomTag, mutedUntil time.Time) bridgev2.ChatInfo {
+	local := &bridgev2.UserLocalPortalInfo{Tag: &tag}
+	if !mutedUntil.IsZero() {
+		local.MutedUntil = &mutedUntil
+	}
+	return bridgev2.ChatInfo{UserLocal: local}
+}
+
+func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
+	t.Parallel()
+	name, renamed, dmType := "Family", "The family", database.RoomTypeDM
+	features := event.RoomFeatures{MaxTextLength: 65536, Reply: event.CapLevelFullySupported,
+		Edit: event.CapLevelFullySupported, Reaction: event.CapLevelFullySupported, ReactionCount: 1}
+	for caseName, tc := range map[string]struct {
+		key    networkid.PortalKey
+		info   bridgev2.ChatInfo
+		events []bridgev2.RemoteEvent
+		title  string
+		kind   string
+	}{
+		"a group, which every login in it shares, is the chat of the login that saw it": {
+			key: family, info: bridgev2.ChatInfo{Name: &name}, title: name,
+		},
+		"a renamed group": {
+			key: family, info: bridgev2.ChatInfo{Name: &name},
+			events: []bridgev2.RemoteEvent{resynced(family, 2, bridgev2.ChatInfo{Name: &renamed})}, title: renamed,
+		},
+		"a DM": {key: dm, info: bridgev2.ChatInfo{Type: &dmType}, kind: string(database.RoomTypeDM)},
+	} {
+		t.Run(caseName, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t),
+				&network{info: tc.info, features: features})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(append([]bridgev2.RemoteEvent{sent(tc.key, "m1", alice, 1, text("hi"))},
+				tc.events...)...); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.read(t.Context(), tc.key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var capabilities event.RoomFeatures
+			if err := json.Unmarshal([]byte(got.chat.Capabilities), &capabilities); err != nil {
+				t.Fatal(err)
+			}
+			if got.chat.Title != tc.title || got.chat.Kind != tc.kind || capabilities.GetID() != features.GetID() {
+				t.Errorf("title %q, kind %q, capabilities %s; want %q, %q and the network's features", got.chat.Title,
+					got.chat.Kind, got.chat.Capabilities, tc.title, tc.kind)
+			}
+		})
+	}
+}
+
+func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
+	t.Parallel()
+	later := time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+	for name, tc := range map[string]struct {
+		made     bridgev2.ChatInfo
+		events   []bridgev2.RemoteEvent
+		pinned   bool
+		archived bool
+		muted    int64
+	}{
+		"untagged":           {},
+		"pinned":             {made: tagged(PinnedTag, time.Time{}), pinned: true},
+		"archived":           {made: tagged(ArchiveTag, time.Time{}), archived: true},
+		"muted until a time": {made: tagged("", later), muted: later.UnixMilli()},
+		"pinned, then archived": {
+			made: tagged(PinnedTag, time.Time{}), archived: true,
+			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged(ArchiveTag, time.Time{}))},
+		},
+		"archived, then pinned": {
+			made: tagged(ArchiveTag, time.Time{}), pinned: true,
+			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged(PinnedTag, time.Time{}))},
+		},
+		"pinned, then unpinned": {
+			made:   tagged(PinnedTag, time.Time{}),
+			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged("", time.Time{}))},
+		},
+		"muted, then unmuted": {
+			made:   tagged("", later),
+			events: []bridgev2.RemoteEvent{resynced(dm, 2, tagged("", time.UnixMilli(0)))},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: tc.made})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
+				tc.events...)...); err != nil {
+				t.Fatal(err)
+			}
+			got, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.chat.PinnedRank.Valid != tc.pinned || got.chat.Archived != tc.archived ||
+				got.chat.MutedUntil != tc.muted {
+				t.Errorf("pinned %t, archived %t, muted until %d; want %t, %t, %d", got.chat.PinnedRank.Valid,
+					got.chat.Archived, got.chat.MutedUntil, tc.pinned, tc.archived, tc.muted)
+			}
+		})
+	}
+}
+
+// A chat deleted on the network goes with its rows.
+func TestAChatDeletedOnTheNetworkIsGone(t *testing.T) {
+	t.Parallel()
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(sent(dm, "m1", alice, 1, text("hi")), &simplevent.ChatDelete{
+		EventMeta: in(dm, bridgev2.RemoteEventChatDelete, me, 2)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.read(t.Context(), dm); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("rows %+v, %v; want none", got, err)
+	}
+}
+
+// A login's state, as bridgev2 reports it, is its account's, with the name the network gave it.
+func TestALoginsStateIsItsAccounts(t *testing.T) {
+	t.Parallel()
+	for name, state := range map[string]status.BridgeStateEvent{
+		"connected":       status.StateConnected,
+		"signed out":      status.StateBadCredentials,
+		"failing to sync": status.StateTransientDisconnect,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			filled := status.BridgeState{StateEvent: state}.Fill(b.login)
+			if err := b.bridge.Matrix.SendBridgeStatus(t.Context(), &filled); err != nil {
+				t.Fatal(err)
+			}
+			var account coredb.Account
+			err = b.store.Read(t.Context(), func(q *coredb.Queries) (err error) {
+				account, err = q.AccountOf(t.Context(), coredb.AccountOfParams{Network: testNetwork,
+					LoginID: string(login)})
+				return err
+			})
+			if err != nil || account.State != string(state) || account.Name != "Me" {
+				t.Errorf("account %+v, %v; want %s, named Me", account, err, state)
+			}
+		})
+	}
+}

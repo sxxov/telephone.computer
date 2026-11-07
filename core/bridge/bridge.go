@@ -1,0 +1,263 @@
+// Package bridge is the core's Matrix side (RFC §5.3): bridgev2's MatrixConnector and MatrixAPI, which write
+// core.sqlite's rows as bridgev2 calls them, with no homeserver behind them. Every network reaches the core this way,
+// as bridgev2 events carrying Matrix content, so nothing here names a network.
+//
+// bridgev2 decides what happened and who did it: which login sent a message from which device, which message a reply
+// quotes, what a chat is tagged. This side records its decisions as rows. Each Matrix id it mints is the key of the row
+// it names (ids.go), so bridgev2's ids name the core's rows directly. Each call is one transaction, and a batch of
+// history is one transaction too.
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/status"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/store"
+	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/logging"
+)
+
+// The room tags this side reads as pinned and archived. A network package's config sets its connector's pinned_tag
+// and archive_tag to them, and bridgev2's only_bridge_tags to both.
+const (
+	PinnedTag  = event.RoomTagFavourite
+	ArchiveTag = event.RoomTagLowPriority
+)
+
+// Connector is one bridge's Matrix side, writing to core.sqlite. Each network's bridgev2.Bridge has its own, all over
+// one store.
+type Connector struct {
+	store  *store.Store
+	log    *slog.Logger
+	bridge *bridgev2.Bridge
+}
+
+var _ bridgev2.MatrixConnector = (*Connector)(nil)
+
+// New is the Matrix side of a bridge that writes to s, for bridgev2.NewBridge. It logs to log, a logger of
+// shared/logging's, what it fails to record where bridgev2 expects no error back.
+func New(s *store.Store, log *slog.Logger) *Connector { return &Connector{store: s, log: log} }
+
+// Init takes the bridge that calls this side.
+func (c *Connector) Init(br *bridgev2.Bridge) { c.bridge = br }
+
+// Start has nothing to start: the core opens core.sqlite before any bridge.
+func (c *Connector) Start(context.Context) error { return nil }
+
+// PreStop has nothing to stop.
+func (c *Connector) PreStop() {}
+
+// Stop leaves core.sqlite open: the core closes it after every bridge.
+func (c *Connector) Stop() {}
+
+// GetCapabilities says this side takes a batch of history in one call, and that the rooms it makes join everyone
+// bridgev2 invites.
+func (c *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
+	return &bridgev2.MatrixCapabilities{AutoJoinInvites: true, BatchSending: true}
+}
+
+// network is the network this bridge connects, as its connector names itself.
+func (c *Connector) network() string { return c.bridge.Network.GetName().NetworkID }
+
+func (c *Connector) ParseGhostMXID(user id.UserID) (networkid.UserID, bool) { return ghostOf(user) }
+
+func (c *Connector) FormatGhostMXID(user networkid.UserID) id.UserID { return ghostID(user) }
+
+// GhostIntent acts as a person on the network, whose rows say they sent it.
+func (c *Connector) GhostIntent(user networkid.UserID) bridgev2.MatrixAPI {
+	return &intent{c: c, mxid: ghostID(user)}
+}
+
+// NewUserIntent acts as the user, whom bridgev2 sends as for what any of their logins did on any device: their own
+// messages, reads, tags and mutes. It needs no access token.
+func (c *Connector) NewUserIntent(_ context.Context, user id.UserID, token string) (bridgev2.MatrixAPI, string, error) {
+	if user != UserID {
+		return nil, token, fmt.Errorf("new user intent: only %s is a user here", UserID)
+	}
+	return &intent{c: c, mxid: UserID, user: true}, token, nil
+}
+
+// BotIntent acts as the bridge, which makes rooms and sets their state.
+func (c *Connector) BotIntent() bridgev2.MatrixAPI { return &intent{c: c, mxid: botID} }
+
+// SendBridgeStatus records a login's state on its account. The bridge's own state, which names no login, is not
+// recorded.
+func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
+	if state.UserID == "" || state.RemoteID == "" {
+		return nil
+	}
+	return c.write(ctx, "bridge status", func(q *coredb.Queries) error {
+		account, err := q.Account(ctx, coredb.AccountParams{Network: c.network(), LoginID: string(state.RemoteID)})
+		if err != nil {
+			return err
+		}
+		return q.SetAccountState(ctx, coredb.SetAccountStateParams{ID: account, State: string(state.StateEvent),
+			Name: state.RemoteName})
+	})
+}
+
+// SendMessageStatus records what became of the user's message on the network. A delivery receipt arrives here: the
+// recipient's device has the message.
+func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
+	evt *bridgev2.MessageStatusEventInfo,
+) {
+	part, ok := eventOf(evt.SourceEventID)
+	if !ok || part.kind != partEvent || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
+		return
+	}
+	err := c.write(ctx, "message status", func(q *coredb.Queries) error {
+		return q.SetPartStatus(ctx, coredb.SetPartStatusParams{ChatID: part.chat, SourceID: sourceID(part.message),
+			Part: part.part, Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED,
+			Was: corev1.MessageStatus_MESSAGE_STATUS_SENT})
+	})
+	if err != nil {
+		// bridgev2 takes no answer: the part stays sent until the next receipt moves it on.
+		c.log.ErrorContext(ctx, "a delivery receipt was not recorded", logging.Attr.Err(err))
+	}
+}
+
+// GenerateContentURI names a network's media, which the network fetches when the user opens it.
+func (c *Connector) GenerateContentURI(_ context.Context, media networkid.MediaID) (id.ContentURIString, error) {
+	return contentURI(media), nil
+}
+
+// ParseContentURI is the network media a content URI names.
+func (c *Connector) ParseContentURI(_ context.Context, uri id.ContentURIString) (networkid.MediaID, error) {
+	media, ok := mediaOf(uri)
+	if !ok {
+		return nil, fmt.Errorf("parse content uri: %w", errNotOurs)
+	}
+	return media, nil
+}
+
+// GetPowerLevels answers the defaults: nobody acts in these rooms through Matrix but bridgev2 itself.
+func (c *Connector) GetPowerLevels(context.Context, id.RoomID) (*event.PowerLevelsEventContent, error) {
+	return &event.PowerLevelsEventContent{}, nil
+}
+
+// GetMembers knows no members: rooms here keep no member list.
+func (c *Connector) GetMembers(context.Context, id.RoomID) (map[id.UserID]*event.MemberEventContent, error) {
+	return map[id.UserID]*event.MemberEventContent{}, nil
+}
+
+// GetMemberInfo knows no member.
+func (c *Connector) GetMemberInfo(context.Context, id.RoomID, id.UserID) (*event.MemberEventContent, error) {
+	return nil, nil
+}
+
+// BatchSend writes a batch of history, as bridgev2's backfill sends it, in one transaction. Each event's id is the one
+// GenerateDeterministicEventID or GenerateReactionEventID gave it, and its extra says who sent it and which message
+// and part it is.
+func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.ReqBeeperBatchSend,
+	extras []*bridgev2.MatrixSendExtra,
+) (*mautrix.RespBeeperBatchSend, error) {
+	chat, ok := chatOf(room)
+	if !ok {
+		return nil, fmt.Errorf("batch send: %w", errNotOurs)
+	}
+	if len(extras) != len(req.Events) {
+		return nil, fmt.Errorf("batch send: %d events with %d extras", len(req.Events), len(extras))
+	}
+	ids := make([]id.EventID, len(req.Events))
+	err := c.write(ctx, "batch send", func(q *coredb.Queries) error {
+		var arrived arrivals
+		var last *database.Message
+		for i, evt := range req.Events {
+			ids[i] = evt.ID
+			extra := extras[i]
+			switch {
+			case extra.MessageMeta != nil:
+				content, ok := evt.Content.Parsed.(*event.MessageEventContent)
+				if !ok || !timeline(evt.Type) {
+					continue
+				}
+				fromMe := extra.MessageMeta.IsDoublePuppeted
+				inserted, err := insertPart(ctx, q, chat, extra.MessageMeta, content, fromMe)
+				if err != nil {
+					return err
+				}
+				if inserted {
+					arrived.add(extra.MessageMeta, fromMe)
+				}
+				last = extra.MessageMeta
+			case extra.ReactionMeta != nil:
+				if err := upsertReaction(ctx, q, chat, extra.ReactionMeta, evt.Content.Parsed); err != nil {
+					return err
+				}
+			}
+		}
+		if err := arrived.note(ctx, q, chat); err != nil {
+			return err
+		}
+		if req.MarkReadBy == "" || last == nil {
+			return nil
+		}
+		// The user had read the batch: up to its last part, the newest.
+		return readTo(ctx, q, chat, string(last.ID), string(last.PartID))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &mautrix.RespBeeperBatchSend{EventIDs: ids}, nil
+}
+
+// GenerateDeterministicRoomID is the room id bridgev2 asks for a portal's room by. CreateRoom reads the portal from
+// it, and answers the chat's own room id.
+func (c *Connector) GenerateDeterministicRoomID(key networkid.PortalKey) id.RoomID {
+	return portalRoomID(key)
+}
+
+// GenerateDeterministicEventID is a message part's event id: its row's key.
+func (c *Connector) GenerateDeterministicEventID(room id.RoomID, _ networkid.PortalKey, message networkid.MessageID,
+	part networkid.PartID,
+) id.EventID {
+	chat, _ := chatOf(room)
+	return partEventID(chat, message, part)
+}
+
+// GenerateReactionEventID is a reaction's event id, from the reaction's key. bridgev2 may name no target part.
+func (c *Connector) GenerateReactionEventID(room id.RoomID, target *database.Message, sender networkid.UserID,
+	emoji networkid.EmojiID,
+) id.EventID {
+	chat, _ := chatOf(room)
+	if target == nil {
+		return otherEventID()
+	}
+	return reactionEventID(chat, target.ID, target.PartID, sender, emoji)
+}
+
+func (c *Connector) ServerName() string { return ServerName }
+
+// write runs fn in one transaction on core.sqlite. Its error names what failed, not the rows: bridgev2 logs it.
+func (c *Connector) write(ctx context.Context, what string, fn func(*coredb.Queries) error) error {
+	if err := c.store.Write(ctx, fn); err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return nil
+}
+
+// capabilities are a chat's room features in upstream's own encoding.
+func capabilities(features *event.RoomFeatures) (string, error) {
+	b, err := json.Marshal(features)
+	return string(b), err
+}
+
+// mutedUntil is a mute's end as the chat stores it: 0 for a chat that is not muted.
+func mutedUntil(until time.Time) int64 {
+	if until.Before(time.Now()) {
+		return 0
+	}
+	return until.UnixMilli()
+}
