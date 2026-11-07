@@ -1,5 +1,5 @@
 // Package api is the server's HTTP surface (RFC §7.9): the Connect services, each mounted through its generated server
-// package with the options every service shares and its own, and the plain routes. Every call passes, outermost first:
+// package with the options every service shares, and the plain routes. Every call passes, outermost first:
 //   - the gate, which admits the call from its headers alone, before Connect reads its body: Connect reads up to
 //     its service's read limit of body before any interceptor runs, so a call without a live session costs only its
 //     headers.
@@ -23,7 +23,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -80,15 +79,14 @@ func NewMux(logger *slog.Logger, gate connect.RequestGateFunc) *Mux {
 	}}
 }
 
-// Mount serves a Connect service with the options every service shares, then opts, which override them for this
-// service alone. newHandler is the constructor in the service's generated server package, such as
+// Mount serves a Connect service with the options every service shares, and no others: Connect's options are
+// last-wins, so one of a service's own could replace the gate or lift the read limit, which 0 makes unlimited, and a
+// call's own limit is its schema's. newHandler is the constructor in the service's generated server package, such as
 // apiv1server.NewStateServiceHandler, which installs the codecs whose decode errors quote nothing and, for each call
 // whose schema bounds its request, that schema's read limit (apiv1server.ReadBytesMax), which no option replaces; srv
 // implements the service.
-func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S,
-	opts ...connect.HandlerOption,
-) {
-	m.mux.Handle(newHandler(srv, append(slices.Clone(m.opts), opts...)...))
+func Mount[S any](m *Mux, newHandler func(S, ...connect.HandlerOption) (string, http.Handler), srv S) {
+	m.mux.Handle(newHandler(srv, m.opts...))
 }
 
 // Handle serves a plain route, such as GET /healthz or a store's webhook.
