@@ -269,6 +269,11 @@ run = "gradle --no-daemon -p android :app:launchDebug"
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares every feature module's previews with its src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
 run = "gradle --no-daemon -p android verifyRoborazziDebug"
 
+[tasks."test:android-jank"]
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the recorded timeline stream; results in android/benchmark/build/outputs/connected_android_test_additional_output"
+depends = ["build:core:android"]
+run = "gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
+
 [tasks."test:android-l6"]
 description = "Android L6 on the device ANDROID_SERIAL names (RFC 9.1): the core binding through gomobile's glue; the device journeys join it"
 depends = ["test:core-binding:android"]

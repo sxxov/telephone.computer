@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The jank harness's build: Macrobenchmark reads the frames of a profileable app, and starts the harness's
+         activity from its own process, so the activity is exported in this build alone. -->
+    <application>
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+        <activity
+            android:name=".TimelineHarnessActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>

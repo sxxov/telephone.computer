@@ -23,6 +23,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+        // The jank harness's build (android/benchmark): release as it ships, signed with the debug key, profileable,
+        // and with src/benchmark's activity, which plays a recorded timeline stream into the conversation.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 }
 
@@ -45,5 +52,6 @@ dependencies {
     implementation(project(":core-binding"))
     implementation(project(":designsystem"))
     implementation(project(":feature:chats"))
+    implementation(project(":feature:conversation"))
     implementation(libs.androidx.activity.compose)
 }

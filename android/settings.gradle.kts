@@ -21,10 +21,12 @@ dependencyResolutionManagement {
 rootProject.name = "telephone"
 
 include(":app")
+include(":benchmark")
 include(":core-client")
 include(":core-binding")
 include(":designsystem")
 include(":feature:chats")
+include(":feature:conversation")
 include(":lint:detekt")
 include(":lint:findings")
 include(":lint:konsist")

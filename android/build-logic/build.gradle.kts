@@ -34,6 +34,10 @@ gradlePlugin {
             id = "telephone.android.feature"
             implementationClass = "FeatureConvention"
         }
+        register("benchmark") {
+            id = "telephone.android.benchmark"
+            implementationClass = "BenchmarkConvention"
+        }
         register("jvm") {
             id = "telephone.jvm"
             implementationClass = "JvmConvention"
