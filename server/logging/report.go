@@ -79,7 +79,7 @@ func (r *Report) add(m made) {
 	case asException:
 		r.exception = m.value.String()
 	case asFrames:
-		r.frames, _ = m.value.Any().([]Frame)
+		r.frames = m.value.Any().([]Frame)
 	case unreported:
 	}
 }
