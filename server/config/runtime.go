@@ -10,7 +10,7 @@ package config
 //     connection trusts, to the bucket and to Sentry alike;
 //   - net/http: the proxies (HTTPS_PROXY, HTTP_PROXY and NO_PROXY, each also in lower case), which its default
 //     transport reads, and REQUEST_METHOD, which says it runs as CGI; every HTTP client the server makes, the bucket's
-//     included, takes server/direct's, which reads none; and DEBUG_HTTP2_GOROUTINES, its HTTP/2 debugging;
+//     included, takes shared/direct's, which reads none; and DEBUG_HTTP2_GOROUTINES, its HTTP/2 debugging;
 //   - the AWS SDK: a retry mode and a socket timeout (AWS_NEW_RETRIES_2026, AWS_ENABLE_DEFAULT_SOCKET_TIMEOUT_2026), and
 //     what its user agent and tracing report (AWS_EXECUTION_ENV, AWS_LAMBDA_FUNCTION_NAME, _X_AMZN_TRACE_ID);
 //   - protobuf: GOPROTODEBUG, and GOLANG_PROTOBUF_REGISTRATION_CONFLICT, what a conflicting registration does;

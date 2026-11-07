@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"telephone.computer/server/direct"
+	"telephone.computer/shared/direct"
 	"telephone.computer/shared/sensitive"
 )
 

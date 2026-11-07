@@ -15,8 +15,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/direct"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/direct"
 )
 
 // bucket holds the copy. A key is a file's path in the data directory, slash-separated, such as tenants/<user>.db.
@@ -38,7 +38,7 @@ func newBucket(c config.Replica) bucket {
 	if c.Bucket == "" {
 		return dirBucket(c.Dir)
 	}
-	// server/direct's transport, not the SDK's default client, which takes a proxy from the environment; with an idle
+	// shared/direct's transport, not the SDK's default client, which takes a proxy from the environment; with an idle
 	// connection kept for each file a pass copies at once.
 	t := direct.Transport()
 	t.MaxIdleConnsPerHost = copiers

@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"time"
 
-	"telephone.computer/server/direct"
+	"telephone.computer/shared/direct"
 	"telephone.computer/shared/sensitive"
 )
 
@@ -81,7 +81,7 @@ func New(client *http.Client, key string, ledger Ledger) *Gateway {
 	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
 }
 
-// transport is the gateway's connection to OpenAI: server/direct's, with no proxy, whatever the environment says, and
+// transport is the gateway's connection to OpenAI: shared/direct's, with no proxy, whatever the environment says, and
 // connections enough for the calls it makes at once to one host.
 func transport() *http.Transport {
 	t := direct.Transport()

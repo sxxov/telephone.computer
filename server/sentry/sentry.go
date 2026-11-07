@@ -29,8 +29,8 @@ import (
 	"time"
 
 	"telephone.computer/server/config"
-	"telephone.computer/server/direct"
 	"telephone.computer/server/logging"
+	"telephone.computer/shared/direct"
 )
 
 const (

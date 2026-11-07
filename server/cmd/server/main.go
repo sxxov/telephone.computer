@@ -26,7 +26,6 @@ import (
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
-	"telephone.computer/server/direct"
 	"telephone.computer/server/harden"
 	"telephone.computer/server/identity"
 	"telephone.computer/server/identity/idtoken"
@@ -35,6 +34,7 @@ import (
 	"telephone.computer/server/replica"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/store"
+	"telephone.computer/shared/direct"
 )
 
 // killTimeout is how long Fly waits after the stop signal before it kills the process: its default

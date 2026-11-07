@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/server/direct"
+	"telephone.computer/shared/direct"
 )
 
 // A transport takes no proxy, whatever the environment says, and each is its own: tuning one leaves the next alone.
