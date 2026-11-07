@@ -54,10 +54,10 @@ func (p Process) String() string {
 // effective or permitted, a core file limit of 0, soft and hard, and undumpable. It names each that is not.
 func (p Process) Hardened() error {
 	var problems []error
-	if ids := strings.Fields(p.UID); len(ids) == 0 || slices.Contains(ids, "0") {
+	if !Rootless(p.UID) {
 		problems = append(problems, fmt.Errorf("uids %q: root's, or none read", p.UID))
 	}
-	if ids := strings.Fields(p.GID); len(ids) == 0 || slices.Contains(ids, "0") {
+	if !Rootless(p.GID) {
 		problems = append(problems, fmt.Errorf("gids %q: root's, or none read", p.GID))
 	}
 	if slices.Contains(strings.Fields(p.Groups), "0") {
@@ -74,6 +74,12 @@ func (p Process) Hardened() error {
 		problems = append(problems, errors.New("dumpable: /proc/<pid>'s files are not root's, want undumpable"))
 	}
 	return errors.Join(problems...)
+}
+
+// Rootless is whether ids, an id list as /proc/<pid>/status writes it, was read and holds no id of root's.
+func Rootless(ids string) bool {
+	fields := strings.Fields(ids)
+	return len(fields) > 0 && !slices.Contains(fields, "0")
 }
 
 // none is whether a capability mask, as /proc/<pid>/status writes it in hexadecimal, holds no capability.

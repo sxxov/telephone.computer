@@ -192,8 +192,7 @@ func (s server) process() (synthetic.Process, error) {
 	}
 	if statErr == nil {
 		st, ok := statusFile.Sys().(*syscall.Stat_t)
-		uids := strings.Fields(p.UID)
-		p.Undumpable = ok && st.Uid == 0 && len(uids) > 0 && !slices.Contains(uids, "0")
+		p.Undumpable = ok && st.Uid == 0 && synthetic.Rootless(p.UID)
 	}
 	for line := range strings.Lines(string(limits)) {
 		if value, ok := strings.CutPrefix(line, "Max core file size"); ok {
