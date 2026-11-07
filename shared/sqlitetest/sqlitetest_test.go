@@ -74,6 +74,14 @@ func TestAnOpenerThatMakesNoFileOpensAnEmptyOne(t *testing.T) {
 	}
 }
 
+func TestAMigratedFileHoldsWhatItsMigrationsMade(t *testing.T) {
+	t.Parallel()
+	var seeds int
+	if err := Migrated(t, seeded).QueryRow(`SELECT count(*) FROM seed`).Scan(&seeds); err != nil || seeds != 1 {
+		t.Errorf("the migrated file holds %d seeds (%v); want its migration's one", seeds, err)
+	}
+}
+
 func broken(ctx context.Context, path string) (*sql.DB, error) {
 	return migrating(ctx, path, fstest.MapFS{"0001_baseline.sql": {Data: []byte("CREATE TABLE")}})
 }

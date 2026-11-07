@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3" // registers the sqlite3 driver, for Mattn
+
+	"telephone.computer/shared/sqltx"
 )
 
 // A Template is a database file a test binary makes once, when a test first opens it, by opening an empty file the
@@ -66,6 +68,17 @@ func Mattn(_ context.Context, path string) (*sql.DB, error) {
 
 // Empty is the template of Mattn's empty files.
 var Empty = New(Mattn)
+
+// Migrated returns one of Empty's files with migrations applied to it, as sqltx.Up applies them at start: the schema
+// a tool's test reads, such as an arch test over a store's migrations or its queries.
+func Migrated(t testing.TB, migrations fs.FS) *sql.DB {
+	t.Helper()
+	db := Empty.Open(t)
+	if _, err := sqltx.Up(t.Context(), db, migrations); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
 
 // made returns the bytes of the file open makes of an empty path, or nil when it makes none. The file is removed: a
 // template lives in memory.

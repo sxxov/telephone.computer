@@ -105,7 +105,7 @@ func TestEveryDatabaseMigratesFromEmptyWithEnumColumnsThatMatchTheirEnums(t *tes
 			for _, problem := range fileProblems(t, migrations) {
 				t.Error(problem)
 			}
-			for _, problem := range problems(t, migrated(t, migrations), config, dir) {
+			for _, problem := range problems(t, sqlitetest.Migrated(t, migrations), config, dir) {
 				t.Error(problem)
 			}
 		})
@@ -178,16 +178,6 @@ func enumColumns(t *testing.T, db *sql.DB) []column {
 		t.Fatal(err)
 	}
 	return columns
-}
-
-// migrated opens an empty file and applies migrations to it, as sqltx.Up applies them at start.
-func migrated(t *testing.T, migrations fs.FS) *sql.DB {
-	t.Helper()
-	db := sqlitetest.Empty.Open(t)
-	if _, err := sqltx.Up(t.Context(), db, migrations); err != nil {
-		t.Fatal(err)
-	}
-	return db
 }
 
 // problems reports each column whose CHECK names no enum this test links, or lists other names than the enum's
@@ -337,7 +327,7 @@ func TestEnumColumnsFailWhenStaleUntaggedUnknownOrNotCarried(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			db := migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
+			db := sqlitetest.Migrated(t, fstest.MapFS{"0001_baseline.sql": {Data: []byte(
 				"CREATE TABLE items (key TEXT PRIMARY KEY, kind TEXT NOT NULL " + tc.check + ") STRICT;")}})
 			if got := strings.Join(problems(t, db, []byte(tc.config), "test/store"), "\n"); got != tc.want {
 				t.Errorf("got  %s\nwant %s", got, tc.want)
