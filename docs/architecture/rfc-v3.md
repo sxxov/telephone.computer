@@ -928,6 +928,7 @@ enforce:
   - no swap on the machine;
   - core dumps disabled;
   - `GOTRACEBACK` never `crash`;
+  - runs as `harden.User`, never root, and its data directory is its own;
   - panics recovered only where a call or a deferred job enters, failing that one alone and logging the stack
     without arguments;
   - Sentry gets only the fields `server/sentry` builds from the logger's report: no request, body, header, user or

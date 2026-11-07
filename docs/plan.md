@@ -33,6 +33,7 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
 | O-19 | Go-ahead to download golang.org/x/net v0.61.0 (1.87 MB) and golang.org/x/crypto v0.58.0 (2.34 MB), plus the go.mod files of x/tools v0.49.0 and x/sys v0.28.0, from proxy.golang.org, checked against sum.golang.org | V2-33 | Sprint 2 |
 | O-20 | Go-ahead for V2-40's paid eval run, and to record three OpenAI envelopes on synthetic input (a few cents) in it; and a project key with no credit, so a real `insufficient_quota` answer can be recorded | V2-40, V2-35 | Sprint 2 |
+| O-21 | In the Sentry console, for the project that gets staging-v3's reports: add an uptime check on `https://telephone-computer-staging-v3.fly.dev/healthz` and alert rules, and turn on spike protection, server-side data scrubbing and "Prevent Storing of IP Addresses" | V2-18 | Sprint 2 |
 
 The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-primary:start` and `wa-primary:stop`. WhatsApp's four companion slots are kept in [`tools/devices/README.md`](../tools/devices/README.md).
 
@@ -63,9 +64,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-30 | Observe and harden staging-v3 | server-engineer | V1-27 | G1 | in progress |
+| V2-41 | Keep log lines and Connect errors constant | tooling-engineer | V2-30 | G1 | todo |
+| V2-42 | Report a real crash to Sentry with frames only | server-engineer | V2-30 | G5 | todo |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
-| V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
+| V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V2-41, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
 | V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | todo |
@@ -96,7 +98,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V4-07 | Ship notifications on Android | android-engineer | V2-26, V3-11 | G5 | todo |
 | V4-08 | Build media, chat info and search | chat-ux-engineer | V3-11 | G5 | todo |
 | V4-09 | Run the L5 system suite | test-architect | V2-19, V4-06, V4-13 | G5 | todo |
-| V4-12 | Stand up production | server-engineer | V4-06, V2-30 | G5 | todo |
+| V4-12 | Stand up production | server-engineer | V4-06, V2-30, V2-42 | G5 | todo |
 | V4-14 | Send APNs doorbells | server-engineer | V2-20, O-6 | G2b | todo |
 | V4-10 | Pass G2b with the Apple account | ios-engineer | O-6, V2-26, V4-07, V4-14 | **G2b** | todo |
 | V4-11 | Pass G5: the release-candidate run | product-steward | every other V4 ticket | **G5** | todo |
@@ -457,7 +459,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     it; until then the answer carries `next_at` (RFC §7.2, §7.3; V1-12's review);
   - from V2-14's security review: a deadline on `ingest.Process`; the gateway gets a client with no Transport; the
     query embedding `ContextFn` receives is never stored or logged, since it is derived from raw text; and a decision,
-    with the contracts engineer, on the sensitivity of `Window.Names`, since display names go into prompts.
+    with the contracts engineer, on the sensitivity of `Window.Names`, since display names go into prompts;
+  - from V2-30's security reviews: the first code to open a tenant file for a request's user passes a user type that
+    can't be empty, or `TenantPath` takes the session's user type. An empty user would write `tenants/.db`, which the
+    next pass copies, and every later restore then refuses the bucket, so after a host loss the server doesn't boot
+    until that key is deleted.
 - **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, a quota refusal, and a
   restore whose tenant copy is older than `control.db`'s.
 
@@ -478,47 +484,46 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** Each test fails if its guard (the processed set, the single-flight map, the lane or the receipt) is
   removed.
 
-### V2-30 · Observe and harden staging-v3
-**Role** server-engineer · **With** security-engineer (blocking) · **RFC** [§7.10](architecture/rfc-v3.md#710-deployment-and-operations) [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** We know when staging breaks, and a crash leaks nothing.
-- **Notes.** It covers:
-  - Sentry, scrubbed, with no request bodies, headers, user ids or local variables (NF-12);
-  - an external uptime check;
-  - alerts on replication lag, disk and deferred-queue age;
-  - no swap, core dumps off, and `GOTRACEBACK` never `crash`;
-  - dropping root at boot, before G1, as the security engineer decided: when euid is 0, `umask 077`, chown what
-    `DATA_DIR` holds, setgroups/setgid/setuid, `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE` 0, and fail the boot if still root;
-  - `umask 077` whoever runs the server, since SQLite creates its files 0644 and RFC §7.4's separate-uid option needs
-    them unreadable to other uids; a body read deadline, so a slow body can't hold a goroutine; and `MaxHeaderBytes`
-    of about 16 KiB, since the session gate hashes the whole Authorization header (V2-12's security review);
-  - the server refuses to boot when `GODEBUG` holds `http2debug`, which makes net/http log the Authorization header
-    and the start of every body (V2-14's security review);
-  - `/healthz` shows only the replication lag, not the tenant count or active users; a gate check that the bucket
-    keeps no versions and the volume has no scheduled snapshots, and that the snapshots taken before V1-12 turned them
-    off have expired (about 2026-11-09); the product steward records where Tigris stores and caches the data; none of
-    `GODEBUG`, `SSL_CERT_FILE`, `SSL_CERT_DIR` or the proxy variables is set on the machine, since the Go runtime and
-    its libraries read them, and `server/config`'s doc lists each such variable with who reads it (§8.3, with the
-    security engineer's review); an L4 test that every key a pass writes is one `restorable` accepts, since one stray file
-    would otherwise fail every restore (V1-12's security reviews);
-  - the lag alert fires on the age of each set's "replicated through" time, which runs to the interval plus the pass
-    (passes took up to 89 s in V1-12's drill), and another on the `control.db` pass's own duration, since a pass that
-    outgrows 10 s moves `control.db` to WAL shipping (RFC §7.2; V1-12's systems review);
-  - Sentry names transactions by route pattern, never by path, and gets no `Attr.Err` text;
-  - with the tooling engineer, by proposal: a `logging` analyzer, so every log message in `server/` is a constant,
-    `server/` neither imports `log` nor calls slog's package-level functions, and `connect.NewError` takes only a
-    package-level sentinel error. It also types log arguments in `core/`: a `[]byte` that encoding/json made from a
-    message, then logged, passes the content analyzer today (V1-25's security review). A detekt rule bans
-    `android.util.Log`, `println` and `printStackTrace` in Android product code (V1-18's security review);
-  - output that no analyzer reaches (a dependency's own `log.Logger` or direct writes to stdout and stderr, and the
-    runtime's crash output): the logger writes to its own duplicate of stderr, stdout and stderr go to a filter that
-    logs one constant line, and `debug.SetCrashOutput` keeps only frames;
-  - a test that `server/Dockerfile` and its `.dockerignore` copy the `go.mod` and `go.sum` of every module `go.work`
-    lists, since a missed one fails only the image build, at deploy (V2-14 missed `evals/` until its rebase).
+### V2-41 · Keep log lines and Connect errors constant
+**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No log line, error report or Connect error carries text the code didn't write.
+- **Notes.** This is proposal 0009 (`docs/proposals/0009-a-logging-analyzer.md`), as the chief architect decided it:
+  - in `server/`, every `*slog.Logger` method's message is a constant, either a literal or a named one, in a new
+    `tools/analyzers/logging`;
+  - `server/` imports no `log` and calls none of slog's package-level functions. These are depguard's and forbidigo's
+    rules, beside the other import and call bans;
+  - `connect.NewError`'s error is a package-level sentinel, `errors.New` of a constant, or one wrapped with `%w` and
+    constant text only. It lands with its fix in `server/identity/signin.go`, which passes `idtoken.Check`'s error
+    through;
+  - in `core/`, a log argument that `json.Marshal` or `protojson.Marshal` made from a message is reported, in
+    `tools/analyzers/content`, which owns that route;
+  - from the security engineer's review of 0009: a `logging.Name` operand is a constant, and no `connect.Spec` literal
+    is built in `server/` outside tests.
 
-  IDENTIFIER fields are plain strings that `%+v` prints, so the Sentry allowlist is what keeps them out (NF-12), and it
-  excludes `digest.SenderRef` too: an unkeyed digest of a chat and a sender, which hashing candidate numbers reverses
-  (V2-14's security review). NF-2's "our servers never store or log" copy ships only after this ticket.
-- **Done when.** A forced panic reaches Sentry with no content, and each alert has fired once in a drill.
+  Each rule gets `// want` cases, the escapes 0009 names among them. Landing deletes 0009's file, and drops the
+  sentence naming this ticket from `docs/product.md`'s T3 residual.
+- **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
+
+### V2-42 · Report a real crash to Sentry with frames only
+**Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
+- **Goal.** A crash shows in Sentry with its frames and nothing else, not only as a restart.
+- **Notes.** This is proposal 0010 (`docs/proposals/0010-a-crash-monitor-keeps-only-frames.md`), as the chief
+  architect decided it with the security engineer's amendments:
+  - `server/cmd/server` starts `os.Args[0]` once, with one marker argument, after `harden.Process`, so the monitor never
+    runs as root. It is the only process product code starts, from one file the `processes` rule exempts;
+  - the monitor gets an empty environment (`Env` an empty slice, since nil inherits every secret), and its own fds 1
+    and 2 go to /dev/null. The parent calls `debug.SetCrashOutput` on a non-blocking pipe;
+  - the monitor takes nothing from the panic's first line, which can carry an error's text. It logs one Error line,
+    `crashed`, with the frames `logging` parses and a constant type;
+  - if Fly's init kills the orphaned monitor first, the roles swap: Fly's process is the monitor, and it starts the
+    server as its child;
+  - no_new_privs stays unset, on the security engineer's word: the image holds nothing an exec could gain privileges
+    from.
+
+  Landing adds §7.4's line and deletes 0010's file. It also drops "A crash leaves only its restart" from
+  `docs/product.md`'s T3 residual.
+- **Done when.** The drill crashes a server for real on Fly (SIGQUIT from the agent, no hook), and Sentry shows one
+  `crashed` event with frames and no text.
 
 ### V2-32 · Close the content path's rule escapes
 **Role** tooling-engineer · **With** security-engineer (blocking; owns `shared/sensitive`) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
@@ -703,7 +708,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     on synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The
     first OpenAI cassette brings the httpstub stamp rule and T8's cassette row;
   - until then, add-test's "Not built yet" names the interim: OpenAI's answers are hand-built in
-    `shared/httpstub/openai.go` until the three envelopes are recorded (the chief architect's batch-4 item 11).
+    `shared/httpstub/openai.go` until the three envelopes are recorded (the chief architect's batch-4 item 11);
+  - from V2-30's reviews:
+    - `httpstub` gets an exchange matched by method and URL whose body a function checks, and `server/sentry`'s test
+      moves off its own `ingest` onto it, since an envelope's event id and sent time change on every send;
+    - add-test step 2 names `httptest.NewTestServer` as the HTTP form of a fake inside a synctest bubble, and the
+      Reference names `server/api/apitest` beside storetest;
+    - a synctest test of `alert.Run` over a directory-bucket replica and a real ticker restores two proofs: the first
+      check comes one `alert.Every` after start, and a set never replicated lags from Run's start.
 - **Done when.** Both recipes pass `check:recipes`, and no hand-built OpenAI envelope is left where a recorded one exists.
 
 ### V2-39 · Rerun each tools test when a file it reads from outside the module changes
@@ -1001,6 +1013,28 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   fly config's environment through `config.Load`, so a production config labelled staging, or one carrying
   `DEV_SIGN_IN_KEY`, fails (V2-12's security review). The bucket keeps no versions (§7.2): the deploy note says how
   that was confirmed for production's bucket, which is created without Tigris's opt-in snapshots (V1-12's review).
+  From V2-30's reviews:
+  - Security engineer:
+    - the server checks the bucket's versioning at boot, and the deploy check refuses a service that auto-stops by
+      suspending;
+    - weigh a Sentry project of production's own;
+    - `/healthz` shows the lag as "on time" or "late", since the step between "through" times gives away activity;
+    - the store sets `_pragma=temp_store(memory)` where it opens files, and then the image drops `/tmp` and
+      `/home/nonroot`;
+    - Sentry's client gets `CheckRedirect: ErrUseLastResponse`, as llm's has;
+    - the drill prints `/proc/sys/fs/suid_dumpable` beside undumpable, and once a Linux test lane exists, a non-root
+      test reads `PR_GET_DUMPABLE` as 0 after `harden.Process`.
+  - The tooling engineer, with the security engineer:
+    - a test diffs the linked packages' environment reads against `server/config`'s names, Runtime, Tuning and a
+      reviewed list the server never reaches (HOME, XDG_*, PATH, GOROOT, SYSTEMROOT, AWS_ENDPOINT_URL), and reports
+      writes to `net/http.DefaultTransport` or its fields, since `shared/direct` clones it;
+    - validateonce reports an `http.Client` built without a Transport;
+    - imagecheck wants a literal `.dockerignore` line for every gitignored path under a folder the image copies.
+  - The product steward records where Tigris stores and caches the bucket's data, and whether it keeps copies outside
+    S3 versioning; `docs/product.md`'s T9 residual names that record.
+  - If `control.db` moves to WAL shipping (§7.2), or a third replica set is added, first move each set's lag limit into
+    `server/replica`'s `sets` (a `lag` field carried in `Pass`), so `server/alert`'s check names no set (the chief
+    architect).
 - **Done when.** The restore drill and the hardening checks pass on production.
 
 ### V4-14 · Send APNs doorbells
