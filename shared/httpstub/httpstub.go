@@ -236,9 +236,10 @@ var publicHeaders = []string{"Content-Type", "Accept", "Content-Length", "User-A
 // retry count an SDK sends on every request; replacing a "0" everywhere would turn limit=10 into limit=1[scrubbed].
 const shortestCredential = 8
 
-// credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token or
-// X-Amz-Signature. The recorder refuses a URL with one, or with user information: a cassette keeps its URL whole.
-var credentialParams = []string{"key", "token", "secret", "sig", "auth"}
+// credentialParams are the words that mark a URL's query parameter as a credential, such as api_key, access_token,
+// X-Amz-Signature or pwd. The recorder refuses a URL with one, or with user information: a cassette keeps its URL
+// whole.
+var credentialParams = []string{"key", "token", "secret", "sig", "auth", "pass", "pwd", "credential"}
 
 // keptHeaders are the only response headers a cassette keeps: what a client acts on, such as OpenAI's Retry-After-Ms,
 // which server/llm reads before Retry-After. The rest (cookies, request and organization ids, rate limits) never
@@ -321,25 +322,34 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// urlCredential says where u may hold a credential: in its user information, or in a query parameter whose name holds
-// one of credentialParams, in any case. The query is split on both & and ;, as servers may split it, where
-// url.Values drops a pair holding a ;.
+// urlCredential says where u may hold a credential: in its user information, in a query parameter whose name holds
+// one of credentialParams, in any case, or in a pair with no name whose value holds one, which a server may read by
+// its place. The query is split on both & and ;, as servers may split it, where url.Values drops a pair holding a ;.
 func urlCredential(u *url.URL) (string, bool) {
 	if u.User != nil {
 		return "its user information", true
 	}
 	for _, pair := range strings.FieldsFunc(u.RawQuery, func(r rune) bool { return r == '&' || r == ';' }) {
-		name, _, _ := strings.Cut(pair, "=")
-		if unescaped, err := url.QueryUnescape(name); err == nil {
-			name = unescaped
+		name, value, _ := strings.Cut(pair, "=")
+		where := "its query parameter " + unescape(name)
+		if name == "" {
+			name, where = value, "a query pair with no name"
 		}
 		for _, word := range credentialParams {
-			if strings.Contains(strings.ToLower(name), word) {
-				return "its query parameter " + name, true
+			if strings.Contains(strings.ToLower(unescape(name)), word) {
+				return where, true
 			}
 		}
 	}
 	return "", false
+}
+
+// unescape is a query's name or value unescaped, or as it is when it does not unescape.
+func unescape(part string) string {
+	if unescaped, err := url.QueryUnescape(part); err == nil {
+		return unescaped
+	}
+	return part
 }
 
 // write writes the exchanges to file with every credential replaced, longest first, so none survives in part.
