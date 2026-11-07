@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
@@ -293,9 +294,15 @@ func TestAFullWindowFitsAsJSONAndOneByteMoreIsRefused(t *testing.T) {
 	})))
 	ts := apitest.Serve(mux, logging.New(io.Discard))
 	defer ts.Close()
+	known, err := protojson.Marshal(&apiv1.DeviceServiceRevokeRequest{
+		DeviceId: "00000000-0000-4000-8000-000000000001", // a device id its rules pass
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	media := base64.StdEncoding.EncodeToString(make([]byte, window.MediaBytesMax))
-	// Fields Revoke lacks, which JSON decoding drops, beside a device id its rules pass.
-	frame := `{"deviceId":"00000000-0000-4000-8000-000000000001","media":"` + media + `","text":""}`
+	// Beside it, fields Revoke lacks, which JSON decoding drops.
+	frame := string(known[:len(known)-1]) + `,"media":"` + media + `","text":""}`
 	if len(frame) > api.RequestBytesMax {
 		t.Fatalf("a window's media as JSON is %d bytes, over the read limit of %d", len(frame), api.RequestBytesMax)
 	}
