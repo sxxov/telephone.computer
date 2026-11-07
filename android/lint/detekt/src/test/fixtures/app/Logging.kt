@@ -1,17 +1,17 @@
 package computer.telephone.app
 
-import android.util.EventLog // want "^ForbiddenImport: The import `android.util.EventLog` has been forbidden: the app prints and logs nothing, so no secret or raw content reaches the device log$"
-import android.util.Log // want "^ForbiddenImport: The import `android.util.Log` has been forbidden: the app prints"
-import android.util.Log as Logcat // want "^ForbiddenImport: The import `android.util.Log` has been forbidden: the app prints"
-import android.util.LogPrinter // want "^ForbiddenImport: The import `android.util.LogPrinter` has been forbidden: the app prints"
-import java.lang.System.out // want "^ForbiddenImport: The import `java.lang.System.out` has been forbidden: the app prints"
-import java.lang.Thread.dumpStack // want "^ForbiddenImport: The import `java.lang.Thread.dumpStack` has been forbidden: the app prints"
-import java.util.logging.* // want "^ForbiddenImport: The import `java.util.logging` has been forbidden: the app prints"
-import java.util.logging.Logger // want "^ForbiddenImport: The import `java.util.logging.Logger` has been forbidden: the app prints"
-import kotlin.io.println // want "^ForbiddenImport: The import `kotlin.io.println` has been forbidden: the app prints"
+import android.util.EventLog // want "^PrintOrLog: import android.util.EventLog prints or logs: the app writes nothing to the device log$"
+import android.util.Log // want "^PrintOrLog: import android.util.Log prints"
+import android.util.Log as Logcat // want "^PrintOrLog: import android.util.Log as Logcat prints"
+import android.util.LogPrinter // want "^PrintOrLog: import android.util.LogPrinter prints"
+import java.lang.System.out // want "^PrintOrLog: import java.lang.System.out prints"
+import java.lang.Thread.dumpStack // want "^PrintOrLog: import java.lang.Thread.dumpStack prints"
+import java.util.logging.* // want "^PrintOrLog: import java.util.logging.\* prints"
+import java.util.logging.Logger // want "^PrintOrLog: import java.util.logging.Logger prints"
+import kotlin.io.println // want "^PrintOrLog: import kotlin.io.println prints"
 
 // Printing and logging outside the feature modules, at each mark: the ban holds in every module. An import of a printer
-// or a logger is ForbiddenImport's finding, and a use of one PrintOrLog's. A comment may still say println(token) or
+// or a logger, and each use of one, are PrintOrLog's findings. A comment may still say println(token) or
 // Log.d(tag, token).
 class Session(
     private val token: String,

@@ -56,13 +56,9 @@ private val found: Map<String, List<Finding>> by lazy {
 // Our rule set's findings.
 private val ours by lazy { found[provider.ruleSetId].orEmpty() }
 
-// detekt's ForbiddenImport, which detekt.yml configures to refuse importing a printer or a logger: the half of
-// PrintOrLog's ban that imports are.
-private val imports by lazy { found["style"].orEmpty().filter { it.rule == "ForbiddenImport" } }
-
 class RulesTest {
     @Test
-    fun rulesFindTheListedFindings() = assertListed(ours + imports)
+    fun rulesFindTheListedFindings() = assertListed(ours)
 
     // A rule is a file in rules/, in the provider, and switched on in detekt.yml.
     @Test

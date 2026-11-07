@@ -16,9 +16,8 @@ import org.jetbrains.kotlin.psi.KtNameReferenceExpression
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
-// report (C21); the app has no logger that keeps them out. Importing a printer or a logger is detekt's
-// style>ForbiddenImport's to refuse (detekt.yml); this rule finds the calls and references: println, print and
-// dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
+// report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
+// print and dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
 // System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging),
 // by its short name or written out, however it is used. A method named print on a value is not banned, as on iOS. It
 // reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the detekt
@@ -64,8 +63,13 @@ class PrintOrLog(
         if (name == STACK_TRACE || named) report(expression)
     }
 
-    // An import's names are not visited: importing a printer or a logger is ForbiddenImport's finding (detekt.yml).
-    override fun visitImportList(importList: KtImportList) = Unit
+    // An import of a sink or of anything under one, renamed or not: import android.util.Log as Logcat, import
+    // java.util.logging.*. Its names are not visited again as expressions.
+    override fun visitImportList(importList: KtImportList) {
+        importList.imports
+            .filter { sink(it.importedFqName?.asString()) }
+            .forEach { report(it, "import ${it.importPath}") }
+    }
 
     // The name an expression spells: a.b.c for names joined by dots, a call by its callee's, each as it is read,
     // without backticks. Null for anything else.
@@ -82,7 +86,11 @@ class PrintOrLog(
         selector: String?,
     ) = if (receiver == null || selector == null) null else "$receiver.$selector"
 
-    private fun report(element: KtElement) = report(CodeSmell(issue, Entity.from(element), "${element.text} $MESSAGE"))
+    // An element's own text, or an import's path, which leaves out the comment Kotlin binds to the end of its line.
+    private fun report(
+        element: KtElement,
+        text: String = element.text,
+    ) = report(CodeSmell(issue, Entity.from(element), "$text $MESSAGE"))
 
     private companion object {
         const val MESSAGE = "prints or logs: the app writes nothing to the device log"
