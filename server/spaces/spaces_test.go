@@ -41,7 +41,7 @@ var (
 // signedIn adds user to f, signed in through provider, and returns ctx as a call runs as them once the gate has
 // admitted it.
 func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (context.Context, error) {
-	token, err := storetest.SignedIn(ctx, f, user, provider)
+	token, _, err := storetest.SignedIn(ctx, f, user, provider)
 	if err != nil {
 		return nil, err
 	}

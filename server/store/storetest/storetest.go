@@ -87,16 +87,19 @@ func AddRows(ctx context.Context, f *sqltx.File, rows ...string) error {
 }
 
 // SignedIn adds user to control.db, open as f, signed in through provider on a device of their own, and returns the
-// device's session token, which session.Gate admits as theirs. A user added already gets another device.
-func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token string, err error) {
-	token = rand.Text()
-	return token, f.Write(ctx, func(tx *sql.Tx) error {
+// device's session token, which session.Gate admits as theirs, and the device's id. A user added already gets another
+// device.
+func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Provider) (token, device string,
+	err error,
+) {
+	token, device = rand.Text(), rand.Text()
+	return token, device, f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		if err := q.AddUser(ctx, controldb.AddUserParams{ID: user, Provider: provider, Subject: user}); err != nil {
 			return err
 		}
 		return q.AddDevice(ctx, controldb.AddDeviceParams{
-			ID: rand.Text(), UserID: user, Session: digest.Sum(digest.Session, token),
+			ID: device, UserID: user, Session: digest.Sum(digest.Session, token),
 			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
 		})
 	})

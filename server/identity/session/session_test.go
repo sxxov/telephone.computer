@@ -3,7 +3,6 @@ package session_test
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -18,37 +17,15 @@ import (
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/store"
-	controldb "telephone.computer/server/store/control/gen"
-	"telephone.computer/shared/digest"
+	"telephone.computer/server/store/storetest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
-	"telephone.computer/shared/sqltx"
 )
 
 // control is control.db as the server opens it.
 var control = sqlitetest.New(store.OpenControl)
-
-// signedIn adds to f a user with a device whose session token is token, as SignIn leaves them, and returns who a call
-// carrying it runs as.
-func signedIn(ctx context.Context, f *sqltx.File, token string) (session.Caller, error) {
-	caller := session.Caller{User: "user-1", Device: "device-1"}
-	err := f.Write(ctx, func(tx *sql.Tx) error {
-		q := controldb.New(tx)
-		err := q.AddUser(ctx, controldb.AddUserParams{
-			ID: caller.User, Provider: apiv1.Provider_PROVIDER_DEV, Subject: "subject-1", CreatedAt: 1,
-		})
-		if err != nil {
-			return err
-		}
-		return q.AddDevice(ctx, controldb.AddDeviceParams{
-			ID: caller.Device, UserID: caller.User, Session: digest.Sum(digest.Session, token),
-			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1", SignedInAt: 1,
-		})
-	})
-	return caller, err
-}
 
 // The gate admits SignIn without a session, and every other call only with a live session as a bearer token, which
 // the call then runs as. Any other header is refused with ErrSignIn before a handler, by its digest lookup alone, and
@@ -56,11 +33,11 @@ func signedIn(ctx context.Context, f *sqltx.File, token string) (session.Caller,
 func TestTheGateAdmitsOnlyALiveSession(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live := rand.Text()
-	want, err := signedIn(ctx, f, live)
+	live, device, err := storetest.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := session.Caller{User: "user-1", Device: device}
 	gate := session.Gate(f)
 	call := func(ctx context.Context, procedure, authorization string) (context.Context, error) {
 		header := http.Header{}
@@ -127,8 +104,8 @@ func (h heard) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*ap
 func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 	t.Parallel()
 	ctx, f := t.Context(), control.Open(t)
-	live := rand.Text()
-	if _, err := signedIn(ctx, f, live); err != nil {
+	live, _, err := storetest.SignedIn(ctx, f, "user-1", apiv1.Provider_PROVIDER_DEV)
+	if err != nil {
 		t.Fatal(err)
 	}
 	logger := logging.New(io.Discard)

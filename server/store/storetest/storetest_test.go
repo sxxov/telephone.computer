@@ -93,8 +93,8 @@ func TestBuildMakesTheDataDirectoryAVolumeDescribes(t *testing.T) {
 	}
 }
 
-// A token SignedIn returns passes the gate as its user's, on a device of its own: signing the user in again adds a
-// second device, and both tokens pass.
+// A token SignedIn returns passes the gate as its user's, on the device it names: signing the user in again adds a
+// second device, and both tokens pass, each as its own.
 func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -103,22 +103,18 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.Close() })
-	first, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
-	if err != nil {
-		t.Fatal(err)
-	}
 	devices := map[string]bool{}
-	for _, token := range []string{first, second} {
+	for range 2 {
+		token, device, err := storetest.SignedIn(ctx, f, users[0], apiv1.Provider_PROVIDER_DEV)
+		if err != nil {
+			t.Fatal(err)
+		}
 		admitted, err := session.Gate(f)(ctx, connect.Spec{Procedure: apiv1connect.DeviceServiceListProcedure},
 			connect.Peer{}, http.Header{"Authorization": {"Bearer " + token}})
-		if err != nil || session.CallerOf(admitted).User != users[0] {
-			t.Fatalf("the gate admits a SignedIn token with %v; want it as %s", err, users[0])
+		if want := (session.Caller{User: users[0], Device: device}); err != nil || session.CallerOf(admitted) != want {
+			t.Fatalf("the gate admits a SignedIn token with %v; want it as %+v", err, want)
 		}
-		devices[session.CallerOf(admitted).Device] = true
+		devices[device] = true
 	}
 	if len(devices) != 2 {
 		t.Errorf("two sign-ins gave devices %v; want two", devices)

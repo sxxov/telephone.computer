@@ -73,7 +73,7 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
 	sessions := map[string]string{}
 	for _, user := range []string{"ana", "ben"} {
-		token, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
+		token, _, err := storetest.SignedIn(ctx, f, user, apiv1.Provider_PROVIDER_DEV)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +126,7 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 	f := control.Open(t)
 	ts := serve(f)
 	t.Cleanup(ts.Close)
-	token, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+	token, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
 	if err != nil {
 		t.Fatal(err)
 	}
