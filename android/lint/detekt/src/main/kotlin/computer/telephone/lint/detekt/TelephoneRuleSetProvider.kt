@@ -1,6 +1,7 @@
 package computer.telephone.lint.detekt
 
 import computer.telephone.lint.detekt.rules.AdHocAnimation
+import computer.telephone.lint.detekt.rules.CrashMessage
 import computer.telephone.lint.detekt.rules.PlatformCheck
 import computer.telephone.lint.detekt.rules.PrintOrLog
 import computer.telephone.lint.detekt.rules.RawColor
@@ -20,6 +21,7 @@ class TelephoneRuleSetProvider : RuleSetProvider {
             ruleSetId,
             listOf(
                 AdHocAnimation(config),
+                CrashMessage(config),
                 PlatformCheck(config),
                 PrintOrLog(config),
                 RawColor(config),

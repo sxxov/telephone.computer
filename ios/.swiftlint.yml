@@ -110,6 +110,20 @@ custom_rules:
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error
 
+  # Anywhere in the app, a crash's message is fixed text: a secret or a message's text in it would reach a crash report
+  # and standard error. fatalError, preconditionFailure and assertionFailure take no message or a one-line string
+  # literal with no interpolation, and precondition and assert take one after their condition; called or passed as a
+  # value, through Swift or in backticks. A call the rule cannot read as that is reported: a message that interpolates,
+  # is a value or is built, and a condition nested deeper than three brackets. A method of those names on a value, one
+  # declared, and an argument label are not. NSException is banned by name: its reason reaches the crash report.
+  crash_message:
+    name: Crash message
+    regex: >-
+      (?<![\w.`]|func\s)(?:Swift\.)?`?(?:fatalError|preconditionFailure|assertionFailure)`?(?![\w`]|\s*:)(?!\s*\(\s*(?:\)|"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:))|(?<![\w.`]|func\s)(?:Swift\.)?`?(?:precondition|assert)`?(?![\w`]|\s*:)(?!\s*\((?:[^()\[\]{}",]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+"|[(\[{](?:[^()\[\]{}"]|"(?:[^"\\\n]|\\.)*+")*+[)\]}])*+[)\]}])*+[)\]}])++(?:\)|,\s*(?:"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:)))|\bNSException\b
+    excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
+    message: A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)
+    severity: error
+
   # Motion is DesignSystem's: one content switch animates what changes (RFC 6.4).
   ad_hoc_animation:
     name: Ad-hoc animation

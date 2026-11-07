@@ -7,6 +7,8 @@ telephone:
   AdHocAnimation:
     active: true
     includes: ['**/feature/**']
+  CrashMessage:
+    active: true
   PlatformCheck:
     active: true
     includes: ['**/feature/**']

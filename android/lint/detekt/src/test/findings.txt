@@ -1,3 +1,41 @@
+app/Crashes.kt:103: CrashMessage: data class LeakException may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:108: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:114: CrashMessage: val message may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:116: CrashMessage: fun toString may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:122: CrashMessage: val message may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:125: CrashMessage: typealias Oops = IllegalStateException may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:18: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:19: CrashMessage: token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:20: CrashMessage: "session " + token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:21: CrashMessage: "${token.length}" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:22: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:23: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:24: CrashMessage: { token } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:25: CrashMessage: lazyMessage = { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:26: CrashMessage: { token } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:27: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:28: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:29: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:30: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:31: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:32: CrashMessage: token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:33: CrashMessage: ::error may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:34: CrashMessage: ::TODO may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:35: CrashMessage: { "session $token" } may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:3: CrashMessage: import java.lang.IllegalStateException as Failure may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:61: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:62: CrashMessage: "session " + token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:63: CrashMessage: "session %s".format(token) may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:64: CrashMessage: String.format("session %s", token) may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:65: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:66: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:67: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:68: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:69: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:6: CrashMessage: import kotlin.error as fail may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:93: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:94: CrashMessage: class Expired may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:99: CrashMessage: class Gone may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Logging.kt:102: PrintOrLog: typealias L = android.util.Log prints or logs: the app writes nothing to the device log
 app/Logging.kt:103: PrintOrLog: typealias MaybeL = android.util.Log? prints or logs: the app writes nothing to the device log
 app/Logging.kt:104: PrintOrLog: typealias Sys = java.lang.System prints or logs: the app writes nothing to the device log
