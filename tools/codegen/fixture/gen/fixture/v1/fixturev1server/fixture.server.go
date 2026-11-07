@@ -101,7 +101,7 @@ func fromEchoRequest_Part(m *v1.EchoRequest_Part) EchoRequest_Part {
 
 // BoundedRequest is fixture.v1.BoundedRequest as a handler receives it.
 type BoundedRequest struct {
-	// Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+	// Text bounded in runes: utf8.UTFMax (4) bytes each as binary, 6 as JSON.
 	Name sensitive.Text
 	// Text bounded in bytes.
 	Code string

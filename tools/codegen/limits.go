@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"math"
 	"strconv"
+	"unicode/utf8"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"google.golang.org/protobuf/compiler/protogen"
@@ -183,7 +185,7 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 		if n == tooLarge {
 			return size{}, unbounded(fd, "bounds no length")
 		}
-		return lengthDelimited(n, int64(len(`""`))+4*((n+2)/3)), nil // base64, padded
+		return lengthDelimited(n, int64(len(`""`)+base64.StdEncoding.EncodedLen(int(n)))), nil
 	case protoreflect.MessageKind:
 		m, err := messageSize(fd.Message(), seen)
 		return lengthDelimited(m.binary, max(m.json, int64(len("null")))), err
@@ -201,14 +203,14 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 	return size{}, unbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
 }
 
-// stringSize bounds a string by its rules' rune and byte lengths: as binary, 4 bytes a rune; as JSON, 6.
+// stringSize bounds a string by its rules' rune and byte lengths: as binary, utf8.UTFMax bytes a rune; as JSON, 6.
 func stringSize(fd protoreflect.FieldDescriptor, s *validate.StringRules) (size, error) {
 	runes := least(s.HasLen(), s.GetLen(), s.HasMaxLen(), s.GetMaxLen())
 	bytes := least(s.HasLenBytes(), s.GetLenBytes(), s.HasMaxBytes(), s.GetMaxBytes())
 	if runes == tooLarge && bytes == tooLarge {
 		return size{}, unbounded(fd, "bounds no length")
 	}
-	return lengthDelimited(min(4*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
+	return lengthDelimited(min(utf8.UTFMax*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
 }
 
 // lengthDelimited is a value of n bytes as binary, after its length, and of json bytes as JSON.

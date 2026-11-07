@@ -79,7 +79,7 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	g.P("// The procedure names of ", s.GoName, ", as the apps' dispatchers spell them.")
 	g.P("const (")
 	for _, m := range s.Methods {
-		g.P(s.GoName, m.GoName, "Procedure = ", strconv.Quote(procedure(m)))
+		g.P(procedureConst(m), " = ", strconv.Quote(procedure(m)))
 	}
 	g.P(")")
 	g.P()
@@ -93,7 +93,7 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	for _, m := range s.Methods {
 		g.P()
 		g.P("func (c ", client, ") ", m.GoName, "(req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error) {")
-		g.P("return hostCall(c, ", s.GoName, m.GoName, "Procedure, req, &", m.Output.GoIdent, "{})")
+		g.P("return hostCall(c, ", procedureConst(m), ", req, &", m.Output.GoIdent, "{})")
 		g.P("}")
 	}
 	g.P()
@@ -187,7 +187,7 @@ func interfaces(g *protogen.GeneratedFile, services []*protogen.Service) (unary,
 	g.P("const (")
 	for _, s := range services {
 		for _, m := range s.Methods {
-			g.P(s.GoName, m.GoName, "Procedure = ", strconv.Quote(procedure(m)))
+			g.P(procedureConst(m), " = ", strconv.Quote(procedure(m)))
 		}
 	}
 	g.P(")")
@@ -206,7 +206,7 @@ func unimplemented(g *protogen.GeneratedFile, services []*protogen.Service) {
 	g.P("type UnimplementedAPI struct{}")
 	for _, s := range services {
 		for _, m := range s.Methods {
-			err := errorf + "(\"%s: %w\", " + s.GoName + m.GoName + "Procedure, " + unsupported + ")"
+			err := errorf + "(\"%s: %w\", " + procedureConst(m) + ", " + unsupported + ")"
 			g.P()
 			if m.Desc.IsStreamingServer() {
 				g.P("func (UnimplementedAPI) ", m.GoName, "(", ctx, ", *", m.Input.GoIdent, ", func(*", m.Output.GoIdent,
@@ -233,7 +233,7 @@ func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	g.P("func Call(ctx ", ctx, ", api API, procedure string, request []byte) ([]byte, error) {")
 	g.P("switch procedure {")
 	for _, m := range unary {
-		g.P("case ", m.Parent.GoName, m.GoName, "Procedure:")
+		g.P("case ", procedureConst(m), ":")
 		g.P("return unary(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ")")
 	}
 	g.P("}")
@@ -244,7 +244,7 @@ func entrypoints(g *protogen.GeneratedFile, unary, streams []*protogen.Method) {
 	g.P("func Subscribe(ctx ", ctx, ", api API, procedure string, request []byte, send func([]byte) error) error {")
 	g.P("switch procedure {")
 	for _, m := range streams {
-		g.P("case ", m.Parent.GoName, m.GoName, "Procedure:")
+		g.P("case ", procedureConst(m), ":")
 		g.P("return stream(ctx, request, &", m.Input.GoIdent, "{}, api.", m.GoName, ", send)")
 	}
 	g.P("}")

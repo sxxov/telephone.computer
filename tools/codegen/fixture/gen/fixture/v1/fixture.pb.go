@@ -86,7 +86,7 @@ func (Kind) EnumDescriptor() ([]byte, []int) {
 // them.
 type BoundedRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+	// Text bounded in runes: utf8.UTFMax (4) bytes each as binary, 6 as JSON.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// Text bounded in bytes.
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`

@@ -21,7 +21,7 @@ service EchoService {
 // bytes, repeated text and numbers by their count, and scalars, an enum, a timestamp and a message, whose shape bounds
 // them.
 message BoundedRequest {
-  // Text bounded in runes: 4 bytes each as binary, 6 as JSON.
+  // Text bounded in runes: utf8.UTFMax (4) bytes each as binary, 6 as JSON.
   string name = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
     (buf.validate.field).string.max_len = 8

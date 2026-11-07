@@ -119,7 +119,7 @@ func (s *server) file(f *protogen.File) error {
 			requests = append(requests, m.Input)
 			limit, err := readLimit(m.Input.Desc)
 			s.pkg.calls = append(s.pkg.calls,
-				call{m.Desc.FullName(), s.connect.Ident(svc.GoName + m.GoName + "Procedure"), limit, err})
+				call{m.Desc.FullName(), s.connect.Ident(procedureConst(m)), limit, err})
 		}
 		g.P("}")
 		g.P()

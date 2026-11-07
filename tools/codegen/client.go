@@ -140,6 +140,12 @@ func procedure(m *protogen.Method) string {
 	return "/" + string(m.Parent.Desc.FullName()) + "/" + string(m.Desc.Name())
 }
 
+// procedureConst is the name of the Go constant that holds a method's procedure: the core's, which golang.go writes,
+// and a server API's, which protoc-gen-connect-go writes in its Connect package.
+func procedureConst(m *protogen.Method) string {
+	return m.Parent.GoName + m.GoName + "Procedure"
+}
+
 // client writes CoreAPI.kt: the interface, the client and the fake, as Swift has them.
 func (k kotlin) client(a *api) (string, string) {
 	var api, live, fake strings.Builder
