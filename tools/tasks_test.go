@@ -31,7 +31,8 @@ func tasks(t *testing.T) map[string]mise.Task {
 }
 
 // Every tool that guards a merge is switched on: mise run check runs every check: task (checkRunsEveryCheckTask), each
-// task below runs its tool or its tests, and the gate, the nightly and the audit are tasks.
+// task below runs its tool or its tests, and the gate, the nightly and the audit are tasks. deploy:staging runs
+// tools/deploy, which ships main's commit alone, never a bare fly deploy of the folder it runs in.
 func TestEveryCheckIsSwitchedOn(t *testing.T) {
 	all := tasks(t)
 	missed, err := checkRunsEveryCheckTask(t.Context(), "..", nil, all)
@@ -64,6 +65,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"audit":                 "go run ./tools/cmd/audit",
 		"gate":                  "go run ./tools/gate",
 		"nightly":               "go run ./tools/nightly",
+		"deploy:staging":        "go run ./tools/deploy",
 	} {
 		if got := scripts(all[name]); !slices.Equal(got, []string{run}) {
 			t.Errorf("task %s runs %q; want %q", name, got, run)
