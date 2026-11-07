@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/hex"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -148,19 +147,12 @@ func TestDiffTurnsAnyRowsIntoAnyOthersWithTheFewestMoves(t *testing.T) {
 // whose cases the apps' tests then apply.
 func TestTheGoldenHoldsEachDiffTheAppsApply(t *testing.T) {
 	t.Parallel()
-	hexOf := func(m proto.Message) string {
-		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return hex.EncodeToString(b)
-	}
 	var lines []string
 	line := func(name string, before, after []*corev1.TimelineRow) {
 		if update, changed := Diff(before, after, corev1.NewObserveTimelineResponse); changed {
 			lines = append(lines, strings.Join([]string{name,
-				hexOf(corev1.NewObserveTimelineResponse(true, before, nil)), hexOf(update),
-				hexOf(corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
+				goldentest.Hex(t, corev1.NewObserveTimelineResponse(true, before, nil)), goldentest.Hex(t, update),
+				goldentest.Hex(t, corev1.NewObserveTimelineResponse(true, after, nil))}, " "))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(diffCases)) {

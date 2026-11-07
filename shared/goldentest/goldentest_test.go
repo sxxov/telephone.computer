@@ -1,14 +1,52 @@
 package goldentest
 
 import (
+	"encoding/hex"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/wrapperspb"
+
 	"telephone.computer/shared/logtest"
 )
+
+// A message writes one line whatever its map's order, and the line decodes back to the message; one that does not
+// encode, such as a string that is not UTF-8, fails the test and writes nothing.
+func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
+	t.Parallel()
+	fields := map[string]any{}
+	for i := range 16 {
+		fields[fmt.Sprint("field ", i)] = i
+	}
+	m, err := structpb.NewStruct(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := Hex(t, m)
+	for range 20 {
+		if again := Hex(t, m); again != line {
+			t.Fatalf("Hex wrote %s, then %s", line, again)
+		}
+	}
+	b, err := hex.DecodeString(line)
+	back := &structpb.Struct{}
+	if err = errors.Join(err, proto.Unmarshal(b, back)); err != nil || !proto.Equal(back, m) {
+		t.Errorf("Hex's line decodes to %v, %v; want %v", back, err, m)
+	}
+
+	encoding := &logtest.T{TB: t}
+	line = Hex(encoding, wrapperspb.String("\xff"))
+	if failed := encoding.End(); line != "" || len(failed) != 1 {
+		t.Errorf("a message that does not encode wrote %q, and failed the test with %q; want nothing, once", line, failed)
+	}
+}
 
 // A golden that holds the output passes, and one that differs fails naming the first line that differs, each side's
 // as it is, or says how to write a missing one. Under -update the output replaces the golden, or makes it, whole.

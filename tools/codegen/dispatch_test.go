@@ -85,11 +85,7 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 	}
 	var wire strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(values)) {
-		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(values[name])
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Fprintf(&wire, "%s %x\n", name, b)
+		fmt.Fprintf(&wire, "%s %s\n", name, goldentest.Hex(t, values[name]))
 	}
 	goldentest.Check(t, "testdata/wire.txt", []byte(wire.String()))
 }

@@ -23,7 +23,7 @@ description: Write a test of product code: a Go unit or server test that fakes t
    - C21: send `logtest.Sentinel` as the content; log to `logtest.New(t)`, made before the server, so it is checked
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Go output the apps consume: a Go test writes it to `tools/codegen/testdata/<name>.txt` with `-update` (a case per
-   line, its values in hex) and fails on drift; the apps' tests apply each case with their own code, never a Go copy
+   line, its values in `Hex`) and fails on drift; the apps' tests apply each case with their own code, never a Go copy
    of it. A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
@@ -40,8 +40,8 @@ description: Write a test of product code: a Go unit or server test that fakes t
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
-  (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check`, the
-  server's `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+  (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check` (and
+  `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and

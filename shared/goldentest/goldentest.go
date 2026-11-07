@@ -5,10 +5,13 @@ package goldentest
 
 import (
 	"bytes"
+	"encoding/hex"
 	"flag"
 	"os"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 )
 
 var update = flag.Bool("update", false, "goldentest: rewrite each golden file from its test's output")
@@ -18,6 +21,18 @@ var update = flag.Bool("update", false, "goldentest: rewrite each golden file fr
 func Check(t testing.TB, file string, got []byte) {
 	t.Helper()
 	check(t, file, got, *update)
+}
+
+// Hex is m's deterministic encoding in hex, a value as a golden's line holds it: the same message always writes the
+// same line. It fails t, and returns "", when m does not encode.
+func Hex(t testing.TB, m proto.Message) string {
+	t.Helper()
+	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+	if err != nil {
+		t.Errorf("goldentest: %v", err)
+		return ""
+	}
+	return hex.EncodeToString(b)
 }
 
 // check is Check, rewriting file when rewrite is set.
