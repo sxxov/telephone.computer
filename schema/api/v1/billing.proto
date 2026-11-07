@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package api.v1;
+
+// Store is the app store that bills a Space's subscription (BI-1): Spaces are sold through the App Store and Google
+// Play only.
+enum Store {
+  STORE_UNSPECIFIED = 0;
+  STORE_APP_STORE = 1;
+  STORE_GOOGLE_PLAY = 2;
+}
+
+// SubscriptionStatus is where a store subscription stands, as its store last told the server (RFC §7.7).
+enum SubscriptionStatus {
+  SUBSCRIPTION_STATUS_UNSPECIFIED = 0;
+  // Paid for, until the end of its period.
+  SUBSCRIPTION_STATUS_ACTIVE = 1;
+  // A renewal's payment failed and the store keeps access open while it retries, until the grace period ends.
+  SUBSCRIPTION_STATUS_GRACE = 2;
+  // Its paid period ended: expired, cancelled at the period's end, paused, on hold, or in a billing retry with no
+  // grace period. A renewal the store reports later makes it active again.
+  SUBSCRIPTION_STATUS_LAPSED = 3;
+  // The store refunded it, which ends its access when the refund was granted.
+  SUBSCRIPTION_STATUS_REFUNDED = 4;
+  // The store took it back other than by a refund, such as Family Sharing's access withdrawn.
+  SUBSCRIPTION_STATUS_REVOKED = 5;
+}
