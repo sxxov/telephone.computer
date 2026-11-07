@@ -1,9 +1,12 @@
-// Command server is the one server binary (RFC §7.1). It hardens its process (server/harden), leaving stderr to the
-// logger and dropping root on Fly, before it touches the data directory, and reports each line it logs at Error to
-// Sentry (server/sentry) when SENTRY_DSN is set. It restores the data directory from its replica if the volume is new,
-// opens it, re-applying the deletion log and migrating every file, then serves the API and runs the deferred ticker,
-// the replica and the alerts (server/alert) until SIGTERM or SIGINT, when it drains in-flight calls and closes
-// control.db. A change the replica has not copied yet is copied by the next boot on the same volume.
+// Command server is the one server binary (RFC §7.1), which runs as two processes: the monitor Fly starts, and the
+// server, its child. Each hardens its process (server/harden), leaving stderr to the logger and dropping root on Fly
+// before anything touches the data directory, and reports each line it logs at Error to Sentry (server/sentry) when
+// SENTRY_DSN is set. The monitor then starts the server, passes it Fly's stop signals, and reports its crash, if it
+// crashes, as one Error line of its frames, then ends as the server ended (monitor.go). The server restores the data
+// directory from its replica if the volume is new, opens it, re-applying the deletion log and migrating every file,
+// then serves the API and runs the deferred ticker, the replica and the alerts (server/alert) until SIGTERM or SIGINT,
+// when it drains in-flight calls and closes control.db. A change the replica has not copied yet is copied by the next
+// boot on the same volume.
 package main
 
 import (
@@ -15,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -45,41 +49,59 @@ const drainTimeout = killTimeout - time.Second
 // of what drainTimeout leaves of killTimeout.
 const reportsTimeout = (killTimeout - drainTimeout) / 2
 
-func main() {
+func main() { os.Exit(start(os.Args[1:], os.Getenv, nil)) }
+
+// start runs the binary as args say, with its configuration from getenv, and returns its exit code. Without args, as
+// Fly starts it, it is the monitor: once hardened, so never as root, it runs the server and reports its crash (watch),
+// for as long as sentry.Timeout lets the report take. With the one argument serving, it is the server: it keeps its
+// crash output for the monitor (keepCrashes), then runs, telling ready, unless nil, its address once it is listening.
+func start(args []string, getenv func(string) string, ready func(net.Addr)) int {
 	logs, filter, err := harden.Output() // only the logger writes to stderr
 	if err != nil {
 		logging.New(os.Stderr).Error("server stopped", logging.Attr.Err(err))
-		os.Exit(1)
+		return 1
 	}
 	logger := logging.New(logs)
 	go filter(logger)
 	logging.SetDefault(logger) // a dependency's log or slog line keeps its level, never its text
-	cfg, err := config.Load(os.Getenv)
+	server := slices.Equal(args, []string{serving})
+	if server {
+		err = keepCrashes(os.NewFile(crashFD, "crash"))
+	}
+	var cfg config.Config
+	if err == nil {
+		cfg, err = config.Load(getenv)
+	}
 	if err == nil {
 		err = harden.Process(cfg.DataDir)
 	}
 	reports := sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport()}, logger)
+	code, sending := 0, reportsTimeout
 	if err == nil {
-		if !reports.On() {
+		if !reports.On() && server {
 			logger.Warn("error reports are off: SENTRY_DSN is not set")
 		}
 		logger = logging.NewReporting(logs, reports)
 		logging.SetDefault(logger)
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-		err = run(ctx, cfg, logger, nil)
-		stop()
+		if server {
+			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+			err = run(ctx, cfg, logger, ready)
+			stop()
+		} else {
+			code, err = watch(context.Background(), []string{serving}, logs, logger)
+			sending = sentry.Timeout // the machine restarts once the monitor ends, so a crash's report has a request's time
+		}
 	}
 	if err != nil {
 		logger.Error("server stopped", logging.Attr.Err(err))
+		code = max(code, 1)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), reportsTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), sending)
 	if closeErr := reports.Close(ctx); closeErr != nil {
 		logger.Warn("error reports not all sent", logging.Attr.Err(closeErr))
 	}
 	cancel()
-	if err != nil {
-		os.Exit(1)
-	}
+	return code
 }
 
 // run boots with cfg and serves until ctx ends. ready, unless nil, is told the address once the server is listening,

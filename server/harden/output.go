@@ -19,8 +19,8 @@ const dropped = "output to stdout or stderr dropped"
 // analyzer reads: a dependency's fmt.Print, a library's warning, the runtime's own messages, a panic's value.
 //
 // The filter's pipe never blocks a writer: a write it has no room for is lost, so a crash that fills it still exits. A
-// crash's traceback is lost whole, since the runtime stops every goroutine, the filter's too, before it prints;
-// debug.SetCrashOutput would keep its frames only through a second process reading them.
+// crash's traceback is lost to it whole, since the runtime stops every goroutine, the filter's too, before it prints;
+// server/cmd/server's monitor, a second process, keeps the frames through debug.SetCrashOutput.
 //
 // It returns the file the logger writes to, and the filter, which reads until the process ends, to run once the logger
 // exists. Call it first thing at boot, before anything writes to standard output or error.

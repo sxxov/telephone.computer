@@ -16,8 +16,9 @@
 // Elsewhere, on a developer's Mac, it refuses to run as root: only Linux drops root itself.
 //
 // It sets no no_new_privs: prctl sets that flag on one thread, and only a raw system call (syscall.AllThreadsSyscall)
-// reaches every thread of a Go process, which product code may not make. The flag guards exec, and product code
-// starts no process.
+// reaches every thread of a Go process, which product code may not make. The flag guards exec, which product code
+// makes once: server/cmd/server's monitor, after Process, starts the server from its own binary, and the image holds
+// no setuid or file-capability program an exec could gain privileges from.
 //
 // Output, called before Process and anything else at boot, leaves standard error to the logger alone and reduces
 // whatever else writes to standard output or error to a constant line.
@@ -38,9 +39,9 @@ const User = 65532
 const Umask = 0o077
 
 // Process hardens the running process, whose data directory is dir (the package's doc says how). It runs before any
-// file in dir is opened, and before the server starts another process. It sets the umask and turns core files off,
-// whoever runs the server, then takes perOS's step: on Linux, dropping root and the checks after it; elsewhere,
-// refusing root.
+// file in dir is opened, and before the monitor starts the server, which then never runs as root, and runs Process
+// again for itself. It sets the umask and turns core files off, whoever runs the server, then takes perOS's step: on
+// Linux, dropping root and the checks after it; elsewhere, refusing root.
 func Process(dir string) error {
 	unix.Umask(Umask)
 	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil {
