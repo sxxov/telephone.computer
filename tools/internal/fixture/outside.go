@@ -67,3 +67,11 @@ func moduleRoot(dir string) (string, error) {
 		dir = filepath.Join(dir, "..")
 	}
 }
+
+// within reports whether path lies in the folder dir as both are written, a symlink unresolved.
+func within(dir, path string) bool {
+	from, dirErr := filepath.Abs(dir)
+	to, pathErr := filepath.Abs(path)
+	rel, err := filepath.Rel(from, to)
+	return dirErr == nil && pathErr == nil && err == nil && filepath.IsLocal(rel)
+}

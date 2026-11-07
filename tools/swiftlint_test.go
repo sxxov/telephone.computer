@@ -16,8 +16,9 @@ import (
 	"telephone.computer/tools/internal/fixture"
 )
 
-// swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside.
-var swiftLintConfig = filepath.Join("testdata", ".swiftlint.yml")
+// swiftLintConfig is the iOS app's SwiftLint configuration, which a fixture is linted beside, by its path from the
+// repository's root (fixture.Outside).
+const swiftLintConfig = "ios/.swiftlint.yml"
 
 // The SwiftLint configuration, ios/.swiftlint.yml, reports each literal and system style in testdata/swiftlint's
 // feature module at its want mark, and nothing else: not in DesignSystem, not in a comment or a string, not what a
@@ -25,7 +26,8 @@ var swiftLintConfig = filepath.Join("testdata", ".swiftlint.yml")
 // because SwiftLint lints only the configuration's own included folders.
 func TestSwiftLintRulesOnTheFixture(t *testing.T) {
 	t.Parallel()
-	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashWant, []string{swiftLintConfig}, swiftLint(t))
+	config := fixture.Outside(t, swiftLintConfig)
+	fixture.Lint(t, filepath.Join("testdata", "swiftlint"), driver.SlashWant, []string{config}, swiftLint(t))
 }
 
 // Every system colour and text style a design token may name on iOS (tools/codegen/tokens) is one the configuration
@@ -44,7 +46,7 @@ func TestSwiftLintBansWhatTheTokensName(t *testing.T) {
 	b.WriteString("}\n")
 	dir := t.TempDir()
 	fixture.Write(t, dir, map[string]string{"Packages/Features/Chats/Names.swift": b.String()})
-	fixture.Lint(t, dir, driver.SlashWant, []string{swiftLintConfig}, swiftLint(t))
+	fixture.Lint(t, dir, driver.SlashWant, []string{fixture.Outside(t, swiftLintConfig)}, swiftLint(t))
 }
 
 // swiftLint lints a folder as check:swiftlint does, and returns its findings, each file relative to the folder.

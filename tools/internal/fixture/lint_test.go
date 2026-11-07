@@ -59,3 +59,22 @@ func TestLint(t *testing.T) {
 		})
 	}
 }
+
+// A config named from above the test's module fails the test before the linter runs, naming Outside: go test would
+// leave the test cached after the config changed.
+func TestLintRefusesAConfigOutsideTheModule(t *testing.T) {
+	t.Parallel()
+	fake := &logtest.T{TB: t}
+	config := filepath.Join("..", "..", "..", "lint.yml")
+	ran := false
+	fixture.Lint(fake, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config},
+		func(string) ([]baselines.Finding, error) {
+			ran = true
+			return nil, nil
+		})
+	want := config + " is outside the test's module, so go test would not rerun the test when it changed: name it by " +
+		"fixture.Outside"
+	if got := fake.End(); ran || !slices.Equal(got, []string{want}) {
+		t.Errorf("Lint ran the linter: %t, and reported %q; want %q alone", ran, got, want)
+	}
+}

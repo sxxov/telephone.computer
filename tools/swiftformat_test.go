@@ -53,6 +53,6 @@ func TestSwiftFormatOnTheFixture(t *testing.T) {
 		}
 		return found, nil
 	}
-	configs := []string{filepath.Join("testdata", ".swift-format"), filepath.Join("testdata", ".swift-format-ignore")}
+	configs := []string{fixture.Outside(t, "ios/.swift-format"), fixture.Outside(t, "ios/.swift-format-ignore")}
 	fixture.Lint(t, filepath.Join("testdata", "swift-format"), driver.SlashWant, configs, lint)
 }

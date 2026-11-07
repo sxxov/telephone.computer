@@ -16,10 +16,22 @@ import (
 // returns its findings, files relative to that folder. t fails on each finding no mark expects, and on each mark no
 // finding meets.
 //
-// Name a config from outside the test's module by Outside, so that go test reruns the test when the config changes.
+// A config whose path, as written, lies outside the test's module fails the test before the linter runs: name a config
+// from elsewhere by Outside, so that go test reruns the test when the config changes.
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	lint func(dir string) ([]baselines.Finding, error)) {
 	t.Helper()
+	module, err := moduleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, config := range configs {
+		if !within(module, config) {
+			t.Errorf("%s is outside the test's module, so go test would not rerun the test when it changed: name it by "+
+				"fixture.Outside", config)
+			return
+		}
+	}
 	marks, err := driver.ReadMarks(dir, "", mark)
 	if err != nil {
 		t.Fatal(err)

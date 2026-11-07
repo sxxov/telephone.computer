@@ -33,7 +33,7 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 			return lintIn(t, dir, build.Env, build.Patterns)
 		})
 	}
-	config := filepath.Join("testdata", ".golangci.yml")
+	config := fixture.Outside(t, ".golangci.yml")
 	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
 }
 
