@@ -31,8 +31,8 @@ const (
 	// TenantsLag is how far the tenant files' copy may fall behind: a copy as old as replica.TenantsEvery and two
 	// tenantsPass long passes is still on time.
 	TenantsLag = replica.TenantsEvery + 2*tenantsPass
-	// tenantsPass is how long a pass of the tenant files takes at most, rounded up: V1-12's drill measured up to 89 s,
-	// copying 5,000 files.
+	// tenantsPass is how long a pass of the tenant files takes at most, rounded up: a pass copying 5,000 files took up
+	// to 89 s.
 	tenantsPass = 2 * time.Minute
 	// DeferredAge is how late the deferred queue may run: the longest backoff, so work that has failed through every
 	// retry fires it.
