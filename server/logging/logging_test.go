@@ -162,8 +162,8 @@ func TestAnErrorLineIsReportedWithoutItsErrorText(t *testing.T) {
 		logger.Warn("deferred work failed", Attr.Err(errors.New("resend is down")))
 		logger.Error("call failed", Attr.Procedure(spec), Attr.Code(connect.CodeInternal), Attr.Elapsed(1500*time.Millisecond),
 			Attr.Files(5000), Attr.Err(errors.New(file)), "id", logtest.Sentinel, renamed)
-		logger.Error("panic", Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
-		logtest.Clean(t, out, `"msg":"panic"`)
+		logger.Error(Panicked, Attr.Procedure(spec), Attr.Panic(reflect.TypeFor[*url.Error]()), Attr.Stack())
+		logtest.Clean(t, out, `"msg":"`+Panicked+`"`)
 
 		if len(r.got) != 2 {
 			t.Fatalf("%d reports, want one per Error line", len(r.got))
@@ -305,7 +305,7 @@ func TestAPanicNetHTTPRecoversIsLoggedAsItsFramesAlone(t *testing.T) {
 				out := logtest.New(t)
 				httpLog := slog.NewLogLogger(HTTPErrors(New(out)), slog.LevelError)
 				httpLog.Printf("%s10.0.0.1:5: %s\n%s", prefix, logtest.Sentinel, traceback(logtest.Sentinel, 0))
-				logtest.Clean(t, out, `"msg":"panic","frames":["`, `"telephone.computer/server/logging.traceback `)
+				logtest.Clean(t, out, `"msg":"`+Panicked+`","frames":["`, `"telephone.computer/server/logging.traceback `)
 				if strings.Contains(out.String(), "10.0.0.1") {
 					t.Errorf("the log holds the client's address:\n%s", out)
 				}

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"telephone.computer/server/alert"
-	"telephone.computer/server/api"
 	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/replica"
@@ -175,15 +174,15 @@ func report(ctx context.Context, a app, out io.Writer) error {
 	reports.Environment = drillEnvironment(a)
 	var log lines
 	client := sentry.New(reports, &http.Client{}, logging.New(&log))
-	logging.NewReporting(&log, client).ErrorContext(ctx, api.Panicked, logging.Attr.Panic(reflect.TypeFor[forced]()),
-		logging.Attr.Stack())
+	logging.NewReporting(&log, client).ErrorContext(ctx, logging.Panicked,
+		logging.Attr.Panic(reflect.TypeFor[forced]()), logging.Attr.Stack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err = client.Close(closing)
 	if line := log.find(notSent); line != "" {
 		err = errors.Join(err, fmt.Errorf("the report was not sent to Sentry: %s", line))
 	}
-	if line := log.find(`"msg":"` + api.Panicked + `"`); line == "" {
+	if line := log.find(`"msg":"` + logging.Panicked + `"`); line == "" {
 		err = errors.Join(err, errors.New("the panic was not logged"))
 	}
 	if err == nil {

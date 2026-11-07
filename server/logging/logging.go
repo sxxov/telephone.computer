@@ -133,9 +133,13 @@ func (o other) WithAttrs(attrs []slog.Attr) slog.Handler { return other{o.inner.
 
 func (o other) WithGroup(name string) slog.Handler { return other{o.inner.WithGroup(name)} }
 
+// Panicked is the message of a line that logs a recovered panic: a call's (server/api), a plain route's (HTTPErrors),
+// and the restore drill's forced one.
+const Panicked = "panic"
+
 // HTTPErrors handles net/http's messages, for http.Server.ErrorLog through slog.NewLogLogger, which hands it each
 // message as a record's text. net/http recovers a panic in a handler and logs it with its value and a stack whose
-// frames show argument words; here it becomes a "panic" line with the frames alone. Its other messages carry code
+// frames show argument words; here it becomes a Panicked line with the frames alone. Its other messages carry code
 // locations, counts and header values, never a URL, and are logged under "line".
 func HTTPErrors(logger *slog.Logger) slog.Handler { return httpErrors{logger} }
 
@@ -149,7 +153,7 @@ func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
-		h.logger.ErrorContext(ctx, "panic", attr("frames", slog.AnyValue(frames([]byte(r.Message))), asFrames))
+		h.logger.ErrorContext(ctx, Panicked, attr("frames", slog.AnyValue(frames([]byte(r.Message))), asFrames))
 	} else {
 		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
 	}

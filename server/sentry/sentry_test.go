@@ -48,7 +48,8 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 		"a panic": {
 			func(context.Context) (*apiv1.GetStateResponse, error) { panic(errors.New(logtest.Sentinel + file)) },
 			[]string{
-				`"logentry":{"formatted":"panic"}`, procedure, `"exception":{"values":[{"type":"*errors.errorString"`,
+				`"logentry":{"formatted":"` + logging.Panicked + `"}`, procedure,
+				`"exception":{"values":[{"type":"*errors.errorString"`,
 				// tests build without -trimpath, so the file's path is absolute here
 				`{"function":"telephone.computer/server/sentry_test.TestAFailedCallReachesSentryWithoutItsContent.func`,
 				`/server/sentry/sentry_test.go","lineno":`, `"in_app":true}`,

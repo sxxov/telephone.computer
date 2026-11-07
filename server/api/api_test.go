@@ -167,7 +167,7 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	}
 	procedure := `"procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`
 	logtest.Clean(t, log,
-		`"msg":"panic",`+procedure+`,"panic":"*errors.errorString","frames":[`,
+		`"msg":"`+logging.Panicked+`",`+procedure+`,"panic":"*errors.errorString","frames":[`,
 		// tests build without -trimpath, so the file's path is absolute here
 		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 /`,
 		`/server/api/api_test.go:`,
@@ -243,7 +243,7 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	}
 	ts.Close()
 
-	logtest.Clean(t, log, `"msg":"panic","frames":[`,
+	logtest.Clean(t, log, `"msg":"`+logging.Panicked+`","frames":[`,
 		`"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 /`,
 		`/server/api/api_test.go:`)
 	if out := log.String(); strings.Contains(out, "127.0.0.1") || strings.Contains(out, "0x") {
