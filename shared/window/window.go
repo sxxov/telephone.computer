@@ -1,19 +1,13 @@
-// Package window is what the core's planner and the server's pipeline agree on about a memory window: its kinds, its
-// key and its bounds. The planner cuts windows within the bounds, and the server admits only windows within them.
+// Package window is what the core's planner and the server's pipeline agree on about a memory window: its key, its
+// bounds and how its text is measured against them. Its kinds are the server API's (api.v1.WindowKind). The planner
+// cuts windows within the bounds, and the server admits only windows within them.
 package window
 
-import "telephone.computer/shared/digest"
+import (
+	"unicode/utf8"
 
-// Kind is why a window was cut.
-type Kind string
-
-const (
-	// Live carries messages as they arrive.
-	Live Kind = "live"
-	// History carries the phone's import of older messages.
-	History Kind = "history"
-	// Edit carries a message's new revision, which is extracted again.
-	Edit Kind = "edit"
+	"telephone.computer/shared/digest"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 )
 
 // Source names one message part, at one revision, that a window carries.
@@ -25,16 +19,38 @@ type Source struct {
 	Revision string
 }
 
-// Key is the window_key: the digest of the chat key, the kind and each source's message, part and revision, in
-// window order. It holds no content and nothing one device alone knows, so a window keeps its key when it is planned
-// again after a restart, the server single-flights and acknowledges uploads by it, and a later edit of a message is a
-// new window.
-func Key(chatKey string, kind Kind, sources []Source) string {
+// Key is the window_key: the digest of the chat key, the kind by its stored name ("live", "history" or "edit") and
+// each source's message, part and revision, in window order. It holds no content and nothing one device alone knows,
+// so a window keeps its key when it is planned again after a restart, the server single-flights and acknowledges
+// uploads by it, and a later edit of a message is a new window. A kind with no stored name, WINDOW_KIND_UNSPECIFIED,
+// is a programming error, and Key panics: the schema's rules refuse it in a request.
+func Key(chatKey string, kind apiv1.WindowKind, sources []Source) string {
+	name, err := kind.Value()
+	if err != nil {
+		panic(err)
+	}
 	ids := make([]any, len(sources))
 	for index, source := range sources {
 		ids[index] = []string{source.MessageID, source.PartID, source.Revision}
 	}
-	return digest.Sum(digest.WindowKey, []any{chatKey, string(kind), ids})
+	return digest.Sum(digest.WindowKey, []any{chatKey, name, ids})
+}
+
+// Tokens is how many tokens text counts against TokensMax: one for every four ASCII bytes, rounded up, and one for
+// every other character. English and Malay run near four characters a token and Chinese near one, so the count is
+// close for both and high for accented Latin, which tokenizers split at about two characters a token. It reads no
+// model's tokenizer, so the planner and the server's admission count alike, and an estimate from above never makes a
+// window the server must split.
+func Tokens(text string) int {
+	ascii, other := 0, 0
+	for _, char := range text {
+		if char < utf8.RuneSelf {
+			ascii++
+		} else {
+			other++
+		}
+	}
+	return (ascii+3)/4 + other
 }
 
 // MessagesMax bounds one window's messages. The token budget alone would admit thousands of short messages ("ok", a
