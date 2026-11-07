@@ -226,7 +226,7 @@ func TestTheQueueAgesWhileItsOldestWorkKeepsFailing(t *testing.T) {
 			time.Sleep(Interval)
 		}
 		if age := ticker.Age(time.Now()); age != 90*Interval {
-			t.Errorf("after 90 minutes of failing, the age is %v, want 1h30m", age)
+			t.Errorf("after 90 intervals of failing, the age is %v, want %v", age, 90*Interval)
 		}
 		if err := errors.Join(schedule("email", "invite", 0), ticker.Tick(t.Context())); err != nil {
 			t.Fatal(err)
