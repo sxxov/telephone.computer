@@ -1,9 +1,11 @@
-// The test packages, the tools module that holds the codegen fixture's generated Go, and stubs of Sentry and zerolog.
+// The test packages, the tools module that holds the codegen fixture's generated Go, and stubs of Sentry, zerolog and
+// mautrix's zerolog helpers.
 go 1.27.0
 
 use (
 	.
 	../../..
+	./mauutil
 	./sentry
 	./zerolog
 )

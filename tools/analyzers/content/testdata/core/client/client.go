@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/rs/zerolog"
+	zlog "github.com/rs/zerolog/log"
+	"go.mau.fi/util/exzerolog"
 
 	fixturev1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 )
@@ -35,10 +37,16 @@ func Logging(r *fixturev1.EchoRequest, s *fixturev1.Said, n *fixturev1.Notes, c 
 	return errors.New(r.Text) // want `passes content field fixture.v1.EchoRequest.text to errors.New`
 }
 
-// Logged writes the content and the secret it holds through bridgev2's logger, which each login's Log is.
+// Logged writes the content and the secret it holds through bridgev2's logger, which each login's Log is, its global
+// logger and mautrix's helpers for it.
 func Logged(log zerolog.Logger, r *fixturev1.EchoRequest, c *fixturev1.Credential) {
 	log.Info().Str("chat", r.GetChatKey()).Msg("sending")
 	log.Info().Str("text", r.GetText()).Msg("sent")        // want `passes content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Str`
 	log.Info().Interface("credential", c).Msg("signed in") // want `passes a message holding secret field fixture.v1.Credential.token to \(\*github.com/rs/zerolog.Event\).Interface`
 	log.Info().Msg(r.Text)                                 // want `passes content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Msg`
+	log.Info().Msgf("sent %s", r.GetText())                // want `passes content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Msgf`
+	log.Info().Any("request", r).Msg("sent")               // want `passes a message holding content field fixture.v1.EchoRequest.text to \(\*github.com/rs/zerolog.Event\).Any`
+	_ = log.With().Str("text", r.GetText()).Logger()       // want `passes content field fixture.v1.EchoRequest.text to \(github.com/rs/zerolog.Context\).Str`
+	zlog.Print(r.GetText())                                // want `passes content field fixture.v1.EchoRequest.text to github.com/rs/zerolog/log.Print`
+	exzerolog.AddStr(zerolog.Arr(), r.GetText())           // want `passes content field fixture.v1.EchoRequest.text to go.mau.fi/util/exzerolog.AddStr`
 }
