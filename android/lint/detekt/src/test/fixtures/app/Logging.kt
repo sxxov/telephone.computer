@@ -4,7 +4,9 @@ import android.util.EventLog // want "^PrintOrLog: import android.util.EventLog 
 import android.util.Log // want "^PrintOrLog: import android.util.Log prints"
 import android.util.Log as Logcat // want "^PrintOrLog: import android.util.Log as Logcat prints"
 import android.util.LogPrinter // want "^PrintOrLog: import android.util.LogPrinter prints"
+import java.lang.System as Platform // want "^PrintOrLog: import java.lang.System as Platform prints"
 import java.lang.System.out // want "^PrintOrLog: import java.lang.System.out prints"
+import java.lang.Thread as Worker // want "^PrintOrLog: import java.lang.Thread as Worker prints"
 import java.lang.Thread.dumpStack // want "^PrintOrLog: import java.lang.Thread.dumpStack prints"
 import java.util.logging.* // want "^PrintOrLog: import java.util.logging.\* prints"
 import java.util.logging.Logger // want "^PrintOrLog: import java.util.logging.Logger prints"
@@ -58,10 +60,19 @@ class Session(
             caught.printStackTrace() // want "^PrintOrLog: printStackTrace\(\) prints"
         }
 
-        // Found at their imports alone: a name too common to ban, and Log renamed.
+        // Found at their imports alone: a name too common to ban, and Log, System and Thread renamed.
         out.println(token)
         Logger.getLogger(TAG).info(token)
         Logcat.i(TAG, token)
+        Platform.out.println(token)
+        Worker.dumpStack()
+
+        // Found at their typealiases alone, below.
+        L.d(TAG, token)
+        MaybeL.d(TAG, token)
+        Sys.out.println(token)
+        Streams.err.println(token)
+        Jul.getLogger(TAG).info(token)
 
         // Allowed: a method named print or println on a value, and the words in a string.
         printer.print(token)
@@ -80,3 +91,12 @@ class Printer {
 
     fun println() = Unit
 }
+
+// A sink's class renamed by a typealias, nullable or not, is found at the alias, as an import that renames one is. An
+// alias of anything else is allowed.
+typealias L = android.util.Log // want "^PrintOrLog: typealias L = android.util.Log prints"
+typealias MaybeL = android.util.Log? // want "^PrintOrLog: typealias MaybeL = android.util.Log\? prints"
+typealias Sys = java.lang.System // want "^PrintOrLog: typealias Sys = java.lang.System prints"
+typealias Streams = System // want "^PrintOrLog: typealias Streams = System prints"
+typealias Jul = java.util.logging.Logger // want "^PrintOrLog: typealias Jul = java.util.logging.Logger prints"
+typealias Printers = List<Printer>

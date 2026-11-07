@@ -1,40 +1,47 @@
-app/Logging.kt:10: PrintOrLog: import java.util.logging.Logger prints or logs: the app writes nothing to the device log
-app/Logging.kt:11: PrintOrLog: import kotlin.io.println prints or logs: the app writes nothing to the device log
-app/Logging.kt:25: PrintOrLog: println(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:26: PrintOrLog: `println`(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:27: PrintOrLog: print(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:28: PrintOrLog: kotlin.io.println(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:29: PrintOrLog: System.out.println(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:30: PrintOrLog: System.err.print(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:31: PrintOrLog: java.lang.System.out.write(token.toByteArray()) prints or logs: the app writes nothing to the device log
-app/Logging.kt:32: PrintOrLog: System.out prints or logs: the app writes nothing to the device log
-app/Logging.kt:34: PrintOrLog: java.lang.System.err prints or logs: the app writes nothing to the device log
-app/Logging.kt:36: PrintOrLog: System.`out`.println(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:37: PrintOrLog: Log.d(TAG, token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:38: PrintOrLog: android.util.Log.e(TAG, token, failure) prints or logs: the app writes nothing to the device log
-app/Logging.kt:39: PrintOrLog: LogPrinter(priority, TAG).println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:100: PrintOrLog: typealias Streams = System prints or logs: the app writes nothing to the device log
+app/Logging.kt:101: PrintOrLog: typealias Jul = java.util.logging.Logger prints or logs: the app writes nothing to the device log
+app/Logging.kt:10: PrintOrLog: import java.lang.Thread.dumpStack prints or logs: the app writes nothing to the device log
+app/Logging.kt:11: PrintOrLog: import java.util.logging.* prints or logs: the app writes nothing to the device log
+app/Logging.kt:12: PrintOrLog: import java.util.logging.Logger prints or logs: the app writes nothing to the device log
+app/Logging.kt:13: PrintOrLog: import kotlin.io.println prints or logs: the app writes nothing to the device log
+app/Logging.kt:27: PrintOrLog: println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:28: PrintOrLog: `println`(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:29: PrintOrLog: print(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:30: PrintOrLog: kotlin.io.println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:31: PrintOrLog: System.out.println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:32: PrintOrLog: System.err.print(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:33: PrintOrLog: java.lang.System.out.write(token.toByteArray()) prints or logs: the app writes nothing to the device log
+app/Logging.kt:34: PrintOrLog: System.out prints or logs: the app writes nothing to the device log
+app/Logging.kt:36: PrintOrLog: java.lang.System.err prints or logs: the app writes nothing to the device log
+app/Logging.kt:38: PrintOrLog: System.`out`.println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:39: PrintOrLog: Log.d(TAG, token) prints or logs: the app writes nothing to the device log
 app/Logging.kt:3: PrintOrLog: import android.util.EventLog prints or logs: the app writes nothing to the device log
-app/Logging.kt:40: PrintOrLog: LogPrinter(priority, TAG) prints or logs: the app writes nothing to the device log
-app/Logging.kt:41: PrintOrLog: android.util.LogPrinter(priority, TAG).println(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:42: PrintOrLog: EventLog.writeEvent(priority, token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:43: PrintOrLog: android.util.EventLog.writeEvent(priority, token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:44: PrintOrLog: java.util.logging.Logger.getLogger(TAG).info(token) prints or logs: the app writes nothing to the device log
-app/Logging.kt:45: PrintOrLog: printStackTrace() prints or logs: the app writes nothing to the device log
-app/Logging.kt:46: PrintOrLog: Thread.dumpStack() prints or logs: the app writes nothing to the device log
-app/Logging.kt:47: PrintOrLog: java.lang.Thread.dumpStack() prints or logs: the app writes nothing to the device log
-app/Logging.kt:48: PrintOrLog: dumpStack() prints or logs: the app writes nothing to the device log
-app/Logging.kt:49: PrintOrLog: ::println prints or logs: the app writes nothing to the device log
+app/Logging.kt:40: PrintOrLog: android.util.Log.e(TAG, token, failure) prints or logs: the app writes nothing to the device log
+app/Logging.kt:41: PrintOrLog: LogPrinter(priority, TAG).println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:42: PrintOrLog: LogPrinter(priority, TAG) prints or logs: the app writes nothing to the device log
+app/Logging.kt:43: PrintOrLog: android.util.LogPrinter(priority, TAG).println(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:44: PrintOrLog: EventLog.writeEvent(priority, token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:45: PrintOrLog: android.util.EventLog.writeEvent(priority, token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:46: PrintOrLog: java.util.logging.Logger.getLogger(TAG).info(token) prints or logs: the app writes nothing to the device log
+app/Logging.kt:47: PrintOrLog: printStackTrace() prints or logs: the app writes nothing to the device log
+app/Logging.kt:48: PrintOrLog: Thread.dumpStack() prints or logs: the app writes nothing to the device log
+app/Logging.kt:49: PrintOrLog: java.lang.Thread.dumpStack() prints or logs: the app writes nothing to the device log
 app/Logging.kt:4: PrintOrLog: import android.util.Log prints or logs: the app writes nothing to the device log
-app/Logging.kt:50: PrintOrLog: System.out prints or logs: the app writes nothing to the device log
-app/Logging.kt:51: PrintOrLog: Log::v prints or logs: the app writes nothing to the device log
-app/Logging.kt:52: PrintOrLog: Log.w(TAG, it) prints or logs: the app writes nothing to the device log
-app/Logging.kt:54: PrintOrLog: Thread::dumpStack prints or logs: the app writes nothing to the device log
-app/Logging.kt:58: PrintOrLog: printStackTrace() prints or logs: the app writes nothing to the device log
+app/Logging.kt:50: PrintOrLog: dumpStack() prints or logs: the app writes nothing to the device log
+app/Logging.kt:51: PrintOrLog: ::println prints or logs: the app writes nothing to the device log
+app/Logging.kt:52: PrintOrLog: System.out prints or logs: the app writes nothing to the device log
+app/Logging.kt:53: PrintOrLog: Log::v prints or logs: the app writes nothing to the device log
+app/Logging.kt:54: PrintOrLog: Log.w(TAG, it) prints or logs: the app writes nothing to the device log
+app/Logging.kt:56: PrintOrLog: Thread::dumpStack prints or logs: the app writes nothing to the device log
 app/Logging.kt:5: PrintOrLog: import android.util.Log as Logcat prints or logs: the app writes nothing to the device log
+app/Logging.kt:60: PrintOrLog: printStackTrace() prints or logs: the app writes nothing to the device log
 app/Logging.kt:6: PrintOrLog: import android.util.LogPrinter prints or logs: the app writes nothing to the device log
-app/Logging.kt:7: PrintOrLog: import java.lang.System.out prints or logs: the app writes nothing to the device log
-app/Logging.kt:8: PrintOrLog: import java.lang.Thread.dumpStack prints or logs: the app writes nothing to the device log
-app/Logging.kt:9: PrintOrLog: import java.util.logging.* prints or logs: the app writes nothing to the device log
+app/Logging.kt:7: PrintOrLog: import java.lang.System as Platform prints or logs: the app writes nothing to the device log
+app/Logging.kt:8: PrintOrLog: import java.lang.System.out prints or logs: the app writes nothing to the device log
+app/Logging.kt:97: PrintOrLog: typealias L = android.util.Log prints or logs: the app writes nothing to the device log
+app/Logging.kt:98: PrintOrLog: typealias MaybeL = android.util.Log? prints or logs: the app writes nothing to the device log
+app/Logging.kt:99: PrintOrLog: typealias Sys = java.lang.System prints or logs: the app writes nothing to the device log
+app/Logging.kt:9: PrintOrLog: import java.lang.Thread as Worker prints or logs: the app writes nothing to the device log
 feature/sample/Motion.kt:16: AdHocAnimation: animateFloatAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:17: AdHocAnimation: animateColorAsState animates ad hoc: animate through designsystem's motion
 feature/sample/Motion.kt:18: AdHocAnimation: animateIntAsState animates ad hoc: animate through designsystem's motion

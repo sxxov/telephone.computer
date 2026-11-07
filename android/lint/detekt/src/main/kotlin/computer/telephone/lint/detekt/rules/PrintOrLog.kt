@@ -13,15 +13,19 @@ import org.jetbrains.kotlin.psi.KtElement
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtImportList
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtQualifiedExpression
+import org.jetbrains.kotlin.psi.KtTypeAlias
+import org.jetbrains.kotlin.psi.KtUserType
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
 // print and dumpStack on their own, printStackTrace on any receiver, and any expression that names a sink (System.out,
 // System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and EventLog, java.util.logging),
-// by its short name or written out, however it is used. A method named print on a value is not banned, as on iOS. It
-// reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the detekt
-// run (lint/detekt's JavaExec) passes no --classpath.
+// by its short name or written out, however it is used. It finds a sink's class renamed too, by an import or a
+// typealias, since a call through the new name spells no sink. A method named print on a value is not banned, as on
+// iOS. It reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the
+// detekt run (lint/detekt's JavaExec) passes no --classpath.
 class PrintOrLog(
     config: Config,
 ) : Rule(config) {
@@ -64,11 +68,22 @@ class PrintOrLog(
     }
 
     // An import of a sink or of anything under one, renamed or not: import android.util.Log as Logcat, import
-    // java.util.logging.*. Its names are not visited again as expressions.
+    // java.util.logging.*. Its names are not visited again as expressions. Kotlin imports System and Thread by default,
+    // so an import of either only renames it: import java.lang.System as Platform.
     override fun visitImportList(importList: KtImportList) {
         importList.imports
-            .filter { sink(it.importedFqName?.asString()) }
+            .filter { sinkClass(it.importedFqName?.asString()) }
             .forEach { report(it, "import ${it.importPath}") }
+    }
+
+    // A typealias of a sink's class, whose name then spells none: typealias L = android.util.Log, then L.d(...).
+    override fun visitTypeAlias(typeAlias: KtTypeAlias) {
+        super.visitTypeAlias(typeAlias)
+        val type = typeAlias.getTypeReference() ?: return
+        val element = type.typeElement.let { (it as? KtNullableType)?.innerType ?: it }
+        if (element is KtUserType && sinkClass(element.spelled())) {
+            report(type, "typealias ${typeAlias.name} = ${type.text}")
+        }
     }
 
     // The name an expression spells: a.b.c for names joined by dots, a call by its callee's, each as it is read,
@@ -80,6 +95,12 @@ class PrintOrLog(
             is KtQualifiedExpression -> dotted(receiverExpression.spelled(), selectorExpression?.spelled())
             else -> null
         }
+
+    // The name a type spells, a.b.C, as an expression's is read: without backticks or type arguments.
+    private fun KtUserType.spelled(): String? {
+        val outer = qualifier ?: return referencedName
+        return dotted(outer.spelled(), referencedName)
+    }
 
     private fun dotted(
         receiver: String?,
@@ -108,5 +129,11 @@ class PrintOrLog(
 
         // Whether a name is a sink's, or a member reached through one.
         fun sink(name: String?) = name != null && sinks.any { name == it || name.startsWith("$it.") }
+
+        // System and Thread, by their short names and written out: no sink themselves, but the classes that hold some.
+        val holders = listOf("System", "Thread").flatMap { listOf(it, "java.lang.$it") }
+
+        // Whether a name is a sink's, a member reached through one, or a class that holds one.
+        fun sinkClass(name: String?) = sink(name) || name in holders
     }
 }
