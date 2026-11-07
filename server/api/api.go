@@ -54,6 +54,11 @@ var ReadTimeout = time.Duration(RequestBytesMax) * 8 * time.Second / uploadBitsM
 // reads up to this plus 4 KiB before it refuses the request with 431.
 const HeaderBytesMax = 16 << 10
 
+// ReadHeaderTimeout bounds reading a request's header block, so a client that sends its headers slowly holds a
+// connection's goroutine for no longer. The largest block, HeaderBytesMax, arrives in about a tenth of a second at
+// uploadBitsMin; the rest is room for a slow network.
+const ReadHeaderTimeout = 5 * time.Second
+
 // Panicked is the message of a call that panicked, which the restore drill's forced panic logs too.
 const Panicked = "panic"
 
@@ -93,13 +98,13 @@ func (m *Mux) Handle(pattern string, h http.Handler) { m.mux.Handle(pattern, h) 
 
 func (m *Mux) ServeHTTP(w http.ResponseWriter, r *http.Request) { m.mux.ServeHTTP(w, r) }
 
-// NewServer returns the HTTP server for handler, which reads a request's headers within 5 s and the whole request
-// within ReadTimeout, and refuses a header block over HeaderBytesMax. net/http's own messages, a recovered panic among
-// them, go through logging.HTTPErrors.
+// NewServer returns the HTTP server for handler, which reads a request's headers within ReadHeaderTimeout and the
+// whole request within ReadTimeout, and refuses a header block over HeaderBytesMax. net/http's own messages, a
+// recovered panic among them, go through logging.HTTPErrors.
 func NewServer(handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
+		ReadHeaderTimeout: ReadHeaderTimeout,
 		ReadTimeout:       ReadTimeout,
 		MaxHeaderBytes:    HeaderBytesMax,
 		ErrorLog:          slog.NewLogLogger(logging.HTTPErrors(logger), slog.LevelError),
