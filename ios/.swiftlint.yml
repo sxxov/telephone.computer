@@ -92,13 +92,15 @@ custom_rules:
     severity: error
 
   # Anywhere in the app, nothing prints or logs: a secret or a message's text could reach the device's log or a
-  # crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, dump without a stream of
-  # its own (it writes to standard output), NSLog, os_log and os's Logger. A method of that name on a value, or one
-  # declared, is not banned; Swift.print is.
+  # crash report, and the app has no logger that keeps them out. Banned: print, debugPrint, and dump without a stream
+  # of its own (it writes to standard output), called or passed as a value, through Swift or in backticks; NSLog and
+  # NSLogv, through Foundation or not; and importing os or OSLog, whole or one symbol, which alone brings os_log,
+  # os_signpost, Logger and OSSignposter into scope, however they are then named. A method of that name on a value,
+  # one declared, and an argument label are not banned.
   print_or_log:
     name: Print or log
     regex: >-
-      (?<![\w.]|func\s)(?:(?:Swift\.)?(?:print|debugPrint)\s*\(|(?:Swift\.)?dump\s*\((?![^)\n]*\bto:)|(?:NSLogv?|os_log)\s*\(|(?:os\.)?Logger\s*\()
+      (?<![\w.`]|func\s)(?:(?:Swift\.)?`?(?:print|debugPrint)`?(?![\w`]|\s*:)|(?:Swift\.)?`?dump`?(?![\w`]|\s*:|\s*\([^)\n]*\bto:)|(?:Foundation\.)?`?NSLogv?`?(?![\w`]|\s*:))|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b
     excluded_match_kinds: [comment, doccomment, comment.mark, comment.url, doccomment.field, string]
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error
