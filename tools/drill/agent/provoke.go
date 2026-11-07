@@ -28,9 +28,12 @@ const (
 	fillerName = ".drill-filler"
 	// fullPercent is how full the late step makes the volume: past alert.DiskPercent.
 	fullPercent = alert.DiskPercent + 5
-	// settle bounds how long undo waits for the copy to catch up: control.db's pass, a minute's tenant files pass, and
-	// room for the copy of control.db at its slow step's size.
-	settle = 3 * time.Minute
+	// slowCopy is how long a pass may take to copy control.db at the slow step's size, rounded up: the drill's slow
+	// passes copied up to 84 MB in 18 s, about 28 s at the whole filler's 126 MB.
+	slowCopy = 30 * time.Second
+	// settle bounds how long undo waits for the copy to catch up: a pass of each set, which starts within its
+	// interval, and two slow copies of control.db, the one in flight when undo ends and the one after it.
+	settle = replica.ControlEvery + replica.TenantsEvery + 2*slowCopy
 )
 
 // provoke does one step of making each alert fire on the server's machine (tools/drill's alerts phase):
