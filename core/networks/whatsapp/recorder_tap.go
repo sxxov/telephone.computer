@@ -162,8 +162,9 @@ type capture struct {
 	client *whatsmeow.Client
 }
 
-// OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification the chunk it names. A
-// chunk inline in the notification is recorded with it.
+// OnWhatsAppEvent records an event as whatsmeow dispatched it, and after a history notification from the account
+// itself the chunk it names. whatsmeow and the connector take history only from the account itself, so the chunk of
+// anyone else's notification is not fetched. A chunk inline in the notification is recorded with it.
 func (c capture) OnWhatsAppEvent(event any) {
 	c.tap.observe(replay.KindEvent, event, func() {
 		c.tap.record(replay.KindEvent, event)
@@ -172,8 +173,8 @@ func (c capture) OnWhatsAppEvent(event any) {
 	if !ok {
 		return
 	}
-	if notice := message.Message.GetProtocolMessage().GetHistorySyncNotification(); notice != nil &&
-		notice.InitialHistBootstrapInlinePayload == nil {
+	if notice := message.Message.GetProtocolMessage().GetHistorySyncNotification(); message.Info.IsFromMe &&
+		notice != nil && notice.InitialHistBootstrapInlinePayload == nil {
 		c.tap.observe(replay.KindHistoryChunk, (*events.HistorySync)(nil), func() {
 			c.recordHistoryChunk(notice)
 		})

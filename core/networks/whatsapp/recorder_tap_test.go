@@ -246,18 +246,20 @@ func historyIDs(chunk *events.HistorySync) []string {
 // A history notification's chunk is fetched in the client's dispatch, with whatsmeow's Download from WhatsApp's media
 // host, and recorded after the notification, decoded and scrubbed under the recording's key: none of its
 // conversations' or messages' ids survive. A chunk the host no longer holds is recorded as a failure of its kind, and a
-// chunk inline in its notification is not fetched. The phone uploads the pairing-history case's chunk to the fake.
+// chunk inline in its notification is not fetched. Nor is the chunk of a notification from anyone but the account
+// itself, which whatsmeow and the connector both ignore. The phone uploads the pairing-history case's chunk to the fake.
 func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
-		inline, gone bool
-		want         []string
+		inline, gone, fromOther bool
+		want                    []string
 	}{
 		"on the media host": {
 			want: []string{"event *events.Message", "history_chunk *events.HistorySync with every conversation"}},
 		"gone from the media host": {gone: true,
 			want: []string{"event *events.Message", "history_chunk *replay.Failure history_chunk media_gone"}},
-		"inline": {inline: true, want: []string{"event *events.Message"}},
+		"inline":            {inline: true, want: []string{"event *events.Message"}},
+		"from someone else": {fromOther: true, want: []string{"event *events.Message"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -296,6 +298,7 @@ func TestAHistoryNotificationsChunkIsFetchedAndRecordedAfterIt(t *testing.T) {
 						server.Expire(upload.DirectPath)
 					}
 					pointAt(uploaded.Message.GetProtocolMessage().GetHistorySyncNotification(), upload)
+					uploaded.Info.IsFromMe = !test.fromOther
 					message = uploaded
 				}
 				hook.OnWhatsAppEvent(message)
