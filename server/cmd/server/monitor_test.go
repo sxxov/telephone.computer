@@ -92,10 +92,10 @@ func runServer(ctx context.Context, test, end, dir, replica string, serverLog io
 	return code, errors.Join(err, stderr.Close())
 }
 
-// asServer runs as the server when this process is the child runServer started for t, and then ends as its case says,
-// once it serves; the process ends there.
-func asServer(t testing.TB) {
-	args, ok := killtest.ChildOf(t.Name())
+// asServer runs as the server when this process is the child runServer started for the test named test, and then ends
+// as its case says, once it serves; the process ends there.
+func asServer(test string) {
+	args, ok := killtest.ChildOf(test)
 	if !ok || len(args) != 3 {
 		return
 	}
@@ -159,7 +159,8 @@ func keys(what string, decoded map[string]json.RawMessage, want []string) error 
 // those its value forges.
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
-	asServer(t)
+	test := t.Name() // the test each case's server runs as, not the case's
+	asServer(test)
 	crashed := `"level":"ERROR","msg":"` + logging.Crashed + `","panic":"` + logging.CrashType + `","frames":`
 	event := []string{
 		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
@@ -185,8 +186,8 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			sent := sentrytest.Judged(sentrytest.Project, leaks, sentrytest.Taken, onlyFrames,
 				slices.Concat(event, tc.event)...)
 			reports := sentry.New(sentrytest.Project, httpstub.New(t, sent), logging.New(log))
-			code, err := runServer(t.Context(), "TestACrashIsReportedAsItsFramesAlone", name, t.TempDir(), t.TempDir(),
-				serverLog, logging.NewReporting(log, reports))
+			code, err := runServer(t.Context(), test, name, t.TempDir(), t.TempDir(), serverLog,
+				logging.NewReporting(log, reports))
 			if err != nil || code != 2 {
 				t.Fatalf("the monitor ended with %d, %v; want the crash's 2. The server's log:\n%s", code, err, serverLog)
 			}
@@ -216,7 +217,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 // whatever name it was started under, here one no file has. The test signals its own process and renames it, so it
 // runs alone.
 func TestAStopSignalReachesTheServer(t *testing.T) {
-	asServer(t)
+	asServer(t.Name())
 	name := os.Args[0]
 	os.Args[0] = "telephone-computer-no-such-binary"
 	t.Cleanup(func() { os.Args[0] = name })
