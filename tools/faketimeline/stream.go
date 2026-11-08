@@ -19,7 +19,8 @@ import (
 // milliseconds.
 const updateWait = 5 * time.Second
 
-// Kind is what one frame does to the timeline.
+// Kind is what one frame does to the timeline. Snapshot is declared first and Delete last, and the code walks the
+// kinds from one to the other: a new kind goes between them.
 type Kind int
 
 const (

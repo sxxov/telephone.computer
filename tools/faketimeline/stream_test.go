@@ -60,9 +60,9 @@ func TestTheFileHoldsWhatTheStoreSentWhileTheChatGrewToItsRows(t *testing.T) {
 				if len(updates[0].Rows) != snapshotRows {
 					t.Errorf("the snapshot holds %d rows, want %d", len(updates[0].Rows), snapshotRows)
 				}
-				for kind := range kindNames {
-					if !slices.ContainsFunc(frames, func(f Frame) bool { return f.Kind == Kind(kind) }) {
-						t.Errorf("no %s", Kind(kind))
+				for kind := Snapshot; kind <= Delete; kind++ {
+					if !slices.ContainsFunc(frames, func(f Frame) bool { return f.Kind == kind }) {
+						t.Errorf("no %s", kind)
 					}
 				}
 

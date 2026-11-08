@@ -121,24 +121,22 @@ func (g *generator) pick() (Kind, bool) {
 			weights[Ticks] += step.weight
 		}
 	}
+	// The events are the kinds declared from Prepend through Delete, weighed in that order.
 	total := 0
-	for _, kind := range kinds {
+	for kind := Prepend; kind <= Delete; kind++ {
 		total += weights[kind]
 	}
 	if total == 0 {
 		return 0, false
 	}
 	n := g.random.IntN(total)
-	for _, kind := range kinds {
+	for kind := Prepend; kind <= Delete; kind++ {
 		if n -= weights[kind]; n < 0 {
 			return kind, true
 		}
 	}
 	panic("unreachable: n is below total")
 }
-
-// kinds is every kind but Snapshot, in the order pick weighs them.
-var kinds = []Kind{Prepend, Incoming, Send, Ticks, Gap, Edit, Delete}
 
 // tickStep is one step a Ticks frame moves the user's messages by: from a status to the next, weighted by how soon it
 // comes.

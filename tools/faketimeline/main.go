@@ -89,11 +89,11 @@ func summarize(w io.Writer, frames []Frame, rows int, out string, size int, dryR
 		count[frame.Kind]++
 	}
 	_, _ = fmt.Fprintf(w, "faketimeline: %d updates (", len(frames))
-	for kind := range kindNames {
-		if kind > 0 {
+	for kind := Snapshot; kind <= Delete; kind++ {
+		if kind > Snapshot {
 			_, _ = fmt.Fprint(w, ", ")
 		}
-		_, _ = fmt.Fprintf(w, "%d %s", count[Kind(kind)], Kind(kind))
+		_, _ = fmt.Fprintf(w, "%d %s", count[kind], kind)
 	}
 	where := "to " + out
 	if dryRun {
