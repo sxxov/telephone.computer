@@ -18,6 +18,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 
+	"telephone.computer/core/replay/layout"
 	"telephone.computer/core/replay/replaytest"
 )
 
@@ -26,7 +27,7 @@ import (
 // review, or never reviewed, fails here.
 func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, path string) {
+	replaytest.Each(t, func(t *testing.T, path string, _ []byte) {
 		if err := CheckReviewed(path); err != nil {
 			t.Error(err)
 		}
@@ -50,11 +51,11 @@ var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "struct
 func unstampedOutput(testdata string) ([]string, error) {
 	var problems []string
 	err := filepath.WalkDir(testdata, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) == ".review" {
+		if err != nil || entry.IsDir() || filepath.Ext(path) == layout.StampSuffix {
 			return err
 		}
 		if filepath.Dir(path) == filepath.Clean(testdata) {
-			if filepath.Ext(path) == ".golden" && !slices.Contains(reviewedLists, entry.Name()) {
+			if filepath.Ext(path) == layout.Golden && !slices.Contains(reviewedLists, entry.Name()) {
 				problems = append(problems, path+": a golden made from a recording goes under testdata/<network>/")
 			}
 			return nil
@@ -123,8 +124,8 @@ func rewrite(recording []byte, change func(value any)) ([]byte, error) {
 // mapped JIDs, masked names.
 func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, path string) {
-		raw, entries, err := readCase(path)
+	replaytest.Each(t, func(t *testing.T, _ string, raw []byte) {
+		entries, err := ReadRecording(bytes.NewReader(raw))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,9 +159,9 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 // leakable is a recording that holds every kind of value a scrubber bug
 // could leave: the history case's messages and the sends, recorded again
 // as one.
-func leakable(t *testing.T, root string) ([]byte, error) {
-	_, history, historyErr := readCase(replaytest.Path(root, whatsApp, "pairing-history"))
-	_, sends, sendsErr := readCase(replaytest.Path(root, whatsApp, "app-sends"))
+func leakable(t *testing.T) ([]byte, error) {
+	history, historyErr := seedCase(t, "pairing-history")
+	sends, sendsErr := seedCase(t, "app-sends")
 	if err := errors.Join(historyErr, sendsErr); err != nil {
 		return nil, err
 	}
@@ -175,7 +176,7 @@ func leakable(t *testing.T, root string) ([]byte, error) {
 // for a person to judge. Approve refuses the recording.
 func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	t.Parallel()
-	recording, err := leakable(t, replaytest.Root(t))
+	recording, err := leakable(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +245,7 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	if len(review.Anomalies) != 7 {
 		t.Errorf("%d anomalies, want 7:\n%s", len(review.Anomalies), strings.Join(review.Anomalies, "\n"))
 	}
-	if Approve(replaytest.Stage(t, leaked, cleanReport, ReportPath), Approver) == nil {
+	if Approve(replaytest.Stage(t, leaked, cleanReport), Approver) == nil {
 		t.Fatal("a recording with anomalies was approved")
 	}
 }
@@ -317,7 +318,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), report, ReportPath)
+			path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), report)
 			err := Approve(path, Approver)
 			clean := name == "a clean report"
 			if clean != (err == nil) || clean != (CheckReviewed(path) == nil) {
@@ -329,7 +330,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 
 func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	t.Parallel()
-	path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), cleanReport, ReportPath)
+	path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), cleanReport)
 	if CheckReviewed(path) == nil {
 		t.Fatal("an unstamped recording passed")
 	}
@@ -362,13 +363,13 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 	t.Parallel()
 	recording := replaytest.Case(t, whatsApp, "app-send-audio")
-	path := replaytest.Stage(t, recording, cleanReport, ReportPath)
+	path := replaytest.Stage(t, recording, cleanReport)
 	reviewed, err := ReviewedDigest(append(bytes.Clone(recording), "\uFFFD"...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	stamp, err := json.Marshal(Stamp{Digest: reviewed, Reviewer: Approver, Reviewed: "2026-11-03"})
-	err = errors.Join(err, os.WriteFile(path+".review", stamp, 0o600))
+	err = errors.Join(err, os.WriteFile(path+layout.StampSuffix, stamp, 0o600))
 	for _, invalid := range []byte{0xfe, 0xff} {
 		if err := errors.Join(err, os.WriteFile(path, append(bytes.Clone(recording), invalid), 0o600)); err != nil {
 			t.Fatal(err)
@@ -385,7 +386,7 @@ func TestAStampForUFFFDDoesNotCoverAByteThatIsNotUTF8(t *testing.T) {
 func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
 	recording := replaytest.Case(t, whatsApp, "app-send-audio")
-	path := replaytest.Stage(t, recording, cleanReport, ReportPath)
+	path := replaytest.Stage(t, recording, cleanReport)
 	if Approve(path, "mautrix-engineer") == nil {
 		t.Error("the author approved their own recording")
 	}
@@ -404,7 +405,7 @@ func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path+".review", encoded, 0o600); err != nil {
+		if err := os.WriteFile(path+layout.StampSuffix, encoded, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if CheckReviewed(path) == nil {

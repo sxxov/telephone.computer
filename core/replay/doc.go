@@ -1,6 +1,6 @@
 // Package replay records WhatsApp's protocol events below the connector and
 // scrubs them into fixtures that are safe to commit (RFC §9.2). It depends on
-// whatsmeow, protobuf and shared/digest alone. Outside it, only tests and
+// whatsmeow, protobuf, shared/digest and its own layout alone. Outside it, only tests and
 // files that only the recorder build compiles import it (the layers
 // analyzer), so no release build records.
 //

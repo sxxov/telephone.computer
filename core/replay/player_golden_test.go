@@ -9,7 +9,6 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 
-	"telephone.computer/core/replay/replaytest"
 	"telephone.computer/shared/goldentest"
 )
 
@@ -19,7 +18,7 @@ import (
 // TestEveryCommittedRecordingIsReviewed holds every golden under testdata/<network>/ to.
 func TestASeedCaseReplaysIntoASinkTheSameEveryTime(t *testing.T) {
 	t.Parallel()
-	_, entries, err := readCase(replaytest.Path(replaytest.Root(t), whatsApp, "phone-sends"))
+	entries, err := seedCase(t, "phone-sends")
 	if err != nil {
 		t.Fatal(err)
 	}

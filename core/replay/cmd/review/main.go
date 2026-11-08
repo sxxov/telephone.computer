@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"telephone.computer/core/replay"
+	"telephone.computer/core/replay/layout"
 )
 
 func main() {
@@ -49,7 +50,7 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	}
 	for _, path := range paths {
 		summary, stamp := review, replay.Approve
-		if filepath.Ext(path) == golden {
+		if filepath.Ext(path) == layout.Golden {
 			summary, stamp = whole, replay.ApproveOutput
 		}
 		text, err := summary(path, against)
@@ -69,9 +70,6 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 	return nil
 }
 
-// golden is the extension of output made from a recording, which the Approver stamps too.
-const golden = ".golden"
-
 // waiting are the files args name: each file as given, and every recording (.jsonl) and golden under each folder that
 // the Approver's stamp does not cover. A folder where none waits names none; no file at all is an error.
 func waiting(args []string) ([]string, error) {
@@ -87,7 +85,7 @@ func waiting(args []string) ([]string, error) {
 		}
 		err = filepath.WalkDir(arg, func(path string, entry fs.DirEntry, err error) error {
 			ext := filepath.Ext(path)
-			if err == nil && !entry.IsDir() && (ext == ".jsonl" || ext == golden) && replay.CheckReviewed(path) != nil {
+			if err == nil && !entry.IsDir() && (ext == layout.Extension || ext == layout.Golden) && replay.CheckReviewed(path) != nil {
 				paths = append(paths, path)
 			}
 			return err

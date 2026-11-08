@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"telephone.computer/core/replay/layout"
 	"telephone.computer/shared/digest"
 )
 
@@ -222,7 +223,7 @@ const Approver = "security-engineer"
 
 // Approve stamps the recording at path as reviewed by reviewer, who must be
 // the Approver. It refuses a recording with withheld lines or any anomaly,
-// and one whose report (ReportPath) is missing, does not count lost
+// and one whose report (layout.ReportPath) is missing, does not count lost
 // observations, or counts any: an observation lost at the recording's end
 // leaves no gap in the line numbers, and the report is its one trace.
 func Approve(path, reviewer string) error {
@@ -271,7 +272,7 @@ func writeStamp(path, sum, reviewer string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path+".review", append(stamp, '\n'), 0o644)
+	return os.WriteFile(path+layout.StampSuffix, append(stamp, '\n'), 0o644)
 }
 
 // checkReport refuses the recording at path if its recorder report is missing
@@ -300,7 +301,7 @@ func CheckReviewed(path string) error {
 	if err != nil {
 		return err
 	}
-	raw, err := os.ReadFile(path + ".review")
+	raw, err := os.ReadFile(path + layout.StampSuffix)
 	if err != nil {
 		return fmt.Errorf("replay: %s has no review stamp: run the review tool", path)
 	}

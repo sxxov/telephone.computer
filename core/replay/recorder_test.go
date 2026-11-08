@@ -24,8 +24,8 @@ import (
 // (a JID's user, an id, a name, a secret) is left, however short: another key maps each anew.
 func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 	t.Parallel()
-	replaytest.Each(t, func(t *testing.T, path string) {
-		_, entries, err := readCase(path)
+	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+		entries, err := ReadRecording(bytes.NewReader(seed))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func searchable(recording []byte, entries []Entry) (string, error) {
 
 func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 	t.Parallel()
-	_, entries, err := readCase(replaytest.Path(replaytest.Root(t), whatsApp, "app-sends"))
+	entries, err := seedCase(t, "app-sends")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +107,10 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	replaytest.Each(t, func(t *testing.T, path string) {
+	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
-		_, entries, err := readCase(path)
+		entries, err := ReadRecording(bytes.NewReader(seed))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -271,10 +271,10 @@ func historyPairs(entries []Entry, i int) (map[string][2]string, error) {
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
 	held := newTally()
-	replaytest.Each(t, func(t *testing.T, path string) {
+	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
 		counts := map[string]int{}
 		defer held.add(counts)
-		_, entries, err := readCase(path)
+		entries, err := ReadRecording(bytes.NewReader(seed))
 		if err != nil {
 			t.Fatal(err)
 		}

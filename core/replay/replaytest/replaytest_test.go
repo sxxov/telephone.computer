@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+
+	"telephone.computer/core/replay/layout"
 )
 
 // A recording anywhere under a network's testdata is listed, even outside a case's folder, so the review check reads
@@ -19,15 +20,15 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 	root := t.TempDir()
 	listed := []string{
 		Path(root, "instagram", "dm"),
-		filepath.Join(root, "whatsapp", "testdata", "stray.jsonl"),
+		filepath.Join(root, "whatsapp", layout.Testdata, "stray"+layout.Extension),
 		Path(root, "whatsapp", "app-sends"),
-		filepath.Join(root, "whatsapp", "testdata", "app-sends", "deeper", "again.jsonl"),
+		filepath.Join(root, "whatsapp", layout.Testdata, "app-sends", "deeper", "again"+layout.Extension),
 	}
 	unlisted := []string{
-		Path(root, "whatsapp", "app-sends") + ".review",
-		filepath.Join(root, "whatsapp", "testdata", "app-sends", "recording.report.json"),
-		filepath.Join(root, "whatsapp", "recording.jsonl"),
-		filepath.Join(root, "whatsapp", "other", "recording.jsonl"),
+		Path(root, "whatsapp", "app-sends") + layout.StampSuffix,
+		layout.ReportPath(Path(root, "whatsapp", "app-sends")),
+		filepath.Join(root, "whatsapp", layout.CaseFile),
+		filepath.Join(root, "whatsapp", "other", layout.CaseFile),
 	}
 	for _, path := range append(slices.Clone(listed), unlisted...) {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o600)); err != nil {
@@ -47,7 +48,7 @@ func TestEveryRecordingUnderANetworksTestdataIsACase(t *testing.T) {
 func TestATreeWithoutARecordingIsAnError(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	path := filepath.Join(root, "whatsapp", "testdata", "app-sends", "recording.jsonl.review")
+	path := Path(root, "whatsapp", "app-sends") + layout.StampSuffix
 	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestTheNetworksFolderIsBesideTheNearestGoMod(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{module, deep} {
-		if got, err := networks(dir); err != nil || got != filepath.Join(module, "networks") {
+		if got, err := networks(dir); err != nil || got != filepath.Join(module, layout.Networks) {
 			t.Errorf("from %s: %q, %v", dir, got, err)
 		}
 	}
@@ -75,11 +76,10 @@ func TestTheNetworksFolderIsBesideTheNearestGoMod(t *testing.T) {
 // JSON count per entry. A nil report writes none, which a reviewer must refuse.
 func TestStageWritesTheRecordingAndItsReport(t *testing.T) {
 	t.Parallel()
-	reportPath := func(path string) string { return strings.TrimSuffix(path, ".jsonl") + ".report.json" }
 	report := map[string]int{"recorder failures": 0, "keep_token WAWebProtobufsE2E.Message.conversation": 2}
-	path := Stage(t, []byte("{\"v\":1}\n"), report, reportPath)
+	path := Stage(t, []byte("{\"v\":1}\n"), report)
 	recording, recordingErr := os.ReadFile(path)
-	written, reportErr := os.ReadFile(reportPath(path))
+	written, reportErr := os.ReadFile(layout.ReportPath(path))
 	if err := errors.Join(recordingErr, reportErr); err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +87,11 @@ func TestStageWritesTheRecordingAndItsReport(t *testing.T) {
 	if err := json.Unmarshal(written, &read); err != nil || string(recording) != "{\"v\":1}\n" || !maps.Equal(read, report) {
 		t.Errorf("staged %q with the report %q (%v)", recording, written, err)
 	}
-	bare := Stage(t, nil, nil, reportPath)
+	bare := Stage(t, nil, nil)
 	if filepath.Dir(bare) == filepath.Dir(path) {
 		t.Error("two staged recordings share a folder")
 	}
-	if _, err := os.Stat(reportPath(bare)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(layout.ReportPath(bare)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a nil report wrote a report: %v", err)
 	}
 }

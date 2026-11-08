@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
-	"os"
 	"strconv"
 	"sync"
 	"testing"
@@ -14,6 +13,8 @@ import (
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+
+	"telephone.computer/core/replay/replaytest"
 )
 
 // The seed cases (replaytest), recorded from the test number with the Mac companion and reviewed, are the recorder's
@@ -23,17 +24,10 @@ import (
 // whatsApp is the network the seed cases here are WhatsApp's under.
 const whatsApp = "whatsapp"
 
-// readCase reads the recording at path: its bytes and its typed lines.
-func readCase(path string) ([]byte, []Entry, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	entries, err := ReadRecording(bytes.NewReader(raw))
-	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return raw, entries, nil
+// seedCase is the typed lines of WhatsApp's named seed case: replaytest.Case finds and reads it, and ReadRecording, the
+// one decoder, decodes it.
+func seedCase(t testing.TB, name string) ([]Entry, error) {
+	return ReadRecording(bytes.NewReader(replaytest.Case(t, whatsApp, name)))
 }
 
 // inlineHistory is the inline history a recorded value carries, decoded, or nil when it carries none.

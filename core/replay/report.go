@@ -5,23 +5,19 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"telephone.computer/core/replay/layout"
 )
 
 // FailuresKey is the report entry that counts the observations a recorder
 // lost: a line it could not write, a tap call that panicked.
 const FailuresKey = "recorder failures"
 
-// ReportPath is where the recorder's report of the recording at path sits:
-// beside it, <start>.report.json for <start>.jsonl.
-func ReportPath(recording string) string {
-	return strings.TrimSuffix(recording, ".jsonl") + ".report.json"
-}
-
-// ReadReport reads the recorder's report of the recording at path: a count
-// per entry, as the recorder wrote it. A missing report is an error that
+// ReadReport reads the recorder's report of the recording at path
+// (layout.ReportPath): a count per entry, as the recorder wrote it. A missing report is an error that
 // errors.Is fs.ErrNotExist.
 func ReadReport(recording string) (map[string]int, error) {
-	raw, err := os.ReadFile(ReportPath(recording))
+	raw, err := os.ReadFile(layout.ReportPath(recording))
 	if err != nil {
 		return nil, err
 	}

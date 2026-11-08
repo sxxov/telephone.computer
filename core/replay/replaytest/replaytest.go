@@ -1,7 +1,8 @@
 // Package replaytest reads the networks' seed cases, the recordings the replay's tests take as input, and stages a
 // recording where a reviewer approves it. A seed case is a recording from a test account, scrubbed, reviewed and
-// committed with its stamp at core/networks/<network>/testdata/<case>/recording.jsonl (RFC 9.1). It imports nothing of
-// core/replay, so that package's own tests read the cases through it.
+// committed with its stamp at core/networks/<network>/testdata/<case>/recording.jsonl (RFC 9.1), as layout names it.
+// It imports nothing else of core/replay, so that package's own tests read the cases through it. It only finds and
+// reads a case: replay.ReadRecording is its one decoder.
 package replaytest
 
 import (
@@ -12,11 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"telephone.computer/core/replay/layout"
 )
 
 // Path is where a network's named seed case sits, under root, the core module's networks folder.
 func Path(root, network, name string) string {
-	return filepath.Join(root, network, "testdata", name, "recording.jsonl")
+	return filepath.Join(root, network, layout.Testdata, name, layout.CaseFile)
 }
 
 // Root is the core module's networks folder, found from the test's working directory, which go test sets to its
@@ -37,7 +40,7 @@ func Root(t testing.TB) string {
 func networks(dir string) (string, error) {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return filepath.Join(dir, "networks"), nil
+			return filepath.Join(dir, layout.Networks), nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -57,7 +60,8 @@ func Case(t testing.TB, network, name string) []byte {
 	return recording
 }
 
-// Cases lists every committed recording, by path in lexical order: every .jsonl file under every network's testdata,
+// Cases lists every committed recording, by path in lexical order: every recording (layout.Extension) under every
+// network's testdata,
 // wherever it sits there, so a recording outside the layout is listed too. A tree without one fails t.
 func Cases(t testing.TB) []string {
 	t.Helper()
@@ -68,17 +72,17 @@ func Cases(t testing.TB) []string {
 	return paths
 }
 
-// recordings are the .jsonl files under every network's testdata under root, in lexical order, or an error when there
+// recordings are the recordings under every network's testdata under root, in lexical order, or an error when there
 // is none.
 func recordings(root string) ([]string, error) {
-	folders, err := filepath.Glob(filepath.Join(root, "*", "testdata"))
+	folders, err := filepath.Glob(filepath.Join(root, "*", layout.Testdata))
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
 	for _, folder := range folders {
 		err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
-			if err == nil && !entry.IsDir() && filepath.Ext(path) == ".jsonl" {
+			if err == nil && !entry.IsDir() && filepath.Ext(path) == layout.Extension {
 				paths = append(paths, path)
 			}
 			return err
@@ -93,10 +97,10 @@ func recordings(root string) ([]string, error) {
 	return paths, nil
 }
 
-// Each runs check on every committed recording (Cases), each in a parallel subtest named by its path under the
-// networks folder, all under one subtest, "cases". It returns once every case has run, so a check across the cases can
-// follow it; one that counts across them counts per case and adds up under a lock.
-func Each(t *testing.T, check func(t *testing.T, path string)) {
+// Each runs check on every committed recording (Cases) with its path and its bytes, each in a parallel subtest named by
+// its path under the networks folder, all under one subtest, "cases". It returns once every case has run, so a check
+// across the cases can follow it; one that counts across them counts per case and adds up under a lock.
+func Each(t *testing.T, check func(t *testing.T, path string, recording []byte)) {
 	t.Helper()
 	root := Root(t)
 	paths := Cases(t)
@@ -108,22 +112,25 @@ func Each(t *testing.T, check func(t *testing.T, path string)) {
 			}
 			t.Run(filepath.ToSlash(name), func(t *testing.T) {
 				t.Parallel()
-				check(t, path)
+				recording, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(t, path, recording)
 			})
 		}
 	})
 }
 
 // Stage writes recording into a folder of its own, where a reviewer approves it, with the recorder's report beside it
-// at reportPath of the recording's path, as the recorder writes it, unless report is nil. It returns the recording's
-// path.
-func Stage(t testing.TB, recording []byte, report map[string]int, reportPath func(string) string) string {
+// (layout.ReportPath), as the recorder writes it, unless report is nil. It returns the recording's path.
+func Stage(t testing.TB, recording []byte, report map[string]int) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "recording.jsonl")
+	path := filepath.Join(t.TempDir(), layout.CaseFile)
 	err := os.WriteFile(path, recording, 0o600)
 	if report != nil {
 		encoded, encodeErr := json.MarshalIndent(report, "", "  ")
-		err = errors.Join(err, encodeErr, os.WriteFile(reportPath(path), append(encoded, '\n'), 0o600))
+		err = errors.Join(err, encodeErr, os.WriteFile(layout.ReportPath(path), append(encoded, '\n'), 0o600))
 	}
 	if err != nil {
 		t.Fatalf("replaytest: %v", err)
