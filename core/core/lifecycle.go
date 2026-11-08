@@ -59,6 +59,9 @@ type lifecycle struct {
 	// uploads is the foreground's upload loop, from the Foreground that starts it until the Background or Close that
 	// stops it; nil while none runs.
 	uploads *uploading
+	// passes counts the Wakes whose pass of the memory windows runs after their turn, so Close waits them out. A Wake
+	// adds itself while it has the turn, and Close waits while it has it, so neither runs while the other does.
+	passes sync.WaitGroup
 
 	// sent guards what a Foreground changes as the app sends it, before it waits for its turn.
 	sent struct {
@@ -204,44 +207,53 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 // doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
 // read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers
 // stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client refuses
-// to connect again. Once that is done, Wake runs one pass of the memory windows in the time left: it plans what
-// arrived and uploads what is due, with no live upload waiting for its summary. Foreground ends a pass at once, and a
-// refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one whose deadline has
-// passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification pass is not
-// built.
+// to connect again. Once that is done, Wake gives the turn back and runs one pass of the memory windows in the time
+// left: it plans what arrived and uploads what is due, with no live upload waiting for its summary. The pass calls the
+// host and our server, so it runs outside the turn, and no lifecycle call waits on them. Foreground ends a pass at
+// once, and a refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one whose
+// deadline has passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification pass
+// is not built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
-	if !c.enter(ctx) {
+	synced, woke := c.woken(ctx, req.GetDoorbell())
+	if !woke {
 		return &corev1.WakeResponse{}, nil
 	}
-	defer c.leave()
-	if c.life.foreground || c.ended(ctx) != nil {
-		return &corev1.WakeResponse{}, nil
-	}
-	if c.life.connected {
-		c.disconnect()
-	}
-	doorbell := req.GetDoorbell()
-	if doorbell == "" {
-		c.life.connected = true
-		// The connections end when hold disconnects them, so they keep ctx's values alone.
-		c.connect(context.WithoutCancel(ctx))
-		c.hold(ctx, refreshFor)
-		if err := c.uploadPass(ctx); err != nil {
-			return nil, err
-		}
-		return &corev1.WakeResponse{}, nil
-	}
-	var synced error
-	if ul := c.login(doorbell); ul != nil {
-		synced = pass(ctx, ul, doorbell)
-	}
+	defer c.life.passes.Done()
 	// What arrived before a background sync failed is planned and uploaded all the same.
 	if err := errors.Join(synced, c.uploadPass(ctx)); err != nil {
 		return nil, err
 	}
 	return &corev1.WakeResponse{}, nil
+}
+
+// woken is Wake's turn: it takes the turn, and reports whether the Wake runs, which it counts in passes for the pass
+// that follows the turn, with the background sync's failure, if its doorbell's login had one. A refresh, which has no
+// doorbell, connects every login for refreshFor and then disconnects them.
+func (c *Core) woken(ctx context.Context, doorbell string) (synced error, woke bool) {
+	if !c.enter(ctx) {
+		return nil, false
+	}
+	defer c.leave()
+	if c.life.foreground || c.ended(ctx) != nil {
+		return nil, false
+	}
+	if c.life.connected {
+		c.disconnect()
+	}
+	c.life.passes.Add(1)
+	if doorbell == "" {
+		c.life.connected = true
+		// The connections end when hold disconnects them, so they keep ctx's values alone.
+		c.connect(context.WithoutCancel(ctx))
+		c.hold(ctx, refreshFor)
+		return nil, true
+	}
+	if ul := c.login(doorbell); ul != nil {
+		return pass(ctx, ul, doorbell), true
+	}
+	return nil, true
 }
 
 // login is the login doorbell names, or nil.
@@ -337,12 +349,13 @@ func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedReque
 	return &corev1.NetworkChangedResponse{}, nil
 }
 
-// Close ends the core: it stops the upload loop and waits for it, disconnects the logins and closes core.sqlite, so a
-// test leaves nothing running. The core takes no call after it.
+// Close ends the core: it stops the upload loop and waits for it, and for each Wake's pass, which its deadline bounds;
+// disconnects the logins; and closes core.sqlite, so a test leaves nothing running. The core takes no call after it.
 func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
 	c.stopUploads(context.Background())
+	c.life.passes.Wait()
 	if c.life.connected {
 		c.disconnect()
 	}

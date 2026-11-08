@@ -189,3 +189,45 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		})
 	}
 }
+
+// A Wake runs its pass of the memory windows after it gives the turn back: the pass calls the host and our server, so
+// a lifecycle call sent while its upload waits on the server answers at once, and Close waits for the pass.
+func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		a, b := newClient(closed), newClient(closed)
+		dir := t.TempDir()
+		c, br, err := started(sqlitetest.Empty.Open(t), a, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sentAt := a.start.Add(-time.Hour)
+		exchanges, err := states(1, sentAt, []*apiv1.UploadWindowResponse{windowtest.Receipt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exchanges[1] = httpstub.Hung(exchanges[1])
+		c.host, c.transport = windowtest.Host{Token: "t"}.Client(), httpstub.New(t, exchanges...).Transport
+		if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: windowtest.Server}); err != nil {
+			t.Fatal(errors.Join(err, ended(c, br)))
+		}
+		errs := []error{c.store.Load().Write(t.Context(), seeded(sentAt))}
+		woken := make(chan error, 1)
+		// A doorbell that names no login runs the pass at once.
+		go func() { woken <- wake(c, `{"login":"none"}`, time.Minute) }()
+		synctest.Wait()
+		answered := make(chan error, 1)
+		go func() { answered <- network(true)(c, a, b) }()
+		synctest.Wait()
+		select {
+		case err := <-answered:
+			errs = append(errs, err)
+		default:
+			errs = append(errs, errors.New("NetworkChanged waited for the Wake's pass"), <-answered)
+		}
+		errs = append(errs, <-woken)
+		if err := errors.Join(append(errs, ended(c, br))...); err != nil {
+			t.Error(err)
+		}
+	})
+}
