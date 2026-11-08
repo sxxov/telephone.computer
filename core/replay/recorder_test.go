@@ -2,8 +2,10 @@ package replay
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -434,4 +436,102 @@ func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 		entries[2].Kind != KindEvent {
 		t.Fatalf("entries = %+v", entries)
 	}
+}
+
+// A line that does not decode fails the whole recording, read or reviewed, named by its number and quoting nothing.
+// Each recorded line, with the sentinel planted in turn as each string it holds and as a key beside each object's own
+// (its type and its fields' names among them), follows a good line: where it does not decode, neither error holds the
+// sentinel in any form, and both name line 2.
+func TestALineThatDoesNotDecodeIsNamedByItsNumberAlone(t *testing.T) {
+	t.Parallel()
+	replaytest.Each(t, func(t *testing.T, _ string, seed []byte) {
+		lines := bytes.SplitAfter(bytes.TrimSuffix(seed, []byte("\n")), []byte("\n"))
+		failed := 0
+		for _, raw := range lines {
+			planted, err := plantings(bytes.TrimSuffix(raw, []byte("\n")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range planted {
+				recording := append(append(slices.Clone(lines[0]), line...), '\n')
+				entries, readErr := ReadRecording(bytes.NewReader(recording))
+				if readErr == nil {
+					continue
+				}
+				_, reviewErr := ReviewRecording(recording, nil)
+				for _, err := range []error{readErr, reviewErr} {
+					if form, ok := logtest.Holds(fmt.Sprint(err)); ok || err == nil || !strings.Contains(err.Error(), "line 2:") {
+						t.Fatalf("a line that does not decode, %s, failed as %v (the sentinel %s)", line, err, form)
+					}
+				}
+				if entries != nil {
+					t.Fatalf("a line that does not decode left %d entries", len(entries))
+				}
+				failed++
+			}
+		}
+		if failed == 0 {
+			t.Error("no planted line failed to decode")
+		}
+	})
+}
+
+// plantings are a recorded line with the sentinel planted at each place its JSON allows, one at a time: as each string
+// it holds, and as a key beside each object's own.
+func plantings(raw []byte) ([][]byte, error) {
+	line, err := parseJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	var planted [][]byte
+	for _, place := range places(line) {
+		place(logtest.Sentinel)
+		encoded, err := json.Marshal(line)
+		if err != nil {
+			return nil, err
+		}
+		planted = append(planted, encoded)
+		place(nil)
+	}
+	return planted, nil
+}
+
+// places are the places in a line's JSON the sentinel can be planted, each a func that plants it, or with nil restores
+// what was there: each string, and a key beside each object's own.
+func places(node any) []func(sentinel any) {
+	var found []func(any)
+	switch node := node.(type) {
+	case map[string]any:
+		found = append(found, func(sentinel any) {
+			if sentinel == nil {
+				delete(node, logtest.Sentinel)
+			} else {
+				node[logtest.Sentinel] = true
+			}
+		})
+		for _, key := range slices.Sorted(maps.Keys(node)) {
+			found = append(found, placesIn(node[key], func(value any) { node[key] = value })...)
+		}
+	case []any:
+		for i, item := range node {
+			found = append(found, placesIn(item, func(value any) { node[i] = value })...)
+		}
+	}
+	return found
+}
+
+// placesIn are the places in value, which set puts back where it sits: value itself if it is a string, and the places
+// inside it.
+func placesIn(value any, set func(any)) []func(any) {
+	text, ok := value.(string)
+	if !ok {
+		return places(value)
+	}
+	return []func(any){func(sentinel any) {
+		if sentinel == nil {
+			set(text)
+		} else {
+			set(sentinel)
+		}
+	}}
 }

@@ -1,8 +1,8 @@
 // Package replay records WhatsApp's protocol events below the connector and
-// scrubs them into fixtures that are safe to commit (RFC §9.2). It depends on
-// whatsmeow, protobuf, shared/digest and its own layout alone. Outside it, only tests and
-// files that only the recorder build compiles import it (the layers
-// analyzer), so no release build records.
+// scrubs them into fixtures that are safe to commit (RFC §9.2). It depends
+// on whatsmeow, protobuf, shared/digest and its own layout alone. Outside
+// it, only tests and files that only the recorder build compiles import it
+// (the layers analyzer), so no release build records.
 //
 // # What a recording is
 //
@@ -11,7 +11,8 @@
 // result for a send; the connector's result for a Matrix event. Each value is
 // scrubbed (Scrubber) before it is encoded, so nothing raw is written, and
 // ReadRecording decodes each line back into whatsmeow's own types for a
-// player.
+// player. A line that does not decode fails the whole recording, named by
+// its number and the stage that refused it, quoting nothing of it.
 //
 // # What the scrubber guarantees
 //

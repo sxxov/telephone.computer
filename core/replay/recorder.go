@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -125,7 +126,9 @@ type Entry struct {
 }
 
 // ReadRecording reads a recording back into typed values, ready for a player
-// to hand to the protocol library's interface.
+// to hand to the protocol library's interface. A line that does not decode
+// fails the whole recording, named by its number and the stage that refused
+// it, never by what it holds.
 func ReadRecording(in io.Reader) ([]Entry, error) {
 	var entries []Entry
 	err := eachLine(in, func(n int, raw []byte) error {
@@ -155,28 +158,40 @@ func eachLine(in io.Reader, fn func(n int, raw []byte) error) error {
 	return scanner.Err()
 }
 
+// A line that does not decode is refused by the stage that refused it, never
+// by what it holds: the decoders' own errors quote the line (a JSON
+// character, a key, a type's name, a time's or a number's text), and a
+// recording is read where its content must not travel.
+var (
+	errNotJSON  = errors.New("not one JSON value")
+	errNotLine  = errors.New("not a line of the format")
+	errVersion  = fmt.Errorf("not format version %d", FormatVersion)
+	errUnlisted = errors.New("a type the format does not list")
+)
+
+// readLine decodes one line of a recording. Its errors quote nothing of it.
 func readLine(raw []byte) (Entry, error) {
 	var line Line
 	data, err := parseJSON(raw)
 	if err != nil {
-		return Entry{}, err
+		return Entry{}, errNotJSON
 	}
 	if err := json.Unmarshal(raw, &line); err != nil {
-		return Entry{}, err
+		return Entry{}, errNotLine
 	}
 	if line.Version != FormatVersion {
-		return Entry{}, fmt.Errorf("format version %d", line.Version)
+		return Entry{}, errVersion
 	}
 	if line.Kind == KindWithheld {
 		return Entry{Line: line}, nil
 	}
 	t, ok := recordedTypes[line.Type]
 	if !ok {
-		return Entry{}, fmt.Errorf("unknown type %q", line.Type)
+		return Entry{}, errUnlisted
 	}
 	value, err := decode(t, data.(map[string]any)["value"])
 	if err != nil {
-		return Entry{}, err
+		return Entry{}, fmt.Errorf("a value that does not decode as the listed %s", t)
 	}
 	line.Value = nil
 	return Entry{Line: line, Decoded: value.Interface()}, nil
