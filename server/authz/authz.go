@@ -22,6 +22,7 @@ import (
 	"connectrpc.com/connect"
 
 	authzdb "telephone.computer/server/authz/internal/gen"
+	"telephone.computer/server/authz/internal/moment"
 	controldb "telephone.computer/server/store/control/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -71,13 +72,20 @@ var (
 	ErrSpaceTaken = errors.New("a Space with that id is someone else's: make a new id")
 )
 
+// Moment is the instant Check decides at and Spaces shows: when the request reached the server. Product code takes
+// one from Now alone, so no caller judges a paid period at a client's or a window's time, or at none.
+type Moment = moment.Moment
+
+// Now is the present moment, for the request being served.
+func Now() Moment { return moment.At(time.Now()) }
+
 // Check decides whether actor may do action on r at now, reading through tx, the transaction that then acts on the
 // decision. A refusal is a *connect.Error; any other error is the database's.
-func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now time.Time) (Grant, error) {
+func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now Moment) (Grant, error) {
 	q := authzdb.New(tx)
 	switch action {
 	case ReadMemories:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.Time().UnixMilli()})
 		if err != nil {
 			return Grant{}, err
 		}
@@ -92,7 +100,7 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 		}
 		return g, err
 	case Process:
-		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.Time().UnixMilli()})
 		if err != nil {
 			return Grant{}, err
 		}

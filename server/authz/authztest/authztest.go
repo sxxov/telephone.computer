@@ -1,5 +1,6 @@
 // Package authztest asks server/authz in other packages' tests what it decides and shows, as a handler asks it: Check
-// runs authz.Check, and Spaces authz.Spaces, each in a read transaction of control.db.
+// runs authz.Check, and Spaces authz.Spaces, each in a read transaction of control.db, at an instant the test chooses,
+// which product code cannot (authz.Moment).
 package authztest
 
 import (
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"telephone.computer/server/authz"
+	"telephone.computer/server/authz/internal/moment"
 	"telephone.computer/shared/sqltx"
 )
 
@@ -17,7 +19,7 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 	at time.Time,
 ) (g authz.Grant, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
-		g, err = authz.Check(ctx, tx, actor, action, r, at)
+		g, err = authz.Check(ctx, tx, actor, action, r, moment.At(at))
 		return err
 	})
 	return g, err
@@ -27,7 +29,7 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 // returns what user sees then.
 func Spaces(ctx context.Context, control *sqltx.File, user string, at time.Time) (v authz.View, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
-		v, err = authz.Spaces(ctx, tx, user, at)
+		v, err = authz.Spaces(ctx, tx, user, moment.At(at))
 		return err
 	})
 	return v, err

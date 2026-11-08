@@ -27,7 +27,7 @@ type View struct {
 // Spaces returns what user sees at now of the Spaces they are a member of, reading through tx. It decides nothing:
 // a member sees their Spaces' members and their own assignments alone, and which Spaces are paid for, and what they
 // fund, are the rows of Funding that Check reads too.
-func Spaces(ctx context.Context, tx *sql.Tx, user string, now time.Time) (View, error) {
+func Spaces(ctx context.Context, tx *sql.Tx, user string, now Moment) (View, error) {
 	q := authzdb.New(tx)
 	rows, err := q.UserSpaces(ctx, user)
 	if err != nil {
@@ -41,7 +41,7 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string, now time.Time) (View, 
 	if err != nil {
 		return View{}, err
 	}
-	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.UnixMilli()})
+	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.Time().UnixMilli()})
 	if err != nil {
 		return View{}, err
 	}

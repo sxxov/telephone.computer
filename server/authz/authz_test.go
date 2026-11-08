@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
@@ -255,6 +256,24 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A Moment is the present, from Now, or none: the zero Moment's instant panics rather than judge at year 1, when every
+// paid period yet sold was still to end.
+func TestAMomentIsThePresentOrNone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Hour)
+		if got := authz.Now().Time(); !got.Equal(time.Now()) {
+			t.Errorf("Now is %v, want the present, %v", got, time.Now())
+		}
+	})
+	defer func() {
+		if recover() == nil {
+			t.Error("the zero Moment's instant was given; want a panic")
+		}
+	}()
+	_ = authz.Moment{}.Time()
 }
 
 // A chat assigned one by one funds only the chat it names, even with an empty key: it never stands for its owner's

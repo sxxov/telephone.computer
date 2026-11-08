@@ -57,7 +57,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		if err != nil {
 			return err
 		}
-		now := time.Now()
+		now := authz.Now()
 		view, err := authz.Spaces(ctx, tx, user, now)
 		if err != nil {
 			return err
@@ -69,7 +69,7 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		if err != nil {
 			return err
 		}
-		cache := cacheControl(now, view.Until)
+		cache := cacheControl(now.Time(), view.Until)
 		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
 			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cache}})
 		}

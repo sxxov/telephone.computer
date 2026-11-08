@@ -51,8 +51,9 @@ func (s *Service) Create(ctx context.Context, req apiv1server.SpaceServiceCreate
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		g, err := authz.Check(ctx, tx, user, authz.Create, authz.Resource{Space: req.SpaceId}, now)
+		at := authz.Now()
+		now := at.Time()
+		g, err := authz.Check(ctx, tx, user, authz.Create, authz.Resource{Space: req.SpaceId}, at)
 		if err != nil || g.Role == apiv1.Role_ROLE_OWNER {
 			return err
 		}
@@ -96,8 +97,9 @@ func (s *Service) Assign(ctx context.Context, req apiv1server.SpaceServiceAssign
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		if _, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, now); err != nil {
+		at := authz.Now()
+		now := at.Time()
+		if _, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, at); err != nil {
 			return err
 		}
 		q := controldb.New(tx)
@@ -119,8 +121,8 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, now)
+		at := authz.Now()
+		g, err := authz.Check(ctx, tx, user, authz.Assign, authz.Resource{Space: req.SpaceId}, at)
 		if err != nil {
 			return err
 		}
@@ -139,7 +141,7 @@ func (s *Service) Unassign(ctx context.Context, req apiv1server.SpaceServiceUnas
 		if !changed {
 			return nil
 		}
-		return bump(ctx, q, user, now)
+		return bump(ctx, q, user, at.Time())
 	})
 	if err == nil {
 		err = s.landed(ctx)
@@ -156,8 +158,9 @@ func (s *Service) SetSelectAll(ctx context.Context, req apiv1server.SetSelectAll
 ) {
 	user := session.CallerOf(ctx).User
 	err := s.control.Write(ctx, func(tx *sql.Tx) error {
-		now := time.Now()
-		if _, err := authz.Check(ctx, tx, user, authz.SetSelectAll, authz.Resource{Space: req.SpaceId}, now); err != nil {
+		at := authz.Now()
+		now := at.Time()
+		if _, err := authz.Check(ctx, tx, user, authz.SetSelectAll, authz.Resource{Space: req.SpaceId}, at); err != nil {
 			return err
 		}
 		q := controldb.New(tx)
