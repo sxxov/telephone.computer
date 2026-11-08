@@ -3,37 +3,17 @@ import Foundation
 
 /// StreamTransport answers ObserveTimeline with the fake stream tools/faketimeline writes (mise run
 /// build:fake-timeline), bundled as timeline.pb: its length-delimited ObserveTimelineResponse messages, which the
-/// generated client decodes as it decodes the core's. The snapshot comes at once. The rest come one per interval while
-/// the gate is open (live), or all at once, after which the stream ends (preload).
+/// generated client splits (delimited) and decodes as it does the core's. The snapshot comes at once. The rest come one
+/// per interval while the gate is open (live), or all at once, after which the stream ends (preload).
 nonisolated struct StreamTransport: CoreTransport {
     let frames: [Data]
     let interval: Duration?
     let gate: StreamGate
 
     init(file: URL, interval: Duration?, gate: StreamGate) throws {
-        frames = Self.split(try Data(contentsOf: file))
+        frames = try delimited(Data(contentsOf: file))
         self.interval = interval
         self.gate = gate
-    }
-
-    /// The messages of a length-delimited file: each a varint length, then that many bytes.
-    static func split(_ data: Data) -> [Data] {
-        var frames: [Data] = []
-        var index = data.startIndex
-        while index < data.endIndex {
-            var length = 0
-            var shift = 0
-            while true {
-                let byte = data[index]
-                index += 1
-                length |= Int(byte & 0x7f) << shift
-                if byte < 0x80 { break }
-                shift += 7
-            }
-            frames.append(data[index..<index + length])
-            index += length
-        }
-        return frames
     }
 
     func call(_ method: String, _ request: Data) async throws -> Data {

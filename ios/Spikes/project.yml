@@ -1,6 +1,7 @@
 # The iOS spikes (RFC 13, track U): measured experiments beside the app, never shipped. XcodeGen writes the project
 # into .build/ios-spikes (mise run test:timeline-spike:ios), so nothing here is generated in the tree.
-# TimelineSpike plays the fake stream (mise run build:fake-timeline) into either candidate timeline list, and
+# TimelineSpike plays the fake stream (mise run build:fake-timeline, at mise.toml's FAKE_TIMELINE, which XcodeGen reads
+# from mise's environment) into either candidate timeline list, and
 # TimelineSpikeUITests measures them (V2-21).
 name: Spikes
 include:
@@ -19,7 +20,7 @@ targets:
     platform: iOS
     sources:
       - path: TimelineSpike
-      - path: ../../.build/faketimeline/timeline.pb
+      - path: ${FAKE_TIMELINE}
         buildPhase: resources
     dependencies:
       - package: CoreClient
