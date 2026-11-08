@@ -25,8 +25,9 @@ description: Review a branch before it merges for a second implementation, a gua
 6. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
-   `schema/` change (RFC §8.1), a new boundary's row and `tools/internal/scope/scope.go#Boundaries` entry (RFC §8.3),
-   and a promotion to an owner (the rule of two). Each break is a PROPOSE line: its hashes and the reorder.
+   `schema/` change (RFC §8.1; its generated code, and a new service's unserved mount), a new boundary's row and
+   `tools/internal/scope/scope.go#Boundaries` entry (RFC §8.3), and a promotion to an owner (the rule of two). Each
+   break is a PROPOSE line: its hashes and the reorder.
 8. Items 1 and 5, a branch on an owner's name outside that owner (a network's outside the network packages, a replica
    set's outside `server/replica`, a deferred job's kind outside `server/deferred`), and a workaround around upstream
    code never block (the analyzers block the known shapes): write them as PROPOSE lines.

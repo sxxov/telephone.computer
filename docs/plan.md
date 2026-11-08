@@ -50,7 +50,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | in progress |
+| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31, V2-60 (its core side) | G1 | in progress |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
@@ -86,6 +86,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
 | V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | V2-41 | G4 | todo |
+| V2-60 | Send what authz funds at now in GetState | server-engineer | V2-13 | G1 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -471,6 +472,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   that list to a method option in `schema/`, read by both through generated code. The core keeps a window until an
   acknowledged receipt and re-uploads after `next_at`; an answer may carry a summary and a `next_at` together (RFC
   §7.3).
+
+  From its round-2 security review, for the ticket that builds sign-in and sign-out: that command forgets the
+  device's windows, plans and server state before it deletes or writes the token. Until then, the core forgets them
+  when a new state's user differs from the held one. After the merge, the security engineer adds the device's upload
+  rules to product.md's T1 and T3: TLS only, no redirects, a 4 MiB answer limit, only assigned chats upload, and
+  participant names wrapped at the boundary.
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
@@ -505,6 +512,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `color.content.space` key the enum's stored names lack and an enum case with no token, and generates each app's
   lookup from case to fill and ink. Until the owner says who picks a Space's colour, the creator picks it and the
   server gives a new Space the first one when none is chosen.
+
+  From V2-11's security review: under Select All the phone plans every chat it holds, but the server assigns only the
+  chats a device has registered. So any state version bump releases each refused chat, which sends one window again
+  and is refused again. With the core engineer: under Select All, the core plans only chats the server knows are
+  registered, or releases a held chat only when that chat's own assignment changes.
 - **Done when.** L4 tests cover every SP-6 rule, including that the last owner cannot leave.
 
 ### V2-40 · Prove the Go pipeline with a paid eval run
@@ -540,7 +552,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     next pass copies, and every later restore then refuses the bucket, so after a host loss the server doesn't boot
     until that key is deleted;
   - with the contracts engineer: a surrogate-pair JSON escape takes 12 bytes, but the generated read limits allow 6
-    per rune, so a window full of such runes can be refused below its schema's bound (V2-31's security review).
+    per rune, so a window full of such runes can be refused below its schema's bound (V2-31's security review);
+  - from V2-11's security review: the core trusts `retry_after_ms` (RFC §8.3), and its 1 s floor is now only the
+    schema's `gte 1000`. So a test proves the handler never answers under 1000, or a bad answer makes phones
+    re-upload in a tight loop.
 - **Done when.** L4 tests cover a duplicate upload, a restart between the two transactions, a quota refusal, and a
   restore whose tenant copy is older than `control.db`'s.
 
@@ -624,6 +639,21 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `MarshalAppend` of an opaque or content message, and treat `*anypb.Any` as opaque.
 - **Done when.** sensitive's and content's marked testdata pass unchanged, spread.go and taint.go are gone, and the
   security engineer has ruled on every verdict that changed.
+
+### V2-60 · Send what authz funds at now in GetState
+**Role** server-engineer · **With** contracts-engineer (the schema commit first), core-engineer, security-engineer · **RFC** [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner) [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache)
+- **Goal.** The phone uploads only what the server funds now, and never works out "paid at now" itself.
+- **Notes.** From the chief architect's ruling on V2-11 (2026-11-09):
+  - `GetState` carries what `server/authz` funds at now: Select All, plus the funded chat keys.
+  - Its answer sets `Cache-Control` max-age up to the earliest `until` it counted.
+  - Its ETag comes from the version together with the funded set at now. So a lapse answers 200, with no job to bump
+    the version at the lapse.
+
+  V2-11 then drops its `until` check, `assignedBy` becomes a plain read, and the core re-reads the state before its
+  next window once the held state is older than max-age. A relative age is immune to a wrong device clock. A typed
+  "not funded" refusal of an upload triggers the same re-read, so a lapse costs at most one refused window.
+- **Done when.** A server test shows a Space's lapse changing GetState's answer and ETag with no write, and the
+  max-age never passing the earliest `until`.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -1017,8 +1047,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `allowBackup=false` and data extraction rules. The same parity checklist, and Android journeys.
 
   From V1-18's security review:
-  - The app adds `INTERNET`. The release build or the core's config refuses a server URL that is not https, because
-    Android's cleartext block does not reach Go's networking.
+  - The app adds `INTERNET`. mise.toml's rule refuses a server URL that is not https, because Android's cleartext
+    block does not reach Go's networking. `tools/tasks_test.go` holds it: only `dev:*` tasks override the URL, and
+    only to loopback or 10.0.2.2 (the chief architect's ruling on V2-11, 2026-11-09).
   - With the security and tooling engineers: a test that fails if the manifest or either backup rule file loosens,
     and the T1 and NF-3 rows updated.
   - Before the next Robolectric or Roborazzi bump: resolve `android-all-instrumented` through a Gradle configuration

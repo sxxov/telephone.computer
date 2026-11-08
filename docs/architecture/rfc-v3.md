@@ -1246,8 +1246,9 @@ needed, is the one file each rule exempts.
 **Rules:**
 - Generated code lives under `gen/` directories and is never edited.
 - `mise run gen --check` fails on drift.
-- **Schema changes land first, in their own commit**; parallel tracks rebase and regenerate, and never hand-merge
-  `gen/`.
+- **Schema changes land first, in their own commit**, with their generated code and only what a check needs for the
+  new shape to stand, such as a new service mounted as unserved; parallel tracks rebase and regenerate, and never
+  hand-merge `gen/`.
 
 ### 8.2 Database
 
