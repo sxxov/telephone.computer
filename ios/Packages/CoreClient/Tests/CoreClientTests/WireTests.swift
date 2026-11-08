@@ -19,7 +19,10 @@ enum Golden {
         try lines(file).map { ($0[0], $0[1]) }
     }
 
-    static let wireHex = Result { Dictionary(uniqueKeysWithValues: try pairs("wire.txt")) }
+    /// A name a golden holds twice.
+    struct Duplicate: Error {}
+
+    static let wireHex = Result { try Dictionary(pairs("wire.txt"), uniquingKeysWith: { _, _ in throw Duplicate() }) }
 
     /// The bytes wire.txt names.
     static func wire(_ name: String) throws -> Data { try bytes(wireHex.get()[name]!) }

@@ -132,11 +132,12 @@ custom_rules:
   # value, in backticks or through Swift, its name spaced from its dot or on the line before. A call the rule cannot
   # read as that is reported: a message that interpolates, is a value or is built, and a condition nested deeper than
   # three brackets, or holding a raw string or a string inside an interpolation. A method of those names on a value, one
-  # declared, and an argument label are not. NSException is banned by name: its reason reaches the crash report.
+  # declared, and an argument label are not. NSException is banned by name: its reason reaches the crash report. So is
+  # uniqueKeysWithValues: Dictionary's trap on a duplicate key quotes the key.
   crash_message:
     name: Crash message
     regex: >-
-      (?=`?(?:fatalError|preconditionFailure|assertionFailure))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))`?(?:fatalError|preconditionFailure|assertionFailure)`?(?![\w`]|\s*:)(?!\s*\(\s*(?:\)|"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:))|(?=`?(?:precondition|assert))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))`?(?:precondition|assert)`?(?![\w`]|\s*:)(?!\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++(?:\)|,\s*(?:"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:)))|\bNSException\b
+      (?=`?(?:fatalError|preconditionFailure|assertionFailure))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))`?(?:fatalError|preconditionFailure|assertionFailure)`?(?![\w`]|\s*:)(?!\s*\(\s*(?:\)|"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:))|(?=`?(?:precondition|assert))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))`?(?:precondition|assert)`?(?![\w`]|\s*:)(?!\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++(?:\)|,\s*(?:"(?:[^"\\\n]|\\[^(\n])*+"\s*[,)]|(?:file|line)\s*:)))|\bNSException\b|\buniqueKeysWithValues\b
     excluded_match_kinds: *code
     message: A crash's message is fixed text, so no secret or raw content reaches a crash report (C21)
     severity: error
