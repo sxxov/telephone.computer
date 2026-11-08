@@ -716,7 +716,8 @@ The highest-risk screen is built first, as a measured spike (gate G3).
 - **Long-press.** The system `contextMenu` where the design allows. The reaction palette is an overlay in the same view
   tree.
 - **Motion is owned by the design system:** one `ContentSwitch` (SwiftUI `.transition` on a `switch`, Compose
-  `AnimatedContent`). Lint bans ad-hoc `withAnimation` and `animate*AsState` outside it.
+  `AnimatedContent`) and one scroll glide, which moves a list to where it stands on the glide spring. Lint bans ad-hoc
+  `withAnimation`, `UIView.animate` and `animate*AsState` outside them.
 
 ### 6.5 Design system
 

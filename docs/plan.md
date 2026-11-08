@@ -87,6 +87,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
 | V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | V2-41 | G4 | todo |
 | V2-60 | Send what authz funds at now in GetState | server-engineer | V2-13 | G1 | todo |
+| V2-61 | Fail a design system view with no board | tooling-engineer | V2-21 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -348,6 +349,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     on, `max_batches: -1`);
   - the keepalive probe with a 3 s deadline;
   - the recorder tap;
+  - at startup, `whatsapp.LogLibsignal` called once beside `bridge.Zerolog`, before any login connects, since
+    libsignal's default logger prints Info and above to stdout (V2-02). The network's constructor calls it, so no
+    WhatsApp bridge exists without it, and a lifecycle test asserts libsignal's logger is ours after start (V2-02's
+    security review);
+  - each network's config overrides that V2-02's sends need: `outgoing_message_re_id`, `permissions` with
+    `send_events` for the user, and `phone_numbers_in_profile`;
   - full sync per chat (on-demand requests to the chat's start), with account-wide full sync as a link-time option;
   - push registration through `PushableNetworkAPI`: WhatsApp's web push pointed at the relay, and
     `DeviceService.SetPushRegistration`;
@@ -472,6 +479,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   that list to a method option in `schema/`, read by both through generated code. The core keeps a window until an
   acknowledged receipt and re-uploads after `next_at`; an answer may carry a summary and a `next_at` together (RFC
   §7.3).
+
+  From V2-02's security review (C10): `EditPart` and `DeletePart` (core/store/queries.sql) leave no change mark yet,
+  so the planner gets one it can read, and uploads edits and deletes so the memories citing them are invalidated.
 
   From its round-2 security review, for the ticket that builds sign-in and sign-out: that command forgets the
   device's windows, plans and server state before it deletes or writes the token. Until then, the core forgets them
@@ -637,6 +647,19 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   (A2): binary writers stay allowed at the write, because `core/replay` and the boundary move data with them, so the
   sink side catches them. Report a sink argument whose walk reaches `proto.Marshal`, `MarshalOptions.Marshal` or
   `MarshalAppend` of an opaque or content message, and treat `*anypb.Any` as opaque.
+
+  From V2-41's round-3 security review, each with a case (none is a regression; product.md's T3 names them):
+  - Count a foreign error stored in an exported field of the content path's own struct, directly or through an open
+    method's receiver, as a place it may leave, as `Stored`'s `o.Err = io.EOF` already counts for another package's
+    field (a case in handsback.go).
+  - A conversion or assignment into one of the package's struct types from a different struct type opens the target's
+    fields (`slots.Of` gives both types). Today `c := clean(raw{err: foreign}); return c.err` passes.
+  - An Open walk misses a write through a copied pointer (`q := p; *q = x`), because `handBack` reads only the
+    pointer's own writes.
+  - The flow rule uses `Index.Opened` at each call, judging an argument given to an open parameter.
+  - From its conformance review: `Index.root` and sensitive/reads.go's `root` differ only on package variables, `&` and
+    method selections, and sensitive/index.go's `values` is `Index.Valued` plus test files' calls. Convert both when
+    spread and taint move.
 - **Done when.** sensitive's and content's marked testdata pass unchanged, spread.go and taint.go are gone, and the
   security engineer has ruled on every verdict that changed.
 
@@ -646,14 +669,24 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** From the chief architect's ruling on V2-11 (2026-11-09):
   - `GetState` carries what `server/authz` funds at now: Select All, plus the funded chat keys.
   - Its answer sets `Cache-Control` max-age up to the earliest `until` it counted.
-  - Its ETag comes from the version together with the funded set at now. So a lapse answers 200, with no job to bump
-    the version at the lapse.
+  - Its ETag comes from the version together with the funded set at now (round 2: a digest of the whole answer,
+    security's fix). So a lapse answers 200, with no job to bump the version at the lapse.
 
   V2-11 then drops its `until` check, `assignedBy` becomes a plain read, and the core re-reads the state before its
   next window once the held state is older than max-age. A relative age is immune to a wrong device clock. A typed
   "not funded" refusal of an upload triggers the same re-read, so a lapse costs at most one refused window.
 - **Done when.** A server test shows a Space's lapse changing GetState's answer and ETag with no write, and the
   max-age never passing the earliest `until`.
+
+### V2-61 · Fail a design system view with no board
+**Role** tooling-engineer · **With** chat-ux-engineer · **RFC** [§9.3](architecture/rfc-v3.md#93-ui-verification) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No design system view ships without a board, so every one has a snapshot the art director sees.
+- **Notes.** The chief architect's ruling on V2-21 (2026-11-09) is this check's proposal. tools/catalogue's arch test
+  also fails when a public `View`, `UIViewRepresentable` or `UIViewControllerRepresentable` declared in DesignSystem has
+  no `<Name>Board` that the catalogue lists. Motion/ and Catalogue/ are left out, since a motion primitive has no look
+  of its own. Android's twin, under the rule of two: a Konsist rule that every public designsystem `@Composable` has
+  a `@Preview`, without which Roborazzi's scanner never draws it. Each lands with its retroactive fix and marked cases.
+- **Done when.** Both checks fail a board-less public view in a marked case, and pass on main.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -712,8 +745,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   `/push/<secret>` is the first plain route admitted without a session, unless V4-03's store webhooks land first. That
   route reads its body through `http.MaxBytesReader`. Its path carries a secret, as a web push endpoint's does, so the
-  server logs its route pattern, never `r.URL.Path` (V2-31's and V2-30's security reviews). Every unchanged user's
-  ETag is `"0"` (V2-13's security review).
+  server logs its route pattern, never `r.URL.Path` (V2-31's and V2-30's security reviews). Since V2-60, GetState's
+  ETag is a digest of the whole answer, user id included, so no two users share one.
 - **Done when.** L4 tests show a doorbell surviving a restart and coalescing a burst.
 
 ### V2-21 · Spike the iOS timeline
@@ -722,6 +755,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** Compare a `UICollectionView` (diffable data source, `UIHostingConfiguration` cells) with SwiftUI
   `LazyVStack`, on the generated fake diff stream. The stream has 10,000 mixed rows, prepends, inserts and sends,
   plus the keyboard and the reply sheet. Measure with XCTest scroll metrics.
+
+  In review at f1f6f1323: the collection view, on numbers. The exact jump meter finds 0 jumps on the stream. While
+  it plays, the collection takes 1.96 s of CPU against the stack's 5.98 s, and 63.8 MB against 86.5 MB. Left: while
+  the stream plays, both lists miss the jank budget (the collection hitches 474 times over 10,984 frames), which is
+  not yet shown to be the host. Apply only each change set rather than the whole snapshot, then measure again on a
+  quiet host. CollectionTimeline has no catalogue board, so no snapshot covers it.
 - **Done when.** One implementation is chosen with numbers, and no visible row moves without animation.
 
 ### V2-22 · Spike the Android timeline
@@ -736,6 +775,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   director passed it. Left: the check also requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK`
   becomes public so `android/app/build.gradle.kts` names it (conformance); then the jank run on the converted
   timeline, on a quiet host. `TimelineJankBenchmark` compiles but has not run since the conversion.
+
+  From the chief architect's ruling on V2-21 (2026-11-09): the scroll glide is a Motion primitive (RFC §6.4). Android's
+  twin goes here: designsystem's own glide, which moves a list to where it stands on `spatialGlide`, and the detekt
+  rule's matching ban on ad-hoc animation outside Motion, with marked cases.
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-24 · Generate snapshots from previews
@@ -754,6 +797,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   platforms, provisional until the test architect confirms it: on the full fake stream, frameOverrunMs P99 ≤ 0 (at
   most 1% late frames) and no frame over 700 ms. V2-22 met it only in its two iterations on a quiet host, so G3 takes
   one full run on a quiet host (load under 4) or a phone, on each platform.
+
+  From V2-21's conformance review: once G3 passes, the iOS spike's control list (StackTimeline) is deleted, with the
+  probe plumbing only it needs. Before G3's full run, the test architect gives the `add-test` recipe an iOS
+  jank-harness template that waits on the harness's readout, not the clock, and finds controls by label and role.
 - **Done when.** Both gates have evidence, and this plan is updated.
 
 ### V2-26 · Prove the wake path without the Apple account
@@ -1129,8 +1176,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** App Store Server Notifications v2 (JWS), Play RTDN (Pub/Sub, OIDC), and today's `store_subscriptions`
   state machine ported. Rechecks run through `deferred`. Plans follow C134. Only the Space owner, who
   holds the store subscription, changes the plan (SP-6). From V2-13's reviews: billing ends the no-end grants that
-  staging's payment bypass leaves, and an entitlement's lapse bumps each member's state version at its end, so
-  GetState's ETag changes.
+  staging's payment bypass leaves. Since V2-60, GetState's ETag is a digest of the answer, so a lapse changes it
+  with no write. Every billing write to an entitlement, renewals included, still bumps each member's state version,
+  as every state write does.
 - **Done when.** L4 tests with store fixtures cover every state transition.
 
 ### V4-04 · Build the memories flow and Study mode
