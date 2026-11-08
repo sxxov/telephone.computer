@@ -60,12 +60,12 @@ func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) 
 
 // view is what GetState shows user of their Spaces, and their state version.
 func view(ctx context.Context, f *sqltx.File, user string) (found []*apiv1.Space, version int64, err error) {
+	v, err := authztest.Spaces(ctx, f, user, time.Now())
+	if err != nil {
+		return nil, 0, err
+	}
+	found = v.Spaces
 	err = f.Read(ctx, func(tx *sql.Tx) error {
-		var v authz.View
-		if v, err = authz.Spaces(ctx, tx, user, time.Now()); err != nil {
-			return err
-		}
-		found = v.Spaces
 		version, err = controldb.New(tx).StateVersion(ctx, user)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

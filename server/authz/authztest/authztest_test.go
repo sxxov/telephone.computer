@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -67,5 +69,25 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r)
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotShared) {
 		t.Errorf("eve's read = %v; want PermissionDenied, %v", err, authz.ErrNotShared)
+	}
+}
+
+// Spaces shows what authz.Spaces does: ana sees family, paid for with no end, her chat assigned and funded; eve sees
+// no Space and is funded nothing.
+func TestSpacesShowsAsAuthzDoes(t *testing.T) {
+	t.Parallel()
+	ctx, f := t.Context(), control.Open(t)
+	if err := shared(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	v, err := authztest.Spaces(ctx, f, "ana", time.Now())
+	if err != nil || len(v.Spaces) != 1 || v.Spaces[0].GetId() != family || v.Spaces[0].GetEntitlement() == nil ||
+		!slices.Equal(v.Spaces[0].GetChats(), []string{chat}) || !slices.Equal(v.Funded.GetKeys(), []string{chat}) ||
+		!v.Until.IsZero() {
+		t.Errorf("ana sees %+v, %v; want family, paid for with no end, her chat assigned and funded", v, err)
+	}
+	if v, err := authztest.Spaces(ctx, f, "eve", time.Now()); err != nil || len(v.Spaces) != 0 ||
+		v.Funded.GetSelectAll() || len(v.Funded.GetKeys()) != 0 {
+		t.Errorf("eve sees %+v, %v; want no Space and nothing funded", v, err)
 	}
 }

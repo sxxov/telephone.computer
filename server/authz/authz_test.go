@@ -179,15 +179,6 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	}
 }
 
-// seen is what user sees of their Spaces at the moment at, read through f.
-func seen(ctx context.Context, f *sqltx.File, user string, at time.Time) (v authz.View, err error) {
-	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
-		v, err = authz.Spaces(ctx, tx, user, at)
-		return err
-	})
-	return v, err
-}
-
 // What a user's Spaces fund at a moment: Select All as Select All, else the chats they assigned to a Space paid for
 // then, each once; never a chat of a Space not paid for, or whose period has ended. The earliest end it counts is the
 // soonest a paid Space of theirs lapses.
@@ -213,7 +204,7 @@ func TestSpacesFundsWhatPaidSpacesAssignAtThatMoment(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			v, err := seen(t.Context(), f, tc.user, tc.at)
+			v, err := authztest.Spaces(t.Context(), f, tc.user, tc.at)
 			if err != nil || v.Funded.GetSelectAll() != tc.selectAll || !slices.Equal(v.Funded.GetKeys(), tc.keys) ||
 				!v.Until.Equal(tc.until) {
 				t.Errorf("at %v, %s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.at, tc.user,
@@ -231,7 +222,7 @@ func TestWhatSpacesFundsIsWhatProcessAdmits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, user := range []string{ana, ben, eve} {
-		v, err := seen(t.Context(), f, user, time.Now())
+		v, err := authztest.Spaces(t.Context(), f, user, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -255,7 +246,7 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func(user string) ([]*apiv1.Space, error) {
-		v, err := seen(t.Context(), f, user, time.Now())
+		v, err := authztest.Spaces(t.Context(), f, user, time.Now())
 		return v.Spaces, err
 	}
 	bensView, err := view(ben)

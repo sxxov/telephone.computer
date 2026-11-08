@@ -1,10 +1,11 @@
-// Package authztest asks server/authz in other packages' tests what it decides, as a handler asks it: Check runs
-// authz.Check in a read transaction of control.db.
+// Package authztest asks server/authz in other packages' tests what it decides and shows, as a handler asks it: Check
+// runs authz.Check, and Spaces authz.Spaces, each in a read transaction of control.db.
 package authztest
 
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"telephone.computer/server/authz"
 	"telephone.computer/shared/sqltx"
@@ -20,4 +21,14 @@ func Check(ctx context.Context, control *sqltx.File, actor string, action authz.
 		return err
 	})
 	return g, err
+}
+
+// Spaces runs authz.Spaces for user at the moment at in a read transaction of control.db, open as control, and
+// returns what user sees then.
+func Spaces(ctx context.Context, control *sqltx.File, user string, at time.Time) (v authz.View, err error) {
+	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
+		v, err = authz.Spaces(ctx, tx, user, at)
+		return err
+	})
+	return v, err
 }
