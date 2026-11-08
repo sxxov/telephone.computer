@@ -21,6 +21,7 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/tools/analyzers/guardedtable"
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlcconfig"
 )
@@ -139,21 +140,32 @@ func controlQueries(config []byte) ([]string, error) {
 	return out, nil
 }
 
-// sqlFiles returns the queries files that at names: the file, or each .sql file of the folder, as sqlc reads one.
-func sqlFiles(at string) ([]string, error) {
+// sqlFiles returns the paths to read the queries files by that listed, a path from the repository's root, names: the
+// file, through fixture.Outside, or each .sql file of the folder, as sqlc reads one, under fixture.RepositoryRoot.
+func sqlFiles(t *testing.T, listed string) []string {
+	t.Helper()
+	at := filepath.Join(fixture.RepositoryRoot(t), filepath.FromSlash(listed))
 	info, err := os.Stat(at)
-	if err != nil || !info.IsDir() {
-		return []string{at}, err
+	if err != nil {
+		t.Fatal(err)
 	}
-	return filepath.Glob(filepath.Join(at, "*.sql"))
+	if !info.IsDir() {
+		return []string{fixture.Outside(t, listed)}
+	}
+	files, err := filepath.Glob(filepath.Join(at, "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // No query of an entry of sqlc.yaml over control.db reads space_members or space_assignments, as SQLite reports what
 // each reads on the migrated control.db, unless the entry's queries are the door's; the door's do, so the check sees
-// them. Every such entry is checked, so a new one, as billing's will be, is held to the door from its first query.
+// them. Every such entry is checked, so a new one, as billing's will be, is held to the door from its first query. It
+// reads sqlc.yaml, and each queries file it names, through fixture.Outside.
 func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	t.Parallel()
-	config, err := os.ReadFile(filepath.Join("..", "..", "sqlc.yaml"))
+	config, err := os.ReadFile(fixture.Outside(t, "sqlc.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,11 +177,7 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	db := sqlitetest.Migrated(t, control.Migrations)
 	doorReads := 0
 	for _, listed := range paths {
-		files, err := sqlFiles(filepath.Join("..", "..", filepath.FromSlash(listed)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, file := range files {
+		for _, file := range sqlFiles(t, listed) {
 			text, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)

@@ -11,22 +11,22 @@ import (
 	"strings"
 	"testing"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/workspace"
 )
 
-const (
-	// root is the repository's root, from this package's folder.
-	root = "../.."
-	// ignoreFile is the server image's build context, as an allowlist, from the repository's root.
-	ignoreFile = "server/Dockerfile.dockerignore"
-)
+// ignoreFile is the server image's build context, as an allowlist, from the repository's root.
+const ignoreFile = "server/Dockerfile.dockerignore"
 
 // workspaceFiles are the files a workspace build reads before any source: go.work and go.work.sum, then each module's
-// go.mod and go.sum, as the repository holds them (a module with no dependency has no go.sum).
-func workspaceFiles() ([]string, error) {
-	modules, err := workspace.Modules(root)
+// go.mod and go.sum, as the repository holds them (a module with no dependency has no go.sum). It reads go.work, and
+// stats each file it returns, through fixture.Outside. A module gains a go.sum only with a requirement in its go.mod,
+// which reruns the test.
+func workspaceFiles(t *testing.T) []string {
+	t.Helper()
+	modules, err := workspace.Modules(filepath.Dir(fixture.Outside(t, "go.work")))
 	if err != nil {
-		return nil, err
+		t.Fatal(err)
 	}
 	files := []string{"go.work", "go.work.sum"}
 	for _, module := range modules {
@@ -34,13 +34,17 @@ func workspaceFiles() ([]string, error) {
 	}
 	var present []string
 	for _, file := range files {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(file))); err == nil {
-			present = append(present, file)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+		_, err := os.Stat(filepath.Join(fixture.RepositoryRoot(t), filepath.FromSlash(file)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
 		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixture.Outside(t, file)
+		present = append(present, file)
 	}
-	return present, nil
+	return present
 }
 
 // problems reports each of files that lines, the allowlist's, leave out of the build context: a file is in it by its
@@ -65,14 +69,11 @@ func problems(files, lines []string) []string {
 // exception, or its module's folder's.
 func TestTheServerImageCarriesEveryWorkspaceModulesGoFiles(t *testing.T) {
 	t.Parallel()
-	files, err := workspaceFiles()
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := workspaceFiles(t)
 	if !slices.Contains(files, "server/go.mod") {
 		t.Fatalf("go.work's files are %q: the server's module is missing, so this test reads the wrong go.work", files)
 	}
-	ignore, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ignoreFile)))
+	ignore, err := os.ReadFile(fixture.Outside(t, ignoreFile))
 	if err != nil {
 		t.Fatal(err)
 	}

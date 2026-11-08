@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -167,10 +166,10 @@ func TestRoleFilesListTheirTools(t *testing.T) {
 	}
 }
 
-// everyTool names role files that exist, so the exemption goes with its role.
+// everyTool names role files that exist, so the exemption goes with its role. It stats each through fixture.Outside.
 func TestEveryToolRolesExist(t *testing.T) {
 	for _, role := range everyTool {
-		if _, err := os.Stat(filepath.Join(fixture.RepositoryRoot(t), rolesDir, role+".md")); err != nil {
+		if _, err := os.Stat(fixture.Outside(t, rolesDir+"/"+role+".md")); err != nil {
 			t.Errorf("everyTool names %s: %v", role, err)
 		}
 	}

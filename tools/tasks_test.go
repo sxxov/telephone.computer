@@ -204,10 +204,14 @@ var verificationSwitches = []string{"disabledependencyverification", "dependency
 
 // verificationLoosened finds what could loosen the Android build's dependency verification in the files under root,
 // beyond a gradle command's flags (gradleVerifiesEveryDependency): mise.toml, android/'s Gradle files and the metadata.
-func verificationLoosened(root string) ([]baselines.Finding, error) {
-	var found []baselines.Finding
-	for _, find := range []func(string) ([]baselines.Finding, error){miseLoosens, gradleFilesLoosen, metadataLoosens} {
-		more, err := find(root)
+// It walks android/ under root, and reads mise.toml and the metadata by the path file gives each, a path from root.
+func verificationLoosened(root string, file func(path string) string) ([]baselines.Finding, error) {
+	found, err := gradleFilesLoosen(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, find := range []func(func(string) string) ([]baselines.Finding, error){miseLoosens, metadataLoosens} {
+		more, err := find(file)
 		if err != nil {
 			return nil, err
 		}
@@ -223,8 +227,8 @@ func at(file string, line int, message string) baselines.Finding {
 
 // miseLoosens: mise.toml names verificationProperty nowhere. It reads the text, so a run line, [env] and a task's env
 // table count alike, whichever variable carries it.
-func miseLoosens(root string) ([]baselines.Finding, error) {
-	src, err := os.ReadFile(filepath.Join(root, "mise.toml"))
+func miseLoosens(file func(string) string) ([]baselines.Finding, error) {
+	src, err := os.ReadFile(file("mise.toml"))
 	if err != nil {
 		return nil, err
 	}
@@ -283,9 +287,9 @@ func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
 
 // metadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
 // nothing Gradle does.
-func metadataLoosens(root string) ([]baselines.Finding, error) {
+func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 	const metadata = "android/gradle/verification-metadata.xml"
-	src, err := os.ReadFile(filepath.Join(root, metadata))
+	src, err := os.ReadFile(file(metadata))
 	if err != nil {
 		return nil, err
 	}
@@ -375,11 +379,9 @@ func TestTasksKeepTheRules(t *testing.T) {
 // Dependency verification stays strict, as reviewed: strict mode fails a build on an artifact that changed, and this
 // stops a change that loosens the check itself. A gradle command's flags could (gradleVerifiesEveryDependency), and so
 // could mise.toml's environment, a gradle.properties, build code or the metadata's configuration (verificationLoosened).
-// It reads mise.toml and the metadata from the repository's root (fixture.Outside), and walks android/ there.
+// It reads mise.toml and the metadata through fixture.Outside, and walks android/ at the repository's root.
 func TestDependencyVerificationStaysStrict(t *testing.T) {
-	fixture.Outside(t, "mise.toml")
-	fixture.Outside(t, "android/gradle/verification-metadata.xml")
-	found, err := verificationLoosened("..")
+	found, err := verificationLoosened("..", func(path string) string { return fixture.Outside(t, path) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +399,8 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 			return nil, err
 		}
 		lines := headers(t, filepath.Join(dir, "mise.toml"))
-		found, err := verificationLoosened(dir)
+		file := func(path string) string { return filepath.Join(dir, filepath.FromSlash(path)) }
+		found, err := verificationLoosened(dir, file)
 		if err != nil {
 			return nil, err
 		}

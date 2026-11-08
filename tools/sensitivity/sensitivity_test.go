@@ -1,12 +1,16 @@
 package main
 
 import (
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"google.golang.org/protobuf/types/descriptorpb"
+
+	"telephone.computer/tools/internal/fixture"
 )
 
 // workspace is the repository's buf workspace, built once. Its module tools/sensitivity/testdata declares the real
@@ -14,8 +18,16 @@ import (
 // where none does. Each test checks one by its prefix, so the other also shows the prefix keeps out what it names.
 var workspace = sync.OnceValues(func() (*descriptorpb.FileDescriptorSet, error) { return build("../..") })
 
+// schema is the workspace's schema. buf reads buf.yaml, buf.lock and the fixtures, not the test, so the test stats
+// them, for go test to rerun it when one changes: buf.yaml and buf.lock through fixture.Outside, and the fixtures by a
+// walk of testdata, whose every folder go test keys on its files' sizes and times.
 func schema(t *testing.T) *descriptorpb.FileDescriptorSet {
 	t.Helper()
+	fixture.Outside(t, "buf.yaml")
+	fixture.Outside(t, "buf.lock")
+	if err := filepath.WalkDir("testdata", func(_ string, _ fs.DirEntry, err error) error { return err }); err != nil {
+		t.Fatal(err)
+	}
 	set, err := workspace()
 	if err != nil {
 		t.Fatalf("%v (the test needs mise's buf on PATH: run it through mise)", err)
