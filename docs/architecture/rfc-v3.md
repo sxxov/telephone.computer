@@ -1271,6 +1271,7 @@ needed, is the one file each rule exempts.
 | Core ↔ UI (in process), `Start`'s config included | None: both sides use generated types | Trusted |
 | Database → code | sqlc-typed rows | Trusted |
 | Fixture files → tests | The test harness's own decoders (`tools/internal/scope` lists its packages), which only tests import | Tests get typed fixtures |
+| Recording → replay | `core/replay`'s `ReadRecording`: the format's version and its listed types, then each line decoded into the protocol library's own type. A line that does not decode fails the whole recording, named by its number, quoting nothing. The review command also checks every value against what the scrubber's rules write. A recording is committed only with the security engineer's stamp for its bytes | The player, the review command and tests get the protocol library's typed events, and trust them. Outside `core/replay`, only tests and files of the `recorder` and `replay` builds import it, so no release build decodes a recording |
 
 A Go analyzer forbids protovalidate calls, `json.Unmarshal` into product types and re-checks of generated invariants
 outside the boundary packages, and reading the environment outside a `main` package. A meta-test proves the analyzer
