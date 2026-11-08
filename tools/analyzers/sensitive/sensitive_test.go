@@ -21,6 +21,7 @@ func TestSensitive(t *testing.T) {
 		"telephone.computer/server/identity/session",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
+		"telephone.computer/server/llm/gen",
 		"telephone.computer/server/replica",
 		"telephone.computer/shared/sensitive",
 	)

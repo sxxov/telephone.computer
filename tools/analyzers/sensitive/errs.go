@@ -9,17 +9,18 @@ import (
 	"telephone.computer/tools/internal/given"
 )
 
-// The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests. An error made outside them
-// may print what it was given, so the rule reports a return of a value that holds an error (holdsError: an error, a
-// type that implements error, an interface that may be one, or a content-path struct with such a field) that may
-// have been made elsewhere, unless sensitive.NewErr wraps it: what another package's function or method returns, what
-// any interface's method returns (the content path's own interfaces' too, whose implementations may be anyone's), what
-// recover returns, a package variable or a field of another package, an open variable (given.Index.Opened: a
-// parameter of a function literal not called in place or of a function whose callers are unknown, a receiver, an
-// exported field, one whose address is taken), errors.New of anything but a constant, and errors.Join, fmt.Errorf or
-// another package's error literal given anything but constants, numbers, bools and clean errors. A function or
-// literal whose callers are unknown that hands them such an error through a parameter is reported where it writes
-// it. A function literal handed to another package returns to that package's code, so its returns are not reported.
+// The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests and generated code. An
+// error made outside them may print what it was given, so the rule reports a return of a value that holds an error
+// (holdsError: an error, a type that implements error, an interface that may be one, or a content-path struct with
+// such a field) that may have been made elsewhere, unless sensitive.NewErr wraps it: what another package's function
+// or method returns, what any interface's method returns (the content path's own interfaces' too, whose
+// implementations may be anyone's), what recover returns, a package variable or a field of another package, an open
+// variable (given.Index.Opened: a parameter of a function literal not called in place or of a function whose callers
+// are unknown, a receiver, an exported field, one whose address is taken), errors.New of anything but a constant, and
+// errors.Join, fmt.Errorf or another package's error literal given anything but constants, numbers, bools and clean
+// errors. A function or literal whose callers are unknown that hands them such an error through a parameter is
+// reported where it writes it. A function literal handed to another package returns to that package's code, so its
+// returns are not reported.
 //
 // It judges each by a walk over what the package gives its values (tools/internal/given, clean.go): local variables
 // by every assignment, write into a part, send, errors.As target, range and type-switch binding; the parameters of
@@ -43,15 +44,15 @@ var errorType = types.Universe.Lookup("error").Type()
 // errorFace is error's interface, for implements.
 var errorFace = errorType.Underlying().(*types.Interface)
 
-// checkErrors reports each return, outside tests, of an error that may be foreign, and returns the rule for the flow
-// rule to ask.
+// checkErrors reports each return of an error that may be foreign, in the files its walk's index holds (neither tests
+// nor generated code, whose values the index does not show), and returns the rule for the flow rule to ask.
 func checkErrors(x *index) *errs {
 	e := &errs{index: x, handed: map[*ast.FuncLit]bool{}}
 	e.walk = given.Walk{Index: x.pass.ResultOf[given.Analyzer].(*given.Index), Follow: e.follow, Leaf: e.leaf}
-	for _, file := range x.files {
+	for _, file := range e.walk.Files() {
 		e.record(file)
 	}
-	for _, file := range x.files {
+	for _, file := range e.walk.Files() {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.FuncDecl:

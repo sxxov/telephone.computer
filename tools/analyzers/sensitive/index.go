@@ -14,8 +14,8 @@ import (
 
 // index is what the flow rule reads of one package outside its tests: its function declarations, the static calls
 // of its functions, the functions it uses other than by calling them, and its declared parameters, receivers and
-// named results. The error rule reads only its pass and files, and asks tools/internal/given the rest. Both ask it
-// which types may hold an error (holdsError).
+// named results. The error rule reads only its pass, and asks tools/internal/given the rest, the files it judges
+// included. Both ask it which types may hold an error (holdsError).
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File

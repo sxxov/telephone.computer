@@ -46,8 +46,9 @@ type value struct {
 
 // Index is what one package's files give its variables and return from its functions.
 type Index struct {
-	info *types.Info
-	pkg  *types.Package
+	info  *types.Info
+	pkg   *types.Package
+	files []*ast.File
 	// values holds each tracked variable's values: a function's own variables, its tracked parameters and named
 	// results, and the package's unexported fields.
 	values map[*types.Var][]value
@@ -75,20 +76,19 @@ func run(pass *analysis.Pass) (any, error) {
 		params: map[any][]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
 		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{},
 	}
-	var files []*ast.File
 	for _, file := range pass.Files {
 		if scope.CodeFile(pass, file) {
-			files = append(files, file)
+			x.files = append(x.files, file)
 		}
 	}
-	for _, file := range files {
+	for _, file := range x.files {
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok {
 				x.declare(fn)
 			}
 		}
 	}
-	for _, file := range files {
+	for _, file := range x.files {
 		x.record(file)
 	}
 	x.handBack()

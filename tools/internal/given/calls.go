@@ -192,6 +192,10 @@ func (x *Index) handBack() {
 	}
 }
 
+// Files are the package's files the index holds: its own code, neither tests nor generated (scope.CodeFile). A rule
+// that judges code by the index judges these, since what the index does not hold it does not show.
+func (x *Index) Files() []*ast.File { return x.files }
+
 // Valued reports whether id, an identifier of the index's files, names what it names other than as the function a
 // call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
 // calls no expression shows.
