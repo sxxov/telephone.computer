@@ -118,9 +118,9 @@ func TestSentSaysWhenEachReadAndUploadReachedTheServer(t *testing.T) {
 		if err := errors.Join(err1, err2); err != nil {
 			t.Fatal(err)
 		}
-		if reads, uploads := windowtest.Sent(stub, start); !slices.Equal(reads, []time.Duration{time.Minute}) ||
-			!slices.Equal(uploads, []time.Duration{0}) {
-			t.Errorf("Sent = %v, %v; want the read a minute after the upload, at once", reads, uploads)
+		reads, uploads, err := windowtest.Sent(stub, start)
+		if err != nil || !slices.Equal(reads, []time.Duration{time.Minute}) || !slices.Equal(uploads, []time.Duration{0}) {
+			t.Errorf("Sent = %v, %v, %v; want the read a minute after the upload, at once", reads, uploads, err)
 		}
 	})
 }

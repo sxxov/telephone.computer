@@ -168,7 +168,6 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stub := httpstub.New(t, exchanges...)
-				dir := t.TempDir()
 				c, br, err := started(sqlitetest.Empty.Open(t), windowtest.Host{Token: "t"}.Client(), stub.Transport, a, b)
 				if err != nil {
 					t.Fatal(err)
@@ -177,7 +176,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if tc.noServer {
 					url = ""
 				}
-				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: url}); err != nil {
+				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: t.TempDir(), ServerUrl: url}); err != nil {
 					t.Fatal(errors.Join(err, ended(c, br)))
 				}
 				errs := []error{c.store.Load().Write(t.Context(), seeded(sentAt))}
@@ -188,7 +187,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				}
 				time.Sleep(time.Until(a.start.Add(time.Hour)))
 				synctest.Wait()
-				if _, got := windowtest.Sent(stub, a.start); !slices.Equal(got, tc.uploads) {
+				_, got, err := windowtest.Sent(stub, a.start)
+				if errs = append(errs, err); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
 				if err := errors.Join(append(errs, ended(c, br))...); err != nil {

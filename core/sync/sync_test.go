@@ -562,9 +562,10 @@ func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
 		_, err1 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
 		windows.Kick()
 		next, err2 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
-		if err := errors.Join(err1, err2); err != nil || uploads(stub) != 1 || !next.Equal(refused.Add(backoffMax)) {
+		sent, err3 := uploads(stub)
+		if err := errors.Join(err1, err2, err3); err != nil || sent != 1 || !next.Equal(refused.Add(backoffMax)) {
 			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
-				next, err, uploads(stub), backoffMax)
+				next, err, sent, backoffMax)
 		}
 	})
 }

@@ -57,9 +57,9 @@ func started(t *testing.T, windows *Sync) (stop func()) {
 }
 
 // uploads is how many uploads the stub's server was sent.
-func uploads(stub *http.Client) int {
-	_, sent := windowtest.Sent(stub, time.Time{})
-	return len(sent)
+func uploads(stub *http.Client) (int, error) {
+	_, sent, err := windowtest.Sent(stub, time.Time{})
+	return len(sent), err
 }
 
 // arrive writes l in windowtest.ChatKey's chat.
@@ -109,8 +109,8 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 				}
 			}
 			synctest.Wait()
-			if got := uploads(stub); got != step.requests {
-				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
+			if got, err := uploads(stub); err != nil || got != step.requests {
+				t.Fatalf("%s: %d uploads so far, %v; want %d", step.name, got, err, step.requests)
 			}
 		}
 		stop()
@@ -157,8 +157,8 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 				windows.Kick()
 			}
 			synctest.Wait()
-			if got := uploads(stub); got != step.requests {
-				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
+			if got, err := uploads(stub); err != nil || got != step.requests {
+				t.Fatalf("%s: %d uploads so far, %v; want %d", step.name, got, err, step.requests)
 			}
 		}
 		stop()
@@ -248,10 +248,10 @@ func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		stop()
-		reads, uploads := windowtest.Sent(stub, start)
-		if want := []time.Duration{0, 0, backoffMin}; !slices.Equal(reads, want) || len(uploads) != 1 {
-			t.Errorf("the state was read at %v and windows uploaded at %v; want reads at %v and one upload", reads,
-				uploads, want)
+		reads, uploads, err := windowtest.Sent(stub, start)
+		if want := []time.Duration{0, 0, backoffMin}; err != nil || !slices.Equal(reads, want) || len(uploads) != 1 {
+			t.Errorf("the state was read at %v and windows uploaded at %v, %v; want reads at %v and one upload", reads,
+				uploads, err, want)
 		}
 	})
 }
@@ -320,10 +320,10 @@ func TestRunReadsTheStateAgainOnceItsMaxAgePasses(t *testing.T) {
 				time.Sleep(time.Hour)
 				synctest.Wait()
 				stop()
-				if reads, uploads := windowtest.Sent(stub, start); !slices.Equal(reads, tc.reads) ||
+				if reads, uploads, err := windowtest.Sent(stub, start); err != nil || !slices.Equal(reads, tc.reads) ||
 					!slices.Equal(uploads, tc.uploads) {
-					t.Errorf("the state was read at %v and the window uploaded at %v; want %v and %v", reads, uploads,
-						tc.reads, tc.uploads)
+					t.Errorf("the state was read at %v and the window uploaded at %v, %v; want %v and %v", reads,
+						uploads, err, tc.reads, tc.uploads)
 				}
 			})
 		})
@@ -348,13 +348,13 @@ func TestAKickPassesAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := uploads(stub); got != 0 {
-			t.Fatalf("%d uploads before the kick, want none within the pace", got)
+		if got, err := uploads(stub); err != nil || got != 0 {
+			t.Fatalf("%d uploads before the kick, %v; want none within the pace", got, err)
 		}
 		windows.Kick()
 		synctest.Wait()
-		if got := uploads(stub); got != 1 {
-			t.Errorf("%d uploads after the kick, want 1", got)
+		if got, err := uploads(stub); err != nil || got != 1 {
+			t.Errorf("%d uploads after the kick, %v; want 1", got, err)
 		}
 		stop()
 	})
