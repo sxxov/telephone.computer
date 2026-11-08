@@ -88,14 +88,14 @@ run = "./gradlew -M sha256 help"
 env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
 run = "xcodebuild build TELEPHONE_SERVER=$TELEPHONE_SERVER"
 
-[tasks."dev:emulator"]
+[tasks."dev:emulator"] # want "points TELEPHONE_SERVER at http://10\.0\.2\.2:\{\{env\.DEV_SERVER_PORT\}\}: a dev task points it at this Mac's loopback alone"
 env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
 run = "adb devices"
 
 [tasks."dev:loopback"]
 run = "TELEPHONE_SERVER=http://[::1]:8787 xcodebuild build"
 
-[tasks."dev:lan"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback or 10\.0\.2\.2 alone"
+[tasks."dev:lan"] # want "points TELEPHONE_SERVER at http://192\.168\.1\.22:8787: a dev task points it at this Mac's loopback alone"
 env = { TELEPHONE_SERVER = "http://192.168.1.22:8787" }
 run = "adb devices"
 

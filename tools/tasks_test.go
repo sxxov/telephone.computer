@@ -384,15 +384,13 @@ const serverVariable = "TELEPHONE_SERVER"
 // envReference is a template a task's env value names [env] by, which mise renders when the task runs.
 var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 
-// emulatorHost is the address at which an Android emulator reaches this Mac's loopback.
-var emulatorHost = netip.AddrFrom4([4]byte{10, 0, 2, 2})
-
 // serverStaysTLS: [env]'s TELEPHONE_SERVER is https, and only a dev:* task overrides it, in its env table or on a run
-// line, and only to the local server: this Mac's loopback, by name or by address, or the Android emulator's alias for
-// it (emulatorHost). The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both iOS's App
-// Transport Security and Android's cleartext policy, so this is the one rule that keeps a build's calls off plain
-// http. A run line that passes $TELEPHONE_SERVER on overrides nothing. env is [env] as mise renders it (mise.Env), and
-// renders the dev tasks' references to it. A problem with [env] names no task.
+// line, and only to the local server at loopback, by name or by address. An Android device reaches this Mac's loopback
+// through adb reverse, as dev:android sets up; the emulator's alias for it, 10.0.2.2, is on a phone whichever host on
+// its network has that address. The core trusts the URL Start is given (RFC 8.3), and its net/http is outside both
+// iOS's App Transport Security and Android's cleartext policy, so this is the one rule that keeps a build's calls off
+// plain http. A run line that passes $TELEPHONE_SERVER on overrides nothing. env is [env] as mise renders it
+// (mise.Env), and renders the dev tasks' references to it. A problem with [env] names no task.
 func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
@@ -423,14 +421,14 @@ func serverStaysTLS(env map[string]string, tasks map[string]mise.Task) []problem
 				return env[envReference.FindStringSubmatch(ref)[1]]
 			})) {
 				found = append(found, problem{name, "points " + serverVariable + " at " + value + ": a dev task " +
-					"points it at this Mac's loopback or 10.0.2.2 alone"})
+					"points it at this Mac's loopback alone"})
 			}
 		}
 	}
 	return found
 }
 
-// local is whether raw is a URL of this Mac's loopback, by name or by address, or of emulatorHost.
+// local is whether raw is a URL of loopback, by name or by address.
 func local(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
@@ -440,7 +438,7 @@ func local(raw string) bool {
 		return true
 	}
 	addr, err := netip.ParseAddr(u.Hostname())
-	return err == nil && (addr.Unmap().IsLoopback() || addr == emulatorHost)
+	return err == nil && addr.Unmap().IsLoopback()
 }
 
 // Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS).

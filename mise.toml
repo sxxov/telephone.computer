@@ -33,7 +33,7 @@ ANDROID_MIN_SDK = "24"
 GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead. The core
 # trusts the URL it is given (RFC 8.3), so its https rule is here: tools/tasks_test.go holds this to https, and lets
-# only a dev:* task override it, and only to this Mac's loopback or the Android emulator's alias for it.
+# only a dev:* task override it, and only to loopback: dev:android reaches this Mac's through adb reverse.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The port the local server (dev:server) listens on, on this Mac.
 DEV_SERVER_PORT = "8787"
@@ -276,10 +276,10 @@ depends = ["build:core:android"]
 run = "gradle --no-daemon -p android :app:assembleDebug"
 
 [tasks."dev:android"]
-description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, through the emulator's alias for this Mac"
+description = "Install the debug Android app on the device ANDROID_SERIAL names and open it, against the local server, mise run dev:server on DEV_SERVER_PORT, which adb reverse carries from the device's loopback to this Mac's"
 depends = ["build:core:android"]
-env = { TELEPHONE_SERVER = "http://10.0.2.2:{{env.DEV_SERVER_PORT}}" }
-run = "gradle --no-daemon -p android :app:launchDebug"
+env = { TELEPHONE_SERVER = "http://localhost:{{env.DEV_SERVER_PORT}}" }
+run = "adb -s $ANDROID_SERIAL reverse tcp:$DEV_SERVER_PORT tcp:$DEV_SERVER_PORT && gradle --no-daemon -p android :app:launchDebug"
 
 [tasks."test:android-l3"]
 description = "Android L3 on the JVM (RFC 9.1): Roborazzi compares the previews of designsystem and every feature module with their src/test/snapshots; gradle -p android recordRoborazziDebug rewrites them"
