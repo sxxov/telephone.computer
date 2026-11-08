@@ -6,6 +6,8 @@ import SwiftUI
 @Observable
 final class TimelineModel {
     private(set) var rows: [TimelineRow] = []
+    /// The stream has ended, as the preload does once it has given every update.
+    private(set) var ended = false
     private let setup: Setup
 
     init(setup: Setup) {
@@ -16,8 +18,7 @@ final class TimelineModel {
     func observe() async {
         var list: [TimelineRow] = []
         do {
-            let request = ObserveTimelineRequest(chatKey: "spike", limit: 10_000)
-            for try await update in setup.core.observeTimeline(request) {
+            for try await update in setup.core.observeTimeline(ObserveTimelineRequest()) {
                 setup.meter?.willApply(update, to: list)
                 update.apply(to: &list)
                 if !setup.preload { rows = list }
@@ -26,6 +27,7 @@ final class TimelineModel {
             preconditionFailure("the fake stream failed to decode")
         }
         rows = list
+        ended = true
     }
 }
 
@@ -101,6 +103,8 @@ struct SpikeConversation: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(model.rows.count) rows · \(setup.meter?.summary ?? "no probe")")
                 .accessibilityIdentifier("probe")
+            Text(model.ended ? "stream ended" : "streaming")
+                .accessibilityIdentifier("stream")
             Text(setup.pacer.summary)
                 .accessibilityIdentifier("pacer")
             if let meter = setup.meter, !meter.incidents.isEmpty {

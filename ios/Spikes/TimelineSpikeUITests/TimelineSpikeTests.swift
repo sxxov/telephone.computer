@@ -1,9 +1,9 @@
 import XCTest
 
 /// The timeline spike's measurements (V2-21), each run once per candidate list on the fake stream:
-/// - flings: XCTest's scroll, hitch, CPU and memory metrics over fast flings through the loaded 10,000 rows, and again
-///   while the stream plays. The Simulator records no hitches for XCTest, so the app's frame pacer counts them too,
-///   attached to the result as TIMELINE-HITCHES <list> <stream>;
+/// - flings: XCTest's scroll, hitch, CPU and memory metrics over fast flings through the loaded chat (as many rows as
+///   tools/faketimeline's spikeRows), and again while the stream plays. The Simulator records no hitches for XCTest,
+///   so the app's frame pacer counts them too, attached to the result as TIMELINE-HITCHES <list> <stream>;
 /// - jumps: the app's jump meter over the stream at the bottom, while reading history, and through the keyboard and
 ///   the reply sheet. Its summary and incidents are attached to the result as TIMELINE-JUMPS <list>.
 @MainActor
@@ -37,9 +37,8 @@ final class TimelineSpikeTests: XCTestCase {
     private func flings(list: String, stream: String) {
         let (app, timeline) = launch(list: list, stream: stream, probe: false, interval: 60)
         if stream == "preload" {
-            let label = NSPredicate(format: "label BEGINSWITH %@", "\(10_000.formatted()) rows")
-            let loaded = app.staticTexts.matching(label).firstMatch
-            XCTAssertTrue(loaded.waitForExistence(timeout: 120))
+            let ended = app.staticTexts.matching(NSPredicate(format: "label == %@", "stream ended")).firstMatch
+            XCTAssertTrue(ended.waitForExistence(timeout: 120))
         }
         let options = XCTMeasureOptions()
         options.iterationCount = 5
