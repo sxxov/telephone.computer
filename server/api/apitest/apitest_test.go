@@ -3,9 +3,14 @@ package apitest_test
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
@@ -30,6 +35,26 @@ func TestServeStateServesGetStateToItsClient(t *testing.T) {
 		t.Fatalf("GetState answered %v, %v; want state version 7", got, err)
 	}
 	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
+}
+
+// ServeInMemory's server runs in the test's synctest bubble: its client reaches it, and its handlers read the bubble's
+// clock, which an hour's sleep moves at once.
+func TestServeInMemoryServesOnTheBubblesClock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+		api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(apitest.State(
+			func(context.Context) (*apiv1.GetStateResponse, error) {
+				return &apiv1.GetStateResponse{StateVersion: uint64(time.Now().UnixMicro())}, nil
+			})))
+		ts := apitest.ServeInMemory(t, mux, logging.New(io.Discard))
+		client := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
+		time.Sleep(time.Hour)
+		got, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
+		if want := uint64(time.Now().UnixMicro()); err != nil || got.GetStateVersion() != want {
+			t.Errorf("GetState answered %v, %v; want the bubble's clock, %d", got, err, want)
+		}
+	})
 }
 
 // control is control.db as the server opens it.

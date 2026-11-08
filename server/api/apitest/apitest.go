@@ -1,5 +1,6 @@
 // Package apitest serves the server's API in tests as the server serves it: a mux from api.NewMux under the server
-// api.NewServer configures, on an httptest server. server/api's own tests use it, and those of what a call's log line
+// api.NewServer configures, on an httptest server, on loopback (Serve) or in memory (ServeInMemory). server/api's own
+// tests use it, and those of what a call's log line
 // reaches, such as server/sentry's. Admitted gives a handler's test the context a call runs in once the session gate
 // has admitted it, without serving it.
 package apitest
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"testing"
 
 	"connectrpc.com/connect"
 
@@ -50,6 +52,15 @@ func Serve(mux *api.Mux, logger *slog.Logger) *httptest.Server {
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Config = api.NewServer(mux, logger)
 	ts.Start()
+	return ts
+}
+
+// ServeInMemory makes Serve's server over mux on httptest's in-memory network, logging to logger, for a test in a
+// synctest bubble: its connections and timeouts then run on the bubble's clock. Its Client reaches it whatever host a
+// request names, and it closes at the test's end.
+func ServeInMemory(t testing.TB, mux *api.Mux, logger *slog.Logger) *httptest.Server {
+	ts := httptest.NewTestServer(t, nil)
+	ts.Config = api.NewServer(mux, logger)
 	return ts
 }
 

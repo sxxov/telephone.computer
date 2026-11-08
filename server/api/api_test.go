@@ -361,8 +361,7 @@ func TestASlowBodyIsCutOffAtTheReadTimeout(t *testing.T) {
 			body, err := io.ReadAll(r.Body)
 			read <- result{string(body), err}
 		}))
-		ts := httptest.NewTestServer(t, nil) // its in-memory network, on the bubble's clock; closed at the test's end
-		ts.Config = api.NewServer(mux, logging.New(io.Discard))
+		ts := apitest.ServeInMemory(t, mux, logging.New(io.Discard))
 		client := ts.Client()
 
 		var clients sync.WaitGroup
