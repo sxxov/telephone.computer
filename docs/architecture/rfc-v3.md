@@ -1368,11 +1368,13 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
    - edits, revokes, reactions;
    - pin, archive, mute;
    - a group with many members, the largest the test number can join, with larger shapes synthesized from it.
-4. **Player.** It feeds the real protocol-library interface. `-update` rewrites goldens, and the golden diff is the
-   review artefact. **Every upstream bump re-runs the replays.** An Instagram canary joins the seed cases as soon as a
-   test account exists (D6).
-5. **Protocol tests** keep today's Noise-level fake server for pairing, keepalive, half-open sockets ("stop reading for
-   60 s"), reconnect and offline sync.
+4. **Player.** The Noise-level fake serves a recording on its socket as WhatsApp would: each event pushed as its stanza,
+   encrypted as its sender under the fake's own keys, and each call the connector makes (a history blob, a send's ack
+   and result) answered from the recording. A bare whatsmeow client over it dispatches exactly the recorded events.
+   `-update` rewrites goldens, and the golden diff is the review artefact. **Every upstream bump re-runs the
+   replays.** An Instagram canary joins the seed cases as soon as a test account exists (D6).
+5. **Protocol tests** run on the same fake: pairing, keepalive, half-open sockets ("stop reading for 60 s"), reconnect
+   and offline sync.
 6. **Device journeys** link a replay account in an app build with the `replay` tag, so UI flows run the real mapping;
    no release build sets it or `recorder`. `fakeconnector` is deleted.
 7. **Accounts (D8).**

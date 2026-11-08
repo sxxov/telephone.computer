@@ -232,10 +232,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - When a test outside `core/replay` first reads a seed case, the same change extends the review's sweep to the
     testdata of every package whose tests import `core/replay`.
 
-  Landed at 1df765c7: the player, its goldens, the recorder framework and the scrubber. Left, on a fresh branch from
-  main: the Noise-level fake (one fixed test root key, with `socket.URL` and `WACertPubKey` set once per process by
-  `sync.Once`), devclient, the tap, `newmc` in `analyzers.All`, the panic-constant lint, the recorder build and the
+  Landed at 1df765c7: the player, its goldens, the recorder framework and the scrubber. At 296d75c3: the tap in
+  `core/networks/whatsapp`, `newmc` in `analyzers.All`, the panic-constant lint and the recorder build. Slice 2 is in
+  review: the Noise-level fake in `core/replay/whatsapptest`, which clients reach through whatsmeow's public HTTP-client
+  setters, since `socket.URL` is a constant. Left: devclient (slice 3), then the fake as the player (slice 4), and the
   synthetic message-secret keys. At close, the security engineer extends product.md's T8 text to goldens.
+
+  The chief architect's ruling (2026-11-09): the fake becomes the player, because the player has no permitted way to
+  hand events to mautrix-whatsapp (`handleWAEvent` is unexported, and `DispatchEvent` is banned). An upstream export
+  is rejected: history blobs and send results answer the connector's own calls, so they need the fake anyway. The fake
+  pushes each recorded event as its stanza, encrypting it as its sender under the fake's own keys, and sends
+  app-state patches under synthetic sync keys. It answers each call the connector makes from the recording. A bare
+  whatsmeow client over it dispatches exactly the recorded events, which also replays ack-level defects such as
+  V1-14's unacknowledged edit. It serves event kinds in the order V2-02's cases need, and `Play`'s direct handoff goes
+  once the fake serves a case.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
 
@@ -280,6 +290,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   `core/store/timeline.go` only fills an empty quote today. The commit that fills real quotes adds `bool deleted`
   ("text is then empty") first, so a reply to a message deleted for everyone never carries its text. Check first
   what WhatsApp on iOS shows there.
+
+  From the chief architect's ruling on V2-27's player (2026-11-09): each defect replay runs against the Noise-level
+  fake's socket, never through `Play`'s handoff or `DispatchEvent`. The cases are recorded once devclient lands
+  (V2-27 slice 3). Each case's test lands when the fake serves its event kinds, with no skips. L1 tests of the Matrix
+  side at bridgev2's seams go ahead meanwhile. The core's startup calls libsignal's `logger.Setup` once, routed to the
+  allowlisted logger, because libsignal's default logger prints Info and above to stdout (the mautrix engineer's
+  review of V2-27 slice 2).
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
