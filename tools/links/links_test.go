@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -52,5 +54,22 @@ func TestRun(t *testing.T) {
 	if code := run(root, []string{"readme.md", "guide/page.md"}, false, &out, &errs); code != 1 ||
 		!strings.Contains(errs.String(), "guide/page.md:3: broken link to gone.md") {
 		t.Fatalf("bad link: exit %d, stderr %q", code, errs.String())
+	}
+}
+
+// A tracked symlink is not read: the file it reaches is checked where it is, and its links, read from the symlink's
+// folder, would name files that are not there.
+func TestRunReadsNoSymlink(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{"readme.md": "[guide](guide/page.md)\n", "guide/page.md": "page\n"})
+	if err := os.MkdirAll(filepath.Join(root, "mirror"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "readme.md"), filepath.Join(root, "mirror", "readme.md")); err != nil {
+		t.Fatal(err)
+	}
+	var out, errs strings.Builder
+	if code := run(root, []string{"guide/page.md", "mirror/readme.md", "readme.md"}, false, &out, &errs); code != 0 {
+		t.Errorf("a tree with a symlinked readme: exit %d, stderr %q", code, errs.String())
 	}
 }

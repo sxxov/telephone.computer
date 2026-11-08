@@ -78,9 +78,18 @@ type Link struct {
 
 func (l Link) String() string { return l.Pos + " -> " + l.Path }
 
-// Check returns every relative link in files (paths from root) and the ones whose target does not exist.
+// Check returns every relative link in files (paths from root) and the ones whose target does not exist. It reads
+// no symlink, as tools/binaries reads none: the file a link in the tree reaches is checked where it is, and its links,
+// read from the symlink's folder, would name other files.
 func Check(root string, files []string) (links, broken []Link, err error) {
 	for _, file := range files {
+		info, err := os.Lstat(filepath.Join(root, file))
+		if err != nil {
+			return nil, nil, err
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {
 			return nil, nil, err
