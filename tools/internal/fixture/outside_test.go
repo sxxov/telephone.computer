@@ -5,16 +5,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"telephone.computer/shared/logtest"
 )
 
-// A file outside the module is read through its symlink at the same path under the module's testdata/repository; a
-// missing link, a copy, or a link to another file fails, naming the target the link needs.
+// A file outside the module is read through its symlink at the same path under the module's testdata/repository,
+// from a package's folder as a test is; a missing link, a copy, or a link to another file fails the test, naming the
+// target the link needs. It changes the process's folder, so it runs alone.
 func TestOutside(t *testing.T) {
-	t.Parallel()
 	repo := t.TempDir()
 	Write(t, repo, map[string]string{
-		"a/file.txt": "the repository's\n", "copied.txt": "c\n", "other.txt": "o\n", "unlinked.txt": "u\n",
-		"tools/go.mod": "module m\n", "tools/testdata/repository/copied.txt": "c\n",
+		"go.work": "go 1.27\n", "a/file.txt": "the repository's\n", "copied.txt": "c\n", "other.txt": "o\n",
+		"unlinked.txt": "u\n", "tools/go.mod": "module m\n", "tools/pkg/pkg_test.go": "package pkg\n",
+		"tools/testdata/repository/copied.txt": "c\n",
 	})
 	module := filepath.Join(repo, "tools")
 	for link, target := range map[string]string{"a/file.txt": "../../../../a/file.txt", "other.txt": "../../../a/file.txt"} {
@@ -26,28 +29,33 @@ func TestOutside(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Chdir(filepath.Join(module, "pkg"))
 	for _, tc := range []struct{ name, path, target, reaches string }{
 		{name: "a symlink to the file", path: "a/file.txt"},
 		{name: "no symlink", path: "unlinked.txt", target: "../../../unlinked.txt"},
-		{name: "a copy", path: "copied.txt", target: "../../../copied.txt", reaches: "tools/testdata/repository/copied.txt"},
-		{name: "a symlink to another file", path: "other.txt", target: "../../../other.txt", reaches: "a/file.txt"},
+		{name: "a copy", path: "copied.txt", target: "../../../copied.txt",
+			reaches: "it reaches ../testdata/repository/copied.txt"},
+		{name: "a symlink to another file", path: "other.txt", target: "../../../other.txt",
+			reaches: "it reaches ../../a/file.txt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := outside(module, repo, tc.path)
+			fake := &logtest.T{TB: t}
+			got := Outside(fake, tc.path)
+			reports := fake.End()
 			if tc.target != "" {
-				if err == nil || !strings.Contains(err.Error(), "by the target "+filepath.FromSlash(tc.target)) ||
-					!strings.HasSuffix(err.Error(), filepath.FromSlash(tc.reaches)) {
-					t.Fatalf("outside(%s) = %s, %v; want an error naming the target %s, and what the path reaches %q",
-						tc.path, got, err, tc.target, tc.reaches)
+				if len(reports) != 1 || !strings.Contains(reports[0], "by the target "+filepath.FromSlash(tc.target)) ||
+					!strings.HasSuffix(reports[0], filepath.FromSlash(tc.reaches)) {
+					t.Errorf("Outside(%s) reported %q; want one report naming the target %s, ending %q", tc.path,
+						reports, tc.target, tc.reaches)
 				}
 				return
 			}
-			if data, readErr := os.ReadFile(got); err != nil || readErr != nil || string(data) != "the repository's\n" {
-				t.Fatalf("outside(%s) = %s, %v, reading %q (%v); want the repository's file", tc.path, got, err, data, readErr)
+			if data, err := os.ReadFile(got); len(reports) != 0 || err != nil || string(data) != "the repository's\n" {
+				t.Fatalf("Outside(%s) = %s, reporting %q, reading %q (%v); want the repository's file", tc.path, got,
+					reports, data, err)
 			}
-			if inside, relErr := filepath.Rel(module, got); relErr != nil || !filepath.IsLocal(inside) {
-				t.Errorf("outside(%s) = %s, outside the module %s", tc.path, got, module)
+			if !within(module, got) {
+				t.Errorf("Outside(%s) = %s, outside the module %s", tc.path, got, module)
 			}
 		})
 	}
