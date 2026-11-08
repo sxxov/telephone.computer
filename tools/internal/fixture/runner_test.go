@@ -21,6 +21,7 @@ func TestReadReturnsWhatWriteWrote(t *testing.T) {
 }
 
 // The runner runs nothing, and keeps each command's folder, name and arguments, and the files the folder held then.
+// A command given no folder, which would run in the working directory, is kept with no files.
 func TestTheRunnerKeepsWhatItWasGiven(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -33,8 +34,13 @@ func TestTheRunnerKeepsWhatItWasGiven(t *testing.T) {
 	if err := run(t.Context(), command.Spec{Dir: t.TempDir()}, "no-such-program-here"); err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 2 || ran[0].Dir != dir || !slices.Equal(ran[0].Args, []string{"fly", "deploy"}) ||
-		!maps.Equal(ran[0].Files, map[string]string{"server/fly.toml": "app\n"}) || len(ran[1].Files) != 0 {
-		t.Errorf("ran %+v; want fly deploy in %s, holding server/fly.toml, then a command in an empty folder", ran, dir)
+	if err := run(t.Context(), command.Spec{}, "fly", "logs"); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 3 || ran[0].Dir != dir || !slices.Equal(ran[0].Args, []string{"fly", "deploy"}) ||
+		!maps.Equal(ran[0].Files, map[string]string{"server/fly.toml": "app\n"}) || len(ran[1].Files) != 0 ||
+		ran[2].Dir != "" || !slices.Equal(ran[2].Args, []string{"fly", "logs"}) || ran[2].Files != nil {
+		t.Errorf("ran %+v; want fly deploy in %s, holding server/fly.toml, a command in an empty folder, then fly logs "+
+			"in no folder, with no files", ran, dir)
 	}
 }
