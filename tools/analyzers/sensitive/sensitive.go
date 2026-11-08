@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -41,7 +42,8 @@ var Analyzer = &analysis.Analyzer{
 		"server/llm, a secret outside the packages that check or use a credential; in those packages, a revealed value " +
 		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
 		"server/llm, an error made outside them leaving them without sensitive.NewErr",
-	Run: run,
+	Run:      run,
+	Requires: []*analysis.Analyzer{given.Analyzer},
 }
 
 func run(pass *analysis.Pass) (any, error) {

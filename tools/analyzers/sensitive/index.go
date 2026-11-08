@@ -11,9 +11,9 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// index is what the error and flow rules read of one package outside its tests: its function declarations, the
-// static calls of its functions, the functions it uses other than by calling them, and its declared parameters,
-// receivers and named results.
+// index is what the flow rule reads of one package outside its tests: its function declarations, the static calls
+// of its functions, the functions it uses other than by calling them, and its declared parameters, receivers and
+// named results. The error rule reads only its pass and files, and asks tools/internal/given the rest.
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File

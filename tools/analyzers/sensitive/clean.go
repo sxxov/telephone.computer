@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -64,40 +65,150 @@ func holdsError(t types.Type, seen map[types.Type]bool) bool {
 	return false
 }
 
-// clean says x holds no foreign error.
-func (e *errs) clean(x ast.Expr) bool {
+// clean says x holds no foreign error: the walk over what the package gives its values (given.Walk) reaches no
+// value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.
+func (e *errs) clean(x ast.Expr) bool { return e.walk.Untrusted(x) == nil }
+
+// follow names what the walk follows x through: what an error is made of, or nothing for one that holds no foreign
+// error. A conversion and append are made of their operands, a call of a function value of the function, an error
+// sensitive.NewErr, errors.New of a constant, or the content path's own function makes of nothing, errors.Unwrap of
+// what it unwraps, and errors.Join, fmt.Errorf and another package's error literal of their errors when they are
+// given nothing else but constants, numbers and bools (made); another literal is made of its elements that may hold
+// an error, a map's keys too, and a function literal of nothing (its returns are checked in turn). A dereference, an
+// index, a slice, a type assertion and a unary operand are made of what they read from, and so is another content-path
+// package's field: that package's code, or a write here into what it is read from, set it. Anything else is the
+// walk's: a variable, the package's field, a call of recover or another package's function, which leaf judges.
+func (e *errs) follow(x ast.Expr) ([]ast.Expr, bool) {
+	switch x := x.(type) {
+	case *ast.SelectorExpr:
+		if sel := e.pass.TypesInfo.Selections[x]; sel != nil && sel.Kind() == types.FieldVal &&
+			sel.Obj().Pkg() != e.pass.Pkg && mine(sel.Obj()) {
+			return []ast.Expr{x.X}, true
+		}
+	case *ast.CallExpr:
+		return e.made(x)
+	case *ast.CompositeLit:
+		return e.elements(x)
+	case *ast.FuncLit:
+		return nil, true
+	case *ast.UnaryExpr:
+		return []ast.Expr{x.X}, true
+	case *ast.StarExpr:
+		return []ast.Expr{x.X}, true
+	case *ast.IndexExpr:
+		return []ast.Expr{x.X}, true
+	case *ast.SliceExpr:
+		return []ast.Expr{x.X}, true
+	case *ast.TypeAssertExpr:
+		return []ast.Expr{x.X}, true
+	}
+	return nil, false
+}
+
+// made names what call's result is made of, for follow.
+func (e *errs) made(call *ast.CallExpr) ([]ast.Expr, bool) {
 	info := e.pass.TypesInfo
-	if tv, ok := info.Types[x]; ok && (tv.IsNil() || tv.Value != nil) {
+	if info.Types[call.Fun].IsType() {
+		return call.Args, true
+	}
+	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
+		switch b.Name() {
+		case "append":
+			return call.Args, true
+		case "recover": // a panic's value may be a foreign error
+			return nil, false
+		}
+		return nil, true
+	}
+	if operands, ok := given.Operands(info, call); ok {
+		return e.quoted(operands)
+	}
+	fn := typeutil.StaticCallee(info, call)
+	switch names.Full(fn) {
+	case "":
+		return []ast.Expr{call.Fun}, true
+	case scope.Sensitive + ".NewErr":
+		return nil, true
+	case "errors.New":
+		return nil, info.Types[call.Args[0]].Value != nil
+	case "errors.Unwrap":
+		return call.Args, true
+	}
+	return nil, mine(fn)
+}
+
+// elements names what lit is made of, for follow.
+func (e *errs) elements(lit *ast.CompositeLit) ([]ast.Expr, bool) {
+	t := e.pass.TypesInfo.TypeOf(lit)
+	_, isMap := t.Underlying().(*types.Map)
+	var all []ast.Expr
+	for _, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			if isMap {
+				all = append(all, kv.Key)
+			}
+			elt = kv.Value
+		}
+		all = append(all, elt)
+	}
+	if named, ok := types.Unalias(t).(*types.Named); ok && !mine(named.Obj()) && e.holdsError(t) {
+		return e.quoted(all) // another package's error may quote what it is given
+	}
+	var held []ast.Expr
+	for _, x := range all {
+		if e.holdsError(e.pass.TypesInfo.TypeOf(x)) {
+			held = append(held, x)
+		}
+	}
+	return held, true
+}
+
+// quoted names the errors among what an error made outside the content path is given, which may quote any text: a
+// constant, a number (names.Number: a byte or a rune is text) and a bool hold nothing, and anything else leaves the
+// error to the walk, which trusts it not.
+func (e *errs) quoted(operands []ast.Expr) ([]ast.Expr, bool) {
+	var found []ast.Expr
+	for _, x := range operands {
+		tv := e.pass.TypesInfo.Types[x]
+		switch {
+		case tv.Value != nil || names.Boolean(tv.Type) || names.Number(tv.Type):
+		case e.holdsError(tv.Type):
+			found = append(found, x)
+		default:
+			return nil, false
+		}
+	}
+	return found, true
+}
+
+// leaf says the walk may trust x, a value it does not follow: a constant; the content path's function or package
+// variable; and the content path's method that is no interface's. Anything else, such as another package's call,
+// field or recover's result, may hold a foreign error.
+func (e *errs) leaf(x ast.Expr) bool {
+	info := e.pass.TypesInfo
+	if info.Types[x].Value != nil {
 		return true
 	}
-	switch x := ast.Unparen(x).(type) {
+	switch x := x.(type) {
 	case *ast.Ident:
-		return e.cleanObj(info.Uses[x])
+		return trusted(info.Uses[x])
 	case *ast.SelectorExpr:
 		sel, ok := info.Selections[x]
 		switch {
 		case !ok:
-			return e.cleanObj(info.Uses[x.Sel])
-		case sel.Kind() == types.FieldVal:
-			return e.cleanField(sel.Obj().(*types.Var).Origin())
+			return trusted(info.Uses[x.Sel])
+		case sel.Kind() == types.MethodVal || sel.Kind() == types.MethodExpr:
+			return !abstract(sel) && mine(sel.Obj())
 		}
-		return !abstract(sel) && mine(sel.Obj())
-	case *ast.CallExpr:
-		return e.cleanCall(x)
-	case *ast.CompositeLit:
-		return e.cleanLiteral(x)
-	case *ast.FuncLit:
-		return true
-	case *ast.UnaryExpr:
-		return e.clean(x.X)
-	case *ast.StarExpr:
-		return e.clean(x.X)
-	case *ast.IndexExpr:
-		return e.clean(x.X)
-	case *ast.SliceExpr:
-		return e.clean(x.X)
-	case *ast.TypeAssertExpr:
-		return e.clean(x.X)
+	}
+	return false
+}
+
+// trusted says obj, a function or a package variable the walk does not follow, is the content path's.
+func trusted(obj types.Object) bool {
+	switch obj.(type) {
+	case *types.Func, *types.Var:
+		return mine(obj)
 	}
 	return false
 }
@@ -106,158 +217,4 @@ func (e *errs) clean(x ast.Expr) bool {
 func abstract(sel *types.Selection) bool {
 	_, face := sel.Recv().Underlying().(*types.Interface)
 	return face && (sel.Kind() == types.MethodVal || sel.Kind() == types.MethodExpr)
-}
-
-// cleanLiteral says a literal holds no foreign error: its elements that may hold one are clean, and another package's
-// error is given only constants, numbers and bools besides.
-func (e *errs) cleanLiteral(lit *ast.CompositeLit) bool {
-	t := e.pass.TypesInfo.TypeOf(lit)
-	named, _ := types.Unalias(t).(*types.Named)
-	foreignError := named != nil && !mine(named.Obj()) && e.holdsError(t)
-	for _, elt := range lit.Elts {
-		if kv, ok := elt.(*ast.KeyValueExpr); ok {
-			if _, isMap := t.Underlying().(*types.Map); isMap && !e.clean(kv.Key) && e.holdsError(e.typeOf(kv.Key)) {
-				return false
-			}
-			elt = kv.Value
-		}
-		switch {
-		case foreignError && !e.cleanArgs([]ast.Expr{elt}):
-			return false
-		case e.holdsError(e.typeOf(elt)) && !e.clean(elt):
-			return false
-		}
-	}
-	return true
-}
-
-func (e *errs) typeOf(x ast.Expr) types.Type { return e.pass.TypesInfo.TypeOf(x) }
-
-func (e *errs) cleanObj(obj types.Object) bool {
-	switch obj := obj.(type) {
-	case *types.Nil, *types.Const:
-		return true
-	case *types.Func:
-		return mine(obj)
-	case *types.Var:
-		if obj.IsField() {
-			return e.cleanField(obj.Origin())
-		}
-		if obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope() {
-			return mine(obj)
-		}
-		return e.cleanVar(obj)
-	}
-	return false
-}
-
-// cleanField says every assignment and literal that sets a field of the package is clean. Another content-path
-// package's field is that package's to check, and another package's is foreign.
-func (e *errs) cleanField(field *types.Var) bool {
-	if field.Pkg() != e.pass.Pkg {
-		return mine(field)
-	}
-	return e.cleanAll(field, e.fields[field])
-}
-
-// cleanVar says every assignment of a local variable is clean, and for a parameter every argument too.
-func (e *errs) cleanVar(v *types.Var) bool {
-	if clean, ok := e.decided[v]; ok {
-		return clean
-	}
-	if p, ok := e.params[v]; ok && !e.visiting[v] {
-		e.visiting[v] = true
-		clean := e.cleanParam(p)
-		delete(e.visiting, v)
-		if !clean {
-			return false
-		}
-	}
-	return e.cleanAll(v, e.sources[v])
-}
-
-// cleanAll says each of v's sources is clean. A variable being decided counts as clean, and one decided outside any
-// cycle is remembered.
-func (e *errs) cleanAll(v *types.Var, sources []ast.Expr) bool {
-	if e.visiting[v] {
-		return true
-	}
-	outermost := len(e.visiting) == 0
-	e.visiting[v] = true
-	defer delete(e.visiting, v)
-	for _, src := range sources {
-		if !e.clean(src) {
-			if outermost {
-				e.decided[v] = false
-			}
-			return false
-		}
-	}
-	if outermost {
-		e.decided[v] = true
-	}
-	return true
-}
-
-func (e *errs) cleanParam(p param) bool {
-	if e.open(p.fn) {
-		return false
-	}
-	for _, call := range e.calls[p.fn] {
-		for _, arg := range args(call, p) {
-			if !e.clean(arg) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// cleanCall says what call returns holds no foreign error.
-func (e *errs) cleanCall(call *ast.CallExpr) bool {
-	info := e.pass.TypesInfo
-	if info.Types[call.Fun].IsType() {
-		return e.clean(call.Args[0])
-	}
-	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
-		switch b.Name() {
-		case "append":
-			for _, arg := range call.Args {
-				if !e.clean(arg) {
-					return false
-				}
-			}
-		case "recover": // a panic's value may be a foreign error
-			return false
-		}
-		return true
-	}
-	fn := typeutil.StaticCallee(info, call)
-	if fn == nil {
-		return e.clean(call.Fun)
-	}
-	switch fn.FullName() {
-	case scope.Sensitive + ".NewErr":
-		return true
-	case "errors.New":
-		return info.Types[call.Args[0]].Value != nil
-	case "errors.Join", "fmt.Errorf":
-		return e.cleanArgs(call.Args)
-	case "errors.Unwrap":
-		return e.clean(call.Args[0])
-	}
-	return mine(fn)
-}
-
-// cleanArgs says each argument is a constant, a number (names.Number: a byte or a rune is text), a bool or a clean
-// error: an error made outside the content path may quote any text it is given.
-func (e *errs) cleanArgs(args []ast.Expr) bool {
-	for _, arg := range args {
-		tv := e.pass.TypesInfo.Types[arg]
-		fact := names.Boolean(tv.Type) || names.Number(tv.Type)
-		if tv.Value == nil && !fact && (!e.holdsError(tv.Type) || !e.clean(arg)) {
-			return false
-		}
-	}
-	return true
 }
