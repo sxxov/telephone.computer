@@ -1,6 +1,6 @@
 package llm
 
-// V2-14's security reviews' probes: each tries to get content past the sensitive analyzer's rules, and each is
+// The security reviews' probes: each tries to get content past the sensitive analyzer's rules, and each is
 // reported. N09 is depguard's content-path list (tools/testdata/lint/server/llm); N12 is in server/ingest.
 
 import (

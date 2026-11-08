@@ -2,6 +2,7 @@ package sensitive
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -25,6 +26,11 @@ func (f *flow) check(decl *ast.FuncDecl) {
 		if _, ok := node.(*ast.FuncType); ok || f.pass.TypesInfo.Types[asExpr(node)].IsType() {
 			return false // a type and a literal's parameters hold no value
 		}
+		if call, ok := node.(*ast.CallExpr); ok {
+			for _, x := range f.writtenOut(call) {
+				f.pass.Reportf(x.Pos(), "%s", f.message())
+			}
+		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
 			switch m := f.taint(x); {
 			case m != 0 && !f.allowed(x, m, stack, fn):
@@ -37,6 +43,28 @@ func (f *flow) check(decl *ast.FuncDecl) {
 		stack = append(stack, node)
 		return true
 	})
+}
+
+// writtenOut are call's arguments, and its receiver, that a function of the package writes a revealed value into what
+// they refer to (outs), where that does not stay: a package variable, or an exported function's parameter or receiver.
+func (f *flow) writtenOut(call *ast.CallExpr) []ast.Expr {
+	fn := typeutil.StaticCallee(f.pass.TypesInfo, call)
+	if fn == nil || fn.Pkg() != f.pass.Pkg || f.encoder(fn) || f.sender(fn) {
+		return nil
+	}
+	sig := fn.Origin().Signature()
+	var out []ast.Expr
+	for i, arg := range call.Args {
+		if params := sig.Params(); params.Len() > 0 && f.outs[params.At(min(i, params.Len()-1))] != 0 &&
+			!f.stays(arg, true) {
+			out = append(out, arg)
+		}
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && f.outs[sig.Recv()] != 0 &&
+		!f.stays(sel.X, true) {
+		out = append(out, sel.X)
+	}
+	return out
 }
 
 func asExpr(node ast.Node) ast.Expr {
@@ -146,8 +174,13 @@ func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *t
 // stays says a write into lhs keeps what it writes where the rule follows it: in _, a local variable or what one
 // refers to, or a field of the package's own. A write into a package variable leaves, and into another package's
 // struct; so does one into a named result of a function whose callers are unknown, or through its parameters or its
-// receiver into what they refer to. through says the write goes into what lhs refers to.
+// receiver into what they refer to. A local refers to what each variable or element it was assigned names (aliased),
+// so a write through it goes where one through them would. through says the write goes into what lhs refers to.
 func (f *flow) stays(lhs ast.Expr, through bool) bool {
+	return f.staysIn(lhs, through, map[*types.Var]bool{})
+}
+
+func (f *flow) staysIn(lhs ast.Expr, through bool, seen map[*types.Var]bool) bool {
 	if ident, ok := ast.Unparen(lhs).(*ast.Ident); ok && ident.Name == "_" {
 		return true
 	}
@@ -167,8 +200,37 @@ func (f *flow) stays(lhs ast.Expr, through bool) bool {
 		return !f.open(owner.fn)
 	case recv != nil:
 		return !f.open(recv)
+	case seen[v]:
+		return true
+	}
+	seen[v] = true
+	for _, source := range f.sources[v] {
+		if aliased(f.pass.TypesInfo, source) && !f.staysIn(source, true, seen) {
+			return false
+		}
 	}
 	return true
+}
+
+// aliased says x names a variable, a field or an element, or takes one's address, so that a local assigned x refers to
+// what x does: what a write through it changes.
+func aliased(info *types.Info, x ast.Expr) bool {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		_, ok := info.ObjectOf(x).(*types.Var)
+		return ok
+	case *ast.SelectorExpr:
+		if sel := info.Selections[x]; sel != nil {
+			return sel.Kind() == types.FieldVal
+		}
+		_, ok := info.ObjectOf(x.Sel).(*types.Var) // another package's variable
+		return ok
+	case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr:
+		return true
+	case *ast.UnaryExpr: // but a composite literal's address, a new value
+		return x.Op == token.AND && aliased(info, x.X)
+	}
+	return false
 }
 
 // reaches says a write into lhs changes what the variable it names refers to.

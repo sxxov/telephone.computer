@@ -33,8 +33,11 @@ import (
 // does not follow; another package's struct, by literal or field; a package variable, a map key, buffer or slice it
 // holds too; a function literal's return, unless only calls the rule follows run the literal; and, from a function that
 // is exported or used other than called, a return, an assignment to a named result, and a write (a send, a copy, a
-// decoder's) through a parameter or the receiver. What an answer holds may go back to the gateway's caller as the
-// results, but an error, of the calls scope.Answers names.
+// decoder's, a field's through a pointer) through a parameter or the receiver. A write through a local assigned a
+// variable, its address, or a field or an element of it, goes where one through that variable would; and so does
+// what the package's functions write through the arguments and the receiver they are handed, reported at the call.
+// What an answer holds may go back to the gateway's caller as the results, but an error, of the calls scope.Answers
+// names.
 //
 // It allows sensitive's wrapping functions; the encoders and the secrets' consumers (scope.Encoders), and the one
 // sender (scope.Sender), which sends what the encoder wrote to OpenAI, whose bodies it does not read; a buffer that
@@ -226,8 +229,8 @@ func (f *flow) markResult(fn *types.Func, i int, m mark) {
 	}
 }
 
-// write marks what lhs names as holding m: a variable, a field, or what a pointer, slice, map or channel refers to.
-// through says the write goes through lhs into what it refers to, which a parameter's caller sees.
+// write marks what lhs names as holding m: a variable, a field and what holds it, or what a pointer, slice, map or
+// channel refers to. through says the write goes through lhs into what it refers to, which a parameter's caller sees.
 func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 	if m == 0 {
 		return
@@ -249,6 +252,7 @@ func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 	case *ast.SelectorExpr:
 		if sel := info.Selections[lhs]; sel != nil && sel.Kind() == types.FieldVal {
 			f.markField(sel.Obj().(*types.Var), m)
+			f.write(lhs.X, m, through || sel.Indirect()) // a field through a pointer is the caller's too
 		}
 	case *ast.IndexExpr:
 		f.write(lhs.X, m, through || reference(info.TypeOf(lhs.X)))
