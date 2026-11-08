@@ -98,6 +98,9 @@ func given(why error) { check(why) }
 // quoted is given text once, which the walk reports where it is written.
 func quoted(why error) { check(why) }
 
+// generic is called, through its instantiation.
+func generic[T any](T) {}
+
 // valued is taken as a value, so any caller may give it anything.
 func valued(why error) { check(why) } // want `check is given why`
 
@@ -120,7 +123,9 @@ func Parameters(chat string) {
 	given(fmt.Errorf("%w", trusted()))
 	quoted(trusted())
 	quoted(errors.New(chat)) // want `check is given errors.New\(chat\)`
-	f := valued
+	f := valued // want `valued is taken as a value`
+	(given)(trusted())
+	generic[error](trusted())
 	f(trusted())
 	paired(pair())
 	gate{}.refuse(trusted())

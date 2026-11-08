@@ -35,16 +35,14 @@ func checkTexts(pass *analysis.Pass, files []*ast.File) {
 				}
 			}
 		}
-		called := map[*ast.Ident]bool{} // the identifiers that name a call's function
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
 			case *ast.Ident:
-				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && !called[node] {
+				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && t.walk.Valued(node) {
 					pass.Reportf(node.Pos(), "connect.%s taken as a value makes a Connect error whose text no rule sees: "+
 						"call it, with constant text", fn.Name())
 				}
 			case *ast.CallExpr:
-				called[names.Ident(node.Fun)] = true
 				fn := typeutil.Callee(pass.TypesInfo, node)
 				if constructors[names.Full(fn)] && len(node.Args) == 2 && !t.constant(node.Args[1]) {
 					pass.Reportf(node.Args[1].Pos(), "connect.%s's error is text the client reads, or for an internal "+

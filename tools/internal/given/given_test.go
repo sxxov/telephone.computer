@@ -12,9 +12,9 @@ import (
 	"telephone.computer/tools/internal/given"
 )
 
-// analyzer reports where what a call of check or lenient is given reaches a value the walk does not trust. Its leaves'
-// trust test trusts a constant of a basic type and a call of trusted; check trusts no open variable, and lenient
-// every one.
+// analyzer reports each of the package's functions taken as a value, and where what a call of check or lenient is
+// given reaches a value the walk does not trust. Its leaves' trust test trusts a constant of a basic type and a call
+// of trusted; check trusts no open variable, and lenient every one.
 var analyzer = &analysis.Analyzer{
 	Name: "giventest",
 	Doc:  "reports where what check and lenient are given reaches an untrusted value",
@@ -36,6 +36,11 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
+			if id, ok := node.(*ast.Ident); ok {
+				if fn, ok := pass.TypesInfo.Uses[id].(*types.Func); ok && fn.Pkg() == pass.Pkg && index.Valued(id) {
+					pass.Reportf(id.Pos(), "%s is taken as a value", id.Name)
+				}
+			}
 			call, ok := node.(*ast.CallExpr)
 			if walk, judged := walks[callee(pass, node)]; ok && judged && len(call.Args) == 1 {
 				if at := walk.Untrusted(call.Args[0]); at != nil {

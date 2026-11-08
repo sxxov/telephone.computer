@@ -29,6 +29,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
@@ -62,6 +63,7 @@ type checker struct {
 	own     bool             // in server/logging, whose handlers pass on the records its logger made
 	harness bool             // in the tests' shared helpers (scope.Harness), which may build a Spec as a test does
 	held    *holds.Finder    // of the owned types (decoded.go), through the fields reflection reaches
+	index   *given.Index     // of the files outside tests and generated code, which says what is called
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -80,21 +82,24 @@ func run(pass *analysis.Pass) (any, error) {
 			c.handler, _ = handler.Type().Underlying().(*types.Interface)
 		}
 	}
+	var files []*ast.File
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) {
+		switch {
+		case scope.GeneratedFile(pass, file):
 			c.checkGenerated(file)
-			continue
+		case !scope.TestFile(pass, file):
+			files = append(files, file)
 		}
-		if scope.TestFile(pass, file) {
-			continue
-		}
+	}
+	c.index = given.New(pass, files)
+	for _, file := range files {
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			c.checkConverted(node, stack)
 			switch node := node.(type) {
 			case *ast.Ident:
-				c.checkIdent(node, stack)
+				c.checkIdent(node)
 			case *ast.SelectorExpr:
-				c.checkSelector(node, stack)
+				c.checkSelector(node)
 			case *ast.CallExpr:
 				c.checkCall(node)
 			case *ast.CompositeLit:
@@ -168,7 +173,7 @@ func (c *checker) messageAt(fn *types.Func) (int, bool) {
 
 // checkSelector reports a message method taken as a value or a method expression, whose message no call shows, and
 // any method of a *log.Logger.
-func (c *checker) checkSelector(sel *ast.SelectorExpr, stack []ast.Node) {
+func (c *checker) checkSelector(sel *ast.SelectorExpr) {
 	selection := c.pass.TypesInfo.Selections[sel]
 	if selection == nil || selection.Kind() == types.FieldVal {
 		return
@@ -185,7 +190,7 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr, stack []ast.Node) {
 	if _, ok := c.messageAt(fn); !ok {
 		return
 	}
-	if selection.Kind() == types.MethodVal && called(sel, stack) {
+	if selection.Kind() == types.MethodVal && !c.index.Valued(sel.Sel) {
 		return
 	}
 	c.pass.Reportf(sel.Sel.Pos(), "%s taken as a value logs a message no rule sees: call it, with a constant message",
@@ -193,33 +198,12 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr, stack []ast.Node) {
 }
 
 // checkIdent reports slog.NewRecord taken as a value, whose message no call shows.
-func (c *checker) checkIdent(id *ast.Ident, stack []ast.Node) {
+func (c *checker) checkIdent(id *ast.Ident) {
 	if fn, ok := c.pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn) == slogPath+".NewRecord" &&
-		!called(id, stack) {
+		c.index.Valued(id) {
 		c.pass.Reportf(id.Pos(), "slog.NewRecord taken as a value makes a record whose message no rule sees: call it, "+
 			"with a constant message")
 	}
-}
-
-// called reports whether expr is the function a call calls, through parentheses and a package's name.
-func called(expr ast.Expr, stack []ast.Node) bool {
-	child := expr
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch parent := stack[i].(type) {
-		case *ast.ParenExpr:
-			child = parent
-		case *ast.SelectorExpr:
-			if parent.Sel != child {
-				return false
-			}
-			child = parent
-		case *ast.CallExpr:
-			return parent.Fun == child
-		default:
-			return false
-		}
-	}
-	return false
 }
 
 // checkCall reports a call with a message that is no constant, a conversion to a logging.Name of a value or to a

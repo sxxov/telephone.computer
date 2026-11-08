@@ -33,13 +33,15 @@ type Index struct {
 	// returns holds each of the package's functions' returns, by its origin: each return's results, or nil for a bare
 	// return or one of another call's results.
 	returns map[*types.Func][][]ast.Expr
+	// called holds the identifiers that name a call's function, or method.
+	called map[*ast.Ident]bool
 }
 
 // New indexes files, a package's files outside its tests and generated code.
 func New(pass *analysis.Pass, files []*ast.File) *Index {
 	x := &Index{
 		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{},
-		returns: map[*types.Func][][]ast.Expr{},
+		returns: map[*types.Func][][]ast.Expr{}, called: map[*ast.Ident]bool{},
 	}
 	params := map[*types.Func][]*types.Var{} // of the unexported functions, whose calls the package shows
 	for _, file := range files {
@@ -90,16 +92,15 @@ func (x *Index) declare(decl *ast.FuncDecl, params map[*types.Func][]*types.Var)
 
 // record notes what file gives each tracked variable, and which are open.
 func (x *Index) record(file *ast.File, params map[*types.Func][]*types.Var) {
-	called := map[*ast.Ident]bool{} // the identifiers that name a call's function, or method
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
 		case *ast.CallExpr:
-			called[names.Ident(node.Fun)] = true
+			x.called[names.Ident(node.Fun)] = true
 			if fn, ok := typeutil.Callee(x.info, node).(*types.Func); ok && params[fn.Origin()] != nil {
 				x.call(node, params[fn.Origin()])
 			}
 		case *ast.Ident:
-			if fn, ok := x.info.Uses[node].(*types.Func); ok && params[fn.Origin()] != nil && !called[node] {
+			if fn, ok := x.info.Uses[node].(*types.Func); ok && params[fn.Origin()] != nil && x.Valued(node) {
 				for _, p := range params[fn.Origin()] {
 					x.open[p] = true
 				}
@@ -171,6 +172,11 @@ func (x *Index) assign(lhs, rhs []ast.Expr, tok token.Token) {
 		}
 	}
 }
+
+// Valued reports whether id, an identifier of the index's files, names what it names other than as the function a
+// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
+// calls no expression shows.
+func (x *Index) Valued(id *ast.Ident) bool { return !x.called[id] }
 
 // opened marks the variable expr names, if any, as one that may be given anything.
 func (x *Index) opened(expr ast.Expr) {
