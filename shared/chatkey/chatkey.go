@@ -3,8 +3,8 @@
 //
 // Chat keys and canonical ids are personal data. They are SHA-256 hashes of account and conversation ids with no
 // secret key, so anyone who knows an account id can reverse one by hashing candidate phone numbers. They identify the
-// people a user chats with: never log them or send them to Sentry (NF-12). Window keys also digest random message
-// ids, so they are safe to log.
+// people a user chats with: never log them or send them to Sentry (NF-12). Window keys digest them too, with message
+// ids that can count up or encode a time, so they are identifiers alike.
 package chatkey
 
 import "telephone.computer/shared/digest"
