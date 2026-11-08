@@ -29,9 +29,8 @@ What happens next, and who does it. The [RFC](architecture/rfc-v3.md) is locked 
 | O-14 | Keep your Apple ID signed in to Xcode (the free Personal Team) so side-by-side builds reach your iPhone. Free profiles expire every 7 days, so a reinstall needs the phone reachable | V1-23, V3-08, V3-10 | Sprint 1 |
 | O-16 | Apply to OpenAI for zero data retention on the project, so the retention callout (NF-2) can say so | — | Any time |
 | O-17 | Confirm the OpenAI organisation's data-sharing setting is off, and keep it off: the privacy copy says OpenAI doesn't train on our data (NF-2) | before any external build | Any time |
-| O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider | V3-02, V4-01 | Sprint 3 |
+| O-18 | Create Google OAuth client ids for the iOS and Android apps (Google Cloud console), so Google sign-in works on staging; V2-12 reads them as `GOOGLE_CLIENT_IDS`. Until then agents sign in with the dev provider. Until V2-29's id check lands, the server refuses `PAYMENT_BYPASS` beside them, so whoever sets the secret turns the bypass off in `server/fly.toml` in the same change, or staging won't boot | V3-02, V4-01 | Sprint 3 |
 | O-15 | Optional: authorize a private GitHub push so the same gate also runs in CI (D11) | — | Any time |
-| O-19 | Go-ahead to download golang.org/x/net v0.61.0 (1.87 MB) and golang.org/x/crypto v0.58.0 (2.34 MB), plus the go.mod files of x/tools v0.49.0 and x/sys v0.28.0, from proxy.golang.org, checked against sum.golang.org | V2-33 | Sprint 2 |
 | O-20 | Go-ahead for V2-40's paid eval run, and to record three OpenAI envelopes on synthetic input (a few cents) in it; and a project key with no credit, so a real `insufficient_quota` answer can be recorded | V2-40, V2-35 | Sprint 2 |
 | O-21 | In the Sentry console, for the project that gets staging-v3's reports: add an uptime check on `https://telephone-computer-staging-v3.fly.dev/healthz` and alert rules, and turn on spike protection, server-side data scrubbing and "Prevent Storing of IP Addresses" | V2-18 | Sprint 2 |
 
@@ -44,39 +43,40 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V1-14 | Record the seed cases from the test number | mautrix-engineer | O-9 to finish | S1 | in progress |
 | V1-16 | Measure the wrong-doorbell rate on Android | android-engineer | O-9 to finish | S1 | in progress |
 | V1-23 | Prove a free-provisioned install on the owner's iPhone | device-lab-engineer | O-14 | S1 | todo |
-| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | todo |
-| V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | todo |
+| V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | in progress |
+| V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | in progress |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | todo |
+| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | in progress |
 | V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
-| V2-13 | Build state, minimal Spaces and `authz` | server-engineer | V2-12 | G1 | in progress |
-| V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | todo |
+| V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | in progress |
 | V2-40 | Prove the Go pipeline with a paid eval run | memory-ai-engineer | O-20 | G1 | todo |
-| V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | todo |
-| V2-43 | Keep secrets and content out of crash messages | tooling-engineer | V2-31 | G4 | todo |
-| V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | V2-14, V2-39 (the envelopes: O-20) | G1 | todo |
-| V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | todo |
-| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | todo |
+| V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | in progress |
+| V2-43 | Keep secrets and content out of crash messages | tooling-engineer | V2-31 | G4 | in progress |
+| V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | O-20 | G1 | waiting on O-20 |
+| V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | in progress |
+| V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | in progress |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-41 | Keep log lines and Connect errors constant | tooling-engineer | V2-30 | G1 | todo |
-| V2-42 | Report a real crash to Sentry with frames only | server-engineer | V2-30 | G5 | todo |
+| V2-41 | Keep log lines and Connect errors constant | tooling-engineer | V2-30 | G1 | in progress |
+| V2-42 | Report a real crash to Sentry with frames only | server-engineer | V2-30 | G5 | in progress |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V2-41, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
-| V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | todo |
-| V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | todo |
-| V2-22 | Spike the Android timeline | chat-ux-engineer | V2-06 | G3 | todo |
-| V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | todo |
+| V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | in progress |
+| V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | in progress |
+| V2-22 | Spike the Android timeline | chat-ux-engineer | V2-06 | G3 | in progress |
+| V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | in progress |
 | V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
 | V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
-| V2-33 | Drive bridgev2's own calls from the lifecycle | core-engineer | V2-06, O-19 | G2a | todo |
+| V2-44 | Pin what the core ships with `go work sync` | tooling-engineer | — | G2a | in progress |
+| V2-45 | Make the doorbell a sensitive identifier | core-engineer | V2-20 (its `Doorbell` message) | G2b prep | todo |
+| V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -90,7 +90,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V3-11 | Build the Android slice | android-engineer | V3-07 | G4 (Android) | todo |
 | V4-13 | Run catch-up and long imports in the background | ios-engineer | V3-11 | G5 | todo |
 | V4-01 | Build first run | ftue-growth-specialist | V3-11, O-8 | G5 | todo |
-| V4-03 | Build billing on the server | server-engineer | V2-13 | G5 | todo |
+| V4-03 | Build billing on the server | server-engineer | V2-13 | G5 | in progress |
 | V4-02 | Build the Spaces and billing flow | ftue-growth-specialist | V2-19, V2-29, V4-03, V3-11, O-7, O-8 | G5 | todo |
 | V4-04 | Build the memories flow and Study mode | memory-ai-engineer | V3-06, V2-07, V4-13 | G5 | todo |
 | V4-06 | Build erasure | server-engineer | V2-16 | G5 | todo |
@@ -229,15 +229,27 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - `shared/chatkey.CanonicalID` stops checking `"whatsapp"` and `@g.us`: a shared or per-receiver portal comes
     from bridgev2 (`PortalKey.Receiver`), with the security engineer.
 
-  From V2-06's security review: the core's first log lines arrive through bridgev2's zerolog. Before that, zerolog's
-  event methods (`Str`, `Any`, `Interface`, `Stringer`, `Err`, `Msg`, `Msgf`) join the content analyzer's sinks. The
-  core logs only through an allowlisted logger, promoting `server/logging`'s `Attr` to `shared/`. Release builds cap
+  From V2-06's security review: the core's first log lines arrive through bridgev2's zerolog, whose event methods are
+  content sinks since V2-33. The core logs only through an allowlisted logger, promoting `server/logging`'s `Attr` to
+  `shared/`. Release builds cap
   upstream's level at Info, because whatsmeow and mautrix log event bodies at debug and trace. The cap alone is not
   enough: Meta's push handling logs the ids it decrypts at Warn (V2-06's second security review). Errors reaching the apps
   through `Sink.Done`, such as `Wake`'s joined connection errors, carry the core's own text or a code, never
   upstream's text with JIDs. gomobile sends Go's `log` package to os_log and standard error on iOS, and to logcat
   (tag GoLog) on Android, through fds 1 and 2. whatsmeow logs every node it sends and receives at Debug, pair-device
   refs among them, so the Info cap also keeps the new SECRET fields out (V2-31's security review).
+
+  From V2-33's security review, preconditions for whichever ticket builds the product's Bridge (this one or V2-03),
+  which the security engineer blocks on:
+  - `zerolog.Nop()` for the Bridge, dbutil and whatsmeow, in one constructor the analyzer allows;
+  - the analyzer refuses `zerolog/log`, `New`, `Output`, `ConsoleWriter`, zeroconfig, lumberjack, journald,
+    `exzerolog.SetupDefaults` and `DefaultContextLogger` writes in core, but allows `zerolog.New` into a test buffer in
+    `_test.go` files;
+  - `DeadlockDetection` stays off (petermattis/goid).
+
+  `core/core/lifecycle_test.go` runs a real `*bridgev2.Bridge` over a test connector, with no seam of our own. core/bridge's
+  tests are its second user: they promote it to a harness package, and the `add-test` recipe names it as the L1 shape
+  for code that drives bridgev2 (the test architect's ruling).
 - **Done when.** Replay cases for the seven defects on our side (§1.2) pass, and lint shows no forbidden call.
 
 ### V2-28 · Fix the history hot loop upstream
@@ -252,6 +264,17 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   no side effects (or an MC callback carrying the decoded chunk), which deletes the recorder's copy of
   `DownloadHistorySync`'s decode and its second download; and a typed whatsmeow error carrying the server's code,
   which deletes two parsers of error text.
+
+  More for the same batch, each its own carried patch:
+  - mautrix-whatsapp keeps the pin time. It turns a pin into a bare room tag (`handlewhatsapp.go:882`,
+    `chatinfo.go:134`), so after a resync pins can't be ordered newest first (the product steward's pins rule).
+  - `handleWAMarkChatAsRead` (`handlewhatsapp.go:710`) honours the action's read/unread flag. Today a phone's "Mark as
+    unread" arrives as a read receipt. bridgev2 already handles a remote mark-unread (`portal.go:3888`).
+  - bridgev2: `RunOnce`'s per-login branch (`bridge.go:162-176`) becomes a `UserLogin` method, so the core's pass is one
+    call (the chief architect, from V2-33).
+  - bridgev2: a `UserLogin` disconnect that can run more than once. Today the core calls `ul.Client.Disconnect` past
+    `UserLogin.Disconnect`'s `sync.Once` (`userlogin.go:543-550`), which skips `StopUnknownErrorReconnect`. Judge it by
+    RFC §5.3's steps first.
 - **Done when.** The replay case passes with the patch, and the patch is listed with its PR link (or "awaiting O-2").
 
 ### V2-03 · Package WhatsApp as a network
@@ -271,6 +294,24 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   The probe is a function of the login, the only thing the network package adds to the lifecycle (RFC §5.6).
   whatsmeow has no public keepalive call, so it may need an upstream change. With V2-27's player, V2-06's half-open
   test becomes a replay case: a WhatsApp socket that goes silent, inside a synctest bubble.
+
+  From V2-33's reviews:
+  - config keeps `unknown_error_auto_reconnect` null, because bridgev2's unknown-error reconnect would reconnect behind
+    the lifecycle. A test proves it stays off, and an L1 case shows that an UnknownError state, then `Background`,
+    leaves nothing reconnecting;
+  - a replay case for WhatsApp's `ResetNetworkConnections`, which doesn't reconnect a client with no open socket;
+  - the WhatsApp probe returns when its context ends;
+  - unless V2-02 does it, `Start` calls `StartConnectors`, `GetUsersToStart`, `go RunBackfillQueue`, then `PostStart`,
+    outside the extension and through exported calls only. `StartLogins` alone starts the backfill queue, and the
+    lifecycle never calls it. In the extension, `br.Background = true` goes before `StartConnectors`, as `RunOnce` does;
+  - `networks/*.sqlite` opens through core/store's connector with `secure_delete=fast`, not `dbutil.NewWithDialect`'s
+    defaults. Its driver is the core's own mattn/go-sqlite3 v1.14.52, through mautrix's sqlite3-fk-wal; ncruces isn't
+    in the graph. When the opener lands, `core/core/lifecycle_test.go` opens its file through `sqlitetest.New` inside
+    the bubble, and starts its bridge with the product's config rather than by hand (`:189-201`);
+  - with the chief architect: `RawData` is the whole doorbell. mautrix-whatsapp reads `data.pn` from it and sends it
+    to WhatsApp in an IQ (`client.go:301-303`), and Meta tries to decrypt it as web push and logs the failure. Either a
+    server test proves every doorbell holds only the login reference, or RFC §5.6 passes `RawData` `{}` once the core
+    has decoded the reference. Check what WhatsApp's `pn` needs first.
 - **Done when.** Replays show no history cap, lost chunks re-requested, and pins and archives kept.
 
 ### V2-04 · Send everything through `QueueMatrixEvent`
@@ -303,46 +344,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** A replay links through the generic steps at the core API. The dev client then uses them live
   (V2-10).
 
-### V2-33 · Drive bridgev2's own calls from the lifecycle
-**Role** core-engineer · **With** mautrix-engineer · **RFC** [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background) [§5.2](architecture/rfc-v3.md#52-layout)
-- **Goal.** The lifecycle calls bridgev2 itself, and the network package adds only the probe.
-- **Notes.** Needs V2-06 and the owner's go-ahead to download golang.org/x/net and x/crypto (O-19): mautrix v0.31.0
-  is cached, but ncruces/go-sqlite3 v0.36.0 lifts both past the cached versions, and pinning older ones would be a
-  workaround. It deletes the core's `Link` and its fakes. A failed probe or a new network calls the bridge's
-  `ResetNetworkConnections`. `Wake` runs `ConnectBackground` for the doorbell's login, or connects every login for a
-  refresh. lifecycle.proto says "resets every connection" again in the same commit. V2-06's parked stash is reworked
-  onto the doorbell `Wake` and the send-order fix. Any ticket that adds a caller of `Link` or drives a login's
-  connection waits for this one. From V2-06's systems review, the swap:
-  - calls `ul.Client.Disconnect` and `Connect`, never `ul.Disconnect`. That one runs once per login
-    (`userlogin.go:543`), so a second `Background` would never disconnect;
-  - has the network package's probe honour its context, since `probe()` no longer guards one that ignores it, or
-    `Foreground` can pass 3 s;
-  - keeps `Wake`'s disconnect before `ConnectBackground`, because whatsmeow refuses to connect a connected client;
-  - makes sure no link callback (event handlers, BridgeState) makes or waits on a lifecycle call, because `Disconnect`
-    runs while the lifecycle holds its turn.
-
-  From V2-06's last security review:
-  - if core code can call zerolog before V2-02 lands, zerolog's event methods join the content analyzer's sinks in
-    this branch;
-  - it names which SQLite driver opens `networks/*.sqlite`, since ncruces/go-sqlite3 arrives beside the core's mattn
-    driver and one file is never opened by two SQLite copies in one process (§5.4);
-  - its go.sum goes to the security engineer.
-
-  `Wake` does not call `RunOnce` (§5.6; the chief architect's ruling on V2-06's conformance review):
-  - a doorbell calls `ConnectBackground` through `BackgroundSyncingNetworkAPI`. A connector without that interface
-    connects the login for at most `refreshFor`, as `RunOnce`'s fallback does;
-  - a refresh connects each login's client as `Foreground` does, never through `StartLogins`, which starts another
-    backfill queue on every call;
-  - in the extension's process, the core starts the bridge with `Bridge.Background` set, as `RunOnce` does, so it runs
-    no backfill queue, disappearing-message loop or `PostStart` (the memory bound). How `Start` learns it runs in the
-    extension is V2-26's question, with the contracts engineer.
-
-  Optional, for the core engineer: `ended` could compare the call's sent count with `sent.foregrounds`, which `count`
-  raises before any stop. The stop then only wakes the call, which closes the third race by construction, whatever
-  the lock's span.
-- **Done when.** No `Link` remains in core/, and the lifecycle tests drive a test connector that implements bridgev2's
-  `NetworkAPI` and `BackgroundSyncingNetworkAPI`.
-
 ### V2-07 · Feed the history ring
 **Role** core-engineer · **With** mautrix-engineer · **RFC** [§6.4](architecture/rfc-v3.md#64-the-chat-timeline) [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§16](architecture/rfc-v3.md#16-decisions-locked-2026-11-02)
 - **Goal.** Each chat reports what is loadable, loaded and being loaded, and can switch to full sync.
@@ -361,7 +362,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Protocol regressions fail the per-commit check, through the real connector, bridgev2 and Matrix side.
 - **Notes.** It uses V2-27's player and Noise-level fake. Goldens cover the read-model output. Sockets are covered:
   keepalive, half-open connections and reconnect, among them a half-open socket replaced within 3 s of `Foreground`,
-  which V2-06 proved only against its `Link` fake. Every upstream bump re-runs the suite.
+  which V2-06 and V2-33 proved only against test connectors. Every upstream bump re-runs the suite.
 - **Done when.** All seed cases run in `mise run check` within 30 s.
 
 ### V2-09 · Add the Meta canaries
@@ -369,7 +370,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Two more networks run through the same layer early, so nothing becomes WhatsApp-shaped.
 - **Notes.** The `core/networks/meta` package, for Instagram and for Messenger, logs in with cookies through the
   generic step. Record a few seed cases for each at human pace, with the accounts from O-3, and add them to the replay
-  suite. No release work.
+  suite. No release work. The core's one bridge becomes a list of bridge-and-probe pairs, and a reset is per network
+  (V2-33).
 - **Done when.** Instagram and Messenger replays pass through the same Matrix side, with no network check outside
   `core/networks`.
 
@@ -405,33 +407,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
   acknowledged once. The real exactly-once proof is G1 (V2-18).
 
-### V2-13 · Build state, minimal Spaces and `authz`
-**Role** server-engineer · **RFC** [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache) [§7.8](architecture/rfc-v3.md#78-how-devices-learn-of-server-changes) [§7.9](architecture/rfc-v3.md#79-api)
-- **Goal.** Enough Space to fund G1, behind one authorization door.
-- **Notes.** It covers:
-  - `GetState` with an etag;
-  - `SpaceService.Create` (idempotent), `Assign` and `SetSelectAll`;
-  - `authz.Check`, with an arch test that no other package reads membership or assignment;
-  - staging entitlements for dev sign-ins. The phone-number bypass (BI-8) lands with `RegisterChats` in V2-29;
-  - seeding `mise run dev:server` with the dev user and a Space, which V1-11 had nothing to seed with;
-  - state and chat versions drawn from the clock (V2-20's too), so a restored server never issues one a device holds;
-    and `server/replica`'s wait for a landed `control.db` copy before a write that removes access answers, first for
-    unassignment, converting V2-12's device revocation in the same effort (RFC §7.2). Once identity's id type
-    exists, `restorable` in `server/replica` refuses a tenant key whose user is not one (V1-12's security review);
-  - before the first `api.Mount`, the generated server constructors return a type only `server/api/...` can make, so
-    an `apiv1connect` handler (no fixed codecs, content as plain strings) cannot be mounted (contracts engineer).
-    Mount's per-service options narrow to a `server/api` option that can only lower the read limit: Connect's is
-    last-wins and 0 means unlimited (V2-12's security review). This bullet lands after V2-31, which changes the same
-    codegen and read limits;
-  - a boot that restored `control.db` refuses ID tokens issued before it, since a restore loses the last pass's nonce
-    rows and a captured sign-in could otherwise be replayed within its five minutes (V2-12's security review);
-  - no code calls `.Meta()` on a shared `*connect.Error` such as `session.ErrSignIn`: its headers would reach every
-    call refused with it, so a handler that decorates an error wraps a new one (V2-12's security review);
-  - in its first commit, V2-12's conformance leftovers: `tools/internal/privacy/privacy_test.go` uses
-    `privacy.Timestamp` in both columns; `server/identity/session/session_test.go`'s refusal cases become named
-    subtests with `t.Parallel` (add-test step 2); `server/api/api_test.go`'s comment names `session.Gate`.
-- **Done when.** L4 tests show an unassigned chat refused and an assigned one admitted.
-
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
 **Role** server-engineer · **RFC** [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§7.9](architecture/rfc-v3.md#79-api)
 - **Goal.** The server side of Spaces is whole before the flows that use it.
@@ -443,6 +418,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     resuming and continuing history;
   - invite email through Resend, with `deferred` retries, once O-8 provides the account;
   - deleting a cancelled Space's state after 30 days (BI-6).
+
+  From V2-13's reviews:
+  - Unassign under Select All writes the explicit list (registered chats less the deselected) in one transaction,
+    which freezes it (RFC §7.6, C55), replacing V2-13's FailedPrecondition;
+  - an unforgeable `authz.Grant` that every write to the guarded tables takes, so no package but authz can grant;
+  - every write that removes access answers once the bucket holds it (`server/replica`'s Landed wait), each with a
+    test, Select All off among them (T9);
+  - a membership change bumps every member's state version;
+  - BI-8's id check lifts `config.Load`'s refusal of the bypass beside Apple or Google; `server/fly.toml`'s comment
+    follows;
+  - Assign, Unassign and Select All off are rate-limited, since each nudges a control.db copy;
+  - with the contracts engineer: codegen's read limit counts a `string.uuid` as 36 bytes, and `services_test` takes its
+    routes from codegen rather than building each by hand;
+  - `add-test` names `authztest` and `apitest.Admitted` beside `replicatest`.
 - **Done when.** L4 tests cover every SP-6 rule, including that the last owner cannot leave.
 
 ### V2-40 · Prove the Go pipeline with a paid eval run
@@ -487,7 +476,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Memories can be listed, searched and traced to sources, and a source change invalidates exactly what cites
   it.
 - **Notes.** `MemoryService` covers List, Search, BySources and Delete. `ChatService` covers DeleteSource, Remember and
-  ClearMemories. An edit re-extracts. A delete invalidates the memories that cite it, in the chat's lane.
+  ClearMemories. An edit re-extracts. A delete invalidates the memories that cite it, in the chat's lane. With the
+  core engineer: the core's `EditPart` and `DeletePart` bump a change seq the upload planner reads, since today an edit
+  or delete rewrites a row and leaves no mark of what changed (C10; V2-02's security review).
 - **Done when.** L4 tests cover delete, edit and Remember.
 
 ### V2-17 · Write the processed-set and multi-device race tests
@@ -517,6 +508,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   Each rule gets `// want` cases, the escapes 0009 names among them. Landing deletes 0009's file, and drops the
   sentence naming this ticket from `docs/product.md`'s T3 residual.
+
+  From V2-13's security review, connecterror's gaps: a helper whose result type is `error` (`var e = newRefusal()`),
+  `var a, b = f()`, an immediately called func literal, an assignment in `init()`, `sync.OnceValue`, and a long-lived
+  struct's field. From V2-02's security review: `shared/logging`'s `Attr.Err` logs an error's whole text, and
+  whatsmeow's errors carry JIDs, so core's `Err` takes only errors the core built, or a class-only variant.
 - **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
 
 ### V2-42 · Report a real crash to Sentry with frames only
@@ -615,7 +611,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     their tenant file's copy (RFC §7.2);
   - Get, Generate and Ask. Ask is private and never cached;
   - insert-only replyable flags, and the watermark;
-  - one L4 race test per S06 trigger (§7.6).
+  - one L4 race test per S06 trigger (§7.6);
+  - from V2-13's security review: `access_epoch` moves in the same transaction as each assignment or Select All change,
+    and the search asks `authz.Check(ReadMemories)` for each member's chat before it opens their tenant file, with a
+    test that an unassigned chat's memories are never read (T11's pending note).
 - **Done when.** Evals pass, and each race test fails if its epoch or conditional write is removed.
 
 ### V2-20 · Tell devices about changes
@@ -637,7 +636,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   `/push/<secret>` is the first plain route admitted without a session, unless V4-03's store webhooks land first. That
   route reads its body through `http.MaxBytesReader`. Its path carries a secret, as a web push endpoint's does, so the
-  server logs its route pattern, never `r.URL.Path` (V2-31's and V2-30's security reviews).
+  server logs its route pattern, never `r.URL.Path` (V2-31's and V2-30's security reviews). Every unchanged user's
+  ETag is `"0"` (V2-13's security review).
 - **Done when.** L4 tests show a doorbell surviving a restart and coalescing a burst.
 
 ### V2-21 · Spike the iOS timeline
@@ -686,7 +686,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Confirm the core and the timeline before building the slice.
 - **Notes.** G2a: the replay suite shows every walkthrough defect fixed, and lint is clean. G3: the spike evidence, the
   jank numbers and the art director's pass. Show the owner the UI rules D13 proposes to replace with system defaults,
-  one by one, with evidence. Then re-plan Sprints 3–4 in this file, and tell the owner.
+  one by one, with evidence. Then re-plan Sprints 3–4 in this file, and tell the owner. The jank budget for both
+  platforms, provisional until the test architect confirms it: on the full fake stream, frameOverrunMs P99 ≤ 0 (at
+  most 1% late frames) and no frame over 700 ms. V2-22 met it only in its two iterations on a quiet host, so G3 takes
+  one full run on a quiet host (load under 4) or a phone, on each platform.
 - **Done when.** Both gates have evidence, and this plan is updated.
 
 ### V2-26 · Prove the wake path without the Apple account
@@ -706,6 +709,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - with the mautrix engineer, track N's count of pushes WhatsApp redelivers or delays once no `pn` is answered.
     mautrix-whatsapp's `ConnectBackground` fails on empty `RawData`; no refresh calls it, and sending the fix
     upstream is the owner's call, as for V2-28;
+  - how `Start` learns it runs in the extension's process, so it sets `Bridge.Background` and runs no backfill
+    queue, disappearing-message loop or `PostStart` (V2-33), with the contracts engineer;
   - a desktop harness, held to about 24 MB, that measures `Wake` on the full bridge stack;
   - the extension target building;
   - simulated pushes on the Simulator, where Xcode supports them;
@@ -718,26 +723,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V2-35 · Split the test recipe and record OpenAI's envelopes
 **Role** test-architect · **With** agent-efficiency-consultant · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
 - **Goal.** Each kind of test has a recipe within its cap, and OpenAI's fakes are built from recorded envelopes.
-- **Notes.** The texts are the chief architect's batch-4 items 2, 7 and 11 (main checkout,
-  `docs/scratch/chief-architect-batch-4.md`), landed by the add-recipe recipe in one commit:
-  - add-test (59 lines) and a new add-tool-test (25), with steps 6 to 8 moved verbatim and Android L3's references cut
-    to one line. V3-07's add-lint-rule then points to add-tool-test;
-  - in the same effort, `TestWireBytesTheAppsDecode` writes `wire.txt` with `-update`, and the write-or-compare goes
-    to one harness helper, which V2-27's replay goldens use;
-  - test first, `httpstub`'s `keptHeaders` keeps `Retry-After-Ms`, which the gateway reads before `Retry-After`;
-  - once O-20 is answered: record a structured answer, an embeddings answer and one cut short by `max_output_tokens`,
-    on synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The
-    first OpenAI cassette brings the httpstub stamp rule and T8's cassette row;
-  - until then, add-test's "Not built yet" names the interim: OpenAI's answers are hand-built in
-    `shared/httpstub/openai.go` until the three envelopes are recorded (the chief architect's batch-4 item 11);
-  - from V2-30's reviews:
-    - `httpstub` gets an exchange matched by method and URL whose body a function checks, and `server/sentry`'s test
-      moves off its own `ingest` onto it, since an envelope's event id and sent time change on every send;
-    - add-test step 2 names `httptest.NewTestServer` as the HTTP form of a fake inside a synctest bubble, and the
-      Reference names `server/api/apitest` beside storetest;
-    - a synctest test of `alert.Run` over a directory-bucket replica and a real ticker restores two proofs: the first
-      check comes one `alert.Every` after start, and a set never replicated lags from Run's start.
-- **Done when.** Both recipes pass `check:recipes`, and no hand-built OpenAI envelope is left where a recorded one exists.
+- **Notes.** The recipe split, goldentest, httpstub's checked exchange and the alert proofs landed (1a8e176f). What's
+  left waits on O-20: record a structured answer, an embeddings answer and one cut short by `max_output_tokens`, on
+  synthetic input, then build `httpstub.Answer` and `Embeddings` from them, and record `insufficient_quota`. The first
+  OpenAI cassette brings the httpstub stamp rule and T8's cassette row. Until then, agents.md's "Not built yet" names
+  the interim: OpenAI's answers are hand-built in `shared/httpstub/openai.go`.
+- **Done when.** No hand-built OpenAI envelope is left where a recorded one exists.
 
 ### V2-39 · Rerun each tools test when a file it reads from outside the module changes
 **Role** test-architect · **With** tooling-engineer · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
@@ -755,6 +746,34 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - the tooling engineer's option: `fixture.Lint` refuses a config path that resolves outside its caller's module.
 - **Done when.** Changing only one of those files makes `mise run check` rerun its test, and add-test passes
   `check:recipes`.
+
+### V2-44 · Pin what the core ships with `go work sync`
+**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.2](architecture/rfc-v3.md#102-one-task-runner)
+- **Goal.** A bump in `tools/` or `server/` never silently changes the core the apps ship.
+- **Notes.** In workspace mode, x/crypto v0.58.0, x/net v0.61.0 and x/text v0.43.0 reach the core from tools' x/tools
+  v0.52.0, and x/sys v0.49.0 and go-isatty v0.0.24 from server and tools (V2-33's security review). `go work sync`
+  writes them into `core/go.mod`, so the core's own go.mod pins what ships. A check proves the sync stays a no-op.
+  Its go.sum diff goes to the security engineer.
+- **Done when.** `core/go.mod` names every module the core's build selects, and changing a tools requirement that
+  moves the core fails `mise run check`.
+
+### V2-45 · Make the doorbell a sensitive identifier
+**Role** core-engineer · **With** security-engineer, contracts-engineer · **RFC** [§5.6](architecture/rfc-v3.md#56-lifecycle-and-background) [§5.8](architecture/rfc-v3.md#58-notifications)
+- **Goal.** A doorbell can't reach a log, an error or a report (NF-12).
+- **Notes.** At the boundary, the doorbell becomes a `shared/sensitive` identifier type: `String`, `Format`,
+  `MarshalJSON` and `MarshalZerologObject` redact it, and only `RawData` reveals it. The content analyzer's sinks
+  refuse IDENTIFIER fields (V2-33's security review).
+- **Done when.** A test logs, formats and marshals a doorbell and finds no byte of it, and lint refuses an IDENTIFIER
+  field at a sink.
+
+### V2-46 · Report the goroutine that crashed, and every signal death
+**Role** server-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
+- **Goal.** A crash report shows the goroutine that crashed, and no death goes unreported.
+- **Notes.** From V2-42: after a fatal error or a signal, the runtime prints the crashing goroutine first, but the
+  monitor keeps the tail of the output. Keep its head as well, and report that goroutine's frames. On Linux, raise
+  the crash pipe to 1 MiB with `F_SETPIPE_SZ`, and log a signal death, such as an OOM's SIGKILL, as an Error.
+- **Done when.** A test crash on a busy server reports the crashing goroutine's frames, and a killed server logs one
+  Error line.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
@@ -951,7 +970,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Store purchases become entitlements, verified once and rechecked.
 - **Notes.** App Store Server Notifications v2 (JWS), Play RTDN (Pub/Sub, OIDC), and today's `store_subscriptions`
   state machine ported. Rechecks run through `deferred`. Plans follow C134. Only the Space owner, who
-  holds the store subscription, changes the plan (SP-6).
+  holds the store subscription, changes the plan (SP-6). From V2-13's reviews: billing ends the no-end grants that
+  staging's payment bypass leaves, and an entitlement's lapse bumps each member's state version at its end, so
+  GetState's ETag changes.
 - **Done when.** L4 tests with store fixtures cover every state transition.
 
 ### V4-04 · Build the memories flow and Study mode
@@ -996,7 +1017,12 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     returning person reuses the deleted id, and every boot erases their new tenant file. Test: the same provider
     account signs in again and gets a new id that isn't in `deletion_log`;
   - `openFile` turns on `secure_delete`, so revoked rows, deleted users' digests and deleted memories don't stay in
-    the volume's free pages; the bucket's copies are already clean (V2-12's security review).
+    the volume's free pages; the bucket's copies are already clean (V2-12's security review);
+  - on the phone, sign-out and erase delete every upload and plan row in `core.sqlite`, so a later sign-in uploads no
+    old queue (V2-11's security review);
+  - a shared group two logins of one network are in is one chat today, owned by the first login, so erasing either
+    takes or leaves the other's history. The chief architect's ruling on per-login chats feeds this design (V2-02's
+    security review).
 - **Done when.** An L5 test kills the host at each step of a deletion and restores from the bucket; once the deletion
   has answered, the account stays gone.
 
@@ -1053,6 +1079,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     - a test diffs the linked packages' environment reads against `server/config`'s names, Runtime, Tuning and a
       reviewed list the server never reaches (HOME, XDG_*, PATH, GOROOT, SYSTEMROOT, AWS_ENDPOINT_URL), and reports
       writes to `net/http.DefaultTransport` or its fields, since `shared/direct` clones it;
+    - a check that the image's build context excludes every gitignored path; `server/.dev` now holds the dev sign-in
+      key, and `server/Dockerfile.dockerignore`'s comment names it (V2-13's security review);
     - imagecheck wants a literal `.dockerignore` line for every gitignored path under a folder the image copies.
   - The product steward records where Tigris stores and caches the bucket's data, and whether it keeps copies outside
     S3 versioning; `docs/product.md`'s T9 residual names that record.
