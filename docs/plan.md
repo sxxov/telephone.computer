@@ -77,6 +77,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-44 | Pin what the core ships with `go work sync` | tooling-engineer | — | G2a | in progress |
 | V2-45 | Make the doorbell a sensitive identifier | core-engineer | V2-20 (its `Doorbell` message) | G2b prep | todo |
 | V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
+| V2-47 | Strip messages from uncaught exceptions | android-engineer | V2-43 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -211,6 +212,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   Until the Matrix side lands, one seed case replays through whatsmeow's interface into a stub sink. The scrubber
   treats the pairing code, the QR text and typed inputs as session material, and goldens show only their length
   (V2-31's core review).
+
+  From V2-27's own reviews, for its remaining list:
+  - `core/replay` keeps the framework, and `core/networks/whatsapp` registers WhatsApp's rule set: its event list and
+    error kinds, its servers and hosts, and the upstream analyzer's widening. That lands before any second network's
+    recorder (D6).
+  - When a test outside `core/replay` first reads a seed case, the same change extends the review's sweep to the
+    testdata of every package whose tests import `core/replay`.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
 
@@ -362,7 +370,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Protocol regressions fail the per-commit check, through the real connector, bridgev2 and Matrix side.
 - **Notes.** It uses V2-27's player and Noise-level fake. Goldens cover the read-model output. Sockets are covered:
   keepalive, half-open connections and reconnect, among them a half-open socket replaced within 3 s of `Foreground`,
-  which V2-06 and V2-33 proved only against test connectors. Every upstream bump re-runs the suite.
+  which V2-06 and V2-33 proved only against test connectors. Every upstream bump re-runs the suite. V2-27's replay
+  golden sits in `core/replay/testdata/whatsapp/`; once the Matrix side replays it, it moves beside its case in
+  `core/networks/<network>/testdata/<case>/`, as RFC §9.1's L2 row puts it (V2-27's conformance review).
 - **Done when.** All seed cases run in `mise run check` within 30 s.
 
 ### V2-09 · Add the Meta canaries
@@ -581,7 +591,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `dump(_, to:)` into a standard-error stream, `vsyslog` and `CFShow`. SwiftLint's `to:` exemption for `dump` also
     passes `dump(["to:": token])`;
   - on Android, `FileDescriptor.out` and `.err`, which reach logcat once the core is loaded, since gomobile `dup3`s
-    fds 1 and 2;
+    fds 1 and 2. For the same reason the core's own `os.Stderr` and `os.Stdout` writes reach logcat (V2-32's
+    security review);
   - a suppression: detekt drops PrintOrLog's findings inside a declaration marked `@Suppress("PrintOrLog")`, and
     SwiftLint honours `swiftlint:disable`. Since a suppression silences whichever rule would report, the check sits
     outside both tools. It refuses `@Suppress` or `@SuppressWarnings` naming PrintOrLog, its rule set or "all", and
@@ -774,6 +785,18 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the crash pipe to 1 MiB with `F_SETPIPE_SZ`, and log a signal death, such as an OOM's SIGKILL, as an Error.
 - **Done when.** A test crash on a busy server reports the crashing goroutine's frames, and a killed server logs one
   Error line.
+
+### V2-47 · Strip messages from uncaught exceptions
+**Role** android-engineer · **With** security-engineer (blocking), ios-engineer · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** An uncaught exception reaches a crash report with its class and frames, never its message.
+- **Notes.** From V2-43's security review: library exceptions quote their input (Kotlin's `NumberFormatException`, a
+  Foundation or UIKit exception's reason), and the apps' lint reads only our own code. On Android a default handler
+  swaps in copies with no message: the class through a no-arg constructor or a fixed wrapper, with frames, causes and
+  suppressed exceptions copied the same way. That covers ApplicationErrorReport, DropBox and Play vitals, but not
+  logcat, since `RuntimeInit`'s pre-handler writes FATAL EXCEPTION with the message first. iOS has no such hook: a
+  trap runs no handler, and `NSSetUncaughtExceptionHandler` can't swap the reason, so those stay in T1's residual.
+- **Done when.** A test crash with a sentinel in its message leaves no sentinel in what the handler hands on, and
+  T1's residual names only logcat and iOS.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
