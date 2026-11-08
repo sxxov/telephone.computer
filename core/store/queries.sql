@@ -11,10 +11,6 @@ RETURNING id;
 -- name: SetAccountState :exec
 UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), ''), name) WHERE id = @id;
 
--- SetAccountSelf records a login's own user id on the network, which its windows name as the owner's (core/sync).
--- name: SetAccountSelf :exec
-UPDATE account SET self_id = ? WHERE id = ?;
-
 -- UpsertChat writes a chat as its room was made, and returns its id. A chat with the key keeps its id and rows, and
 -- takes the new room's state.
 -- name: UpsertChat :one

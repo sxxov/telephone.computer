@@ -1240,21 +1240,6 @@ func (q *Queries) ServerState(ctx context.Context) ([]ServerStateRow, error) {
 	return items, nil
 }
 
-const setAccountSelf = `-- name: SetAccountSelf :exec
-UPDATE account SET self_id = ? WHERE id = ?
-`
-
-type SetAccountSelfParams struct {
-	SelfID string
-	ID     int64
-}
-
-// SetAccountSelf records a login's own user id on the network, which its windows name as the owner's (core/sync).
-func (q *Queries) SetAccountSelf(ctx context.Context, arg SetAccountSelfParams) error {
-	_, err := q.db.ExecContext(ctx, setAccountSelf, arg.SelfID, arg.ID)
-	return err
-}
-
 const setAccountState = `-- name: SetAccountState :exec
 UPDATE account SET state = ?1, name = coalesce(nullif(CAST(?2 AS TEXT), ''), name) WHERE id = ?3
 `

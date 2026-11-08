@@ -56,7 +56,7 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 		Parts: []*apiv1.WindowPart{{Text: "hi"}}}}
 	history := apiv1.WindowKind_WINDOW_KIND_HISTORY
 	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, Kind: history, Messages: messages,
-		WindowKey: window.Key(windowtest.ChatKey, history, window.Sources(messages)), Self: []string{"me"}}
+		WindowKey: window.Key(windowtest.ChatKey, history, window.Sources(messages))}
 	for _, res := range answers {
 		e, err := windowtest.Refuse(req, connect.CodeUnavailable, nil)
 		if res != nil {
@@ -70,16 +70,14 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 	return out, nil
 }
 
-// seeded writes an account whose own id is "me", the chat keyed windowtest.ChatKey, and its one message, M1, sent at,
-// which is history to the chat's first plan.
+// seeded writes an account, the chat keyed windowtest.ChatKey, and its one message, M1, sent at, which is history to
+// the chat's first plan. The account's own id is unset, as the core leaves it until its bridge records one, so the
+// window names none (core/sync's tests cover one that does).
 func seeded(at time.Time) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
 		account, err := q.Account(ctx, coredb.AccountParams{Network: "testnet", LoginID: "l"})
 		if err != nil {
-			return err
-		}
-		if err := q.SetAccountSelf(ctx, coredb.SetAccountSelfParams{SelfID: "me", ID: account}); err != nil {
 			return err
 		}
 		chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: windowtest.ChatKey, AccountID: account,

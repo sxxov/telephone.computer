@@ -26,6 +26,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/shared/window"
 )
 
@@ -51,7 +52,12 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1", "M2", "M3")...)); err != nil {
+		raw, err := sqlitetest.Mattn(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(testAccount(t.Context(), raw), raw.Close(),
+			s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1", "M2", "M3")...))); err != nil {
 			t.Fatal(err)
 		}
 		start, server := time.Now(), &httpstub.Restartable{}

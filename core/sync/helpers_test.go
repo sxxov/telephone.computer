@@ -18,8 +18,16 @@ import (
 	"telephone.computer/shared/window"
 )
 
-// coreSQLite is the template of core.sqlite as the core opens it, migrated.
-var coreSQLite = sqlitetest.New(store.Open)
+// coreSQLite is the template of core.sqlite as the core opens it, migrated, holding testAccount's account.
+var coreSQLite = sqlitetest.Seeded(store.Open, testAccount)
+
+// testAccount writes the tests' account to core.sqlite over db: login on testNetwork, whose own id is self. No query
+// of the core's records a login's own id yet, so the tests write it themselves.
+func testAccount(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO account (network, login_id, self_id) VALUES (?, 'login', ?)`, testNetwork,
+		self)
+	return err
+}
 
 // testNetwork is the account's network, which the core never decides by.
 const testNetwork = "testnet"
@@ -118,16 +126,13 @@ func sent(req *apiv1.UploadWindowRequest) *apiv1.UploadWindowRequest {
 // uploaded is upload(ids...) as the core sends it in the foreground.
 func uploaded(ids ...string) *apiv1.UploadWindowRequest { return sent(upload(ids...)) }
 
-// seeded writes an account whose own id is self, a chat of it for each key, each more recently active than the one
+// seeded writes a chat of the template's account (coreSQLite) for each key, each more recently active than the one
 // before, and alice and bob, of whom the device has a name for alice alone; then the lines of windowtest.ChatKey's chat.
 func seeded(keys []string, lines ...line) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
 		account, err := q.Account(ctx, coredb.AccountParams{Network: testNetwork, LoginID: "login"})
 		if err != nil {
-			return err
-		}
-		if err := q.SetAccountSelf(ctx, coredb.SetAccountSelfParams{SelfID: self, ID: account}); err != nil {
 			return err
 		}
 		for i, key := range keys {
