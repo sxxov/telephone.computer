@@ -1,7 +1,7 @@
 // Package slots says what type the place a value goes gives it: the parameter a call's argument fills, the variable
 // an assignment's or a declaration's value does, the result a return's does, the field, element or key a literal's
-// does, and the element a sent value does. An analyzer that judges a value by where it goes asks it, rather than
-// working it out again.
+// does, the key a map's index does, and the element a sent value does. An analyzer that judges a value by where it
+// goes asks it, rather than working it out again.
 package slots
 
 import (
@@ -18,27 +18,49 @@ type Slot struct{ From, To types.Type }
 
 // Of returns the slots expr fills in its parent, the innermost node of stack: one for each part of its value, since a
 // call that gives several results gives each its own place. It returns false when the parent gives expr no place of
-// a type (expr is no argument, value, result, element or sent value) or when its parts and the places do not match
-// one to one. A generic function's argument fills the function's own parameter, whose type parameter takes any value;
-// a conversion makes a new value, so its operand fills no place.
+// a type (expr is no argument, value, result, element, map key or sent value) or when its parts and the places do not
+// match one to one. A generic function's argument fills the function's own parameter, whose type parameter takes any
+// value; a conversion makes a new value, so its operand fills no place.
 func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
-	if len(stack) == 0 {
+	to := places(info, expr, stack)
+	parts := []types.Type{typeOf(info, expr)}
+	if tuple, ok := parts[0].(*types.Tuple); ok {
+		parts = parts[:0]
+		for v := range tuple.Variables() {
+			parts = append(parts, v.Type())
+		}
+	}
+	if to == nil || len(parts) != len(to) {
 		return nil, false
 	}
-	var places []types.Type
+	slots := make([]Slot, len(parts))
+	for i := range parts {
+		slots[i] = Slot{From: parts[i], To: to[i]}
+	}
+	return slots, true
+}
+
+// places are the types of the places expr fills in its parent, the innermost node of stack, or nil when the parent
+// gives it none.
+func places(info *types.Info, expr ast.Expr, stack []ast.Node) []types.Type {
+	if len(stack) == 0 {
+		return nil
+	}
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.SendStmt:
-		ch, ok := typeOf(info, parent.Chan).Underlying().(*types.Chan)
-		if parent.Value != expr || !ok {
-			return nil, false
+		if ch, ok := typeOf(info, parent.Chan).Underlying().(*types.Chan); ok && parent.Value == expr {
+			return []types.Type{ch.Elem()}
 		}
-		places = []types.Type{ch.Elem()}
+	case *ast.IndexExpr: // a map's key; a slice's, an array's or a string's index is no place
+		if m, ok := typeOf(info, parent.X).Underlying().(*types.Map); ok && parent.Index == expr {
+			return []types.Type{m.Key()}
+		}
 	case *ast.CallExpr:
-		places = arguments(info, parent, expr)
+		return arguments(info, parent, expr)
 	case *ast.AssignStmt:
 		i := slices.Index(parent.Rhs, expr)
 		if i < 0 {
-			return nil, false // assigned to
+			return nil // assigned to
 		}
 		all := make([]types.Type, len(parent.Lhs))
 		for j, lhs := range parent.Lhs {
@@ -46,11 +68,11 @@ func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
 				all[j] = typeOf(info, lhs)
 			}
 		}
-		places = narrow(all, len(parent.Rhs), i)
+		return narrow(all, len(parent.Rhs), i)
 	case *ast.ValueSpec:
 		i := slices.Index(parent.Values, expr)
 		if i < 0 {
-			return nil, false
+			return nil
 		}
 		all := make([]types.Type, len(parent.Names))
 		for j, name := range parent.Names {
@@ -61,45 +83,31 @@ func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
 				all[j] = typeOf(info, name)
 			}
 		}
-		places = narrow(all, len(parent.Values), i)
+		return narrow(all, len(parent.Values), i)
 	case *ast.ReturnStmt:
 		if results := Results(info, stack); results != nil {
 			all := make([]types.Type, results.Len())
 			for j := range all {
 				all[j] = results.At(j).Type()
 			}
-			places = narrow(all, len(parent.Results), slices.Index(parent.Results, expr))
+			return narrow(all, len(parent.Results), slices.Index(parent.Results, expr))
 		}
 	case *ast.CompositeLit:
 		if place := element(info, parent, slices.Index(parent.Elts, expr), false); place != nil {
-			places = []types.Type{place}
+			return []types.Type{place}
 		}
 	case *ast.KeyValueExpr:
 		if len(stack) < 2 {
-			return nil, false
+			return nil
 		}
 		if lit, ok := stack[len(stack)-2].(*ast.CompositeLit); ok {
 			place := element(info, lit, slices.Index(lit.Elts, ast.Expr(parent)), parent.Key == expr)
 			if place != nil {
-				places = []types.Type{place}
+				return []types.Type{place}
 			}
 		}
 	}
-	parts := []types.Type{typeOf(info, expr)}
-	if tuple, ok := parts[0].(*types.Tuple); ok {
-		parts = parts[:0]
-		for v := range tuple.Variables() {
-			parts = append(parts, v.Type())
-		}
-	}
-	if places == nil || len(parts) != len(places) {
-		return nil, false
-	}
-	slots := make([]Slot, len(parts))
-	for i := range parts {
-		slots[i] = Slot{From: parts[i], To: places[i]}
-	}
-	return slots, true
+	return nil
 }
 
 func typeOf(info *types.Info, expr ast.Expr) types.Type {

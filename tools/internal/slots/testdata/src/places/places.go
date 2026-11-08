@@ -60,6 +60,14 @@ func Elements() {
 	_ = func() any { return give() } // want `fills \*T into any`
 }
 
+// Keys: a map's index, written, read and deleted, each by the map's key type.
+func Keys(m map[any]bool, typed map[*T]int) {
+	m[give()] = true     // want `fills \*T into any`
+	_ = m[give()]        // want `fills \*T into any`
+	_, _ = typed[give()] // want `fills \*T into \*T`
+	delete(m, give())    // want `fills \*T into any`
+}
+
 // Nowhere: a conversion's operand, an operand, a receiver and a statement.
 func Nowhere() {
 	_ = any(give())    // want `fills no place`

@@ -51,6 +51,8 @@ func Errors(logger *slog.Logger, err error) {
 	_ = asserted[logging.Attrs](err) // want `instantiates asserted with logging.Attrs, whose methods include logging.Attrs.Err`
 	_ = asserted[shadowed](err)
 	var mine errer = shadowed{}
+	seen := map[any]bool{}
+	seen[logging.Attr] = true // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to any`
 	attrs := logging.Attr
 	logger.Error("failed", attrs.Err(err)) // want `selects logging.Attrs.Err`
 	_, _, _ = face, anything, mine
