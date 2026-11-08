@@ -54,7 +54,8 @@ run = "go vet work"
 # go test's default 10. It is no budget; RFC 9.1's budgets are measured. Check's packages take seconds today (the
 # slowest under 2 s), so 2 minutes per package stops only a hang.
 # tools/breaking's and tools/sensitivity's tests run buf over buf.lock's deps, which buf reads from its module cache.
-# check:buf's lint downloads them there, and check runs its tasks unordered, so the Go tests wait for check:buf.
+# check:buf's lint downloads them there, and check runs its tasks unordered, so the Go tests wait for check:buf, here
+# and under the race detector.
 [tasks."check:test"]
 description = "Test every package in the Go workspace, stopping a hung package after 2 minutes (the test cache selects what reruns)"
 depends = ["check:buf"]
@@ -63,6 +64,7 @@ run = "go test -timeout=2m work"
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
 description = "Test every package in the Go workspace uncached under the race detector, as the nightly does, stopping a hung package after 10 minutes"
+depends = ["check:buf"]
 run = "go test -race -count=1 -timeout=10m work"
 
 [tasks."check:lint"]
