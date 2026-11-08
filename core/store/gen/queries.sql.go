@@ -311,16 +311,18 @@ func (q *Queries) DeleteReaction(ctx context.Context, arg DeleteReactionParams) 
 }
 
 const dueUploads = `-- name: DueUploads :many
-SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id,
+  u.kind = ?1 AS live_first
 FROM upload AS u
 JOIN chat AS c ON c.id = u.chat_id
 JOIN account AS a ON a.id = c.account_id
-WHERE u.next_at <= ?1 AND c.key IN (SELECT value FROM json_each(CAST(?2 AS TEXT)))
-ORDER BY u.kind <> 'live', c.sort_ts DESC, c.id, CASE u.kind WHEN 'live' THEN u.first_ts ELSE -u.first_ts END
-LIMIT ?3
+WHERE u.next_at <= ?2 AND c.key IN (SELECT value FROM json_each(CAST(?3 AS TEXT)))
+ORDER BY live_first DESC, c.sort_ts DESC, c.id, CASE WHEN live_first THEN u.first_ts ELSE -u.first_ts END
+LIMIT ?4
 `
 
 type DueUploadsParams struct {
+	Live  api.WindowKind
 	Now   int64
 	Keys  string
 	Limit int64
@@ -335,12 +337,19 @@ type DueUploadsRow struct {
 	Failures  int64
 	ChatKey   string
 	SelfID    string
+	LiveFirst bool
 }
 
-// DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: live before history, then the
-// most recently active chat first, then a chat's live windows oldest first and its history newest first.
+// DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: those of the kind live before
+// the rest, then the most recently active chat first, then a chat's live windows oldest first and the rest newest
+// first. sqlc binds no parameter in ORDER BY, so the order reads live_first from the result.
 func (q *Queries) DueUploads(ctx context.Context, arg DueUploadsParams) ([]DueUploadsRow, error) {
-	rows, err := q.db.QueryContext(ctx, dueUploads, arg.Now, arg.Keys, arg.Limit)
+	rows, err := q.db.QueryContext(ctx, dueUploads,
+		arg.Live,
+		arg.Now,
+		arg.Keys,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +366,7 @@ func (q *Queries) DueUploads(ctx context.Context, arg DueUploadsParams) ([]DueUp
 			&i.Failures,
 			&i.ChatKey,
 			&i.SelfID,
+			&i.LiveFirst,
 		); err != nil {
 			return nil, err
 		}

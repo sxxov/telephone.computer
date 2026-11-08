@@ -555,7 +555,8 @@ func TestWindowsUploadLiveFirstThenTheMostRecentlyActiveChatFirst(t *testing.T) 
 		}
 		var due []coredb.DueUploadsRow
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Now: now.UnixMilli(), Keys: keys, Limit: 10})
+			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+				Now: now.UnixMilli(), Keys: keys, Limit: 10})
 			return err
 		}); err != nil {
 			t.Fatal(err)
@@ -612,8 +613,8 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		}
 		var due []coredb.DueUploadsRow
 		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Now: time.Now().UnixMilli(), Keys: keys,
-				Limit: planBatch})
+			due, err = q.DueUploads(t.Context(), coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+				Now: time.Now().UnixMilli(), Keys: keys, Limit: planBatch})
 			return err
 		}); err != nil {
 			t.Fatal(err)

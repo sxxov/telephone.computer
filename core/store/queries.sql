@@ -265,15 +265,17 @@ SELECT * FROM message WHERE chat_id = @chat_id AND seq > @after ORDER BY seq LIM
 INSERT INTO upload (window_key, chat_id, kind, rowids, first_ts, next_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (window_key) DO NOTHING;
 
--- DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: live before history, then the
--- most recently active chat first, then a chat's live windows oldest first and its history newest first.
+-- DueUploads is the windows of the chats of keys, a JSON array of chat keys, due by now: those of the kind live before
+-- the rest, then the most recently active chat first, then a chat's live windows oldest first and the rest newest
+-- first. sqlc binds no parameter in ORDER BY, so the order reads live_first from the result.
 -- name: DueUploads :many
-SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id
+SELECT u.id, u.window_key, u.chat_id, u.kind, u.rowids, u.failures, c.key AS chat_key, a.self_id,
+  u.kind = sqlc.arg(live) AS live_first
 FROM upload AS u
 JOIN chat AS c ON c.id = u.chat_id
 JOIN account AS a ON a.id = c.account_id
 WHERE u.next_at <= @now AND c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
-ORDER BY u.kind <> 'live', c.sort_ts DESC, c.id, CASE u.kind WHEN 'live' THEN u.first_ts ELSE -u.first_ts END
+ORDER BY live_first DESC, c.sort_ts DESC, c.id, CASE WHEN live_first THEN u.first_ts ELSE -u.first_ts END
 LIMIT @limit;
 
 -- NextUpload is when the next window of the chats of keys, a JSON array of chat keys, is due, or 0 when none waits.

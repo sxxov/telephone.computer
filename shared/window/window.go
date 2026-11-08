@@ -34,8 +34,8 @@ func Sources(messages []*apiv1.WindowMessage) []Source {
 	return sources
 }
 
-// Key is the window_key: the digest of the chat key, the kind by its stored name ("live", "history" or "edit") and
-// each source's message, part and revision, in window order. It holds no content and nothing one device alone knows,
+// Key is the window_key: the digest of the chat key, the kind by its stored name (api.v1.WindowKind's, as Value
+// returns it) and each source's message, part and revision, in window order. It holds no content and nothing one device alone knows,
 // so a window keeps its key when it is planned again after a restart, the server single-flights and acknowledges
 // uploads by it, and a later edit of a message is a new window. A kind with no stored name, WINDOW_KIND_UNSPECIFIED,
 // is a programming error, and Key panics: the schema's rules refuse it in a request.

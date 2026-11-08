@@ -37,7 +37,8 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 	}
 	var due []coredb.DueUploadsRow
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
-		due, err = q.DueUploads(ctx, coredb.DueUploadsParams{Now: time.Now().UnixMilli(), Keys: keys, Limit: passUploads})
+		due, err = q.DueUploads(ctx, coredb.DueUploadsParams{Live: apiv1.WindowKind_WINDOW_KIND_LIVE,
+			Now: time.Now().UnixMilli(), Keys: keys, Limit: passUploads})
 		return err
 	}); err != nil {
 		return err
