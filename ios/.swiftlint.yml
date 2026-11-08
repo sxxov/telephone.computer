@@ -116,12 +116,12 @@ custom_rules:
 
   # Anywhere in the app, no string holds the path of standard output or error, /dev/stderr or /dev/fd/2: fopen, open,
   # FileHandle(forWritingAtPath:) and write(toFile:) write there by it. Found however the path's folders are spelled,
-  # /dev//stderr or /dev/fd/./2, and by number under /proc's fd folders too. A path built from parts or held in a value
-  # is left to review.
+  # /dev//stderr or /dev/fd/./2, from / or from the working directory, which is / for an app, as dev/stderr is, and by
+  # number under /proc's fd folders too. A path built from parts or held in a value is left to review.
   standard_stream_path:
     name: Standard stream path
     regex: >-
-      /dev/(?:[^"\n]*/)?std(?:out|err)\b|/fd/+(?:\./+)*[12](?![0-9])
+      \bdev/(?:[^"\n]*/)?std(?:out|err)\b|/fd/+(?:\./+)*[12](?![0-9])
     match_kinds: [string]
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error

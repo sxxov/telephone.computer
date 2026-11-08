@@ -45,4 +45,14 @@ struct Descriptors {
         var text = ""
         dump("\(token.count)", to: &text)
     }
+
+    func relative() {
+        // From the working directory, which is / for an app.
+        _ = FileHandle(forWritingAtPath: "dev/stderr") // want "prints and logs nothing"
+        _ = fopen("dev/fd/../stdout", "w") // want "prints and logs nothing"
+
+        // Allowed: a folder whose name only ends or only starts with dev.
+        _ = FileHandle(forWritingAtPath: "mydev/stderr")
+        _ = FileHandle(forWritingAtPath: "devices/stderr")
+    }
 }
