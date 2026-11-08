@@ -8,9 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
-	"telephone.computer/server/api/gen/api/v1/apiv1server"
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/store"
 	"telephone.computer/server/store/storetest"
@@ -37,22 +35,30 @@ func TestServeStateServesGetStateToItsClient(t *testing.T) {
 	logtest.Clean(t, log, `"msg":"call","procedure":"`+apiv1connect.StateServiceGetStateProcedure+`"`)
 }
 
-// ServeInMemory's server runs in the test's synctest bubble: its client reaches it, and its handlers read the bubble's
-// clock, which an hour's sleep moves at once.
-func TestServeInMemoryServesOnTheBubblesClock(t *testing.T) {
+// ServeInMemory's server runs in the test's synctest bubble until the test ends: its client reaches it, its handlers
+// read the bubble's clock, which an hour's sleep moves at once, and the test's end closes it.
+func TestServeInMemoryServesOnTheBubblesClockUntilTheTestEnds(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		mux := api.NewMux(logging.New(io.Discard), apitest.Open)
-		api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(apitest.State(
-			func(context.Context) (*apiv1.GetStateResponse, error) {
-				return &apiv1.GetStateResponse{StateVersion: uint64(time.Now().UnixMicro())}, nil
-			})))
-		ts := apitest.ServeInMemory(t, mux, logging.New(io.Discard))
+		held := &logtest.T{TB: t}
+		logger := logging.New(io.Discard)
+		ts := apitest.ServeInMemory(held, apitest.StateMux(logger, func(context.Context) (*apiv1.GetStateResponse, error) {
+			return &apiv1.GetStateResponse{StateVersion: uint64(time.Now().UnixMicro())}, nil
+		}), logger)
 		client := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
 		time.Sleep(time.Hour)
 		got, err := client.GetState(t.Context(), &apiv1.GetStateRequest{})
 		if want := uint64(time.Now().UnixMicro()); err != nil || got.GetStateVersion() != want {
 			t.Errorf("GetState answered %v, %v; want the bubble's clock, %d", got, err, want)
+		}
+		if reported := held.End(); len(reported) != 0 {
+			t.Errorf("serving reported %q; want nothing", reported)
+		}
+		// a closed in-memory server still takes a connection, and never answers on it
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if got, err := client.GetState(ctx, &apiv1.GetStateRequest{}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("after the test's end, GetState answered %v, %v; want no answer: the server closed", got, err)
 		}
 	})
 }

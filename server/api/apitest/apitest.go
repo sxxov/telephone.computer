@@ -64,13 +64,18 @@ func ServeInMemory(t testing.TB, mux *api.Mux, logger *slog.Logger) *httptest.Se
 	return ts
 }
 
-// ServeState starts Serve's server over a mux that admits every call (Open) and serves getState as StateService, both
-// logging to logger, and returns a client for it, made with options.
+// StateMux is a mux that admits every call (Open) and serves getState as StateService, logging to logger.
+func StateMux(logger *slog.Logger, getState State) *api.Mux {
+	mux := api.NewMux(logger, Open)
+	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
+	return mux
+}
+
+// ServeState starts Serve's server over StateMux, both logging to logger, and returns a client for it, made with
+// options.
 func ServeState(logger *slog.Logger, getState State, options ...connect.ClientOption) (*httptest.Server,
 	apiv1connect.StateServiceClient,
 ) {
-	mux := api.NewMux(logger, Open)
-	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(getState))
-	ts := Serve(mux, logger)
+	ts := Serve(StateMux(logger, getState), logger)
 	return ts, apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, options...)
 }
