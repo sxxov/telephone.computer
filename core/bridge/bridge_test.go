@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
-	"go.mau.fi/util/configupgrade"
-	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/database"
@@ -17,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 
+	"telephone.computer/core/bridge/bridgetest"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/chatkey"
@@ -43,8 +42,8 @@ var (
 	family = networkid.PortalKey{ID: "family"}
 )
 
-// network is the test network as bridgev2 sees it: a connector whose logins' clients answer what bridgev2 asks about
-// a chat from what the case set, and send nothing to the network.
+// network is what the test network says of a case's chats: each login's client answers what bridgev2 asks from it,
+// and sends nothing to the network.
 type network struct {
 	info     bridgev2.ChatInfo
 	features event.RoomFeatures
@@ -52,38 +51,7 @@ type network struct {
 	history bridgev2.FetchMessagesResponse
 }
 
-var (
-	_ bridgev2.NetworkConnector      = (*network)(nil)
-	_ bridgev2.BackfillingNetworkAPI = client{}
-)
-
-func (n *network) Init(*bridgev2.Bridge)       {}
-func (n *network) Start(context.Context) error { return nil }
-
-func (n *network) GetName() bridgev2.BridgeName {
-	return bridgev2.BridgeName{DisplayName: "Test", NetworkID: testNetwork, DefaultPort: 1}
-}
-
-func (n *network) GetDBMetaTypes() database.MetaTypes { return database.MetaTypes{} }
-
-func (n *network) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
-	return &bridgev2.NetworkGeneralCapabilities{}
-}
-
-func (n *network) GetConfig() (string, any, configupgrade.Upgrader) { return "", nil, nil }
-
-func (n *network) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error {
-	ul.Client = client{n}
-	return nil
-}
-
-func (n *network) GetLoginFlows() []bridgev2.LoginFlow { return nil }
-
-func (n *network) CreateLogin(context.Context, *bridgev2.User, string) (bridgev2.LoginProcess, error) {
-	return nil, errors.ErrUnsupported
-}
-
-func (n *network) GetBridgeInfoVersion() (int, int) { return 1, 1 }
+var _ bridgev2.BackfillingNetworkAPI = client{}
 
 // client is a login's client of the test network.
 type client struct{ n *network }
@@ -123,7 +91,7 @@ func (c client) FetchMessages(context.Context, bridgev2.FetchMessagesParams) (*b
 // user's login to the network, on which the case has the network send events.
 type bridged struct {
 	store  *store.Store
-	bridge *bridgev2.Bridge
+	bridge *bridgetest.Bridge
 	login  *bridgev2.UserLogin
 	// errors is what bridgev2 and this side logged at error level, such as a write of this side's that failed.
 	errors *logtest.Writer
@@ -132,30 +100,24 @@ type bridged struct {
 // start starts a bridge of n over upstream, bridgev2's database, with this side writing to s, and signs the user in.
 // Its caller stops it.
 func start(ctx context.Context, s *store.Store, upstream *sql.DB, n *network) (*bridged, error) {
-	db, err := dbutil.NewWithDB(upstream, "sqlite3")
-	if err != nil {
-		return nil, err
-	}
 	logged := &logtest.Writer{}
-	br := bridgev2.NewBridge("test", db, zerolog.New(logged).Level(zerolog.ErrorLevel), &bridgeconfig.BridgeConfig{
-		CommandPrefix:  "!test",
-		OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
-		Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
-	}, New(s, logging.New(logged)), n, func(*bridgev2.Bridge) bridgev2.CommandProcessor { return nil })
-	if err := br.StartConnectors(ctx); err != nil {
-		return nil, err
-	}
-	user, err := br.GetUserByMXID(ctx, UserID)
+	br, err := bridgetest.Start(ctx, bridgetest.Setup{
+		DB: upstream, Matrix: New(s, logging.New(logged)),
+		Network: &bridgetest.Network{ID: testNetwork,
+			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }},
+		Config: bridgeconfig.BridgeConfig{
+			CommandPrefix:  "!test",
+			OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
+			Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
+		},
+		Log:    zerolog.New(logged).Level(zerolog.ErrorLevel),
+		User:   UserID,
+		Logins: []database.UserLogin{{ID: login, RemoteName: "Me"}},
+	})
 	if err != nil {
-		br.Stop()
 		return nil, err
 	}
-	ul, err := user.NewLogin(ctx, &database.UserLogin{ID: login, RemoteName: "Me"}, nil)
-	if err != nil {
-		br.Stop()
-		return nil, err
-	}
-	return &bridged{store: s, bridge: br, login: ul, errors: logged}, nil
+	return &bridged{store: s, bridge: br, login: br.Logins[0], errors: logged}, nil
 }
 
 // send has the network send the events in turn, each of which bridgev2 handles before it returns, and fails if one

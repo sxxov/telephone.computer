@@ -37,6 +37,7 @@ description: Write a test of product code: a Go unit or server test that fakes t
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
 - `shared/testsamples/sample_test.go#TestSampleL4RacingUploadsOfOneWindowAskTheModelOnce`: L4, racing uploads, C21.
+- Code that drives bridgev2, at L1: bridgev2's own Bridge in a test, `core/bridge/bridgetest/bridgetest.go#Start`.
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
   (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check` (and
   `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
