@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -183,23 +184,16 @@ func (r Review) String() string {
 	return out.String()
 }
 
+// writeCounts writes counts under title, a line per key in order, or nothing when there are none: the one writer of
+// the review's counts and the recorder report's.
 func writeCounts(out *strings.Builder, title string, counts map[string]int) {
 	if len(counts) == 0 {
 		return
 	}
 	fmt.Fprintf(out, "%s:\n", title)
-	for _, key := range sortedKeys(counts) {
+	for _, key := range slices.Sorted(maps.Keys(counts)) {
 		fmt.Fprintf(out, "  %6d  %s\n", counts[key], key)
 	}
-}
-
-func sortedKeys(counts map[string]int) []string {
-	keys := make([]string, 0, len(counts))
-	for key := range counts {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // ReviewedDigest is the digest a stamp holds of a recording's exact bytes: shared/digest's, under its own domain. A

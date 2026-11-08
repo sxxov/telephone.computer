@@ -42,6 +42,18 @@ type ReportFindings struct {
 	Failures int            // observations the recorder lost (FailuresKey)
 }
 
+// String is the findings as a reviewer reads them beside the review's summary: each count by field, then the
+// observations lost.
+func (f ReportFindings) String() string {
+	var out strings.Builder
+	out.WriteString("recorder report:\n")
+	writeCounts(&out, "kept verbatim", f.Kept)
+	writeCounts(&out, "kept as a size", f.Sizes)
+	writeCounts(&out, "dropped", f.Dropped)
+	fmt.Fprintf(&out, "observations lost: %d\n", f.Failures)
+	return out.String()
+}
+
 // ReviewReport selects from a recorder's report (Recorder.Report, plus
 // FailuresKey) the entries a reviewer must see.
 func ReviewReport(report map[string]int) ReportFindings {

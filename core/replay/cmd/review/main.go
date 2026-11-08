@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,19 +145,6 @@ func writeReport(out *strings.Builder, path string) error {
 	} else if err != nil {
 		return err
 	}
-	findings := replay.ReviewReport(report)
-	out.WriteString("recorder report:\n")
-	writeCounts(out, "kept verbatim", findings.Kept)
-	writeCounts(out, "kept as a size", findings.Sizes)
-	writeCounts(out, "dropped", findings.Dropped)
-	fmt.Fprintf(out, "  observations lost: %d\n", findings.Failures)
+	out.WriteString(replay.ReviewReport(report).String())
 	return nil
-}
-
-func writeCounts(out *strings.Builder, what string, counts map[string]int) {
-	paths := slices.Sorted(maps.Keys(counts))
-	fmt.Fprintf(out, "  %s: %d fields\n", what, len(paths))
-	for _, path := range paths {
-		fmt.Fprintf(out, "    %6d  %s\n", counts[path], path)
-	}
 }

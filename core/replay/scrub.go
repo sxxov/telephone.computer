@@ -2,6 +2,7 @@ package replay
 
 import (
 	"errors"
+	"maps"
 	"math"
 	"strconv"
 	"time"
@@ -50,11 +51,7 @@ func (s *Scrubber) Scrub(value any) any {
 // Report says what the scrubber did so far: a count per treatment and field
 // path ("keep types.MessageInfo.Type"). It holds no value.
 func (s *Scrubber) Report() map[string]int {
-	out := make(map[string]int, len(s.report))
-	for key, count := range s.report {
-		out[key] = count
-	}
-	return out
+	return maps.Clone(s.report)
 }
 
 func (s *Scrubber) note(t treatment, path string) {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -335,12 +336,7 @@ func sizeFieldPaths() map[string]bool {
 }
 
 func sortedLines(set map[string]bool) []byte {
-	lines := make([]string, 0, len(set))
-	for line := range set {
-		lines = append(lines, line)
-	}
-	sort.Strings(lines)
-	return []byte(strings.Join(lines, "\n") + "\n")
+	return []byte(strings.Join(slices.Sorted(maps.Keys(set)), "\n") + "\n")
 }
 
 // A phone number planted in every integer field of 32 bits or more survives the scrub only in a field the reviewed

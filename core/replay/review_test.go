@@ -285,6 +285,25 @@ func TestAKeptValueOutsideTheReviewedListsIsAnAnomaly(t *testing.T) {
 // cleanReport is the report of a recording whose recorder lost nothing.
 var cleanReport = map[string]int{FailuresKey: 0}
 
+// A recorder's report reads as the review's summary does, by one writer: what was kept verbatim or as a size and what
+// was dropped, each counted by field, then the observations lost. What was mapped or turned into filler is the
+// scrubber working, and is left out.
+func TestARecorderReportReadsAsCountsByField(t *testing.T) {
+	t.Parallel()
+	got := ReviewReport(map[string]int{
+		"keep types.MessageInfo.Type": 3, "size WAWebProtobufsE2E.ImageMessage.fileLength": 1,
+		"drop WAWebProtobufsE2E.Message.unknown": 2, "id types.MessageInfo.ID": 9, FailuresKey: 1,
+	}).String()
+	want := "recorder report:\n" +
+		"kept verbatim:\n       3  types.MessageInfo.Type\n" +
+		"kept as a size:\n       1  WAWebProtobufsE2E.ImageMessage.fileLength\n" +
+		"dropped:\n       2  WAWebProtobufsE2E.Message.unknown\n" +
+		"observations lost: 1\n"
+	if got != want {
+		t.Errorf("the report reads\n%s\nwant\n%s", got, want)
+	}
+}
+
 // Approve stamps a recording only beside the report of a run that closed and
 // lost nothing. An observation lost at the end leaves no gap in the line
 // numbers; the report's count is its one trace.
