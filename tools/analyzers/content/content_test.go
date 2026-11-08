@@ -38,6 +38,7 @@ func TestContent(t *testing.T) {
 		"telephone.computer/server/identity",
 		"telephone.computer/server/replica",
 		"telephone.computer/core/client",
+		"telephone.computer/core/replay",
 		"telephone.computer/tools/debug",
 	)
 }

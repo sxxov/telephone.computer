@@ -12,9 +12,9 @@
 // conversion, a literal, another call or its receiver, or what a function literal called in place returns) or through
 // a local variable assigned one; nor call such a message's String(), which prints every field, nor write it out whole
 // with protojson's or prototext's Format or Marshal or with encoding/json, which do too. A message whose type the code
-// does not name, such as a proto.Message or a type parameter only messages satisfy, may hold either: it goes to none
-// of those sinks, nor does what one of those writers wrote of it, through the conversions and variables it passes
-// (RFC §7.4). A fact (a bool or a number, such as a length or a comparison) may be passed. The core may read and
+// does not name, such as a proto.Message or a type parameter only messages satisfy, may hold either: it is judged as
+// such a message, and only core/replay, which scrubs what it writes out, may write one (RFC §7.4). A fact (a bool or
+// a number, such as a length or a comparison) may be passed. The core may read and
 // write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
 // that wraps a message, nor a field that reaches a sink through a function's parameter or a struct's field.
 //
@@ -156,10 +156,11 @@ type checker struct {
 	carry    map[protoreflect.FullName]protoreflect.FieldDescriptor
 	strict   bool // in the server or the shared module: any use of a content field is reported, and of a secret field
 	reader   bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
+	// replay is set in core/replay (scope.Replay), which writes the protocol libraries' messages out to scrub them and
+	// never ships in a release build: its writes of an opaque message are not reported, but its sinks are.
+	replay bool
 	// locals are the local variables that hold a field code here may read (follow).
 	locals map[*types.Var]protoreflect.FieldDescriptor
-	// written holds each variable a writer's output of an opaque message is assigned to, with the writer's name.
-	written map[*types.Var]string
 }
 
 // field names fd as the reports do: a content field, or a secret field.
@@ -201,8 +202,8 @@ func run(pass *analysis.Pass) (any, error) {
 		carry:    map[protoreflect.FullName]protoreflect.FieldDescriptor{},
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
 		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
+		replay:   scope.Under(pass.Pkg.Path(), scope.Replay),
 		locals:   map[*types.Var]protoreflect.FieldDescriptor{},
-		written:  map[*types.Var]string{},
 	}
 	var files []*ast.File
 	for _, file := range pass.Files {
@@ -211,7 +212,6 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	c.follow(files)
-	c.track(files)
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
@@ -330,7 +330,11 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok && writers[fn.FullName()] {
 		for _, arg := range call.Args {
 			c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
-				if whole {
+				switch {
+				case whole && fd == nil && !c.replay:
+					c.pass.Reportf(at.Pos(), "%s writes every field of a message whose type does not say whether it "+
+						"holds content or a secret", fn.FullName())
+				case whole && fd != nil:
 					c.pass.Reportf(at.Pos(), "%s writes every field, %s among them", fn.FullName(), field(fd))
 				}
 			})
@@ -341,19 +345,11 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		return
 	}
 	for _, arg := range call.Args {
-		arg = ast.Unparen(arg)
-		if t := c.pass.TypesInfo.TypeOf(arg); opaque(t) {
-			c.pass.Reportf(arg.Pos(), "passes a message of type %s to %s, which prints every field, and its type does "+
-				"not say whether one holds content or a secret", t, sink)
-			continue
-		}
-		if writer := c.wrote(arg); writer != "" {
-			c.pass.Reportf(arg.Pos(), "passes what %s wrote out of a message whose type does not say whether it holds "+
-				"content or a secret to %s", writer, sink)
-			continue
-		}
 		c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
 			switch sel, read := at.(*ast.SelectorExpr); {
+			case whole && fd == nil:
+				c.pass.Reportf(at.Pos(), "passes a message of type %s to %s, which prints every field, and its type "+
+					"does not say whether one holds content or a secret", opaqueIn(c.pass.TypesInfo.TypeOf(at)), sink)
 			case whole:
 				c.pass.Reportf(at.Pos(), "passes a message holding %s to %s, which prints every field", field(fd), sink)
 			case read && !c.refused(fd): // where the read itself is refused, it is reported once, as a use

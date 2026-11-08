@@ -13,10 +13,11 @@ import (
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
 
 // held finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable assigned one
-// (locals), or a message that holds one, whole. It calls found with each, and looks no deeper there. It looks into a
-// method's receiver, but a generated message's, and into what a function literal called in place returns. A fact (a
-// bool or a number, such as a length or a comparison), another function literal, another sink's call (checked as its
-// own) and what a selector reads a field from are not looked into.
+// (locals), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
+// whose type does not say what it holds (opaque) is found whole with a nil fd. It looks into a method's receiver, but
+// a generated or an opaque message's, and into what a function literal called in place returns. A fact (a bool or a
+// number, such as a length or a comparison), another function literal, another sink's call (checked as its own) and
+// what a selector reads a field from are not looked into.
 func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
@@ -26,6 +27,10 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 		}
 		if fd := c.carriesType(info.TypeOf(x)); fd != nil {
 			found(x, fd, true)
+			return false
+		}
+		if opaqueIn(info.TypeOf(x)) != nil {
+			found(x, nil, true)
 			return false
 		}
 		switch x := x.(type) {
@@ -41,7 +46,8 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 				found(x, fd, false)
 			}
 			sel := info.Selections[x] // a field is a member of what it selects from, which it does not pass
-			return sel == nil || sel.Kind() == types.MethodVal && c.message(names.Named(sel.Recv())) == nil
+			return sel == nil || sel.Kind() == types.MethodVal && c.message(names.Named(sel.Recv())) == nil &&
+				!opaque(sel.Recv())
 		case *ast.Ident:
 			if v, ok := info.Uses[x].(*types.Var); ok && c.locals[v] != nil {
 				found(x, c.locals[v], false)
