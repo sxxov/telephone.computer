@@ -3,9 +3,11 @@ package bridge
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"go.mau.fi/util/ptr"
@@ -179,15 +181,83 @@ func (i *intent) UploadMediaStream(context.Context, id.RoomID, int64, bool, brid
 	return "", nil, errNoMedia
 }
 
-// SetDisplayName, SetAvatarURL, SetExtraProfileMeta and SetProfile keep nothing yet: a person's row takes the one
-// name bridgev2 gives, which core.sqlite's person table has no column for until its migration.
-func (i *intent) SetDisplayName(context.Context, string) error { return nil }
+// SetDisplayName is a person's one name, as the network's connector composes it.
+func (i *intent) SetDisplayName(ctx context.Context, name string) error {
+	return i.person(ctx, "set display name", func(q *coredb.Queries, network, person string) error {
+		return q.SetPersonName(ctx, coredb.SetPersonNameParams{Network: network, ID: person, Name: name})
+	})
+}
 
-func (i *intent) SetAvatarURL(context.Context, id.ContentURIString) error { return nil }
+// SetAvatarURL is a person's avatar, a content URI this side minted for the network's media, or "" for none.
+func (i *intent) SetAvatarURL(ctx context.Context, avatar id.ContentURIString) error {
+	return i.person(ctx, "set avatar", func(q *coredb.Queries, network, person string) error {
+		return q.SetPersonAvatar(ctx, coredb.SetPersonAvatarParams{Network: network, ID: person, Avatar: string(avatar)})
+	})
+}
 
-func (i *intent) SetExtraProfileMeta(context.Context, any) error { return nil }
+// SetExtraProfileMeta is the rest of a person's profile, of which their row keeps their number.
+func (i *intent) SetExtraProfileMeta(ctx context.Context, data any) error {
+	p, err := profileOf(data)
+	if err != nil {
+		return fmt.Errorf("set profile meta: %w", err)
+	}
+	return i.person(ctx, "set profile meta", func(q *coredb.Queries, network, person string) error {
+		return q.SetPersonNumber(ctx, coredb.SetPersonNumberParams{Network: network, ID: person, Pn: p.number()})
+	})
+}
 
-func (i *intent) SetProfile(context.Context, any) error { return nil }
+// SetProfile is a person's whole profile, which bridgev2 sets in one call, as this side replaces entire profiles.
+func (i *intent) SetProfile(ctx context.Context, data any) error {
+	p, err := profileOf(data)
+	if err != nil {
+		return fmt.Errorf("set profile: %w", err)
+	}
+	return i.person(ctx, "set profile", func(q *coredb.Queries, network, person string) error {
+		return q.SetPerson(ctx, coredb.SetPersonParams{Network: network, ID: person, Name: p.Displayname,
+			Pn: p.number(), Avatar: string(p.AvatarURL)})
+	})
+}
+
+// person writes a ghost's row with fn, given its network and user id. The user's and the bot's profiles keep nothing.
+func (i *intent) person(ctx context.Context, what string,
+	fn func(q *coredb.Queries, network, person string) error,
+) error {
+	person, ok := ghostOf(i.mxid)
+	if !ok {
+		return nil
+	}
+	network := i.c.network()
+	return i.c.write(ctx, what, func(q *coredb.Queries) error { return fn(q, network, string(person)) })
+}
+
+// profile is what bridgev2 gives of a person's profile, all of it (SetProfile) or its extra meta
+// (SetExtraProfileMeta), as its JSON names them.
+type profile struct {
+	Displayname string              `json:"displayname"`
+	AvatarURL   id.ContentURIString `json:"avatar_url"`
+	event.BeeperProfileExtra
+}
+
+// profileOf reads a profile bridgev2 gives as any value that encodes as its JSON.
+func profileOf(data any) (profile, error) {
+	b, err := json.Marshal(data)
+	if err != nil {
+		return profile{}, err
+	}
+	var p profile
+	return p, json.Unmarshal(b, &p)
+}
+
+// number is the person's phone number, from the first of their tel: identifiers, which bridgev2 sorts and keeps only
+// with phone_numbers_in_profile set; or "".
+func (p profile) number() string {
+	for _, identifier := range p.Identifiers {
+		if n, ok := strings.CutPrefix(identifier, "tel:"); ok {
+			return n
+		}
+	}
+	return ""
+}
 
 // CreateRoom makes a portal's chat, on the login that sees it, and answers its room id. bridgev2 names the portal by
 // the room id it asks for. A shared portal has no receiver, and is the chat of the login it was made for.

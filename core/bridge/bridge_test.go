@@ -50,6 +50,8 @@ type network struct {
 	features event.RoomFeatures
 	// history is what a chat's first backfill fetches.
 	history bridgev2.FetchMessagesResponse
+	// people are the profiles of the network's users, as the network gives them.
+	people map[networkid.UserID]bridgev2.UserInfo
 }
 
 var _ bridgev2.BackfillingNetworkAPI = client{}
@@ -68,8 +70,12 @@ func (c client) GetChatInfo(context.Context, *bridgev2.Portal) (*bridgev2.ChatIn
 	return &info, nil
 }
 
-func (c client) GetUserInfo(context.Context, *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
-	return nil, nil
+func (c client) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
+	info, ok := c.n.people[ghost.ID]
+	if !ok {
+		return nil, nil
+	}
+	return &info, nil
 }
 
 func (c client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
@@ -117,6 +123,8 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 			CommandPrefix:  "!test",
 			OnlyBridgeTags: []event.RoomTag{PinnedTag, ArchiveTag},
 			Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
+			// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
+			PhoneNumbersInProfile: true,
 		},
 		Log:    zerolog.New(logged).Level(zerolog.ErrorLevel),
 		User:   UserID,

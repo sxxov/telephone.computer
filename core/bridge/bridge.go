@@ -62,10 +62,11 @@ func (c *Connector) PreStop() {}
 // Stop leaves core.sqlite open: the core closes it after every bridge.
 func (c *Connector) Stop() {}
 
-// GetCapabilities says this side takes a batch of history in one call, and that the rooms it makes join everyone
-// bridgev2 invites.
+// GetCapabilities says this side takes a batch of history in one call, that the rooms it makes join everyone bridgev2
+// invites, and that a person's whole profile, their identifiers included, is set in one call (intent.SetProfile).
 func (c *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
-	return &bridgev2.MatrixCapabilities{AutoJoinInvites: true, BatchSending: true}
+	return &bridgev2.MatrixCapabilities{AutoJoinInvites: true, BatchSending: true, ExtraProfileMeta: true,
+		ReplaceEntireProfile: true}
 }
 
 // network is the network this bridge connects, as its connector names itself.
