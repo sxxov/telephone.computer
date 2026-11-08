@@ -59,8 +59,8 @@ struct SpikeConversation: View {
 
     @ViewBuilder private var timeline: some View {
         switch setup.list {
-        case .collection: CollectionTimeline(rows: model.rows, probe: setup.probe, cell: bubble)
-        case .stack: StackTimeline(rows: model.rows, probe: setup.probe, cell: bubble)
+        case .collection: CollectionTimeline(rows: model.rows, cell: bubble)
+        case .stack: StackTimeline(rows: model.rows, places: setup.places, cell: bubble)
         }
     }
 
@@ -100,8 +100,8 @@ struct SpikeConversation: View {
 
     private var readout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(model.rows.count) rows · \(setup.meter?.summary ?? "no probe")")
-                .accessibilityIdentifier("probe")
+            Text("\(model.rows.count) rows · \(setup.meter?.summary ?? "no meter")")
+                .accessibilityIdentifier("meter")
             Text(model.ended ? "stream ended" : "streaming")
                 .accessibilityIdentifier("stream")
             Text(setup.pacer.summary)
@@ -116,7 +116,10 @@ struct SpikeConversation: View {
         .foregroundStyle(.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.surfaceBarConversation)
-        .onAppear { setup.pacer.start() }
+        .onAppear {
+            setup.pacer.start()
+            setup.sampler?.start()
+        }
     }
 
     private func toggleSheet() {

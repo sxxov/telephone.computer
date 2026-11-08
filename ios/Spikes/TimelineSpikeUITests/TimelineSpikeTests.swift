@@ -22,10 +22,10 @@ final class TimelineSpikeTests: XCTestCase {
     /// The other candidate's jumps are measured, not judged.
     func testStackHoldsWhatIsVisible() { jumps(list: "stack") }
 
-    private func launch(list: String, stream: String, probe: Bool, interval: Int) -> (XCUIApplication, XCUIElement) {
+    private func launch(list: String, stream: String, meter: Bool, interval: Int) -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "TIMELINE_LIST": list, "TIMELINE_STREAM": stream, "TIMELINE_PROBE": probe ? "1" : "0",
+            "TIMELINE_LIST": list, "TIMELINE_STREAM": stream, "TIMELINE_METER": meter ? "1" : "0",
             "TIMELINE_INTERVAL_MS": String(interval),
         ]
         app.launch()
@@ -35,7 +35,7 @@ final class TimelineSpikeTests: XCTestCase {
     }
 
     private func flings(list: String, stream: String) {
-        let (app, timeline) = launch(list: list, stream: stream, probe: false, interval: 60)
+        let (app, timeline) = launch(list: list, stream: stream, meter: false, interval: 60)
         if stream == "preload" {
             let ended = app.staticTexts.matching(NSPredicate(format: "label == %@", "stream ended")).firstMatch
             XCTAssertTrue(ended.waitForExistence(timeout: 120))
@@ -69,7 +69,7 @@ final class TimelineSpikeTests: XCTestCase {
 
     @discardableResult
     private func jumps(list: String) -> String {
-        let (app, timeline) = launch(list: list, stream: "live", probe: true, interval: 100)
+        let (app, timeline) = launch(list: list, stream: "live", meter: true, interval: 100)
         sleep(12)
         timeline.swipeDown()
         timeline.swipeDown()
@@ -88,7 +88,7 @@ final class TimelineSpikeTests: XCTestCase {
         // the keyboard's interactive dismissal does.
         timeline.swipeDown()
         sleep(3)
-        let label = app.staticTexts["probe"].label
+        let label = app.staticTexts["meter"].label
         let incidents = app.staticTexts["incidents"]
         let summary = XCTAttachment(
             string: "keyboard=\(keyboard): \(label)\n" + (incidents.exists ? incidents.label : "no incidents"))

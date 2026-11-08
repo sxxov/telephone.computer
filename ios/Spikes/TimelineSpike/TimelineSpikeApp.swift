@@ -7,7 +7,7 @@ import SwiftUI
 /// - TIMELINE_LIST: collection (CollectionTimeline, the default) or stack (StackTimeline);
 /// - TIMELINE_STREAM: live (one update per interval, the default) or preload (every update at once, then scroll);
 /// - TIMELINE_INTERVAL_MS: the live interval, 100 by default;
-/// - TIMELINE_PROBE: 0 turns the jump meter off, as the scroll measurements do, since it reads every frame.
+/// - TIMELINE_METER: 0 turns the jump meter off, as the scroll measurements do, since it reads every frame.
 @main
 struct TimelineSpikeApp: App {
     private let setup = Setup(ProcessInfo.processInfo.environment)
@@ -29,23 +29,34 @@ struct Setup {
     let core: any CoreAPI
     let gate = StreamGate()
     let pacer = FramePacer()
-    let probe: TimelineProbe?
     let meter: JumpMeter?
+    /// What reads the list's frames for the meter, from its window's view tree, or from the stack's own report of its
+    /// places (places).
+    let sampler: Sampler?
+    let places: StackPlaces?
     let preload: Bool
 
     init(_ environment: [String: String]) {
         list = List(rawValue: environment["TIMELINE_LIST"] ?? "") ?? .collection
         preload = environment["TIMELINE_STREAM"] == "preload"
         let interval = Int(environment["TIMELINE_INTERVAL_MS"] ?? "") ?? 100
-        if environment["TIMELINE_PROBE"] == "0" {
-            probe = nil
+        if environment["TIMELINE_METER"] == "0" {
             meter = nil
+            sampler = nil
+            places = nil
         } else {
-            let probe = TimelineProbe()
             let meter = JumpMeter()
-            probe.onFrame = { meter.frame($0) }
-            self.probe = probe
             self.meter = meter
+            switch list {
+            case .collection:
+                let reader = CollectionReader()
+                sampler = Sampler(meter: meter) { reader.frame(at: $0) }
+                places = nil
+            case .stack:
+                let places = StackPlaces()
+                sampler = Sampler(meter: meter) { places.frame(at: $0) }
+                self.places = places
+            }
         }
         guard let file = Bundle.main.url(forResource: "timeline", withExtension: "pb"),
             let transport = try? StreamTransport(

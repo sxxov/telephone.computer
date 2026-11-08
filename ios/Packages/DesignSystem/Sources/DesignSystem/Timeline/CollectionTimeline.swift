@@ -15,25 +15,18 @@ import UIKit
 public struct CollectionTimeline<Row: Identifiable & Equatable, Cell: View>: UIViewRepresentable
 where Row.ID: Sendable {
     let rows: [Row]
-    let probe: TimelineProbe?
     let cell: (Row) -> Cell
 
-    public init(rows: [Row], probe: TimelineProbe? = nil, @ViewBuilder cell: @escaping (Row) -> Cell) {
+    public init(rows: [Row], @ViewBuilder cell: @escaping (Row) -> Cell) {
         self.rows = rows
-        self.probe = probe
         self.cell = cell
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public func makeUIView(context: Context) -> UICollectionView {
-        let coordinator = context.coordinator
-        coordinator.cell = cell
-        let view = coordinator.make()
-        if let probe {
-            probe.attach { [weak coordinator] time in coordinator?.frame(at: time) }
-        }
-        return view
+        context.coordinator.cell = cell
+        return context.coordinator.make()
     }
 
     public func updateUIView(_ view: UICollectionView, context: Context) {
@@ -50,9 +43,6 @@ where Row.ID: Sendable {
         private var order: [Row.ID] = []
         /// The list's glides to the bottom, which UIKit does not count as scrolling.
         private let glide = ScrollGlide()
-        /// How many updates the list has applied, and how far its glides have had to travel in all, for the probe.
-        private var updates = 0
-        private var glided: CGFloat = 0
 
         func make() -> UICollectionView {
             let view = AnchoredCollectionView(frame: .zero, collectionViewLayout: Self.layout())
@@ -106,7 +96,6 @@ where Row.ID: Sendable {
             let opening = order.isEmpty
             let place = Placement(before: order, after: ids, changed: changed, visible: visibleIDs())
             let wasAtBottom = opening || view.pinned
-            updates += 1
             // The update moves the offset itself, from where it stands: unpinned, the view's layout passes during the
             // update leave the offset alone, rather than snap to the new bottom before the glide can start.
             view.pinned = false
@@ -146,7 +135,6 @@ where Row.ID: Sendable {
             let end = view.contentOffset.y
             guard abs(end - start) > 0.5 else { return }
             glide.glide(view, from: start, to: end)
-            glided += start - end
         }
 
         /// A drag that starts while the list glides catches it where it is drawn, and the drag moves the rows from
@@ -233,25 +221,6 @@ where Row.ID: Sendable {
                 let attributes = view.layoutAttributesForItem(at: path)
             else { return nil }
             return attributes.frame.minY - view.contentOffset.y
-        }
-
-        /// The list's frame at a display frame: the viewport where the list stands less what its glides have still
-        /// to travel, which is where it is drawn, and the rows the layout has there. Whether it is at the bottom is
-        /// where the list stands.
-        func frame(at time: CFTimeInterval) -> TimelineProbe.Frame? {
-            guard let view else { return nil }
-            let trailing = glide.trailing(at: time)
-            let drawn = viewport.offsetBy(dx: 0, dy: trailing)
-            var places: [AnyHashable: ClosedRange<CGFloat>] = [:]
-            for (id, frame) in laidOut(in: drawn) {
-                places[AnyHashable(id)] = frame.minY...frame.maxY
-            }
-            let presented = view.layer.presentation().map { $0.bounds.minY + view.adjustedContentInset.top }
-            return TimelineProbe.Frame(
-                time: time, rows: places, top: drawn.minY, bottom: drawn.maxY,
-                scrolling: view.isTracking || view.isDragging || view.isDecelerating, trailing: trailing,
-                presented: presented, glided: glided, atBottom: atBottom, content: view.contentSize.height,
-                updates: updates)
         }
     }
 }

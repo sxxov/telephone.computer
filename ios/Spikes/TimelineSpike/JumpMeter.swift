@@ -3,8 +3,8 @@ import DesignSystem
 import Foundation
 import Observation
 
-/// JumpMeter judges, from a probe's frames, whether a visible row moved when it should not have (RFC 6.4, G3). Each
-/// update or viewport change opens a window, until the next one:
+/// JumpMeter judges, from the frames the harness reads of a list, whether a visible row moved when it should not have
+/// (RFC 6.4, G3). Each update or viewport change opens a window, until the next one:
 /// - hold: a change that lands off the bottom, or anywhere while the user reads history, keeps the lowest visible row
 ///   it leaves alone where it was above the viewport's bottom, but for the glides the change starts. Its largest
 ///   drift over the window is the jump;
@@ -20,14 +20,17 @@ import Observation
 ///   (landed).
 ///
 /// A window in which the user scrolls is skipped. An update that touches a row on screen (in view) moves its neighbours
-/// as the list animates it, which the meter cannot see: its drift is reported apart, as "<kind>-in-view", and its
-/// landing is not judged. Every jump it finds it records as an incident: what moved, how far, and what came before.
+/// as the list animates it: its drift is reported apart, as "<kind>-in-view", and its landing is not judged. Where rows
+/// should be drawn and none is (blank) is counted apart. Every jump it finds it records as an incident: what moved,
+/// how far, and what came before.
 @Observable
 final class JumpMeter {
     private(set) var summary = "measuring"
     private(set) var incidents: [String] = []
 
-    @ObservationIgnored private var last: TimelineProbe.Frame?
+    @ObservationIgnored private var last: TimelineFrame?
+    /// How many updates the harness has applied.
+    @ObservationIgnored private var applied = 0
     @ObservationIgnored private var window: Window?
     @ObservationIgnored private var steps: [CGFloat] = []
     /// How far the rows moved as drawn between the last two frames, while the user scrolls.
@@ -41,6 +44,7 @@ final class JumpMeter {
 
     /// Opens the window of an update, before the model applies it to rows.
     func willApply(_ update: Observed<TimelineRow>, to rows: [TimelineRow]) {
+        applied += 1
         guard case .changes(let changed, let changes) = update else { return }
         let kind = Self.kind(of: changes, rows: changed, before: rows)
         var touched = Set<AnyHashable>()
@@ -60,36 +64,27 @@ final class JumpMeter {
         open(kind: kind, touched: [], follows: false)
     }
 
-    func frame(_ frame: TimelineProbe.Frame) {
+    func frame(_ read: TimelineFrame) {
+        var frame = read
+        frame.updates = applied
         defer { last = frame }
         tally.frames += 1
+        if frame.blank > max(0.5, tally.blank.largest) { note("blank \(Self.points(frame.blank)) pt", in: frame) }
+        tally.blank.note(frame.blank)
         if !frame.atBottom { tally.history += 1 }
         if frame.scrolling, last?.scrolling != true { scrollBegan = frame.time }
         if let last, last.scrolling, !frame.scrolling {
             let ms = Int(((frame.time - scrollBegan) * 1000).rounded())
-            tally.scrolls.append("\(Int((frame.content - frame.bottom).rounded())) pt in \(ms) ms")
+            tally.scrolls.append("\(Int((frame.content - frame.viewport.upperBound).rounded())) pt in \(ms) ms")
         }
         if frame.scrolling { scrolled = frame.time }
         if var open = window, !open.inView, open.touched.contains(where: { frame.rows[$0] != nil }) {
             open.inView = true
             window = open
         }
-        var gap: CGFloat = 0
-        if let last {
-            if let presented = frame.presented {
-                // The render server presents a frame's viewport by the next one, so it stands at this frame's top or
-                // the last one's.
-                gap = min(abs(presented - frame.top), abs(presented - last.top))
-                if gap > max(50, tally.unmodelled.largest + 50) {
-                    note("unmodelled \(Self.points(gap)) pt", at: frame.time)
-                }
-                tally.unmodelled.note(gap)
-            }
-            between(last, frame)
-        }
+        if let last { between(last, frame) }
         guard var open = window else { return }
         if frame.scrolling { open.disturbed = true }
-        open.unmodelled = max(open.unmodelled, gap)
         if let anchor = open.anchor {
             if let rise = frame.standingRise(of: anchor) {
                 open.drift = max(open.drift, abs(rise - open.rise + frame.glided - open.start.glided))
@@ -103,7 +98,7 @@ final class JumpMeter {
     }
 
     /// Judges the motion of the rows the open window leaves alone, from one frame to the next.
-    private func between(_ before: TimelineProbe.Frame, _ after: TimelineProbe.Frame) {
+    private func between(_ before: TimelineFrame, _ after: TimelineFrame) {
         let touched = window?.touched ?? []
         let glide = after.glided - before.glided
         var drawn: [CGFloat] = []
@@ -140,16 +135,27 @@ final class JumpMeter {
         }
     }
 
-    private func note(_ what: String, moved: CGFloat, _ before: TimelineProbe.Frame, _ after: TimelineProbe.Frame) {
+    private func note(_ what: String, moved: CGFloat, _ before: TimelineFrame, _ after: TimelineFrame) {
         let window = window.map { " (follows \($0.follows))" } ?? ""
+        let top = after.viewport.lowerBound - before.viewport.lowerBound
         note(
-            "\(what) \(Self.points(moved)) pt, top \(Self.points(after.top - before.top))"
-                + " bottom \(Self.points(after.bottom - before.bottom))"
+            "\(what) \(Self.points(moved)) pt, top \(Self.points(top))"
+                + " bottom \(Self.points(after.viewport.upperBound - before.viewport.upperBound))"
                 + " content \(Self.points(after.content - before.content))"
                 + " trailing \(Self.points(before.trailing))>\(Self.points(after.trailing))"
                 + " glided \(Self.points(after.glided - before.glided))"
                 + " atBottom \(before.atBottom)>\(after.atBottom)\(window)",
             at: after.time)
+    }
+
+    /// Records where no row was drawn: how far the drawn rows stand inside the drawn viewport, and its glide.
+    private func note(_ blank: String, in frame: TimelineFrame) {
+        let below = (frame.rows.values.map(\.drawn.lowerBound).min() ?? 0) - frame.drawnViewport.lowerBound
+        let above = frame.drawnViewport.upperBound - (frame.rows.values.map(\.drawn.upperBound).max() ?? 0)
+        note(
+            "\(blank), rows \(Self.points(below)) pt below the top, \(Self.points(above)) pt above the bottom,"
+                + " trailing \(Self.points(frame.trailing))",
+            at: frame.time)
     }
 
     /// Records an incident with what came before it: the window open or last closed, and the last scroll.
@@ -168,7 +174,9 @@ final class JumpMeter {
     private func open(kind: String, touched: Set<AnyHashable>, follows: Bool) {
         close()
         guard let last else { return }
-        let anchor = last.rows.filter { !touched.contains($0.key) }.max { $0.value.upperBound < $1.value.upperBound }
+        let anchor = last.rows.filter { !touched.contains($0.key) }.max {
+            $0.value.standing.upperBound < $1.value.standing.upperBound
+        }
         window = Window(
             kind: kind, opened: last.time, start: last, end: last, follows: follows, touched: touched,
             anchor: anchor?.key, rise: anchor.flatMap { last.standingRise(of: $0.key) } ?? 0,
@@ -185,10 +193,9 @@ final class JumpMeter {
                 ? "follow missed the bottom" : window.lost ? "lost its row" : "moved \(Self.points(window.drift)) pt"
             let (start, end) = (window.start, window.end)
             note(
-                "\(window.kind) \(what), top \(Self.points(end.top - start.top))"
-                    + " bottom \(Self.points(end.bottom - start.bottom))"
-                    + " content \(Self.points(end.content - start.content))"
-                    + " unmodelled \(Self.points(window.unmodelled))",
+                "\(window.kind) \(what), top \(Self.points(end.viewport.lowerBound - start.viewport.lowerBound))"
+                    + " bottom \(Self.points(end.viewport.upperBound - start.viewport.upperBound))"
+                    + " content \(Self.points(end.content - start.content))",
                 at: last.time)
         }
         summary = tally.description
@@ -215,8 +222,8 @@ struct Window {
     /// The time of the last frame before the update or viewport change.
     let opened: CFTimeInterval
     /// The last frame before the window, and the last in it.
-    let start: TimelineProbe.Frame
-    var end: TimelineProbe.Frame
+    let start: TimelineFrame
+    var end: TimelineFrame
     let follows: Bool
     let touched: Set<AnyHashable>
     let anchor: AnyHashable?
@@ -227,8 +234,6 @@ struct Window {
     var inView: Bool
     var disturbed: Bool
     var endedAtBottom: Bool
-    /// The largest gap between the presented viewport and the drawn one in the window.
-    var unmodelled: CGFloat = 0
 }
 
 /// Tally counts what the meter judged, for the summary the UI test reads.
@@ -255,8 +260,8 @@ struct Tally: CustomStringConvertible {
     var late = Count()
     var landed = Count()
     var tears = Count()
-    /// How far the presented viewport stood from the drawn one the probe reports, which a frame's glide explains.
-    var unmodelled = Count()
+    /// How much of the drawn viewport no row was drawn in, frame by frame.
+    var blank = Count()
     var spikes = 0
     /// The frames in which the list stood above the bottom, and where each of the user's scrolls left it: how far above
     /// the bottom, and how long the scroll lasted.
@@ -294,7 +299,7 @@ struct Tally: CustomStringConvertible {
         let kinds = kinds.keys.sorted().map { show($0, self.kinds[$0] ?? Count()) }
         let rest = [
             show("follow-missed", follow), show("late", late), show("landed", landed), show("tear", tears),
-            "spikes \(spikes)", "skipped \(skipped)", show("unmodelled", unmodelled), "frames \(frames)",
+            "spikes \(spikes)", "skipped \(skipped)", show("blank", blank), "frames \(frames)",
             "history \(history) frames", "scrolls [\(scrolls.joined(separator: ", "))]",
         ]
         return (["jumps \(jumps)"] + kinds + rest).joined(separator: "; ")
