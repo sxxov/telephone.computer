@@ -10,7 +10,9 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protodelim"
@@ -177,7 +179,7 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 		called = procedure + " " + hex.EncodeToString(request)
 		return answer, nil
 	})
-	got, err := host.ReadSecret(&corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+	got, err := host.ReadSecret(t.Context(), &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 	if err != nil || !proto.Equal(got, found("t")) {
 		t.Fatalf("ReadSecret = %v, %v; want the secret t", got, err)
 	}
@@ -187,12 +189,66 @@ func TestTheHostClientCallsTheAppAndDecodesItsAnswer(t *testing.T) {
 
 	refused := errors.New("locked")
 	failing := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return nil, refused })
-	if got, err := failing.TimeZone(&corev1.TimeZoneRequest{}); got != nil || !errors.Is(err, refused) {
+	if got, err := failing.TimeZone(t.Context(), &corev1.TimeZoneRequest{}); got != nil || !errors.Is(err, refused) {
 		t.Errorf("a failed call = %v, %v; want nil and the app's error", got, err)
 	}
 	garbled := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) { return []byte{0xff}, nil })
-	if got, err := garbled.TimeZone(&corev1.TimeZoneRequest{}); got != nil || err == nil {
+	if got, err := garbled.TimeZone(t.Context(), &corev1.TimeZoneRequest{}); got != nil || err == nil {
 		t.Errorf("an answer that does not decode = %v, %v; want nil and an error", got, err)
+	}
+}
+
+// A host call is bounded by its caller's context (RFC §5.5): one the app has not answered when the context ends returns
+// the context's cause at once, its late answer dropped, and one whose context has ended already never reaches the app.
+func TestAHostCallEndsWithItsContext(t *testing.T) {
+	t.Parallel()
+	answer, _ := hex.DecodeString(wireHex(t, "time_zone"))
+	stop := errors.New("the caller stopped waiting")
+	for name, tc := range map[string]struct {
+		answerAfter time.Duration // when the app answers
+		endAfter    time.Duration // when the caller's context ends
+		calls       int           // calls that reach the app
+		want        error         // nil: the answer
+	}{
+		"an answer in time":                     {answerAfter: time.Second, endAfter: time.Minute, calls: 1},
+		"the context ends first":                {answerAfter: time.Hour, endAfter: time.Minute, calls: 1, want: stop},
+		"the context had ended before the call": {answerAfter: time.Second, calls: 0, want: stop},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				host := corev1.NewPlatformHostServiceClient(func(string, []byte) ([]byte, error) {
+					calls.Add(1)
+					time.Sleep(tc.answerAfter)
+					return answer, nil
+				})
+				ctx, cancel := context.WithCancelCause(t.Context())
+				defer cancel(nil)
+				if tc.endAfter == 0 {
+					cancel(stop)
+				} else {
+					defer time.AfterFunc(tc.endAfter, func() { cancel(stop) }).Stop()
+				}
+				start := time.Now()
+				got, err := host.TimeZone(ctx, &corev1.TimeZoneRequest{})
+				if tc.want == nil && (err != nil || got.GetName() != "UTC") {
+					t.Errorf("TimeZone = %v, %v; want UTC", got, err)
+				}
+				if tc.want != nil && (got != nil || !errors.Is(err, tc.want)) {
+					t.Errorf("TimeZone = %v, %v; want nil and the context's cause", got, err)
+				}
+				if took, most := time.Since(start), min(tc.answerAfter, tc.endAfter); took > most {
+					t.Errorf("TimeZone returned after %v, want by %v", took, most)
+				}
+				// The app's late answer arrives, and goes nowhere.
+				time.Sleep(tc.answerAfter)
+				synctest.Wait()
+				if int(calls.Load()) != tc.calls {
+					t.Errorf("%d calls reached the app, want %d", calls.Load(), tc.calls)
+				}
+			})
+		})
 	}
 }
 
@@ -212,11 +268,12 @@ func TestTheHostClientsErrorsQuoteNoSecret(t *testing.T) {
 	cut, garbled := answer[:len(answer)-1], append(answer[:len(answer)-1:len(answer)-1], 0xff)
 	refused := errors.New("locked")
 	write := func(value string, host corev1.PlatformHostService) error {
-		_, err := host.WriteSecret(&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: value})
+		_, err := host.WriteSecret(t.Context(),
+			&corev1.WriteSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN, Value: value})
 		return err
 	}
 	read := func(host corev1.PlatformHostService) error {
-		_, err := host.ReadSecret(&corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
+		_, err := host.ReadSecret(t.Context(), &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 		return err
 	}
 	for name, err := range map[string]error{

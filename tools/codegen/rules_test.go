@@ -115,9 +115,10 @@ func TestThePlatformHostIsTheAppsToAnswerAndTheCoresToCall(t *testing.T) {
 	for name, want := range map[string][]string{
 		"t/v1/dispatch.codegen.go": {
 			"type API interface {\n\tS\n}",
-			"type PlatformHostService interface {\n\tRead(req *M) (*M, error)\n\tClear(req *E) (*E, error)\n}",
+			"type PlatformHostService interface {\n\tRead(ctx context.Context, req *M) (*M, error)\n" +
+				"\tClear(ctx context.Context, req *E) (*E, error)\n}",
 			"func NewPlatformHostServiceClient(call func(procedure string, request []byte) ([]byte, error)) PlatformHostService {",
-			"return hostCall(c, PlatformHostServiceReadProcedure, req, &M{})",
+			"return hostCall(ctx, c, PlatformHostServiceReadProcedure, req, &M{})",
 			"func (UnimplementedAPI) Get(context.Context, *M) (*M, error) {\n" +
 				"\treturn nil, fmt.Errorf(\"%s: %w\", SGetProcedure, errors.ErrUnsupported)\n}",
 		},

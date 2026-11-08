@@ -65,14 +65,15 @@ func dispatcher(g *protogen.GeneratedFile, a *api, pkg protogen.GoPackageName, s
 
 // hostClient writes the platform host's side in Go: its interface, which the core calls, its procedure names, and a
 // client that implements it over the app binding's PlatformHost, which takes a procedure name and the request's bytes
-// and returns the answer's.
+// and returns the answer's. Each method is bounded by its caller's context (RFC §5.5): the app answers on a goroutine of
+// its own, and a call the context ends first is abandoned, its late answer dropped.
 func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
-	msg := g.QualifiedGoIdent(goProto.Ident("Message"))
+	ctx, msg := g.QualifiedGoIdent(goContext.Ident("Context")), g.QualifiedGoIdent(goProto.Ident("Message"))
 	client := lowerCamel(s.GoName) + "Client"
 	g.P()
 	g.P(s.Comments.Leading, "type ", s.GoName, " interface {")
 	for _, m := range s.Methods {
-		g.P(m.Comments.Leading, m.GoName, "(req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error)")
+		g.P(m.Comments.Leading, m.GoName, "(ctx ", ctx, ", req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error)")
 	}
 	g.P("}")
 	g.P()
@@ -84,7 +85,8 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	g.P(")")
 	g.P()
 	g.P("// New", s.GoName, "Client is the ", s.GoName, " that call answers: the app binding's PlatformHost, which")
-	g.P("// takes a procedure name and the request's bytes, and returns the answer's bytes.")
+	g.P("// takes a procedure name and the request's bytes, and returns the answer's bytes. Each method runs call on a")
+	g.P("// goroutine of its own, and returns once it answers or ctx ends, whichever is first.")
 	g.P("func New", s.GoName, "Client(call func(procedure string, request []byte) ([]byte, error)) ", s.GoName, " {")
 	g.P("return ", client, "(call)")
 	g.P("}")
@@ -92,25 +94,47 @@ func hostClient(g *protogen.GeneratedFile, s *protogen.Service) {
 	g.P("type ", client, " func(procedure string, request []byte) ([]byte, error)")
 	for _, m := range s.Methods {
 		g.P()
-		g.P("func (c ", client, ") ", m.GoName, "(req *", m.Input.GoIdent, ") (*", m.Output.GoIdent, ", error) {")
-		g.P("return hostCall(c, ", procedureConst(m), ", req, &", m.Output.GoIdent, "{})")
+		g.P("func (c ", client, ") ", m.GoName, "(ctx ", ctx, ", req *", m.Input.GoIdent, ") (*", m.Output.GoIdent,
+			", error) {")
+		g.P("return hostCall(ctx, c, ", procedureConst(m), ", req, &", m.Output.GoIdent, "{})")
 		g.P("}")
 	}
 	g.P()
-	g.P("// hostCall encodes req, has call answer it, and decodes the answer into res. With an error it returns the zero")
-	g.P("// Res, so no caller reads a half-decoded answer.")
-	g.P("func hostCall[Res ", msg, "](call func(string, []byte) ([]byte, error), procedure string, req ", msg,
-		", res Res) (Res, error) {")
+	g.P("// hostAnswer is the app's answer to one host call: its bytes, or its error.")
+	g.P("type hostAnswer struct {")
+	g.P("answer []byte")
+	g.P("err    error")
+	g.P("}")
+	g.P()
+	g.P("// hostCall encodes req, has call answer it on a goroutine of its own, and decodes the answer into res. It returns")
+	g.P("// once the answer arrives or ctx ends: a call ctx ends first is abandoned and its late answer dropped, so a host")
+	g.P("// call that changes state is safe to repeat, and one whose ctx has ended already is never made. With an error it")
+	g.P("// returns the zero Res, so no caller reads a half-decoded answer.")
+	g.P("func hostCall[Res ", msg, "](ctx ", ctx, ", call func(string, []byte) ([]byte, error), procedure string, req ",
+		msg, ", res Res) (Res, error) {")
 	g.P("var zero Res")
+	g.P("if ctx.Err() != nil {")
+	g.P("return zero, ", goFmt.Ident("Errorf"), "(\"%s: %w\", procedure, ", goContext.Ident("Cause"), "(ctx))")
+	g.P("}")
 	g.P("b, err := ", goProto.Ident("Marshal"), "(req)")
 	g.P("if err != nil {")
 	g.P("return zero, err")
 	g.P("}")
+	g.P("answered := make(chan hostAnswer, 1)")
+	g.P("go func() {")
 	g.P("answer, err := call(procedure, b)")
-	g.P("if err != nil {")
-	g.P("return zero, err")
+	g.P("answered <- hostAnswer{answer, err}")
+	g.P("}()")
+	g.P("var a hostAnswer")
+	g.P("select {")
+	g.P("case <-ctx.Done():")
+	g.P("return zero, ", goFmt.Ident("Errorf"), "(\"%s: %w\", procedure, ", goContext.Ident("Cause"), "(ctx))")
+	g.P("case a = <-answered:")
 	g.P("}")
-	g.P("if err := ", goProto.Ident("Unmarshal"), "(answer, res); err != nil {")
+	g.P("if a.err != nil {")
+	g.P("return zero, a.err")
+	g.P("}")
+	g.P("if err := ", goProto.Ident("Unmarshal"), "(a.answer, res); err != nil {")
 	g.P("return zero, ", goFmt.Ident("Errorf"), "(\"decode %T: %w\", res, err)")
 	g.P("}")
 	g.P("return res, nil")
