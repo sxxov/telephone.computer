@@ -135,10 +135,11 @@ func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	return &http.Client{Transport: s}
 }
 
-// Sent is one request a client of New or Cassette was sent: when, and its Authorization header, which no exchange
-// matches, so a test reads the credential its code sends here.
+// Sent is one request a client of New or Cassette was sent: when, to which URL, and its Authorization header, which no
+// exchange matches, so a test reads the credential its code sends here.
 type Sent struct {
 	At            time.Time
+	URL           string
 	Authorization string
 }
 
@@ -161,7 +162,7 @@ type keeping struct {
 func (k *keeping) keep(req *http.Request) {
 	k.keptMu.Lock()
 	defer k.keptMu.Unlock()
-	k.sent = append(k.sent, Sent{At: time.Now(), Authorization: req.Header.Get("Authorization")})
+	k.sent = append(k.sent, Sent{At: time.Now(), URL: req.URL.String(), Authorization: req.Header.Get("Authorization")})
 }
 
 func (k *keeping) kept() []Sent {

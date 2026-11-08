@@ -233,8 +233,8 @@ func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	}
 }
 
-// The stub keeps when each request came and the Authorization it carried, which no exchange matches, whether or not
-// an exchange took it.
+// The stub keeps when each request came, its URL and the Authorization it carried, which no exchange matches, whether
+// or not an exchange took it.
 func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -256,8 +256,8 @@ func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
 			}
 			time.Sleep(time.Minute)
 		}
-		want := []Sent{{At: start, Authorization: "Bearer one"}, {At: start.Add(time.Minute)},
-			{At: start.Add(2 * time.Minute), Authorization: "Bearer two"}}
+		want := []Sent{{At: start, URL: api, Authorization: "Bearer one"}, {At: start.Add(time.Minute), URL: api},
+			{At: start.Add(2 * time.Minute), URL: api, Authorization: "Bearer two"}}
 		if got := SentTo(client); !slices.Equal(got, want) {
 			t.Errorf("SentTo = %v; want %v", got, want)
 		}
