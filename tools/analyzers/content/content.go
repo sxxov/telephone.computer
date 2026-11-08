@@ -11,10 +11,12 @@
 // fmt, log, errors, zerolog or mautrix's exzerolog, Sentry (scope.Sinks) or panic, anywhere in an argument (in a sum, a
 // conversion, a literal, another call or its receiver, or what a function literal called in place returns) or through
 // a local variable assigned one; nor call such a message's String(), which prints every field, nor write it out whole
-// with protojson's or prototext's Format or Marshal or with encoding/json, which do too. A fact (a bool or a number,
-// such as a length or a comparison) may be passed. The core may read and write its own requests' content and secrets.
-// Generated code and tests are not judged; nor is a hand-written value that wraps a message, nor a field that reaches
-// a sink through a function's parameter or a struct's field.
+// with protojson's or prototext's Format or Marshal or with encoding/json, which do too. A message whose type the code
+// does not name, such as a proto.Message or a type parameter only messages satisfy, may hold either: it goes to none
+// of those sinks, nor does what one of those writers wrote of it, through the conversions and variables it passes
+// (proposal 0009). A fact (a bool or a number, such as a length or a comparison) may be passed. The core may read and
+// write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
+// that wraps a message, nor a field that reaches a sink through a function's parameter or a struct's field.
 //
 // The fields come from the generated descriptors this analyzer links through shared/gen/api/all and
 // core/api/gen/core/all, which codegen writes to import every package of the server API and of the core API, matched to
@@ -156,6 +158,8 @@ type checker struct {
 	reader   bool // in a package that issues or checks a secret field's credential (scope.SecretFields): it may use one
 	// locals are the local variables that hold a field code here may read (follow).
 	locals map[*types.Var]protoreflect.FieldDescriptor
+	// written holds each variable a writer's output of an opaque message is assigned to, with the writer's name.
+	written map[*types.Var]string
 }
 
 // field names fd as the reports do: a content field, or a secret field.
@@ -198,6 +202,7 @@ func run(pass *analysis.Pass) (any, error) {
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
 		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
 		locals:   map[*types.Var]protoreflect.FieldDescriptor{},
+		written:  map[*types.Var]string{},
 	}
 	var files []*ast.File
 	for _, file := range pass.Files {
@@ -206,6 +211,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 	}
 	c.follow(files)
+	c.track(files)
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
@@ -335,6 +341,17 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		return
 	}
 	for _, arg := range call.Args {
+		arg = ast.Unparen(arg)
+		if t := c.pass.TypesInfo.TypeOf(arg); opaque(t) {
+			c.pass.Reportf(arg.Pos(), "passes a message of type %s to %s, which prints every field, and its type does "+
+				"not say whether one holds content or a secret", t, sink)
+			continue
+		}
+		if writer := c.wrote(arg); writer != "" {
+			c.pass.Reportf(arg.Pos(), "passes what %s wrote out of a message whose type does not say whether it holds "+
+				"content or a secret to %s", writer, sink)
+			continue
+		}
 		c.held(arg, func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool) {
 			switch sel, read := at.(*ast.SelectorExpr); {
 			case whole:
