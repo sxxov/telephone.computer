@@ -105,6 +105,31 @@ class TimelineTest {
         assertTrue("the rows after the new one stay", frames.first()["m29"] == frames.last()["m29"])
     }
 
+    @Test
+    fun anEditThatGrowsARowMovesTheRowsBeforeItSmoothly() {
+        show()
+        val edited = rows[28].copy(text = List(6) { "line $it" }.joinToString("\n"))
+        val frames =
+            watch(listOf("m29", "m27", "m26")) {
+                rows = rows.take(28) + edited + rows.drop(29)
+            }
+        frames.assertNoJump()
+        frames.assertMovedOver("m27")
+        assertTrue("the rows after the edited one stay", frames.first()["m29"] == frames.last()["m29"])
+    }
+
+    @Test
+    fun aRowDeletedInViewMovesTheRowsBeforeItSmoothly() {
+        show()
+        val frames =
+            watch(listOf("m29", "m27", "m26")) {
+                rows = rows.take(28) + rows.drop(29)
+            }
+        frames.assertNoJump()
+        frames.assertMovedOver("m27")
+        assertTrue("the rows after the deleted one stay", frames.first()["m29"] == frames.last()["m29"])
+    }
+
     private fun show() {
         compose.setContent { TelephoneTheme { Timeline(rows, Modifier.fillMaxSize().testTag(LIST)) } }
         compose.waitForIdle()
