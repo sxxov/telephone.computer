@@ -21,6 +21,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/procedure"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -147,14 +148,14 @@ func TestNoHandlerSeesTheSessionToken(t *testing.T) {
 // shares.
 func TestEveryCallWithoutASessionHasItsSchemasReadLimit(t *testing.T) {
 	t.Parallel()
-	if len(session.Public()) == 0 {
+	if len(procedure.Sessionless()) == 0 {
 		t.Fatal("no call is admitted without a session, so SignIn cannot be made")
 	}
-	for _, procedure := range session.Public() {
-		n, ok := apiv1server.ReadBytesMax(procedure)
+	for _, name := range procedure.Sessionless() {
+		n, ok := apiv1server.ReadBytesMax(name)
 		if !ok || n >= api.RequestBytesMax {
 			t.Errorf("%s, admitted without a session, reads %d bytes, bounded %t; want its schema to bound it under %d",
-				procedure, n, ok, api.RequestBytesMax)
+				name, n, ok, api.RequestBytesMax)
 		}
 	}
 }

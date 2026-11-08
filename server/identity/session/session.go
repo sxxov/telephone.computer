@@ -17,12 +17,9 @@ import (
 
 	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/shared/digest"
-	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/procedure"
 	"telephone.computer/shared/sqltx"
 )
-
-// public are the procedures a call without a session may make.
-var public = map[string]bool{apiv1connect.AuthServiceSignInProcedure: true}
 
 // ErrSignIn is why a call without a live session is refused: Gate's answer, and a handler's whose device was signed
 // out while the call ran. Each refusal is its own *connect.Error (NotSignedIn), so headers one call sets on it reach no
@@ -50,8 +47,9 @@ func CallerOf(ctx context.Context) Caller {
 	return c
 }
 
-// Gate returns the gate api.NewMux admits each call through, over control.db: SignIn with no session, and every other
-// call with a live one as Authorization: Bearer <session token>, which it runs as the session's Caller. It reads the
+// Gate returns the gate api.NewMux admits each call through, over control.db: a call to a method that needs no
+// session (procedure.SessionFree, SignIn alone) with none, and every other call with a live one as Authorization:
+// Bearer <session token>, which it runs as the session's Caller. It reads the
 // header, deletes it and digests the token first, on every call, SignIn's too, so no interceptor or handler after it
 // sees the token. It reads one row, from the read pool: the digest lookup alone decides, so a token of the wrong
 // length is refused as one never issued, with NotSignedIn.
@@ -60,7 +58,7 @@ func Gate(control *sqltx.File) connect.RequestGateFunc {
 		token, bearer := strings.CutPrefix(header.Get("Authorization"), "Bearer ")
 		header.Del("Authorization")
 		sum := digest.Sum(digest.Session, token)
-		if public[spec.Procedure] {
+		if procedure.SessionFree(spec.Procedure) {
 			return ctx, nil
 		}
 		if !bearer {
