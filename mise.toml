@@ -272,11 +272,11 @@ run = "gradle --no-daemon -p android verifyRoborazziDebug"
 # A jank harness refuses a busy host, which would time the host's other work: quiet-host reads the load beside the
 # harness's builds, before their own work adds to it.
 [tasks."quiet-host"]
-description = "Fail, in one line, while this host's one-minute load average is over 4 (tools/quiethost)"
+description = "Fail, in one line, while this host's one-minute load average is over quiethost's limit (tools/quiethost)"
 run = "go run ./tools/quiethost"
 
 [tasks."test:android-jank"]
-description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over 4 (quiet-host); results in android/benchmark/build/outputs/connected_android_test_additional_output"
+description = "The timeline jank harness on the device ANDROID_SERIAL names (RFC 9.3): Macrobenchmark's FrameTimingMetric over the app's benchmark build, which plays the fake timeline stream (build:fake-timeline); refuses a host whose load is over quiethost's limit (quiet-host); results in android/benchmark/build/outputs/connected_android_test_additional_output"
 depends = ["quiet-host", "build:core:android", "build:fake-timeline"]
 run = "gradle --no-daemon -p android :benchmark:connectedBenchmarkAndroidTest"
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -14,16 +15,16 @@ func TestRefusal(t *testing.T) {
 		refuse bool
 	}{
 		{"a quiet host measures", 2.9, false},
-		{"a host at the limit measures", 4, false},
+		{"a host at the limit measures", maxLoad, false},
 		{"a busy host refuses", 43.2, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			why := refusal(c.load, 4)
+			why := refusal(c.load, maxLoad)
 			if (why != "") != c.refuse {
-				t.Fatalf("refusal(%v, 4) = %q", c.load, why)
+				t.Fatalf("refusal(%v, maxLoad) = %q", c.load, why)
 			}
-			if c.refuse && (strings.Contains(why, "\n") || !strings.Contains(why, "43.2, over 4.0")) {
+			if c.refuse && (strings.Contains(why, "\n") || !strings.Contains(why, fmt.Sprintf("43.2, over %.1f", maxLoad))) {
 				t.Errorf("the refusal is not one line naming the load and the limit: %q", why)
 			}
 		})
