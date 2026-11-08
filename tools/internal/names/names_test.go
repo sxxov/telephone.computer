@@ -99,6 +99,41 @@ func TestFull(t *testing.T) {
 	}
 }
 
+// Boolean and Number look through a named type; a byte and a rune, which may be a character, are no number.
+func TestBooleanAndNumber(t *testing.T) {
+	t.Parallel()
+	pkg, _, _ := checked(t)
+	named := func(u types.Type) types.Type {
+		return types.NewNamed(types.NewTypeName(0, pkg, "N", nil), u, nil)
+	}
+	for _, tc := range []struct {
+		name            string
+		t               types.Type
+		boolean, number bool
+	}{
+		{"a bool", types.Typ[types.Bool], true, false},
+		{"an untyped bool, a comparison's", types.Typ[types.UntypedBool], true, false},
+		{"a named bool", named(types.Typ[types.Bool]), true, false},
+		{"an int", types.Typ[types.Int], false, true},
+		{"a named uint32", named(types.Typ[types.Uint32]), false, true},
+		{"a float", types.Typ[types.Float64], false, true},
+		{"an untyped int, a constant's", types.Typ[types.UntypedInt], false, true},
+		{"a byte", types.Universe.Lookup("byte").Type(), false, false},
+		{"a rune", types.Universe.Lookup("rune").Type(), false, false},
+		{"a string", types.Typ[types.String], false, false},
+		{"a struct", pkg.Scope().Lookup("T").Type(), false, false},
+		{"a pointer to an int", types.NewPointer(types.Typ[types.Int]), false, false},
+		{"nothing", nil, false, false},
+	} {
+		if got := names.Boolean(tc.t); got != tc.boolean {
+			t.Errorf("%s: Boolean = %t, want %t", tc.name, got, tc.boolean)
+		}
+		if got := names.Number(tc.t); got != tc.number {
+			t.Errorf("%s: Number = %t, want %t", tc.name, got, tc.number)
+		}
+	}
+}
+
 // Named looks through an alias and a pointer.
 func TestNamed(t *testing.T) {
 	t.Parallel()

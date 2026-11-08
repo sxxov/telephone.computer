@@ -5,6 +5,8 @@ import (
 	"go/types"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"telephone.computer/tools/internal/names"
 )
 
 // What a sink's or a writer's argument holds of a content or secret field, anywhere in it (checkCall in content.go).
@@ -17,7 +19,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
 		x, ok := node.(ast.Expr)
-		if !ok || info.Types[x].IsType() || fact(info.TypeOf(x)) {
+		if t := info.TypeOf(x); !ok || info.Types[x].IsType() || names.Boolean(t) || names.Number(t) {
 			return false
 		}
 		if fd := c.carriesType(info.TypeOf(x)); fd != nil {
@@ -41,16 +43,6 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 		}
 		return true
 	})
-}
-
-// fact says a value of type t is a bool or a number other than a byte or a rune, which holds no field's text.
-func fact(t types.Type) bool {
-	basic, ok := types.Unalias(t).(*types.Basic)
-	if t != nil && !ok {
-		basic, ok = t.Underlying().(*types.Basic)
-	}
-	return ok && (basic.Info()&types.IsBoolean != 0 ||
-		basic.Info()&types.IsNumeric != 0 && basic.Kind() != types.Uint8 && basic.Kind() != types.Int32)
 }
 
 // follow finds the local variables assigned a content or secret field that code here may read (refused says which it

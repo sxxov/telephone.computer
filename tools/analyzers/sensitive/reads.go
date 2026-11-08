@@ -44,17 +44,6 @@ func root(info *types.Info, x ast.Expr) *types.Var {
 	return nil
 }
 
-// boolean says a value of type t is a bool, which is a fact; number, a number that is neither a byte nor a rune.
-func boolean(t types.Type) bool {
-	basic, ok := t.Underlying().(*types.Basic)
-	return ok && basic.Info()&types.IsBoolean != 0
-}
-
-func number(t types.Type) bool {
-	basic, ok := t.Underlying().(*types.Basic)
-	return ok && basic.Info()&types.IsNumeric != 0 && basic.Kind() != types.Byte && basic.Kind() != types.Rune
-}
-
 // isPure says fn only computes: a function of a pure package that returns a value and takes no writer, or one of
 // computes. A function it takes is followed (funcArgs).
 func isPure(fn *types.Func) bool {
@@ -142,7 +131,7 @@ func text(t types.Type, seen map[types.Type]bool) bool {
 	seen[t] = true
 	switch u := t.Underlying().(type) {
 	case *types.Basic:
-		return !number(u) && u.Info()&types.IsBoolean == 0 && u.Kind() != types.UnsafePointer
+		return !names.Number(u) && u.Info()&types.IsBoolean == 0 && u.Kind() != types.UnsafePointer
 	case *types.Pointer:
 		return text(u.Elem(), seen)
 	case *types.Slice:

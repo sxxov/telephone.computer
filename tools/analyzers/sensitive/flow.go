@@ -186,7 +186,7 @@ func (f *flow) markVar(v *types.Var, m mark) {
 	if v == nil {
 		return
 	}
-	if m &^= f.typed(v.Type()); m == 0 || f.vars[v]|m == f.vars[v] || boolean(v.Type()) {
+	if m &^= f.typed(v.Type()); m == 0 || f.vars[v]|m == f.vars[v] || names.Boolean(v.Type()) {
 		return
 	}
 	f.vars[v] |= m
@@ -194,7 +194,7 @@ func (f *flow) markVar(v *types.Var, m mark) {
 }
 
 func (f *flow) markField(v *types.Var, m mark) {
-	if v = v.Origin(); m == 0 || boolean(v.Type()) {
+	if v = v.Origin(); m == 0 || names.Boolean(v.Type()) {
 		return
 	}
 	if m &^= f.typed(v.Type()); m == 0 || f.fields[v]|m == f.fields[v] {

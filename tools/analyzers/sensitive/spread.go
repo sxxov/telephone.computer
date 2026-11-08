@@ -116,7 +116,7 @@ func (f *flow) ranged(node *ast.RangeStmt) {
 
 // element is what an element of type t of the container x holds: a number only what a conversion put there.
 func (f *flow) element(x ast.Expr, t types.Type, m mark) mark {
-	if number(t) {
+	if names.Number(t) {
 		return f.expr(x)
 	}
 	return m

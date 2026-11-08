@@ -19,9 +19,9 @@ func (f *flow) taint(x ast.Expr) mark { return f.taintAs(x, f.pass.TypesInfo.Typ
 func (f *flow) taintAs(x ast.Expr, t types.Type) mark {
 	tv := f.pass.TypesInfo.Types[x]
 	switch {
-	case t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || boolean(t):
+	case t == nil || tv.Value != nil || tv.IsNil() || tv.IsType() || names.Boolean(t):
 		return 0
-	case number(t):
+	case names.Number(t):
 		return f.number(x)
 	case literal(x):
 		return f.expr(x)
@@ -215,7 +215,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		return f.taint(call.Args[0])
 	}
 	t := resultType(info, call, i)
-	if t == nil || boolean(t) {
+	if t == nil || names.Boolean(t) {
 		return 0
 	}
 	if b, ok := info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok {
@@ -258,10 +258,10 @@ func (f *flow) result(x ast.Expr, i int) mark {
 		return 0
 	case !isPure(fn), holdsError(t, map[types.Type]bool{}) && fn.Pkg().Path() != "errors":
 		return 0
-	case number(t): // a count, an index, a number parsed: a fact, unless made of numbers that are not
+	case names.Number(t): // a count, an index, a number parsed: a fact, unless made of numbers that are not
 		var m mark
 		for _, arg := range call.Args {
-			if number(f.pass.TypesInfo.TypeOf(arg)) {
+			if names.Number(f.pass.TypesInfo.TypeOf(arg)) {
 				m |= f.taint(arg)
 			}
 		}

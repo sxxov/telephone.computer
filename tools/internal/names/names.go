@@ -1,5 +1,5 @@
 // Package names says what the syntax and the types an analyzer or audit metric sees name: the identifier an
-// expression names, an object's full name, and the named type a type stands for.
+// expression names, an object's full name, the named type a type stands for, and whether a type is a bool or a number.
 package names
 
 import (
@@ -46,4 +46,26 @@ func Named(t types.Type) *types.Named {
 	}
 	named, _ := types.Unalias(t).(*types.Named)
 	return named
+}
+
+// Boolean says a value of type t is a bool, through its underlying type: a fact, such as a comparison, which holds
+// nothing of what it was made from. False for a nil t.
+func Boolean(t types.Type) bool {
+	basic, ok := underlying(t)
+	return ok && basic.Info()&types.IsBoolean != 0
+}
+
+// Number says a value of type t is a number, through its underlying type, but not a byte or a rune, which may be a
+// character: a count, a length or an index. False for a nil t.
+func Number(t types.Type) bool {
+	basic, ok := underlying(t)
+	return ok && basic.Info()&types.IsNumeric != 0 && basic.Kind() != types.Byte && basic.Kind() != types.Rune
+}
+
+func underlying(t types.Type) (*types.Basic, bool) {
+	if t == nil {
+		return nil, false
+	}
+	basic, ok := t.Underlying().(*types.Basic)
+	return basic, ok
 }
