@@ -1,6 +1,6 @@
 // Package logging holds what the server's log lines carry to text its code wrote (RFC §7.4). shared/logging keeps
-// only the attributes its Attr makes, and an error report only what those place in it; in server/ and shared/logging,
-// outside tests and generated code, this analyzer closes the routes around them:
+// only the attributes its Attr makes, and an error report only what those place in it; in server/ and shared/, whose
+// code the server runs too, outside tests and generated code, this analyzer closes the routes around them:
 //   - a message is a constant, a literal or a named one, as alert.DiskFull is. Each *slog.Logger method that takes one,
 //     and each interface method of the same name and signature, is called with a constant and never taken as a value;
 //     slog.NewRecord, never taken as a value, takes a constant too, and a slog.Record's message is one. Only
@@ -37,12 +37,12 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// Analyzer reports, in the server, a log message that is no constant, a logging.Name made from a value, a connect.Spec
-// the code built, and the logger handed to a dependency; and in code the core runs, a way round logging an error by
-// its class alone (core.go).
+// Analyzer reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a
+// connect.Spec the code built, and the logger handed to a dependency; and in code the core runs, a way round logging
+// an error by its class alone (core.go).
 var Analyzer = &analysis.Analyzer{
 	Name: "logging",
-	Doc: "reports, in the server, a log message that is no constant, a logging.Name made from a value, a " +
+	Doc: "reports, in server/ and shared/, a log message that is no constant, a logging.Name made from a value, a " +
 		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own; and in code " +
 		"the core runs, logging.Attrs.Err selected or reached through an interface, which logs an error's text",
 	Run:      run,
@@ -76,7 +76,7 @@ func run(pass *analysis.Pass) (any, error) {
 	if coreRuns(pass.Pkg.Path()) {
 		checkErrText(pass)
 	}
-	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server", loggingPath) {
+	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared") {
 		return nil, nil
 	}
 	c := &checker{

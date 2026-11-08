@@ -1,5 +1,5 @@
-// Package errs is shared code, which the core runs too: it is held to logging an error by its class, as the core is,
-// and to no other of the server's logging rules.
+// Package errs is shared code, which the server runs as well as the core: it is held to every one of the server's
+// logging rules, and to logging an error by its class, as the core is.
 package errs
 
 import (
@@ -11,7 +11,7 @@ import (
 type embedded struct{ logging.Attrs }
 
 func Log(logger *slog.Logger, text string, err error) {
-	logger.Info(text)
+	logger.Info(text) // want `the message Info logs is no constant`
 	logger.Error("failed", logging.Attr.ErrClass(err))
 	logger.Error("failed", embedded{}.Err(err)) // want `selects logging.Attrs.Err`
 	var anything any = logging.Attr             // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to any`
