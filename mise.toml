@@ -45,6 +45,8 @@ FAKE_TIMELINE = "{{config_root}}/.build/faketimeline/timeline.pb"
 # build:ios and dev:ios build the one scheme alike. Each run line passes TELEPHONE_SERVER from its environment, since
 # mise expands $VARIABLES here when it loads this file, before [env].
 xcodebuild_ios = "xcodebuild build -quiet -project ios/Telephone.xcodeproj -scheme Telephone -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/ios"
+# The Simulator every iOS test task runs on.
+ios_simulator = "-destination 'platform=iOS Simulator,name=iPhone 17'"
 
 [tasks.check]
 description = "The per-commit check: every check:* task"
@@ -183,7 +185,7 @@ run = "go run ./tools/faketimeline -o $FAKE_TIMELINE"
 [tasks."test:timeline-spike:ios"]
 description = "Measure the timeline spike's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Spikes): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter, on a quiet host"
 depends = ["quiet-host", "build:fake-timeline"]
-run = "mkdir -p .build/ios-spikes && xcodegen generate --quiet --spec ios/Spikes/project.yml --project .build/ios-spikes && xcodebuild test -project .build/ios-spikes/Spikes.xcodeproj -scheme TimelineSpike -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios-spikes/derived"
+run = "mkdir -p .build/ios-spikes && xcodegen generate --quiet --spec ios/Spikes/project.yml --project .build/ios-spikes && xcodebuild test -project .build/ios-spikes/Spikes.xcodeproj -scheme TimelineSpike {{vars.ios_simulator}} -derivedDataPath .build/ios-spikes/derived"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
 [tasks."check:core-client-ios"]
@@ -234,7 +236,7 @@ run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$P
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
 depends = ["build:core:ios"]
 dir = "ios/Packages/CoreBinding"
-run = "xcodebuild test -quiet -scheme CoreBinding -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath {{config_root}}/.build/ios-core-binding"
+run = "xcodebuild test -quiet -scheme CoreBinding {{vars.ios_simulator}} -derivedDataPath {{config_root}}/.build/ios-core-binding"
 
 # The iOS app (ios/project.yml, RFC 6.2). XcodeGen writes the project, which is never committed, and xcodebuild keeps
 # its derived data in .build/ios.
@@ -260,7 +262,7 @@ run = "{{vars.xcodebuild_ios}} TELEPHONE_SERVER=$TELEPHONE_SERVER"
 description = "iOS L3 on the iPhone 17 Simulator (RFC 9.1): every design system board in light, dark and the largest text against its image in ios/Packages/DesignSystem/Catalogue/Tests/__Snapshots__; TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all rewrites them"
 run = [
   "xcodegen generate --quiet --spec ios/catalogue.yml --use-cache --cache-path .build/ios-catalogue/xcodegen.cache",
-  "xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios-catalogue",
+  "xcodebuild test -quiet -project ios/Catalogue.xcodeproj -scheme Catalogue {{vars.ios_simulator}} -derivedDataPath .build/ios-catalogue",
 ]
 
 [tasks."test:ios-l6"]
