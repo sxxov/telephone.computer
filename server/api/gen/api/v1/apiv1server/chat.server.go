@@ -40,8 +40,8 @@ func (s chatService) UploadWindow(ctx context.Context, req *v1.UploadWindowReque
 // UploadWindowRequest is api.v1.UploadWindowRequest as a handler receives it.
 type UploadWindowRequest struct {
 	// shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-	// window order. The server computes it again from the request and refuses a mismatch. It digests random message
-	// ids, so it names no one.
+	// window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
+	// count up or encode a time, so keys of one chat can be linked: it is an identifier.
 	WindowKey string
 	// The chat, by its key (shared/chatkey.Of).
 	ChatKey string
@@ -56,8 +56,8 @@ type UploadWindowRequest struct {
 	Participants []Participant
 	// The owner's own sender ids in this chat: their login's, from any of their devices.
 	Self []string
-	// How long the call may wait for the window's processing to finish, in milliseconds: about 20 s for a live window in
-	// the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+	// How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
+	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
 	WaitMs uint32
 }
 
@@ -87,7 +87,8 @@ func fromUploadWindowRequest(m *v1.UploadWindowRequest) UploadWindowRequest {
 type WindowMessage struct {
 	// The network's message id.
 	Id string
-	// Empty for the message as first sent; an edit's revision otherwise.
+	// Empty for the message as first sent; an edit's revision otherwise: the time of the message's last edit, in
+	// milliseconds, in decimal.
 	Revision string
 	SentAt   time.Time
 	// The sender's id on the network, as participants and self name it.
@@ -116,7 +117,8 @@ func fromWindowMessage(m *v1.WindowMessage) WindowMessage {
 type WindowPart struct {
 	// bridgev2's part id within the message: empty for its only part.
 	Id string
-	// The text: the body, or a media message's caption.
+	// The text: the body, or a media message's caption. At most 65,536 characters, WhatsApp's own longest message; the
+	// core shortens a longer text another network sent to it.
 	Text sensitive.Text
 	// Unset for a part with no media.
 	Media WindowMedia
@@ -132,7 +134,8 @@ func fromWindowPart(m *v1.WindowPart) WindowPart {
 
 // WindowMedia is api.v1.WindowMedia as a handler receives it.
 type WindowMedia struct {
-	// The media type the device declares, such as image/jpeg or audio/ogg.
+	// The media type the device declares, such as image/jpeg or audio/ogg: a type and a subtype, each a MIME token
+	// (RFC 6838's restricted name), in lower case and without parameters, as the core normalises it.
 	Type string
 	// The file, within shared/window's MediaBytesMax.
 	Data sensitive.Media
@@ -150,7 +153,9 @@ func fromWindowMedia(m *v1.WindowMedia) WindowMedia {
 
 // Participant is api.v1.Participant as a handler receives it.
 type Participant struct {
-	Id   string
+	Id string
+	// At most 256 characters. WhatsApp's own profile names hold 25, and the names it shows for contacts come from the
+	// phone's address book, which sets no limit; 256 holds any real name, and the core shortens a longer one to it.
 	Name sensitive.Text
 }
 

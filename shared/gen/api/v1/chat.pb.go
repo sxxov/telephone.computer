@@ -85,8 +85,8 @@ func (WindowKind) EnumDescriptor() ([]byte, []int) {
 type UploadWindowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-	// window order. The server computes it again from the request and refuses a mismatch. It digests random message
-	// ids, so it names no one.
+	// window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
+	// count up or encode a time, so keys of one chat can be linked: it is an identifier.
 	WindowKey string `protobuf:"bytes,1,opt,name=window_key,json=windowKey,proto3" json:"window_key,omitempty"`
 	// The chat, by its key (shared/chatkey.Of).
 	ChatKey string     `protobuf:"bytes,2,opt,name=chat_key,json=chatKey,proto3" json:"chat_key,omitempty"`
@@ -101,8 +101,8 @@ type UploadWindowRequest struct {
 	Participants []*Participant `protobuf:"bytes,6,rep,name=participants,proto3" json:"participants,omitempty"`
 	// The owner's own sender ids in this chat: their login's, from any of their devices.
 	Self []string `protobuf:"bytes,7,rep,name=self,proto3" json:"self,omitempty"`
-	// How long the call may wait for the window's processing to finish, in milliseconds: about 20 s for a live window in
-	// the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+	// How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
+	// window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
 	WaitMs        uint32 `protobuf:"varint,8,opt,name=wait_ms,json=waitMs,proto3" json:"wait_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -199,7 +199,8 @@ type WindowMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The network's message id.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Empty for the message as first sent; an edit's revision otherwise.
+	// Empty for the message as first sent; an edit's revision otherwise: the time of the message's last edit, in
+	// milliseconds, in decimal.
 	Revision string                 `protobuf:"bytes,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	SentAt   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	// The sender's id on the network, as participants and self name it.
@@ -289,7 +290,8 @@ type WindowPart struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// bridgev2's part id within the message: empty for its only part.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The text: the body, or a media message's caption.
+	// The text: the body, or a media message's caption. At most 65,536 characters, WhatsApp's own longest message; the
+	// core shortens a longer text another network sent to it.
 	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Unset for a part with no media.
 	Media         *WindowMedia `protobuf:"bytes,3,opt,name=media,proto3" json:"media,omitempty"`
@@ -351,7 +353,8 @@ func (x *WindowPart) GetMedia() *WindowMedia {
 // WindowMedia is a part's attachment.
 type WindowMedia struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The media type the device declares, such as image/jpeg or audio/ogg.
+	// The media type the device declares, such as image/jpeg or audio/ogg: a type and a subtype, each a MIME token
+	// (RFC 6838's restricted name), in lower case and without parameters, as the core normalises it.
 	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	// The file, within shared/window's MediaBytesMax.
 	Data []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
@@ -415,9 +418,11 @@ func (x *WindowMedia) GetSeconds() float64 {
 // Participant is one sender, with the name the device shows for them (C122). The name goes into the model's prompts,
 // so it is content.
 type Participant struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// At most 256 characters. WhatsApp's own profile names hold 25, and the names it shows for contacts come from the
+	// phone's address book, which sets no limit; 256 holds any real name, and the core shortens a longer one to it.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -603,8 +608,9 @@ func (*WindowReceipt) Descriptor() ([]byte, []int) {
 // WindowPending says when to upload the window again: a delay, not a time, so the device's clock need not agree with
 // the server's.
 type WindowPending struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RetryAfterMs  uint32                 `protobuf:"varint,1,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// At least a second, so no device uploads a window again at once. The server's handler owns the value it sends.
+	RetryAfterMs  uint32 `protobuf:"varint,1,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,42 +714,42 @@ const file_api_v1_chat_proto_rawDesc = "" +
 	"\x11api/v1/chat.proto\x12\x06api.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xc1\x03\n" +
 	"\x13UploadWindowRequest\x128\n" +
 	"\n" +
-	"window_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x03R\twindowKey\x124\n" +
+	"window_key\x18\x01 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\twindowKey\x124\n" +
 	"\bchat_key\x18\x02 \x01(\tB\x19\xbaH\x12r\x102\v^[0-9a-f]*$\x98\x01@\x88\xb5\x18\x02R\achatKey\x123\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x12.api.v1.WindowKindB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x04kind\x12>\n" +
 	"\bmessages\x18\x04 \x03(\v2\x15.api.v1.WindowMessageB\v\xbaH\b\x92\x01\x05\b\x01\x10\xf4\x03R\bmessages\x12:\n" +
 	"\acontext\x18\x05 \x03(\v2\x15.api.v1.WindowMessageB\t\xbaH\x06\x92\x01\x03\x10\xfc\x03R\acontext\x12B\n" +
 	"\fparticipants\x18\x06 \x03(\v2\x13.api.v1.ParticipantB\t\xbaH\x06\x92\x01\x03\x10\x80\bR\fparticipants\x12!\n" +
 	"\x04self\x18\a \x03(\tB\r\xbaH\x06\x92\x01\x03\x10\x80\b\x88\xb5\x18\x02R\x04self\x12\"\n" +
-	"\await_ms\x18\b \x01(\rB\t\xbaH\x06*\x04\x18\xb0\xea\x01R\x06waitMs\"\x9c\x02\n" +
+	"\await_ms\x18\b \x01(\rB\t\xbaH\x06*\x04\x18\xb0\xea\x01R\x06waitMs\"\xa6\x02\n" +
 	"\rWindowMessage\x12\x1e\n" +
-	"\x02id\x18\x01 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\x02id\x12'\n" +
-	"\brevision\x18\x02 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x03R\brevision\x12;\n" +
+	"\x02id\x18\x01 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\x02id\x121\n" +
+	"\brevision\x18\x02 \x01(\tB\x15\xbaH\x0er\f\x18@2\b^[0-9]*$\x88\xb5\x18\x03R\brevision\x12;\n" +
 	"\asent_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x06sentAt\x12&\n" +
 	"\x06sender\x18\x04 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\x06sender\x12'\n" +
 	"\breply_to\x18\x05 \x01(\tB\f\xbaH\x05r\x03\x18\x80\x02\x88\xb5\x18\x02R\areplyTo\x124\n" +
 	"\x05parts\x18\x06 \x03(\v2\x12.api.v1.WindowPartB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x10@R\x05parts\"o\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x10@R\x05parts\"x\n" +
 	"\n" +
 	"WindowPart\x12\x1c\n" +
-	"\x02id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\x18\x80\x02\x88\xb5\x18\x02R\x02id\x12\x18\n" +
-	"\x04text\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x12)\n" +
-	"\x05media\x18\x03 \x01(\v2\x13.api.v1.WindowMediaR\x05media\"\x88\x01\n" +
-	"\vWindowMedia\x12\"\n" +
-	"\x04type\x18\x01 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\xff\x01\x88\xb5\x18\x03R\x04type\x12\"\n" +
+	"\x02id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\x18\x80\x02\x88\xb5\x18\x02R\x02id\x12!\n" +
+	"\x04text\x18\x02 \x01(\tB\r\xbaH\x06r\x04\x18\x80\x80\x04\x88\xb5\x18\x01R\x04text\x12)\n" +
+	"\x05media\x18\x03 \x01(\v2\x13.api.v1.WindowMediaR\x05media\"\xcb\x01\n" +
+	"\vWindowMedia\x12e\n" +
+	"\x04type\x18\x01 \x01(\tBQ\xbaHJrH\x18\xff\x012C^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$\x88\xb5\x18\x03R\x04type\x12\"\n" +
 	"\x04data\x18\x02 \x01(\fB\x0e\xbaH\az\x05\x18\x80\x80\x80\b\x88\xb5\x18\x01R\x04data\x121\n" +
-	"\aseconds\x18\x03 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x18\xf5@)\x00\x00\x00\x00\x00\x00\x00\x00R\aseconds\"G\n" +
+	"\aseconds\x18\x03 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x18\xf5@)\x00\x00\x00\x00\x00\x00\x00\x00R\aseconds\"O\n" +
 	"\vParticipant\x12\x1e\n" +
-	"\x02id\x18\x01 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\x02id\x12\x18\n" +
-	"\x04name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x04name\"\xb8\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80\x02\x88\xb5\x18\x02R\x02id\x12 \n" +
+	"\x04name\x18\x02 \x01(\tB\f\xbaH\x05r\x03\x18\x80\x02\x88\xb5\x18\x01R\x04name\"\xb8\x01\n" +
 	"\x14UploadWindowResponse\x121\n" +
 	"\areceipt\x18\x01 \x01(\v2\x15.api.v1.WindowReceiptH\x00R\areceipt\x121\n" +
 	"\apending\x18\x02 \x01(\v2\x15.api.v1.WindowPendingH\x00R\apending\x12/\n" +
 	"\asummary\x18\x03 \x01(\v2\x15.api.v1.WindowSummaryR\asummaryB\t\n" +
 	"\aoutcome\"\x0f\n" +
-	"\rWindowReceipt\"5\n" +
-	"\rWindowPending\x12$\n" +
-	"\x0eretry_after_ms\x18\x01 \x01(\rR\fretryAfterMs\"O\n" +
+	"\rWindowReceipt\"?\n" +
+	"\rWindowPending\x12.\n" +
+	"\x0eretry_after_ms\x18\x01 \x01(\rB\b\xbaH\x05*\x03(\xe8\aR\fretryAfterMs\"O\n" +
 	"\rWindowSummary\x12\x1a\n" +
 	"\bmemories\x18\x01 \x01(\rR\bmemories\x12\"\n" +
 	"\treplyable\x18\x02 \x03(\tB\x04\x88\xb5\x18\x02R\treplyable*n\n" +

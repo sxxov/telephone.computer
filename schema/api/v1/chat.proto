@@ -33,10 +33,10 @@ enum WindowKind {
 // who is who in them.
 message UploadWindowRequest {
   // shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
-  // window order. The server computes it again from the request and refuses a mismatch. It digests random message
-  // ids, so it names no one.
+  // window order. The server computes it again from the request and refuses a mismatch. A network's message ids can
+  // count up or encode a time, so keys of one chat can be linked: it is an identifier.
   string window_key = 1 [
-    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string = {
       len: 64
       pattern: "^[0-9a-f]*$"
@@ -70,8 +70,8 @@ message UploadWindowRequest {
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).repeated.max_items = 1024
   ];
-  // How long the call may wait for the window's processing to finish, in milliseconds: about 20 s for a live window in
-  // the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+  // How long the call may wait for the window's processing to finish, in milliseconds: core/sync's liveWait for a live
+  // window in the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
   uint32 wait_ms = 8 [(buf.validate.field).uint32.lte = 30000];
 }
 
@@ -85,10 +85,14 @@ message WindowMessage {
       max_len: 256
     }
   ];
-  // Empty for the message as first sent; an edit's revision otherwise.
+  // Empty for the message as first sent; an edit's revision otherwise: the time of the message's last edit, in
+  // milliseconds, in decimal.
   string revision = 2 [
     (privacy.v1.sensitivity) = SENSITIVITY_NONE,
-    (buf.validate.field).string.max_len = 64
+    (buf.validate.field).string = {
+      max_len: 64
+      pattern: "^[0-9]*$"
+    }
   ];
   google.protobuf.Timestamp sent_at = 3 [(buf.validate.field).required = true];
   // The sender's id on the network, as participants and self name it.
@@ -118,20 +122,25 @@ message WindowPart {
     (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
     (buf.validate.field).string.max_len = 256
   ];
-  // The text: the body, or a media message's caption.
-  string text = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // The text: the body, or a media message's caption. At most 65,536 characters, WhatsApp's own longest message; the
+  // core shortens a longer text another network sent to it.
+  string text = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string.max_len = 65536
+  ];
   // Unset for a part with no media.
   WindowMedia media = 3;
 }
 
 // WindowMedia is a part's attachment.
 message WindowMedia {
-  // The media type the device declares, such as image/jpeg or audio/ogg.
+  // The media type the device declares, such as image/jpeg or audio/ogg: a type and a subtype, each a MIME token
+  // (RFC 6838's restricted name), in lower case and without parameters, as the core normalises it.
   string type = 1 [
     (privacy.v1.sensitivity) = SENSITIVITY_NONE,
     (buf.validate.field).string = {
-      min_len: 1
       max_len: 255
+      pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"
     }
   ];
   // The file, within shared/window's MediaBytesMax.
@@ -156,7 +165,12 @@ message Participant {
       max_len: 256
     }
   ];
-  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // At most 256 characters. WhatsApp's own profile names hold 25, and the names it shows for contacts come from the
+  // phone's address book, which sets no limit; 256 holds any real name, and the core shortens a longer one to it.
+  string name = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).string.max_len = 256
+  ];
 }
 
 // UploadWindowResponse says whether the device may forget the window, and what processing made if it finished within
@@ -180,7 +194,8 @@ message WindowReceipt {}
 // WindowPending says when to upload the window again: a delay, not a time, so the device's clock need not agree with
 // the server's.
 message WindowPending {
-  uint32 retry_after_ms = 1;
+  // At least a second, so no device uploads a window again at once. The server's handler owns the value it sends.
+  uint32 retry_after_ms = 1 [(buf.validate.field).uint32.gte = 1000];
 }
 
 // WindowSummary is what one window's processing made, with no content.
