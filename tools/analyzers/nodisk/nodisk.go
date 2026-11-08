@@ -29,10 +29,14 @@ var Analyzer = &analysis.Analyzer{
 
 // refused are the functions of the packages the content path may import that write a file or open a socket: a
 // multipart form's parts past its memory bound go to temporary files, read by mime/multipart or by net/http's form
-// parsing, and net/textproto dials any network.
+// parsing; net/textproto dials any network; and net/http's listeners, the package's and a server's, open a socket that
+// is no request.
 var refused = []string{
 	"(*mime/multipart.Reader).ReadForm", "(*net/http.Request).ParseMultipartForm", "(*net/http.Request).FormFile",
 	"(*net/http.Request).FormValue", "(*net/http.Request).PostFormValue", "net/textproto.Dial",
+	"net/http.ListenAndServe", "net/http.ListenAndServeTLS", "net/http.Serve", "net/http.ServeTLS",
+	"(*net/http.Server).ListenAndServe", "(*net/http.Server).ListenAndServeTLS", "(*net/http.Server).Serve",
+	"(*net/http.Server).ServeTLS",
 }
 
 func run(pass *analysis.Pass) (any, error) {

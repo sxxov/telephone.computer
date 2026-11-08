@@ -34,6 +34,19 @@ func Dialed(ctx context.Context) {
 	_, _ = wrapped.DialContext(ctx, "unix", "/run/log.sock") // want `net/http.Transport.DialContext writes a file or opens a socket`
 }
 
+// Listened opens a socket that is no request, by net/http's listeners: the package's and a server's.
+func Listened() {
+	_ = http.ListenAndServe(":9999", nil)              // want `net/http.ListenAndServe writes a file or opens a socket`
+	_ = http.ListenAndServeTLS(":9997", "c", "k", nil) // want `net/http.ListenAndServeTLS writes a file or opens a socket`
+	_ = http.Serve(nil, nil)                           // want `net/http.Serve writes a file or opens a socket`
+	_ = http.ServeTLS(nil, nil, "c", "k")              // want `net/http.ServeTLS writes a file or opens a socket`
+	_ = (&http.Server{Addr: ":9998"}).ListenAndServe() // want `\(\*net/http.Server\).ListenAndServe writes a file or opens a socket`
+	_ = (&http.Server{}).ListenAndServeTLS("c", "k")   // want `\(\*net/http.Server\).ListenAndServeTLS writes a file or opens a socket`
+	_ = (&http.Server{}).Serve(nil)                    // want `\(\*net/http.Server\).Serve writes a file or opens a socket`
+	_ = (&http.Server{}).ServeTLS(nil, "c", "k")       // want `\(\*net/http.Server\).ServeTLS writes a file or opens a socket`
+	_ = (&http.Server{}).Close()
+}
+
 // Tuned sends through shared/direct's transport, whose other settings are its own to tune.
 func Tuned() *http.Client {
 	t := direct.Hasty(0)
