@@ -28,7 +28,7 @@ func (f Frame) String() string {
 func (f Frame) MarshalText() ([]byte, error) { return []byte(f.String()), nil }
 
 // Frames returns a goroutine traceback's frames, without the argument words Go prints beside each function or the pc
-// offset beside each line. Everything before the traceback's last goroutine header is dropped: net/http and the
+// offset and frame pointers beside each line. Everything before the traceback's last goroutine header is dropped: net/http and the
 // runtime print the panic's value there, and a value could carry a header and frames of its own. So is everything
 // after that goroutine's blank line, where the runtime prints a crash's registers. A frame is a function's line and,
 // indented, its file's: the runtime's other lines, how many frames it elided or that another thread holds the stack,
@@ -48,8 +48,8 @@ func Frames(traceback []byte) []Frame {
 			continue // not a file's line, or one that follows no function's
 		}
 		f := Frame{Function: function, File: strings.TrimPrefix(lines[i], "\t")}
-		if offset := strings.LastIndex(f.File, " +0x"); offset >= 0 {
-			f.File = f.File[:offset]
+		for _, after := range lineEnds {
+			f.File, _, _ = strings.Cut(f.File, after)
 		}
 		if colon := strings.LastIndexByte(f.File, ':'); colon >= 0 {
 			if line, err := strconv.Atoi(f.File[colon+1:]); err == nil && line > 0 {
@@ -60,6 +60,10 @@ func Frames(traceback []byte) []Frame {
 	}
 	return out
 }
+
+// lineEnds start what the runtime may print after a frame's file and line: its pc's offset in the function, unless the
+// pc is at the function's start, and then, in a crash, the frame's pointers.
+var lineEnds = []string{" +0x", " fp=0x"}
 
 // functionOf returns the function a frame's first line names, without its argument list, if the line is a function's:
 // a name followed by its arguments in parentheses, or where a goroutine was created. A line that is only an argument

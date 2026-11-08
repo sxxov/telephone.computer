@@ -33,7 +33,8 @@ func stack(_ string, n int) []byte {
 // frame: how many frames of a deep stack it elided and, for a goroutine another thread runs as a process crashes, that
 // its stack is unavailable. Neither ends the frames, whose last is still where the goroutine was created; nor are a
 // crash's registers, which the runtime prints after the goroutine, frames. A goroutine's labels, which can hold
-// anything, Go prints quoted in its header, which is no frame.
+// anything, Go prints quoted in its header, which is no frame. In a crash the runtime prints each frame's pointers
+// after its line, and before them its pc's offset in the function, unless the pc is at the function's start.
 func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	t.Parallel()
 	forged := "\ngoroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
@@ -65,6 +66,11 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 			holds: []string{created},
 		},
 		"a goroutine's labels reach no frame": {traceback: labelled, stacks: 1},
+		"a crash's frame pointers reach no frame, with or without a pc offset": {
+			traceback: []byte("goroutine 9 gp=0x1 m=nil [runnable]:\nmain.f.func1()\n\tmain.go:78 fp=0x8ef7 sp=0x8ef7 " +
+				"pc=0x100b\nruntime.goexit({})\n\tasm_arm64.s:1039 +0x4 fp=0x8ef7 sp=0x8ef7 pc=0x100b\n"),
+			holds: []string{"main.f.func1 main.go:78", "runtime.goexit asm_arm64.s:1039"},
+		},
 		"a frame's argument list without its function is no frame": {
 			traceback: []byte("goroutine 1 [running]:\n(0xc000012345, 0x41)\n\tmain.go:1 +0x1\nmain.f(0x1)\n\tmain.go:2 +0x2\n"),
 			holds:     []string{"main.f main.go:2"},
