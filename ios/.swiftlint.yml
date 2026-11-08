@@ -128,12 +128,13 @@ custom_rules:
     message: *prints
     severity: error
 
-  # Anywhere in the app, a string spells a printable character as itself, never as an escape (\u{65} for e), so
-  # standard_stream_path and the rest read the text a string holds. No string of the app's needs one.
+  # Anywhere in the app, a string spells a printable character as itself, never as an escape (\u{65} for e, or \#u{65}
+  # in a raw string), so standard_stream_path and the rest read the text a string holds. No string of the app's needs
+  # one.
   ascii_escape:
     name: ASCII escape
     regex: >-
-      \\u\{0*[2-7][0-9A-Fa-f]\}
+      \\#*u\{0*[2-7][0-9A-Fa-f]\}
     match_kinds: [string]
     message: A string spells a printable character as itself, so the rules read the text it holds (C21)
     severity: error

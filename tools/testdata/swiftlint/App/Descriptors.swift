@@ -82,4 +82,13 @@ struct Descriptors {
         // Allowed: an escape of a character that is not printable ASCII.
         _ = "\u{1F600}\u{A0}\u{7}\u{0}"
     }
+
+    func rawEscaped() {
+        // In a raw string, an escape takes the string's #s.
+        _ = FileHandle(forWritingAtPath: #"/dev/std\#u{65}rr"#) // want "spells a printable character as itself"
+        _ = ##"\##u{41}"## // want "spells a printable character as itself"
+
+        // Allowed: a raw string's escape of a character that is not printable ASCII.
+        _ = #"\#u{1F600}"#
+    }
 }
