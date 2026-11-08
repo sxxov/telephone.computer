@@ -1,0 +1,87 @@
+package replay
+
+import (
+	"math"
+	"strings"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+)
+
+// zeroedPaths are integers to zero whose field's name does not say so.
+var zeroedPaths = map[string]bool{
+	// An amount.
+	fieldPath(&waE2E.Money{}, "value"): true,
+	// The primary phone's message counter: one count, in time order, across
+	// all of its chats, not a position in the message's chat. Kept, it would
+	// tell the phone's total message count, and its gaps the messages in
+	// chats the recording does not hold. Nothing reads it.
+	fieldPath(&waHistorySync.HistorySyncMsg{}, "msgOrderID"): true,
+}
+
+// isZeroed marks integers that are content: money, calendar parts and the
+// phone's message counter.
+func isZeroed(f field) bool {
+	lower := strings.ToLower(f.name)
+	return zeroedPaths[f.path] || containsAny(lower, []string{"amount", "birthday"}) ||
+		lower == "year" || lower == "month" || lower == "dayofmonth" || lower == "hour" || lower == "minute"
+}
+
+func isSizeName(name string) bool {
+	return hasAnySuffix(strings.ToLower(name), sizeSuffixes)
+}
+
+// integerRule decides an integer's treatment. limit is the largest value its
+// type holds; an integer under 32 bits cannot be a time. The empty treatment
+// is structure (a length, a count, an enumeration, a duration): it stays.
+func integerRule(f field, n int64, limit uint64) treatment {
+	switch {
+	case n == 0:
+		return ""
+	case isZeroed(f):
+		return zeroValue
+	case isIDName(f.name):
+		return mapID
+	case isTimestampName(f.name) && (n >= 1e8 || n <= -1e8):
+		return rebaseTime
+	case limit < 1<<31-1 || !readsAsRealTime(n):
+		return ""
+	case isSizeName(f.name) && n < maxSize:
+		return keepSize
+	}
+	return rebaseTime
+}
+
+// unsignedRule is integerRule for an unsigned integer. One above every signed
+// value is zeroed or mapped as an id if its field says so, and otherwise
+// kept: it is above every time's magnitude, so a hash or a flag set.
+func unsignedRule(f field, n uint64, limit uint64) treatment {
+	switch {
+	case n <= math.MaxInt64:
+		return integerRule(f, int64(n), limit)
+	case isZeroed(f):
+		return zeroValue
+	case isIDName(f.name):
+		return mapID
+	}
+	return ""
+}
+
+// readsAsRealTime reports whether n, read as Unix seconds, milliseconds,
+// microseconds or nanoseconds, falls in the years real WhatsApp times do.
+func readsAsRealTime(n int64) bool {
+	for _, at := range []time.Time{time.Unix(n, 0), time.UnixMilli(n), time.UnixMicro(n), time.Unix(0, n)} {
+		if isRealYear(at) {
+			return true
+		}
+	}
+	return false
+}
+
+// isRealYear reports a time in the years real WhatsApp times fall in; no
+// time the scrubber rebases does.
+func isRealYear(at time.Time) bool {
+	year := at.UTC().Year()
+	return year >= firstRealYear && year <= lastRealYear
+}
