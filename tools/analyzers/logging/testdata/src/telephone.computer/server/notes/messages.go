@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // Lags is a named message, as alert's are.

@@ -13,7 +13,7 @@ func TestLogging(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), logging.Analyzer,
 		"telephone.computer/server/notes",
 		"telephone.computer/server/notes/gen",
-		"telephone.computer/server/logging",
+		"telephone.computer/shared/logging",
 		"telephone.computer/server/api/apitest",
 		"telephone.computer/core/client",
 	)

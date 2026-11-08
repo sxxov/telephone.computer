@@ -152,13 +152,14 @@ linters:
         - pattern: ^logging\.Attrs\.Err$
           pkg: ^telephone\.computer/shared/logging$
           msg: code the core runs logs an error by its class alone, with logging.Attr.ErrClass
-        # The server logs through the *slog.Logger it is given, whose messages tools/analyzers/logging holds constant.
-        # slog's own Debug, Info, Warn, Error, Log and LogAttrs, and Default's logger, log through the default instead,
-        # which logging.SetDefault reduces to one constant line only once main has run; and logging.SetDefault is the
-        # one place that sets it (RFC §7.4). The exclusions below hold both to the server's code, tests aside.
+        # Product code, in core/, server/ and shared/, logs through the *slog.Logger it is given; in the server,
+        # tools/analyzers/logging holds its messages constant. slog's own Debug, Info, Warn, Error, Log and LogAttrs,
+        # and Default's logger, log through the default instead, which logging.SetDefault reduces to one constant line
+        # only once it has run; and logging.SetDefault is the one place that sets it (RFC §7.4). The exclusions below
+        # hold both to product code, tests aside.
         - pattern: ^slog\.((Debug|Info|Warn|Error)(Context)?|Log|LogAttrs|Default)$
           pkg: ^log/slog$
-          msg: the server logs through the *slog.Logger it is given, never through slog's default
+          msg: product code logs through the *slog.Logger it is given, never through slog's default
         - pattern: ^slog\.SetDefault$
           pkg: ^log/slog$
           msg: only logging.SetDefault sets slog's default, to one that drops what other code logs
@@ -179,17 +180,17 @@ linters:
       - linters: [forbidigo]
         text: *err-class
         path: ^shared/logging/
-      # slog's default is the server's alone to keep (the forbidigo patterns above), and a test may log through it, as
-      # server/logging's prove what SetDefault does with what other code logs.
+      # slog's default is product code's to keep, through logging.SetDefault alone (the forbidigo patterns above), and a
+      # test may log through it, as shared/logging's prove what SetDefault does with what other code logs.
       - linters: [forbidigo]
         text: never through slog's default|only logging.SetDefault
-        path-except: ^server/
+        path-except: ^(core|server|shared)/
       - linters: [forbidigo]
         text: never through slog's default|only logging.SetDefault
         path: _test\.go$
       - linters: [forbidigo]
         text: only logging.SetDefault
-        path: ^server/logging/
+        path: ^shared/logging/
 
 formatters:
   enable:

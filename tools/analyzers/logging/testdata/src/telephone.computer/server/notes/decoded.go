@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 type job struct{ Kind logging.Name }

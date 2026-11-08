@@ -1,10 +1,10 @@
-// Package logging holds what the server's log lines carry to text its code wrote (RFC §7.4). server/logging keeps
-// only the attributes its Attr makes, and an error report only what those place in it; in server/, outside tests and
-// generated code, this analyzer closes the routes around them:
+// Package logging holds what the server's log lines carry to text its code wrote (RFC §7.4). shared/logging keeps
+// only the attributes its Attr makes, and an error report only what those place in it; in server/ and shared/logging,
+// outside tests and generated code, this analyzer closes the routes around them:
 //   - a message is a constant, a literal or a named one, as alert.DiskFull is. Each *slog.Logger method that takes one,
 //     and each interface method of the same name and signature, is called with a constant and never taken as a value;
 //     slog.NewRecord, never taken as a value, takes a constant too, and a slog.Record's message is one. Only
-//     server/logging, whose handlers pass on the records its logger made, may give a record another record's message;
+//     shared/logging, whose handlers pass on the records its logger made, may give a record another record's message;
 //   - a logging.Name, which Attr.Kind and Attr.Set log and an error report keeps as a tag, is converted only from a
 //     constant, so it names what the code chose and never a user or a sender;
 //   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
@@ -15,7 +15,7 @@
 //   - the logger goes to no dependency, a module outside the repository and the standard library, which would log text
 //     of its own: no *slog.Logger, slog.Handler or *log.Logger is passed to one or set in its structs' fields. In the
 //     standard library only log/slog and net/http log: slog.NewLogLogger, which turns what it is given into messages,
-//     takes only a handler server/logging made, such as HTTPErrors for http.Server's ErrorLog, and no *log.Logger
+//     takes only a handler shared/logging made, such as HTTPErrors for http.Server's ErrorLog, and no *log.Logger
 //     method is called.
 //
 // The log package and slog's package-level logging functions are depguard's and forbidigo's to refuse (.golangci.yml).
@@ -47,7 +47,7 @@ var Analyzer = &analysis.Analyzer{
 
 const (
 	slogPath    = "log/slog"
-	loggingPath = scope.Root + "/server/logging"
+	loggingPath = scope.Root + "/shared/logging"
 )
 
 // messages are the *slog.Logger methods that take a message, each with its message's place among the arguments.
@@ -61,7 +61,7 @@ type checker struct {
 	pass    *analysis.Pass
 	logger  *types.Named     // log/slog's Logger, when the package reaches log/slog
 	handler *types.Interface // log/slog's Handler, likewise
-	own     bool             // in server/logging, whose handlers pass on the records its logger made
+	own     bool             // in shared/logging, whose handlers pass on the records its logger made
 	harness bool             // in the tests' shared helpers (scope.Harness), which may build a Spec as a test does
 	held    *holds.Finder    // of the owned types (decoded.go), through the fields reflection reaches
 	named   *holds.Finder    // of logging.Name alone, likewise (checkGenerated)
@@ -69,7 +69,7 @@ type checker struct {
 }
 
 func run(pass *analysis.Pass) (any, error) {
-	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server") {
+	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server", loggingPath) {
 		return nil, nil
 	}
 	c := &checker{
@@ -238,7 +238,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 		c.pass.Reportf(call.Args[2].Pos(), "a record's message is a constant")
 	case fn.FullName() == slogPath+".NewLogLogger" && len(call.Args) == 2 && !c.madeByLogging(call.Args[0]):
 		c.pass.Reportf(call.Args[0].Pos(), "slog.NewLogLogger turns the text it is given into messages: give it a "+
-			"handler server/logging made for it, as HTTPErrors")
+			"handler shared/logging made for it, as HTTPErrors")
 	case fn.Pkg() != nil && dependency(fn.Pkg().Path()):
 		for _, arg := range call.Args {
 			if c.loggerType(c.pass.TypesInfo.TypeOf(arg)) {
@@ -248,7 +248,7 @@ func (c *checker) checkCall(call *ast.CallExpr) {
 	}
 }
 
-// recordMessage reports whether expr may be a record's message: a constant, or in server/logging the message of a
+// recordMessage reports whether expr may be a record's message: a constant, or in shared/logging the message of a
 // record its logger made.
 func (c *checker) recordMessage(expr ast.Expr) bool {
 	if c.constant(expr) {

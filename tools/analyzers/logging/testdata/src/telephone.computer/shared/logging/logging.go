@@ -1,4 +1,4 @@
-// Package logging stands for server/logging: the attributes, and the handler that passes on what its logger logged.
+// Package logging stands for shared/logging: the attributes, and the handler that passes on what its logger logged.
 package logging
 
 import (

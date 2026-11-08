@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // A test may log what it likes, and call a gate with a Spec of its own.

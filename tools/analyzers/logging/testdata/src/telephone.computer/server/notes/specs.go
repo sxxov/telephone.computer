@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // mirror is a struct whose fields are a Spec's, so it converts to one.

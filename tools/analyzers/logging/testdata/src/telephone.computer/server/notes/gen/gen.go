@@ -7,8 +7,8 @@ package gen
 import (
 	"log/slog"
 
-	"telephone.computer/server/logging"
 	"telephone.computer/server/notes/kinds"
+	"telephone.computer/shared/logging"
 )
 
 func Log(logger *slog.Logger, text string) {

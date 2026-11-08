@@ -1,7 +1,7 @@
 // Package kinds is hand-written: the types a generator's override may name.
 package kinds
 
-import "telephone.computer/server/logging"
+import "telephone.computer/shared/logging"
 
 // Kind is a Name by another name.
 type Kind = logging.Name

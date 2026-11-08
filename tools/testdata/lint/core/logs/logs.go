@@ -1,4 +1,4 @@
-// Package logs is the core's: the server's rules on slog's default logger are not its own. The log package's is.
+// Package logs is the core's: it is held to slog's default logger as the server is, and to the log package's ban.
 package logs
 
 import (
@@ -7,7 +7,7 @@ import (
 )
 
 func Log() {
-	slog.Info("default")
-	slog.SetDefault(slog.Default())
+	slog.Info("default") // want "forbidigo: .*never through slog's default"
+	slog.SetDefault(nil) // want "forbidigo: .*only logging.SetDefault sets slog's default"
 	log.Print("the log package")
 }

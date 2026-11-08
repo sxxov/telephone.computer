@@ -3,7 +3,7 @@ package notes
 import (
 	"log/slog"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 type row struct{ Kind string }

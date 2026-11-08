@@ -6,7 +6,7 @@ import (
 
 	"example.com/dep"
 
-	"telephone.computer/server/logging"
+	"telephone.computer/shared/logging"
 )
 
 // Dependencies hands the logger to code that logs text of its own.

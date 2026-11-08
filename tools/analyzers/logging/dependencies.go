@@ -19,7 +19,7 @@ func dependency(pkgPath string) bool {
 	return strings.Contains(first, ".") && !scope.Under(pkgPath, scope.Root)
 }
 
-// madeByLogging reports whether expr is what a function of server/logging returns.
+// madeByLogging reports whether expr is what a function of shared/logging returns.
 func (c *checker) madeByLogging(expr ast.Expr) bool {
 	call, ok := ast.Unparen(expr).(*ast.CallExpr)
 	if !ok {
