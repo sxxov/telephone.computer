@@ -41,7 +41,7 @@ func (s *Store) ObserveTimeline(ctx context.Context, req *corev1.ObserveTimeline
 // no such row.
 func anchorPosition(ctx context.Context, q *coredb.Queries, chatKey, anchorKey string) (*coredb.TimelinePositionRow,
 	error) {
-	rowid, ok := rowidOf(anchorKey)
+	rowid, ok := RowidOf(anchorKey)
 	if !ok {
 		return &newest, nil
 	}
@@ -85,8 +85,9 @@ func rowKey(rowid int64) string {
 	return strconv.FormatInt(rowid, 10)
 }
 
-// rowidOf is the rowid of the message that key names, as rowKey wrote it, and false for a key rowKey cannot write.
-func rowidOf(key string) (int64, bool) {
+// RowidOf is the rowid of the message that a timeline row's key names, as rowKey wrote it, and false for a key rowKey
+// cannot write.
+func RowidOf(key string) (int64, bool) {
 	rowid, err := strconv.ParseInt(key, 10, 64)
 	return rowid, err == nil && rowKey(rowid) == key
 }
