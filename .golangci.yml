@@ -62,7 +62,7 @@ linters:
         # Raw content never reaches disk (C21, RFC 7.4): the content path (tools/internal/scope.ContentPath) holds it in
         # memory alone, so outside its tests it imports only these packages, each by its exact path, none of which writes
         # a file, opens a socket other than through net/http, or makes a system call. The nodisk analyzer refuses the
-        # few functions here that write one. Proposal 0013; a new need is a line here, by proposal.
+        # few functions and fields here that do. Proposal 0013; a new need is a line here, by proposal.
         content-path:
           list-mode: strict
           files:

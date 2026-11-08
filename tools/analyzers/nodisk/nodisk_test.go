@@ -14,5 +14,6 @@ func TestNoDisk(t *testing.T) {
 		"telephone.computer/server/api",
 		"telephone.computer/server/ingest",
 		"telephone.computer/server/llm",
+		"telephone.computer/shared/direct",
 	)
 }
