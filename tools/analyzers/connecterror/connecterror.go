@@ -55,7 +55,13 @@ func run(pass *analysis.Pass) (any, error) {
 			files = append(files, file)
 		}
 	}
-	made := makers(pass, files)
+	info := pass.TypesInfo
+	walk := &given.Walk{ // what a value holds of a Connect error (kept.go)
+		Index:  pass.ResultOf[given.Analyzer].(*given.Index),
+		Follow: func(x ast.Expr) ([]ast.Expr, bool) { return holders(info, x) },
+		Leaf:   func(x ast.Expr) bool { return maker(info, x) == nil },
+		Open:   true,
+	}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
@@ -63,19 +69,19 @@ func run(pass *analysis.Pass) (any, error) {
 				continue
 			}
 			for _, spec := range gen.Specs {
-				check(pass, made, spec.(*ast.ValueSpec))
+				check(pass, walk, spec.(*ast.ValueSpec))
 			}
 		}
 	}
 	checkTexts(pass, files)
-	checkKept(pass, files, made)
+	checkKept(pass, files, walk)
 	return nil, nil
 }
 
 // check reports each of spec's package-level variables whose type holds a *connect.Error, or whose value's own type
 // does, as when a helper makes the error and the variable is typed error; and each Connect error its values make
-// outside a function literal, by a constructor or one of made.
-func check(pass *analysis.Pass, made map[*types.Func]bool, spec *ast.ValueSpec) {
+// outside a function literal, by a constructor or a function that returns one (shared).
+func check(pass *analysis.Pass, walk *given.Walk, spec *ast.ValueSpec) {
 	for i, name := range spec.Names {
 		given := len(spec.Values) == len(spec.Names) && holdsError(pass.TypesInfo.TypeOf(spec.Values[i]))
 		if v, ok := pass.TypesInfo.Defs[name].(*types.Var); ok && (holdsError(v.Type()) || given) {
@@ -89,7 +95,7 @@ func check(pass *analysis.Pass, made map[*types.Func]bool, spec *ast.ValueSpec) 
 			case *ast.FuncLit:
 				return false // made when it runs, by the call that runs it; a once's literal is checkOnce's
 			case *ast.CallExpr:
-				shared(pass, made, node)
+				shared(pass, walk, node)
 			}
 			return true
 		})

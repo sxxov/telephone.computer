@@ -94,6 +94,7 @@ func newStore() *store {
 	_ = []*service{{refusal: refuse()}}          // want `keeps a \*connect.Error in the field refusal`
 	s.seen = map[error]bool{refuse(): true}      // want `keeps a \*connect.Error in the field seen`
 	s.list = listed()                            // want `keeps a \*connect.Error in the field list`
+	s.list = collected()                         // want `keeps a \*connect.Error in the field list`
 	s.list = append(listed(), ErrSignIn)         // want `keeps a \*connect.Error in the field list`
 	return s
 }
@@ -101,11 +102,31 @@ func newStore() *store {
 // listed returns a slice of the errors it makes.
 func listed() []error { return []error{ErrSignIn, refuse()} }
 
-// collected makes a slice of new errors at each call, which no call shares.
+// collected returns, through a local, a slice of the errors it makes: new ones at each call, until one is kept.
 func collected() []error {
 	errs := []error{refuse()}
 	errs = append(errs, refuseAs())
 	return errs
 }
 
-var _, _ = newStore, collected
+// keep keeps what a local, a parameter of a function only the package calls and a literal called in place are given.
+func (s *service) keep(given error) {
+	made := maybe(false)
+	s.refusal = made                                 // want `keeps a \*connect.Error in the field refusal`
+	s.refusal = given                                // want `keeps a \*connect.Error in the field refusal`
+	s.refusal = func() error { return refuseAs() }() // want `keeps a \*connect.Error in the field refusal`
+	s.refusal = func() error { return ErrSignIn }()
+}
+
+// keepAll keeps what it is given, which only plain sentinels are.
+func (s *service) keepAll(given error) { s.refusal = given }
+
+// Keep keeps what other packages' calls give it, which this package does not show, so it is trusted.
+func (s *service) Keep(given error) { s.refusal = given }
+
+func (s *service) give() {
+	s.keep(refuse())
+	s.keepAll(ErrSignIn)
+}
+
+var _, _, _ = newStore, collected, (*service).give
