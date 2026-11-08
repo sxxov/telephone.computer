@@ -20,11 +20,15 @@ func exchange(method, url, body string, status int, answer string) Exchange {
 	return Exchange{Request: Request{method, url, Body(body)}, Response: Response{Status: status, Body: Body(answer)}}
 }
 
-// holding is a check that passes a JSON request whose body holds part, whatever else it holds.
+// holding is a check that passes a JSON request whose body holds part, whatever else it holds. It names the field it
+// refuses, never a header's value, which may be a credential.
 func holding(part string) func(http.Header, []byte) error {
 	return func(header http.Header, body []byte) error {
-		if header.Get("Content-Type") != "application/json" || !strings.Contains(string(body), part) {
-			return fmt.Errorf("%s with %v does not hold %s", body, header, part)
+		if kind := header.Get("Content-Type"); kind != "application/json" {
+			return fmt.Errorf("Content-Type %q, want application/json", kind)
+		}
+		if !strings.Contains(string(body), part) {
+			return fmt.Errorf("%s does not hold %s", body, part)
 		}
 		return nil
 	}
@@ -83,16 +87,31 @@ var stubCases = map[string]struct {
 		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made"))},
 		send:   []Request{{"POST", api, Body(`{"id":"7f3e","a":1}`)}}, answers: []string{"201 made"},
 	},
-	"a body its check refuses fails, with the check's reason": {
-		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made"))},
-		send:   []Request{{"POST", api, Body(`{"a":2}`)}}, answers: []string{"error"},
-		errors: []string{"POST " + api + `: {"a":2} with map[Content-Type:[application/json]] does not hold "a":1`},
+	"a body every check refuses fails, with each check's reason": {
+		expect: []Exchange{Checked("POST", api, holding(`"a":1`), answered(201, "made")),
+			Checked("POST", api, holding(`"b":1`), answered(201, "made"))},
+		send: []Request{{"POST", api, Body(`{"c":1}`)}}, answers: []string{"error"},
+		errors: []string{`POST ` + api + ` passes no check: {"c":1} does not hold "a":1; {"c":1} does not hold "b":1`,
+			"never sent", "never sent"},
 	},
-	"checked exchanges are answered in order": {
+	"a checked request takes the first exchange whose check passes": {
 		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, "one")),
 			Checked("POST", api, holding("b"), answered(200, "two"))},
-		send:    []Request{{"POST", api, Body(`{"a":1}`)}, {"POST", api, Body(`{"b":1}`)}},
+		send:    []Request{{"POST", api, Body(`{"b":1}`)}, {"POST", api, Body(`{"a":1}`)}},
+		answers: []string{"200 two", "200 one"},
+	},
+	"requests two checks pass are answered in order": {
+		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, "one")),
+			Checked("POST", api, holding("a"), answered(200, "two"))},
+		send:    []Request{{"POST", api, Body(`{"a":1}`)}, {"POST", api, Body(`{"a":2}`)}},
 		answers: []string{"200 one", "200 two"},
+	},
+	"a body no exchange takes names what each wants": {
+		expect: []Exchange{exchange("POST", api, `{"a":1}`, 200, ""),
+			Checked("POST", api, holding(`"b":1`), answered(200, ""))},
+		send: []Request{{"POST", api, Body(`{"c":1}`)}}, answers: []string{"error"},
+		errors: []string{"POST " + api + " sent the body\n{\"c\":1}\nbut the stub expects\n{\"a\":1}\nand passes no " +
+			`check: {"c":1} does not hold "b":1`, "never sent", "never sent"},
 	},
 	"a checked exchange matches its method and URL": {
 		expect: []Exchange{Checked("POST", api, holding("a"), answered(200, ""))},

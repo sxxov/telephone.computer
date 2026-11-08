@@ -44,9 +44,10 @@ func Post(url, body string, response Response) Exchange {
 	return Exchange{Request: Request{Method: http.MethodPost, URL: url, Body: Body(body)}, Response: response}
 }
 
-// Checked is the exchange of a request to url by method, whatever its body, answered by response once check passes
-// the request's header and body; the error check returns fails the test. It is for a body that differs on every send,
-// such as one holding a random id or the time it was sent: any other is matched whole, as Post's is.
+// Checked is the exchange of a request to url by method, whatever its body, that check passes, answered by response.
+// check sees the request's header and body and may see requests another exchange takes, so it changes nothing; its
+// error is its reason, which fails the test when no exchange takes the request. It is for a body that differs on every
+// send, such as one holding a random id or the time it was sent: any other is matched whole, as Post's is.
 func Checked(method, url string, check func(header http.Header, body []byte) error, response Response) Exchange {
 	return Exchange{Request: Request{Method: method, URL: url}, Response: response, check: check}
 }
@@ -114,9 +115,10 @@ func compact(b []byte) []byte {
 }
 
 // New returns a client whose transport answers exchanges, each once. A request takes the first unanswered exchange
-// with its method, URL and body, or with its method and URL when Checked made it, so identical requests are answered
-// in order and others in any order. A request that matches none, or that its exchange's check refuses, fails the test
-// and gets an error, and so does, when the test ends, an exchange never asked for.
+// with its method, URL and body, or with its method and URL and whose check passes it when Checked made it, so
+// identical requests are answered in order and others in any order. A request that no exchange takes fails the test,
+// with each body the exchanges for its method and URL expect and each of their checks' reasons, and gets an error; so
+// does, when the test ends, an exchange never asked for.
 func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	t.Helper()
 	s := &stub{t: t, pending: slices.Clone(exchanges)}
@@ -138,27 +140,37 @@ func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	url := req.URL.String()
+	var expects, reasons []string // the bodies the exchanges for the method and URL expect, and their checks' reasons
 	for i, e := range s.pending {
-		if e.Request.Method != req.Method || e.Request.URL != url || e.check == nil && !e.Request.Body.equal(body) {
+		if e.Request.Method != req.Method || e.Request.URL != url {
 			continue
 		}
-		s.pending = slices.Delete(s.pending, i, i+1)
+		if e.check == nil && !e.Request.Body.equal(body) {
+			expects = append(expects, string(e.Request.Body))
+			continue
+		}
 		if e.check != nil {
 			if err := e.check(req.Header, body); err != nil {
-				s.t.Errorf("httpstub: %s %s: %v", req.Method, url, err)
-				return nil, fmt.Errorf("httpstub: %s %s failed its check", req.Method, url)
+				reasons = append(reasons, err.Error())
+				continue
 			}
 		}
+		s.pending = slices.Delete(s.pending, i, i+1)
 		return e.Response.http(req), nil
 	}
-	for _, e := range s.pending {
-		if e.Request.Method == req.Method && e.Request.URL == url {
-			s.t.Errorf("httpstub: %s %s sent the body\n%s\nbut the stub expects\n%s", req.Method, url, body, e.Request.Body)
-			return nil, fmt.Errorf("httpstub: unexpected body for %s %s", req.Method, url)
-		}
+	var why []string
+	if len(expects) > 0 {
+		why = append(why, fmt.Sprintf("sent the body\n%s\nbut the stub expects\n%s", body, strings.Join(expects, "\nor\n")))
 	}
-	s.t.Errorf("httpstub: unexpected %s %s", req.Method, url)
-	return nil, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
+	if len(reasons) > 0 {
+		why = append(why, "passes no check: "+strings.Join(reasons, "; "))
+	}
+	if len(why) == 0 {
+		s.t.Errorf("httpstub: unexpected %s %s", req.Method, url)
+		return nil, fmt.Errorf("httpstub: unexpected %s %s", req.Method, url)
+	}
+	s.t.Errorf("httpstub: %s %s %s", req.Method, url, strings.Join(why, "\nand "))
+	return nil, fmt.Errorf("httpstub: no exchange takes %s %s", req.Method, url)
 }
 
 func (s *stub) unanswered() {

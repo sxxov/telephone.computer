@@ -78,7 +78,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 	procedure := `"transaction":"` + apiv1connect.StateServiceGetStateProcedure + `","environment":"staging-v3"`
 	for name, tc := range map[string]struct {
 		call   func(context.Context) (*apiv1.GetStateResponse, error)
-		events [][]string // each event's lines, in the order they are sent
+		events [][]string // each event's lines, sent in any order
 	}{
 		"a panic": {
 			func(context.Context) (*apiv1.GetStateResponse, error) {
@@ -175,7 +175,7 @@ func TestAfterSentryAsksForNoMoreNothingIsSentUntilItsTime(t *testing.T) {
 				if after := tc.after(time.Now()); after != "" {
 					limited.Header.Set("Retry-After", after)
 				}
-				// The report sent meanwhile, the dropped one, would take the second exchange and fail its check.
+				// The dropped report, were it sent meanwhile, would pass neither exchange's check, which fails the test.
 				up := httpstub.New(t, sent(limited, tag("kind", "refused")), sent(taken, tag("kind", "sent")))
 				reports := sentry.New(project, up, logging.New(log))
 				logger := logging.NewReporting(log, reports)
