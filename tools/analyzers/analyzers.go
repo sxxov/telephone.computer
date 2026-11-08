@@ -17,6 +17,7 @@ import (
 	"telephone.computer/tools/analyzers/nosleep"
 	"telephone.computer/tools/analyzers/nosuppress"
 	"telephone.computer/tools/analyzers/nounsafe"
+	"telephone.computer/tools/analyzers/recorderpanic"
 	"telephone.computer/tools/analyzers/sensitive"
 	"telephone.computer/tools/analyzers/upstream"
 	"telephone.computer/tools/analyzers/validateonce"
@@ -36,6 +37,7 @@ var All = []*analysis.Analyzer{
 	nosleep.Analyzer,
 	nosuppress.Analyzer,
 	nounsafe.Analyzer,
+	recorderpanic.Analyzer,
 	sensitive.Analyzer,
 	upstream.Analyzer,
 	validateonce.Analyzer,

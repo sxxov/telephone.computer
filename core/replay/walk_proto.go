@@ -123,12 +123,13 @@ func (w walker) protoMap(m protoreflect.Message, fd protoreflect.FieldDescriptor
 // fieldPath is a protobuf field's path as the walker names it, read from the
 // message's own descriptor rather than typed out. A field upstream renames or
 // removes stops the package as it loads (every test run, the recorder build
-// at start), so no rule naming it can fall back silently.
+// at start), so no rule naming it can fall back silently. The panic is a
+// constant, as every panic in the recorder is (the recorderpanic analyzer):
+// its traceback's frames name the rule's line.
 func fieldPath(m proto.Message, name protoreflect.Name) string {
-	message := m.ProtoReflect().Descriptor()
-	fd := message.Fields().ByName(name)
+	fd := m.ProtoReflect().Descriptor().Fields().ByName(name)
 	if fd == nil {
-		panic("replay: " + string(message.FullName()) + " has no field " + string(name))
+		panic("replay: a rule names a protobuf field its message does not have")
 	}
 	return protoFieldOf(fd).path
 }
