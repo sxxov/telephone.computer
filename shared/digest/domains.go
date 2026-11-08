@@ -32,4 +32,7 @@ const (
 	// chat key and the sender id, which hashing candidate phone numbers reverses. Never log it or send it to Sentry
 	// (NF-12).
 	SenderRef Domain = "sender_ref.v1"
+	// ReviewedRecording is a recording's exact bytes, as the stamp of the person who reviewed it holds them
+	// (core/replay): a stamp passes only the bytes reviewed.
+	ReviewedRecording Domain = "reviewed_recording.v1"
 )

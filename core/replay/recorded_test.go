@@ -1,0 +1,166 @@
+package replay
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
+)
+
+// The seed cases (replaytest), recorded from the test number with the Mac companion and reviewed, are the recorder's
+// test input: real sessions, already scrubbed. A test records a case again with another key, which must map every
+// keyed value anew and keep everything else.
+
+// whatsApp is the network the seed cases here are WhatsApp's under.
+const whatsApp = "whatsapp"
+
+// readCase reads the recording at path: its bytes and its typed lines.
+func readCase(path string) ([]byte, []Entry, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	entries, err := ReadRecording(bytes.NewReader(raw))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return raw, entries, nil
+}
+
+// inlineHistory is the inline history a recorded value carries, decoded, or nil when it carries none.
+func inlineHistory(value any) (*waHistorySync.HistorySync, error) {
+	message, ok := value.(*events.Message)
+	if !ok {
+		return nil, nil
+	}
+	blob := message.Message.GetProtocolMessage().GetHistorySyncNotification().GetInitialHistBootstrapInlinePayload()
+	if len(blob) == 0 {
+		return nil, nil
+	}
+	return DecodeHistory(blob)
+}
+
+// lineAs is line i of a case recorded again, as T, the type the line had.
+func lineAs[T any](again []Entry, i int) (T, error) {
+	value, ok := again[i].Decoded.(T)
+	if !ok {
+		return value, fmt.Errorf("line %d became %s when recorded again", i, again[i].Type)
+	}
+	return value, nil
+}
+
+// steppingClock reads a quarter second later each time, from Epoch, where a case's clock starts: recording a case
+// again keeps its times.
+func steppingClock() func() time.Time {
+	at := Epoch.Add(-250 * time.Millisecond)
+	return func() time.Time {
+		at = at.Add(250 * time.Millisecond)
+		return at
+	}
+}
+
+// recordAgain records a case's lines again, as the tap would have recorded them, with key.
+func recordAgain(entries []Entry, key []byte) ([]byte, error) {
+	var out bytes.Buffer
+	recorder := NewRecorder(&out, key, steppingClock())
+	for _, entry := range entries {
+		if entry.Decoded == nil {
+			return nil, fmt.Errorf("line %d is withheld: %s", entry.Seq, entry.Reason)
+		}
+		if err := recorder.Record(entry.Kind, entry.Decoded); err != nil {
+			return nil, err
+		}
+	}
+	return out.Bytes(), nil
+}
+
+// recordedAgain is a case recorded again with key, read back, one line for each of entries.
+func recordedAgain(entries []Entry, key []byte) ([]byte, []Entry, error) {
+	recording, err := recordAgain(entries, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	again, err := ReadRecording(bytes.NewReader(recording))
+	if err == nil && len(again) != len(entries) {
+		err = fmt.Errorf("%d lines for %d observations", len(again), len(entries))
+	}
+	return recording, again, err
+}
+
+// keyed collects, in walk order, every value a scrub maps by its key, with its treatment: JID users, ids, names and
+// secrets, the inline history's included. Kept tokens, filler text and times are not keyed.
+type keyed struct{ values []string }
+
+// keyedValues are value's keyed values, in walk order.
+func keyedValues(value any) []string {
+	collected := &keyed{}
+	walker{leaf: collected}.value(value)
+	return collected.values
+}
+
+func (k *keyed) add(rule treatment, value string) {
+	k.values = append(k.values, string(rule)+" "+value)
+}
+
+func (k *keyed) str(value string, f field) string {
+	if value == "" {
+		return value
+	}
+	rule := classify(f, value)
+	switch {
+	case isTimeString(rule, f, value):
+	case rule == mapJID:
+		user, _ := splitJIDString(value)
+		k.user(user)
+	case rule == mapID || rule == mapName || rule == mapSecret:
+		k.add(rule, value)
+	}
+	return value
+}
+
+// user adds a JID's user, unless the scrubber leaves it as it is.
+func (k *keyed) user(user string) {
+	if user != "" && !whatsAppOwnUser(user) {
+		k.add(mapJID, user)
+	}
+}
+
+func (k *keyed) jid(jid types.JID, f field) types.JID {
+	k.user(jid.User)
+	return jid
+}
+
+func (k *keyed) bytes(value []byte, f field) []byte {
+	if len(value) > 0 {
+		k.add(mapSecret, base64.StdEncoding.EncodeToString(value))
+	}
+	return value
+}
+
+// integer adds an integer id, in decimal, as the scrubber maps it.
+func (k *keyed) integer(n int64, f field, limit uint64) int64 {
+	if integerRule(f, n, limit) == mapID {
+		k.add(mapID, strconv.FormatInt(n, 10))
+	}
+	return n
+}
+
+func (k *keyed) unsigned(n uint64, f field, limit uint64) uint64 {
+	if unsignedRule(f, n, limit) == mapID {
+		k.add(mapID, strconv.FormatUint(n, 10))
+	}
+	return n
+}
+
+func (k *keyed) float(n float64, f field) float64     { return n }
+func (k *keyed) time(at time.Time, f field) time.Time { return at }
+func (k *keyed) err(err error, f field) error         { return err }
+func (k *keyed) mapKey(key, path string) string       { return key }
+func (k *keyed) drop(path string)                     {}
+func (k *keyed) history(path string)                  {}

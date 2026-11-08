@@ -1,0 +1,125 @@
+// Package replaytest reads the networks' seed cases, the recordings the replay's tests take as input, and stages a
+// recording where a reviewer approves it. A seed case is a recording from a test account, scrubbed, reviewed and
+// committed with its stamp at core/networks/<network>/testdata/<case>/recording.jsonl (RFC 9.1). It imports nothing of
+// core/replay, so that package's own tests read the cases through it.
+package replaytest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Path is where a network's named seed case sits, under root, the core module's networks folder.
+func Path(root, network, name string) string {
+	return filepath.Join(root, network, "testdata", name, "recording.jsonl")
+}
+
+// Root is the core module's networks folder, found from the test's working directory, which go test sets to its
+// package's folder: the nearest folder above it that holds a go.mod, the core module's for any test of the core.
+func Root(t testing.TB) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err == nil {
+		dir, err = networks(dir)
+	}
+	if err != nil {
+		t.Fatalf("replaytest: %v", err)
+	}
+	return dir
+}
+
+// networks is the networks folder of the module dir is in: beside the go.mod of dir or the nearest folder above it.
+func networks(dir string) (string, error) {
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return filepath.Join(dir, "networks"), nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", errors.New("no go.mod above the test's folder")
+		}
+		dir = parent
+	}
+}
+
+// Case reads a network's named seed case.
+func Case(t testing.TB, network, name string) []byte {
+	t.Helper()
+	recording, err := os.ReadFile(Path(Root(t), network, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return recording
+}
+
+// Cases lists every committed recording, by path in lexical order: every .jsonl file under every network's testdata,
+// wherever it sits there, so a recording outside the layout is listed too. A tree without one fails t.
+func Cases(t testing.TB) []string {
+	t.Helper()
+	paths, err := recordings(Root(t))
+	if err != nil {
+		t.Fatalf("replaytest: %v", err)
+	}
+	return paths
+}
+
+// recordings are the .jsonl files under every network's testdata under root, in lexical order, or an error when there
+// is none.
+func recordings(root string) ([]string, error) {
+	folders, err := filepath.Glob(filepath.Join(root, "*", "testdata"))
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, folder := range folders {
+		err := filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && filepath.Ext(path) == ".jsonl" {
+				paths = append(paths, path)
+			}
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no recording under %s", root)
+	}
+	return paths, nil
+}
+
+// Each runs check on every committed recording (Cases), one subtest each, named by its path under the networks
+// folder.
+func Each(t *testing.T, check func(t *testing.T, path string)) {
+	t.Helper()
+	root := Root(t)
+	for _, path := range Cases(t) {
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(filepath.ToSlash(name), func(t *testing.T) { check(t, path) })
+	}
+}
+
+// Stage writes recording into a folder of its own, where a reviewer approves it, with the recorder's report beside it
+// at reportPath of the recording's path, as the recorder writes it, unless report is nil. It returns the recording's
+// path.
+func Stage(t testing.TB, recording []byte, report map[string]int, reportPath func(string) string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "recording.jsonl")
+	err := os.WriteFile(path, recording, 0o600)
+	if report != nil {
+		encoded, encodeErr := json.MarshalIndent(report, "", "  ")
+		err = errors.Join(err, encodeErr, os.WriteFile(reportPath(path), append(encoded, '\n'), 0o600))
+	}
+	if err != nil {
+		t.Fatalf("replaytest: %v", err)
+	}
+	return path
+}
