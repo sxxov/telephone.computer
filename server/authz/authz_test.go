@@ -257,6 +257,37 @@ func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 	}
 }
 
+// A chat assigned one by one funds only the chat it names, even with an empty key: it never stands for its owner's
+// Select All, so it shares none of their other chats (C12). ben's Select All is off in family, which is paid for.
+func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := control.Open(t)
+	if err := spaces(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	// no product code writes an empty chat key: requests' chat keys are 64 hex digits
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
+			"VALUES (?, ?, '', 5)", family, ben)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := authztest.Check(ctx, f, ben, authz.Process, authz.Resource{Chat: bens}, time.Now()); !errors.Is(err,
+		authz.ErrNotFunded) {
+		t.Errorf("processing ben's chat assigned to no paid Space: %v; want %v", err, authz.ErrNotFunded)
+	}
+	r := authz.Resource{Space: family, Owner: ben, Chat: bens}
+	if _, err := authztest.Check(ctx, f, ana, authz.ReadMemories, r, time.Now()); !errors.Is(err, authz.ErrNotShared) {
+		t.Errorf("ana reading ben's chat through family: %v; want %v", err, authz.ErrNotShared)
+	}
+	if v, err := authztest.Spaces(ctx, f, ben, time.Now()); err != nil || v.Funded.GetSelectAll() ||
+		slices.Contains(v.Funded.GetKeys(), bens) {
+		t.Errorf("ben's Spaces fund %v, %v; want only the empty key, never Select All", v.Funded, err)
+	}
+}
+
 // What a user sees of their Spaces: each, oldest first, with every member, their own role and Select All, how long it
 // is paid for while it is, and only their own chats assigned one by one.
 func TestSpacesShowsAUserTheirOwn(t *testing.T) {

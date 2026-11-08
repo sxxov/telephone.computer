@@ -18,9 +18,9 @@ WITH paid AS (
   JOIN entitlements AS e ON e.space_id = m.space_id
   WHERE m.user_id = ?1 AND (e.until IS NULL OR e.until > CAST(?2 AS INTEGER))
 )
-SELECT p.space_id, '' AS chat_key, p.select_all_since AS since, p.until FROM paid AS p
+SELECT 'space' AS kind, p.space_id, '' AS chat_key, p.select_all_since AS since, p.until FROM paid AS p
 UNION ALL
-SELECT a.space_id, a.chat_key, a.assigned_at AS since, p.until FROM space_assignments AS a
+SELECT 'chat' AS kind, a.space_id, a.chat_key, a.assigned_at AS since, p.until FROM space_assignments AS a
 JOIN paid AS p ON p.space_id = a.space_id
 WHERE a.owner_id = ?1
 ORDER BY since, space_id
@@ -32,6 +32,7 @@ type FundingParams struct {
 }
 
 type FundingRow struct {
+	Kind    string
 	SpaceID string
 	ChatKey string
 	Since   int64
@@ -39,10 +40,11 @@ type FundingRow struct {
 }
 
 // What a user's Spaces fund at now (C17, C48, C153), and the one place a Space is paid for at now: its paid period has
-// no end, or ends after now. A row for each Space of theirs paid for now, with no chat key, its end, and since when
-// their Select All is on there (0 while it is off); then a row for each chat they assigned one by one to such a Space,
-// since its assignment. Rows come in the order of since, then Space, so a chat's funding Space, the one it was
-// assigned to first (C48), is the Space of the first row that names it or turns Select All on.
+// no end, or ends after now. Each row's kind says what it is: a 'space' row for each Space of theirs paid for now,
+// with no chat key, its end, and since when their Select All is on there (0 while it is off); then a 'chat' row for
+// each chat they assigned one by one to such a Space, since its assignment. Rows come in the order of since, then
+// Space, so a chat's funding Space, the one it was assigned to first (C48), is the Space of the first row that names
+// it or turns Select All on.
 func (q *Queries) Funding(ctx context.Context, arg FundingParams) ([]FundingRow, error) {
 	rows, err := q.db.QueryContext(ctx, funding, arg.UserID, arg.Now)
 	if err != nil {
@@ -53,6 +55,7 @@ func (q *Queries) Funding(ctx context.Context, arg FundingParams) ([]FundingRow,
 	for rows.Next() {
 		var i FundingRow
 		if err := rows.Scan(
+			&i.Kind,
 			&i.SpaceID,
 			&i.ChatKey,
 			&i.Since,
