@@ -3,7 +3,11 @@ package scope
 import (
 	"go/ast"
 	"go/build/constraint"
+	"go/parser"
 	"slices"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
 )
 
 // RecorderTag is the build tag of the recorder build: the only build that may hold a recorder's tap, or anything that
@@ -46,6 +50,28 @@ func RequiresTag(file *ast.File, tag string) bool {
 		}
 	}
 	return true
+}
+
+// ParseIgnored parses, with mode, each Go file of the pass's package that the build being checked leaves out
+// (pass.IgnoredFiles: another tag, another GOOS), so one run of an analyzer reads every build's files, as syntax. Each
+// joins pass.Fset, so TestFile and the file's name read as for a type-checked file.
+func ParseIgnored(pass *analysis.Pass, mode parser.Mode) ([]*ast.File, error) {
+	var files []*ast.File
+	for _, name := range pass.IgnoredFiles {
+		if !strings.HasSuffix(name, ".go") {
+			continue
+		}
+		src, err := pass.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		file, err := parser.ParseFile(pass.Fset, name, src, mode)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+	}
+	return files, nil
 }
 
 // otherTags appends expr's tags other than tag to seen, once each.

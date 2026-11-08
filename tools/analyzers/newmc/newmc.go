@@ -15,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -45,19 +44,12 @@ func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		check(pass, file, pass.Fset.File(file.Pos()).Name(), true)
 	}
-	for _, name := range pass.IgnoredFiles {
-		if !strings.HasSuffix(name, ".go") {
-			continue
-		}
-		src, err := pass.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-		file, err := parser.ParseFile(pass.Fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
-		check(pass, file, name, false)
+	ignored, err := scope.ParseIgnored(pass, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range ignored {
+		check(pass, file, pass.Fset.File(file.Pos()).Name(), false)
 	}
 	return nil, nil
 }
