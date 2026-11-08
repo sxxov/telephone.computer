@@ -55,7 +55,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | in progress |
 | V2-40 | Prove the Go pipeline with a paid eval run | memory-ai-engineer | O-20 | G1 | todo |
-| V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | in progress |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | O-20 | G1 | waiting on O-20 |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | in progress |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
@@ -556,40 +555,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   §8.3's "Machine and build → server" row. Left: the drill from main, then the owner's look in Sentry.
 - **Done when.** The drill crashes a server for real on Fly (SIGQUIT from the agent, no hook), and Sentry shows one
   `crashed` event with frames and no text.
-
-### V2-32 · Close the content path's rule escapes
-**Role** tooling-engineer · **With** security-engineer (blocking; owns `shared/sensitive`) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
-- **Goal.** Raw content can't leave `server/llm` and `server/ingest` by a route the rules miss, before V2-15 lets it
-  reach the server.
-- **Notes.** V2-14's two security reviews probed its rules; the probes are in the main checkout's ignored
-  `docs/scratch/v2-32-probes/`, and each becomes a `// want` case. flow.go's doc claims only what the rule does.
-  - The second review's probes (`v2-14-sec2-probe-errs-flow-nodisk.go.txt`) add: content turned into numbers, which
-    the flow rule counts as facts; content as a key of a package-level map; a type-switch binding; a foreign error
-    returned through an `any`; and a foreign error's `Error()` text used inside the path, which neither rule owns.
-  - The flow rule counts as leaving: a revealed value returned from a function literal; named results, params and
-    receivers of exported functions. An error built from a revealed value is revealed. `pure` keeps only functions
-    that return values, and `copy` and `append` mark their destination. The encoder's output stays revealed until the
-    one named sender. Whatever is read from an `http.Response` body is a source.
-  - The error rule counts methods of interfaces the content path declares as foreign, and fields of content-path
-    types as clean only when every assignment to them is. It covers out-params, channels, structs and concrete error
-    types. `Failure.cause` is typed `*sensitive.Err` (memory-ai engineer).
-  - `nodisk` becomes an import allowlist for the content path, so `x/sys/unix`, `os.NewFile` and `syscall`'s other
-    writes are refused by default. golangci-lint already refuses `os/exec`, `os.StartProcess`, heap dumps and
-    `SetTraceback`.
-  - validateonce refuses an `http.Client` with no Transport outside main.
-  - The security engineer may add SQLite's magic (`SQLite format 3\0`) to `check:binaries`, so a database file can't
-    be committed either (V1-27's security review).
-  - The security engineer: `sensitive.Err.As` refuses interface targets, with a test, and holds its error in a closure
-    as `Text` does; the package doc is corrected.
-  - Secrets too (V2-31's security reviews):
-    - the flow rule runs over `scope.ContentPath` and `scope.SecretReaders`;
-    - `scope.Encoders` names one consumer per secret: `llm.authorize`, replica's credentials provider, and one
-      idtoken function. `idtoken.Check` takes a `sensitive.Secret`;
-    - an exported function's return and an error count as leaving;
-    - the content analyzer reports a withheld field anywhere in a sink's argument, and through locals in `core/`;
-    - the two tests of the sensitive types' list read the package's exported types instead of a hand-written list.
-- **Done when.** Every probe from V2-14's two reviews fails `mise run check`, and the security engineer updates T1–T7
-  and T10's residual.
 
 ### V2-18 · Pass G1: a real message becomes a memory
 **Role** delivery-lead · **With** mautrix-engineer, core-engineer, server-engineer · **RFC** [§13](architecture/rfc-v3.md#13-migration-plan) (G1)
