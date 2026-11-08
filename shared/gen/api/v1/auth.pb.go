@@ -280,7 +280,7 @@ var File_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_api_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x11api/v1/auth.proto\x12\x06api.v1\x1a\x13api/v1/device.proto\x1a\x1bbuf/validate/validate.proto\x1a\x18privacy/v1/privacy.proto\"\xd6\x01\n" +
+	"\x11api/v1/auth.proto\x12\x06api.v1\x1a\x13api/v1/device.proto\x1a\x14api/v1/options.proto\x1a\x1bbuf/validate/validate.proto\x1a\x18privacy/v1/privacy.proto\"\xd6\x01\n" +
 	"\rSignInRequest\x129\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x10.api.v1.ProviderB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\bprovider\x12)\n" +
 	"\bid_token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x04R\aidToken\x12$\n" +
@@ -294,9 +294,9 @@ const file_api_v1_auth_proto_rawDesc = "" +
 	"\x14PROVIDER_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0ePROVIDER_APPLE\x10\x01\x12\x13\n" +
 	"\x0fPROVIDER_GOOGLE\x10\x02\x12\x10\n" +
-	"\fPROVIDER_DEV\x10\x032\x87\x01\n" +
-	"\vAuthService\x127\n" +
-	"\x06SignIn\x12\x15.api.v1.SignInRequest\x1a\x16.api.v1.SignInResponse\x12?\n" +
+	"\fPROVIDER_DEV\x10\x032\x8d\x01\n" +
+	"\vAuthService\x12=\n" +
+	"\x06SignIn\x12\x15.api.v1.SignInRequest\x1a\x16.api.v1.SignInResponse\"\x04\x80\xb5\x18\x01\x12?\n" +
 	"\aSignOut\x12\x16.api.v1.SignOutRequest\x1a\x17.api.v1.SignOutResponse\"\x03\x90\x02\x02B|\n" +
 	"\n" +
 	"com.api.v1B\tAuthProtoP\x01Z*telephone.computer/shared/gen/api/v1;apiv1\xa2\x02\x03AXX\xaa\x02\x06Api.V1\xca\x02\x06Api\\V1\xe2\x02\x12Api\\V1\\GPBMetadata\xea\x02\aApi::V1b\x06proto3"
@@ -343,6 +343,7 @@ func file_api_v1_auth_proto_init() {
 		return
 	}
 	file_api_v1_device_proto_init()
+	file_api_v1_options_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -3,17 +3,20 @@ syntax = "proto3";
 package api.v1;
 
 import "api/v1/device.proto";
+import "api/v1/options.proto";
 import "buf/validate/validate.proto";
 import "privacy/v1/privacy.proto";
 
 // AuthService signs a person in with an identity provider, and out (RFC §7.7). SignIn is the one call that carries no
-// session: every other call carries the one SignIn returns, as the header Authorization: Bearer <session_token>, and
-// a call without a live session is refused with Unauthenticated before its body is read.
+// session (session_free): every other call carries the one SignIn returns, as the header Authorization: Bearer
+// <session_token>, and a call without a live session is refused with Unauthenticated before its body is read.
 service AuthService {
   // SignIn checks a provider's ID token and signs the device in: it starts a session bound to a new device of the
   // person the token names, who is created at their first sign-in. A token that does not pass, or a provider this
   // server does not offer, answers Unauthenticated; the provider's keys out of reach answer Unavailable.
-  rpc SignIn(SignInRequest) returns (SignInResponse);
+  rpc SignIn(SignInRequest) returns (SignInResponse) {
+    option (session_free) = true;
+  }
   // SignOut ends the caller's session and signs its device out, as DeviceService.Revoke does another device, and
   // answers as Revoke does. The session ends at once, so after Unavailable a retry is refused as signed out.
   rpc SignOut(SignOutRequest) returns (SignOutResponse) {

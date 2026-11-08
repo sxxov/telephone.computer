@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "google/protobuf/descriptor.proto";
+
+extend google.protobuf.MethodOptions {
+  // The method needs no session: a call to it carries none, and the server admits it without one. A call to any other
+  // method without a live session is refused with Unauthenticated before its body is read. The server's session gate
+  // and the core's client both read it.
+  bool session_free = 50000;
+}
