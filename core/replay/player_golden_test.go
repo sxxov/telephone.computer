@@ -15,7 +15,8 @@ import (
 
 // A seed case replays through whatsmeow's event-handler interface into a stub sink, the Matrix side's stand-in, the same way
 // every time. What the sink saw is the golden: output made from a recording, so it carries the Approver's stamp for its
-// exact bytes, like the recording (go run ./core/replay/cmd/review -approve after -update).
+// exact bytes, like the recording (go run ./core/replay/cmd/review -approve after -update), which
+// TestEveryCommittedRecordingIsReviewed holds every golden under testdata/<network>/ to.
 func TestASeedCaseReplaysIntoASinkTheSameEveryTime(t *testing.T) {
 	t.Parallel()
 	_, entries, err := readCase(replaytest.Path(replaytest.Root(t), whatsApp, "phone-sends"))
@@ -29,11 +30,7 @@ func TestASeedCaseReplaysIntoASinkTheSameEveryTime(t *testing.T) {
 	if again, err := played(entries); err != nil || again != first {
 		t.Fatalf("a second replay of the case saw %q (%v), not %q", again, err, first)
 	}
-	golden := "testdata/whatsapp/phone-sends.golden"
-	goldentest.Check(t, golden, []byte(first))
-	if err := CheckReviewed(golden); err != nil {
-		t.Error(err)
-	}
+	goldentest.Check(t, "testdata/whatsapp/phone-sends.golden", []byte(first))
 }
 
 // played replays entries into a fresh sink, and returns what the sink saw.

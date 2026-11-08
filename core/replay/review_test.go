@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +31,66 @@ func TestEveryCommittedRecordingIsReviewed(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	problems, err := unstampedOutput("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range problems {
+		t.Error(problem)
+	}
+}
+
+// reviewedLists are the goldens at the top of testdata: the field lists the scrubber's rules decide, made from
+// whatsmeow's types, not from a recording, and reviewed as a diff.
+var reviewedLists = []string{"kept-fields.golden", "size-fields.golden", "structure-fields.golden"}
+
+// unstampedOutput is every problem with the output made from recordings under testdata: a file in a network's folder
+// (testdata/<network>/...) without the Approver's stamp for its bytes, and a golden at the top that is not one of the
+// reviewed lists, which would escape the stamp. A replay golden is stamped whichever test writes it.
+func unstampedOutput(testdata string) ([]string, error) {
+	var problems []string
+	err := filepath.WalkDir(testdata, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(path) == ".review" {
+			return err
+		}
+		if filepath.Dir(path) == filepath.Clean(testdata) {
+			if filepath.Ext(path) == ".golden" && !slices.Contains(reviewedLists, entry.Name()) {
+				problems = append(problems, path+": a golden made from a recording goes under testdata/<network>/")
+			}
+			return nil
+		}
+		if err := CheckReviewed(path); err != nil {
+			problems = append(problems, err.Error())
+		}
+		return nil
+	})
+	return problems, err
+}
+
+// Output made from a recording is held to the Approver's stamp by where it sits, not by the test that writes it: an
+// unstamped or stale golden in a network's folder fails, as does a golden at the top that is no reviewed list.
+func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
+	t.Parallel()
+	testdata := t.TempDir()
+	stamped, unstamped := filepath.Join(testdata, "whatsapp", "a.golden"), filepath.Join(testdata, "whatsapp", "deep", "b.golden")
+	stale, stray := filepath.Join(testdata, "whatsapp", "c.golden"), filepath.Join(testdata, "d.golden")
+	err := errors.Join(os.MkdirAll(filepath.Dir(unstamped), 0o755), os.WriteFile(stamped, []byte("a\n"), 0o600),
+		os.WriteFile(unstamped, []byte("b\n"), 0o600), os.WriteFile(stale, []byte("c\n"), 0o600),
+		os.WriteFile(stray, []byte("d\n"), 0o600), os.WriteFile(filepath.Join(testdata, reviewedLists[0]), nil, 0o600))
+	err = errors.Join(err, ApproveOutput(stamped, Approver, time.Now()), ApproveOutput(stale, Approver, time.Now()),
+		os.WriteFile(stale, []byte("c, changed\n"), 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems, err := unstampedOutput(testdata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(problems, "\n")
+	if len(problems) != 3 || !strings.Contains(joined, unstamped) || !strings.Contains(joined, stale) ||
+		!strings.Contains(joined, stray) {
+		t.Errorf("found %q; want the unstamped, the stale and the stray golden", problems)
+	}
 }
 
 // rewrite changes typed values in a recording, line by line, and writes each
