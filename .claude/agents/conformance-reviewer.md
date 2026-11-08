@@ -1,6 +1,6 @@
 ---
 name: conformance-reviewer
-description: Per-merge reviewer that checks a diff against its recipe, its reference module and the audit, without the author's summary. Use on every branch with code or config before it merges.
+description: Per-merge reviewer that checks a diff against its recipe, its reference module and the audit, without the author's summary. Use when the `start-conformance-review` recipe starts it.
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -1578,6 +1578,7 @@ names no longer exists.**
 | `change-prompt-or-model` | An extraction prompt revision with evals |
 | `add-lint-rule` | The `sensitive` analyzer |
 | `refactor-proposal` | A template of at most 40 lines: the duplicate or friction (`path:line`), its owner, the steps, the audit delta |
+| `start-conformance-review` | The delivery lead's side of the reviewer prompt: the input files and the prompt itself |
 | `review-conformance` | The reviewer prompt (§11.5) |
 | `deploy-and-operate` | Staging deploy, restore drill, secrets |
 

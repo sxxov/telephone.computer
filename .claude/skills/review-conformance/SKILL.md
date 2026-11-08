@@ -1,22 +1,9 @@
 ---
 name: review-conformance
-description: Review a branch before it merges for a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary. Use on every branch with code or config, before the gate.
+description: Review a branch before it merges for a second implementation, a guard outside a boundary or a hand-written type, from its diff and the audit and never its author's summary. Use as the conformance reviewer, on the delivery lead's prompt. To start a review: the `start-conformance-review` recipe.
 ---
 
 # Review a branch's conformance
-
-## Starting it (the delivery lead)
-1. Skip a branch whose files (`git diff --name-only main...<branch>`) are all Markdown under `docs/` or `.claude/`.
-2. Once `git -C <worktree> status --short` prints nothing, write the inputs, unread, to a folder `<dir>`:
-   `git diff main...<branch> --output=<dir>/<branch>.diff`, `mise -C <worktree> run audit --diff > <dir>/<branch>.audit`
-   and `git log --reverse --format=%h --name-only main..<branch> --output=<dir>/<branch>.commits`.
-3. Start the role (Agent tool, `subagent_type` `conformance-reviewer`) with only this prompt: "Run the
-   `review-conformance` recipe. Diff: <file>. Commits: <file>. Audit: <file>. Worktree: <path>. Kind of change: the
-   <name> recipe (or RFC §<n> while it has none). Same gate: <the other branches' diff files, or none>, merging in this
-   order: <the branches, this one included>." Never add the author's report, the ticket's text or a commit message.
-4. Review before `mise run gate`: only a branch with a PASS, or skipped in step 1, joins a gate batch.
-5. BLOCK: send the findings to the author word for word, and review again once the diff changes. PROPOSE lines go to
-   the chief architect, who decides them within a day.
 
 ## Steps
 1. Read the diff file: it is the change. Never run git: a commit message is the author's summary. The branch's files,
@@ -27,11 +14,14 @@ description: Review a branch before it merges for a second implementation, a gua
    derived value from the same inputs is a second implementation (item 2) under any name, digest domain or package.
 4. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
    (RFC §8.3) and `tools/internal/scope/scope.go#Harness` (tests only). A tool's own flags and files are its boundary.
+   App code under `ios/` and `android/` has no boundary of its own: the core's values reach it as generated types
+   (RFC §8.3's Core ↔ UI row), so a clamp or re-check there is item 3 too.
 5. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns: a copy anywhere
    but its declaration is item 4, restated in a message or comment too; fix: use or name it. A limit (RFC §8.4) is any
-   Go constant of ours bounding a size, count, time or rate (a timeout, interval, window, backoff or cap). An upstream
-   default prose only describes is none; one our code computes with gets one constant of ours. An upstream export is
-   named where the copying package imports or links it, else in its comment (`tools/binaries/main.go#sqliteMagic`).
+   Go constant of ours, or bare literal in `core/`, `server/` or `shared/`, bounding a size, count, time or rate (a
+   timeout, interval, window, backoff or cap); a literal's fix: a constant in its owning package. An upstream default
+   prose only describes is none; one our code computes with gets one constant of ours. An upstream export is named where
+   the copying package imports or links it, else in its comment (`tools/binaries/main.go#sqliteMagic`).
 6. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a
