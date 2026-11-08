@@ -11,13 +11,23 @@ const commitPass = 10 * time.Second
 
 // Run runs passes while the app is in the foreground, and returns once ctx ends. It passes at once, then again when
 // the next window is due, when Kick is called, or after a commit to core.sqlite, at most once every commitPass: a
-// commit sooner than that waits out the rest. chats names, at each pass, the chats the server takes windows of. A
-// pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its windows.
-func (s *Sync) Run(ctx context.Context, chats func() []string) {
+// commit sooner than that waits out the rest. state reads the chats assigned (Refresh, in the core) before the first
+// pass, after a Kick, and after a read that failed, which leaves the chats it returned with its error. A pass that
+// fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its windows.
+func (s *Sync) Run(ctx context.Context, state func(context.Context) (Assigned, error)) {
+	var (
+		assigned Assigned
+		read     bool // the last read of the state succeeded
+	)
 	for {
 		// Taken before the pass, so a message written while it runs starts the next.
 		commit, began := s.store.NextCommit(), time.Now()
-		next, err := s.Pass(ctx, chats(), true)
+		if stale := s.stale.Swap(false); !read || stale {
+			var err error
+			assigned, err = state(ctx)
+			read = err == nil
+		}
+		next, err := s.Pass(ctx, assigned, true)
 		if ctx.Err() != nil {
 			return
 		}
@@ -28,11 +38,12 @@ func (s *Sync) Run(ctx context.Context, chats func() []string) {
 	}
 }
 
-// Kick starts Run's next pass at once, as when the device is back online, and makes the next pass, Run's or any
-// other, upload at once each window a failed upload holds back: the failure was most likely the network's. A window
-// the server named a time for keeps it. Kick never waits.
+// Kick starts Run's next pass at once, as when the device is back online, after Run reads the server's state again,
+// and makes the next pass, Run's or any other, upload at once each window a failed upload holds back: the failure was
+// most likely the network's. A window the server named a time for keeps it. Kick never waits.
 func (s *Sync) Kick() {
 	s.retry.Store(true)
+	s.stale.Store(true)
 	select {
 	case s.kick <- struct{}{}:
 	default:

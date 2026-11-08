@@ -2,7 +2,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	coresync "telephone.computer/core/sync"
 )
 
 // uploading is the foreground's upload loop, the memory windows' Run, on a goroutine of its own.
@@ -13,7 +16,7 @@ type uploading struct {
 }
 
 // startUploads starts the foreground's upload loop with ctx's values, unless it runs already or the core names no
-// server. The caller has the turn.
+// server. The loop reads the server's state for the chats it uploads (Sync.Refresh). The caller has the turn.
 func (c *Core) startUploads(ctx context.Context) {
 	windows := c.windows.Load()
 	if windows == nil || c.life.uploads != nil {
@@ -23,7 +26,7 @@ func (c *Core) startUploads(ctx context.Context) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		windows.Run(ctx, c.chats)
+		windows.Run(ctx, windows.Refresh)
 	}()
 	c.life.uploads = &uploading{stop: stop, done: done}
 }
@@ -44,15 +47,22 @@ func (c *Core) stopUploads(ctx context.Context) {
 	}
 }
 
-// uploadPass runs one pass of the memory windows within ctx, away from the foreground, so no live upload waits for
-// its summary, unless the core names no server. It fails as the pass does, unless ctx ended it: a pass that ran out of
-// time did what it could, and the next catches up the rest.
+// uploadPass reads the server's state, then runs one pass of the memory windows for the chats it assigns, within ctx,
+// away from the foreground, so no live upload waits for its summary, unless the core names no server. A read that
+// fails leaves the chats the state the device holds assigns, which the pass uploads all the same; signed out, there is
+// nothing to upload. It fails as the read or the pass does, unless ctx ended them: a pass that ran out of time did
+// what it could, and the next catches up the rest.
 func (c *Core) uploadPass(ctx context.Context) error {
 	windows := c.windows.Load()
 	if windows == nil {
 		return nil
 	}
-	if _, err := windows.Pass(ctx, c.chats(), false); err != nil && ctx.Err() == nil {
+	assigned, err := windows.Refresh(ctx)
+	if errors.Is(err, coresync.ErrSignedOut) {
+		err = nil
+	}
+	_, passed := windows.Pass(ctx, assigned, false)
+	if err := errors.Join(err, passed); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("wake: upload the memory windows: %w", err)
 	}
 	return nil

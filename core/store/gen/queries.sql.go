@@ -127,6 +127,34 @@ func (q *Queries) ChatEnd(ctx context.Context, id int64) (ChatEndRow, error) {
 	return i, err
 }
 
+const chatKeys = `-- name: ChatKeys :many
+SELECT key FROM chat ORDER BY id
+`
+
+// ChatKeys is the key of every chat: those a Space with Select All on assigns.
+func (q *Queries) ChatKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, chatKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const chatKind = `-- name: ChatKind :one
 SELECT kind FROM chat WHERE id = ?
 `
@@ -475,6 +503,51 @@ DELETE FROM upload
 // out: a chat the next user's state lists plans afresh, from its first row.
 func (q *Queries) ForgetEveryUpload(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, forgetEveryUpload)
+	return err
+}
+
+const forgetPlan = `-- name: ForgetPlan :exec
+DELETE FROM plan WHERE chat_id = ?
+`
+
+// ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused, once
+// newer state lists it.
+func (q *Queries) ForgetPlan(ctx context.Context, chatID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetPlan, chatID)
+	return err
+}
+
+const forgetServerState = `-- name: ForgetServerState :exec
+DELETE FROM server_state
+`
+
+func (q *Queries) ForgetServerState(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetServerState)
+	return err
+}
+
+const forgetUnassignedPlans = `-- name: ForgetUnassignedPlans :exec
+DELETE FROM plan WHERE chat_id IN (
+  SELECT id FROM chat WHERE key NOT IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+)
+`
+
+func (q *Queries) ForgetUnassignedPlans(ctx context.Context, keys string) error {
+	_, err := q.db.ExecContext(ctx, forgetUnassignedPlans, keys)
+	return err
+}
+
+const forgetUnassignedUploads = `-- name: ForgetUnassignedUploads :exec
+DELETE FROM upload WHERE chat_id IN (
+  SELECT id FROM chat WHERE key NOT IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+)
+`
+
+// ForgetUnassignedUploads and ForgetUnassignedPlans forget the windows, unsent, and the plan of each chat but those of
+// keys, a JSON array of chat keys: those the server's state no longer assigns to an active Space of the user's. A chat
+// assigned again plans afresh, from its first row.
+func (q *Queries) ForgetUnassignedUploads(ctx context.Context, keys string) error {
+	_, err := q.db.ExecContext(ctx, forgetUnassignedUploads, keys)
 	return err
 }
 
@@ -1134,6 +1207,39 @@ func (q *Queries) SentPart(ctx context.Context, arg SentPartParams) error {
 	return err
 }
 
+const serverState = `-- name: ServerState :many
+SELECT etag, state FROM server_state
+`
+
+type ServerStateRow struct {
+	Etag  string
+	State []byte
+}
+
+// ServerState is the server's state as the device last read it, and its ETag: no row before the first read.
+func (q *Queries) ServerState(ctx context.Context) ([]ServerStateRow, error) {
+	rows, err := q.db.QueryContext(ctx, serverState)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServerStateRow
+	for rows.Next() {
+		var i ServerStateRow
+		if err := rows.Scan(&i.Etag, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAccountSelf = `-- name: SetAccountSelf :exec
 UPDATE account SET self_id = ? WHERE id = ?
 `
@@ -1343,6 +1449,21 @@ type SetPlannedParams struct {
 
 func (q *Queries) SetPlanned(ctx context.Context, arg SetPlannedParams) error {
 	_, err := q.db.ExecContext(ctx, setPlanned, arg.PlannedSeq, arg.ChatID)
+	return err
+}
+
+const setServerState = `-- name: SetServerState :exec
+INSERT INTO server_state (id, etag, state) VALUES (1, ?1, ?2)
+ON CONFLICT (id) DO UPDATE SET etag = excluded.etag, state = excluded.state
+`
+
+type SetServerStateParams struct {
+	Etag  string
+	State []byte
+}
+
+func (q *Queries) SetServerState(ctx context.Context, arg SetServerStateParams) error {
+	_, err := q.db.ExecContext(ctx, setServerState, arg.Etag, arg.State)
 	return err
 }
 

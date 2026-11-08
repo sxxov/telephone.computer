@@ -104,6 +104,12 @@ type SchemaMigration struct {
 	AppliedAt string
 }
 
+type ServerState struct {
+	ID    int64
+	Etag  string
+	State []byte
+}
+
 type Upload struct {
 	ID        int64
 	WindowKey string

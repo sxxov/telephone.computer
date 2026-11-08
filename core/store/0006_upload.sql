@@ -36,3 +36,12 @@ CREATE TABLE upload (
 ) STRICT;
 
 CREATE INDEX upload_due ON upload (next_at);
+
+-- The server's state (GetState, RFC §7.8) as the device last read it: one row, the answer as the server encoded it and
+-- its ETag, which the next read sends. Which chats the planner plans is built from it alone (core/sync's Assigned).
+CREATE TABLE server_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  etag TEXT NOT NULL,
+  -- The GetStateResponse, in protobuf.
+  state BLOB NOT NULL
+) STRICT;

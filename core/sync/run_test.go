@@ -27,7 +27,7 @@ func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (wind
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		windows.Run(ctx, func() []string { return []string{chatKey} })
+		windows.Run(ctx, func(context.Context) (Assigned, error) { return assigned(chatKey), nil })
 	}()
 	return windows, stub, func() {
 		cancel()

@@ -17,6 +17,7 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
+	"telephone.computer/shared/procedure"
 )
 
 // ErrSignedOut fails a call the device has no session for: the host's keychain holds no session token. A keychain the
@@ -44,7 +45,8 @@ const (
 // carrying the session token the host's keychain holds and running within its own deadline. Nothing relies on a
 // library's default: the HTTP client sets no timeout, so each call's deadline alone bounds it.
 type Client struct {
-	chat apiv1connect.ChatServiceClient
+	chat  apiv1connect.ChatServiceClient
+	state apiv1connect.StateServiceClient
 }
 
 // NewClient returns the client of the server at baseURL (StartRequest.server_url) over transport, which is
@@ -60,7 +62,27 @@ func NewClient(transport http.RoundTripper, baseURL string, host corev1.Platform
 		return http.ErrUseLastResponse
 	}}
 	opts := connect.WithClientOptions(connect.WithInterceptors(session(host)), connect.WithReadMaxBytes(answerBytesMax))
-	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts)}, nil
+	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts),
+		state: apiv1connect.NewStateServiceClient(hc, baseURL, opts, connect.WithHTTPGet())}, nil
+}
+
+// GetState reads the server's state (RFC §7.8) with HTTP GET within callOverhead, naming etag, the ETag of the state
+// the device holds ("" for none), in If-None-Match: it returns the state with its ETag, or nil when it is unchanged.
+func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResponse, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, callOverhead)
+	defer cancel()
+	ctx, call := connect.NewClientContext(ctx)
+	if etag != "" {
+		call.RequestHeader().Set("If-None-Match", etag)
+	}
+	state, err := c.state.GetState(ctx, &apiv1.GetStateRequest{})
+	switch {
+	case connect.IsNotModifiedError(err):
+		return nil, etag, nil
+	case err != nil:
+		return nil, "", err
+	}
+	return state, call.ResponseHeader().Get("Etag"), nil
 }
 
 // emulatorHost is the address at which an Android emulator reaches its host's loopback.
@@ -108,10 +130,14 @@ func (c *Client) UploadWindow(ctx context.Context, req *apiv1.UploadWindowReques
 // session sets each call's Authorization to the session token, read from the host's keychain within the call's own
 // deadline. A keychain that holds none (Missing) fails the call with ErrSignedOut before it is sent; one that cannot be
 // read, such as before the device's first unlock, fails it with the host's error, and an answer with no outcome with
-// errNoOutcome. Only Missing signs the device out.
+// errNoOutcome. Only Missing signs the device out. A call to a method that needs no session (procedure.SessionFree)
+// carries none, and reads nothing.
 func session(host corev1.PlatformHostService) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			if procedure.SessionFree(req.Spec().Procedure) {
+				return next(ctx, req)
+			}
 			read, err := host.ReadSecret(ctx, &corev1.ReadSecretRequest{Secret: corev1.Secret_SECRET_SESSION_TOKEN})
 			if err != nil {
 				return nil, fmt.Errorf("read the session token: %w", err)

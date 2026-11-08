@@ -339,6 +339,39 @@ DELETE FROM upload;
 -- name: ForgetEveryPlan :exec
 DELETE FROM plan;
 
+-- ForgetPlan forgets where a chat's plan stands, so it plans afresh, from its first row: a chat the server refused, once
+-- newer state lists it.
+-- name: ForgetPlan :exec
+DELETE FROM plan WHERE chat_id = ?;
+
+-- ForgetUnassignedUploads and ForgetUnassignedPlans forget the windows, unsent, and the plan of each chat but those of
+-- keys, a JSON array of chat keys: those the server's state no longer assigns to an active Space of the user's. A chat
+-- assigned again plans afresh, from its first row.
+-- name: ForgetUnassignedUploads :exec
+DELETE FROM upload WHERE chat_id IN (
+  SELECT id FROM chat WHERE key NOT IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
+);
+
+-- name: ForgetUnassignedPlans :exec
+DELETE FROM plan WHERE chat_id IN (
+  SELECT id FROM chat WHERE key NOT IN (SELECT value FROM json_each(CAST(@keys AS TEXT)))
+);
+
+-- ChatKeys is the key of every chat: those a Space with Select All on assigns.
+-- name: ChatKeys :many
+SELECT key FROM chat ORDER BY id;
+
+-- ServerState is the server's state as the device last read it, and its ETag: no row before the first read.
+-- name: ServerState :many
+SELECT etag, state FROM server_state;
+
+-- name: SetServerState :exec
+INSERT INTO server_state (id, etag, state) VALUES (1, @etag, @state)
+ON CONFLICT (id) DO UPDATE SET etag = excluded.etag, state = excluded.state;
+
+-- name: ForgetServerState :exec
+DELETE FROM server_state;
+
 -- UploadFailed records an upload that failed, and when to try again.
 -- name: UploadFailed :exec
 UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = failures + 1 WHERE id = @id;

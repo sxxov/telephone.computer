@@ -38,13 +38,49 @@ const server = "https://api.telephone.test"
 // chatKey is the assigned chat whose one window each case uploads.
 const chatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
 
-// uploadedAt is when each request stub was sent came, since start.
+// uploadedAt is when each upload stub was sent came, since start.
 func uploadedAt(stub *http.Client, start time.Time) []time.Duration {
 	var out []time.Duration
 	for _, sent := range httpstub.SentTo(stub) {
-		out = append(out, sent.At.Sub(start))
+		if sent.URL == server+apiv1connect.ChatServiceUploadWindowProcedure {
+			out = append(out, sent.At.Sub(start))
+		}
 	}
 	return out
+}
+
+// states is the server answering n reads of its state, with HTTP GET: the first with a state at version 1 whose one
+// Space, paid for with no end, assigns chatKey's chat, and each after it, which names that state's ETag, with Not
+// Modified; then the uploads of seeded(sentAt)'s window, each answered in turn from answers (answer).
+func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
+	body, err := proto.Marshal(&apiv1.GetStateResponse{StateVersion: 1,
+		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: []string{chatKey}}}})
+	if err != nil {
+		return nil, err
+	}
+	url := server + apiv1connect.StateServiceGetStateProcedure + "?connect=v1&base64=1&encoding=proto&message="
+	var out []httpstub.Exchange
+	for i := range n {
+		etag, res := "", httpstub.Response{Status: http.StatusOK,
+			Header: http.Header{"Content-Type": {"application/proto"}, "Etag": {`"1"`}}, Body: body}
+		if i > 0 {
+			etag, res = `"1"`, httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {`"1"`}}}
+		}
+		out = append(out, httpstub.Checked(http.MethodGet, url, func(header http.Header, _ []byte) error {
+			if got := header.Get("If-None-Match"); got != etag {
+				return fmt.Errorf("If-None-Match is %q, want %q", got, etag)
+			}
+			return nil
+		}, res))
+	}
+	for _, res := range answers {
+		e, err := answer(sentAt, res)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // signedIn is the app as the platform host, signed in to our server, in UTC.
@@ -131,27 +167,28 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		noServer bool
+		reads    int // of the server's state
 		answers  []*apiv1.UploadWindowResponse
 		steps    []timed
 		uploads  []time.Duration
 	}{
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {
-			answers: []*apiv1.UploadWindowResponse{pending, receipt},
+			reads: 2, answers: []*apiv1.UploadWindowResponse{pending, receipt},
 			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, foreground}},
 			uploads: []time.Duration{0, 2 * time.Minute},
 		},
 		"a refresh uploads once its connections are done": {
-			answers: []*apiv1.UploadWindowResponse{receipt},
+			reads: 1, answers: []*apiv1.UploadWindowResponse{receipt},
 			steps:   []timed{{0, refresh(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"a doorbell uploads once its login's connection is done": {
-			answers: []*apiv1.UploadWindowResponse{receipt},
+			reads: 1, answers: []*apiv1.UploadWindowResponse{receipt},
 			steps:   []timed{{0, withoutBackgroundSync}, {0, ring(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
-		"back online, a window a failed upload holds back uploads at once": {
-			answers: []*apiv1.UploadWindowResponse{nil, receipt},
+		"back online, the state is read again, and a window a failed upload holds back uploads at once": {
+			reads: 2, answers: []*apiv1.UploadWindowResponse{nil, receipt},
 			steps:   []timed{{0, foreground}, {time.Second, network(true)}},
 			uploads: []time.Duration{0, time.Second},
 		},
@@ -170,16 +207,12 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				sentAt := a.start.Add(-time.Hour)
-				var exchanges []httpstub.Exchange
-				for _, res := range tc.answers {
-					e, err := answer(sentAt, res)
-					if err != nil {
-						t.Fatal(err)
-					}
-					exchanges = append(exchanges, e)
+				exchanges, err := states(tc.reads, sentAt, tc.answers)
+				if err != nil {
+					t.Fatal(err)
 				}
 				stub := httpstub.New(t, exchanges...)
-				c.host, c.transport, c.assigned = signedIn(), stub.Transport, func() []string { return []string{chatKey} }
+				c.host, c.transport = signedIn(), stub.Transport
 				url := server
 				if tc.noServer {
 					url = ""

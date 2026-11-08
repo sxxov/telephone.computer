@@ -49,10 +49,7 @@ type Core struct {
 	windows atomic.Pointer[coresync.Sync]
 	// transport carries the core's calls to our server: shared/direct's, with no proxy, or a test's strict stub.
 	transport http.RoundTripper
-	// assigned lists, by chat key, the chats assigned to an active Space of the user's, whose new messages the memory
-	// windows plan. It is nil until the core keeps the server's state (GetState), so no window is planned.
-	assigned func() []string
-	life     lifecycle
+	life      lifecycle
 }
 
 var _ corev1.API = (*Core)(nil)
@@ -89,14 +86,6 @@ func (c *Core) Start(ctx context.Context, req *corev1.StartRequest) (*corev1.Sta
 		c.windows.Store(coresync.New(s, client, c.host))
 	}
 	return &corev1.StartResponse{}, nil
-}
-
-// chats is what assigned lists, or none.
-func (c *Core) chats() []string {
-	if c.assigned == nil {
-		return nil
-	}
-	return c.assigned()
 }
 
 // ObserveTimeline sends the complete first snapshot of the chat's window from core.sqlite, then its keyed changes as

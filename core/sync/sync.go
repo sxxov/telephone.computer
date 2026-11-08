@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -33,6 +32,8 @@ type Sync struct {
 	kick chan struct{}
 	// retry is set from a Kick until the next pass makes what failures held back due.
 	retry atomic.Bool
+	// stale is set from a Kick until Run reads the server's state again.
+	stale atomic.Bool
 }
 
 // New returns the memory windows of core.sqlite, uploaded through client. host names the device's time zone, in which
@@ -41,35 +42,31 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 	return &Sync{store: s, client: client, host: host, turn: make(chan struct{}, 1), kick: make(chan struct{}, 1)}
 }
 
-// Pass plans the new messages of chats, by chat key the chats assigned to an active Space of the user's, then uploads
-// up to passUploads of their windows that are due, live first and the most recently active chats first. It returns
-// when their next window is due: by now when more are due already, zero when none waits. In the foreground a live
-// upload waits for its processing (liveWait), so its summary arrives in the answer.
+// Pass plans the new messages of the chats assigned, those of Spaces of the user's paid for now, then uploads up to
+// passUploads of their windows that are due, live first and the most recently active chats first. It returns when
+// their next window is due: by now when more are due already, zero when none waits. In the foreground a live upload
+// waits for its processing (liveWait), so its summary arrives in the answer.
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. An upload the
 // device cannot authenticate, with a keychain it cannot read or with a session the server revoked, ends the pass with
 // its error and leaves the window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window
 // and every chat's plan, the user's who signed out.
-func (s *Sync) Pass(ctx context.Context, chats []string, foreground bool) (time.Time, error) {
+func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
 	case <-ctx.Done():
 		return time.Time{}, context.Cause(ctx)
 	}
 	defer func() { <-s.turn }()
-	if len(chats) == 0 {
-		return time.Time{}, nil
-	}
-	b, err := json.Marshal(chats)
+	keys, err := s.keys(ctx, assigned)
 	if err != nil {
 		return time.Time{}, err
 	}
-	keys := string(b)
-	if err := s.plan(ctx, keys); err != nil {
+	if err := s.plan(ctx, keys, assigned.version); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.upload(ctx, keys, foreground); err != nil {
+	if err := s.upload(ctx, keys, assigned.version, foreground); err != nil {
 		return time.Time{}, err
 	}
 	var next int64

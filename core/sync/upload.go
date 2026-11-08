@@ -26,7 +26,7 @@ const (
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
 // After a Kick it first makes due each window a failed upload holds back. Signed out, it forgets every window and plan
 // (signedOut).
-func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
+func (s *Sync) upload(ctx context.Context, keys string, version uint64, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 			return q.RetryFailedUploads(ctx, time.Now().UnixMilli())
@@ -44,7 +44,7 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 		return err
 	}
 	for _, u := range due {
-		switch err := s.uploadOne(ctx, u, foreground); {
+		switch err := s.uploadOne(ctx, u, version, foreground); {
 		case errors.Is(err, errUnreachable), errors.Is(err, errNotAssigned):
 			return nil
 		case errors.Is(err, ErrSignedOut):
@@ -56,14 +56,18 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 	return nil
 }
 
-// signedOut forgets every window, unsent, and every chat's plan, in one write: they are the user's who signed out,
-// and no window of theirs goes to the next user's account. A chat the next user's state lists plans afresh.
+// signedOut forgets every window, unsent, every chat's plan and the server's state, in one write: they are the user's
+// who signed out, and no window of theirs goes to the next user's account. A chat the next user's state lists plans
+// afresh.
 func (s *Sync) signedOut(ctx context.Context) error {
 	return s.store.Write(ctx, func(q *coredb.Queries) error {
 		if err := q.ForgetEveryUpload(ctx); err != nil {
 			return err
 		}
-		return q.ForgetEveryPlan(ctx)
+		if err := q.ForgetEveryPlan(ctx); err != nil {
+			return err
+		}
+		return q.ForgetServerState(ctx)
 	})
 }
 
@@ -83,7 +87,7 @@ var (
 // in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
 // window would fail alike; an upload never made, because the pass ended or the device cannot authenticate, ends it
 // with the window as it was. A refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
-func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground bool) error {
+func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, version uint64, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
 		return err
@@ -105,7 +109,7 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 		refused != nil && (refused.Code() == connect.CodeInvalidArgument || refused.Code() == connect.CodeFailedPrecondition):
 		return s.store.Write(ctx, func(q *coredb.Queries) error { return q.AcknowledgeUpload(ctx, u.ID) })
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
-		return s.refuseChat(ctx, u.ChatID)
+		return s.refuseChat(ctx, u.ChatID, version)
 	}
 	if wait, named := asked(res, refused); named {
 		return s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -126,14 +130,15 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 }
 
 // refuseChat forgets every window of a chat the server refused as in no active Space of the user's, and holds the
-// chat, which plans nothing until newer state lists it (RefuseChat); then it ends the pass (errNotAssigned). No
-// window of the chat is sent again on the state that listed it.
-func (s *Sync) refuseChat(ctx context.Context, chatID int64) error {
+// chat under version, that of the state that listed it, so it plans nothing until a newer state lists it
+// (RefuseChat); then it ends the pass (errNotAssigned). No window of the chat is sent again on the state that listed
+// it.
+func (s *Sync) refuseChat(ctx context.Context, chatID int64, version uint64) error {
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		if err := q.ForgetUploads(ctx, chatID); err != nil {
 			return err
 		}
-		return q.RefuseChat(ctx, coredb.RefuseChatParams{ChatID: chatID})
+		return q.RefuseChat(ctx, coredb.RefuseChatParams{Version: int64(version), ChatID: chatID})
 	}); err != nil {
 		return err
 	}

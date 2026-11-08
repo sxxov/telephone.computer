@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"slices"
 	"time"
@@ -17,8 +18,8 @@ import (
 const planBatch = 2000
 
 // plan cuts the new messages of the chats of keys, the most recently active first, into upload rows, each due at
-// once. It reads the time zone first, since no host call waits inside a write.
-func (s *Sync) plan(ctx context.Context, keys string) error {
+// once, as the state at version assigns them. It reads the time zone first, since no host call waits inside a write.
+func (s *Sync) plan(ctx context.Context, keys string, version uint64) error {
 	zone, err := s.zone(ctx)
 	if err != nil {
 		return err
@@ -31,6 +32,17 @@ func (s *Sync) plan(ctx context.Context, keys string) error {
 		return err
 	}
 	for _, chat := range chats {
+		if chat.RefusedVersion.Valid {
+			// The server refused the chat on the state at RefusedVersion: it plans nothing until a newer one lists it,
+			// then afresh.
+			if version <= uint64(chat.RefusedVersion.Int64) {
+				continue
+			}
+			if err := s.store.Write(ctx, func(q *coredb.Queries) error { return q.ForgetPlan(ctx, chat.ID) }); err != nil {
+				return err
+			}
+			chat.LiveFrom, chat.PlannedSeq, chat.RefusedVersion = sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}
+		}
 		if err := s.planChat(ctx, chat, zone); err != nil {
 			return err
 		}
@@ -42,11 +54,10 @@ func (s *Sync) plan(ctx context.Context, keys string) error {
 // reader, then writes its windows and moves the chat's plan to the seq it read through, and writes nothing when the
 // plan does not move, as while a send holds it. The pass's turn makes it the plan's one writer, and a row that changes
 // in between is uploaded as it stands then. The first plan of a chat starts it: its messages sent from then on are
-// live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet. A
-// chat the server refused plans nothing.
+// live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet.
 func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *time.Location) error {
 	started, liveFrom, after := chat.LiveFrom.Valid, chat.LiveFrom.Int64, chat.PlannedSeq.Int64
-	if started && after >= chat.LastSeq || chat.RefusedVersion.Valid {
+	if started && after >= chat.LastSeq {
 		return nil
 	}
 	for {

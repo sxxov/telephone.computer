@@ -11,6 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/window"
@@ -81,6 +83,33 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A call to a method that needs no session carries none, and reads none from the keychain: signed out, it is sent.
+func TestACallThatNeedsNoSessionCarriesNone(t *testing.T) {
+	t.Parallel()
+	req := &apiv1.SignInRequest{Provider: apiv1.Provider_PROVIDER_DEV, IdToken: "id"}
+	body, err := proto.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := proto.Marshal(&apiv1.SignInResponse{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := httpstub.New(t, httpstub.Exchange{
+		Request: httpstub.Request{Method: http.MethodPost, URL: server + apiv1connect.AuthServiceSignInProcedure,
+			Body: body},
+		Response: httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
+			Body: answer},
+	})
+	auth := apiv1connect.NewAuthServiceClient(stub, server, connect.WithInterceptors(session(host{}.client())))
+	if _, err := auth.SignIn(t.Context(), req); err != nil {
+		t.Fatalf("SignIn signed out = %v; want it sent", err)
+	}
+	if got := bearers(stub); !slices.Equal(got, []string{""}) {
+		t.Errorf("SignIn carried %q; want no Authorization", got)
 	}
 }
 
