@@ -33,8 +33,7 @@ func assignedBy(state *apiv1.GetStateResponse, etag string, until time.Time) Ass
 	return Assigned{etag: etag, until: until, all: funded.GetSelectAll(), keys: funded.GetKeys()}
 }
 
-// keys is the chats a assigns, as the planner's queries read them: a JSON array of chat keys, every chat's under
-// Select All.
+// keys is the chats a assigns, as the planner's queries read them (keySet), every chat's under Select All.
 func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 	keys := a.keys
 	if a.all {
@@ -44,6 +43,16 @@ func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 		}); err != nil {
 			return "", err
 		}
+	}
+	return keySet(keys)
+}
+
+// keySet is keys as the queries read a set of chats: a JSON array, [] for none. Never null, which json_each reads as
+// one NULL row, so that key IN it matches nothing and key NOT IN it is true of no chat, and a state that funds none
+// would forget nothing.
+func keySet(keys []string) (string, error) {
+	if keys == nil {
+		keys = []string{}
 	}
 	b, err := json.Marshal(keys)
 	return string(b), err
@@ -77,7 +86,7 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 		return Assigned{}, err
 	}
 	a := assignedBy(state, tag, until)
-	keys, err := json.Marshal(a.keys)
+	keys, err := keySet(a.keys)
 	if err != nil {
 		return Assigned{}, err
 	}
@@ -93,10 +102,10 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 			another {
 			return err
 		}
-		if err := q.ForgetUnassignedUploads(ctx, string(keys)); err != nil {
+		if err := q.ForgetUnassignedUploads(ctx, keys); err != nil {
 			return err
 		}
-		return q.ForgetUnassignedPlans(ctx, string(keys))
+		return q.ForgetUnassignedPlans(ctx, keys)
 	})
 }
 

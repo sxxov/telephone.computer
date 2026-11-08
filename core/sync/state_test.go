@@ -98,17 +98,19 @@ func queued(t *testing.T, s *store.Store) []string {
 
 // A new state forgets the windows and the plan of each chat it no longer assigns. A state of another user's forgets
 // every window and plan: they are the user's whose state the device held, and none goes to the next user's account.
-// Each case reads a state that assigns both chats, plans both, then reads a newer state that assigns
-// windowtest.ChatKey's alone, and says which chats still have a window waiting and a plan.
+// Each case reads a state that assigns both chats, plans both, then reads a newer state that funds the chats it names,
+// and says which chats still have a window waiting and a plan.
 func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		user string // whose the newer state is
-		kept []string
+		user  string   // whose the newer state is
+		funds []string // the chats the newer state funds
+		kept  []string
 	}{
 		"the same user's state forgets the chat it no longer assigns": {user: windowtest.User,
-			kept: []string{windowtest.ChatKey}},
-		"another user's state forgets every chat": {user: "u-2"},
+			funds: []string{windowtest.ChatKey}, kept: []string{windowtest.ChatKey}},
+		"the same user's state that funds no chat forgets every chat": {user: windowtest.User},
+		"another user's state forgets every chat":                     {user: "u-2", funds: []string{windowtest.ChatKey}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -124,7 +126,7 @@ func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 					t.Fatal(err)
 				}
 				paid := windowtest.Paid(7, windowtest.ChatKey, other)
-				newer := windowtest.Paid(8, windowtest.ChatKey)
+				newer := windowtest.Paid(8, tc.funds...)
 				newer.UserId = tc.user
 				tag, err1 := windowtest.ETag(paid)
 				first, err2 := windowtest.State("", paid, time.Minute)
