@@ -50,8 +50,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
-| V2-11 | Build the server client, planner and upload queue | core-engineer | V2-06, V2-31 | G1 | in progress |
-| V2-07 | Feed the history ring | core-engineer | V2-03, V2-06, V2-11 | G2a | todo |
+| V2-07 | Feed the history ring | core-engineer | V2-03, V2-06 | G2a | todo |
 | V2-09 | Add the Meta canaries | mautrix-engineer | V2-05, O-3 | G2a | todo |
 | V2-08 | Make the replay suite a gate | test-architect | V2-03, V2-04, V2-27 | G2a | todo |
 | V2-29 | Complete `SpaceService`, `RegisterChats` and invites | server-engineer | V2-13 (invite email: O-8) | G1 | in progress |
@@ -61,7 +60,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
 | V2-42 | Report a real crash to Sentry with frames only | server-engineer | V2-30 | G5 | in progress |
-| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
+| V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-12, V2-15, V2-30 | G1 | todo |
 | V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | in progress |
@@ -87,6 +86,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | — | G4 | todo |
 | V2-61 | Fail a design system view with no board | tooling-engineer | V2-21 | G3 | todo |
 | V2-62 | Prove the logging analyzer's failing run, and refuse Attrs as a map key | tooling-engineer | — | G4 | todo |
+| V2-63 | Check the server URL each app build produces | tooling-engineer | — | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -471,36 +471,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   of its log and its recording (V2-31's core review).
 - **Done when.** It links, receives a live message and uploads a window to staging-v3.
 
-### V2-11 · Build the server client, planner and upload queue
-**Role** core-engineer · **With** server-engineer · **RFC** [§5.7](architecture/rfc-v3.md#57-talking-to-the-server) [§7.3](architecture/rfc-v3.md#73-work-model-the-device-is-the-durable-queue)
-- **Goal.** The phone is the durable queue: windows wait on the device until the server's receipt.
-- **Notes.** Generated Connect client with explicit deadlines. The planner cuts by day and token budget, live first,
-  newest chats first. `upload` rows have a stable `window_key`, and are re-uploaded after `next_at`. `GetState` and
-  `GetChatState` are refreshed with versions. The core gets the server URL in `Start`'s config, as it gets the data
-  directory (RFC §5.5); with the contracts engineer. `dev:ios` already sets `TelephoneServer`.
-
-  The core's first host call brings RFC §5.5's bound: the generated Go client's `PlatformHost` methods take a
-  context, each call runs on its own goroutine and is abandoned when the context ends, and no host call waits inside a
-  write transaction or under the lifecycle's lock. From V2-06's security review: a locked keychain is an error, never
-  "missing", so the core never takes a locked store for signed out (a sentence in host.proto); sign-out revokes on
-  the server before it deletes the secret; host implementations build their errors without the value.
-
-  The client is the second reader of the methods that need no session (`identity.Gate` is the first), so it promotes
-  that list to a method option in `schema/`, read by both through generated code. The core keeps a window until an
-  acknowledged receipt and re-uploads after `next_at`; an answer may carry a summary and a `next_at` together (RFC
-  §7.3).
-
-  From V2-02's security review (C10): `EditPart` and `DeletePart` (core/store/queries.sql) leave no change mark yet,
-  so the planner gets one it can read, and uploads edits and deletes so the memories citing them are invalidated.
-
-  From its round-2 security review, for the ticket that builds sign-in and sign-out: that command forgets the
-  device's windows, plans and server state before it deletes or writes the token. Until then, the core forgets them
-  when a new state's user differs from the held one. After the merge, the security engineer adds the device's upload
-  rules to product.md's T1 and T3: TLS only, no redirects, a 4 MiB answer limit, only assigned chats upload, and
-  participant names wrapped at the boundary.
-- **Done when.** L1 tests against the strict HTTP stub show a window surviving a restart of the stub and being
-  acknowledged once. The real exactly-once proof is G1 (V2-18).
-
 ### V2-29 · Complete `SpaceService`, `RegisterChats` and invites
 **Role** server-engineer · **RFC** [§7.6](architecture/rfc-v3.md#76-spaces-sharing-and-the-suggestion-cache) [§7.7](architecture/rfc-v3.md#77-identity-devices-billing-push-and-email) [§7.9](architecture/rfc-v3.md#79-api)
 - **Goal.** The server side of Spaces is whole before the flows that use it.
@@ -630,6 +600,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   - From its conformance review: `Index.root` and sensitive/reads.go's `root` differ only on package variables, `&` and
     method selections, and sensitive/index.go's `values` is `Index.Valued` plus test files' calls. Convert both when
     spread and taint move.
+  - From V2-62's security review, at low priority: slots finds no place for a map or channel whose type is a type
+    parameter (`M ~map[any]bool`, `C ~chan any`), since `Underlying()` gives the constraint. Use the constraint's
+    single term, promoting decoded.go's `terms` under the rule of two.
 - **Done when.** sensitive's and content's marked testdata pass unchanged, spread.go and taint.go are gone, and the
   security engineer has ruled on every verdict that changed.
 
@@ -656,6 +629,17 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     - The testdata comment at core/client/errs_test.go:11 still says forbidigo holds the rule.
 - **Done when.** The converted test fails on a run that drops the error. The map-key case is marked, and `mise run check`
   passes on main.
+
+### V2-63 · Check the server URL each app build produces
+**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** No app build talks to the server over plain http except a dev build over loopback.
+- **Notes.** From V2-11's tooling review: each round found one more route a URL takes into a build (mise's `[vars]`,
+  build-logic's conventions, next an `.xcconfig` through `-xcconfig` or project.yml's `configFiles`). Check what each
+  build produces instead: the built Info.plist's `TelephoneServer`, and the generated `BuildConfig.SERVER_URL`. Then
+  `tools/tasks_test.go`'s input rules can shrink to what the output check cannot see. Also from that review:
+  `varsTemplate`'s `[^}%]*` stops at a `}` or `%` inside a template's own string, so such a template is neither filled
+  in nor refused. Find each template by its close, then refuse any that names `vars`.
+- **Done when.** A marked case of each build type fails on a plain http URL from any input, and main passes.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -949,7 +933,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** `App.init` calls `Core.Start`, and `scenePhase` drives the adaptor. `NavigationStack` uses the generated
   routes. One `@Observable` view model per screen. The platform host covers keychain and time zone; the data
   directory goes to `Start`. Data at rest follows C102: keychain items after first unlock on this device only, backups
-  off, file protection, and no `isProtectedDataAvailable` gate. The security engineer reviews.
+  off, file protection, and no `isProtectedDataAvailable` gate. The security engineer reviews. The server URL goes to
+  `Start` from Info.plist's `TelephoneServer` alone, with a check that no Swift names another (V2-11's tooling
+  review).
 
   From V2-06's reviews:
   - The adaptor calls `beginBackgroundTask` before `Background`, passing now plus `backgroundTimeRemaining` while
@@ -1068,7 +1054,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   From V1-18's security review:
   - The app adds `INTERNET`. mise.toml's rule refuses a server URL that is not https, because Android's cleartext
     block does not reach Go's networking. `tools/tasks_test.go` holds it: only `dev:*` tasks override the URL, and
-    only to loopback or 10.0.2.2 (the chief architect's ruling on V2-11, 2026-11-09).
+    only to loopback; dev:android reaches the Mac through `adb reverse` (the chief architect's ruling on V2-11 and
+    security's on 10.0.2.2, 2026-11-09).
+  - Once the app passes the server URL to `Start`, it reads only `BuildConfig.SERVER_URL`, with a check that no
+    Kotlin names another (V2-11's tooling review).
   - With the security and tooling engineers: a test that fails if the manifest or either backup rule file loosens,
     and the T1 and NF-3 rows updated.
   - Before the next Robolectric or Roborazzi bump: resolve `android-all-instrumented` through a Gradle configuration
@@ -1196,8 +1185,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     account signs in again and gets a new id that isn't in `deletion_log`;
   - `openFile` turns on `secure_delete`, so revoked rows, deleted users' digests and deleted memories don't stay in
     the volume's free pages; the bucket's copies are already clean (V2-12's security review);
-  - on the phone, sign-out and erase delete every upload and plan row in `core.sqlite`, so a later sign-in uploads no
-    old queue (V2-11's security review);
+  - on the phone, sign-out and erase delete every upload and plan row in `core.sqlite`, and the held server state,
+    before the token is deleted or written, so a later sign-in uploads no old queue. Until then the core forgets them
+    when a new state's user differs from the held one (V2-11's security review);
   - a shared group two logins of one network are in is one chat today, owned by the first login, so erasing either
     takes or leaves the other's history. The chief architect's ruling on per-login chats feeds this design (V2-02's
     security review).
