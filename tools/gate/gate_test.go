@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"telephone.computer/shared/logtest"
+	"telephone.computer/tools/internal/command"
 	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/steps"
 )
@@ -65,11 +66,45 @@ func TestStepsRunEveryTierThroughItsTask(t *testing.T) {
 	}
 	for _, tier := range [][]string{
 		{"mise", "run", "check"},
-		{"mise", "run", "--continue-on-error", "--output", "keep-order", "check:test", "-count=1", ":::", "test:android-l3"},
+		{
+			"mise", "run", "--skip-deps", "--continue-on-error", "--output", "keep-order", "check:test", "-count=1", ":::",
+			"test:android-l3",
+		},
 	} {
 		if !slices.ContainsFunc(run, func(args []string) bool { return slices.Equal(args, tier) }) {
 			t.Errorf("no step runs %q", tier)
 		}
+	}
+}
+
+// ranTask is a line mise run --dry-run writes for a task it would run: the task's name in brackets, then its command.
+var ranTask = regexp.MustCompile(`^\[([^\]]+)\] \$ `)
+
+// The step that reruns the Go tests beside Android L3 runs those two tasks of the repository's alone: none they depend
+// on, such as check:test's check:buf, which check ran before it. mise run --dry-run, which reads mise.toml (through
+// fixture.Outside), names the tasks the step would run.
+func TestTheTiersStepRunsNothingCheckRan(t *testing.T) {
+	t.Parallel()
+	fixture.Outside(t, "mise.toml")
+	i := slices.IndexFunc(Steps("main"), func(step steps.Step) bool { return slices.Contains(step.Args, "check:test") })
+	if i < 0 {
+		t.Fatal("no step runs check:test")
+	}
+	tiers := Steps("main")[i].Args
+	var stderr strings.Builder
+	spec := command.Spec{Dir: fixture.RepositoryRoot(t), Stderr: &stderr}
+	if err := command.Run(t.Context(), spec, tiers[0], slices.Insert(tiers[1:], 1, "--dry-run")...); err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	var ran []string
+	for line := range strings.Lines(stderr.String()) {
+		if m := ranTask.FindStringSubmatch(line); m != nil {
+			ran = append(ran, m[1])
+		}
+	}
+	slices.Sort(ran)
+	if want := []string{"check:test", "test:android-l3"}; !slices.Equal(ran, want) {
+		t.Errorf("the step would run %q; want %q alone", ran, want)
 	}
 }
 
