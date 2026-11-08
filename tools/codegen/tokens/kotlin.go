@@ -45,6 +45,10 @@ func kotlin(name string, families []family, pkg string) string {
 			case length:
 				fmt.Fprintf(&body, "        val %s = %s\n", t.name, kotlinUnit(float64(v), "dp"))
 				imports["androidx.compose.ui.unit.dp"] = true
+			case count:
+				fmt.Fprintf(&body, "        val %s = %d\n", t.name, v)
+			case share:
+				fmt.Fprintf(&body, "        val %s = %sf\n", t.name, decimal(float64(v)))
 			case spring:
 				fmt.Fprintf(&body, "        fun <T> %s(): SpringSpec<T> = spring(dampingRatio = %sf, stiffness = %sf)\n", t.name,
 					decimal(v.dampingRatio), decimal(v.stiffness))

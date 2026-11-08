@@ -60,6 +60,10 @@ func swift(name string, families []family) string {
 				fmt.Fprintf(&b, "        public static let %sStrong = %s\n", t.name, swiftFont(v, v.strong))
 			case length:
 				fmt.Fprintf(&b, "        public static let %s: CGFloat = %s\n", t.name, decimal(float64(v)))
+			case count:
+				fmt.Fprintf(&b, "        public static let %s = %d\n", t.name, v)
+			case share:
+				fmt.Fprintf(&b, "        public static let %s: CGFloat = %s\n", t.name, decimal(float64(v)))
 			case spring:
 				fmt.Fprintf(&b, "        public static let %s = spring(dampingRatio: %s, stiffness: %s)\n", t.name,
 					decimal(v.dampingRatio), decimal(v.stiffness))

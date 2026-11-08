@@ -48,6 +48,12 @@ type spring struct{ dampingRatio, stiffness float64 }
 // length is points on iOS and dp on Android.
 type length float64
 
+// count is how many of a thing a component draws, as the lines a field grows to: a whole number above 0.
+type count int
+
+// share is a part of a whole, as an avatar's initials are of its size: above 0, and at most 1.
+type share float64
+
 // fields reads a mapping's keys: the shape's required ones must be there, and every key must be one of the shape's.
 func fields(n *yaml.Node, s shape) (map[string]*yaml.Node, error) {
 	names := s.keys()
@@ -315,6 +321,25 @@ func readLength(n *yaml.Node, _ platform) (any, error) {
 		err = fmt.Errorf("%s is below 0", n.Value)
 	}
 	return length(v), err
+}
+
+func readCount(n *yaml.Node, _ platform) (any, error) {
+	if n.Kind != yaml.ScalarNode || n.Tag != "!!int" {
+		return nil, fmt.Errorf("%s is not a whole number", found(n))
+	}
+	v, err := strconv.Atoi(n.Value)
+	if err == nil && v <= 0 {
+		err = fmt.Errorf("%s is not above 0", n.Value)
+	}
+	return count(v), err
+}
+
+func readShare(n *yaml.Node, _ platform) (any, error) {
+	v, err := positive(n)
+	if err == nil && v > 1 {
+		err = fmt.Errorf("%s is above 1: a share is a part of a whole", n.Value)
+	}
+	return share(v), err
 }
 
 func readSpring(n *yaml.Node, _ platform) (any, error) {

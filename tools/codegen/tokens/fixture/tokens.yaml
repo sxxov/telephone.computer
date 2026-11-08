@@ -41,6 +41,11 @@ radius:
 size:
   hit: {ios: 44, android: 48}
   ringArm: 2.5
+count:
+  lines: {ios: 5, android: 6}
+  shown: 3
+share:
+  initials: 0.4
 motion:
   spatial:
     fast: {dampingRatio: 0.6, stiffness: 800}

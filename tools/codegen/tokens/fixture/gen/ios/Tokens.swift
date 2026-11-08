@@ -53,6 +53,15 @@ nonisolated public enum Tokens {
         public static let ringArm: CGFloat = 2.5
     }
 
+    nonisolated public enum Count {
+        public static let lines = 5
+        public static let shown = 3
+    }
+
+    nonisolated public enum Share {
+        public static let initials: CGFloat = 0.4
+    }
+
     nonisolated public enum Motion {
         public static let spatialFast = spring(dampingRatio: 0.6, stiffness: 800)
     }
