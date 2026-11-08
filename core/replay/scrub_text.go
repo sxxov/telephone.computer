@@ -200,8 +200,9 @@ func (s *Scrubber) secretBytes(value []byte) []byte {
 // category, each emoji becomes one emoji, spaces, punctuation and ASCII
 // symbols stay, so formatting markers survive, and every other symbol or
 // format character becomes its category's placeholder (filler). A run of
-// five or more digits maps like a JID user, so a mention ("@60123456789")
-// and a vCard number stay consistent; a shorter run becomes zeros.
+// minDigitRun digits or more maps like a JID user, so a mention
+// ("@60123456789") and a vCard number stay consistent; a shorter run
+// becomes zeros.
 func (s *Scrubber) text(value string) string {
 	runes := []rune(value)
 	for start := 0; start < len(runes); {

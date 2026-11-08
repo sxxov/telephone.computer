@@ -3,6 +3,7 @@ package replay
 import (
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -101,7 +102,9 @@ var (
 	idName    = regexp.MustCompile(`(ID|Id|JID|Jid)s?($|[A-Z_])|^id$`)
 	tokenForm = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,39}$`)
 	mimeForm  = regexp.MustCompile(`^[a-z]+/[a-z0-9.+-]+(; ?[a-z]+=[a-z0-9.-]+)*$`)
-	longRun   = regexp.MustCompile(`[0-9]{5,}`)
+	// longRun is a run of digits text maps as a number (minDigitRun), which no
+	// kept token may hold.
+	longRun = regexp.MustCompile(`[0-9]{` + strconv.Itoa(minDigitRun) + `,}`)
 	// jidForm is a JID's user as types.JID.String writes it: the user, then an
 	// optional agent and device. Anything else is not a JID, however it ends.
 	jidForm = regexp.MustCompile(`^[0-9A-Za-z_-]+(\.[0-9]+)?(:[0-9]+)?$`)
