@@ -24,7 +24,8 @@ func Ident(expr ast.Expr) *ast.Ident {
 }
 
 // Full is the full name of a function, such as os.Getenv or (*os.File).Name, of a package-level variable, such as
-// net/http.DefaultClient, or of a package-level type, such as net/http.Client, or "" for any other object and for none.
+// net/http.DefaultClient, of a package-level type, such as net/http.Client, or of a field of a package-level struct
+// type, such as net/http.Response.Body, or "" for any other object and for none.
 func Full(obj types.Object) string {
 	switch obj := obj.(type) {
 	case *types.Func:
@@ -32,6 +33,9 @@ func Full(obj types.Object) string {
 			return obj.FullName()
 		}
 	case *types.Var:
+		if obj != nil && obj.IsField() {
+			return field(obj)
+		}
 		if obj != nil {
 			return packageLevel(obj)
 		}
@@ -49,6 +53,34 @@ func packageLevel(obj types.Object) string {
 		return ""
 	}
 	return obj.Pkg().Path() + "." + obj.Name()
+}
+
+// field is the full name of the package-level struct type that declares a field, through its origin when an
+// instantiation's, a dot and the field's name, or "" when no such type does. A type defined from another (type B T)
+// shares its struct, so the declaring one is the last whose name comes before the field.
+func field(obj *types.Var) string {
+	obj = obj.Origin()
+	if obj.Pkg() == nil {
+		return ""
+	}
+	var owner *types.TypeName
+	for _, name := range obj.Pkg().Scope().Names() {
+		typeName, ok := obj.Pkg().Scope().Lookup(name).(*types.TypeName)
+		if !ok || typeName.IsAlias() || typeName.Pos() > obj.Pos() || owner != nil && typeName.Pos() < owner.Pos() {
+			continue
+		}
+		if fields, ok := typeName.Type().Underlying().(*types.Struct); ok {
+			for declared := range fields.Fields() {
+				if declared == obj {
+					owner = typeName
+				}
+			}
+		}
+	}
+	if owner == nil {
+		return ""
+	}
+	return packageLevel(owner) + "." + obj.Name()
 }
 
 // Named is the named type t stands for, through an alias and a pointer, or nil.

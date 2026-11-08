@@ -14,6 +14,18 @@ const source = `package x
 
 type T struct{ f int }
 
+type B T
+
+type E struct{ g int }
+
+type W struct {
+	E
+}
+
+type P[X any] struct{ p X }
+
+var I P[int]
+
 func (T) M() {}
 
 type A = *T
@@ -30,7 +42,7 @@ func F() {
 	T{}.M()
 	_ = V
 	_ = []int{1}[0]
-	type L struct{}
+	type L struct{ h int }
 }
 `
 
@@ -74,13 +86,17 @@ func TestIdent(t *testing.T) {
 	}
 }
 
-// Full names functions, methods, package-level variables and package-level types, and nothing else.
+// Full names functions, methods, package-level variables, package-level types and their structs' fields, and nothing
+// else. A field reached through an embedded struct, a type defined from another or an instantiation is the declaring
+// struct's.
 func TestFull(t *testing.T) {
 	t.Parallel()
 	pkg, info, body := checked(t)
 	local := info.Defs[body[0].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec).Names[0]]
 	localType := info.Defs[body[len(body)-1].(*ast.DeclStmt).Decl.(*ast.GenDecl).Specs[0].(*ast.TypeSpec).Name]
 	method, _, _ := types.LookupFieldOrMethod(pkg.Scope().Lookup("T").Type(), false, pkg, "M")
+	field := func(t types.Type) types.Object { return t.Underlying().(*types.Struct).Field(0) }
+	embedded, _, _ := types.LookupFieldOrMethod(pkg.Scope().Lookup("W").Type(), false, pkg, "g")
 	var none *types.Func
 	var noType *types.TypeName
 	for _, tc := range []struct {
@@ -95,6 +111,11 @@ func TestFull(t *testing.T) {
 		{"a type", pkg.Scope().Lookup("T"), "telephone.computer/x.T"},
 		{"an alias", pkg.Scope().Lookup("A"), "telephone.computer/x.A"},
 		{"a local type", localType, ""},
+		{"a field", field(pkg.Scope().Lookup("T").Type()), "telephone.computer/x.T.f"},
+		{"a field through an embedded struct", embedded, "telephone.computer/x.E.g"},
+		{"a field of a type defined from another", field(pkg.Scope().Lookup("B").Type()), "telephone.computer/x.T.f"},
+		{"a field of an instantiation", field(pkg.Scope().Lookup("I").Type()), "telephone.computer/x.P.p"},
+		{"a local struct's field", field(localType.Type()), ""},
 		{"a predeclared type", types.Universe.Lookup("error"), ""},
 		{"no function", none, ""},
 		{"no type", noType, ""},
