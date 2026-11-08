@@ -10,11 +10,14 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -22,6 +25,7 @@ import (
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/window"
 )
 
 // The device is the durable queue: a window the server accepted outlives the server's restart, which loses its run,
@@ -415,6 +419,46 @@ func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A window carries text and names within the API's bounds: the core shortens a longer one to its first characters.
+func TestAWindowShortensTextAndNamesToTheAPIsBounds(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		long := line{id: "M1", at: time.Now(), sender: alice, text: strings.Repeat("é", window.TextMax+1)}
+		if err := s.Write(t.Context(), seeded([]string{chatKey}, long)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			return q.SetPerson(t.Context(), coredb.SetPersonParams{Network: testNetwork, ID: alice,
+				Name: strings.Repeat("名", window.NameMax+1)})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		bounded := func(_ http.Header, body []byte) error {
+			var req apiv1.UploadWindowRequest
+			if err := proto.Unmarshal(body, &req); err != nil {
+				return err
+			}
+			text, name := req.GetMessages()[0].GetParts()[0].GetText(), req.GetParticipants()[0].GetName()
+			if text != strings.Repeat("é", window.TextMax) || name != strings.Repeat("名", window.NameMax) {
+				return fmt.Errorf("the window carries %d characters of text and %d of name, want %d and %d",
+					utf8.RuneCountInString(text), utf8.RuneCountInString(name), window.TextMax, window.NameMax)
+			}
+			return nil
+		}
+		acknowledged, err := answer(uploaded("M1"), receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, server+apiv1connect.ChatServiceUploadWindowProcedure,
+			bounded, acknowledged.Response))
+		next, err := syncOf(t, s, stub.Transport, host{token: "t"}).Pass(t.Context(), []string{chatKey}, true)
+		if err != nil || !next.IsZero() {
+			t.Errorf("Pass = %v, %v; want the window acknowledged", next, err)
+		}
+	})
 }
 
 // A window carries rows of its own chat alone: one queued with another chat's row has nothing left to cite, and is
