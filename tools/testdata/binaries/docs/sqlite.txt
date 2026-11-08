@@ -1,0 +1,1 @@
+SQLite format 3 starts a database file, and this text, which holds no NUL after it, is not one.

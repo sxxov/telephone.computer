@@ -1,0 +1,1 @@
+"SQLite format 3\x00\x10\x00\x02\x02" // want "a SQLite database: build output and data belong in an ignored folder"

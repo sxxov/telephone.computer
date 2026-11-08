@@ -16,9 +16,10 @@ import (
 )
 
 // The check reports each marked file of testdata/binaries, a tree laid out like the repository, and nothing else: not
-// text that names the formats, text that starts as a DOS header does but holds no PE signature, an image, a file
-// shorter than a magic number, nor one the allowlist names. Each file spells its first bytes as a Go string, so the
-// repository holds no executable or archive; spell writes them into the copy.
+// text that names the formats, text that starts as a DOS header does but holds no PE signature, text that starts with
+// a SQLite header's words but no NUL, an image, a file shorter than a magic number, nor one the allowlist names. Each
+// file spells its first bytes as a Go string, so the repository holds no executable, archive or database; spell
+// writes them into the copy.
 func TestFindOnTheFixture(t *testing.T) {
 	t.Parallel()
 	find := func(root string) ([]baselines.Finding, error) {

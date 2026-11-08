@@ -88,7 +88,7 @@ description = "Fail on a relative link in a tracked markdown file that does not 
 run = "go run ./tools/links"
 
 [tasks."check:binaries"]
-description = "Fail on compiled code or an archive in the tree, tracked or new: a Mach-O, ELF or PE executable, an ar or zip archive, or a WebAssembly module (tools/binaries)"
+description = "Fail on compiled code, an archive or a database in the tree, tracked or new, whatever its name: a Mach-O, ELF or PE executable, an ar or zip archive, a WebAssembly module, or a SQLite database or write-ahead log (tools/binaries)"
 run = "go run ./tools/binaries"
 
 [tasks."check:suppressions"]

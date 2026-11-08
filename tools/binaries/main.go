@@ -1,9 +1,10 @@
-// Command binaries fails on compiled code or an archive in the tree: a file, anywhere in the repository, tracked or new
-// but not ignored, that starts as a Mach-O (thin or universal), ELF or PE executable, an ar or zip archive or a
-// WebAssembly module does. A build's output belongs in an ignored folder, such as .build/; committed, it is code that
-// no rule reads, or an archive that can hold any, and a stray one costs every clone its size. A file the repository
-// needs comes by proposal, which names it in Allowed (docs/proposals/0007-refuse-committed-executables.md). There is
-// no baseline.
+// Command binaries fails on compiled code, an archive or a database in the tree: a file, anywhere in the repository,
+// tracked or new but not ignored, that starts as a Mach-O (thin or universal), ELF or PE executable, an ar or zip
+// archive, a WebAssembly module, or a SQLite database or write-ahead log does, whatever its name. A build's output
+// belongs in an ignored folder, such as .build/; committed, it is code that no rule reads, or an archive that can hold
+// any, and a stray one costs every clone its size. A database copied from a device or a server holds what it stored:
+// messages, memories, a network's keys. A file the repository needs comes by proposal, which names it in Allowed
+// (RFC §12, on proposal 0007). There is no baseline.
 //
 // It reads the first bytes of each file git lists, so an ignored build folder is not read, nor a symlink or a
 // submodule, which hold no bytes of their own.
@@ -41,7 +42,9 @@ type Format struct {
 
 // Formats are the formats the check refuses. A Mach-O file's number is in its target's byte order, so both are; Java's
 // class files start as a universal Mach-O does, and are compiled code too. A jar, an aar, an apk or an ipa is a zip
-// archive. The standard library names Mach-O's and ELF's numbers; the rest are below.
+// archive. Every store here keeps its database in WAL mode (shared/sqltx), so a copy taken while it runs holds its
+// newest commits in the write-ahead log beside it, whose header names no database. The standard library names
+// Mach-O's and ELF's numbers; the rest are below.
 var Formats = slices.Concat(
 	bothOrders("a Mach-O executable", macho.Magic32, macho.Magic64),
 	bothOrders("a Mach-O universal executable", macho.MagicFat, magicFat64),
@@ -51,18 +54,24 @@ var Formats = slices.Concat(
 		{Name: "an ar archive", Magic: []byte(arMagic)},
 		{Name: "a zip archive", Magic: []byte(zipMagic)},
 		{Name: "a WebAssembly module", Magic: []byte(wasmMagic)},
+		{Name: "a SQLite database", Magic: []byte(sqliteMagic)},
+		{Name: "a SQLite write-ahead log", Magic: []byte(walMagic)},
+		{Name: "a SQLite write-ahead log", Magic: []byte(walMagicBig)},
 	},
 )
 
 // The numbers no package of the standard library exports.
 const (
-	magicFat64  uint32 = 0xcafebabf   // a universal Mach-O whose slices' offsets are 64-bit (FAT_MAGIC_64)
-	dosMagic           = "MZ"         // a DOS header's, which a PE file starts with
-	peOffset           = 0x3c         // where a DOS header holds the offset of a PE file's signature
-	peSignature        = "PE\x00\x00" // a PE file's signature
-	arMagic            = "!<arch>\n"  // an ar archive's, a static library's (.a)
-	zipMagic           = "PK\x03\x04" // a zip archive's first local file header
-	wasmMagic          = "\x00asm"    // a WebAssembly module's binary encoding
+	magicFat64  uint32 = 0xcafebabf            // a universal Mach-O whose slices' offsets are 64-bit (FAT_MAGIC_64)
+	dosMagic           = "MZ"                  // a DOS header's, which a PE file starts with
+	peOffset           = 0x3c                  // where a DOS header holds the offset of a PE file's signature
+	peSignature        = "PE\x00\x00"          // a PE file's signature
+	arMagic            = "!<arch>\n"           // an ar archive's, a static library's (.a)
+	zipMagic           = "PK\x03\x04"          // a zip archive's first local file header
+	wasmMagic          = "\x00asm"             // a WebAssembly module's binary encoding
+	sqliteMagic        = "SQLite format 3\x00" // a SQLite database's header string
+	walMagic           = "\x37\x7f\x06\x82"    // a SQLite write-ahead log's, whose checksums are little-endian
+	walMagicBig        = "\x37\x7f\x06\x83"    // a SQLite write-ahead log's, whose checksums are big-endian
 )
 
 // bothOrders is a format of each of magics, in big- and little-endian byte order.
@@ -132,7 +141,7 @@ func run(root string, files []string, verbose bool, stdout, stderr io.Writer) in
 	if len(found) > 0 {
 		return 1
 	}
-	_, _ = fmt.Fprintf(stdout, "binaries: %d files, no executable or archive\n", len(files))
+	_, _ = fmt.Fprintf(stdout, "binaries: %d files, no executable, archive or database\n", len(files))
 	return 0
 }
 
@@ -151,8 +160,8 @@ func Find(root string, files, allowed []string) ([]baselines.Finding, error) {
 		if format != "" {
 			found = append(found, baselines.Finding{
 				Pos: file + ":1",
-				Message: fmt.Sprintf("%s: build output belongs in an ignored folder, and a file the repository "+
-					"needs comes by proposal (tools/binaries.Allowed)", format),
+				Message: fmt.Sprintf("%s: build output and data belong in an ignored folder, and a file the "+
+					"repository needs comes by proposal (tools/binaries.Allowed)", format),
 			})
 		}
 	}
