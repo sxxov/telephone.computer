@@ -85,6 +85,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
+| V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | V2-41 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -576,7 +577,36 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   converting in one effort the files V2-32 leaves (`sensitive`'s index.go, clean.go, spread.go and taint.go),
   connecterror's text.go and content's opaque.go and held.go, with the security engineer blocking. This ticket merges
   only with the engine.
+
+  The chief architect's second ruling (2026-11-09): forward taint is rebuilt as backward walks on `given`, which gets
+  no forward mode. `given` gains one thing: a write into part of a variable (a field or index store, a map key,
+  append or copy into it, a buffer's write methods) counts as a value given to it. This ticket moves content's
+  held.go (`follow`), sensitive's errs.go and clean.go onto `Walk`, and index.go's error-rule half onto
+  `given.Index`, then merges. Of conformance's four API changes, the chief architect put three in V2-41:
+  - `Walk` takes a `Follow` hook. `errors.Join` and `fmt.Errorf` stay in `given` as one helper that both `Follow`s
+    call, and `transparent` and `errors.New` move into connecterror.
+  - `Index` records writes through an element or a map key, and to a named result.
+  - `given` becomes an `analysis.Analyzer` whose Result is the `*Index`. The flow rule (spread.go, taint.go and the rest of index.go) is V2-59. Until it lands,
+  no new analyzer copies spread or taint; a new one asks `given`. A6 (`ErrClass` and `Attr.Err` refused under
+  `core/`) moved to V2-02, which lands `shared/logging` and `core/bridge`.
 - **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
+
+### V2-59 · Rebuild the sensitive flow rule as backward walks on given
+**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** One definition of what a variable holds serves every analyzer, the T7 flow rule included.
+- **Notes.** The chief architect's ruling on V2-41 (2026-11-09): every sink asks a backward question ("does this
+  argument hold a revealed value?"), so sensitive's forward marks in spread.go and taint.go, and what V2-41 leaves of
+  index.go, become backward walks on `tools/internal/given`. Each sink becomes a walk: another package's call or
+  struct field, a package variable, a channel, an exported return. Each kind of reveal (content, secret) gets its own
+  walk, which replaces the marks. It is a redesign of a T7 rule, so it gets its own review; the queue-37 ruling serves
+  as its proposal at any size. From the chief architect's ruling on V2-41's API: two pieces only spread and taint need land here. One is
+  `Index` recording a buffer's write methods. The other is a fold over every leaf
+  (`Leaves(x, func(ast.Expr))`), with `Untrusted` built on it, for taint's set of marks. From V2-41's security review
+  (A2): binary writers stay allowed at the write, because `core/replay` and the boundary move data with them, so the
+  sink side catches them. Report a sink argument whose walk reaches `proto.Marshal`, `MarshalOptions.Marshal` or
+  `MarshalAppend` of an opaque or content message, and treat `*anypb.Any` as opaque.
+- **Done when.** sensitive's and content's marked testdata pass unchanged, spread.go and taint.go are gone, and the
+  security engineer has ruled on every verdict that changed.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
