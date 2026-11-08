@@ -4,7 +4,8 @@
 // The test harness is a layer too: only tests import it. So is the recorder: outside core/replay, only tests and files
 // that only the recorder build compiles import it, so no release build records. A package of ours in no module the layers name, as a new
 // go.work module would hold, is in no layer and no product rule's scope, so the product modules may not import it: a
-// new module comes by proposal, which places it.
+// new module comes by proposal, which places it. A file the build being checked leaves out (another tag, another
+// GOOS) has its imports read as syntax, so one run holds every build to these rules.
 //
 // Serving a Connect service is layered too. Product code mounts a service through its generated server package (a
 // package named …server under gen/), whose codecs fail a request that does not decode without quoting it, and whose
@@ -18,6 +19,7 @@ package layers
 
 import (
 	"go/ast"
+	"go/parser"
 	"go/types"
 	"strconv"
 	"strings"
@@ -61,34 +63,46 @@ func run(pass *analysis.Pass) (any, error) {
 	if from == "" || from == tools {
 		return nil, nil
 	}
-	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
 	for _, file := range pass.Files {
-		test := scope.TestFile(pass, file)
-		for _, spec := range file.Imports {
-			path, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				continue
-			}
-			to := module(path)
-			if to == "" && scope.Under(path, scope.Root) {
-				pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
-			}
-			if to != "" && !scope.Under(to, allowed[from]...) {
-				pass.Reportf(spec.Pos(), "%s may not import %s: %s", from, to, reason(to))
-			}
-			if !test && !harness && scope.Under(path, scope.Harness...) {
-				pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
-					"product input may pass through it", path)
-			}
-			if !test && scope.Under(path, scope.Replay) && !scope.Under(pass.Pkg.Path(), scope.Replay) &&
-				!scope.RequiresTag(file, scope.RecorderTag) {
-				pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
-					"it, so no release build holds a recorder", path, scope.RecorderTag)
-			}
-		}
+		checkImports(pass, file, from, scope.TestFile(pass, file))
 		checkServing(pass, file)
 	}
+	ignored, err := scope.ParseIgnored(pass, parser.ImportsOnly|parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range ignored {
+		checkImports(pass, file, from, scope.TestFile(pass, file))
+	}
 	return nil, nil
+}
+
+// checkImports reports each import in file that the layers forbid a file of module from, test saying whether file is
+// a test. It reads the import paths and the //go:build line alone, so it holds a file the build leaves out too.
+func checkImports(pass *analysis.Pass, file *ast.File, from string, test bool) {
+	harness := scope.Under(pass.Pkg.Path(), scope.Harness...)
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		to := module(path)
+		if to == "" && scope.Under(path, scope.Root) {
+			pass.Reportf(spec.Pos(), "%s is in no module the layers know: a new module comes by proposal", path)
+		}
+		if to != "" && !scope.Under(to, allowed[from]...) {
+			pass.Reportf(spec.Pos(), "%s may not import %s: %s", from, to, reason(to))
+		}
+		if !test && !harness && scope.Under(path, scope.Harness...) {
+			pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
+				"product input may pass through it", path)
+		}
+		if !test && scope.Under(path, scope.Replay) && !scope.Under(pass.Pkg.Path(), scope.Replay) &&
+			!scope.RequiresTag(file, scope.RecorderTag) {
+			pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
+				"it, so no release build holds a recorder", path, scope.RecorderTag)
+		}
+	}
 }
 
 // checkServing reports each use in file of a function that serves Connect calls or decodes them, unless file is

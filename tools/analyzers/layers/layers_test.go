@@ -1,11 +1,14 @@
 package layers_test
 
 import (
+	"path/filepath"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"telephone.computer/tools/analyzers/layers"
+	"telephone.computer/tools/driver"
 	"telephone.computer/tools/internal/scope"
 )
 
@@ -31,9 +34,28 @@ func TestLayers(t *testing.T) {
 	)
 }
 
-// Under the recorder tag a file that needs the tag may import core/replay, and one that a release build could also
-// compile may not. The build is the recorder build's, as the check's recorder configuration runs it.
-func TestLayersUnderTheRecorderTag(t *testing.T) {
-	t.Setenv("GOFLAGS", "-tags="+scope.RecorderTag)
-	analysistest.Run(t, analysistest.TestData(), layers.Analyzer, "telephone.computer/core/networks/recorded")
+// TestTheRecorderFixtureFindsTheSameInEitherBuild runs the analyzer on the recorder fixture module, in the builds with
+// and without the recorder tag, and holds its findings to the marks in every Go file of the fixture, those the loaded
+// build leaves out included: a file that needs the tag may import core/replay, and one a release build could also
+// compile may not, whichever build is type-checked.
+func TestTheRecorderFixtureFindsTheSameInEitherBuild(t *testing.T) {
+	t.Parallel()
+	for _, tags := range []string{"", scope.RecorderTag} {
+		t.Run("tags="+tags, func(t *testing.T) {
+			t.Parallel()
+			dir := filepath.Join("testdata", "recorder")
+			marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := driver.FixtureEnv("-mod=mod", "-tags="+tags) // the tags pick the build type-checked
+			findings, err := driver.Run(dir, env, []*analysis.Analyzer{layers.Analyzer}, "./...")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, problem := range marks.Compare(findings) {
+				t.Error(problem)
+			}
+		})
+	}
 }
