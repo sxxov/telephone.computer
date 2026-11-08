@@ -246,11 +246,19 @@ func miseLoosens(file func(string) string) ([]baselines.Finding, error) {
 	return found, nil
 }
 
-// gradleFilesLoosen: under android/, no gradle.properties sets a key that ends in verificationProperty, and no build
-// code names a verificationSwitches entry: every .kts or .gradle script, and build-logic's Kotlin and Java. What Gradle
-// writes under build/, .gradle/ and .kotlin/ is not code anyone reviews.
-func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
-	var found []baselines.Finding
+// androidFile is a file that configures the Android build: its path from the root, slash-separated, its lines, and
+// whether it is a gradle.properties rather than build code.
+type androidFile struct {
+	rel        string
+	lines      []string
+	properties bool
+}
+
+// androidBuild is each file under root's android/ that configures the build: every gradle.properties, and every
+// build code file, each .kts or .gradle script and build-logic's Kotlin and Java, which runs in the build as a script
+// does. What Gradle writes under build/, .gradle/ and .kotlin/ is not code anyone reviews.
+func androidBuild(root string) ([]androidFile, error) {
+	var files []androidFile
 	err := filepath.WalkDir(filepath.Join(root, "android"), func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -267,26 +275,40 @@ func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
 			return err
 		}
 		src, err := os.ReadFile(path)
-		for i, line := range strings.Split(string(src), "\n") {
+		files = append(files, androidFile{rel: rel, lines: strings.Split(string(src), "\n"), properties: properties})
+		return err
+	})
+	return files, err
+}
+
+// gradleFilesLoosen: under android/ (androidBuild), no gradle.properties sets a key that ends in verificationProperty,
+// and no build code names a verificationSwitches entry.
+func gradleFilesLoosen(root string) ([]baselines.Finding, error) {
+	files, err := androidBuild(root)
+	if err != nil {
+		return nil, err
+	}
+	var found []baselines.Finding
+	for _, file := range files {
+		for i, line := range file.lines {
 			key := strings.TrimSpace(line)
 			if end := strings.IndexAny(key, "=: \t"); end >= 0 {
 				key = key[:end]
 			}
 			// A key, not a comment, which starts with # or !.
-			if properties && strings.HasSuffix(key, verificationProperty) && !strings.ContainsAny(key[:1], "#!") {
-				found = append(found, at(rel, i+1, "sets "+key+", which makes dependency verification lenient or "+
-					"off: leave it strict"))
+			if file.properties && strings.HasSuffix(key, verificationProperty) && !strings.ContainsAny(key[:1], "#!") {
+				found = append(found, at(file.rel, i+1, "sets "+key+", which makes dependency verification lenient "+
+					"or off: leave it strict"))
 			}
 			for _, name := range verificationSwitches {
-				if code && strings.Contains(strings.ToLower(line), name) {
-					found = append(found, at(rel, i+1, "switches dependency verification in build code ("+name+
+				if !file.properties && strings.Contains(strings.ToLower(line), name) {
+					found = append(found, at(file.rel, i+1, "switches dependency verification in build code ("+name+
 						"): leave it strict"))
 				}
 			}
 		}
-		return err
-	})
-	return found, err
+	}
+	return found, nil
 }
 
 // metadataLoosens: the metadata's configuration is the reviewed one. Comments, blank lines and indentation change
