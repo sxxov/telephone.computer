@@ -54,3 +54,15 @@ class Routes(
 }
 
 typealias Parcel = android.os.ParcelFileDescriptor // want "^PrintOrLog: typealias Parcel = android.os.ParcelFileDescriptor prints"
+
+// A path relative to the working directory, which is / for an app, at each mark.
+fun relative(token: String) {
+    FileOutputStream("proc/self/fd/2").write(token.toByteArray()) // want "^PrintOrLog: \x22proc/self/fd/2\x22 prints"
+    File("dev/fd/2").appendText(token) // want "^PrintOrLog: \x22dev/fd/2\x22 prints"
+    File("dev/stderr").appendText(token) // want "^PrintOrLog: \x22dev/stderr\x22 prints"
+    File("./dev/stdout").appendText(token) // want "^PrintOrLog: \x22./dev/stdout\x22 prints"
+
+    // Allowed: a folder whose name only ends in dev, and one whose name only starts with it.
+    File("mydev/stderr").appendText(token)
+    File("devices/stderr").appendText(token)
+}

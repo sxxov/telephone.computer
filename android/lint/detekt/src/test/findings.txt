@@ -114,6 +114,10 @@ app/Routes.kt:39: PrintOrLog: ::ProcessBuilder prints or logs: the app writes no
 app/Routes.kt:4: PrintOrLog: import android.os.ParcelFileDescriptor as Parcels prints or logs: the app writes nothing to the device log
 app/Routes.kt:56: PrintOrLog: typealias Parcel = android.os.ParcelFileDescriptor prints or logs: the app writes nothing to the device log
 app/Routes.kt:5: PrintOrLog: import android.os.ParcelFileDescriptor.adoptFd prints or logs: the app writes nothing to the device log
+app/Routes.kt:60: PrintOrLog: "proc/self/fd/2" prints or logs: the app writes nothing to the device log
+app/Routes.kt:61: PrintOrLog: "dev/fd/2" prints or logs: the app writes nothing to the device log
+app/Routes.kt:62: PrintOrLog: "dev/stderr" prints or logs: the app writes nothing to the device log
+app/Routes.kt:63: PrintOrLog: "./dev/stdout" prints or logs: the app writes nothing to the device log
 app/Routes.kt:8: PrintOrLog: import java.lang.ProcessBuilder as Processes prints or logs: the app writes nothing to the device log
 app/Sections.kt:15: PrintOrLog: Trace.beginSection("session $token") prints or logs: the app writes nothing to the device log
 app/Sections.kt:16: PrintOrLog: Trace.endSection() prints or logs: the app writes nothing to the device log

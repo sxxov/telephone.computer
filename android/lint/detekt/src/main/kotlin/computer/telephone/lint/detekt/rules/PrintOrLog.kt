@@ -157,8 +157,9 @@ class PrintOrLog(
         fun sinkOrHolder(name: String?) = sink(name) || name in holders
 
         // The paths of standard output and error: by name, by number under /dev/fd, and by number under any
-        // process's or thread's /proc folder, this one's or not.
-        val streams = Regex("/dev/std(?:out|err)|/dev/fd/[12](?![0-9])|/proc/(?:[^/]*/)+fd/[12](?![0-9])")
+        // process's or thread's /proc folder, this one's or not. Each from / or from the working directory, which is
+        // / for an app, so dev/stderr is one too.
+        val streams = Regex("\\bdev/std(?:out|err)|\\bdev/fd/[12](?![0-9])|\\bproc/(?:[^/]*/)+fd/[12](?![0-9])")
 
         // What a string holds, as a path: its text, its escapes as what they stand for, and each template's
         // expression as a character no path holds, with // and /./ made one slash and each /x/.. dropped, as a file
