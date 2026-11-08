@@ -212,7 +212,7 @@ var record = flag.Bool("record", false, "httpstub: send each cassette's requests
 func Cassette(t testing.TB, file string) *http.Client {
 	t.Helper()
 	if *record {
-		live := direct.Transport()
+		live := direct.Transport(direct.DefaultDial)
 		t.Cleanup(live.CloseIdleConnections)
 		return recordTo(t, file, live)
 	}

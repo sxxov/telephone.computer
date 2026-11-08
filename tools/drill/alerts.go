@@ -178,7 +178,7 @@ func report(ctx context.Context, a app, out io.Writer) error {
 	}
 	reports.Environment = drillEnvironment(a)
 	var log lines
-	client, err := sentry.New(reports, &http.Client{Transport: direct.Transport()}, logging.New(&log))
+	client, err := sentry.New(reports, &http.Client{Transport: direct.Transport(direct.DefaultDial)}, logging.New(&log))
 	if err != nil {
 		return err // the drill was built without -trimpath, as mise never builds it
 	}

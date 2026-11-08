@@ -41,7 +41,7 @@ func newBucket(c config.Replica) bucket {
 	}
 	// shared/direct's transport, not the SDK's default client, which takes a proxy from the environment; with an idle
 	// connection kept for each file a pass copies at once.
-	t := direct.Transport()
+	t := direct.Transport(direct.DefaultDial)
 	t.MaxIdleConnsPerHost = copiers
 	return s3Bucket{bucket: c.Bucket, prefix: c.Prefix, client: s3.New(s3.Options{
 		HTTPClient:   &http.Client{Transport: t},

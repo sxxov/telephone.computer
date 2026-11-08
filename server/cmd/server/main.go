@@ -82,7 +82,7 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 	}
 	var reports *sentry.Client
 	if err == nil {
-		reports, err = sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport()}, logger)
+		reports, err = sentry.New(cfg.Reports, &http.Client{Transport: direct.Transport(direct.DefaultDial)}, logger)
 	}
 	code, sending := 0, reportsTimeout
 	if err == nil {
@@ -141,7 +141,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport()}, logger)
+	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport(direct.DefaultDial)}, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
 	mux := services.Mux(data.Control, tokens, copies.Landed, cfg, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))

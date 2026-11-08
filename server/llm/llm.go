@@ -79,10 +79,10 @@ func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 }
 
 // Transport is the gateway's connection to OpenAI, for the client its caller hands New: shared/direct's, with no
-// proxy, whatever the environment says, and connections enough for the calls it makes at once to one host.
+// proxy, whatever the environment says, giving up connecting after 10 s, and with connections enough for the calls it
+// makes at once to one host.
 func Transport() *http.Transport {
-	t := direct.Transport()
-	t.DialContext = direct.Dial(10 * time.Second)
+	t := direct.Transport(10 * time.Second)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
 }

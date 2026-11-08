@@ -10,14 +10,18 @@ import (
 	"telephone.computer/shared/direct"
 )
 
-// A transport takes no proxy, whatever the environment says, and each is its own: tuning one leaves the next alone.
+// A transport takes no proxy, whatever the environment says, dials as its own dialer does, and each is its own: tuning
+// one leaves the next alone.
 func TestATransportTakesNoProxyAndIsItsOwn(t *testing.T) {
 	t.Parallel()
-	first := direct.Transport()
+	first := direct.Transport(time.Second)
 	first.MaxIdleConnsPerHost = 64
-	second := direct.Transport()
+	second := direct.Transport(direct.DefaultDial)
 	if first.Proxy != nil || second.Proxy != nil {
 		t.Error("a transport takes a proxy")
+	}
+	if first.DialContext == nil || second.DialContext == nil {
+		t.Error("a transport has no dialer")
 	}
 	if second.MaxIdleConnsPerHost == 64 || first == second {
 		t.Error("tuning one transport tuned the next")
