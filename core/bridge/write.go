@@ -114,6 +114,26 @@ func upsertReaction(ctx context.Context, q *coredb.Queries, chat int64, meta *da
 		Sender: string(meta.SenderID), EmojiID: string(meta.EmojiID), Emoji: emoji, Ts: meta.Timestamp.UnixMilli()})
 }
 
+// receiptRead is a receipt row's kind for a read, the one receipt bridgev2 gives with its time. A delivery moves the
+// user's part to delivered, and keeps no row.
+const receiptRead = "read"
+
+// readBy is a contact's read up to a part, at ts: their receipt. In a DM the user's parts up to it are read. In a group
+// a part is read once every member has read it, which no row here knows, so the user's parts keep their status.
+func readBy(ctx context.Context, q *coredb.Queries, chat int64, reader string, target eventRef, ts int64) error {
+	if err := q.UpsertReceipt(ctx, coredb.UpsertReceiptParams{ChatID: chat, Reader: reader, Kind: receiptRead,
+		SourceID: target.message, Ts: ts}); err != nil {
+		return err
+	}
+	kind, err := q.ChatKind(ctx, chat)
+	if err != nil || kind != string(database.RoomTypeDM) {
+		return err
+	}
+	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true, SourceID: sourceID(target.message),
+		Part: target.part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
+		Was: corev1.MessageStatus_MESSAGE_STATUS_SENT, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+}
+
 // readTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the
 // parts they received up to it.
 func readTo(ctx context.Context, q *coredb.Queries, chat int64, message, part string) error {

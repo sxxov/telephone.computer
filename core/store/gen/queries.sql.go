@@ -108,6 +108,18 @@ func (q *Queries) ChatActivity(ctx context.Context, id int64) (int64, error) {
 	return sort_ts, err
 }
 
+const chatKind = `-- name: ChatKind :one
+SELECT kind FROM chat WHERE id = ?
+`
+
+// ChatKind is a chat's kind: its room type, as bridgev2 gives it.
+func (q *Queries) ChatKind(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, chatKind, id)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
 const chatParts = `-- name: ChatParts :many
 SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE chat_id = ? ORDER BY sort_ts, seq
 `

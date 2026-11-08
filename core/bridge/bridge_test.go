@@ -134,11 +134,13 @@ func (b *bridged) send(events ...bridgev2.RemoteEvent) error {
 	return nil
 }
 
-// rows are a chat's rows, as the user's login sees it: the chat's, its parts, oldest first, and its reactions.
+// rows are a chat's rows, as the user's login sees it: the chat's, its parts, oldest first, its reactions and its
+// receipts.
 type rows struct {
 	chat      coredb.Chat
 	parts     []coredb.Message
 	reactions []coredb.Reaction
+	receipts  []coredb.Receipt
 }
 
 // read reads the rows of a portal's chat.
@@ -156,9 +158,15 @@ func (b *bridged) read(ctx context.Context, key networkid.PortalKey) (rows, erro
 			// The row's own ids and seq are the store's; a case names a part by its network ids.
 			r.parts[i].Rowid, r.parts[i].ChatID, r.parts[i].Seq = 0, 0, 0
 		}
-		r.reactions, err = q.ChatReactions(ctx, r.chat.ID)
+		if r.reactions, err = q.ChatReactions(ctx, r.chat.ID); err != nil {
+			return err
+		}
 		for i := range r.reactions {
 			r.reactions[i].ChatID = 0
+		}
+		r.receipts, err = q.ChatReceipts(ctx, r.chat.ID)
+		for i := range r.receipts {
+			r.receipts[i].ChatID = 0
 		}
 		return err
 	})

@@ -81,6 +81,10 @@ UPDATE chat SET marked_unread = ? WHERE id = ?;
 -- name: NoteMessages :exec
 UPDATE chat SET unread = unread + @unread, sort_ts = max(sort_ts, CAST(@sort_ts AS INTEGER)) WHERE id = @id;
 
+-- ChatKind is a chat's kind: its room type, as bridgev2 gives it.
+-- name: ChatKind :one
+SELECT kind FROM chat WHERE id = ?;
+
 -- ChatActivity is when a chat's newest message was sent, or 0.
 -- name: ChatActivity :one
 SELECT sort_ts FROM chat WHERE id = ?;

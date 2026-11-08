@@ -120,15 +120,24 @@ func (i *intent) SendState(ctx context.Context, room id.RoomID, evtType event.Ty
 	return &mautrix.RespSendEvent{EventID: otherEventID()}, nil
 }
 
-// MarkRead is a read up to a message part. The user's read, on any device, reads the chat.
-func (i *intent) MarkRead(ctx context.Context, room id.RoomID, evtID id.EventID, _ time.Time) error {
+// MarkRead is a read up to a message part. The user's read, on any device, reads the chat. A contact's is a receipt.
+func (i *intent) MarkRead(ctx context.Context, room id.RoomID, evtID id.EventID, ts time.Time) error {
 	chat, ok := chatOf(room)
 	target, isPart := eventOf(evtID)
-	if !ok || !isPart || target.kind != partEvent || target.chat != chat || !i.user {
+	if !ok || !isPart || target.kind != partEvent || target.chat != chat {
+		return nil
+	}
+	if i.user {
+		return i.c.write(ctx, "mark read", func(q *coredb.Queries) error {
+			return readTo(ctx, q, chat, target.message, target.part)
+		})
+	}
+	reader, ok := ghostOf(i.mxid)
+	if !ok {
 		return nil
 	}
 	return i.c.write(ctx, "mark read", func(q *coredb.Queries) error {
-		return readTo(ctx, q, chat, target.message, target.part)
+		return readBy(ctx, q, chat, string(reader), target, ts.UnixMilli())
 	})
 }
 
