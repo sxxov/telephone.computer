@@ -475,17 +475,21 @@ func local(raw string) bool {
 	return err == nil && addr.Unmap().IsLoopback()
 }
 
-// serverField is the one line of the Android app's build that names SERVER_URL: BuildConfig's field, which the app
-// hands the core, read from TELEPHONE_SERVER alone.
-const serverField = `buildConfigField("String", "SERVER_URL", ` +
-	`"\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")`
+// serverField is the one line of the Android build that names SERVER_URL, in serverScript: BuildConfig's field, which
+// the app hands the core, read from TELEPHONE_SERVER alone.
+const (
+	serverScript = "android/app/build.gradle.kts"
+	serverField  = `buildConfigField("String", "SERVER_URL", ` +
+		`"\"${providers.environmentVariable("TELEPHONE_SERVER").get()}\"")`
+)
 
 // appsTakeTheServer: each app's build takes the server from TELEPHONE_SERVER alone, so a literal in it can't put a
 // build on plain http past serverStaysTLS. In ios/project.yml every TelephoneServer, the Info.plist key the app reads,
 // is exactly $(TELEPHONE_SERVER), and nothing sets TELEPHONE_SERVER, which xcodebuild would take as a build setting.
-// Every line of android/app/build.gradle.kts that names SERVER_URL is serverField. It reads both by the path file
-// gives each, a path from the repository's root.
-func appsTakeTheServer(file func(path string) string) ([]baselines.Finding, error) {
+// In the Android build's code (androidBuild) the one line that names SERVER_URL is serverField, in serverScript: a
+// field that build-logic's conventions set on a build type or a variant would override defaultConfig's. It reads
+// project.yml by the path file gives it, a path from root, and walks android/ under root.
+func appsTakeTheServer(root string, file func(path string) string) ([]baselines.Finding, error) {
 	src, err := os.ReadFile(file("ios/project.yml"))
 	if err != nil {
 		return nil, err
@@ -495,13 +499,17 @@ func appsTakeTheServer(file func(path string) string) ([]baselines.Finding, erro
 		return nil, fmt.Errorf("ios/project.yml: %w", err)
 	}
 	found := projectServer(&project)
-	if src, err = os.ReadFile(file("android/app/build.gradle.kts")); err != nil {
+	files, err := androidBuild(root)
+	if err != nil {
 		return nil, err
 	}
-	for i, line := range strings.Split(string(src), "\n") {
-		if strings.Contains(line, "SERVER_URL") && strings.TrimSpace(line) != serverField {
-			found = append(found, at("android/app/build.gradle.kts", i+1, "names SERVER_URL but in the one field "+
-				"that reads "+serverVariable+" alone: "+serverField))
+	for _, f := range files {
+		for i, line := range f.lines {
+			if !f.properties && strings.Contains(line, "SERVER_URL") &&
+				(f.rel != serverScript || strings.TrimSpace(line) != serverField) {
+				found = append(found, at(f.rel, i+1, "names SERVER_URL but in the one field that reads "+
+					serverVariable+" alone, in "+serverScript+": "+serverField))
+			}
 		}
 	}
 	return found, nil
@@ -533,7 +541,8 @@ func projectServer(node *yaml.Node) []baselines.Finding {
 
 // Every app build talks to our server over https but a dev task's, which talks to the local server (serverStaysTLS),
 // and each app takes it from TELEPHONE_SERVER alone (appsTakeTheServer). It reads mise.toml's [env], [vars] and tasks
-// through mise, and the apps' build files through fixture.Outside.
+// through mise, and ios/project.yml through fixture.Outside; it walks android/ at the repository's root, as
+// TestDependencyVerificationStaysStrict does, and keys its cached result on serverScript (fixture.Outside).
 func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	all := tasks(t)
 	env, err := mise.Env(t.Context(), "..", nil)
@@ -547,7 +556,8 @@ func TestEveryBuildTalksToTheServerOverTLSButTheDevTasks(t *testing.T) {
 	for _, p := range serverStaysTLS(env, vars, all) {
 		t.Errorf("mise.toml: task %q %s", p.task, p.msg)
 	}
-	found, err := appsTakeTheServer(func(path string) string { return fixture.Outside(t, path) })
+	fixture.Outside(t, serverScript)
+	found, err := appsTakeTheServer("..", func(path string) string { return fixture.Outside(t, path) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +603,7 @@ func TestTaskRulesOnTheFixture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		apps, err := appsTakeTheServer(file)
+		apps, err := appsTakeTheServer(dir, file)
 		if err != nil {
 			return nil, err
 		}
