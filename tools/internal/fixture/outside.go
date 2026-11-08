@@ -17,7 +17,8 @@ import (
 // computeTestInputsID skips the rest). So a test reads a file from outside the module by the path Outside returns, and
 // calls Outside for a file that a command it runs reads, such as mise.toml for mise. A folder a test walks stays at its
 // real path under RepositoryRoot, rechecked only by the gate's uncached run: filepath.WalkDir doesn't follow a
-// symlinked root, so a walk from a linked folder would see the link alone.
+// symlinked root, so a walk from a linked folder would see the link alone. A test that loads packages through
+// go/packages, which go list reads, is rerun uncached by tools/uncached.
 func Outside(t testing.TB, path string) string {
 	t.Helper()
 	module, err := nearest(".", "go.mod")

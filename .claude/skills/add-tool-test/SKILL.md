@@ -14,6 +14,8 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
    A file outside `tools/` by `tools/internal/fixture/outside.go#Outside`; only the gate rechecks a folder it walks.
+   Packages it loads through go/packages: call `packages.Load` in its test files, where
+   `tools/uncached/uncached.go#Loading` finds the test for `mise run check:test-loaded` to rerun uncached.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
    and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
    A tool that parses a command's output: wrap that Runner in a func that, once a command is recorded, writes its

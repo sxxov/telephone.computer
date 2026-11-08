@@ -70,6 +70,10 @@ description = "Test every package in the Go workspace, in each build this machin
 depends = ["check:buf"]
 run = "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
 
+[tasks."check:test-loaded"]
+description = "Rerun uncached each tools test that loads packages through go/packages, which go list reads outside what go test tracks as the test's input, so check:test's cache would keep a pass from before they changed (tools/uncached), stopping a hung package after 2 minutes as check:test does"
+run = "go run ./tools/uncached -timeout=2m"
+
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
 description = "Test every package in the Go workspace uncached under the race detector, in each build this machine tests (workspace.Tested), as the nightly does, stopping a hung package after 10 minutes"

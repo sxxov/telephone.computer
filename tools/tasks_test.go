@@ -52,6 +52,7 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
 		"check:vet":             "go vet work",
 		"check:test":            "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}",
+		"check:test-loaded":     "go run ./tools/uncached -timeout=2m",
 		"test:race":             "go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
 		"check:analyzers":       "go run ./tools/cmd/analyze",
 		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
