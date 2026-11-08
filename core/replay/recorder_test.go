@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"telephone.computer/core/replay/replaytest"
+	"telephone.computer/shared/logtest"
 )
 
 // A case recorded again is one typed line per observation, in order, a quarter second apart, and no keyed value of it
@@ -409,20 +410,20 @@ func sameShape(at string, before, after any) error {
 }
 
 // A value of a type the format does not list, or one the codec cannot write, is withheld: its line names the type and
-// why, never the content, and the recording stays readable.
+// why, never the content (the sentinel, in any form), and the recording stays readable.
 func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	recorder := NewRecorder(&out, testKey, testBase)
-	unlisted := &struct{ Note string }{Note: "Alice's number is 60198765432"}
-	unwritable := &events.ConnectFailure{Raw: &waBinary.Node{Tag: "failure", Content: struct{ Note string }{"Alice"}}}
+	unlisted := &struct{ Note string }{Note: logtest.Sentinel}
+	unwritable := &events.ConnectFailure{Raw: &waBinary.Node{Tag: "failure", Content: struct{ Note string }{logtest.Sentinel}}}
 	for _, value := range []any{unlisted, unwritable, &events.Connected{}} {
 		if err := recorder.Record(KindEvent, value); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if strings.Contains(out.String(), "Alice") || strings.Contains(out.String(), "60198765432") {
-		t.Fatalf("a withheld line carries content: %s", out.String())
+	if form, ok := logtest.Holds(out.String()); ok {
+		t.Fatalf("a withheld line carries content, %s: %s", form, out.String())
 	}
 	entries, err := ReadRecording(&out)
 	if err != nil {
