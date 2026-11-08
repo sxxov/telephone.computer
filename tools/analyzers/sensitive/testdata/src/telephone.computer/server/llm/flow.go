@@ -55,6 +55,12 @@ func Inline(m sensitive.Media) ([]byte, error) {
 	return encode([]wire{{Text: "data:" + base64.StdEncoding.EncodeToString(sensitive.RevealMedia(m))}}) // want `a revealed value goes where it may leave`
 }
 
+// An error made outside goes into the encoder as content does, and the encoder's body hands it to JSON.
+func EncodedError(path string) ([]byte, error) {
+	_, err := os.Stat(path)
+	return encode(err) // want `a revealed value goes where it may leave`
+}
+
 // Its size is a fact.
 func Size(t sensitive.Text) int {
 	body, err := encode(wire{Text: sensitive.RevealText(t)})

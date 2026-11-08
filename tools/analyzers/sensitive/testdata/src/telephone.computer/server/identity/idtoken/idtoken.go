@@ -2,18 +2,40 @@
 package idtoken
 
 import (
+	"crypto/subtle"
 	"log/slog"
+	"net/http"
+	"os"
 
 	"telephone.computer/shared/sensitive"
 )
 
-// verify's body is not read: it is the one place the token and the nonce are revealed.
-func verify(token, nonce sensitive.Secret) bool {
-	return sensitive.RevealSecret(token) != "" && sensitive.RevealSecret(nonce) != ""
+// last is a package variable, which outlives the call.
+var last string
+
+// claims is the package's own struct.
+type claims struct{ nonce string }
+
+// verify is the one place the token and the nonce are revealed. Its body is read as a consumer's: another package's
+// function may take them as they are, and its results but an error may hold them; a sink, a package variable, a field
+// of the package's struct and an error may not.
+func verify(token, nonce sensitive.Secret) (bool, error) {
+	if subtle.ConstantTimeCompare([]byte(sensitive.RevealSecret(token)), []byte(sensitive.RevealSecret(nonce))) == 1 {
+		return sensitive.RevealSecret(token) != "", nil
+	}
+	cookie := &http.Cookie{Name: "token", Value: sensitive.RevealSecret(token)}
+	cookie.Value = sensitive.RevealSecret(nonce)
+	if cookie.Valid() == nil {
+		return true, nil
+	}
+	slog.Info("planted", "token", sensitive.RevealSecret(token))                // want `a revealed secret goes where it may leave`
+	last = sensitive.RevealSecret(nonce)                                        // want `a revealed secret goes where it may leave`
+	kept := claims{nonce: sensitive.RevealSecret(nonce)}                        // want `a revealed secret goes where it may leave`
+	return kept.nonce == "", &os.PathError{Path: sensitive.RevealSecret(token)} // want `a revealed secret goes where it may leave`
 }
 
 // Check hands verify the secrets as they came.
-func Check(token, nonce sensitive.Secret) bool { return verify(token, nonce) }
+func Check(token, nonce sensitive.Secret) (bool, error) { return verify(token, nonce) }
 
 func Logged(token sensitive.Secret) {
 	slog.Info("sign-in", "token", sensitive.RevealSecret(token)) // want `a revealed secret goes where it may leave`

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 
 	"telephone.computer/tools/internal/names"
@@ -40,8 +41,10 @@ import (
 // names.
 //
 // It allows sensitive's wrapping functions; the encoders and the secrets' consumers (scope.Encoders), and the one
-// sender (scope.Sender), which sends what the encoder wrote to OpenAI, whose bodies it does not read; a buffer that
-// stays, and a JSON encoder made over one; and Close and Error. On the content path, it also reports an error made
+// sender (scope.Sender), which sends what the encoder wrote to OpenAI; a buffer that stays, and a JSON encoder made
+// over one; and Close and Error. In the bodies of those encoders, consumers and the sender, any other package's
+// function but a sink's may take a revealed value, which a sink, a package variable, a field of the package's struct
+// and an error may not (consume.go). On the content path, it also reports an error made
 // outside it going anywhere but where errs.go follows it (an assignment, a send, a return, a struct of the package's), a
 // destination, a builtin, errors' and fmt's error functions, sensitive.NewErr and the content path's functions; its
 // methods' and fields' results are followed as revealed values. Reflection's way around the values is nounsafe's to
@@ -107,10 +110,13 @@ type flow struct {
 	// held is what each type holds through its fields, found since fields last changed.
 	held    map[types.Type]mark
 	changed bool
+	// consuming says spread is in a consumer's body (consume.go), whose writes into the package's fields check reports
+	// where they are, so they mark no field.
+	consuming bool
 }
 
-// checkFlow reports each use, outside tests, the encoders and the sender, of a revealed value that may let it out. e
-// is the content path's error rule, or nil off it.
+// checkFlow reports each use, outside tests, of a revealed value that may let it out. e is the content path's error
+// rule, or nil off it.
 func checkFlow(x *index, e *errs) {
 	f := &flow{
 		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...), vars: map[*types.Var]mark{},
@@ -118,17 +124,12 @@ func checkFlow(x *index, e *errs) {
 		lits: map[*ast.FuncLit][]mark{}, callees: map[*types.Var][]ast.Node{}, unknown: map[*types.Var]bool{},
 		kept: map[*ast.FuncLit]bool{}, sources: map[*types.Var][]ast.Expr{}, held: map[types.Type]mark{},
 	}
-	var bodies []*ast.FuncDecl
-	for fn, decl := range x.decls {
-		if !f.encoder(fn) && !f.sender(fn) {
-			bodies = append(bodies, decl)
-		}
-	}
-	slices.SortFunc(bodies, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
+	bodies := slices.SortedFunc(maps.Values(x.decls), func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
 	f.follow()
 	for f.changed = true; f.changed; {
 		f.changed = false
 		for _, decl := range bodies {
+			f.consuming = f.consumer(decl)
 			ast.Inspect(decl.Body, func(node ast.Node) bool {
 				f.spread(node)
 				return true
@@ -136,6 +137,7 @@ func checkFlow(x *index, e *errs) {
 			f.returns(decl)
 		}
 	}
+	f.consuming = false
 	for _, decl := range bodies {
 		f.check(decl)
 	}
@@ -197,7 +199,7 @@ func (f *flow) markVar(v *types.Var, m mark) {
 }
 
 func (f *flow) markField(v *types.Var, m mark) {
-	if v = v.Origin(); m == 0 || names.Boolean(v.Type()) {
+	if v = v.Origin(); m == 0 || f.consuming || names.Boolean(v.Type()) {
 		return
 	}
 	if m &^= f.typed(v.Type()); m == 0 || f.fields[v]|m == f.fields[v] {

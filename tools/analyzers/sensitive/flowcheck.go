@@ -13,10 +13,14 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// check reports each revealed value in decl that goes where it may leave, and on the content path each error made
-// outside it.
+// check reports each revealed value in decl that goes where it may leave, as consumed says in a consumer's body, and
+// on the content path each error made outside it.
 func (f *flow) check(decl *ast.FuncDecl) {
 	fn, _ := f.pass.TypesInfo.Defs[decl.Name].(*types.Func)
+	allowed, allowedForeign := f.allowed, f.allowedForeign
+	if f.consumer(decl) {
+		allowed, allowedForeign = f.consumed, f.consumedForeign
+	}
 	var stack []ast.Node
 	ast.Inspect(decl.Body, func(node ast.Node) bool {
 		if node == nil {
@@ -33,9 +37,9 @@ func (f *flow) check(decl *ast.FuncDecl) {
 		}
 		if x, ok := node.(ast.Expr); ok && len(stack) > 0 && !f.name(x, stack[len(stack)-1]) {
 			switch m := f.taint(x); {
-			case m != 0 && !f.allowed(x, m, stack, fn):
+			case m != 0 && !allowed(x, m, stack, fn):
 				f.pass.Reportf(x.Pos(), "%s", f.message())
-			case m == 0 && f.foreign(x) && !f.allowedForeign(x, stack):
+			case m == 0 && f.foreign(x) && !allowedForeign(x, stack):
 				f.pass.Reportf(x.Pos(), "an error made outside server/ingest and server/llm goes where it may leave the "+
 					"content path, and its text may hold what it was given: wrap it in sensitive.NewErr first")
 			}
@@ -254,18 +258,23 @@ func (f *flow) reaches(lhs ast.Expr) bool {
 
 // foreignField says lhs writes into another package's struct.
 func (f *flow) foreignField(lhs ast.Expr) bool {
+	return f.selects(lhs, func(sel *types.Selection) bool { return sel == nil || sel.Obj().Pkg() != f.pass.Pkg })
+}
+
+// selects says a selector on lhs's path, from lhs down to the variable it writes into, is one that is says of: a
+// field's selection, or nil for another package's variable.
+func (f *flow) selects(lhs ast.Expr, is func(*types.Selection) bool) bool {
 	switch lhs := ast.Unparen(lhs).(type) {
 	case *ast.SelectorExpr:
-		sel := f.pass.TypesInfo.Selections[lhs]
-		return sel == nil || sel.Obj().Pkg() != f.pass.Pkg || f.foreignField(lhs.X)
+		return is(f.pass.TypesInfo.Selections[lhs]) || f.selects(lhs.X, is)
 	case *ast.IndexExpr:
-		return f.foreignField(lhs.X)
+		return f.selects(lhs.X, is)
 	case *ast.SliceExpr:
-		return f.foreignField(lhs.X)
+		return f.selects(lhs.X, is)
 	case *ast.StarExpr:
-		return f.foreignField(lhs.X)
+		return f.selects(lhs.X, is)
 	case *ast.UnaryExpr:
-		return f.foreignField(lhs.X)
+		return f.selects(lhs.X, is)
 	}
 	return false
 }

@@ -63,7 +63,8 @@ func (g *Gateway) KeepKey() {
 	g.copy = sensitive.RevealSecret(g.key) // want `a revealed value goes where it may leave`
 }
 
-// post is the sender: what the encoder wrote goes into the request as it is, and its body is not read.
+// post is the sender: what the encoder wrote goes into the request as it is. Its body is read as a consumer's, so the
+// body may not go into the package's error.
 func (g *Gateway) post(ctx context.Context, x exchange) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.openai.com/v1/"+x.path,
 		bytes.NewReader(x.body))
@@ -71,6 +72,9 @@ func (g *Gateway) post(ctx context.Context, x exchange) (*http.Response, error) 
 		return nil, sensitive.NewErr(err)
 	}
 	authorize(req, g.key)
+	if len(x.body) > 1<<30 {
+		return nil, &Failure{Code: string(x.body)} // want `a revealed value goes where it may leave`
+	}
 	resp, err := g.client.Do(req)
 	return resp, sensitive.NewErr(err)
 }

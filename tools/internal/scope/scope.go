@@ -33,10 +33,10 @@ const Sensitive = Root + "/shared/sensitive"
 var ContentPath = []string{Root + "/server/ingest", Root + "/server/llm"}
 
 // Encoders are the request encoder and the secrets' consumers, the one place a revealed value may go as it is
-// (tools/analyzers/sensitive), whose bodies the rule does not read: server/llm's functions that write a request's body,
-// whose output holds the content it was given, and the one function per secret that uses it: the API key into a
-// request's header, the bucket's key into the storage client's signer, and a sign-in's ID token, its nonce and the
-// development key into the token's check.
+// (tools/analyzers/sensitive), whose bodies hand it only to other packages' functions: server/llm's functions that
+// write a request's body, whose output holds the content it was given, and the one function per secret that uses it:
+// the API key into a request's header, the bucket's key into the storage client's signer, and a sign-in's ID token,
+// its nonce and the development key into the token's check.
 var Encoders = []string{
 	Root + "/server/llm.encode", Root + "/server/llm.encodeForm", Root + "/server/llm.authorize",
 	Root + "/server/replica.credentials", Root + "/server/identity/idtoken.verify",
