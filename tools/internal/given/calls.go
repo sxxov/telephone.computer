@@ -219,6 +219,22 @@ func (x *Index) Written(v *types.Var) []ast.Expr { return x.written[v] }
 // after any return.
 func (x *Index) Late(v *types.Var) bool { return x.late[v] }
 
+// Returns are the values lit's returns give, each once, but those of the literals inside it: what a return names, a
+// bare return's named results, and a named result a deferred call may set (Late).
+func (x *Index) Returns(lit *ast.FuncLit) []ast.Expr {
+	var all []ast.Expr
+	seen := map[ast.Expr]bool{}
+	for _, ret := range x.returns[lit] {
+		for _, v := range ret {
+			if v.expr != nil && !seen[v.expr] {
+				seen[v.expr] = true
+				all = append(all, v.expr)
+			}
+		}
+	}
+	return all
+}
+
 // Operands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil and
 // false for another call. Each analyzer that follows an error's making through them asks it.
 func Operands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {

@@ -15,9 +15,9 @@ import (
 // held finds what x holds of a content or secret field, anywhere in it: a read of one, a local variable given one
 // (local), or a message that holds one, whole. It calls found with each, and looks no deeper there; a whole message
 // whose type does not say what it holds (opaque) is found whole with a nil fd. It looks into a method's receiver, but
-// a generated or an opaque message's, and into what a function literal called in place returns. A fact (a bool or a
-// number, such as a length or a comparison), another function literal, another sink's call (checked as its own) and
-// what a selector reads a field from are not looked into.
+// a generated or an opaque message's, and into what a function literal called in place returns (given's Returns, a
+// bare return's named results too). A fact (a bool or a number, such as a length or a comparison), another function
+// literal, another sink's call (checked as its own) and what a selector reads a field from are not looked into.
 func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.FieldDescriptor, whole bool)) {
 	info := c.pass.TypesInfo
 	ast.Inspect(x, func(node ast.Node) bool {
@@ -38,7 +38,7 @@ func (c *checker) held(x ast.Expr, found func(at ast.Expr, fd protoreflect.Field
 			return false
 		case *ast.CallExpr:
 			if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
-				for _, result := range returned(lit) {
+				for _, result := range c.walk.Returns(lit) {
 					c.held(result, found)
 				}
 			}
@@ -64,28 +64,13 @@ func (c *checker) descends(sel *ast.SelectorExpr) bool {
 	return s == nil || s.Kind() == types.MethodVal && c.message(names.Named(s.Recv())) == nil && !opaque(s.Recv())
 }
 
-// returned are the results lit's returns give, but those of the literals inside it.
-func returned(lit *ast.FuncLit) []ast.Expr {
-	var results []ast.Expr
-	ast.Inspect(lit.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.ReturnStmt:
-			results = append(results, node.Results...)
-		}
-		return true
-	})
-	return results
-}
-
 // local is the content or secret field code here may read (refused says which it may not, and reports where it is
 // read) that id, a function's variable, is given, as the core may its own requests', or nil: through any expression
 // that holds one (held), through other variables and writes into part of one, and as a range's values over one, by
 // a walk over what the package gives its values (tools/internal/given). An open variable's values the package does
 // not show are trusted. Passed to a sink, each prints the field.
 func (c *checker) local(id *ast.Ident) protoreflect.FieldDescriptor {
-	v, ok := c.pass.TypesInfo.Uses[id].(*types.Var)
+	v, ok := c.pass.TypesInfo.ObjectOf(id).(*types.Var) // a bare return's named result is its definition
 	if !ok || v.IsField() || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
 		return nil
 	}
@@ -120,7 +105,7 @@ func (c *checker) through(x ast.Expr) ([]ast.Expr, bool) {
 	case *ast.CallExpr:
 		var operands []ast.Expr
 		if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
-			operands = returned(lit)
+			operands = c.walk.Returns(lit)
 		}
 		if scope.Sink(info, x) != "" {
 			return operands, true

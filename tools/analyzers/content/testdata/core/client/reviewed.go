@@ -53,6 +53,7 @@ func (s r2s) Upper() string { return strings.ToUpper(string(s)) }
 func ReviewedAgain(r *fixturev1.EchoRequest) {
 	log.Print(func() string { s := r.Text; return s }())          // want `passes content field fixture.v1.EchoRequest.text to log.Print, through s`
 	log.Print((func() string { return r.Text })())                // want `passes content field fixture.v1.EchoRequest.text to log.Print`
+	log.Print(func() (s string) { s = r.Text; return }())         // want `passes content field fixture.v1.EchoRequest.text to log.Print, through s`
 	log.Print(r2s(r.Text).Upper())                                // want `passes content field fixture.v1.EchoRequest.text to log.Print`
 	log.Print(strings.NewReplacer("a", "b").Replace(r.GetText())) // want `passes content field fixture.v1.EchoRequest.text to log.Print`
 }
