@@ -60,10 +60,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | in progress |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
-| V2-41 | Keep log lines and Connect errors constant | tooling-engineer | V2-30 | G1 | in progress |
 | V2-42 | Report a real crash to Sentry with frames only | server-engineer | V2-30 | G5 | in progress |
 | V2-10 | Build the dev client | core-engineer | V2-03, V2-05, V2-11, V2-12, V2-15, V2-30 | G1 | todo |
-| V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V2-41, V1-12 | **G1** | todo |
+| V2-18 | Pass G1: a real message becomes a memory | delivery-lead | V2-10, V2-16, V2-17, V2-30, V1-12 | **G1** | todo |
 | V2-19 | Build suggestions and Space search | memory-ai-engineer | V2-16, V2-29 | G4 | todo |
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | in progress |
 | V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | in progress |
@@ -85,8 +84,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
 | V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
 | V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
-| V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | V2-41 | G4 | todo |
+| V2-59 | Rebuild the sensitive flow rule as backward walks on given | tooling-engineer | — | G4 | todo |
 | V2-61 | Fail a design system view with no board | tooling-engineer | V2-21 | G3 | todo |
+| V2-62 | Prove the logging analyzer's failing run, and refuse Attrs as a map key | tooling-engineer | — | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -603,51 +603,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** Each test fails if its guard (the processed set, the single-flight map, the lane or the receipt) is
   removed.
 
-### V2-41 · Keep log lines and Connect errors constant
-**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
-- **Goal.** No log line, error report or Connect error carries text the code didn't write.
-- **Notes.** This is proposal 0009 (`docs/proposals/0009-a-logging-analyzer.md`), as the chief architect decided it:
-  - in `server/`, every `*slog.Logger` method's message is a constant, either a literal or a named one, in a new
-    `tools/analyzers/logging`;
-  - `server/` imports no `log` and calls none of slog's package-level functions. These are depguard's and forbidigo's
-    rules, beside the other import and call bans;
-  - `connect.NewError`'s error is a package-level sentinel, `errors.New` of a constant, or one wrapped with `%w` and
-    constant text only. It lands with its fix in `server/identity/signin.go`, which passes `idtoken.Check`'s error
-    through;
-  - in `core/`, a log argument that `json.Marshal` or `protojson.Marshal` made from a message is reported, in
-    `tools/analyzers/content`, which owns that route;
-  - from the security engineer's review of 0009: a `logging.Name` operand is a constant, and no `connect.Spec` literal
-    is built in `server/` outside tests.
-
-  Each rule gets `// want` cases, the escapes 0009 names among them. Landing deletes 0009's file, and drops the
-  sentence naming this ticket from `docs/product.md`'s T3 residual.
-
-  From V2-13's security review, connecterror's gaps: a helper whose result type is `error` (`var e = newRefusal()`),
-  `var a, b = f()`, an immediately called func literal, an assignment in `init()`, `sync.OnceValue`, and a long-lived
-  struct's field. From V2-02's security review: `shared/logging`'s `Attr.Err` logs an error's whole text, and
-  whatsmeow's errors carry JIDs, so core's `Err` takes only errors the core built, or a class-only variant.
-
-  The chief architect's ruling on its review (2026-11-08): one engine, in a new `tools/internal/given`, answers what
-  each local variable, unexported function's parameter and function's result is given, and which variables may be
-  given anything. Each analyzer supplies its trust test for a leaf and what an open variable counts as, and the walk
-  reports the leaf it found, since content's message names the field. Built by this ticket after V2-32 merges,
-  converting in one effort the files V2-32 leaves (`sensitive`'s index.go, clean.go, spread.go and taint.go),
-  connecterror's text.go and content's opaque.go and held.go, with the security engineer blocking. This ticket merges
-  only with the engine.
-
-  The chief architect's second ruling (2026-11-09): forward taint is rebuilt as backward walks on `given`, which gets
-  no forward mode. `given` gains one thing: a write into part of a variable (a field or index store, a map key,
-  append or copy into it, a buffer's write methods) counts as a value given to it. This ticket moves content's
-  held.go (`follow`), sensitive's errs.go and clean.go onto `Walk`, and index.go's error-rule half onto
-  `given.Index`, then merges. Of conformance's four API changes, the chief architect put three in V2-41:
-  - `Walk` takes a `Follow` hook. `errors.Join` and `fmt.Errorf` stay in `given` as one helper that both `Follow`s
-    call, and `transparent` and `errors.New` move into connecterror.
-  - `Index` records writes through an element or a map key, and to a named result.
-  - `given` becomes an `analysis.Analyzer` whose Result is the `*Index`. The flow rule (spread.go, taint.go and the rest of index.go) is V2-59. Until it lands,
-  no new analyzer copies spread or taint; a new one asks `given`. A6 (`ErrClass` and `Attr.Err` refused under
-  `core/`) moved to V2-02, which lands `shared/logging` and `core/bridge`.
-- **Done when.** The analyzer reports each escape 0009 names, and `mise run check` passes on today's code.
-
 ### V2-59 · Rebuild the sensitive flow rule as backward walks on given
 **Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
 - **Goal.** One definition of what a variable holds serves every analyzer, the T7 flow rule included.
@@ -687,6 +642,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   of its own. Android's twin, under the rule of two: a Konsist rule that every public designsystem `@Composable` has
   a `@Preview`, without which Roborazzi's scanner never draws it. Each lands with its retroactive fix and marked cases.
 - **Done when.** Both checks fail a board-less public view in a marked case, and pass on main.
+
+### V2-62 · Prove the logging analyzer's failing run, and refuse Attrs as a map key
+**Role** tooling-engineer · **With** security-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** The Attr.Err refusal proves its run fails when it can't find Err, and catches Attrs converted as a map key.
+- **Notes.**
+  - The chief architect's ruling on V2-41's conformance PROPOSE (2026-11-09):
+    - `TestTheCoreRuleFailsWhenSharedLoggingHasNoErr` becomes `analysistest.Run` with a recording
+      `analysistest.Testing`, run over a second testdata root whose shared/logging has an Attrs with no Err.
+    - The `add-tool-test` recipe's step 2 names that form, in the same commit.
+  - From V2-41's security review:
+    - tools/internal/slots has no case for a map index's key, so `m[logging.Attr] = true` with a `map[any]bool` passes.
+    - The testdata comment at core/client/errs_test.go:11 still says forbidigo holds the rule.
+- **Done when.** The converted test fails on a run that drops the error. The map-key case is marked, and `mise run check`
+  passes on main.
 
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
@@ -932,6 +901,9 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   does not track as the test's input, so a cached pass hid that `DefaultDial` was missing from `reimpl.Bounds`. Only
   the gate, which runs uncached, would have caught it. Find every tools test that loads packages or reads files
   outside its own testdata this way, and make each an input `go test` tracks, or run them uncached in `check`.
+  From V2-11's tooling review: tools/analyzers/sensitive's `TestTheNamedFunctionsAreDeclared` has the same gap. The
+  fix proposed there: one helper that reads each loaded package's files inside the test process, as `fixture.Outside`
+  does for mise.toml.
 - **Done when.** Changing a loaded package without touching the test makes the next `mise run check` rerun it.
 
 ### V2-54 · Refuse a connection on the content path by its type
