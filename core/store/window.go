@@ -64,7 +64,7 @@ func WindowMessages(rows []coredb.Message) []*apiv1.WindowMessage {
 func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.UploadWindowRequest, error) {
 	var req *apiv1.UploadWindowRequest
 	err := s.Read(ctx, func(q *coredb.Queries) error {
-		rows, err := windowRows(ctx, q, u.Rowids)
+		rows, err := windowRows(ctx, q, u.ChatID, u.Rowids)
 		if err != nil || len(rows) == 0 {
 			return err
 		}
@@ -89,13 +89,14 @@ func (s *Store) Window(ctx context.Context, u coredb.DueUploadsRow) (*apiv1.Uplo
 	return req, err
 }
 
-// windowRows is the rows of rowids, a JSON array, in its order, without those gone since.
-func windowRows(ctx context.Context, q *coredb.Queries, rowids string) ([]coredb.Message, error) {
+// windowRows is the rows of rowids, a JSON array, in its order, without those gone since, and only those of the chat
+// chatID: a window carries one chat's messages.
+func windowRows(ctx context.Context, q *coredb.Queries, chatID int64, rowids string) ([]coredb.Message, error) {
 	var order []int64
 	if err := json.Unmarshal([]byte(rowids), &order); err != nil {
 		return nil, err
 	}
-	found, err := q.MessagesOf(ctx, rowids)
+	found, err := q.MessagesOf(ctx, coredb.MessagesOfParams{Rowids: rowids, ChatID: chatID})
 	if err != nil {
 		return nil, err
 	}

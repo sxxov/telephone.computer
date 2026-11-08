@@ -281,9 +281,9 @@ LIMIT @limit;
 SELECT CAST(coalesce(min(u.next_at), 0) AS INTEGER) FROM upload AS u JOIN chat AS c ON c.id = u.chat_id
 WHERE c.key IN (SELECT value FROM json_each(CAST(@keys AS TEXT)));
 
--- MessagesOf is the rows of rowids, a JSON array, in no order.
+-- MessagesOf is the rows of rowids, a JSON array, that are of the chat chat_id, in no order.
 -- name: MessagesOf :many
-SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT)));
+SELECT * FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(@rowids AS TEXT))) AND chat_id = @chat_id;
 
 -- MessagesBefore is a chat's rows a server could cite before a timeline position, newest first: a window's context.
 -- name: MessagesBefore :many

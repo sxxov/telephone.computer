@@ -292,6 +292,37 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 	}
 }
 
+// A window carries rows of its own chat alone: one queued with another chat's row has nothing left to cite, and is
+// forgotten unsent.
+func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		other := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{chatKey, other})); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			rowid, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+			if err != nil {
+				return err
+			}
+			chats, err := q.PlannedChats(t.Context(), `["`+chatKey+`"]`)
+			if err != nil || len(chats) != 1 {
+				return fmt.Errorf("PlannedChats = %v, %w; want chatKey's chat", chats, err)
+			}
+			return q.InsertUpload(t.Context(), coredb.InsertUploadParams{WindowKey: "w", ChatID: chats[0].ID,
+				Kind: apiv1.WindowKind_WINDOW_KIND_LIVE, Rowids: fmt.Sprintf("[%d]", rowid), NextAt: time.Now().UnixMilli()})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		next, err := syncOf(t, s, httpstub.New(t).Transport, host{token: "t"}).Pass(t.Context(), []string{chatKey}, true)
+		if err != nil || !next.IsZero() {
+			t.Errorf("Pass = %v, %v; want the window forgotten unsent", next, err)
+		}
+	})
+}
+
 // A chat the server refuses as in no active Space ends the pass, since the device's state is behind the server's: the
 // next chat's window, due still, waits for the next pass.
 func TestARefusedChatEndsThePass(t *testing.T) {

@@ -663,12 +663,17 @@ func (q *Queries) MessagesByID(ctx context.Context, arg MessagesByIDParams) ([]M
 }
 
 const messagesOf = `-- name: MessagesOf :many
-SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+SELECT rowid, chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, failure, edited_ts, deleted, command_id FROM message WHERE rowid IN (SELECT value FROM json_each(CAST(?1 AS TEXT))) AND chat_id = ?2
 `
 
-// MessagesOf is the rows of rowids, a JSON array, in no order.
-func (q *Queries) MessagesOf(ctx context.Context, rowids string) ([]Message, error) {
-	rows, err := q.db.QueryContext(ctx, messagesOf, rowids)
+type MessagesOfParams struct {
+	Rowids string
+	ChatID int64
+}
+
+// MessagesOf is the rows of rowids, a JSON array, that are of the chat chat_id, in no order.
+func (q *Queries) MessagesOf(ctx context.Context, arg MessagesOfParams) ([]Message, error) {
+	rows, err := q.db.QueryContext(ctx, messagesOf, arg.Rowids, arg.ChatID)
 	if err != nil {
 		return nil, err
 	}
