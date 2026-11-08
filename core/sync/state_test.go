@@ -96,57 +96,74 @@ func queued(t *testing.T, s *store.Store) []string {
 	return keys
 }
 
-// A new state forgets the windows and the plan of each chat it no longer assigns.
-func TestANewStateForgetsTheChatsItNoLongerAssigns(t *testing.T) {
+// A new state forgets the windows and the plan of each chat it no longer assigns. A state of another user's forgets
+// every window and plan: they are the user's whose state the device held, and none goes to the next user's account.
+// Each case reads a state that assigns both chats, plans both, then reads a newer state that assigns
+// windowtest.ChatKey's alone, and says which chats still have a window waiting and a plan.
+func TestANewStateForgetsWhatItNoLongerAssigns(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		s := coreSQLite.Open(t)
-		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
-			_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
-		if err != nil {
-			t.Fatal(err)
-		}
-		next, err := windowtest.State(`"7"`, windowtest.Paid(8, windowtest.ChatKey))
-		if err != nil {
-			t.Fatal(err)
-		}
-		windows := syncOf(s, httpstub.New(t, first, next).Transport, windowtest.Host{Token: "t"})
-		if _, err := windows.Refresh(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		if err := windows.plan(t.Context(), both, 7); err != nil {
-			t.Fatal(err)
-		}
-		if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey, other}) {
-			t.Fatalf("the chats with a window waiting are %q; want both", got)
-		}
-		if _, err := windows.Refresh(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey}) {
-			t.Errorf("the chats with a window waiting are %q; want windowtest.ChatKey's alone", got)
-		}
-		var chats []coredb.PlannedChatsRow
-		if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
-			chats, err = q.PlannedChats(t.Context(), both)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		for _, chat := range chats {
-			if planned := chat.LiveFrom.Valid; planned != (chat.Key == windowtest.ChatKey) {
-				t.Errorf("chat %s planned: %t; want only windowtest.ChatKey's", chat.Key, planned)
-			}
-		}
-	})
+	for name, tc := range map[string]struct {
+		user string // whose the newer state is
+		kept []string
+	}{
+		"the same user's state forgets the chat it no longer assigns": {user: windowtest.User,
+			kept: []string{windowtest.ChatKey}},
+		"another user's state forgets every chat": {user: "u-2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				first, err := windowtest.State("", windowtest.Paid(7, windowtest.ChatKey, other))
+				if err != nil {
+					t.Fatal(err)
+				}
+				newer := windowtest.Paid(8, windowtest.ChatKey)
+				newer.UserId = tc.user
+				next, err := windowtest.State(`"7"`, newer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				windows := syncOf(s, httpstub.New(t, first, next).Transport, windowtest.Host{Token: "t"})
+				if _, err := windows.Refresh(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if err := windows.plan(t.Context(), both, 7); err != nil {
+					t.Fatal(err)
+				}
+				if got := queued(t, s); !slices.Equal(got, []string{windowtest.ChatKey, other}) {
+					t.Fatalf("the chats with a window waiting are %q; want both", got)
+				}
+				if _, err := windows.Refresh(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if got := queued(t, s); !slices.Equal(got, tc.kept) {
+					t.Errorf("the chats with a window waiting are %q; want %q", got, tc.kept)
+				}
+				var chats []coredb.PlannedChatsRow
+				if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+					chats, err = q.PlannedChats(t.Context(), both)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				for _, chat := range chats {
+					if planned := chat.LiveFrom.Valid; planned != slices.Contains(tc.kept, chat.Key) {
+						t.Errorf("chat %s planned: %t; want %t", chat.Key, planned, !planned)
+					}
+				}
+			})
+		})
+	}
 }
 
 // A chat the server refused plans nothing on the state that listed it, nor on another of its version; a newer state

@@ -59,9 +59,10 @@ func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 
 // Refresh reads the server's state, naming in If-None-Match the ETag of the state the device holds, keeps a new one in
 // core.sqlite, and returns the chats it assigns. A new state forgets, in the same write, the windows and the plan of
-// each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing more. A read
-// that fails returns the chats the state the device holds assigns, with the error; signed out, the device forgets that
-// state with every window and plan (signedOut).
+// each chat it does not assign, so a chat unassigned, or whose Space is no longer paid for, uploads nothing more. A
+// state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes
+// to the next user's account. A read that fails returns the chats the state the device holds assigns, with the error;
+// signed out, the device forgets that state with every window and plan (signedOut).
 func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	held, etag, err := s.held(ctx)
 	if err != nil {
@@ -85,8 +86,16 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	if err != nil {
 		return Assigned{}, err
 	}
+	// Before the first read the device holds no user's state, and nothing to forget.
+	another := held.GetUserId() != "" && state.GetUserId() != held.GetUserId()
 	return a, s.store.Write(ctx, func(q *coredb.Queries) error {
-		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil || a.all {
+		if another {
+			if err := forgetEveryWindow(ctx, q); err != nil {
+				return err
+			}
+		}
+		if err := q.SetServerState(ctx, coredb.SetServerStateParams{Etag: tag, State: encoded}); err != nil || a.all ||
+			another {
 			return err
 		}
 		if err := q.ForgetUnassignedUploads(ctx, string(keys)); err != nil {

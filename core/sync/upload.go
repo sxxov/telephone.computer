@@ -66,14 +66,20 @@ func (s *Sync) upload(ctx context.Context, keys string, version uint64, foregrou
 // afresh.
 func (s *Sync) signedOut(ctx context.Context) error {
 	return s.store.Write(ctx, func(q *coredb.Queries) error {
-		if err := q.ForgetEveryUpload(ctx); err != nil {
-			return err
-		}
-		if err := q.ForgetEveryPlan(ctx); err != nil {
+		if err := forgetEveryWindow(ctx, q); err != nil {
 			return err
 		}
 		return q.ForgetServerState(ctx)
 	})
+}
+
+// forgetEveryWindow forgets every window, unsent, and every chat's plan, held or not, as a user's who is gone: signed
+// out, or signed in again as another user (Refresh).
+func forgetEveryWindow(ctx context.Context, q *coredb.Queries) error {
+	if err := q.ForgetEveryUpload(ctx); err != nil {
+		return err
+	}
+	return q.ForgetEveryPlan(ctx)
 }
 
 var (

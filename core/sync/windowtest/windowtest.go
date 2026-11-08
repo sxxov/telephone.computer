@@ -23,6 +23,9 @@ import (
 // Server is our server's base URL in every test, which the strict stub matches.
 const Server = "https://api.telephone.test"
 
+// User is the user whose session the tests hold, as the server names them.
+const User = "u-1"
+
 // ChatKey is the chat the tests' windows come from.
 const ChatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
 
@@ -108,9 +111,9 @@ func Upload(req *apiv1.UploadWindowRequest, res httpstub.Response) (httpstub.Exc
 	}, err
 }
 
-// Paid is a state at version whose one Space, paid for with no end, assigns keys.
+// Paid is User's state at version, whose one Space, paid for with no end, assigns keys.
 func Paid(version uint64, keys ...string) *apiv1.GetStateResponse {
-	return &apiv1.GetStateResponse{StateVersion: version,
+	return &apiv1.GetStateResponse{StateVersion: version, UserId: User,
 		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: keys}}}
 }
 
