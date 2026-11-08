@@ -1,6 +1,7 @@
 // Package storetest builds the server's data directories for the tests of what reads and copies them: control.db and
 // tenant files, opened as the server opens them (store.OpenControl, store.OpenTenant). A tenant file it writes holds a
-// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as.
+// rows table of text rows, which Rows reads back. SignedIn adds the users a handler's test calls as, and PaidUntil
+// ends a Space's paid period.
 package storetest
 
 import (
@@ -102,6 +103,16 @@ func SignedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 			ID: device, UserID: user, Session: digest.Sum(digest.Session, token),
 			Platform: apiv1.Platform_PLATFORM_IOS, Model: "iPhone18,1",
 		})
+	})
+}
+
+// PaidUntil pays for space, in control.db open as f, until until, as billing will: no product code ends a paid period
+// yet. It moves no member's state version, so a test calls it before reading the state it changes.
+func PaidUntil(ctx context.Context, f *sqltx.File, space string, until time.Time) error {
+	return f.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO entitlements (space_id, until) VALUES (?, ?) "+
+			"ON CONFLICT (space_id) DO UPDATE SET until = excluded.until", space, until.UnixMilli())
+		return err
 	})
 }
 

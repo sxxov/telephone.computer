@@ -121,6 +121,39 @@ func TestSignedInGivesASessionTheGateAdmits(t *testing.T) {
 	}
 }
 
+// PaidUntil gives a Space a paid period that ends when it says, and moves the end of one it has.
+func TestPaidUntilEndsASpacesPaidPeriod(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f, err := store.OpenControl(ctx, filepath.Join(t.TempDir(), store.ControlName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	const space = "00000000-0000-4000-8000-00000000000a"
+	if err := f.Write(ctx, func(tx *sql.Tx) error {
+		return controldb.New(tx).AddSpace(ctx, controldb.AddSpaceParams{
+			ID: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM, CreatedAt: 1,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, until := range []time.Time{
+		time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), time.Date(2029, 1, 2, 3, 4, 5, 0, time.UTC),
+	} {
+		if err := storetest.PaidUntil(ctx, f, space, until); err != nil {
+			t.Fatal(err)
+		}
+		var ends int64
+		err := f.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT until FROM entitlements WHERE space_id = ?", space).Scan(&ends)
+		})
+		if err != nil || ends != until.UnixMilli() {
+			t.Errorf("after PaidUntil(%v), the paid period ends at %d, %v; want %d", until, ends, err, until.UnixMilli())
+		}
+	}
+}
+
 // Rows reads back, in order, the rows AddRow and AddRows added, and makes no file where there is none.
 func TestRowsReadsBackWhatWasAdded(t *testing.T) {
 	t.Parallel()

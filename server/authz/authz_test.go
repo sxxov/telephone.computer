@@ -14,6 +14,7 @@ import (
 	"telephone.computer/server/authz/authztest"
 	"telephone.computer/server/store"
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqlitetest"
@@ -43,7 +44,7 @@ var until2100 = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
 // since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended. eve signed in and is in no
 // Space.
 func spaces(ctx context.Context, f *sqltx.File) error {
-	return f.Write(ctx, func(tx *sql.Tx) error {
+	err := f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for i, user := range []string{ana, ben, eve} {
 			if err := q.AddUser(ctx, controldb.AddUserParams{
@@ -86,19 +87,13 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 		if _, err := q.SelectAllOn(ctx, controldb.SelectAllOnParams{SpaceID: work, UserID: ana, Since: 30}); err != nil {
 			return err
 		}
-		for _, paid := range []string{family, work, lapsed} {
-			if err := q.GrantEntitlement(ctx, paid); err != nil {
-				return err
-			}
-		}
-		// No product code ends a paid period yet: billing will.
-		for space, until := range map[string]int64{lapsed: 1, work: until2100.UnixMilli()} {
-			if _, err := tx.ExecContext(ctx, "UPDATE entitlements SET until = ? WHERE space_id = ?", until, space); err != nil {
-				return err
-			}
-		}
-		return nil
+		return q.GrantEntitlement(ctx, family)
 	})
+	if err != nil {
+		return err
+	}
+	return errors.Join(
+		storetest.PaidUntil(ctx, f, lapsed, time.UnixMilli(1)), storetest.PaidUntil(ctx, f, work, until2100))
 }
 
 // Each action is admitted exactly when its rule holds, with the Grant it acts through, and refused otherwise with the
