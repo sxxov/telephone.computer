@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-// Form writes a request body in memory, which the packages it may import do.
+// Form writes a request body in memory, as multipart.Writer does.
 func Form(text string) ([]byte, error) {
 	var out bytes.Buffer
 	form := multipart.NewWriter(&out)

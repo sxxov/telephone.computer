@@ -1,6 +1,6 @@
 package ingest
 
-// The pipeline imports only packages on the list, the gateway among them.
+// The pipeline writes nothing to disk, and nor does the gateway it calls.
 
 import (
 	"strings"

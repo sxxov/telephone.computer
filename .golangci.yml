@@ -59,6 +59,47 @@ linters:
               desc: &no-process product code starts no process (RFC 2.1 T5, 7.4)
             - pkg: golang.org/x/sys/execabs
               desc: *no-process
+        # Raw content never reaches disk (C21, RFC 7.4): the content path (tools/internal/scope.ContentPath) holds it in
+        # memory alone, so outside its tests it imports only these packages, each by its exact path, none of which writes
+        # a file, opens a socket other than through net/http, or makes a system call. The nodisk analyzer refuses the
+        # few functions here that write one. Proposal 0013; a new need is a line here, by proposal.
+        content-path:
+          list-mode: strict
+          files:
+            - "${config-path}/server/ingest/**"
+            - "${config-path}/server/llm/**"
+            - "!$test"
+          allow:
+            - bytes$
+            - context$
+            - embed$
+            - encoding/base64$
+            - encoding/json$
+            - errors$
+            - io$
+            - maps$
+            - math$
+            - math/rand/v2$
+            - mime/multipart$
+            - net/http$
+            - net/textproto$
+            - regexp$
+            - slices$
+            - sort$
+            - strconv$
+            - strings$
+            - sync$
+            - time$
+            - time/tzdata$
+            - unicode$
+            - unicode/utf16$
+            - unicode/utf8$
+            - telephone.computer/server/ingest$
+            - telephone.computer/server/llm$
+            - telephone.computer/shared/digest$
+            - telephone.computer/shared/direct$
+            - telephone.computer/shared/sensitive$
+            - telephone.computer/shared/window$
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:

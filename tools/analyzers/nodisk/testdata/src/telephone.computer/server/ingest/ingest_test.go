@@ -1,14 +1,12 @@
 package ingest
 
 import (
-	"os"
-	"path/filepath"
+	"net/http"
 	"testing"
 )
 
-// A test may write its own files, in its temporary folder.
-func TestWrites(t *testing.T) {
-	if err := os.WriteFile(filepath.Join(t.TempDir(), "window"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+// A test may parse a multipart form, whose parts past the memory bound go to temporary files: a test's files are its
+// temporary folder's.
+func TestParses(t *testing.T) {
+	_ = (&http.Request{}).ParseMultipartForm(1 << 20)
 }
