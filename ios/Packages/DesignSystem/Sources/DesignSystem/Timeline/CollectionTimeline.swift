@@ -6,10 +6,11 @@ import UIKit
 /// is the one writer of its scroll position, chosen over a SwiftUI LazyVStack by the timeline spike's measurements
 /// (V2-21, ios/Spikes):
 /// - it opens at the newest row, the first snapshot whole;
-/// - at the bottom it stays there, gliding up with each new row on the glide spring (C150);
 /// - a change that lands outside the viewport moves nothing visible: it applies without animation, and the content
 ///   offset moves by what changed above in the same layout pass;
 /// - a change inside the viewport animates in place;
+/// - at the bottom it stays there: when a change moves the bottom, it glides there on the glide spring (C150), from
+///   where the change left what is visible, and a drag catches the glide where it is drawn;
 /// - when the viewport shrinks or grows (the keyboard, the reply sheet), the rows keep their place above its bottom.
 public struct CollectionTimeline<Row: Identifiable & Equatable, Cell: View>: UIViewRepresentable
 where Row.ID: Sendable {
@@ -61,6 +62,7 @@ where Row.ID: Sendable {
             view.keyboardDismissMode = .interactive
             view.accessibilityIdentifier = "timeline"
             view.delegate = self
+            view.willDrag = { [weak self] in self?.catchGlides() }
             let registration = RowRegistration<Row.ID> { [weak self] cell, _, id in
                 guard let self, let row = rows[id], let draw = self.cell else { return }
                 cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
@@ -107,6 +109,9 @@ where Row.ID: Sendable {
             let place = Placement(before: order, after: ids, changed: changed, visible: visibleIDs())
             let wasAtBottom = opening || view.pinned
             updates += 1
+            // The update moves the offset itself, from where it stands: unpinned, the view's layout passes during the
+            // update leave the offset alone, rather than snap to the new bottom before the glide can start.
+            view.pinned = false
             rows = byID
             order = ids
             if opening {
@@ -114,37 +119,59 @@ where Row.ID: Sendable {
                 settleAtBottom()
                 return
             }
+            // The view holds its offset while the update applies: the collection view would otherwise move it to fit
+            // shorter content, in the update's own animation, and the list is the one writer of its position.
+            view.holding = true
             if place.inView {
                 source.apply(snapshot, animatingDifferences: true)
+                view.layoutIfNeeded()
+                view.holding = false
             } else {
                 let anchor = place.anchor.flatMap { id in viewportTop(of: id).map { (id, $0) } }
                 UIView.performWithoutAnimation { source.apply(snapshot, animatingDifferences: false) }
                 view.layoutIfNeeded()
-                if let (id, top) = anchor, !wasAtBottom, let now = viewportTop(of: id) {
+                view.holding = false
+                if let (id, top) = anchor, let now = viewportTop(of: id) {
                     view.contentOffset.y += now - top
                 }
             }
-            if wasAtBottom { glideToBottom(animated: place.inView || place.appends) }
+            if wasAtBottom { glideToBottom() }
         }
 
-        /// Moves to the bottom: at once, or on the glide spring. The new rows there are sized first, at the bottom and
-        /// back within this pass, so the glide ends where the content does.
-        private func glideToBottom(animated: Bool) {
+        /// Glides to the bottom on the glide spring, from where the update left the rows on screen. The new rows there
+        /// are sized first, at the bottom and back within this pass, so the glide ends where the content does. The
+        /// list takes touches as it glides, and a drag catches it.
+        private func glideToBottom() {
             guard let view else { return }
             let start = view.contentOffset.y
             settleAtBottom()
             let end = view.contentOffset.y
-            guard animated, abs(end - start) > 0.5 else { return }
+            guard abs(end - start) > 0.5 else { return }
             view.contentOffset.y = start
             let update = updates
-            glides.append(Glide(update: update, began: CACurrentMediaTime(), distance: start - end))
-            glided += start - end
+            let began = CACurrentMediaTime()
+            let before = Set(view.layer.animationKeys() ?? [])
             let glide = Tokens.Motion.spatialGlide
-            UIView.animate(springDuration: glide.duration, bounce: glide.bounce) {
+            UIView.animate(springDuration: glide.duration, bounce: glide.bounce, options: .allowUserInteraction) {
                 view.contentOffset.y = end
             } completion: { [weak self] _ in
                 self?.glides.removeAll { $0.update == update }
             }
+            let keys = (view.layer.animationKeys() ?? []).filter { !before.contains($0) }
+            glides.append(Glide(update: update, began: began, distance: start - end, keys: keys))
+            glided += start - end
+        }
+
+        /// A drag that starts while the list glides catches it where it is drawn, as a drag catches a fling: the
+        /// glides stop, and the drag moves the rows from there.
+        private func catchGlides() {
+            guard let view, !glides.isEmpty, let drawn = view.layer.presentation()?.bounds.minY else { return }
+            view.pinned = false
+            for key in glides.flatMap(\.keys) {
+                view.layer.removeAnimation(forKey: key)
+            }
+            glides = []
+            view.contentOffset.y = drawn
         }
 
         /// Puts the newest row at the bottom before the first frame draws: the rows there size themselves once laid
@@ -187,9 +214,12 @@ where Row.ID: Sendable {
             return view.contentOffset.y >= bottomOffset - 1
         }
 
-        /// The ids of the rows on screen now, top first.
+        /// The ids of the rows drawn on screen now or in the next 1/30 s of the list's glides, top first.
         private func visibleIDs() -> [Row.ID] {
-            laidOut(in: viewport).sorted { $0.1.minY < $1.1.minY }.map(\.0)
+            let now = CACurrentMediaTime()
+            let drawn = viewport.offsetBy(dx: 0, dy: trailing(at: now))
+                .union(viewport.offsetBy(dx: 0, dy: trailing(at: now + 1.0 / 30)))
+            return laidOut(in: drawn).sorted { $0.1.minY < $1.1.minY }.map(\.0)
         }
 
         /// The viewport where the list stands, in its content: between the top bar and the composer.
@@ -252,12 +282,13 @@ where Row.ID: Sendable {
     }
 }
 
-/// Glide is one of the list's glides to the bottom: the update that started it, when it began, and how far it had to
-/// travel (from where it started less where it ends).
+/// Glide is one of the list's glides to the bottom: the update that started it, when it began, how far it had to travel
+/// (from where it started less where it ends), and its animations on the view's layer.
 private struct Glide {
     let update: Int
     let began: CFTimeInterval
     let distance: CGFloat
+    let keys: [String]
 }
 
 /// RowRegistration configures a timeline cell for a row's id.
@@ -295,12 +326,20 @@ struct Placement<ID: Hashable> {
 final class AnchoredCollectionView: UICollectionView {
     /// The list stays at the bottom; the coordinator sets it, and the user's drag clears it.
     var pinned = false
+    /// While the coordinator applies an update, the view refuses writes to its offset; the coordinator writes it once
+    /// the update has applied.
+    var holding = false
     private var height: CGFloat = 0
+    /// Where the bottom edge stood in the content when the height last changed, and the offset set to keep it there.
+    /// A height that changes over many frames moves the offset from the edge each time, not by each change, so the
+    /// view's rounding of the offset does not add up.
+    private var held: (edge: CGFloat, offset: CGFloat)?
 
     override func layoutSubviews() {
-        let change = bounds.height - height
-        if change != 0 {
-            contentOffset.y = min(max(contentOffset.y - change, -adjustedContentInset.top), bottom)
+        if bounds.height != height {
+            let edge = held.flatMap { $0.offset == contentOffset.y ? $0.edge : nil } ?? contentOffset.y + height
+            contentOffset.y = min(max(edge - bounds.height, -adjustedContentInset.top), bottom)
+            held = (edge, contentOffset.y)
         }
         height = bounds.height
         super.layoutSubviews()
@@ -308,6 +347,24 @@ final class AnchoredCollectionView: UICollectionView {
             contentOffset.y = bottom
             super.layoutSubviews()
         }
+    }
+
+    override var contentOffset: CGPoint {
+        get { super.contentOffset }
+        set { if !holding { super.contentOffset = newValue } }
+    }
+
+    /// Called as a drag is about to begin, before the view takes the offset the drag moves from.
+    var willDrag: (() -> Void)?
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard super.gestureRecognizerShouldBegin(gesture) else { return false }
+        if gesture === panGestureRecognizer { willDrag?() }
+        return true
+    }
+
+    override func setContentOffset(_ offset: CGPoint, animated: Bool) {
+        if !holding { super.setContentOffset(offset, animated: animated) }
     }
 
     private var bottom: CGFloat {
