@@ -39,14 +39,15 @@ var (
 	bens   = chatkey.Of("testnet", "ben's login", "bens")   // ben's, assigned to unpaid and lapsed alone
 )
 
-// until2100 is when work's paid period ends.
-var until2100 = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+// workPaidFor is how long work is paid for from when spaces fills the file.
+const workPaidFor = 24 * time.Hour
 
-// spaces fills f: ana owns family, which ben joined, and work, paid for until 2100, where her Select All has been on
-// since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended. eve signed in and is in no
-// Space.
-func spaces(ctx context.Context, f *sqltx.File) error {
-	err := f.Write(ctx, func(tx *sql.Tx) error {
+// spaces fills f: ana owns family, which ben joined, and work, paid for workPaidFor from now, where her Select All has
+// been on since 30; ben owns unpaid, which is not paid for, and lapsed, whose paid period ended an hour ago. eve signed
+// in and is in no Space. It returns when work's paid period ends, to the millisecond control.db keeps.
+func spaces(ctx context.Context, f *sqltx.File) (workEnds time.Time, err error) {
+	start := time.Now()
+	err = f.Write(ctx, func(tx *sql.Tx) error {
 		q := controldb.New(tx)
 		for i, user := range []string{ana, ben, eve} {
 			if err := q.AddUser(ctx, controldb.AddUserParams{
@@ -92,10 +93,11 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 		return q.GrantEntitlement(ctx, family)
 	})
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	return errors.Join(
-		storetest.PaidUntil(ctx, f, lapsed, time.UnixMilli(1)), storetest.PaidUntil(ctx, f, work, until2100))
+	workEnds = time.UnixMilli(start.Add(workPaidFor).UnixMilli())
+	return workEnds, errors.Join(
+		storetest.PaidUntil(ctx, f, lapsed, start.Add(-time.Hour)), storetest.PaidUntil(ctx, f, work, workEnds))
 }
 
 // Each action is admitted exactly when its rule holds, with the Grant it acts through, and refused otherwise with the
@@ -103,7 +105,7 @@ func spaces(ctx context.Context, f *sqltx.File) error {
 func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	if err := spaces(t.Context(), f); err != nil {
+	if _, err := spaces(t.Context(), f); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
@@ -180,82 +182,86 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	}
 }
 
-// What a user's Spaces fund at a moment: Select All as Select All, else the chats they assigned to a Space paid for
-// then, each once; never a chat of a Space not paid for, or whose period has ended. The earliest end it counts is the
-// soonest a paid Space of theirs lapses.
+// What a user's Spaces fund now: Select All as Select All, not as a list; never a chat of a Space not paid for, or
+// whose period has ended. The earliest end it counts is the soonest a paid Space of theirs lapses.
 func TestSpacesFundsWhatPaidSpacesAssignAtThatMoment(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	if err := spaces(t.Context(), f); err != nil {
+	workEnds, err := spaces(t.Context(), f)
+	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
 	for name, tc := range map[string]struct {
 		user      string
-		at        time.Time
 		selectAll bool
 		keys      []string
 		until     time.Time
 	}{
-		"Select All is funded as Select All, not as a list": {ana, now, true, nil, until2100},
-		"once Select All's Space lapses, the chats assigned one by one": {ana, until2100, false, []string{shared},
-			time.Time{}},
-		"a Space not paid for, or lapsed, funds none of its chats": {ben, now, false, nil, time.Time{}},
-		"one in no Space is funded nothing":                        {eve, now, false, nil, time.Time{}},
+		"Select All is funded as Select All, not as a list":        {ana, true, nil, workEnds},
+		"a Space not paid for, or lapsed, funds none of its chats": {ben, false, nil, time.Time{}},
+		"one in no Space is funded nothing":                        {eve, false, nil, time.Time{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			v, err := authztest.Spaces(t.Context(), f, tc.user, tc.at)
+			v, err := authztest.Spaces(t.Context(), f, tc.user, time.Now())
 			if err != nil || v.Funded.GetSelectAll() != tc.selectAll || !slices.Equal(v.Funded.GetKeys(), tc.keys) ||
 				!v.Until.Equal(tc.until) {
-				t.Errorf("at %v, %s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.at, tc.user,
+				t.Errorf("%s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.user,
 					v.Funded, v.Until, err, tc.selectAll, tc.keys, tc.until)
 			}
 		})
 	}
 }
 
-// A paid period holds until a millisecond before its end, and not at it, for every decision and view alike: work's
-// Select All funds processing ana's kept chat and shares its memories, Spaces shows work paid for, funding Select All,
-// and ending at 2100, and her shared chat is processed for work, where it was assigned first, then for family.
+// A paid period holds until a millisecond before its end, and not from it on, for every decision and view alike.
+// While it holds, work's Select All funds processing ana's kept chat and shares its memories, her shared chat is
+// processed for work, where it was assigned first, and Spaces shows work paid for, funding Select All, ending then.
+// From its end, her shared chat is processed for family, and Spaces funds the chats she assigned there one by one.
 func TestAPaidPeriodHoldsUntilItsEnd(t *testing.T) {
 	t.Parallel()
-	f := control.Open(t)
-	if err := spaces(t.Context(), f); err != nil {
-		t.Fatal(err)
-	}
-	for name, tc := range map[string]struct {
-		at   time.Time
-		paid bool
-	}{
-		"a millisecond before the end": {until2100.Add(-time.Millisecond), true},
-		"at the end":                   {until2100, false},
-		"a millisecond after it":       {until2100.Add(time.Millisecond), false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			ctx := t.Context()
-			g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept}, tc.at)
-			if (err == nil) != tc.paid || err != nil && !errors.Is(err, authz.ErrNotFunded) || tc.paid && g.Space != work {
-				t.Errorf("processing ana's kept chat: %+v, %v; want it funded by work: %v", g, err, tc.paid)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, f := t.Context(), control.Open(t)
+		workEnds, err := spaces(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range []struct {
+			name string
+			at   time.Duration // from work's end
+			paid bool
+		}{
+			{"a millisecond before the end", -time.Millisecond, true},
+			{"at the end", 0, false},
+			{"a millisecond after it", time.Millisecond, false},
+		} {
+			time.Sleep(time.Until(workEnds.Add(step.at)))
+			g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: kept}, time.Now())
+			if (err == nil) != step.paid || err != nil && !errors.Is(err, authz.ErrNotFunded) ||
+				step.paid && g.Space != work {
+				t.Errorf("%s, processing ana's kept chat: %+v, %v; want it funded by work: %v", step.name, g, err,
+					step.paid)
 			}
-			_, err = authztest.Check(ctx, f, ana, authz.ReadMemories, authz.Resource{Space: work, Owner: ana, Chat: kept},
-				tc.at)
-			if (err == nil) != tc.paid || err != nil && !errors.Is(err, authz.ErrNotShared) {
-				t.Errorf("reading ana's kept chat through work: %v; want it shared: %v", err, tc.paid)
+			read := authz.Resource{Space: work, Owner: ana, Chat: kept}
+			_, err = authztest.Check(ctx, f, ana, authz.ReadMemories, read, time.Now())
+			if (err == nil) != step.paid || err != nil && !errors.Is(err, authz.ErrNotShared) {
+				t.Errorf("%s, reading ana's kept chat through work: %v; want it shared: %v", step.name, err, step.paid)
 			}
-			want := map[bool]string{true: work, false: family}[tc.paid]
-			if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: shared}, tc.at); err != nil ||
+			want, keys, until := family, []string{shared}, time.Time{}
+			if step.paid {
+				want, keys, until = work, nil, workEnds
+			}
+			if g, err := authztest.Check(ctx, f, ana, authz.Process, authz.Resource{Chat: shared}, time.Now()); err != nil ||
 				g.Space != want {
-				t.Errorf("processing ana's shared chat: %+v, %v; want it funded by %s", g, err, want)
+				t.Errorf("%s, processing ana's shared chat: %+v, %v; want it funded by %s", step.name, g, err, want)
 			}
-			v, err := authztest.Spaces(ctx, f, ana, tc.at)
-			if err != nil || len(v.Spaces) != 2 || (v.Spaces[1].GetEntitlement() != nil) != tc.paid ||
-				v.Funded.GetSelectAll() != tc.paid || v.Until.Equal(until2100) != tc.paid {
-				t.Errorf("ana sees %+v, %v; want work paid for, funding Select All, ending at 2100: %v", v, err, tc.paid)
+			v, err := authztest.Spaces(ctx, f, ana, time.Now())
+			if err != nil || len(v.Spaces) != 2 || (v.Spaces[1].GetEntitlement() != nil) != step.paid ||
+				v.Funded.GetSelectAll() != step.paid || !slices.Equal(v.Funded.GetKeys(), keys) || !v.Until.Equal(until) {
+				t.Errorf("%s, ana sees %+v, %v; want work paid for, funding Select All, ending at %v: %v; else keys %q",
+					step.name, v, err, workEnds, step.paid, keys)
 			}
-		})
-	}
+		}
+	})
 }
 
 // A Moment is the present, from Now, or none: the zero Moment's instant panics rather than judge at year 1, when every
@@ -282,7 +288,7 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := control.Open(t)
-	if err := spaces(ctx, f); err != nil {
+	if _, err := spaces(ctx, f); err != nil {
 		t.Fatal(err)
 	}
 	// no product code writes an empty chat key: requests' chat keys are 64 hex digits
@@ -313,7 +319,8 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 	t.Parallel()
 	f := control.Open(t)
-	if err := spaces(t.Context(), f); err != nil {
+	workEnds, err := spaces(t.Context(), f)
+	if err != nil {
 		t.Fatal(err)
 	}
 	view := func(user string) ([]*apiv1.Space, error) {
@@ -342,9 +349,10 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(anasView) != 2 || anasView[1].GetId() != work || !anasView[1].GetSelectAll() ||
-		!anasView[1].GetEntitlement().GetUntil().AsTime().Equal(until2100) ||
+		!anasView[1].GetEntitlement().GetUntil().AsTime().Equal(workEnds) ||
 		len(anasView[0].GetChats()) != 1 || anasView[0].GetChats()[0] != shared {
-		t.Errorf("ana sees %v; want family with her chat, then work with Select All on, paid for until 2100", anasView)
+		t.Errorf("ana sees %v; want family with her chat, then work with Select All on, paid for until %v", anasView,
+			workEnds)
 	}
 	if evesView, err := view(eve); err != nil || len(evesView) != 0 {
 		t.Errorf("eve sees %v, %v; want no Space", evesView, err)
