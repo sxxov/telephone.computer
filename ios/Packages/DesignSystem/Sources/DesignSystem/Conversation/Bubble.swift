@@ -8,9 +8,9 @@ import SwiftUI
 /// (`Radius.bubbleJoined`) on the sender's side where it touches the bubble above or below; the top one of a run's
 /// first is the run's tail. Inside: the sender's name in a group, on a run's first bubble alone; the quote of a reply;
 /// the words; and at the bottom-right the time, the person's own status mark and the memory mark, on the words' last
-/// line when they fit there. Its reactions sit under it; a failed send's mark, which retries, beside it. It sets the
-/// room above itself, more before a run than inside one, so the timeline adds none, and its height comes from its
-/// content alone. No shadow (R-9).
+/// line when they fit there. Its reactions sit under it; a failed send's mark, which retries, in the far side's room
+/// beside it, so a send that fails changes in place (CH-4). It sets the room above itself, more before a run than
+/// inside one, so the timeline adds none, and its height comes from its content alone. No shadow (R-9).
 public struct Bubble: View {
     /// Where the bubble is in a run of one sender's messages.
     public enum Run: Sendable {
@@ -35,6 +35,7 @@ public struct Bubble: View {
     private let message: MessageBody
     private let run: Run
     private let onRetry: (() -> Void)?
+    @StandaloneHit private var hit
 
     /// onMemories shows a marked message's memories, and onRetry sends a failed one again.
     public init(
@@ -58,9 +59,6 @@ public struct Bubble: View {
         HStack(alignment: .center, spacing: 0) {
             if row.fromMe {
                 Spacer(minLength: Tokens.Layout.bubbleFarSide)
-                if row.status.failed {
-                    retry
-                }
             }
             VStack(alignment: row.fromMe ? .trailing : .leading, spacing: Tokens.Space.x0_5) {
                 message
@@ -72,6 +70,11 @@ public struct Bubble: View {
                         .padding(.horizontal, Tokens.Layout.bubblePadH)
                 }
             }
+            .overlay(alignment: .leading) {
+                if row.fromMe && row.status.failed {
+                    retry.offset(x: -hit)
+                }
+            }
             if !row.fromMe {
                 Spacer(minLength: Tokens.Layout.bubbleFarSide)
             }
@@ -79,19 +82,23 @@ public struct Bubble: View {
         .padding(.top, run.startsRun ? Tokens.Layout.bubbleBetweenRuns : Tokens.Layout.bubbleRunGap)
     }
 
-    /// A failed send's mark, beside the bubble as WhatsApp sets it: a retryable one sends again on a tap.
+    /// A failed send's mark, beside the bubble as WhatsApp sets it, in the far side's room: an overlay on the bubble's
+    /// leading edge, moved its own width out, so it takes no layout space and a send that fails changes in place
+    /// (CH-4); an offset moves its touch area with it. The standalone glyph in a touch target, which a retryable one
+    /// sends again on a tap.
     private var retry: some View {
         Button {
             onRetry?()
         } label: {
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(Tokens.Typography.body)
+            StandaloneGlyph(symbol: "exclamationmark.circle.fill")
                 .foregroundStyle(.statusFailure)
+                .frame(width: hit, height: hit)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(row.status != .failedRetryable || onRetry == nil)
-        .padding(.trailing, Tokens.Space.x2)
         .accessibilityLabel(row.status == .failedRetryable ? "Not sent. Retry" : "Not sent")
+        .standaloneIconButton()
     }
 
     /// The bubble's corners: round, and tight on the sender's side at the top (the run's tail, or the bubble above)

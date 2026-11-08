@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -14,8 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
 import computer.telephone.coreclient.TimelineRow
@@ -28,8 +32,9 @@ import java.time.Instant
 // sender's side where it touches the bubble above or below; the top one of a run's first is the run's tail. Inside: the
 // sender's name in a group, on a run's first bubble alone; the quote of a reply; the words; and at the bottom end the
 // time, the person's own status mark and the memory mark, on the words' last line when they fit there. Its reactions
-// sit under it; a failed send's mark, which retries, beside it. It sets the room above itself, more before a run than
-// inside one, so the timeline adds none, and its height comes from its content alone. No shadow (R-9).
+// sit under it; a failed send's mark, which retries, in the far side's room beside it, so a send that fails changes in
+// place (CH-4). It sets the room above itself, more before a run than inside one, so the timeline adds none, and its
+// height comes from its content alone. No shadow (R-9).
 @Composable
 fun Bubble(
     row: TimelineRow,
@@ -40,23 +45,19 @@ fun Bubble(
 ) {
     val colors = TelephoneTheme.colors
     val mine = row.fromMe
-    Row(
+    BesideFarSide(
+        mine = mine,
         modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(top = if (run.startsRun) Tokens.Layout.bubbleBetweenRuns else Tokens.Layout.bubbleRunGap)
-                .padding(
-                    start = if (mine) Tokens.Layout.bubbleFarSide else Tokens.Space.x0,
-                    end = if (mine) Tokens.Space.x0 else Tokens.Layout.bubbleFarSide,
-                ),
-        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
+            modifier.padding(
+                top = if (run.startsRun) Tokens.Layout.bubbleBetweenRuns else Tokens.Layout.bubbleRunGap,
+            ),
+        beside = {
+            if (mine && row.status.failed) {
+                Retry(retryable = row.status == MessageStatus.FAILED_RETRYABLE, onRetry = actions.onRetry)
+            }
+        },
     ) {
-        if (mine && row.status.failed) {
-            Retry(retryable = row.status == MessageStatus.FAILED_RETRYABLE, onRetry = actions.onRetry)
-        }
         Column(
-            modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
         ) {
@@ -140,15 +141,52 @@ internal fun sampleRow(
         memory = MemoryMark.NONE,
     )
 
-// A failed send's mark, beside the bubble as WhatsApp sets it: a retryable one sends again on a tap.
+// A row as wide as the timeline with the bubble on its side, offered all of it but the far side (Layout.bubbleFarSide),
+// and beside the bubble, in that room, what beside draws, which takes no layout space: the row is the bubble's height,
+// and the bubble's width and wrapping are the same with it or without.
+@Composable
+private fun BesideFarSide(
+    mine: Boolean,
+    modifier: Modifier = Modifier,
+    beside: @Composable () -> Unit,
+    bubble: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf(bubble, beside),
+        modifier = modifier.fillMaxWidth(),
+    ) { (bubbles, besides), constraints ->
+        val room = (constraints.maxWidth - Tokens.Layout.bubbleFarSide.roundToPx()).coerceAtLeast(0)
+        val placed = bubbles.map { it.measure(constraints.copy(minWidth = 0, maxWidth = room, minHeight = 0)) }
+        val marks = besides.map { it.measure(Constraints()) }
+        val width = placed.maxOfOrNull { it.width } ?: 0
+        val height = placed.maxOfOrNull { it.height } ?: 0
+        layout(constraints.maxWidth, constraints.constrainHeight(height)) {
+            val start = if (mine) constraints.maxWidth - width else 0
+            placed.forEach { it.placeRelative(start, 0) }
+            marks.forEach { it.placeRelative(if (mine) start - it.width else width, (height - it.height) / 2) }
+        }
+    }
+}
+
+// A failed send's mark, beside the bubble as WhatsApp sets it: the standalone icon in a touch target, which a
+// retryable one sends again on a tap.
 @Composable
 private fun Retry(
     retryable: Boolean,
     onRetry: (() -> Unit)?,
 ) {
     val label = stringResource(if (retryable) R.string.ds_retry else R.string.ds_status_not_sent)
-    IconButton(onClick = { onRetry?.invoke() }, enabled = retryable && onRetry != null) {
-        Icon(Symbols.error, contentDescription = label, tint = TelephoneTheme.colors.statusFailure)
+    IconButton(
+        onClick = { onRetry?.invoke() },
+        enabled = retryable && onRetry != null,
+        modifier = Modifier.size(Tokens.Size.hit),
+    ) {
+        Icon(
+            Symbols.error,
+            contentDescription = label,
+            tint = TelephoneTheme.colors.statusFailure,
+            modifier = Modifier.size(Tokens.Size.iconStandalone),
+        )
     }
 }
 
