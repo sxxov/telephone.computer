@@ -76,14 +76,17 @@ final class TimelineSpikeTests: XCTestCase {
         sleep(12)
         for _ in 0..<4 { timeline.swipeUp(velocity: .fast) }
         sleep(3)
-        app.textFields["composer"].tap()
+        app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "Message")).firstMatch
+            .tap()
         sleep(3)
         let keyboard = app.keyboards.count > 0
         app.buttons["suggestions"].tap()
         sleep(3)
         app.buttons["suggestions"].tap()
         sleep(3)
-        app.typeText("\n")
+        // The composer's field takes a return as a new line, so a drag down the list into the keyboard hides it, as
+        // the keyboard's interactive dismissal does.
+        timeline.swipeDown()
         sleep(3)
         let label = app.staticTexts["probe"].label
         let incidents = app.staticTexts["incidents"]

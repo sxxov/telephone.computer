@@ -32,12 +32,15 @@ final class TimelineModel {
 }
 
 /// SpikeConversation is a conversation as RFC 6.4 lays it out: the timeline, and under it one bottom inset holding
-/// the reply sheet and the composer, which the keyboard raises.
+/// the design system's reply sheet and composer, which the keyboard raises. The sheet's toggle is the spike's own; the
+/// app opens the sheet from a suggestion.
 struct SpikeConversation: View {
     let setup: Setup
     @State private var model: TimelineModel
     @State private var draft = ""
-    @State private var sheet = false
+    @State private var ask = ""
+    /// The row the reply sheet answers, while it is open: the newest from someone else when it opened.
+    @State private var replying: TimelineRow?
     @FocusState private var typing: Bool
 
     init(setup: Setup) {
@@ -64,39 +67,35 @@ struct SpikeConversation: View {
     /// Each row is the design system's Bubble, alone: runs of one sender's messages come from the core (V2-58), and
     /// would be passed here as the bubble's run.
     private func bubble(_ row: TimelineRow) -> Bubble {
-        Bubble(row, time: row.sentAt.formatted(date: .omitted, time: .shortened))
+        Bubble(row, time: Self.time(row))
     }
 
+    private static func time(_ row: TimelineRow) -> String {
+        row.sentAt.formatted(date: .omitted, time: .shortened)
+    }
+
+    private static let options: [ReplySheet.Option] = [
+        .init("Sounds good, see you there", source: "From 2 memories · Family"),
+        .init("On my way", source: "From 1 memory · Family"),
+        .init("Can I call you later?", source: "From 3 memories · Family"),
+    ]
+
     private var bottom: some View {
-        VStack(spacing: 0) {
-            if sheet {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(["Sounds good, see you there", "On my way", "Can I call you later?"], id: \.self) {
-                        Text($0).font(Tokens.Typography.body).padding(Tokens.Space.x3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .background(Color.surfaceConversationReply)
+        VStack(spacing: Tokens.Space.x2) {
+            if let replying {
+                ReplySheet(
+                    message: replying, time: Self.time(replying), options: Self.options, ask: $ask,
+                    onPick: { draft = $0.text }, onCollapse: toggleSheet)
             }
-            HStack(spacing: Tokens.Space.x2) {
-                Button("Suggestions", systemImage: "sparkles") { toggleSheet() }
+            HStack(spacing: 0) {
+                Button("Suggestions", systemImage: "sparkles", action: toggleSheet)
                     .labelStyle(.iconOnly)
+                    .padding(.leading, Tokens.Space.x3)
                     .accessibilityIdentifier("suggestions")
-                TextField("Message", text: $draft)
-                    .focused($typing)
-                    .submitLabel(.done)
-                    .onSubmit { typing = false }
-                    .padding(.horizontal, Tokens.Space.x3)
-                    .padding(.vertical, Tokens.Space.x2)
-                    .background(Color.surfaceConversationQuiet, in: Capsule())
-                    .accessibilityIdentifier("composer")
-                Button("Send", systemImage: "arrow.up.circle.fill") { draft = "" }
-                    .labelStyle(.iconOnly)
-                    .disabled(draft.isEmpty)
+                Composer(text: $draft, focus: $typing, onAttach: {}, onSend: { draft = "" })
             }
-            .padding(Tokens.Space.x2)
         }
-        .background(Color.surfaceBarConversation)
+        .padding(.bottom, Tokens.Space.x2)
     }
 
     private var readout: some View {
@@ -121,8 +120,9 @@ struct SpikeConversation: View {
     }
 
     private func toggleSheet() {
-        changeInset(sheet ? "sheet-close" : "sheet-open")
-        withAnimation(.spring(Tokens.Motion.spatialDefault)) { sheet.toggle() }
+        changeInset(replying == nil ? "sheet-open" : "sheet-close")
+        let next = replying == nil ? (model.rows.last(where: { !$0.fromMe }) ?? model.rows.last) : nil
+        withAnimation(.spring(Tokens.Motion.spatialDefault)) { replying = next }
     }
 
     /// Holds the stream back while the viewport changes, so the meter judges the change alone.
