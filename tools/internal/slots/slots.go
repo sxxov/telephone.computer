@@ -1,0 +1,200 @@
+// Package slots says what type the place a value goes gives it: the parameter a call's argument fills, the variable
+// an assignment's or a declaration's value does, the result a return's does, the field, element or key a literal's
+// does, and the element a sent value does. An analyzer that judges a value by where it goes asks it, rather than
+// working it out again.
+package slots
+
+import (
+	"go/ast"
+	"go/types"
+	"slices"
+
+	"golang.org/x/tools/go/types/typeutil"
+)
+
+// Slot is one part of a value, of type From, and the type To of the place it goes; To is nil where the part is
+// discarded, as by the blank identifier.
+type Slot struct{ From, To types.Type }
+
+// Of returns the slots expr fills in its parent, the innermost node of stack: one for each part of its value, since a
+// call that gives several results gives each its own place. It returns false when the parent gives expr no place of
+// a type (expr is no argument, value, result, element or sent value) or when its parts and the places do not match
+// one to one. A generic function's argument fills the function's own parameter, whose type parameter takes any value;
+// a conversion makes a new value, so its operand fills no place.
+func Of(info *types.Info, expr ast.Expr, stack []ast.Node) ([]Slot, bool) {
+	if len(stack) == 0 {
+		return nil, false
+	}
+	var places []types.Type
+	switch parent := stack[len(stack)-1].(type) {
+	case *ast.SendStmt:
+		ch, ok := typeOf(info, parent.Chan).Underlying().(*types.Chan)
+		if parent.Value != expr || !ok {
+			return nil, false
+		}
+		places = []types.Type{ch.Elem()}
+	case *ast.CallExpr:
+		places = arguments(info, parent, expr)
+	case *ast.AssignStmt:
+		i := slices.Index(parent.Rhs, expr)
+		if i < 0 {
+			return nil, false // assigned to
+		}
+		all := make([]types.Type, len(parent.Lhs))
+		for j, lhs := range parent.Lhs {
+			if id, ok := lhs.(*ast.Ident); !ok || id.Name != "_" {
+				all[j] = typeOf(info, lhs)
+			}
+		}
+		places = narrow(all, len(parent.Rhs), i)
+	case *ast.ValueSpec:
+		i := slices.Index(parent.Values, expr)
+		if i < 0 {
+			return nil, false
+		}
+		all := make([]types.Type, len(parent.Names))
+		for j, name := range parent.Names {
+			switch {
+			case parent.Type != nil:
+				all[j] = typeOf(info, parent.Type)
+			case name.Name != "_":
+				all[j] = typeOf(info, name)
+			}
+		}
+		places = narrow(all, len(parent.Values), i)
+	case *ast.ReturnStmt:
+		if results := Results(info, stack); results != nil {
+			all := make([]types.Type, results.Len())
+			for j := range all {
+				all[j] = results.At(j).Type()
+			}
+			places = narrow(all, len(parent.Results), slices.Index(parent.Results, expr))
+		}
+	case *ast.CompositeLit:
+		if place := element(info, parent, slices.Index(parent.Elts, expr), false); place != nil {
+			places = []types.Type{place}
+		}
+	case *ast.KeyValueExpr:
+		if len(stack) < 2 {
+			return nil, false
+		}
+		if lit, ok := stack[len(stack)-2].(*ast.CompositeLit); ok {
+			place := element(info, lit, slices.Index(lit.Elts, ast.Expr(parent)), parent.Key == expr)
+			if place != nil {
+				places = []types.Type{place}
+			}
+		}
+	}
+	parts := []types.Type{typeOf(info, expr)}
+	if tuple, ok := parts[0].(*types.Tuple); ok {
+		parts = parts[:0]
+		for v := range tuple.Variables() {
+			parts = append(parts, v.Type())
+		}
+	}
+	if places == nil || len(parts) != len(places) {
+		return nil, false
+	}
+	slots := make([]Slot, len(parts))
+	for i := range parts {
+		slots[i] = Slot{From: parts[i], To: places[i]}
+	}
+	return slots, true
+}
+
+func typeOf(info *types.Info, expr ast.Expr) types.Type {
+	if t := info.TypeOf(expr); t != nil {
+		return t
+	}
+	return types.Typ[types.Invalid]
+}
+
+// narrow narrows the places a list of values fills to those value i fills: all of them when one value fills several.
+func narrow(places []types.Type, values, i int) []types.Type {
+	switch {
+	case values == 1:
+		return places
+	case values == len(places) && i >= 0 && i < len(places):
+		return places[i : i+1]
+	}
+	return nil
+}
+
+// arguments are the places expr, an argument of call, fills: its parameter's, a variadic parameter's element each.
+func arguments(info *types.Info, call *ast.CallExpr, expr ast.Expr) []types.Type {
+	var sig *types.Signature
+	if fn, ok := typeutil.Callee(info, call).(*types.Func); ok {
+		sig = fn.Origin().Signature()
+	} else if tv := info.Types[call.Fun]; !tv.IsType() && tv.Type != nil {
+		sig, _ = tv.Type.Underlying().(*types.Signature) // a function value, or a builtin as its call specialises it
+	}
+	i := slices.Index(call.Args, expr)
+	if sig == nil || i < 0 {
+		return nil
+	}
+	params := make([]types.Type, sig.Params().Len())
+	for j := range params {
+		params[j] = sig.Params().At(j).Type()
+	}
+	if sig.Variadic() && !call.Ellipsis.IsValid() {
+		last := params[len(params)-1].Underlying().(*types.Slice).Elem()
+		params = params[:len(params)-1]
+		for len(params) < len(call.Args) {
+			params = append(params, last)
+		}
+	}
+	return narrow(params, len(call.Args), i)
+}
+
+// Results are the results of the function that encloses the innermost node of stack, or nil.
+func Results(info *types.Info, stack []ast.Node) *types.Tuple {
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch fn := stack[i].(type) {
+		case *ast.FuncLit:
+			if sig, ok := typeOf(info, fn).(*types.Signature); ok {
+				return sig.Results()
+			}
+			return nil
+		case *ast.FuncDecl:
+			if obj, ok := info.Defs[fn.Name].(*types.Func); ok {
+				return obj.Signature().Results()
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
+// element is the place element i of lit fills: a struct's field, by name or position, a map's key or value, or a
+// slice's or an array's element; a field's name, which is no value, fills none.
+func element(info *types.Info, lit *ast.CompositeLit, i int, key bool) types.Type {
+	t := typeOf(info, lit).Underlying()
+	if ptr, ok := t.(*types.Pointer); ok {
+		t = ptr.Elem().Underlying()
+	}
+	if i < 0 {
+		return nil
+	}
+	switch t := t.(type) {
+	case *types.Struct:
+		if kv, ok := lit.Elts[i].(*ast.KeyValueExpr); ok {
+			if name, ok := kv.Key.(*ast.Ident); ok && !key {
+				return typeOf(info, name)
+			}
+			return nil
+		}
+		if i < t.NumFields() {
+			return t.Field(i).Type()
+		}
+	case *types.Map:
+		if key {
+			return t.Key()
+		}
+		return t.Elem()
+	case *types.Slice:
+		return t.Elem()
+	case *types.Array:
+		return t.Elem()
+	}
+	return nil
+}

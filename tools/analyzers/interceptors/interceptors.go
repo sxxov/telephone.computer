@@ -18,9 +18,9 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
 
 	"telephone.computer/tools/internal/scope"
+	"telephone.computer/tools/internal/slots"
 )
 
 // Analyzer reports reads of a Connect message through connect's interceptor types.
@@ -187,8 +187,8 @@ func (c *checker) qualifier(pkg *types.Package) string {
 }
 
 // kept reports whether expr, a value that carries a message, is used in its parent only in a way that keeps it where
-// this rule judges it again: in a carrying slot, under a selector, index or dereference whose result is judged in
-// turn, compared, or discarded.
+// this rule judges it again: in a carrying slot (tools/internal/slots), under a selector, index or dereference whose
+// result is judged in turn, compared, or discarded. A conversion keeps no type, so a conversion's operand is not kept.
 func (c *checker) kept(expr ast.Expr, stack []ast.Node) bool {
 	switch parent := stack[len(stack)-1].(type) {
 	case *ast.ParenExpr, *ast.StarExpr, *ast.SelectorExpr, *ast.SliceExpr, *ast.ExprStmt, *ast.GoStmt,
@@ -203,166 +203,26 @@ func (c *checker) kept(expr ast.Expr, stack []ast.Node) bool {
 	case *ast.RangeStmt:
 		return parent.X != expr || parent.Tok != token.ASSIGN // a := range gives its variables the element's type
 	case *ast.SendStmt:
-		ch, ok := c.typeOf(parent.Chan).Underlying().(*types.Chan)
-		return parent.Chan == expr || ok && c.carries(ch.Elem())
+		if parent.Chan == expr {
+			return true
+		}
 	case *ast.CallExpr:
-		return parent.Fun == expr || c.intoArguments(parent, expr)
+		if parent.Fun == expr {
+			return true
+		}
 	case *ast.AssignStmt:
-		i := slices.Index(parent.Rhs, expr)
-		if i < 0 {
+		if !slices.Contains(parent.Rhs, expr) {
 			return true // assigned to
 		}
-		return c.into(expr, c.slots(parent.Lhs, len(parent.Rhs), i))
-	case *ast.ValueSpec:
-		if parent.Type == nil {
-			return true // the variables take the value's type
-		}
-		return c.carries(c.typeOf(parent.Type))
-	case *ast.ReturnStmt:
-		results := c.results(stack)
-		i := slices.Index(parent.Results, expr)
-		if results == nil {
-			return false
-		}
-		want := make([]types.Type, results.Len())
-		for j := range want {
-			want[j] = results.At(j).Type()
-		}
-		return c.into(expr, slot(want, len(parent.Results), i))
-	case *ast.CompositeLit:
-		return c.carries(c.element(parent, slices.Index(parent.Elts, expr), false))
-	case *ast.KeyValueExpr:
-		lit, ok := stack[len(stack)-2].(*ast.CompositeLit)
-		return ok && c.carries(c.element(lit, slices.Index(lit.Elts, ast.Expr(parent)), parent.Key == expr))
 	}
-	return false
-}
-
-func (c *checker) typeOf(expr ast.Expr) types.Type {
-	if t := c.pass.TypesInfo.TypeOf(expr); t != nil {
-		return t
-	}
-	return types.Typ[types.Invalid]
-}
-
-// into reports whether every carrying part of expr's value goes into a carrying slot of want: one slot for a value,
-// one per result for a call that gives several. A nil slot discards its value.
-func (c *checker) into(expr ast.Expr, want []types.Type) bool {
-	have := []types.Type{c.typeOf(expr)}
-	if tuple, ok := have[0].(*types.Tuple); ok {
-		have = have[:0]
-		for i := range tuple.Len() {
-			have = append(have, tuple.At(i).Type())
-		}
-	}
-	if len(have) != len(want) {
+	places, ok := slots.Of(c.pass.TypesInfo, expr, stack)
+	if !ok {
 		return false
 	}
-	for i := range have {
-		if want[i] != nil && c.carries(have[i]) && !c.carries(want[i]) {
+	for _, place := range places {
+		if place.To != nil && c.carries(place.From) && !c.carries(place.To) {
 			return false
 		}
 	}
 	return true
-}
-
-// slot narrows the slots a list of values fills to those value i fills: all of them when one value fills several.
-func slot(slots []types.Type, values, i int) []types.Type {
-	switch {
-	case values == 1:
-		return slots
-	case values == len(slots) && i < len(slots):
-		return slots[i : i+1]
-	}
-	return nil
-}
-
-// slots are the types of an assignment's left-hand side, value i's among them; the blank identifier discards.
-func (c *checker) slots(lhs []ast.Expr, values, i int) []types.Type {
-	all := make([]types.Type, len(lhs))
-	for j, expr := range lhs {
-		if ident, ok := expr.(*ast.Ident); !ok || ident.Name != "_" {
-			all[j] = c.typeOf(expr)
-		}
-	}
-	return slot(all, values, i)
-}
-
-// intoArguments reports whether expr goes into a carrying parameter. A generic function is judged by its own
-// parameters, since a type parameter takes any value; a conversion keeps no type.
-func (c *checker) intoArguments(call *ast.CallExpr, expr ast.Expr) bool {
-	var sig *types.Signature
-	if fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func); ok {
-		sig = fn.Origin().Signature()
-	} else if tv := c.pass.TypesInfo.Types[call.Fun]; !tv.IsType() && tv.Type != nil {
-		sig, _ = tv.Type.Underlying().(*types.Signature) // a function value, or a builtin as its call specialises it
-	}
-	if sig == nil {
-		return false
-	}
-	params := make([]types.Type, sig.Params().Len())
-	for j := range params {
-		params[j] = sig.Params().At(j).Type()
-	}
-	if sig.Variadic() && !call.Ellipsis.IsValid() {
-		last := params[len(params)-1].Underlying().(*types.Slice).Elem()
-		params = params[:len(params)-1]
-		for len(params) < len(call.Args) {
-			params = append(params, last)
-		}
-	}
-	return c.into(expr, slot(params, len(call.Args), slices.Index(call.Args, expr)))
-}
-
-// results are the results of the function that encloses the innermost node of stack.
-func (c *checker) results(stack []ast.Node) *types.Tuple {
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch fn := stack[i].(type) {
-		case *ast.FuncLit:
-			if sig, ok := c.typeOf(fn).(*types.Signature); ok {
-				return sig.Results()
-			}
-			return nil
-		case *ast.FuncDecl:
-			if obj, ok := c.pass.TypesInfo.Defs[fn.Name].(*types.Func); ok {
-				return obj.Signature().Results()
-			}
-			return nil
-		}
-	}
-	return nil
-}
-
-// element is the type of the slot element i of lit fills: a struct field, by name or position, or a map's key or
-// value, or a slice's or array's element.
-func (c *checker) element(lit *ast.CompositeLit, i int, key bool) types.Type {
-	t := c.typeOf(lit).Underlying()
-	if ptr, ok := t.(*types.Pointer); ok {
-		t = ptr.Elem().Underlying()
-	}
-	if i < 0 {
-		return nil
-	}
-	switch t := t.(type) {
-	case *types.Struct:
-		if kv, ok := lit.Elts[i].(*ast.KeyValueExpr); ok {
-			if name, ok := kv.Key.(*ast.Ident); ok && !key {
-				return c.typeOf(name)
-			}
-			return nil
-		}
-		if i < t.NumFields() {
-			return t.Field(i).Type()
-		}
-	case *types.Map:
-		if key {
-			return t.Key()
-		}
-		return t.Elem()
-	case *types.Slice:
-		return t.Elem()
-	case *types.Array:
-		return t.Elem()
-	}
-	return nil
 }

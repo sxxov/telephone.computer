@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 
 	"connectrpc.com/connect"
 
@@ -72,6 +73,26 @@ func Converted(s sink, n logging.Name, names map[logging.Name]int, recs []slog.R
 		return &n // want `converts \*logging.Name, which holds a logging.Name, to any`
 	}()
 	return &recs[0] // want `converts \*slog.Record, which holds a slog.Record, to any`
+}
+
+// decoder is a function type, which a decoder may be.
+type decoder func(any) error
+
+// decode is generic: its type parameter takes any value, which it may hand a decoder.
+func decode[T any](v T) error { return nil }
+
+func pointed() (*logging.Name, error) { return nil, nil }
+
+func both(any, error) {}
+
+// Reached converts through a function type, a generic function's own parameter and each of a call's results; a type
+// parameter constrained by a type, as maps.Clone's is, takes only that shape.
+func Reached(d decoder, n logging.Name, names map[logging.Name]int) (any, error) {
+	_ = maps.Clone(names)
+	_ = d(&n)        // want `converts \*logging.Name, which holds a logging.Name, to any`
+	_ = decode(&n)   // want `converts \*logging.Name, which holds a logging.Name, to T`
+	both(pointed())  // want `converts \*logging.Name, which holds a logging.Name, to any`
+	return pointed() // want `converts \*logging.Name, which holds a logging.Name, to any`
 }
 
 type stringer struct{ n *logging.Name }
