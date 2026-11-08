@@ -7,7 +7,6 @@ import (
 	"slices"
 	"time"
 
-	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -137,10 +136,10 @@ type cutWindow struct {
 // cut cuts the rows a chat wrote after the seq after, in the order it wrote them (MessagesToPlan), into windows (RFC
 // §5.7), and returns them with the seq it read through, which the chat's next plan starts after.
 //
-// It reads up to the first row the outbox still owns, a send the network has not accepted, and leaves it and every
-// row after it for a later plan: the send takes its network id when it is accepted, which writes no new seq. A row
-// with no network id that the outbox has let go of (failed, or unknown) is no message the server could cite, and
-// neither is one deleted for everyone; both are read and left out.
+// It reads up to the first row the outbox still owns (store.IsInFlight), a send the network has not accepted, and
+// leaves it and every row after it for a later plan: the send takes its network id when it is accepted, which writes
+// no new seq. A row with no network id that the outbox has let go of (failed, or unknown) is no message the server
+// could cite, and neither is one deleted for everyone; both are read and left out.
 //
 // The rest are cut in timeline order. A message sent at or after liveFrom, when the chat's planning began, is live, and
 // one sent before it is history; a window holds one kind, and messages of one day in zone. Within those, a window takes
@@ -149,7 +148,7 @@ type cutWindow struct {
 func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Location) ([]cutWindow, int64) {
 	through, read := after, 0
 	for _, row := range rows {
-		if !row.SourceID.Valid && owned(row.Status) {
+		if !row.SourceID.Valid && store.IsInFlight(row.Status) {
 			break
 		}
 		through, read = row.Seq, read+1
@@ -189,10 +188,4 @@ func cut(rows []coredb.Message, after int64, liveFrom time.Time, zone *time.Loca
 		count, tokens = count+1, tokens+cost
 	}
 	return windows, through
-}
-
-// owned reports whether a send in status is still the outbox's: on its way, or waiting for the network.
-func owned(status corev1.MessageStatus) bool {
-	return status == corev1.MessageStatus_MESSAGE_STATUS_PENDING ||
-		status == corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
 }
