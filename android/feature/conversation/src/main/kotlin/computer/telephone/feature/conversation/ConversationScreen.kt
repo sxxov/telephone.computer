@@ -32,10 +32,13 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import computer.telephone.coreclient.MessageStatus
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.ContentSwitch
 import computer.telephone.designsystem.TelephoneTheme
 import computer.telephone.designsystem.Tokens
+import java.time.Instant
 
 // ConversationScreen is one chat: its timeline over the bottom inset, which is the reply sheet and the composer as one
 // (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
@@ -155,3 +158,44 @@ private fun ReplySheet() {
 const val TIMELINE = "timeline"
 const val COMPOSER = "composer"
 const val REPLIES = "replies"
+
+// A group chat: others' rows under their senders' names, and the person's own in each state a send passes through.
+@PreviewLightDark
+@Composable
+private fun ConversationScreenPreview() {
+    TelephoneTheme { ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, onSend = {}) }
+}
+
+// Before the first snapshot: the bars alone, and no timeline.
+@PreviewLightDark
+@Composable
+private fun ConversationScreenWaitingPreview() {
+    TelephoneTheme { ConversationScreen(title = SAMPLE_TITLE, rows = null, onSend = {}) }
+}
+
+private const val SAMPLE_TITLE = "Book club"
+
+private val sampleRows =
+    listOf(
+        sample("a", "Ana", "Has everyone finished the last chapter?", "2026-11-08T08:58:00Z"),
+        sample("b", "", "Almost, two pages left", "2026-11-08T09:02:00Z", MessageStatus.READ),
+        sample("c", "Ben", "Same. No spoilers please", "2026-11-08T09:05:00Z"),
+        sample("d", "", "Thursday at seven still works for me", "2026-11-08T09:41:00Z", MessageStatus.DELIVERED),
+        sample("e", "", "The café on the corner?", "2026-11-08T09:41:30Z", MessageStatus.FAILED_RETRYABLE),
+        sample("f", "", "I'll bring snacks", "2026-11-08T09:42:00Z", MessageStatus.PENDING),
+    )
+
+private fun sample(
+    key: String,
+    sender: String,
+    text: String,
+    sentAt: String,
+    status: MessageStatus = MessageStatus.READ,
+) = TimelineRow(
+    key = key,
+    senderName = sender,
+    fromMe = sender.isEmpty(),
+    text = text,
+    sentAt = Instant.parse(sentAt),
+    status = status,
+)
