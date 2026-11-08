@@ -1,0 +1,86 @@
+// Package sentrytest checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
+// Sentry's endpoint takes, which httpstub.New answers, judged by what its event holds and by what neither the event nor
+// a header may hold.
+package sentrytest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"telephone.computer/server/config"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logtest"
+)
+
+// Taken is Sentry's answer to an envelope it takes.
+var Taken = httpstub.Response{Status: http.StatusOK}
+
+// Sent is the exchange of an envelope project's endpoint takes, with the project's key, answered with answer. An
+// envelope's event id and sent time are new on every send, so its event is checked rather than matched: it holds each
+// of want, and neither it nor any header holds the content, in any form logtest.Holds finds, or any of leaks. A refusal
+// names the header, never its value, which may be a credential.
+func Sent(project config.Reports, leaks []string, answer httpstub.Response, want ...string) httpstub.Exchange {
+	return httpstub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
+		if kind := header.Get("Content-Type"); kind != "application/x-sentry-envelope" {
+			return fmt.Errorf("sent with Content-Type %q, want application/x-sentry-envelope", kind)
+		}
+		if !strings.Contains(header.Get("X-Sentry-Auth"), "sentry_key="+project.Key) {
+			return errors.New("sent with no sentry_key for the project")
+		}
+		for name, values := range header {
+			if what := leaked(strings.Join(values, "\n"), leaks); what != "" {
+				return fmt.Errorf("sent with the header %s, which holds %s", name, what)
+			}
+		}
+		if what := leaked(string(body), leaks); what != "" {
+			return fmt.Errorf("the event holds %s:\n%s", what, body)
+		}
+		e, err := read(body)
+		if err != nil {
+			return err
+		}
+		for _, line := range want {
+			if !strings.Contains(e, line) {
+				return fmt.Errorf("the event does not hold %s:\n%s", line, e)
+			}
+		}
+		return nil
+	}, answer)
+}
+
+// leaked is what text holds that nothing sent to Sentry may: the content, in any form logtest.Holds finds, or one of
+// leaks, quoted. It is empty when text holds neither.
+func leaked(text string, leaks []string) string {
+	if form, holds := logtest.Holds(text); holds {
+		return "content, " + form
+	}
+	for _, leak := range leaks {
+		if strings.Contains(text, leak) {
+			return strconv.Quote(leak)
+		}
+	}
+	return ""
+}
+
+// eventID is how an envelope's header and its event start: the event's id, 32 hex digits.
+var eventID = regexp.MustCompile(`^\{"event_id":"[0-9a-f]{32}",`)
+
+// read returns an envelope's event: the envelope is three JSON lines, its header, the item's header, which says it
+// holds an event, and the event, whose id the envelope's header names.
+func read(body []byte) (string, error) {
+	lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+	switch id := eventID.FindString(lines[0]); {
+	case len(lines) != 3:
+		return "", fmt.Errorf("the envelope has %d lines, want 3:\n%s", len(lines), body)
+	case lines[1] != `{"type":"event"}`:
+		return "", fmt.Errorf("the item is %s, want an event", lines[1])
+	case id == "" || !json.Valid([]byte(lines[2])) || !strings.HasPrefix(lines[2], id):
+		return "", fmt.Errorf("the envelope does not name its event:\n%s", body)
+	}
+	return lines[2], nil
+}
