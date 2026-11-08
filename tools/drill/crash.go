@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 
 	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
 	"telephone.computer/tools/drill/synthetic"
-	"telephone.computer/tools/internal/command"
 )
 
 const (
@@ -29,21 +27,13 @@ const (
 )
 
 // crash crashes machine's server for real, with SIGQUIT from the agent and no hook in the server, following the
-// machine's log. The server's monitor must log one crashed line with frames, which Sentry takes (no "not sent" line),
-// and end with the server's code, 2. What the event holds is the monitor's tests'; this shows a real crash on Fly
+// machine's log. The server's monitor must log one crashed line with frames, which Sentry takes (no "not sent" line,
+// which follow's stop checks once the phase ends), and end with the server's code, 2. What the event holds is the monitor's tests'; this shows a real crash on Fly
 // reaches Sentry. A drill machine never restarts, so it stops then, and crash starts it again, uploads the agent onto
 // its new root file system, and waits until its server serves.
-func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) error {
-	logs := &lines{}
-	following, stop := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		_ = command.Run(following, command.Spec{Stdout: logs}, "fly", "logs", "--app", f.app.Name, "--machine", machine)
-	})
-	defer func() {
-		stop()
-		wg.Wait()
-	}()
+func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) (err error) {
+	logs, stop := f.follow(ctx, machine)
+	defer func() { err = errors.Join(err, stop()) }()
 	var p synthetic.Provoked
 	if err := f.agent(ctx, machine, &p, "crash"); err != nil {
 		return err
@@ -70,9 +60,6 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	}
 	if n := logs.count(`"msg":"` + logging.Crashed + `"`); n > 1 {
 		problems = append(problems, fmt.Errorf("the monitor logged %d crashes, want 1", n))
-	}
-	if notSent := logs.find(notSent); notSent != "" {
-		problems = append(problems, fmt.Errorf("the crash's report was not sent to Sentry: %s", notSent))
 	}
 	if err := errors.Join(problems...); err != nil {
 		return err
