@@ -109,13 +109,16 @@ func collected() []error {
 	return errs
 }
 
-// keep keeps what a local, a parameter of a function only the package calls and a literal called in place are given.
+// keep keeps what a local, a parameter of a function only the package calls, a literal called in place and a
+// conversion, which holds what its operand does, are given.
 func (s *service) keep(given error) {
 	made := maybe(false)
 	s.refusal = made                                 // want `keeps a \*connect.Error in the field refusal`
 	s.refusal = given                                // want `keeps a \*connect.Error in the field refusal`
 	s.refusal = func() error { return refuseAs() }() // want `keeps a \*connect.Error in the field refusal`
 	s.refusal = func() error { return ErrSignIn }()
+	s.refusal = error(refuse()) // want `keeps a \*connect.Error in the field refusal`
+	s.refusal = error(ErrSignIn)
 }
 
 // keepAll keeps what it is given, which only plain sentinels are.

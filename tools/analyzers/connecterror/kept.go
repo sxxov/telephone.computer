@@ -110,10 +110,14 @@ func shared(pass *analysis.Pass, walk *given.Walk, call *ast.CallExpr) {
 }
 
 // holders names what x holds in its place, for the walk to follow: a map's, a slice's or an array's literal's keys and
-// elements, and append's operands, the first one's elements too.
+// elements, append's operands, the first one's elements too, and a conversion's operand, whose headers the value it
+// makes still shares.
 func holders(info *types.Info, x ast.Expr) ([]ast.Expr, bool) {
 	switch x := x.(type) {
 	case *ast.CallExpr:
+		if info.Types[x.Fun].IsType() && len(x.Args) == 1 {
+			return x.Args, true
+		}
 		if b, ok := info.Uses[names.Ident(x.Fun)].(*types.Builtin); ok && b.Name() == "append" {
 			return x.Args, true
 		}
