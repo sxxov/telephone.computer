@@ -2,6 +2,7 @@ package sentrytest_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -47,9 +48,18 @@ func post(ctx context.Context, client *http.Client, extra http.Header, body stri
 	return resp.Body.Close()
 }
 
-// What server/sentry sends for a line logged at Error passes Sent when it holds what the test wants. An envelope Sent
-// refuses says why: its event holds the content, a header holds a leak, it names no event, or its event lacks what
-// the test wants.
+// fingerprinted is the test's own judge of an event: it refuses one with no fingerprint, which every event
+// server/sentry sends has.
+func fingerprinted(event string) error {
+	if !strings.Contains(event, `"fingerprint":[`) {
+		return errors.New("it has no fingerprint")
+	}
+	return nil
+}
+
+// What server/sentry sends for a line logged at Error passes Judged, and so Sent, when it holds what the test wants
+// and passes the test's judge. An envelope Judged refuses says why: its event holds the content, a header holds a
+// leak, it names no event, its event lacks what the test wants, or the judge refuses it.
 func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -73,11 +83,14 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		"an event lacking what the test wants": {send: func(ctx context.Context, client *http.Client) error {
 			return post(ctx, client, nil, envelope("call failed"))
 		}, refused: "the event does not hold"},
+		"an event its judge refuses": {send: func(ctx context.Context, client *http.Client) error {
+			return post(ctx, client, nil, envelope("server stopped"))
+		}, refused: "the event fails its judge: it has no fingerprint"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			stubbed := &logtest.T{TB: t}
-			client := httpstub.New(stubbed, sentrytest.Sent(project, []string{leak}, sentrytest.Taken,
+			client := httpstub.New(stubbed, sentrytest.Judged(project, []string{leak}, sentrytest.Taken, fingerprinted,
 				`"logentry":{"formatted":"server stopped"}`))
 			sendErr := tc.send(t.Context(), client)
 			reported := strings.Join(stubbed.End(), "\n")

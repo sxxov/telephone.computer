@@ -1,6 +1,6 @@
 // Package sentrytest checks what server/sentry sends, in any package's tests: Sent is the exchange of an envelope
 // Sentry's endpoint takes, which httpstub.New answers, judged by what its event holds and by what neither the event nor
-// a header may hold.
+// a header may hold, and Judged also by the test's own judge.
 package sentrytest
 
 import (
@@ -25,6 +25,14 @@ var Taken = httpstub.Response{Status: http.StatusOK}
 // of want, and neither it nor any header holds the content, in any form logtest.Holds finds, or any of leaks. A refusal
 // names the header, never its value, which may be a credential.
 func Sent(project config.Reports, leaks []string, answer httpstub.Response, want ...string) httpstub.Exchange {
+	return Judged(project, leaks, answer, func(string) error { return nil }, want...)
+}
+
+// Judged is the exchange Sent is, whose event judge must pass too, once it holds each of want: judge gets the event's
+// JSON line, and judges what holding lines cannot, such as every key the event has.
+func Judged(project config.Reports, leaks []string, answer httpstub.Response, judge func(event string) error,
+	want ...string,
+) httpstub.Exchange {
 	return httpstub.Checked(http.MethodPost, project.Endpoint, func(header http.Header, body []byte) error {
 		if kind := header.Get("Content-Type"); kind != "application/x-sentry-envelope" {
 			return fmt.Errorf("sent with Content-Type %q, want application/x-sentry-envelope", kind)
@@ -48,6 +56,9 @@ func Sent(project config.Reports, leaks []string, answer httpstub.Response, want
 			if !strings.Contains(e, line) {
 				return fmt.Errorf("the event does not hold %s:\n%s", line, e)
 			}
+		}
+		if err := judge(e); err != nil {
+			return fmt.Errorf("the event fails its judge: %w:\n%s", err, e)
 		}
 		return nil
 	}, answer)

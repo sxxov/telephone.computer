@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -35,12 +40,35 @@ const child = "monitor.child"
 var ends = map[string]func(){
 	"a panic whose value is content":                       func() { go panics() },
 	"a panic whose value forges tracebacks, past the pipe": func() { go forges() },
-	"SIGQUIT, as the drill sends it":                       func() { _ = syscall.Kill(os.Getpid(), syscall.SIGQUIT) },
+	"SIGQUIT, as the drill sends it":                       quits,
 	"a stop signal the monitor passes on":                  func() {},
 }
 
 // panics panics with the content as its value.
 func panics() { panic(errors.New(logtest.Sentinel)) }
+
+// word is a machine word made of the content, which the runtime prints in hex as an argument of a goroutine holding it.
+var word = binary.LittleEndian.Uint64([]byte(logtest.Sentinel))
+
+// quits has a goroutine hold word while the server quits on SIGQUIT, as the drill sends it: the runtime prints every
+// goroutine, the parked one's argument too.
+func quits() {
+	parked := make(chan struct{})
+	go parks(word, parked)
+	<-parked
+	_ = syscall.Kill(os.Getpid(), syscall.SIGQUIT)
+}
+
+// parks holds word as its argument, live until the process ends, once it has said it has parked: it waits on a
+// channel no one closes.
+//
+//go:noinline
+func parks(word uint64, parked chan<- struct{}) {
+	never := make(chan struct{})
+	close(parked)
+	<-never
+	runtime.KeepAlive(word)
+}
 
 // forges panics with a value that forges goroutine headers over frames of content, larger than any pipe holds: the
 // runtime waits for the monitor to read it, and the monitor keeps only the end of a crash's output.
@@ -85,15 +113,60 @@ var project = config.Reports{
 	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
 }
 
-// machinePaths are what no event holds besides the content: a file as the machine that built the test keeps it,
-// where a frame's file is its import path (traceback.Frames).
-var machinePaths = []string{`"filename":"/`}
+// leaks are what no event holds besides the content: a file as the machine that built the test keeps it, where a
+// frame's file is its import path (traceback.Frames), and a machine word, as the runtime prints an argument, a pc
+// offset or a register.
+var leaks = []string{`"filename":"/`, "0x"}
+
+// crashKeys are the keys a crash's event has, then those of its one exception, then those of each of its frames: no
+// transaction, tag or extra, and nothing beside the frames.
+var crashKeys = [3][]string{
+	{"environment", "event_id", "exception", "fingerprint", "level", "logentry", "logger", "platform", "timestamp"},
+	{"stacktrace", "type", "value"},
+	{"filename", "function", "in_app", "lineno"},
+}
+
+// onlyFrames judges a crash's event, decoded: it and its one exception and each frame have crashKeys, and the
+// exception's value is logging.Crashed, never the panic's.
+func onlyFrames(event string) error {
+	var keyed map[string]json.RawMessage
+	var crash struct {
+		Exception struct{ Values []map[string]json.RawMessage }
+	}
+	if err := errors.Join(json.Unmarshal([]byte(event), &keyed), json.Unmarshal([]byte(event), &crash)); err != nil {
+		return err
+	}
+	if n := len(crash.Exception.Values); n != 1 {
+		return fmt.Errorf("the event has %d exceptions, want 1", n)
+	}
+	exception := crash.Exception.Values[0]
+	var value string
+	var stack struct{ Frames []map[string]json.RawMessage }
+	err := errors.Join(json.Unmarshal(exception["value"], &value), json.Unmarshal(exception["stacktrace"], &stack),
+		keys("the event", keyed, crashKeys[0]), keys("its exception", exception, crashKeys[1]))
+	for _, frame := range stack.Frames {
+		err = errors.Join(err, keys("a frame", frame, crashKeys[2]))
+	}
+	if value != logging.Crashed {
+		err = errors.Join(err, fmt.Errorf("the exception's value is %q, want %q", value, logging.Crashed))
+	}
+	return err
+}
+
+// keys fails unless decoded, what names, has the keys want, in order.
+func keys(what string, decoded map[string]json.RawMessage, want []string) error {
+	if got := slices.Sorted(maps.Keys(decoded)); !slices.Equal(got, want) {
+		return fmt.Errorf("%s has the keys %q, want %q", what, got, want)
+	}
+	return nil
+}
 
 // A real crash of the server: it boots as Fly's process boots it, under the monitor, and crashes once it serves. The
 // monitor logs one crashed line of the crash's frames under a constant type (logging.Crash), which sentry.New sends to
 // Sentry as the one event, and ends as the server did, with 2. Neither the monitor's log, nor the server's, nor the
-// event holds the content the crash printed. A crash whose output outgrows the pipe waits for the monitor, which keeps
-// the end: the real frames, never those its value forges.
+// event holds the content the crash printed, or any word the runtime printed, and the event holds nothing beside the
+// frames. A crash whose output outgrows the pipe waits for the monitor, which keeps the end: the real frames, never
+// those its value forges.
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	asServer()
@@ -119,7 +192,7 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := logtest.New(t), logtest.New(t)
-			sent := sentrytest.Sent(project, machinePaths, sentrytest.Taken, slices.Concat(event, tc.event)...)
+			sent := sentrytest.Judged(project, leaks, sentrytest.Taken, onlyFrames, slices.Concat(event, tc.event)...)
 			reports := sentry.New(project, httpstub.New(t, sent), logging.New(log))
 			code, err := runServer(t.Context(), "TestACrashIsReportedAsItsFramesAlone", name, t.TempDir(), t.TempDir(),
 				serverLog, logging.NewReporting(log, reports))
@@ -137,6 +210,9 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			}
 			if n := strings.Count(log.String(), `"msg":"`+logging.Crashed+`"`); n != 1 {
 				t.Errorf("the monitor logged %d crashes, want 1:\n%s", n, log)
+			}
+			if strings.Contains(log.String(), "0x") {
+				t.Errorf("the monitor logged a word the runtime printed:\n%s", log)
 			}
 			logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
 			logtest.Clean(t, serverLog, `"msg":"serving"`)
