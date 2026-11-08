@@ -134,7 +134,7 @@ private fun Bubble(
     val colors = TelephoneTheme.colors
     val fill = if (row.fromMe) colors.accentMine else colors.surfaceConversationBubble
     val ink = if (row.fromMe) colors.textOnMine else colors.textPrimary
-    val quiet = if (row.fromMe) colors.textOnAccentSecondary else colors.textSecondary
+    val quiet = if (row.fromMe) colors.textOnMineSecondary else colors.textSecondary
     Box(
         modifier.fillMaxWidth().padding(horizontal = Tokens.Layout.screenMarginList),
         contentAlignment = if (row.fromMe) Alignment.CenterEnd else Alignment.CenterStart,

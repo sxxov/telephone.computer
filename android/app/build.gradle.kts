@@ -3,6 +3,9 @@ plugins {
     id("telephone.android.application")
 }
 
+// The fake timeline stream the benchmark build's harness plays: mise.toml's [env], where build:fake-timeline writes it.
+val timeline = File(providers.environmentVariable("FAKE_TIMELINE").get())
+
 android {
     namespace = "computer.telephone.app"
     defaultConfig {
@@ -24,22 +27,23 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
         // The jank harness's build (android/benchmark): release as it ships, signed with the debug key, profileable,
-        // and with src/benchmark's activity, which plays a recorded timeline stream into the conversation. Its own
-        // id keeps it beside the debug app, whose data a run's install and uninstall would otherwise take.
+        // and with src/benchmark's activity, which plays the fake timeline stream into the conversation. Its own id
+        // keeps it beside the debug app, whose data a run's install and uninstall would otherwise take. The stream is
+        // mise.toml's FAKE_TIMELINE, an asset of the folder it is in, by the name TIMELINE_ASSET.
         create("benchmark") {
             initWith(getByName("release"))
             applicationIdSuffix = ".benchmark"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            buildConfigField("String", "TIMELINE_ASSET", "\"${timeline.name}\"")
         }
     }
 }
 
-// launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android. The benchmark
-// build's harness plays the fake timeline stream, an asset from the folder build:fake-timeline writes it to.
+// launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android.
 androidComponents {
     onVariants(selector().withBuildType("benchmark")) { variant ->
-        variant.sources.assets?.addStaticSourceDirectory(rootDir.resolve("../.build/faketimeline").path)
+        variant.sources.assets?.addStaticSourceDirectory(timeline.parent)
     }
     val adb = sdkComponents.adb
     onVariants(selector().withBuildType("debug")) { variant ->

@@ -2,7 +2,7 @@
 <resources>
     <string name="composer_hint">Message</string>
     <string name="composer_send">Send</string>
-    <string name="composer_replies">Replies</string>
+    <string name="composer_attach">Attach</string>
     <string name="reply_sheet_title">Suggested replies</string>
     <!-- Until suggestions reach the sheet (SU-3), the options it shows. -->
     <string-array name="reply_sheet_options">

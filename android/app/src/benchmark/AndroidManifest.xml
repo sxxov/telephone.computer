@@ -2,15 +2,25 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The jank harness's build: Macrobenchmark reads the frames of a profileable app, and starts the harness's
-         activity from its own process, so the activity is exported in this build alone. -->
+    <!-- The jank harness's build: Macrobenchmark reads the frames of a profileable app and starts it from its own
+         process by its launcher, which in this build is the harness's activity alone. The activity is single-top, so
+         the benchmark's next start of it reaches it as a new intent. -->
     <application>
         <profileable
             android:shell="true"
             tools:targetApi="29" />
         <activity
+            android:name=".MainActivity"
+            tools:node="remove" />
+        <activity
             android:name=".TimelineHarnessActivity"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize" />
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

@@ -21,10 +21,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -43,17 +39,18 @@ import java.time.Instant
 // ConversationScreen is one chat: its timeline over the bottom inset, which is the reply sheet and the composer as one
 // (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
 // rises, and the timeline's own drag hides the keyboard (imeNestedScroll). Until the first snapshot arrives, rows is
-// null and the timeline draws nothing, so its first frame is complete. Its view model and sending come with the slice;
-// the jank harness drives this screen through the tags the harness finds it by.
+// null and the timeline draws nothing, so its first frame is complete. The reply sheet shows while sheetOpen, which its
+// owner sets: suggestions once they reach the screen (SU-3), the jank harness until then. Its view model, attaching
+// and sending come with the slice; the jank harness drives this screen through the tags the harness finds it by.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
     title: String,
     rows: List<TimelineRow>?,
+    sheetOpen: Boolean,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var sheetOpen by rememberSaveable { mutableStateOf(false) }
     val composer = rememberTextFieldState()
     val colors = TelephoneTheme.colors
     Scaffold(
@@ -70,7 +67,6 @@ fun ConversationScreen(
                 ContentSwitch(sheetOpen) { open -> if (open) ReplySheet() }
                 Composer(
                     state = composer,
-                    onReplies = { sheetOpen = !sheetOpen },
                     onSend = {
                         onSend(composer.text.toString())
                         composer.clearText()
@@ -92,12 +88,11 @@ fun ConversationScreen(
     }
 }
 
-// Composer is the message field, with the reply sheet's switch before it and send after it. Send stays disabled while
-// the field is empty, and every send is an explicit tap (CH-8).
+// Composer is attach, the message field and send (CH-8). Attach holds its place, disabled, until attaching comes with
+// the slice. Send stays disabled while the field is empty, and every send is an explicit tap.
 @Composable
 private fun Composer(
     state: TextFieldState,
-    onReplies: () -> Unit,
     onSend: () -> Unit,
 ) {
     TextField(
@@ -109,8 +104,8 @@ private fun Composer(
                 .testTag(COMPOSER),
         placeholder = { Text(stringResource(R.string.composer_hint)) },
         leadingIcon = {
-            TextButton(onClick = onReplies, modifier = Modifier.testTag(REPLIES)) {
-                Text(stringResource(R.string.composer_replies))
+            TextButton(onClick = {}, enabled = false) {
+                Text(stringResource(R.string.composer_attach))
             }
         },
         trailingIcon = {
@@ -157,20 +152,23 @@ private fun ReplySheet() {
 // The tags the jank harness and device journeys find the screen's parts by.
 const val TIMELINE = "timeline"
 const val COMPOSER = "composer"
-const val REPLIES = "replies"
 
 // A group chat: others' rows under their senders' names, and the person's own in each state a send passes through.
 @PreviewLightDark
 @Composable
 private fun ConversationScreenPreview() {
-    TelephoneTheme { ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, onSend = {}) }
+    TelephoneTheme {
+        ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = false, onSend = {})
+    }
 }
 
 // Before the first snapshot: the bars alone, and no timeline.
 @PreviewLightDark
 @Composable
 private fun ConversationScreenWaitingPreview() {
-    TelephoneTheme { ConversationScreen(title = SAMPLE_TITLE, rows = null, onSend = {}) }
+    TelephoneTheme {
+        ConversationScreen(title = SAMPLE_TITLE, rows = null, sheetOpen = false, onSend = {})
+    }
 }
 
 private const val SAMPLE_TITLE = "Book club"

@@ -2,19 +2,18 @@ package computer.telephone.benchmark
 
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.SystemClock
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import computer.telephone.feature.conversation.COMPOSER
-import computer.telephone.feature.conversation.REPLIES
 import computer.telephone.feature.conversation.TIMELINE
 import org.junit.After
 import org.junit.Before
@@ -22,9 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 
 // The conversation's frames while the stream plays into it (RFC 6.4): its prepends, inserts and sends arrive as the
-// person flings back through history and down again, raises the keyboard and scrolls over it, drags the keyboard away
-// from the list, and opens and closes the reply sheet. Each iteration starts the app from a killed process, compiled
-// ahead of time as a profile would compile it after install, and replays the stream from its snapshot.
+// person flings back through history and down again, raises the keyboard, scrolls over it and puts it away, and as the
+// reply sheet opens and closes. Each iteration starts the app from a killed process, compiled ahead of time as a
+// profile would compile it after install, and replays the stream from its snapshot. Each step waits for its motion to
+// end: a fling for its scroll, the keyboard and the sheet for the list's bottom edge they move.
 class TimelineJankBenchmark {
     @get:Rule
     val benchmark = MacrobenchmarkRule()
@@ -67,29 +67,27 @@ class TimelineJankBenchmark {
             setupBlock = {
                 killProcess()
                 pressHome()
-                startActivityAndWait(Intent().setClassName(target, HARNESS).putExtra(INTERVAL, INTERVAL_MS))
+                startActivityAndWait()
                 device.wait(Until.hasObject(By.res(TIMELINE)), TIMEOUT_MS)
             },
         ) {
             val timeline = find(TIMELINE)
+            val rest = timeline.visibleBounds.bottom
             // Back through history while older rows load above, then down to the newest as new ones arrive.
             repeat(FLINGS) { timeline.fling(Direction.UP) }
             repeat(FLINGS) { timeline.fling(Direction.DOWN) }
-            settle()
-            // The keyboard rises and the list shrinks with it; the list scrolls over it.
+            // The keyboard rises and the list shrinks with it; the list scrolls over it; then the keyboard goes.
             find(COMPOSER).click()
-            settle()
+            timeline.waitForBottom { it < rest }
             timeline.fling(Direction.UP)
             timeline.fling(Direction.DOWN)
-            settle()
-            // Dragging the list down at the newest takes the keyboard with it.
-            find(TIMELINE).swipe(Direction.DOWN, SWIPE)
-            settle()
+            device.pressBack()
+            timeline.waitForBottom { it == rest }
             // The reply sheet opens over the composer, and closes.
-            find(REPLIES).click()
-            settle()
-            find(REPLIES).click()
-            settle()
+            moveSheet()
+            timeline.waitForBottom { it < rest }
+            moveSheet()
+            timeline.waitForBottom { it == rest }
         }
 
     private fun MacrobenchmarkScope.find(tag: String): UiObject2 =
@@ -97,24 +95,25 @@ class TimelineJankBenchmark {
             "a tagged part of the conversation is not on screen"
         }
 
-    // settle lets a motion finish while the stream keeps playing, which UiAutomator's idle wait would wait out.
-    private fun settle() = SystemClock.sleep(SETTLE_MS)
+    // moveSheet starts the app's launcher again: the running harness gets it as a new intent, which opens the reply
+    // sheet if it is closed and closes it if it is open.
+    private fun MacrobenchmarkScope.moveSheet() {
+        device.executeShellCommand("am start -a ${Intent.ACTION_MAIN} -c ${Intent.CATEGORY_LAUNCHER} $target")
+    }
+
+    // waitForBottom waits until the list's bottom edge, which the keyboard and the reply sheet move, passes the test.
+    private fun UiObject2.waitForBottom(test: (Int) -> Boolean) {
+        val met = wait(Condition<UiObject2, Boolean> { test(it.visibleBounds.bottom) }, TIMEOUT_MS)
+        check(met == true) { "the conversation's bottom edge did not move as the step expects" }
+    }
 
     private companion object {
         const val SHOW_IME = "show_ime_with_hard_keyboard"
 
         // What settings get prints for a setting the device has never set.
         const val UNSET = "null"
-        const val HARNESS = "computer.telephone.app.TimelineHarnessActivity"
-        const val INTERVAL = "interval"
-
-        // The stream's 602 updates after its snapshot play out within one iteration's gestures: about 24 seconds.
-        const val INTERVAL_MS = 40L
-
         const val ITERATIONS = 5
         const val FLINGS = 4
-        const val SWIPE = 0.6f
-        const val SETTLE_MS = 800L
         const val TIMEOUT_MS = 10_000L
     }
 }
