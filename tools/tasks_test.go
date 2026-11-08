@@ -411,6 +411,10 @@ var envReference = regexp.MustCompile(`\{\{\s*env\.(\w+)\s*\}\}`)
 // varsReference is a template a task's run line or env value names [vars] by, which mise renders when the task runs.
 var varsReference = regexp.MustCompile(`\{\{\s*vars\.(\w+)\s*\}\}`)
 
+// varsTemplate is any template that names vars, an expression ({{ }}) or a statement ({% %}), up to its close: one
+// with a filter, an index or a test, which varsReference does not fill in.
+var varsTemplate = regexp.MustCompile(`\{[{%][^}%]*\bvars\b[^}%]*[}%]\}`)
+
 // rendered is text with each of reference's templates in it filled in from values by the name it captures.
 func rendered(text string, reference *regexp.Regexp, values map[string]string) string {
 	return reference.ReplaceAllStringFunc(text, func(ref string) string {
@@ -426,7 +430,8 @@ func rendered(text string, reference *regexp.Regexp, values map[string]string) s
 // build's calls off plain http. A run line that passes $TELEPHONE_SERVER on overrides nothing. env is [env] as mise
 // renders it (mise.Env), and renders the dev tasks' references to it. vars is [vars] as mise renders it (mise.Vars),
 // and fills in each task's references to it before its env table and run lines are read, so a URL in [vars] counts
-// in each task that names it. A problem with [env] names no task.
+// in each task that names it; a template naming vars that is left after that, in any task, is a problem of its own,
+// so the rule fails closed rather than miss a URL inside it. A problem with [env] names no task.
 func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []problem {
 	var found []problem
 	if u, err := url.Parse(env[serverVariable]); err != nil || u.Scheme != "https" || u.Host == "" {
@@ -434,6 +439,12 @@ func serverStaysTLS(env, vars map[string]string, tasks map[string]mise.Task) []p
 			env[serverVariable])})
 	}
 	for name, task := range tasks {
+		for _, text := range append(slices.Clone(task.Env), scripts(task)...) {
+			for _, left := range varsTemplate.FindAllString(rendered(text, varsReference, vars), -1) {
+				found = append(found, problem{name, "names [vars] in a template the rule cannot fill in, " + left +
+					": write {{vars.NAME}}"})
+			}
+		}
 		var overrides []string
 		for _, entry := range task.Env {
 			if value, ok := strings.CutPrefix(rendered(entry, varsReference, vars), serverVariable+"="); ok {

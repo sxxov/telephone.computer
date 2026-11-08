@@ -128,6 +128,16 @@ run = "adb devices"
 [tasks."dev:local-through-vars"]
 run = "{{vars.build_local}}"
 
+[tasks."build:filtered-vars"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ vars\.build_lan \| trim \}\}: write \{\{vars\.NAME\}\}"
+run = "{{ vars.build_lan | trim }}"
+
+[tasks."build:indexed-vars"] # want "names \[vars\] in a template the rule cannot fill in, \{\{ vars\[.lan.\] \}\}"
+env = { TOOL_URL = '{{ vars["lan"] }}' }
+run = "adb devices"
+
+[tasks."build:vars-statement"] # want "names \[vars\] in a template the rule cannot fill in, \{% if vars\.lan %\}"
+run = "{% if vars.lan %}xcodebuild build{% endif %}"
+
 # What a task names by {{vars.NAME}} in a run line or an env value, which mise renders, an earlier var included.
 [vars]
 build = "xcodebuild build"
