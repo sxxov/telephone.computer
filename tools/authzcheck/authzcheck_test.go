@@ -20,19 +20,18 @@ import (
 	"telephone.computer/server/store/control"
 	"telephone.computer/shared/sqlitetest"
 	"telephone.computer/tools/analyzers/guardedtable"
+	"telephone.computer/tools/internal/scope"
 	"telephone.computer/tools/internal/sqlcconfig"
 )
 
-const (
-	// door is the one package that reads the guarded tables, as its folder under the repository's root.
-	door = "server/authz"
-	// queries is control.db's queries file, which sqlc makes controldb's methods of.
-	queries = "server/store/control/queries.sql"
-)
+// queries is control.db's queries file, which sqlc makes controldb's methods of.
+const queries = "server/store/control/queries.sql"
 
-// guarded are the tables only the door reads, and named matches one's name in SQL: guardedtable's, whose analyzer
-// holds every string of product code outside the door to them.
+// door is the one package that reads the guarded tables, as its folder under the repository's root; guarded are the
+// tables only it reads, and named matches one's name in SQL. All three are guardedtable's, whose analyzer holds every
+// string of product code outside the door to them.
 var (
+	door    = scope.Short(guardedtable.Door)
 	guarded = guardedtable.Tables
 	named   = guardedtable.Named
 )
