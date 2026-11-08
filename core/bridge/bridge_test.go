@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -100,9 +101,16 @@ type bridged struct {
 // start starts a bridge of n over upstream, bridgev2's database, with this side writing to s, and signs the user in.
 // Its caller stops it.
 func start(ctx context.Context, s *store.Store, upstream *sql.DB, n *network) (*bridged, error) {
+	return startLogging(ctx, s, upstream, n, io.Discard)
+}
+
+// startLogging is start, with this side's log written to side too.
+func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *network, side io.Writer) (*bridged,
+	error,
+) {
 	logged := &logtest.Writer{}
 	br, err := bridgetest.Start(ctx, bridgetest.Setup{
-		DB: upstream, Matrix: New(s, logging.New(logged)),
+		DB: upstream, Matrix: New(s, logging.New(io.MultiWriter(logged, side))),
 		Network: &bridgetest.Network{ID: testNetwork,
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }},
 		Config: bridgeconfig.BridgeConfig{

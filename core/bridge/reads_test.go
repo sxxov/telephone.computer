@@ -11,6 +11,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/logtest"
 	"telephone.computer/shared/sqlitetest"
 )
 
@@ -100,6 +101,30 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A delivery that fails to record is logged, and the line holds none of the message: not its body, its id or the
+// contact's id. bridgev2's event ids hold the message's ids, so this test, not the content analyzer, keeps them out.
+func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
+	t.Parallel()
+	side := logtest.New(t)
+	s := coreSQLite.Open(t)
+	dmType := database.RoomTypeDM
+	b, err := startLogging(t.Context(), s, sqlitetest.Empty.Open(t), &network{info: bridgev2.ChatInfo{Type: &dmType}},
+		side)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	contact := bridgev2.EventSender{Sender: logtest.Sentinel}
+	if err := b.send(sent(dm, logtest.Sentinel, me, 1, text(logtest.Sentinel))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b.login.QueueRemoteEvent(deliveredTo(logtest.Sentinel, contact, 2))
+	logtest.Clean(t, side, `"msg":"a delivery receipt was not recorded"`)
 }
 
 // aliceRead is the row of Alice's read up to a message, at her nth time.
