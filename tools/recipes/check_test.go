@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"telephone.computer/tools/internal/fixture"
 	"telephone.computer/tools/internal/mise"
 )
 
@@ -169,7 +170,7 @@ func TestRoleFilesListTheirTools(t *testing.T) {
 // everyTool names role files that exist, so the exemption goes with its role.
 func TestEveryToolRolesExist(t *testing.T) {
 	for _, role := range everyTool {
-		if _, err := os.Stat(filepath.Join(repoRoot(t), rolesDir, role+".md")); err != nil {
+		if _, err := os.Stat(filepath.Join(fixture.RepositoryRoot(t), rolesDir, role+".md")); err != nil {
 			t.Errorf("everyTool names %s: %v", role, err)
 		}
 	}

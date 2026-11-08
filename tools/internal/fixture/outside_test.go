@@ -34,7 +34,7 @@ func TestOutside(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := outside(module, tc.path)
+			got, err := outside(module, repo, tc.path)
 			if tc.target != "" {
 				if err == nil || !strings.Contains(err.Error(), "by the target "+filepath.FromSlash(tc.target)) ||
 					!strings.HasSuffix(err.Error(), filepath.FromSlash(tc.reaches)) {
@@ -53,17 +53,23 @@ func TestOutside(t *testing.T) {
 	}
 }
 
-// The module is the nearest folder at or above the test's that holds a go.mod.
-func TestModuleRoot(t *testing.T) {
+// The module is the nearest folder at or above the test's that holds a go.mod, and the repository the nearest that
+// holds a go.work.
+func TestNearest(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	Write(t, repo, map[string]string{"m/go.mod": "module m\n", "m/a/b/x.go": "package b\n"})
-	for _, dir := range []string{filepath.Join(repo, "m"), filepath.Join(repo, "m", "a", "b")} {
-		if got, err := moduleRoot(dir); err != nil || got != filepath.Join(repo, "m") {
-			t.Errorf("moduleRoot(%s) = %s, %v; want %s", dir, got, err, filepath.Join(repo, "m"))
+	Write(t, repo, map[string]string{"go.work": "go 1.27\n", "m/go.mod": "module m\n", "m/a/b/x.go": "package b\n"})
+	module := filepath.Join(repo, "m")
+	for _, tc := range []struct{ dir, marker, want string }{
+		{dir: module, marker: "go.mod", want: module},
+		{dir: filepath.Join(module, "a", "b"), marker: "go.mod", want: module},
+		{dir: filepath.Join(module, "a", "b"), marker: "go.work", want: repo},
+	} {
+		if got, err := nearest(tc.dir, tc.marker); err != nil || got != tc.want {
+			t.Errorf("nearest(%s, %s) = %s, %v; want %s", tc.dir, tc.marker, got, err, tc.want)
 		}
 	}
-	if got, err := moduleRoot(repo); err == nil {
-		t.Errorf("moduleRoot above every go.mod = %s; want an error", got)
+	if got, err := nearest(repo, "go.mod"); err == nil {
+		t.Errorf("nearest above every go.mod = %s; want an error", got)
 	}
 }

@@ -15,13 +15,14 @@ import (
 // go test reruns a cached test when a file it read changes only if that file's path is inside the module (cmd/go's
 // computeTestInputsID skips the rest). So a test reads a file from outside the module by the path Outside returns, and
 // calls Outside for a file that a command it runs reads, such as mise.toml for mise. A folder a test walks stays at its
-// real path, rechecked only by the gate's uncached run: filepath.WalkDir doesn't follow a symlinked root, so a walk from
-// a linked folder would see the link alone.
+// real path under RepositoryRoot, rechecked only by the gate's uncached run: filepath.WalkDir doesn't follow a
+// symlinked root, so a walk from a linked folder would see the link alone.
 func Outside(t testing.TB, path string) string {
 	t.Helper()
-	module, err := moduleRoot(".")
-	if err == nil {
-		path, err = outside(module, path)
+	module, err := nearest(".", "go.mod")
+	repository, repositoryErr := nearest(".", "go.work")
+	if err = errors.Join(err, repositoryErr); err == nil {
+		path, err = outside(module, repository, path)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -29,10 +30,21 @@ func Outside(t testing.TB, path string) string {
 	return path
 }
 
-// outside is Outside for the module in the folder module, whose parent is the repository's root.
-func outside(module, path string) (string, error) {
+// RepositoryRoot returns the repository's root, the folder that holds go.work, as a path from the test's folder: where
+// a test that walks the repository starts. A file of it the test reads goes through Outside.
+func RepositoryRoot(t testing.TB) string {
+	t.Helper()
+	root, err := nearest(".", "go.work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// outside is Outside for the module in the folder module, of the repository in the folder repository.
+func outside(module, repository, path string) (string, error) {
 	link := filepath.Join(module, "testdata", "repository", filepath.FromSlash(path))
-	file := filepath.Join(module, "..", filepath.FromSlash(path))
+	file := filepath.Join(repository, filepath.FromSlash(path))
 	// The stat keys the test's cached result on the file the link reaches.
 	_, err := os.Stat(link)
 	reached, linkErr := filepath.EvalSymlinks(link)
@@ -51,10 +63,11 @@ func outside(module, path string) (string, error) {
 	return "", fmt.Errorf("%s must be a symlink to the repository's %s, by the target %s: %w", link, path, target, err)
 }
 
-// moduleRoot is the folder of the module dir is in: the nearest at or above it that holds a go.mod.
-func moduleRoot(dir string) (string, error) {
+// nearest is the nearest folder at or above the folder dir that holds a file named marker: go.mod for the module dir is
+// in, go.work for its repository. It is written from dir, as dir is: ".." from a package's folder, say.
+func nearest(dir, marker string) (string, error) {
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
 			return dir, nil
 		}
 		abs, err := filepath.Abs(dir)
@@ -62,7 +75,7 @@ func moduleRoot(dir string) (string, error) {
 			return "", err
 		}
 		if filepath.Dir(abs) == abs {
-			return "", errors.New("no go.mod at or above the test's folder")
+			return "", fmt.Errorf("no %s at or above the test's folder", marker)
 		}
 		dir = filepath.Join(dir, "..")
 	}

@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -22,8 +21,9 @@ const sample = "add-recipe"
 // names, from the repository's root (fixture.Outside).
 func TestSampleRecipe(t *testing.T) {
 	fixture.Outside(t, "mise.toml")
-	tree := os.DirFS(repoRoot(t))
-	tasks, err := mise.Tasks(t.Context(), repoRoot(t), nil)
+	root := fixture.RepositoryRoot(t)
+	tree := os.DirFS(root)
+	tasks, err := mise.Tasks(t.Context(), root, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,25 +81,6 @@ func sampleProblems(t *testing.T, fsys fs.FS, tasks map[string]mise.Task) []prob
 		}
 	}
 	return out
-}
-
-// repoRoot is the folder holding go.work, above the test's working directory.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.work")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("no go.work above the test's working directory")
-		}
-		dir = parent
-	}
 }
 
 // editedFS is fsys with one path (and everything under it) hidden, and some files replaced. A hidden glob (see

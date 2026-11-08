@@ -21,7 +21,7 @@ import (
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	lint func(dir string) ([]baselines.Finding, error)) {
 	t.Helper()
-	module, err := moduleRoot(".")
+	module, err := nearest(".", "go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
