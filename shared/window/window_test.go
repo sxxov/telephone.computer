@@ -3,6 +3,7 @@ package window
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"google.golang.org/protobuf/proto"
@@ -109,6 +110,8 @@ func TestTheAPIsBoundsAreTheWindowsOwn(t *testing.T) {
 	t.Parallel()
 	request := (&apiv1.UploadWindowRequest{}).ProtoReflect().Descriptor()
 	media := (&apiv1.WindowMedia{}).ProtoReflect().Descriptor()
+	part := (&apiv1.WindowPart{}).ProtoReflect().Descriptor()
+	participant := (&apiv1.Participant{}).ProtoReflect().Descriptor()
 	rules := func(md protoreflect.MessageDescriptor, field protoreflect.Name) *validate.FieldRules {
 		fd := md.Fields().ByName(field)
 		if fd == nil {
@@ -125,6 +128,9 @@ func TestTheAPIsBoundsAreTheWindowsOwn(t *testing.T) {
 		"participants": {rules(request, "participants").GetRepeated().GetMaxItems(), ParticipantsMax},
 		"self":         {rules(request, "self").GetRepeated().GetMaxItems(), ParticipantsMax},
 		"media":        {rules(media, "data").GetBytes().GetMaxLen(), MediaBytesMax},
+		"text":         {rules(part, "text").GetString().GetMaxLen(), TextMax},
+		"name":         {rules(participant, "name").GetString().GetMaxLen(), NameMax},
+		"wait":         {uint64(rules(request, "wait_ms").GetUint32().GetLte()), int(WaitMax / time.Millisecond)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

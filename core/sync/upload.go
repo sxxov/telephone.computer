@@ -15,7 +15,7 @@ import (
 
 const (
 	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary
-	// arrives in the answer.
+	// arrives in the answer: within window.WaitMax.
 	liveWait = 20 * time.Second
 	// pendingMin is the soonest a window the server has no receipt for uploads again, whatever the server asks.
 	pendingMin = time.Second

@@ -4,6 +4,7 @@
 package window
 
 import (
+	"time"
 	"unicode/utf8"
 
 	"telephone.computer/shared/digest"
@@ -85,6 +86,19 @@ const MediaBytesMax = 16 << 20
 
 // ParticipantsMax bounds the participants and self ids one window names: WhatsApp's group member cap.
 const ParticipantsMax = 1024
+
+// TextMax bounds one part's text, in characters (code points): WhatsApp's own longest message. The core shortens a
+// longer text, which another network may send, to it.
+const TextMax = 65_536
+
+// NameMax bounds the name a window gives a participant, in characters (code points). WhatsApp's own profile names hold
+// 25, and the names it shows for contacts come from the phone's address book, which sets no limit; this holds any real
+// name, and the core shortens a longer one to it.
+const NameMax = 256
+
+// WaitMax bounds how long an upload may wait for its window's processing (wait_ms): the longest the server holds the
+// call open before it answers.
+const WaitMax = 30 * time.Second
 
 // ContextMessages is how many messages before a target the model reads with it, the former classifier's eight: a
 // window's or a suggestion target's context bundle carries at most this many, and the server's prompts are sized for

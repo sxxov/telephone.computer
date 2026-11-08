@@ -13,6 +13,7 @@ import (
 
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
+	"telephone.computer/shared/window"
 )
 
 // bearers is the Authorization each request stub was sent carried.
@@ -80,6 +81,14 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A live upload in the foreground waits for its summary no longer than the API lets a call wait.
+func TestALiveUploadWaitsWithinTheAPIsBound(t *testing.T) {
+	t.Parallel()
+	if liveWait > window.WaitMax {
+		t.Errorf("a live upload waits %v, longer than window.WaitMax, %v", liveWait, window.WaitMax)
 	}
 }
 
