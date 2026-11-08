@@ -46,6 +46,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-27 | Build the replay player and move the recorder into v3 | test-architect | V1-14 | G2a | in progress |
 | V2-02 | Build the Matrix side | mautrix-engineer | V2-27 | G2a | in progress |
 | V2-28 | Fix the history hot loop upstream | mautrix-engineer | V2-02 (sending the PR: O-2) | G2a | todo |
+| V2-56 | Bump mautrix-whatsapp to v0.2610.0 with replays | mautrix-engineer | V2-27 | G2a | todo |
 | V2-03 | Package WhatsApp as a network | mautrix-engineer | V2-02, V2-28 | G2a | todo |
 | V2-04 | Send everything through `QueueMatrixEvent` | mautrix-engineer | V2-02 | G2a | todo |
 | V2-05 | Expose generic login steps | mautrix-engineer | V2-02 | G2a | todo |
@@ -144,6 +145,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   fields hold content.
   - The cases the test number records alone are on main, and the tests read them. Left: the cases that need another
     person's messages (O-9). After them, the recorder unlinks from slot 1 and its private originals are deleted.
+  - For this ticket's and V1-16's v1 freeze-exception branches, the conformance prompt's "Kind of change" reads: "a v1
+    freeze exception, judged against RFC §8.3 by analogy, with connector-runtime/go/localmatrix as the Matrix side;
+    its audit is empty by construction. v1's zz_generated.go emits validators but no route or enum constants, so item
+    4 is met by a typed call or by dropping the literal." `tools/internal/scope` never sees the v1 module.
 - **Done when.** Scrubbed fixtures for every seed case are committed after review.
 
 ### V1-16 · Measure the wrong-doorbell rate on Android
@@ -153,7 +158,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   elsewhere, muted, own message, undecryptable, timed out. It is a measurement-only exception to the freeze. Run for
   a week with the test number at human pace. Doorbells need inbound messages, which come from O-9. Today's build
   takes companion slot 2 for the week. The counter is on main; the week runs a build of it for the backend the
-  owner picks, and ends with `stop-week.sh`, which deletes the stack's data.
+  owner picks, and ends with `stop-week.sh`, which deletes the stack's data. Its conformance prompt: V1-14's note.
 - **Done when.** The rate by reason is reported to the owner, with what it would mean for iOS without the entitlement.
 
 ### V1-23 · Prove a free-provisioned install on the owner's iPhone
@@ -300,6 +305,20 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     RFC §5.3's steps first.
 - **Done when.** The replay case passes with the patch, and the patch is listed with its PR link (or "awaiting O-2").
 
+### V2-56 · Bump mautrix-whatsapp to v0.2610.0 with replays
+**Role** mautrix-engineer · **With** security-engineer (blocking: the lockfiles and the scrubber), product-steward · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§9.2](architecture/rfc-v3.md#92-record-and-replay-replaces-the-hand-written-fake)
+- **Goal.** The core runs upstream's current WhatsApp connector, proven on the seed replays.
+- **Notes.** From V2-27's review: V2-27 pins v0.2609.0, whose requirements are the core's and the seeds' pins. v0.2610.0
+  leaves the tap's hook file byte-identical, but brings whatsmeow 0b0a1cdac3e2 (a new `events.NewsletterMilestone`
+  for the scrubber's type list, proto changes that kept-fields.golden re-reviews, and store migration
+  16-wasa-root-secret.sql), mautrix v0.32.0 (a breaking `GetChatInfoChange`, block/unblock and view-once interfaces,
+  panic-recovery fixes), util v0.11.0 and v26.10's behaviour: block/unblock, quoted-reply fill, undecryptable resends
+  only as edits, mute not bridged while app-state sync fails, and a fix for "delete for me" in DMs. On its own branch.
+  The product steward gets a summary of the behaviour changes. If V2-02 merges first, this converts its code;
+  otherwise V2-02 rebases onto it.
+- **Done when.** Every seed replay passes on the new pins, the scrubber's lists are re-reviewed, and the product
+  steward has the summary.
+
 ### V2-03 · Package WhatsApp as a network
 **Role** mautrix-engineer · **RFC** [§5.3](architecture/rfc-v3.md#53-networks-mautrix-bridgev2-is-the-one-layer) [§5.2](architecture/rfc-v3.md#52-layout)
 - **Goal.** WhatsApp is one small package, and so is every network after it.
@@ -317,6 +336,10 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   The probe is a function of the login, the only thing the network package adds to the lifecycle (RFC §5.6).
   whatsmeow has no public keepalive call, so it may need an upstream change. With V2-27's player, V2-06's half-open
   test becomes a replay case: a WhatsApp socket that goes silent, inside a synctest bubble.
+
+  From V2-27's security review: mautrix-whatsapp brings go.mau.fi/webp, which compiles libwebp 1.6.0's C (for
+  outgoing stickers, `pkg/msgconv/from-matrix.go`). When the connector enters a release build, that C enters both
+  apps, and T5 requires a proposal for it first.
 
   From V2-33's reviews:
   - config keeps `unknown_error_auto_reconnect` null, because bridgev2's unknown-error reconnect would reconnect behind
@@ -911,6 +934,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Goal.** Every chat requirement has real-device evidence, compared with WhatsApp and Beeper side by side.
 - **Notes.** CH-1…CH-8, CH-12 and CH-13 (CH-9…CH-11 come with V4-08), on the Simulator and the owner's iPhone build,
   using the test number.
+
+  From V2-23's art director review, two rows to add once a real iPhone confirms them:
+  - one's own message deleted for everyone: ticks or only the time? No source settles it (product steward);
+  - the reactions capsule overlaps the bubble's bottom edge (about 3 pt in WABetaInfo's iOS 25.35.10.71 screenshot,
+    from before the July 2026 rounder bubbles). V2-23 draws it below the bubble.
 - **Done when.** Every row has an evidence link, or a ticket for its gap.
 
 ### V3-09 · Write the iOS device journeys
