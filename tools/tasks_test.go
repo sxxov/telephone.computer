@@ -47,8 +47,8 @@ func TestEveryCheckIsSwitchedOn(t *testing.T) {
 		"check:fmt":             "go run ./tools/cmd/work golangci-lint fmt --diff {modules}",
 		"check:lint":            "go run ./tools/cmd/work -configurations golangci-lint run --allow-serial-runners {patterns}",
 		"check:vet":             "go vet work",
-		"check:test":            "go test -timeout=2m work",
-		"test:race":             "go test -race -count=1 -timeout=10m work",
+		"check:test":            "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}",
+		"test:race":             "go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}",
 		"check:analyzers":       "go run ./tools/cmd/analyze",
 		"check:analyzers-v1":    "go run ./tools/cmd/analyze -v1",
 		"check:audit":           "go run ./tools/cmd/audit",
@@ -311,16 +311,25 @@ func metadataLoosens(file func(string) string) ([]baselines.Finding, error) {
 		"configures dependency verification other than as reviewed: "+strings.Join(reviewedVerification, ""))}, nil
 }
 
-// goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests. Without one, a test that waits
-// on what never comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured.
-// The gate and the nightly run go test only through tasks.
+// goTestsStopWhenHung: every go test a task runs passes -timeout, a stop for hung tests, whether the task runs it or a
+// wrapper it runs does, as tools/cmd/work runs it once per tested build. Without one, a test that waits on what never
+// comes holds the run for go test's default 10 minutes. It is no budget: RFC 9.1's budgets are measured. The gate and
+// the nightly run go test only through tasks.
 func goTestsStopWhenHung(tasks map[string]mise.Task) []problem {
 	var found []problem
 	for name, task := range tasks {
 		for _, words := range commands(scripts(task)) {
-			if filepath.Base(words[0]) != "go" || len(words) < 2 || words[1] != "test" {
+			at := -1
+			for i := range len(words) - 1 {
+				if filepath.Base(words[i]) == "go" && words[i+1] == "test" {
+					at = i
+					break
+				}
+			}
+			if at < 0 {
 				continue
 			}
+			words = words[at:]
 			if !slices.ContainsFunc(words[2:], func(word string) bool {
 				flag, _, _ := strings.Cut(strings.TrimLeft(word, "-"), "=")
 				return strings.HasPrefix(word, "-") && flag == "timeout"

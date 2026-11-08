@@ -1,9 +1,10 @@
 // Command work runs a command over the Go workspace: an argument {modules} becomes go.work's module folders (core
 // server shared tools) and {patterns} their package patterns (./core/... and so on). No task repeats go.work's list.
 // With -configurations it runs the command once per workspace.Configurations entry, in that build's environment and
-// over the modules it covers, and fails when any run fails.
+// over the modules it covers, and fails when any run fails; with -tested, once per workspace.Tested entry, the builds
+// this machine runs the tests of.
 //
-//	work [-dry-run] [-verbose] [-yes] [-configurations] <command> [args...]
+//	work [-dry-run] [-verbose] [-yes] [-configurations | -tested] <command> [args...]
 package main
 
 import (
@@ -23,9 +24,10 @@ func main() {
 	verbose := flag.Bool("verbose", false, "print the expanded command before running it")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
 	each := flag.Bool("configurations", false, "run once per build the checks load (workspace.Configurations)")
+	tested := flag.Bool("tested", false, "run once per build this machine tests (workspace.Tested)")
 	flag.Parse()
-	if flag.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "work: name a command to run")
+	if flag.NArg() == 0 || *each && *tested {
+		fmt.Fprintln(os.Stderr, "work: name a command to run, with -configurations or -tested at most")
 		os.Exit(2)
 	}
 	modules, err := workspace.Modules(".")
@@ -34,8 +36,11 @@ func main() {
 		os.Exit(2)
 	}
 	var configurations []workspace.Configuration // the host's build alone
-	if *each {
+	switch {
+	case *each:
 		configurations = workspace.Configurations
+	case *tested:
+		configurations = workspace.Tested
 	}
 	code := 0
 	for _, build := range workspace.Builds(configurations, modules) {

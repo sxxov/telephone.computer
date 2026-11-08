@@ -42,7 +42,10 @@ run = "go run ./tools/gate"
 run = "go vet ./... && go test -count=1 ./..."
 
 [tasks."test:bounded"]
-run = "go test -timeout=2m ./... && go test -race -timeout 10m ./..."
+run = "go test -timeout=2m ./... && go test -race -timeout 10m ./... && go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
+
+[tasks."test:wrapped"] # want "runs go test without -timeout, a stop for hung tests: go test \{patterns\}"
+run = "go run ./tools/cmd/work -tested go test {patterns}"
 
 [tasks.check]
 depends = ["check:*"]

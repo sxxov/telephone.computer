@@ -151,6 +151,29 @@ func TestBuilds(t *testing.T) {
 	}
 }
 
+// A configuration's tags join the build tags of the GOFLAGS its build would see, where its -tags flag is or at the end,
+// once each, and its other flags stay: the recorder build keeps mise's sqlite_fts5 and -trimpath. With no GOFLAGS in
+// the build's environment, it is the process's.
+func TestATaggedBuildAddsItsTagsToTheBuildsGOFLAGS(t *testing.T) {
+	tagged := []workspace.Configuration{{Name: "tagged", Tags: []string{"recorder", "replay"}}}
+	for goflags, want := range map[string]string{
+		"-tags=sqlite_fts5 -trimpath":       "-tags=sqlite_fts5,recorder,replay -trimpath",
+		"-trimpath":                         "-trimpath -tags=recorder,replay",
+		"-mod=mod --tags=replay -tags=a,,b": "-mod=mod -tags=replay,a,b,recorder",
+	} {
+		builds := workspace.Builds(tagged, []string{"./core/..."}, "GOFLAGS="+goflags)
+		if got := builds[0].Env; !slices.Equal(got, []string{"GOFLAGS=" + goflags, "GOFLAGS=" + want}) {
+			t.Errorf("over GOFLAGS %q, the build's environment is %q; want GOFLAGS %q last", goflags, got, want)
+		}
+	}
+	t.Setenv("GOFLAGS", "-tags=sqlite_fts5")
+	if got := workspace.Builds(tagged, []string{"./core/..."})[0].Env; !slices.Equal(got, []string{
+		"GOFLAGS=-tags=sqlite_fts5,recorder,replay",
+	}) {
+		t.Errorf("over the process's GOFLAGS, the build's environment is %q", got)
+	}
+}
+
 // The repository's own go.work parses, and lists the modules the checks must cover. Each module's path is its folder
 // under scope.Root, which every rule that judges product code by import path relies on: a module named otherwise, used
 // from a folder inside the core, would hide its code from them all. It reads go.work and each go.mod from the

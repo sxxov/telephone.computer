@@ -77,11 +77,13 @@ func Patterns(modules []string) []string {
 	return patterns
 }
 
-// A Configuration is one build of the workspace: the environment it adds to the go command's, and the modules it
-// covers.
+// A Configuration is one build of the workspace: the environment it adds to the go command's, the build tags it adds,
+// and the modules it covers.
 type Configuration struct {
 	Name string
 	Env  []string
+	// Tags are the build tags it adds to those its GOFLAGS already sets, such as mise's sqlite_fts5.
+	Tags []string
 	// Modules are the module folders it covers, as Modules returns them; nil covers every module.
 	Modules []string
 }
@@ -95,9 +97,18 @@ var Server = Configuration{
 	Name: "server", Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}, Modules: []string{"server", "shared"},
 }
 
+// Recorder is the recorder build (RFC 9.2) over the core: the host's, with the recorder tag, which only the dev
+// client's recording build sets. It alone compiles a network's recorder tap, so the checks read the taps through it.
+var Recorder = Configuration{Name: "recorder", Tags: []string{scope.RecorderTag}, Modules: []string{"core"}}
+
 // Configurations are the builds check:lint and check:analyzers load, so that every file a product builds is checked as
-// it is built: Host and Server. A file no configuration builds is analysed by nothing, which check:analyzers refuses.
-var Configurations = []Configuration{Host, Server}
+// it is built: Host, Server and Recorder. A file no configuration builds is analysed by nothing, which check:analyzers
+// refuses.
+var Configurations = []Configuration{Host, Server, Recorder}
+
+// Tested are the builds check:test runs the tests of: those this machine runs, Host and Recorder. The server's Linux
+// build is tested as the host's.
+var Tested = []Configuration{Host, Recorder}
 
 // Select returns the paths among paths, module folders or package patterns such as ./server/..., that lie in c's
 // modules, in their order: all of them when c covers every module.
@@ -123,7 +134,9 @@ type Build struct {
 }
 
 // Builds returns the build of each configuration over the paths in its modules (Select), its environment after env,
-// skipping a configuration that selects none of them. No configurations is the host's build alone.
+// skipping a configuration that selects none of them. No configurations is the host's build alone. A configuration's
+// tags join the build tags of the GOFLAGS the build would see otherwise: the last in env and its environment, or else
+// the process's.
 func Builds(configurations []Configuration, paths []string, env ...string) []Build {
 	if configurations == nil {
 		configurations = []Configuration{Host}
@@ -131,10 +144,48 @@ func Builds(configurations []Configuration, paths []string, env ...string) []Bui
 	var builds []Build
 	for _, c := range configurations {
 		if selected := c.Select(paths); len(selected) > 0 {
-			builds = append(builds, Build{Name: c.Name, Env: slices.Concat(env, c.Env), Patterns: selected})
+			buildEnv := slices.Concat(env, c.Env)
+			if len(c.Tags) > 0 {
+				goflags := os.Getenv("GOFLAGS")
+				if set := (Configuration{Env: buildEnv}).Getenv("GOFLAGS"); set != "" {
+					goflags = set
+				}
+				buildEnv = append(buildEnv, "GOFLAGS="+withTags(goflags, c.Tags))
+			}
+			builds = append(builds, Build{Name: c.Name, Env: buildEnv, Patterns: selected})
 		}
 	}
 	return builds
+}
+
+// withTags is goflags with tags added to its build tags, where its -tags flag is, or at its end when it has none; its
+// other flags stay as they are.
+func withTags(goflags string, tags []string) string {
+	var flags, all []string
+	at := -1
+	for _, flag := range strings.Fields(goflags) {
+		name, value, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+		if !strings.HasPrefix(flag, "-") || name != "tags" {
+			flags = append(flags, flag)
+			continue
+		}
+		all = append(all, strings.FieldsFunc(value, func(r rune) bool { return r == ',' })...)
+		if at < 0 {
+			at = len(flags)
+			flags = append(flags, "")
+		}
+	}
+	for _, tag := range tags {
+		if !slices.Contains(all, tag) {
+			all = append(all, tag)
+		}
+	}
+	if at < 0 {
+		at = len(flags)
+		flags = append(flags, "")
+	}
+	flags[at] = "-tags=" + strings.Join(all, ",")
+	return strings.Join(flags, " ")
 }
 
 // Wrap names the build in an error its run returned.

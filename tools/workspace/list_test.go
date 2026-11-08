@@ -87,6 +87,36 @@ func TestUnanalysedReplacedOutsideTheRoot(t *testing.T) {
 	}
 }
 
+// A file only the recorder build compiles, such as a network's tap, is read by the checks' builds
+// (workspace.Configurations), and by no other: the host's build alone leaves it unbuilt.
+func TestTheRecorderBuildReadsWhatOnlyItCompiles(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	fixture.Write(t, root, map[string]string{
+		"go.work":                       "go 1.27.0\n\nuse ./core\n",
+		"core/go.mod":                   "module telephone.computer/core\n\ngo 1.27.0\n",
+		"core/core.go":                  "package core\n",
+		"core/networks/tapped/tap.go":   "//go:build recorder\n\npackage tapped\n",
+		"core/networks/tapped/other.go": "//go:build recorder && !recorder\n\npackage tapped\n",
+	})
+	fixture.RepoIn(t, root).Git("add", "--all")
+	for _, tc := range []struct {
+		builds []workspace.Configuration
+		want   []workspace.Unread
+	}{
+		{workspace.Configurations, []workspace.Unread{{File: "core/networks/tapped/other.go", Line: 3}}},
+		{[]workspace.Configuration{workspace.Host}, []workspace.Unread{
+			{File: "core/networks/tapped/other.go", Line: 3}, {File: "core/networks/tapped/tap.go", Line: 3},
+		}},
+	} {
+		unread, err := workspace.Unanalysed(t.Context(), root, tc.builds, "core")
+		if slices.SortFunc(unread, func(a, b workspace.Unread) int { return strings.Compare(a.File, b.File) }); err != nil ||
+			!slices.Equal(unread, tc.want) {
+			t.Errorf("Unanalysed in %d builds = %v, %v; want %v", len(tc.builds), unread, err, tc.want)
+		}
+	}
+}
+
 // findings are the files Unanalysed reports, each at its package clause: "linked", or "unbuilt".
 func findings(unread []workspace.Unread) []baselines.Finding {
 	var found []baselines.Finding

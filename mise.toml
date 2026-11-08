@@ -61,17 +61,18 @@ run = "go vet work"
 # slowest under 2 s), so 2 minutes per package stops only a hang.
 # tools/breaking's and tools/sensitivity's tests run buf over buf.lock's deps, which buf reads from its module cache.
 # check:buf's lint downloads them there, and check runs its tasks unordered, so the Go tests wait for check:buf, here
-# and under the race detector.
+# and under the race detector. Both test each build this machine runs (workspace.Tested): the host's, and the core's
+# recorder build, whose taps no other build compiles.
 [tasks."check:test"]
-description = "Test every package in the Go workspace, stopping a hung package after 2 minutes (the test cache selects what reruns)"
+description = "Test every package in the Go workspace, in each build this machine tests (workspace.Tested), stopping a hung package after 2 minutes (the test cache selects what reruns)"
 depends = ["check:buf"]
-run = "go test -timeout=2m work"
+run = "go run ./tools/cmd/work -tested go test -timeout=2m {patterns}"
 
 # Under the race detector, which slows a test 2 to 20 times, the stop for hung tests is 10 minutes per package.
 [tasks."test:race"]
-description = "Test every package in the Go workspace uncached under the race detector, as the nightly does, stopping a hung package after 10 minutes"
+description = "Test every package in the Go workspace uncached under the race detector, in each build this machine tests (workspace.Tested), as the nightly does, stopping a hung package after 10 minutes"
 depends = ["check:buf"]
-run = "go test -race -count=1 -timeout=10m work"
+run = "go run ./tools/cmd/work -tested go test -race -count=1 -timeout=10m {patterns}"
 
 [tasks."check:lint"]
 description = "Run golangci-lint (.golangci.yml) over go.work's modules, once per build the checks load (workspace.Configurations), each run waiting for golangci-lint's machine-wide lock while another worktree's holds it"
