@@ -74,14 +74,20 @@ func (Attrs) Listen(addr net.Addr) slog.Attr {
 
 // Panic is a recovered panic value's type, as reflect.TypeOf gives it: never the value. A recovered value is never
 // nil, since panic(nil) recovers as *runtime.PanicNilError.
-func (Attrs) Panic(t reflect.Type) slog.Attr {
-	return attr("panic", slog.StringValue(t.String()), asException)
-}
+func (Attrs) Panic(t reflect.Type) slog.Attr { return exception(t.String()) }
+
+// exception is the attribute of a panic's type, which an error report names its exception by: Panic's, or Crash's
+// CrashType.
+func exception(name string) slog.Attr { return attr("panic", slog.StringValue(name), asException) }
 
 // Stack is the calling goroutine's frames, functions and lines without their arguments. Called while a panic
 // unwinds, as in a deferred recovery, it includes the frames that panicked.
-func (Attrs) Stack() slog.Attr {
-	return attr("frames", slog.AnyValue(traceback.Frames(debug.Stack())), asFrames)
+func (Attrs) Stack() slog.Attr { return frames(debug.Stack()) }
+
+// frames is the attribute of the frames of a traceback as Go prints it (traceback.Frames): Stack's, a panic net/http
+// recovered (HTTPErrors), or a crash's (Crash).
+func frames(printed []byte) slog.Attr {
+	return attr("frames", slog.AnyValue(traceback.Frames(printed)), asFrames)
 }
 
 // Files is a count of database files.

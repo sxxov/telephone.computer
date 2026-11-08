@@ -21,8 +21,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-
-	"telephone.computer/shared/traceback"
 )
 
 // New returns a logger that writes JSON lines to w.
@@ -154,7 +152,7 @@ func (h httpErrors) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h httpErrors) Handle(ctx context.Context, r slog.Record) error {
 	if slices.ContainsFunc(panicPrefixes, func(prefix string) bool { return strings.HasPrefix(r.Message, prefix) }) {
-		h.logger.ErrorContext(ctx, Panicked, attr("frames", slog.AnyValue(traceback.Frames([]byte(r.Message))), asFrames))
+		h.logger.ErrorContext(ctx, Panicked, frames([]byte(r.Message)))
 	} else {
 		h.logger.ErrorContext(ctx, "net/http", attr("line", slog.StringValue(strings.TrimSpace(r.Message)), unreported))
 	}
@@ -178,6 +176,5 @@ const CrashType = "fatal"
 // panicked when, as for a panic, the runtime prints it alone; for a fatal error or signal it prints every goroutine,
 // and the last is any of them.
 func Crash(logger *slog.Logger, output []byte) {
-	logger.Error(Crashed, attr("panic", slog.StringValue(CrashType), asException),
-		attr("frames", slog.AnyValue(traceback.Frames(output)), asFrames))
+	logger.Error(Crashed, exception(CrashType), frames(output))
 }
