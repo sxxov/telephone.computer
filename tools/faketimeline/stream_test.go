@@ -29,7 +29,7 @@ func TestTheFileHoldsWhatTheStoreSentWhileTheChatGrewToItsRows(t *testing.T) {
 		seed uint64
 		rows int
 	}{
-		"the spikes' stream": {seed: 1, rows: 10_000},
+		"the spikes' stream": {seed: spikeSeed, rows: spikeRows},
 		"another seed":       {seed: 7, rows: 1000},
 		"a small chat":       {seed: 3, rows: 2 * pageRows},
 	} {

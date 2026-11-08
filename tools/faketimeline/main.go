@@ -23,10 +23,18 @@ import (
 	"telephone.computer/core/store"
 )
 
+// The spikes' stream, the flags' defaults: the chat of mixed rows that RFC 13's track U plays, from one seed, written
+// where both spikes' builds read it.
+const (
+	spikeRows = 10_000
+	spikeSeed = 1
+	spikeFile = ".build/faketimeline/timeline.pb"
+)
+
 func main() {
-	out := flag.String("o", ".build/faketimeline/timeline.pb", "the file to write, its folder created if need be")
-	rows := flag.Int("rows", 10_000, "how many rows the chat holds at the end of the stream")
-	seed := flag.Uint64("seed", 1, "the seed: the same seed writes the same stream")
+	out := flag.String("o", spikeFile, "the file to write, its folder created if need be")
+	rows := flag.Int("rows", spikeRows, "how many rows the chat holds at the end of the stream")
+	seed := flag.Uint64("seed", spikeSeed, "the seed: the same seed writes the same stream")
 	verbose := flag.Bool("verbose", false, "print each update's kind and size")
 	dryRun := flag.Bool("dry-run", false, "print what the stream holds, and write nothing")
 	flag.Bool("yes", false, "accepted for the tools' common contract; this command never prompts")
