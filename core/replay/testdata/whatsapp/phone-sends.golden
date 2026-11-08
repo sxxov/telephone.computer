@@ -1,0 +1,22 @@
+*events.Connected
+*events.OfflineSyncCompleted count=0
+*events.Receipt chat=a1@lid sender=a1@lid from_me=true type="sender" ids=1
+*events.Message chat=a1@lid sender=a1@lid from_me=true group=false type=text media="" text=37
+*events.PushName account=a1@lid name=16
+*events.Message chat=a1@lid sender=a1@lid from_me=true group=false type=text media="" text=42
+*events.Message chat=a1@lid sender=a1@lid from_me=true group=false type=text media="" text=47
+*events.Receipt chat=a2@lid sender=a2:50@lid from_me=false type="" ids=1
+*events.Receipt chat=a2@lid sender=a2:50@lid from_me=false type="" ids=1
+*events.Receipt chat=a2@lid sender=a2:50@lid from_me=false type="" ids=1
+*events.Message chat=a1@lid sender=a1@lid from_me=true group=false type=reaction media="" text=0
+*events.KeepAliveTimeout errors=1
+*events.Disconnected
+*events.Connected
+*events.OfflineSyncCompleted count=0
+*events.KeepAliveTimeout errors=1
+*events.KeepAliveTimeout errors=2
+*events.KeepAliveTimeout errors=3
+*events.Disconnected
+*events.Connected
+*events.OfflineSyncCompleted count=0
+*events.Message chat=a1@lid sender=a1@lid from_me=true group=false type=reaction media="" text=0
