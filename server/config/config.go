@@ -51,7 +51,7 @@ type Config struct {
 	Reports Reports
 	// PaymentBypass pays for every Space from its creation, with no end: RFC §7.7's payment bypass, which only dev and
 	// staging may turn on, until billing lands. It checks no account's own id yet, since RegisterChats, which carries
-	// one, is not built.
+	// one, is not built, so it may be on only while the server offers neither Apple nor Google.
 	PaymentBypass bool
 }
 
@@ -264,9 +264,11 @@ var vars = []variable{
 		},
 	},
 	{
-		name: "PAYMENT_BYPASS", example: "true", needed: optional,
+		// The example is off, since the example offers Apple and Google, beside which the bypass refuses to be on.
+		name: "PAYMENT_BYPASS", example: "false", needed: optional,
 		doc: "The payment bypass (RFC §7.7), true or false: true pays for every Space from its creation, with no end, " +
-			"until billing lands. A production server refuses to boot with it on. Unset, no Space is paid for.",
+			"until billing lands. A production server, or one offering Apple or Google, refuses to boot with it on. " +
+			"Unset, no Space is paid for.",
 		set: func(c *Config, v string) (err error) {
 			c.PaymentBypass, err = strconv.ParseBool(v)
 			return err
@@ -359,6 +361,16 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.Environment == Production && c.PaymentBypass {
 		problems = append(problems, errors.New("PAYMENT_BYPASS is on, which production refuses: it pays for every "+
 			"Space without a payment"))
+	}
+	for _, provider := range []struct {
+		name      string
+		audiences []string
+	}{{"APPLE_CLIENT_IDS", c.Identity.Apple}, {"GOOGLE_CLIENT_IDS", c.Identity.Google}} {
+		if c.PaymentBypass && len(provider.audiences) > 0 {
+			problems = append(problems, fmt.Errorf("PAYMENT_BYPASS is on beside %s, which the server refuses: the "+
+				"bypass checks no account's own id yet, so it would pay for the Spaces of anyone who signs in",
+				provider.name))
+		}
 	}
 	if c.Environment != Dev && strings.HasPrefix(c.PublicURL, "http://") {
 		problems = append(problems, errors.New("PUBLIC_URL is http, which only dev allows: a web push endpoint "+

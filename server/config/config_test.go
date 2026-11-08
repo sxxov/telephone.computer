@@ -330,6 +330,25 @@ func TestProductionRefusesThePaymentBypass(t *testing.T) {
 	}
 }
 
+// The payment bypass checks no account's own id yet, so a server that offers Apple or Google, which anyone can sign in
+// through, refuses to boot with it on, naming both variables; off, or beside the dev provider alone, the server boots.
+func TestThePaymentBypassRefusesAProviderAnyoneCanUse(t *testing.T) {
+	t.Parallel()
+	for _, provider := range []string{"APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS"} {
+		_, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", provider: "client-1"}))
+		if err == nil || !strings.Contains(err.Error(), "PAYMENT_BYPASS is on beside "+provider) {
+			t.Errorf("a Load with the bypass on and %s = %v; want it refused", provider, err)
+		}
+		if c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "false", provider: "client-1"})); err != nil {
+			t.Errorf("a Load with the bypass off and %s = %+v, %v; want it loaded", provider, c.Identity, err)
+		}
+	}
+	c, err := Load(with(map[string]string{"PAYMENT_BYPASS": "true", "DEV_SIGN_IN_KEY": logtest.Sentinel}))
+	if err != nil || !c.PaymentBypass {
+		t.Errorf("a Load with the bypass on beside the dev provider = %v, %v; want it on", c.PaymentBypass, err)
+	}
+}
+
 // A web push endpoint carries its secret in its path, so only a dev server may be reached over http: staging and
 // production refuse to boot with an http PUBLIC_URL, and say so without quoting it.
 func TestOnlyDevIsReachedOverHTTP(t *testing.T) {
