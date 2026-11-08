@@ -17,6 +17,9 @@ CHECK (<column> IN ('done', 'working', 'needs_user', 'failing') /* enum api.v1.S
 -- api.v1.Provider
 CHECK (<column> IN ('apple', 'google', 'dev') /* enum api.v1.Provider */)
 
+-- api.v1.WindowKind
+CHECK (<column> IN ('live', 'history', 'edit') /* enum api.v1.WindowKind */)
+
 -- api.v1.Plan
 CHECK (<column> IN ('personal', 'team', 'company', 'enterprise') /* enum api.v1.Plan */)
 

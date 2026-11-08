@@ -105,6 +105,19 @@ func (x Provider) Value() (driver.Value, error) { return storedValue(x, provider
 // Scan sets x from its stored name.
 func (x *Provider) Scan(src any) error { return scanStored(x, src, providerStored) }
 
+// windowKindStored is each WindowKind case's stored name, as the CHECK in enums.sql lists them.
+var windowKindStored = map[WindowKind]string{
+	WindowKind_WINDOW_KIND_LIVE:    "live",
+	WindowKind_WINDOW_KIND_HISTORY: "history",
+	WindowKind_WINDOW_KIND_EDIT:    "edit",
+}
+
+// Value is x's stored name.
+func (x WindowKind) Value() (driver.Value, error) { return storedValue(x, windowKindStored) }
+
+// Scan sets x from its stored name.
+func (x *WindowKind) Scan(src any) error { return scanStored(x, src, windowKindStored) }
+
 // planStored is each Plan case's stored name, as the CHECK in enums.sql lists them.
 var planStored = map[Plan]string{
 	Plan_PLAN_PERSONAL:   "personal",

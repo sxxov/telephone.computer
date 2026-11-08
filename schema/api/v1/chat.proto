@@ -1,0 +1,192 @@
+syntax = "proto3";
+
+package api.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "privacy/v1/privacy.proto";
+
+// ChatService takes in the device's chats (RFC §7.3, §7.9): windows of their messages, from which the server makes
+// memories. The device is the durable queue: it keeps each window until the server's receipt.
+service ChatService {
+  // UploadWindow hands the server one window of a chat's messages, which it turns into memories apart from the call
+  // (RFC §7.3). The chat must be assigned to an active Space of the caller's; otherwise PermissionDenied. Uploading a
+  // window again is always safe: it joins the server's run of it, or is answered from its receipt. The server does not
+  // serve it yet.
+  rpc UploadWindow(UploadWindowRequest) returns (UploadWindowResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+}
+
+// WindowKind is why a window was cut (shared/window).
+enum WindowKind {
+  WINDOW_KIND_UNSPECIFIED = 0;
+  // Messages as they arrive. Live work runs before history, and has its own quota (C134).
+  WINDOW_KIND_LIVE = 1;
+  // The phone's older messages: the memory import (HI-2).
+  WINDOW_KIND_HISTORY = 2;
+  // A message's new revision, which is extracted again (ME-3).
+  WINDOW_KIND_EDIT = 3;
+}
+
+// UploadWindowRequest is one window of one chat: its messages, the context bundle they are read with (C32, D5), and
+// who is who in them.
+message UploadWindowRequest {
+  // shared/window's Key of the chat key, the kind and each message part's source (message id, part id, revision), in
+  // window order. The server computes it again from the request and refuses a mismatch. It digests random message
+  // ids, so it names no one.
+  string window_key = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  // The chat, by its key (shared/chatkey.Of).
+  string chat_key = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      len: 64
+      pattern: "^[0-9a-f]*$"
+    }
+  ];
+  WindowKind kind = 3 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // The window's messages, in timeline order: at most shared/window's MessagesMax, and within its TokensMax and
+  // MediaBytesMax.
+  repeated WindowMessage messages = 4 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 500
+  }];
+  // The context bundle: up to shared/window's ContextMessages messages before the first, then each message the window
+  // quotes that it does not hold, in timeline order. Nothing is extracted from them, and they carry no media.
+  repeated WindowMessage context = 5 [(buf.validate.field).repeated.max_items = 508];
+  // Who sent the messages and their context, each sender once, with the name the device shows for them.
+  repeated Participant participants = 6 [(buf.validate.field).repeated.max_items = 1024];
+  // The owner's own sender ids in this chat: their login's, from any of their devices.
+  repeated string self = 7 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).repeated.max_items = 1024
+  ];
+  // How long the call may wait for the window's processing to finish, in milliseconds: about 20 s for a live window in
+  // the foreground, so its answer carries the summary; 0 to be answered once the window is accepted.
+  uint32 wait_ms = 8 [(buf.validate.field).uint32.lte = 30000];
+}
+
+// WindowMessage is one message at one revision.
+message WindowMessage {
+  // The network's message id.
+  string id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }
+  ];
+  // Empty for the message as first sent; an edit's revision otherwise.
+  string revision = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).string.max_len = 64
+  ];
+  google.protobuf.Timestamp sent_at = 3 [(buf.validate.field).required = true];
+  // The sender's id on the network, as participants and self name it.
+  string sender = 4 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }
+  ];
+  // The id of the message this one quotes, or empty.
+  string reply_to = 5 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.max_len = 256
+  ];
+  // Its parts, in order: most messages have one.
+  repeated WindowPart parts = 6 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 64
+  }];
+}
+
+// WindowPart is one part of a message: its text, and its media when it carries one.
+message WindowPart {
+  // bridgev2's part id within the message: empty for its only part.
+  string id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string.max_len = 256
+  ];
+  // The text: the body, or a media message's caption.
+  string text = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+  // Unset for a part with no media.
+  WindowMedia media = 3;
+}
+
+// WindowMedia is a part's attachment.
+message WindowMedia {
+  // The media type the device declares, such as image/jpeg or audio/ogg.
+  string type = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_NONE,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 255
+    }
+  ];
+  // The file, within shared/window's MediaBytesMax.
+  bytes data = 2 [
+    (privacy.v1.sensitivity) = SENSITIVITY_CONTENT,
+    (buf.validate.field).bytes.max_len = 16777216
+  ];
+  // A voice note's length as the device measured it, or 0 when unknown.
+  double seconds = 3 [(buf.validate.field).double = {
+    gte: 0
+    lte: 86400
+  }];
+}
+
+// Participant is one sender, with the name the device shows for them (C122). The name goes into the model's prompts,
+// so it is content.
+message Participant {
+  string id = 1 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 256
+    }
+  ];
+  string name = 2 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+}
+
+// UploadWindowResponse says whether the device may forget the window, and what processing made if it finished within
+// wait_ms. A summary may come with either outcome: processing can finish before the server's backup holds its receipt.
+message UploadWindowResponse {
+  oneof outcome {
+    // The window's receipt: the server processed it and its backup holds the result, so the device forgets the window.
+    // Every later upload of it is answered from the receipt.
+    WindowReceipt receipt = 1;
+    // The server accepted the window and has no receipt to give yet: it is processing it, or its backup does not yet
+    // hold the result. The device keeps the window and uploads it again after retry_after_ms.
+    WindowPending pending = 2;
+  }
+  // What processing made, with no content, once it finished within wait_ms; unset while it runs.
+  WindowSummary summary = 3;
+}
+
+// WindowReceipt is empty: its presence is the acknowledgement.
+message WindowReceipt {}
+
+// WindowPending says when to upload the window again: a delay, not a time, so the device's clock need not agree with
+// the server's.
+message WindowPending {
+  uint32 retry_after_ms = 1;
+}
+
+// WindowSummary is what one window's processing made, with no content.
+message WindowSummary {
+  // How many memories the window made.
+  uint32 memories = 1;
+  // The incoming messages that need a reply (SU-1), by message id, in window order.
+  repeated string replyable = 2 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+}

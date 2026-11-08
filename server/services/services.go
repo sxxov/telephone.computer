@@ -5,7 +5,10 @@ package services
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+
+	"connectrpc.com/connect"
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/gen/api/v1/apiv1server"
@@ -15,14 +18,16 @@ import (
 	"telephone.computer/server/identity/session"
 	"telephone.computer/server/spaces"
 	"telephone.computer/server/state"
+	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/sqltx"
 )
 
 // Mux returns a mux serving every Connect service over control, admitting each call through session.Gate and logging
 // to logger: AuthService and DeviceService, checking ID tokens with tokens and giving push endpoints under cfg's
-// PublicURL (identity.New); StateService; and SpaceService, under cfg's PaymentBypass (spaces.New). landed waits for
-// the bucket to hold control.db's writes so far, before a call that removes access answers. Each service mounts
-// through its generated server package (api.Mount). The plain routes, such as /healthz, are the caller's to add.
+// PublicURL (identity.New); StateService; SpaceService, under cfg's PaymentBypass (spaces.New); and ChatService, not
+// served yet (unserved). landed waits for the bucket to hold control.db's writes so far, before a call that removes
+// access answers. Each service mounts through its generated server package (api.Mount). The plain routes, such as
+// /healthz, are the caller's to add.
 func Mux(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Context) error, cfg config.Config,
 	logger *slog.Logger,
 ) *api.Mux {
@@ -33,5 +38,14 @@ func Mux(control *sqltx.File, tokens *idtoken.Checker, landed func(context.Conte
 	api.Mount(mux, apiv1server.NewStateServiceHandler, apiv1server.StateServer(state.New(control)))
 	api.Mount(mux, apiv1server.NewSpaceServiceHandler,
 		apiv1server.SpaceServer(spaces.New(control, landed, cfg.PaymentBypass)))
+	api.Mount(mux, apiv1server.NewChatServiceHandler, apiv1server.ChatServer(unserved{}))
 	return mux
+}
+
+// unserved is ChatService until the memory pipeline serves it: it refuses each call the gate admits as Unimplemented,
+// which the core keeps the window for and uploads again later.
+type unserved struct{}
+
+func (unserved) UploadWindow(context.Context, apiv1server.UploadWindowRequest) (*apiv1.UploadWindowResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.ErrUnsupported)
 }
