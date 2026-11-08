@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
@@ -55,34 +57,37 @@ func lineAs[T any](again []Entry, i int) (T, error) {
 	return value, nil
 }
 
-// steppingClock reads a quarter second later each time, from Epoch, where a case's clock starts: recording a case
-// again keeps its times.
-func steppingClock() func() time.Time {
-	at := Epoch.Add(-250 * time.Millisecond)
-	return func() time.Time {
-		at = at.Add(250 * time.Millisecond)
-		return at
-	}
-}
+// lineGap is how far apart a case's lines are recorded again.
+const lineGap = 250 * time.Millisecond
 
-// recordAgain records a case's lines again, as the tap would have recorded them, with key.
-func recordAgain(entries []Entry, key []byte) ([]byte, error) {
+// recordAgain records a case's lines again, as the tap would have recorded them, with key: in a synctest bubble, a
+// line every quarter second on its clock. The scrub's base is Epoch, where a case's clock starts, so recording a case
+// again keeps its times.
+func recordAgain(t *testing.T, entries []Entry, key []byte) ([]byte, error) {
 	var out bytes.Buffer
-	recorder := NewRecorder(&out, key, steppingClock())
-	for _, entry := range entries {
-		if entry.Decoded == nil {
-			return nil, fmt.Errorf("line %d is withheld: %s", entry.Seq, entry.Reason)
+	var err error
+	synctest.Test(t, func(*testing.T) {
+		recorder := NewRecorder(&out, key, Epoch)
+		for _, entry := range entries {
+			time.Sleep(lineGap)
+			if entry.Decoded == nil {
+				err = fmt.Errorf("line %d is withheld: %s", entry.Seq, entry.Reason)
+				return
+			}
+			if err = recorder.Record(entry.Kind, entry.Decoded); err != nil {
+				return
+			}
 		}
-		if err := recorder.Record(entry.Kind, entry.Decoded); err != nil {
-			return nil, err
-		}
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out.Bytes(), nil
 }
 
 // recordedAgain is a case recorded again with key, read back, one line for each of entries.
-func recordedAgain(entries []Entry, key []byte) ([]byte, []Entry, error) {
-	recording, err := recordAgain(entries, key)
+func recordedAgain(t *testing.T, entries []Entry, key []byte) ([]byte, []Entry, error) {
+	recording, err := recordAgain(t, entries, key)
 	if err != nil {
 		return nil, nil, err
 	}

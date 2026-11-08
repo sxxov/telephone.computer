@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"telephone.computer/core/replay"
 )
@@ -59,7 +58,7 @@ func run(out io.Writer, args []string, against string, approve bool, reviewer st
 			_, err = io.WriteString(out, text)
 		}
 		if err == nil && approve {
-			err = stamp(path, reviewer, time.Now())
+			err = stamp(path, reviewer)
 			if err == nil {
 				_, err = fmt.Fprintf(out, "stamped %s.review for %s\n", path, reviewer)
 			}

@@ -36,17 +36,18 @@ type Recorder struct {
 	mu    sync.Mutex
 	out   io.Writer
 	scrub *Scrubber
-	clock func() time.Time
 	start time.Time
 	seq   int
 }
 
-// NewRecorder records to out. key is the recording's secret for the keyed
-// hash: it must be random and must never be written anywhere, so the
-// mapping cannot be reversed or linked to another recording.
-func NewRecorder(out io.Writer, key []byte, clock func() time.Time) *Recorder {
-	start := clock()
-	return &Recorder{out: out, scrub: NewScrubber(key, start), clock: clock, start: start}
+// NewRecorder records to out, each line at its time since now. key is the
+// recording's secret for the keyed hash: it must be random and must never be
+// written anywhere, so the mapping cannot be reversed or linked to another
+// recording. base is the time the scrubber moves onto Epoch: the time the
+// recording starts, or Epoch itself for values already scrubbed, so their
+// times stay as they are.
+func NewRecorder(out io.Writer, key []byte, base time.Time) *Recorder {
+	return &Recorder{out: out, scrub: NewScrubber(key, base), start: time.Now()}
 }
 
 // Record scrubs value and appends it as one line of the given kind, with one
@@ -78,7 +79,7 @@ func (r *Recorder) Withhold(kind string, value any, reason string) error {
 }
 
 func (r *Recorder) line(kind string, value any) Line {
-	return Line{Version: FormatVersion, Seq: r.seq, AtMS: r.clock().Sub(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
+	return Line{Version: FormatVersion, Seq: r.seq, AtMS: time.Since(r.start).Milliseconds(), Kind: kind, Type: typeTag(value)}
 }
 
 // withheld turns a line into the withheld line that stands for it: its type,

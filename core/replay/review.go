@@ -231,7 +231,7 @@ const Approver = "security-engineer"
 // and one whose report (ReportPath) is missing, does not count lost
 // observations, or counts any: an observation lost at the recording's end
 // leaves no gap in the line numbers, and the report is its one trace.
-func Approve(path, reviewer string, on time.Time) error {
+func Approve(path, reviewer string) error {
 	recording, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -250,13 +250,13 @@ func Approve(path, reviewer string, on time.Time) error {
 	if err := checkReport(path); err != nil {
 		return err
 	}
-	return writeStamp(path, review.Digest, reviewer, on)
+	return writeStamp(path, review.Digest, reviewer)
 }
 
 // ApproveOutput stamps a file of output made from reviewed recordings, such as a replay's golden, as reviewed by
 // reviewer, who must be the Approver: the stamp CheckReviewed reads, for the file's exact bytes. Nothing decodes such
 // a file, so the reviewer reads it whole, as the review command prints it.
-func ApproveOutput(path, reviewer string, on time.Time) error {
+func ApproveOutput(path, reviewer string) error {
 	if reviewer != Approver {
 		return fmt.Errorf("replay: only %s approves output made from a recording, not %q", Approver, reviewer)
 	}
@@ -268,12 +268,12 @@ func ApproveOutput(path, reviewer string, on time.Time) error {
 	if err != nil {
 		return err
 	}
-	return writeStamp(path, sum, reviewer, on)
+	return writeStamp(path, sum, reviewer)
 }
 
-// writeStamp writes the stamp of the file at path, whose digest is sum, beside it.
-func writeStamp(path, sum, reviewer string, on time.Time) error {
-	stamp, err := json.MarshalIndent(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: on.UTC().Format(time.DateOnly)}, "", "  ")
+// writeStamp writes the stamp of the file at path, whose digest is sum, beside it, dated today in UTC.
+func writeStamp(path, sum, reviewer string) error {
+	stamp, err := json.MarshalIndent(Stamp{Digest: sum, Reviewer: reviewer, Reviewed: time.Now().UTC().Format(time.DateOnly)}, "", "  ")
 	if err != nil {
 		return err
 	}

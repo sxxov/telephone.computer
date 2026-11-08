@@ -77,7 +77,7 @@ func TestEveryReplayGoldenCarriesTheApproversStamp(t *testing.T) {
 	err := errors.Join(os.MkdirAll(filepath.Dir(unstamped), 0o755), os.WriteFile(stamped, []byte("a\n"), 0o600),
 		os.WriteFile(unstamped, []byte("b\n"), 0o600), os.WriteFile(stale, []byte("c\n"), 0o600),
 		os.WriteFile(stray, []byte("d\n"), 0o600), os.WriteFile(filepath.Join(testdata, reviewedLists[0]), nil, 0o600))
-	err = errors.Join(err, ApproveOutput(stamped, Approver, time.Now()), ApproveOutput(stale, Approver, time.Now()),
+	err = errors.Join(err, ApproveOutput(stamped, Approver), ApproveOutput(stale, Approver),
 		os.WriteFile(stale, []byte("c, changed\n"), 0o600))
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := recordAgain(entries, testKey)
+		again, err := recordAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,13 +158,13 @@ func TestTheReviewOfEachRecordedCaseHasNoAnomaly(t *testing.T) {
 // leakable is a recording that holds every kind of value a scrubber bug
 // could leave: the history case's messages and the sends, recorded again
 // as one.
-func leakable(root string) ([]byte, error) {
+func leakable(t *testing.T, root string) ([]byte, error) {
 	_, history, historyErr := readCase(replaytest.Path(root, whatsApp, "pairing-history"))
 	_, sends, sendsErr := readCase(replaytest.Path(root, whatsApp, "app-sends"))
 	if err := errors.Join(historyErr, sendsErr); err != nil {
 		return nil, err
 	}
-	return recordAgain(append(history, sends...), testKey)
+	return recordAgain(t, append(history, sends...), testKey)
 }
 
 // Each value a scrub cannot have written is an anomaly, listed in full: a
@@ -175,7 +175,7 @@ func leakable(root string) ([]byte, error) {
 // for a person to judge. Approve refuses the recording.
 func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	t.Parallel()
-	recording, err := leakable(replaytest.Root(t))
+	recording, err := leakable(t, replaytest.Root(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestTheReviewFlagsEveryValueNoScrubWrites(t *testing.T) {
 	if len(review.Anomalies) != 7 {
 		t.Errorf("%d anomalies, want 7:\n%s", len(review.Anomalies), strings.Join(review.Anomalies, "\n"))
 	}
-	if Approve(replaytest.Stage(t, leaked, cleanReport, ReportPath), Approver, time.Now()) == nil {
+	if Approve(replaytest.Stage(t, leaked, cleanReport, ReportPath), Approver) == nil {
 		t.Fatal("a recording with anomalies was approved")
 	}
 }
@@ -298,7 +298,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), report, ReportPath)
-			err := Approve(path, Approver, time.Now())
+			err := Approve(path, Approver)
 			clean := name == "a clean report"
 			if clean != (err == nil) || clean != (CheckReviewed(path) == nil) {
 				t.Errorf("Approve = %v; want a stamp only beside a clean report", err)
@@ -313,10 +313,10 @@ func TestAStampCoversExactlyTheReviewedBytes(t *testing.T) {
 	if CheckReviewed(path) == nil {
 		t.Fatal("an unstamped recording passed")
 	}
-	if Approve(path, "", time.Now()) == nil {
+	if Approve(path, "") == nil {
 		t.Fatal("a stamp without a reviewer was written")
 	}
-	if err := Approve(path, Approver, time.Now()); err != nil {
+	if err := Approve(path, Approver); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckReviewed(path); err != nil {
@@ -366,7 +366,7 @@ func TestOnlyTheSecurityEngineersDatedStampPasses(t *testing.T) {
 	t.Parallel()
 	recording := replaytest.Case(t, whatsApp, "app-send-audio")
 	path := replaytest.Stage(t, recording, cleanReport, ReportPath)
-	if Approve(path, "mautrix-engineer", time.Now()) == nil {
+	if Approve(path, "mautrix-engineer") == nil {
 		t.Error("the author approved their own recording")
 	}
 	review, err := ReviewRecording(recording, nil)

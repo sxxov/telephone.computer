@@ -28,7 +28,7 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		recording, again, err := recordedAgain(entries, testKey)
+		recording, again, err := recordedAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestARecordedCaseRecordsAgainAsTypedScrubbedLines(t *testing.T) {
 			if entry.Kind != entries[i].Kind || entry.Type != entries[i].Type || entry.Seq != i || entry.Decoded == nil {
 				t.Errorf("line %d = %s %s seq %d; want %s %s", i, entry.Kind, entry.Type, entry.Seq, entries[i].Kind, entries[i].Type)
 			}
-			if i > 0 && entry.AtMS != again[i-1].AtMS+250 {
+			if i > 0 && entry.AtMS != again[i-1].AtMS+lineGap.Milliseconds() {
 				t.Errorf("line %d at %d ms; want a quarter second after the line before", i, entry.AtMS)
 			}
 		}
@@ -85,9 +85,9 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, firstErr := recordAgain(entries, testKey)
-	second, secondErr := recordAgain(entries, testKey)
-	other, otherErr := recordAgain(entries, []byte("another recording's key"))
+	first, firstErr := recordAgain(t, entries, testKey)
+	second, secondErr := recordAgain(t, entries, testKey)
+	other, otherErr := recordAgain(t, entries, []byte("another recording's key"))
 	if err := errors.Join(firstErr, secondErr, otherErr); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, again, err := recordedAgain(entries, testKey)
+		_, again, err := recordedAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -275,7 +275,7 @@ func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, again, err := recordedAgain(entries, testKey)
+		_, again, err := recordedAgain(t, entries, testKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -413,7 +413,7 @@ func sameShape(at string, before, after any) error {
 func TestTheRecorderWithholdsWhatItCannotRecord(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	recorder := NewRecorder(&out, testKey, steppingClock())
+	recorder := NewRecorder(&out, testKey, testBase)
 	unlisted := &struct{ Note string }{Note: "Alice's number is 60198765432"}
 	unwritable := &events.ConnectFailure{Raw: &waBinary.Node{Tag: "failure", Content: struct{ Note string }{"Alice"}}}
 	for _, value := range []any{unlisted, unwritable, &events.Connected{}} {

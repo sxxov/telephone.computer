@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"telephone.computer/core/replay"
 	"telephone.computer/core/replay/replaytest"
@@ -35,8 +34,7 @@ func TestAFolderReviewsAndStampsEveryRecordingWaitingInIt(t *testing.T) {
 	stamped := replaytest.Stage(t, recording, clean, replay.ReportPath)
 	stale := replaytest.Stage(t, recording, clean, replay.ReportPath)
 	unstamped := replaytest.Stage(t, recording, clean, replay.ReportPath)
-	err := errors.Join(replay.Approve(stamped, replay.Approver, time.Now()), replay.Approve(stale, replay.Approver,
-		time.Now()), os.WriteFile(stale, replaytest.Case(t, "whatsapp", "app-sends"), 0o600))
+	err := errors.Join(replay.Approve(stamped, replay.Approver), replay.Approve(stale, replay.Approver), os.WriteFile(stale, replaytest.Case(t, "whatsapp", "app-sends"), 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
