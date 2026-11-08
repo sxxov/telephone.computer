@@ -1,7 +1,5 @@
 package computer.telephone.feature.conversation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,40 +7,44 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
 import computer.telephone.coreclient.TimelineRow
+import computer.telephone.designsystem.Composer
 import computer.telephone.designsystem.ContentSwitch
+import computer.telephone.designsystem.ReplyActions
+import computer.telephone.designsystem.ReplySheet
+import computer.telephone.designsystem.ReplyTarget
 import computer.telephone.designsystem.TelephoneTheme
 import computer.telephone.designsystem.Tokens
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 // ConversationScreen is one chat: its timeline over the bottom inset, which is the reply sheet and the composer as one
 // (RFC 6.4). The inset rides on the keyboard (imePadding), so the timeline shrinks in the same frame as the keyboard
 // rises, and the timeline's own drag hides the keyboard (imeNestedScroll). Until the first snapshot arrives, rows is
 // null and the timeline draws nothing, so its first frame is complete. The reply sheet shows while sheetOpen, which its
-// owner sets: suggestions once they reach the screen (SU-3), the jank harness until then. Its view model, attaching
-// and sending come with the slice; the jank harness drives this screen through the tags the harness finds it by.
+// owner sets: suggestions once they reach the screen (SU-3), the jank harness until then. It replies to the newest
+// message from someone else as it opens, and keeps that message while it is open. Its view model, attaching and
+// sending come with the slice; until then Attach does nothing. The jank harness drives this screen through the tags
+// the harness finds it by.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ConversationScreen(
@@ -54,6 +56,8 @@ fun ConversationScreen(
 ) {
     val composer = rememberTextFieldState()
     val colors = TelephoneTheme.colors
+    val time = rememberTimeFormat()
+    val target = remember(sheetOpen) { if (sheetOpen) rows?.lastOrNull { !it.fromMe } else null }
     Scaffold(
         modifier = modifier.semantics { testTagsAsResourceId = true },
         containerColor = colors.surfaceConversationCanvas,
@@ -65,13 +69,15 @@ fun ConversationScreen(
         },
         bottomBar = {
             Column(Modifier.navigationBarsPadding().imePadding()) {
-                ContentSwitch(sheetOpen) { open -> if (open) ReplySheet() }
+                ContentSwitch(target) { message -> if (message != null) Sheet(message, time, composer) }
                 Composer(
                     state = composer,
+                    onAttach = {},
                     onSend = {
                         onSend(composer.text.toString())
                         composer.clearText()
                     },
+                    modifier = Modifier.padding(vertical = Tokens.Space.x1).testTag(COMPOSER),
                 )
             }
         },
@@ -89,65 +95,22 @@ fun ConversationScreen(
     }
 }
 
-// Composer is attach, the message field and send (CH-8). Attach holds its place, disabled, until attaching comes with
-// the slice. Send stays disabled while the field is empty, and every send is an explicit tap.
+// Sheet is the reply sheet over the composer (SU-3), replying to message. Until suggestions reach the screen, its
+// options are still arriving, so it draws them at their final size as skeletons; an option, once there, fills the
+// composer, and sending stays a tap on Send.
 @Composable
-private fun Composer(
-    state: TextFieldState,
-    onSend: () -> Unit,
+private fun Sheet(
+    message: TimelineRow,
+    time: DateTimeFormatter,
+    composer: TextFieldState,
 ) {
-    TextField(
-        state = state,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Tokens.Space.x2, vertical = Tokens.Space.x1)
-                .testTag(COMPOSER),
-        placeholder = { Text(stringResource(R.string.composer_hint)) },
-        leadingIcon = {
-            TextButton(onClick = {}, enabled = false) {
-                Text(stringResource(R.string.composer_attach))
-            }
-        },
-        trailingIcon = {
-            TextButton(onClick = onSend, enabled = state.text.isNotBlank()) {
-                Text(stringResource(R.string.composer_send))
-            }
-        },
-        shape = RoundedCornerShape(Tokens.Radius.messageField),
+    ReplySheet(
+        target = ReplyTarget(message, time.format(message.sentAt)),
+        options = null,
+        ask = rememberTextFieldState(),
+        actions = ReplyActions(onInsert = { composer.setTextAndPlaceCursorAtEnd(it) }),
+        modifier = Modifier.fillMaxWidth(),
     )
-}
-
-// ReplySheet is the suggested replies over the composer (SU-3). Until suggestions reach it, it shows fixed options, so
-// the jank harness can open and close it over a moving timeline.
-@Composable
-private fun ReplySheet() {
-    val colors = TelephoneTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceConversationBubble, RoundedCornerShape(Tokens.Radius.sheet))
-            .padding(Tokens.Layout.actionArea),
-        verticalArrangement = Arrangement.spacedBy(Tokens.Layout.item),
-    ) {
-        Text(
-            stringResource(R.string.reply_sheet_title),
-            style = Tokens.Typography.sectionHeader,
-            color = colors.textSecondary,
-        )
-        for (option in stringArrayResource(R.array.reply_sheet_options)) {
-            Text(
-                option,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(colors.surfaceConversationReply, RoundedCornerShape(Tokens.Radius.inlineCardInner))
-                        .padding(horizontal = Tokens.Space.x3, vertical = Tokens.Layout.rowPaddingV),
-                style = Tokens.Typography.body,
-                color = colors.textPrimary,
-            )
-        }
-    }
 }
 
 // The tags the jank harness and device journeys find the screen's parts by.
@@ -160,6 +123,15 @@ const val COMPOSER = "composer"
 private fun ConversationScreenPreview() {
     TelephoneTheme {
         ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = false, onSend = {})
+    }
+}
+
+// The reply sheet open over the composer, replying to the newest message from someone else, its options arriving.
+@PreviewLightDark
+@Composable
+private fun ConversationScreenSheetPreview() {
+    TelephoneTheme {
+        ConversationScreen(title = SAMPLE_TITLE, rows = sampleRows, sheetOpen = true, onSend = {})
     }
 }
 
