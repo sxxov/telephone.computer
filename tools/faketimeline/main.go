@@ -1,22 +1,26 @@
-// Command faketimeline writes the fake timeline stream that both apps' timeline spikes play (RFC 13, track U): the
-// updates ObserveTimeline would send for one busy group chat, as core.v1.ObserveTimelineResponse messages, each after
-// its length as a varint (protodelim). A complete snapshot of the newest rows comes first. Then, interleaved until the
-// chat holds -rows rows: older pages prepended at the top, arrivals and sends at the bottom, the sends' ticks moving,
-// late rows inserted between two others, edits that change a row's height, and deletes. Every update after the
-// snapshot is what core/store's Diff sends for the rows before and after its event. The texts are synthetic, and the
-// same seed writes the same bytes. An app's test target reads the file and hands each update to the generated client
-// through its transport, so the stream reaches the list as the core's would.
+// Command faketimeline writes the fake timeline stream that both apps' timeline spikes play (RFC 13, track U): what
+// ObserveTimeline sends of one busy group chat as the core's own store writes it, as core.v1.ObserveTimelineResponse
+// messages, each after its length as a varint (protodelim). It writes the chat into a core.sqlite of its own, opened
+// by core/store, event by event: older pages at the top, arrivals and sends at the bottom, the sends' ticks moving,
+// late rows between two others, edits that change a row's height, and deletes, until the chat holds -rows rows. The
+// stream is a snapshot of the newest rows, then each event's update. The texts are synthetic, and the same seed writes
+// the same bytes. An app's test target reads the file and hands each update to the generated client through its
+// transport, so the stream reaches the list as the core's would.
 //
 //	faketimeline [-o path] [-rows n] [-seed n] [-verbose] [-dry-run] [-yes]
 package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"telephone.computer/core/store"
 )
 
 func main() {
@@ -31,7 +35,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "faketimeline: -rows is %d; a stream needs at least %d\n", *rows, 2*pageRows)
 		os.Exit(2)
 	}
-	frames := Generate(*seed, *rows)
+	frames, err := generate(context.Background(), *seed, *rows)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "faketimeline:", err)
+		os.Exit(1)
+	}
 	if *verbose {
 		for i, frame := range frames {
 			fmt.Printf("%d %s rows=%d changes=%d\n", i, frame.Kind, len(frame.Response.Rows),
@@ -50,6 +58,21 @@ func main() {
 		}
 	}
 	summarize(os.Stdout, frames, *rows, *out, file.Len(), *dryRun)
+}
+
+// generate runs Generate on a core.sqlite in a temporary folder, which it removes.
+func generate(ctx context.Context, seed uint64, rows int) (_ []Frame, err error) {
+	dir, err := os.MkdirTemp("", "faketimeline")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	s, err := store.Open(ctx, filepath.Join(dir, "core.sqlite"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, s.Close()) }()
+	return Generate(ctx, s, seed, rows)
 }
 
 func writeFile(path string, b []byte) error {

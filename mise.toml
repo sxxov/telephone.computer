@@ -160,7 +160,7 @@ run = "go run ./tools/generate --check"
 
 # The stream both apps' timeline spikes play (RFC 13, track U), where their test targets read it.
 [tasks."build:fake-timeline"]
-description = "Write the fake timeline stream (tools/faketimeline) to .build/faketimeline/timeline.pb: a 10,000-row group chat's ObserveTimeline updates, each after core/store's Diff, length-delimited"
+description = "Write the fake timeline stream (tools/faketimeline) to .build/faketimeline/timeline.pb: the ObserveTimeline updates of a 10,000-row group chat as core/store writes and observes it, length-delimited"
 run = "go run ./tools/faketimeline"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.
