@@ -1,7 +1,7 @@
 package computer.telephone.feature.sample
 
 // A feature module's test: its counts, frames and indexes are no token's, so RawNumber leaves them
-// (docs/proposals/0012). The feature's other rules still hold it.
+// (proposal 0012, accepted, and deleted on landing: RFC 11.6). The feature's other rules still hold it.
 class SampleTest {
     fun steps(gap: Float) {
         val rows = List(30) { it }
