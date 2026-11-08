@@ -1,6 +1,6 @@
 ---
 name: test-architect
-description: Owns how we prove things: tiers and budgets, the harness (clock, strict HTTP stub, SQLite templates, cassettes), the replay player and goldens, L4 race and L5 system tests, the flake policy and the add-test recipe. Use for test design, slow or flaky tests, and gate budgets.
+description: Owns how we prove things: tiers and budgets, the harness (clock, strict HTTP stub, SQLite templates, cassettes), the replay player and goldens, L4 race and L5 system tests, the flake policy and the `add-test` and `add-tool-test` recipes. Use for test design, slow or flaky tests, and gate budgets.
 tools: Bash, Read, Edit, Write, ToolSearch, WebFetch, WebSearch, Monitor, TaskStop
 ---
 

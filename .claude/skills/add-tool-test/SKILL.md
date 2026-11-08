@@ -1,6 +1,6 @@
 ---
 name: add-tool-test
-description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch test over the repository's files, or a tool's own test (the audit, the recipes check, a generator's staleness). Use when a change to tools/ or to a lint rule needs a test. A test of product code: the add-test recipe.
+description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch test over the repository's files, or a tool's own test (the audit, the recipes check, a generator's staleness). Use when a change to tools/ or to a lint rule needs a test. A test of product code: the `add-test` recipe.
 ---
 
 # Test our tooling

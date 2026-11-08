@@ -1,6 +1,6 @@
 ---
 name: add-test
-description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the add-tool-test recipe. Replay, iOS snapshot, system and journey tests have no template yet.
+description: Write a test of product code: a Go unit or server test that fakes time, HTTP, SQLite or OpenAI or proves content does not leak, a golden the apps read, a Kotlin or Swift unit test, an Android snapshot (L3). Use for every change that needs a test, and first for every bug fix. A test of our tooling (an analyzer, a Kotlin rule, an arch test, a tool's own): the `add-tool-test` recipe. Replay (V2-27), iOS snapshot and accessibility (V2-24), system (V4-09) and journey (V3-09) tests have no template yet.
 ---
 
 # Add a test
@@ -15,8 +15,9 @@ description: Write a test of product code: a Go unit or server test that fakes t
    - HTTP: hand `httpstub.New(t, exchanges...)` to the code as its client, with bodies from generated types, or
      `Checked` for a body that differs on every send. A server in the bubble runs on `httptest.NewTestServer`;
    - OpenAI: `httpstub.Cassette(t, "testdata/<name>.json")` on synthetic inputs, never a real chat, recorded once with
-     `-record` (paid, owner-authorized) and committed once the security engineer has read its diff (T8). An answer
-     the case picks wraps its text in a recorded envelope; a bare status or header is HTTP's, so a case may write it;
+     `-record` (paid, owner-authorized) and committed with the security engineer's dated stamp for its exact bytes
+     (T8). An answer the case picks wraps its text in a recorded envelope; a bare status or header is HTTP's, so a
+     case may write it;
    - a race: start the racers in the bubble, wait on a `sync.WaitGroup`, and assert the one outcome. An interleaving
      the bubble cannot force is closed by construction, and the commit body shows it failing with its window widened;
    - kill -9: `killtest.Killed(t, path, child)` re-runs the test and kills it after `child`; one death per test;
@@ -24,17 +25,14 @@ description: Write a test of product code: a Go unit or server test that fakes t
      again once the server closes. Check each answer with `logtest.Holds`, the log with `logtest.Clean(t, w, line)`.
 3. Go output the apps consume: a Go test writes it to `tools/codegen/testdata/<name>.txt` with `-update` (a case per
    line, its values in `Hex`) and fails on drift; the apps' tests apply each case with their own code, never a Go copy
-   of it. A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
+   of it. A vector only the apps check gets `name value` lines added by hand (`tools/codegen/testdata/deeplinks.txt`).
+   A generator's output is no golden: `mise run gen` writes its fixture's, and `mise run check:gen` holds it.
 4. Kotlin: JUnit 5 (4 under Robolectric); code `delay`s on a given dispatcher, `runTest`'s in tests; flows: Turbine.
 5. Swift: Swift Testing's `@Test` and `#expect`. Code that waits takes a `Clock`; its test passes a test clock.
 6. A helper that fakes time, HTTP, a database or the LLM, or that a second package's tests need, goes in a harness
    package (`tools/internal/scope/scope.go#Harness`); a store's in `<store>/<store>test`. Only tests import one; its
    own test uses `logtest.T`. Setup that one package's tests share stays beside them, takes no `testing.TB` and
    returns an error, so `mise run audit` counts no helper.
-
-## Not built yet
-- L2 replay (V2-27); iOS L3 snapshots and accessibility audits (V2-24); L5 system tests (V4-09); L6 journeys (V3-09).
-- Recorded OpenAI envelopes (V2-35, after O-20): meanwhile `shared/httpstub/openai.go` builds the API docs' shapes.
 
 ## Reference
 - `shared/testsamples/sample_test.go#TestSampleL1AStaleStateIsAskedForAgain`: L1, the clock and the strict stub.
