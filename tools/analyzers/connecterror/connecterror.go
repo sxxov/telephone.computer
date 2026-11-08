@@ -22,6 +22,7 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
@@ -35,7 +36,8 @@ var Analyzer = &analysis.Analyzer{
 	Doc: "reports a *connect.Error shared between calls, whose headers would reach every call refused with it: keep " +
 		"a plain sentinel, and wrap it with connect.NewError in the call that returns it; and a Connect error whose " +
 		"text the code did not write as constant text",
-	Run: run,
+	Run:      run,
+	Requires: []*analysis.Analyzer{given.Analyzer},
 }
 
 // constructors are connect's functions that make a *connect.Error, by their full names.

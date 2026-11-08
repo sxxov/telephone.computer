@@ -1,127 +1,235 @@
 // Package given says what a package's code gives each value an analyzer judges, so that each analyzer asks one index
-// and one walk rather than working it out again. The index holds what each of a function's own variables is given
-// (by a declaration or an assignment), what each unexported function's parameter is given (by each of its calls), and
-// what each function returns. A variable whose every value the package does not show is open: one whose address is
-// taken, one a range assigns, a parameter of an exported function, of a method (which an interface reaches unseen), of
-// a function used other than called or of a function literal, and a parameter given another call's results.
+// and one walk rather than working it out again. Its Analyzer indexes a package's files outside tests and generated
+// code: what each of a function's own variables is given (by a declaration, an assignment, a range, a type switch, a
+// return to a named result), what each tracked parameter is given (by each call), what each of the package's
+// unexported struct fields is given (by each store and literal), and what each function, and each function literal
+// called in place, returns. A write into part of a variable counts as a value given to it: a field store, an index
+// store (a map's key too), a send, append or copy into it, and what a function writes through a parameter, which its
+// caller's argument is given. x op= y and x++ give x a value made of x and y, which no constant is.
 //
-// A walk follows a value through parentheses, conversions (to an interface or a type with no methods), the variables
-// it names, the calls of the package's functions it makes, and the operands of errors.Join and fmt.Errorf, to its
-// leaves, and asks the analyzer of each whether it trusts it; nil holds nothing. A cycle of variables or functions
-// given each other adds no leaf.
+// A variable whose every value the package does not show is open: one whose address is taken (by & or a method's
+// pointer receiver), a receiver, an exported field, a parameter of an exported function or method, of a function or
+// method taken as a value or method expression, or of a function literal not called in place. An unexported method's
+// parameters are given what its direct calls, and each call of an interface method of its name, give them: no other
+// package can call it.
+//
+// A walk (walk.go) follows a value back through what the index says it is given to its leaves.
 package given
 
 import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"reflect"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/types/typeutil"
 
-	"telephone.computer/tools/internal/names"
+	"telephone.computer/tools/internal/scope"
 )
+
+// Analyzer indexes a package's files outside its tests and generated code. Its result is the package's *Index: each
+// analyzer that asks what the package gives its values requires it, so all ask one index of the same files.
+var Analyzer = &analysis.Analyzer{
+	Name:       "given",
+	Doc:        "indexes what a package's code outside tests and generated code gives each of its values",
+	Run:        run,
+	ResultType: reflect.TypeFor[*Index](),
+}
+
+// value is one value given: expr, or its result'th result when expr is a call that gives several (result < 0 for
+// its one value). A nil expr is a value no expression shows.
+type value struct {
+	expr   ast.Expr
+	result int
+}
 
 // Index is what one package's files give its variables and return from its functions.
 type Index struct {
 	info *types.Info
 	pkg  *types.Package
-	// values holds each tracked variable's values; a nil value is one no expression shows, as another call's second
-	// result or what x += y makes.
-	values map[*types.Var][]ast.Expr
-	open   map[*types.Var]bool
-	// returns holds each of the package's functions' returns, by its origin: each return's results, or nil for a bare
-	// return or one of another call's results.
-	returns map[*types.Func][][]ast.Expr
-	// called holds the identifiers that name a call's function, or method.
-	called map[*ast.Ident]bool
+	// values holds each tracked variable's values: a function's own variables, its tracked parameters and named
+	// results, and the package's unexported fields.
+	values map[*types.Var][]value
+	// written holds what is written into a part of each variable, which a write through a parameter hands back.
+	written map[*types.Var][]ast.Expr
+	open    map[*types.Var]bool
+	// late holds the named results a function literal assigns or addresses, which a deferred call may set after any
+	// return.
+	late map[*types.Var]bool
+	// returns holds each function's returns, by its origin, or a function literal's: each return's values by result.
+	returns map[any][][]value
+	// params holds the tracked parameters of each function, by its origin, and of each literal called in place;
+	// methods, the package's unexported methods by name.
+	params  map[any][]*types.Var
+	methods map[string][]*types.Func
+	called  map[*ast.Ident]bool // the identifiers that name a call's function, or method
+	inPlace map[*ast.FuncLit]bool
+	kept    map[*ast.UnaryExpr]bool // the &target errors.As writes what it finds into, which keeps no pointer
 }
 
-// New indexes files, a package's files outside its tests and generated code.
-func New(pass *analysis.Pass, files []*ast.File) *Index {
+func run(pass *analysis.Pass) (any, error) {
 	x := &Index{
-		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{},
-		returns: map[*types.Func][][]ast.Expr{}, called: map[*ast.Ident]bool{},
+		info: pass.TypesInfo, pkg: pass.Pkg, values: map[*types.Var][]value{}, written: map[*types.Var][]ast.Expr{},
+		open: map[*types.Var]bool{}, late: map[*types.Var]bool{}, returns: map[any][][]value{},
+		params: map[any][]*types.Var{}, methods: map[string][]*types.Func{}, called: map[*ast.Ident]bool{},
+		inPlace: map[*ast.FuncLit]bool{}, kept: map[*ast.UnaryExpr]bool{},
 	}
-	params := map[*types.Func][]*types.Var{} // of the unexported functions, whose calls the package shows
+	var files []*ast.File
+	for _, file := range pass.Files {
+		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
+			files = append(files, file)
+		}
+	}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			if fn, ok := decl.(*ast.FuncDecl); ok {
-				x.declare(fn, params)
+				x.declare(fn)
 			}
 		}
 	}
 	for _, file := range files {
-		x.record(file, params)
+		x.record(file)
 	}
-	return x
+	x.handBack()
+	return x, nil
 }
 
-// declare notes a function's parameters, open or tracked, and its returns.
-func (x *Index) declare(decl *ast.FuncDecl, params map[*types.Func][]*types.Var) {
+// declare notes a function's receiver, open, its parameters, tracked or open, and its named results.
+func (x *Index) declare(decl *ast.FuncDecl) {
 	fn, ok := x.info.Defs[decl.Name].(*types.Func)
 	if !ok {
 		return
 	}
-	for p := range fn.Signature().Params().Variables() {
-		if decl.Recv == nil && !fn.Exported() {
-			params[fn] = append(params[fn], p)
-			x.values[p] = []ast.Expr{}
-		} else {
-			x.open[p] = true
+	sig := fn.Signature()
+	if sig.Recv() != nil {
+		x.open[sig.Recv()] = true
+		if !fn.Exported() {
+			x.methods[fn.Name()] = append(x.methods[fn.Name()], fn)
 		}
 	}
-	if decl.Body == nil {
+	for p := range sig.Params().Variables() {
+		x.track(fn, p, fn.Exported())
+	}
+}
+
+// track notes p as a parameter of key's, tracked unless open.
+func (x *Index) track(key any, p *types.Var, open bool) {
+	if open {
+		x.open[p] = true
 		return
 	}
-	results := fn.Signature().Results().Len()
-	ast.Inspect(decl.Body, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.FuncLit:
-			return false // its returns are its own
-		case *ast.ReturnStmt:
-			if len(node.Results) == results {
-				x.returns[fn] = append(x.returns[fn], node.Results)
-			} else {
-				x.returns[fn] = append(x.returns[fn], nil)
+	x.params[key] = append(x.params[key], p)
+	if _, ok := x.values[p]; !ok {
+		x.values[p] = []value{}
+	}
+}
+
+// body notes a function's named results, tracked, and its returns, but those of the literals inside it.
+func (x *Index) body(key any, sig *types.Signature, ftype *ast.FuncType, body *ast.BlockStmt) {
+	if body == nil {
+		return
+	}
+	n := sig.Results().Len()
+	var named []value
+	if ftype.Results != nil {
+		for _, field := range ftype.Results.List {
+			for _, name := range field.Names {
+				x.declared(name) // its zero value
+				named = append(named, value{name, -1})
 			}
 		}
+	}
+	x.returns[key] = [][]value{} // a function that never returns returns nothing
+	ast.Inspect(body, func(node ast.Node) bool {
+		ret, ok := node.(*ast.ReturnStmt)
+		if !ok {
+			_, lit := node.(*ast.FuncLit)
+			return !lit
+		}
+		values := make([]value, n)
+		for i := range values {
+			switch {
+			case len(ret.Results) == 0 && len(named) == n:
+				values[i] = named[i]
+			case len(ret.Results) == n:
+				values[i] = value{ret.Results[i], -1}
+			case len(ret.Results) == 1:
+				values[i] = value{ret.Results[0], i}
+			}
+			if len(named) == n && len(ret.Results) > 0 {
+				x.give(named[i].expr, values[i], false) // a return assigns the named results
+			}
+		}
+		x.returns[key] = append(x.returns[key], values)
 		return true
 	})
+	for _, name := range named {
+		if v, _ := x.info.Defs[name.expr.(*ast.Ident)].(*types.Var); v != nil && x.late[v] {
+			x.returns[key] = append(x.returns[key], named)
+			return
+		}
+	}
 }
 
 // record notes what file gives each tracked variable, and which are open.
-func (x *Index) record(file *ast.File, params map[*types.Func][]*types.Var) {
+func (x *Index) record(file *ast.File) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		switch node := node.(type) {
-		case *ast.CallExpr:
-			x.called[names.Ident(node.Fun)] = true
-			if fn, ok := typeutil.Callee(x.info, node).(*types.Func); ok && params[fn.Origin()] != nil {
-				x.call(node, params[fn.Origin()])
+		case *ast.FuncDecl:
+			if fn, ok := x.info.Defs[node.Name].(*types.Func); ok {
+				x.lateIn(node.Body, node.Type)
+				x.body(fn.Origin(), fn.Signature(), node.Type, node.Body)
 			}
-		case *ast.Ident:
-			if fn, ok := x.info.Uses[node].(*types.Func); ok && params[fn.Origin()] != nil && x.Valued(node) {
-				for _, p := range params[fn.Origin()] {
+		case *ast.FuncLit:
+			if !x.inPlace[node] { // one called in place was tracked at its call
+				for p := range x.info.TypeOf(node).(*types.Signature).Params().Variables() {
 					x.open[p] = true
 				}
 			}
-		case *ast.FuncLit:
-			for p := range x.info.TypeOf(node).(*types.Signature).Params().Variables() {
-				x.open[p] = true
+			x.lateIn(node.Body, node.Type)
+			x.body(node, x.info.TypeOf(node).(*types.Signature), node.Type, node.Body)
+		case *ast.CallExpr:
+			x.recordCall(node)
+		case *ast.Ident:
+			if fn, ok := x.info.Uses[node].(*types.Func); ok && x.Valued(node) {
+				x.openParams(fn)
+			}
+		case *ast.SelectorExpr:
+			if x.addressed(node) {
+				x.opened(node.X) // the method is handed &X
 			}
 		case *ast.AssignStmt:
-			x.assign(node.Lhs, node.Rhs, node.Tok)
+			x.assignAll(node)
 		case *ast.ValueSpec:
-			lhs := make([]ast.Expr, len(node.Names))
 			for i, name := range node.Names {
-				lhs[i] = name
+				switch {
+				case len(node.Values) == len(node.Names):
+					x.assign(name, value{node.Values[i], -1}, token.DEFINE)
+				case len(node.Values) == 1:
+					x.assign(name, value{node.Values[0], i}, token.DEFINE)
+				default: // var err error: its zero value
+					x.declared(name)
+				}
 			}
-			x.assign(lhs, node.Values, token.DEFINE)
 		case *ast.RangeStmt:
-			x.opened(node.Key)
-			x.opened(node.Value)
+			x.ranged(node)
+		case *ast.TypeSwitchStmt:
+			if assign, ok := node.Assign.(*ast.AssignStmt); ok {
+				switched := assign.Rhs[0].(*ast.TypeAssertExpr).X
+				for _, clause := range node.Body.List {
+					if v, ok := x.info.Implicits[clause].(*types.Var); ok {
+						x.values[v] = append(x.values[v], value{switched, -1})
+					}
+				}
+			}
+		case *ast.IncDecStmt:
+			op := map[token.Token]token.Token{token.INC: token.ADD, token.DEC: token.SUB}[node.Tok]
+			one := &ast.BasicLit{ValuePos: node.TokPos, Kind: token.INT, Value: "1"}
+			x.give(node.X, value{&ast.BinaryExpr{X: node.X, OpPos: node.TokPos, Op: op, Y: one}, -1}, false)
+		case *ast.SendStmt:
+			x.give(node.Chan, value{node.Value, -1}, true)
 		case *ast.UnaryExpr:
-			if node.Op == token.AND {
+			if node.Op == token.AND && !x.kept[node] {
 				x.opened(node.X)
 			}
 		}
@@ -129,161 +237,120 @@ func (x *Index) record(file *ast.File, params map[*types.Func][]*types.Var) {
 	})
 }
 
-// call records what a call gives an unexported function's parameters, a variadic one each of the rest.
-func (x *Index) call(call *ast.CallExpr, params []*types.Var) {
-	if len(call.Args) == 0 { // a variadic parameter given nothing
-		return
-	}
-	if _, tuple := x.info.TypeOf(call.Args[0]).(*types.Tuple); tuple { // f(g()): no expression shows each
-		for _, p := range params {
-			x.open[p] = true
-		}
-		return
-	}
-	for i, arg := range call.Args {
-		p := params[min(i, len(params)-1)]
-		x.values[p] = append(x.values[p], arg)
-	}
-}
-
-// assign records what an assignment, or a declaration (tok DEFINE), gives a function's own variables.
-func (x *Index) assign(lhs, rhs []ast.Expr, tok token.Token) {
-	for i, target := range lhs {
-		id, ok := ast.Unparen(target).(*ast.Ident)
-		if !ok {
-			continue
-		}
-		v, ok := x.info.ObjectOf(id).(*types.Var)
-		if !ok || v.Parent() == x.pkg.Scope() { // a package's variable, which another package may assign
-			continue
-		}
-		if _, tracked := x.values[v]; !tracked {
-			if tok != token.DEFINE || x.info.Defs[id] != v {
-				continue // a parameter or a result, which is open or no function's own
-			}
-			x.values[v] = []ast.Expr{}
-		}
+// assignAll records an assignment: each target is given its value, one of a call's results, or for x op= y a value
+// made of x and y.
+func (x *Index) assignAll(node *ast.AssignStmt) {
+	for i, lhs := range node.Lhs {
 		switch {
-		case len(rhs) == 0: // var err error: its zero value
-		case len(rhs) == len(lhs) && (tok == token.DEFINE || tok == token.ASSIGN):
-			x.values[v] = append(x.values[v], rhs[i])
+		case node.Tok != token.DEFINE && node.Tok != token.ASSIGN:
+			op := token.Token(int(node.Tok) - int(token.ADD_ASSIGN) + int(token.ADD))
+			made := &ast.BinaryExpr{X: lhs, OpPos: node.TokPos, Op: op, Y: node.Rhs[0]}
+			x.give(lhs, value{made, -1}, false)
+		case len(node.Lhs) == len(node.Rhs):
+			x.assign(lhs, value{node.Rhs[i], -1}, node.Tok)
 		default:
-			x.values[v] = append(x.values[v], nil)
+			x.assign(lhs, value{node.Rhs[0], i}, node.Tok)
 		}
 	}
 }
 
-// Valued reports whether id, an identifier of the index's files, names what it names other than as the function a
-// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
-// calls no expression shows.
-func (x *Index) Valued(id *ast.Ident) bool { return !x.called[id] }
+// declared tracks the variable id declares, with its zero value, which holds nothing.
+func (x *Index) declared(id *ast.Ident) {
+	if v, ok := x.info.Defs[id].(*types.Var); ok {
+		if _, tracked := x.values[v]; !tracked {
+			x.values[v] = []value{}
+		}
+	}
+}
 
-// opened marks the variable expr names, if any, as one that may be given anything.
+// assign gives target v.
+func (x *Index) assign(target ast.Expr, v value, _ token.Token) { x.give(target, v, false) }
+
+// give records v given to target: a variable, a field, or what a pointer, slice, map or channel target refers to,
+// which is a write into part of each variable and field it is reached through (part).
+func (x *Index) give(target ast.Expr, v value, part bool) {
+	switch target := ast.Unparen(target).(type) {
+	case *ast.Ident:
+		if obj, ok := x.info.ObjectOf(target).(*types.Var); ok && target.Name != "_" && obj.Parent() != x.pkg.Scope() {
+			x.values[obj] = append(x.values[obj], v)
+			if part && v.expr != nil {
+				x.written[obj] = append(x.written[obj], v.expr)
+			}
+		}
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[target]; sel != nil && sel.Kind() == types.FieldVal {
+			field := sel.Obj().(*types.Var).Origin()
+			if field.Pkg() == x.pkg {
+				x.values[field] = append(x.values[field], v)
+			}
+			x.give(target.X, v, true)
+		}
+	case *ast.IndexExpr:
+		if _, isMap := x.info.TypeOf(target.X).Underlying().(*types.Map); isMap {
+			x.give(target.X, value{target.Index, -1}, true)
+		}
+		x.give(target.X, v, true)
+	case *ast.StarExpr:
+		x.give(target.X, v, true)
+	case *ast.SliceExpr:
+		x.give(target.X, v, true)
+	case *ast.UnaryExpr: // a write through &x writes x
+		if target.Op == token.AND {
+			x.give(target.X, v, part)
+		}
+	}
+}
+
+// addressed reports whether sel is a method handed its receiver's address: one with a pointer receiver selected on
+// a value that is no pointer.
+func (x *Index) addressed(sel *ast.SelectorExpr) bool {
+	s := x.info.Selections[sel]
+	if s == nil || s.Kind() != types.MethodVal {
+		return false
+	}
+	_, ptr := s.Obj().(*types.Func).Signature().Recv().Type().(*types.Pointer)
+	_, already := x.info.TypeOf(sel.X).Underlying().(*types.Pointer)
+	return ptr && !already && !types.IsInterface(x.info.TypeOf(sel.X))
+}
+
+// opened marks each variable and field expr is reached through as one that may be given anything.
 func (x *Index) opened(expr ast.Expr) {
-	if id, ok := ast.Unparen(expr).(*ast.Ident); ok {
-		if v, ok := x.info.ObjectOf(id).(*types.Var); ok {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		if v, ok := x.info.ObjectOf(expr).(*types.Var); ok {
 			x.open[v] = true
 		}
-	}
-}
-
-// Walk is one analyzer's walk over an Index. Leaf says whether the analyzer trusts a leaf: a value the walk does not
-// follow, such as a constant, a package's variable, another package's call or a number. Open is whether it trusts an
-// open variable.
-type Walk struct {
-	*Index
-	Leaf func(ast.Expr) bool
-	Open bool
-}
-
-// Untrusted is where x reaches a value the walk does not trust, or nil when it reaches none: a leaf Leaf does not
-// trust, or the identifier of an open variable (unless Open) or of one given a value no expression shows.
-func (w Walk) Untrusted(x ast.Expr) ast.Expr {
-	return w.untrusted(x, map[types.Object]bool{})
-}
-
-func (w Walk) untrusted(x ast.Expr, visiting map[types.Object]bool) ast.Expr {
-	x = ast.Unparen(x)
-	switch tv := w.info.Types[x]; {
-	case tv.IsNil(): // no value at all
-		return nil
-	case tv.Value != nil: // a constant, of the type its conversions, if any, give it
-		return pick(!w.Leaf(x), x)
-	}
-	switch x := x.(type) {
-	case *ast.Ident:
-		if v, ok := w.info.Uses[x].(*types.Var); ok {
-			if w.open[v] {
-				return pick(!w.Open, x)
-			}
-			if values, tracked := w.values[v]; tracked {
-				return w.all(x, v, values, visiting)
-			}
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
+			x.open[sel.Obj().(*types.Var).Origin()] = true
+			x.opened(expr.X)
 		}
-	case *ast.CallExpr:
-		if tv := w.info.Types[x.Fun]; tv.IsType() && len(x.Args) == 1 && transparent(tv.Type) {
-			return w.untrusted(x.Args[0], visiting)
-		}
-		fn, _ := typeutil.Callee(w.info, x).(*types.Func)
-		switch {
-		case fn == nil:
-		case names.Full(fn) == "errors.Join" || names.Full(fn) == "fmt.Errorf":
-			for _, arg := range x.Args {
-				if at := w.untrusted(arg, visiting); at != nil {
-					return at
-				}
-			}
-			return nil
-		case fn.Pkg() == w.pkg && w.returns[fn.Origin()] != nil:
-			if _, tuple := w.info.TypeOf(x).(*types.Tuple); !tuple {
-				var values []ast.Expr
-				for _, results := range w.returns[fn.Origin()] {
-					values = append(values, at(results, 0))
-				}
-				return w.all(x, fn.Origin(), values, visiting)
-			}
-		}
+	case *ast.IndexExpr:
+		x.opened(expr.X)
+	case *ast.StarExpr:
+		x.opened(expr.X)
+	case *ast.SliceExpr:
+		x.opened(expr.X)
 	}
-	return pick(!w.Leaf(x), x)
 }
 
-// all is where one of values, all that obj is given or returns, is untrusted, or nil. One being decided counts as
-// trusted: a cycle adds no leaf.
-func (w Walk) all(x ast.Expr, obj types.Object, values []ast.Expr, visiting map[types.Object]bool) ast.Expr {
-	if visiting[obj] {
-		return nil
+// ranged records what a range gives its variables: the ranged value's elements, and a map's or channel's keys, or a
+// function's yields; an index or a count is a value no expression shows.
+func (x *Index) ranged(node *ast.RangeStmt) {
+	tok := node.Tok
+	if tok == token.ILLEGAL {
+		return
 	}
-	visiting[obj] = true
-	defer delete(visiting, obj)
-	for _, value := range values {
-		if value == nil {
-			return x
-		}
-		if at := w.untrusted(value, visiting); at != nil {
-			return at
-		}
+	key := value{node.X, -1}
+	switch x.info.TypeOf(node.X).Underlying().(type) {
+	case *types.Map, *types.Chan, *types.Signature:
+	default:
+		key = value{}
 	}
-	return nil
-}
-
-// transparent says a conversion to t keeps what its operand does: t is an interface, whose value keeps its dynamic
-// type and its methods, or a type with no methods. A conversion to a type with methods gives the value an Error or a
-// String of that type's, which may print anything, so it is a leaf.
-func transparent(t types.Type) bool {
-	return types.NewMethodSet(types.NewPointer(t)).Len() == 0 // a pointer to an interface has no methods
-}
-
-// at is results[i], or nil when there is none to show.
-func at(results []ast.Expr, i int) ast.Expr {
-	if i < len(results) {
-		return results[i]
+	if node.Key != nil {
+		x.assign(node.Key, key, tok)
 	}
-	return nil
-}
-
-func pick(untrusted bool, x ast.Expr) ast.Expr {
-	if untrusted {
-		return x
+	if node.Value != nil {
+		x.assign(node.Value, value{node.X, -1}, tok)
 	}
-	return nil
 }

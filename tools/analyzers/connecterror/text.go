@@ -12,8 +12,9 @@ import (
 	"telephone.computer/tools/internal/names"
 )
 
-// texts judges constant text by a walk over what the package gives its values (tools/internal/given), whose leaves
-// are constant text when leaf says so; an open variable, which may be given anything, is none.
+// texts judges constant text by a walk over what the package gives its values (tools/internal/given), which follow
+// says it follows through and whose leaves are constant text when leaf says so; an open variable, which may be given
+// anything, is none.
 type texts struct {
 	pass *analysis.Pass
 	walk given.Walk
@@ -26,7 +27,7 @@ var errorType = types.Universe.Lookup("error").Type()
 // through which it may be.
 func checkTexts(pass *analysis.Pass, files []*ast.File) {
 	t := &texts{pass: pass}
-	t.walk = given.Walk{Index: given.New(pass, files), Leaf: t.leaf}
+	t.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: t.follow, Leaf: t.leaf}
 	for _, file := range files {
 		for _, decl := range file.Decls {
 			if gen, ok := decl.(*ast.GenDecl); ok && gen.Tok == token.VAR {
@@ -86,19 +87,40 @@ func (t *texts) sentinel(expr ast.Expr) *types.Var {
 }
 
 // constant reports whether expr is constant text: each leaf the walk reaches is, through the variables, the package's
-// functions and the operands of errors.Join and fmt.Errorf it follows. A number is constant text only as a constant.
+// functions and the values follow names. A number is constant text only as a constant.
 func (t *texts) constant(expr ast.Expr) bool { return t.walk.Untrusted(expr) == nil }
 
-// leaf reports whether expr, a value the walk does not follow, is constant text: a constant of a basic type (one of
-// another type may have an Error or a String method, which may return anything), a sentinel, or errors.New of
-// constant text. A slice, such as fmt.Errorf's operands spread, never is.
-func (t *texts) leaf(expr ast.Expr) bool {
-	tv := t.pass.TypesInfo.Types[expr]
-	if _, basic := types.Unalias(tv.Type).(*types.Basic); tv.Value != nil && basic || t.sentinel(expr) != nil {
-		return true
-	}
+// follow names what the walk follows expr through: a conversion's operand, to a type with no methods (transparent),
+// errors.New's text, and the operands of errors.Join and fmt.Errorf (given.Operands).
+func (t *texts) follow(expr ast.Expr) ([]ast.Expr, bool) {
 	call, ok := expr.(*ast.CallExpr)
-	return ok && names.Full(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" && t.constant(call.Args[0])
+	if !ok {
+		return nil, false
+	}
+	if tv := t.pass.TypesInfo.Types[call.Fun]; tv.IsType() && len(call.Args) == 1 {
+		return call.Args, transparent(tv.Type)
+	}
+	if names.Full(typeutil.Callee(t.pass.TypesInfo, call)) == "errors.New" {
+		return call.Args, true
+	}
+	return given.Operands(t.pass.TypesInfo, call)
+}
+
+// leaf reports whether expr, a value the walk does not follow, is constant text: a constant of a type with no methods,
+// whether converted to it or declared so (one of another type has an Error or a String method, which may return
+// anything), or a sentinel. A slice, such as fmt.Errorf's operands spread, never is.
+func (t *texts) leaf(expr ast.Expr) bool {
+	if tv := t.pass.TypesInfo.Types[expr]; tv.Value != nil {
+		return transparent(tv.Type)
+	}
+	return t.sentinel(expr) != nil
+}
+
+// transparent says a conversion to t keeps what its operand does: t is an interface, whose value keeps its dynamic
+// type and its methods, or a type with no methods. A value of a type with methods has an Error or a String of that
+// type's, which may print anything.
+func transparent(t types.Type) bool {
+	return types.NewMethodSet(types.NewPointer(t)).Len() == 0 // a pointer to an interface has no methods
 }
 
 // checkSentinels reports a package-level variable typed error that is declared with what is no constant text, as one

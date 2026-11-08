@@ -1,0 +1,230 @@
+package given
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+
+	"golang.org/x/tools/go/types/typeutil"
+
+	"telephone.computer/tools/internal/names"
+)
+
+// What calls give a package's parameters, and hand back through them, and what the index tells an analyzer.
+
+// recordCall records what call gives the parameters it reaches, and what append and copy write into their first
+// argument. A method expression's call hands the receiver first, so it opens the parameters instead.
+func (x *Index) recordCall(call *ast.CallExpr) {
+	x.called[names.Ident(call.Fun)] = true
+	if lit, ok := ast.Unparen(call.Fun).(*ast.FuncLit); ok {
+		x.inPlace[lit] = true
+		for p := range x.info.TypeOf(lit).(*types.Signature).Params().Variables() {
+			x.track(lit, p, false)
+		}
+		x.call(call, lit)
+		return
+	}
+	fn, _ := typeutil.Callee(x.info, call).(*types.Func)
+	if fn == nil {
+		if b, ok := x.info.Uses[names.Ident(call.Fun)].(*types.Builtin); ok && len(call.Args) > 1 {
+			switch b.Name() {
+			case "append":
+				for _, arg := range call.Args[1:] {
+					x.give(call.Args[0], value{arg, -1}, true)
+				}
+			case "copy":
+				x.give(call.Args[0], value{call.Args[1], -1}, true)
+			}
+		}
+		return
+	}
+	if names.Full(fn) == "errors.As" && len(call.Args) == 2 { // it writes into target what err's chain holds
+		if target, ok := ast.Unparen(call.Args[1]).(*ast.UnaryExpr); ok && target.Op == token.AND {
+			x.kept[target] = true
+		}
+		x.give(&ast.StarExpr{X: call.Args[1]}, value{call.Args[0], -1}, false)
+		return
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		if s := x.info.Selections[sel]; s != nil && s.Kind() == types.MethodExpr {
+			x.openParams(fn)
+			return
+		}
+	}
+	for _, target := range x.reached(fn) {
+		x.call(call, target)
+	}
+}
+
+// reached are the functions a call of fn may run that the index tracks: fn's origin, or for one of the package's
+// unexported interface methods each of its methods of that name.
+func (x *Index) reached(fn *types.Func) []*types.Func {
+	if recv := fn.Signature().Recv(); recv != nil && types.IsInterface(recv.Type()) {
+		if fn.Pkg() == x.pkg && !fn.Exported() {
+			return x.methods[fn.Name()]
+		}
+		return nil
+	}
+	return []*types.Func{fn.Origin()}
+}
+
+// call records what a call gives key's tracked parameters, a variadic one each of the rest, and each of another call's
+// results the one it fills.
+func (x *Index) call(call *ast.CallExpr, key any) {
+	params := x.params[key]
+	if len(params) == 0 || len(call.Args) == 0 {
+		return
+	}
+	if tuple, ok := x.info.TypeOf(call.Args[0]).(*types.Tuple); ok && len(call.Args) == 1 {
+		for i := range tuple.Len() {
+			p := params[min(i, len(params)-1)]
+			x.values[p] = append(x.values[p], value{call.Args[0], i})
+		}
+		return
+	}
+	for i, arg := range call.Args {
+		p := params[min(i, len(params)-1)]
+		x.values[p] = append(x.values[p], value{arg, -1})
+	}
+}
+
+// openParams opens the parameters of each function a use of fn other than a call may run.
+func (x *Index) openParams(fn *types.Func) {
+	for _, target := range x.reached(fn) {
+		for _, p := range x.params[target] {
+			x.open[p] = true
+		}
+	}
+}
+
+// lateIn marks each named result of a function's type that a deferred call may set after any return: one a function
+// literal in its body assigns, and one the body addresses, by & or a method's pointer receiver.
+func (x *Index) lateIn(body *ast.BlockStmt, ftype *ast.FuncType) {
+	named := map[*types.Var]bool{}
+	if ftype.Results != nil {
+		for _, field := range ftype.Results.List {
+			for _, name := range field.Names {
+				if v, ok := x.info.Defs[name].(*types.Var); ok {
+					named[v] = true
+				}
+			}
+		}
+	}
+	if body == nil || len(named) == 0 {
+		return
+	}
+	late := func(target ast.Expr) {
+		if v := x.root(target); v != nil && named[v] {
+			x.late[v] = true
+		}
+	}
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.UnaryExpr:
+			if node.Op == token.AND {
+				late(node.X)
+			}
+		case *ast.SelectorExpr:
+			if x.addressed(node) {
+				late(node.X)
+			}
+		case *ast.FuncLit:
+			ast.Inspect(node.Body, func(node ast.Node) bool {
+				switch node := node.(type) {
+				case *ast.AssignStmt:
+					for _, target := range node.Lhs {
+						late(target)
+					}
+				case *ast.IncDecStmt:
+					late(node.X)
+				case *ast.RangeStmt:
+					late(node.Key)
+					late(node.Value)
+				}
+				return true
+			})
+		}
+		return true
+	})
+}
+
+// root is the variable an assignment's target writes into, through fields, indexes, slices and dereferences, or nil.
+func (x *Index) root(expr ast.Expr) *types.Var {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		v, _ := x.info.ObjectOf(expr).(*types.Var)
+		return v
+	case *ast.SelectorExpr:
+		if sel := x.info.Selections[expr]; sel != nil && sel.Kind() == types.FieldVal {
+			return x.root(expr.X)
+		}
+	case *ast.IndexExpr:
+		return x.root(expr.X)
+	case *ast.StarExpr:
+		return x.root(expr.X)
+	case *ast.SliceExpr:
+		return x.root(expr.X)
+	}
+	return nil
+}
+
+// handBack gives what a function writes through each tracked parameter to each value the parameter is given, as to
+// a call's argument &err or p, until none is given more: a function may write through its parameter what its callee
+// wrote through its own.
+func (x *Index) handBack() {
+	done := map[[2]ast.Expr]bool{}
+	for added := true; added; {
+		added = false
+		for _, params := range x.params {
+			for _, p := range params {
+				for _, w := range x.written[p] {
+					for _, arg := range x.values[p] {
+						if arg.expr == nil || arg.result >= 0 || done[[2]ast.Expr{arg.expr, w}] {
+							continue
+						}
+						done[[2]ast.Expr{arg.expr, w}] = true
+						x.give(arg.expr, value{w, -1}, true)
+						added = true
+					}
+				}
+			}
+		}
+	}
+}
+
+// Valued reports whether id, an identifier of the index's files, names what it names other than as the function a
+// call calls, through parentheses, a selector and an instantiation (names.Ident): a function so named is a value, whose
+// calls no expression shows.
+func (x *Index) Valued(id *ast.Ident) bool { return !x.called[id] }
+
+// Opened reports whether v may be given a value the package does not show: an open variable, an exported field, a
+// field of another package, a package's variable (which the index does not follow), or a function's variable the
+// index does not track.
+func (x *Index) Opened(v *types.Var) bool {
+	switch {
+	case v.IsField():
+		return v.Pkg() != x.pkg || v.Exported() || x.open[v.Origin()]
+	case v.Pkg() == nil || v.Parent() == v.Pkg().Scope():
+		return true
+	}
+	_, tracked := x.values[v]
+	return x.open[v] || !tracked
+}
+
+// Written is what the package writes into a part of v: through a field, an index, a slice, a dereference or a send,
+// by append or copy, or through a parameter v was handed to.
+func (x *Index) Written(v *types.Var) []ast.Expr { return x.written[v] }
+
+// Late reports whether v is a named result a function literal assigns or addresses, which a deferred call may set
+// after any return.
+func (x *Index) Late(v *types.Var) bool { return x.late[v] }
+
+// Operands are the values errors.Join or fmt.Errorf makes its error of, the format included, and true; or nil and
+// false for another call. Each analyzer that follows an error's making through them asks it.
+func Operands(info *types.Info, call *ast.CallExpr) ([]ast.Expr, bool) {
+	switch names.Full(typeutil.Callee(info, call)) {
+	case "errors.Join", "fmt.Errorf":
+		return call.Args, true
+	}
+	return nil, false
+}

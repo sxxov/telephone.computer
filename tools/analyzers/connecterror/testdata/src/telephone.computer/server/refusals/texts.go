@@ -131,7 +131,7 @@ func spread(whys ...error) error { return connect.NewError(connect.CodeUnavailab
 // valued is taken as a value, so any caller may give it anything.
 func valued(why error) error { return connect.NewError(connect.CodeUnavailable, why) } // want `connect.NewError's error is text`
 
-// paired is given another call's results, which no expression shows one by one.
+// paired is given another call's results one by one: its why is pair's second, errors.New of no constant.
 func paired(n int, why error) error { return connect.NewError(connect.Code(n), why) } // want `connect.NewError's error is text`
 
 func pair() (int, error) { return Limit, errors.New(name()) }
@@ -155,7 +155,7 @@ func Redeclared(why error, chat string) error {
 
 type gate struct{}
 
-// refuse is a method, which a call through an interface reaches unseen.
+// refuse is an unexported method, which an interface call of its name gives the request.
 func (gate) refuse(why error) error { return connect.NewError(connect.CodeUnavailable, why) } // want `connect.NewError's error is text`
 
 type refuser interface{ refuse(why error) error }
@@ -171,7 +171,7 @@ func Parameters(chat string, whys []error) []error {
 		f(errNoChat),
 		paired(pair()),
 		gate{}.refuse(errNoChat), r.refuse(errors.New(chat)),
-		func(why error) error { return connect.NewError(connect.CodeUnavailable, why) }(errNoChat), // want `connect.NewError's error is text`
+		func(why error) error { return connect.NewError(connect.CodeUnavailable, why) }(errNoChat), // given a sentinel
 	}
 }
 
@@ -188,14 +188,16 @@ func (label) String() string { return lastChat }
 
 type count int
 
-// Typed makes errors of constants whose types are no basic type: a method of one may return anything.
+// Typed makes errors of constants whose types are no basic type: a method of one may return anything, and a type
+// with none prints its constant, as a constant converted to one does.
 func Typed(chat string) []error {
 	lastChat = chat
 	return []error{
 		connect.NewError(connect.CodeUnavailable, why(1)),                     // want `connect.NewError's error is text`
 		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%s", label(1))), // want `connect.NewError's error is text`
-		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", count(1))), // want `connect.NewError's error is text`
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", count(1))),
 		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", int(count(1)))),
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("%d", int(label(1)))), // a constant int, whose label is gone
 	}
 }
 
@@ -210,4 +212,26 @@ func Reassign(chat string, err error) bool {
 	errLater = errTooMany            // want `assigns the sentinel errLater`
 	fs.ErrNotExist = errNoChat       // want `assigns the sentinel ErrNotExist`
 	return errors.As(err, &errLater) // want `addresses the sentinel errLater`
+}
+
+// refusal returns a sentinel, but its deferred literal may set its result to a panic's text after the return.
+func refusal() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("refused: %v", r)
+		}
+	}()
+	return errNoChat
+}
+
+// Late makes errors of a result a deferred call sets, and of a count, which no constant is.
+func Late(chats []string) []error {
+	n := 0
+	for range chats {
+		n++
+	}
+	return []error{
+		connect.NewError(connect.CodeUnavailable, refusal()),                // want `connect.NewError's error is text`
+		connect.NewError(connect.CodeUnavailable, fmt.Errorf("over %d", n)), // want `connect.NewError's error is text`
+	}
 }

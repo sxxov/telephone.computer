@@ -41,7 +41,8 @@ var Analyzer = &analysis.Analyzer{
 	Name: "logging",
 	Doc: "reports, in the server, a log message that is no constant, a logging.Name made from a value, a " +
 		"connect.Spec the code built, and the logger handed to a dependency, which logs text of its own",
-	Run: run,
+	Run:      run,
+	Requires: []*analysis.Analyzer{given.Analyzer},
 }
 
 const (
@@ -63,7 +64,7 @@ type checker struct {
 	own     bool             // in server/logging, whose handlers pass on the records its logger made
 	harness bool             // in the tests' shared helpers (scope.Harness), which may build a Spec as a test does
 	held    *holds.Finder    // of the owned types (decoded.go), through the fields reflection reaches
-	index   *given.Index     // of the files outside tests and generated code, which says what is called
+	index   *given.Index     // given's, of the files outside tests and generated code, which says what is called
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -91,7 +92,7 @@ func run(pass *analysis.Pass) (any, error) {
 			files = append(files, file)
 		}
 	}
-	c.index = given.New(pass, files)
+	c.index = pass.ResultOf[given.Analyzer].(*given.Index)
 	for _, file := range files {
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			c.checkConverted(node, stack)

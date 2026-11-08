@@ -13,26 +13,61 @@ import (
 )
 
 // analyzer reports each of the package's functions taken as a value, and where what a call of check or lenient is
-// given reaches a value the walk does not trust. Its leaves' trust test trusts a constant of a basic type and a call
-// of trusted; check trusts no open variable, and lenient every one.
+// given reaches a value the walk does not trust. Its walks follow a conversion to a type with no methods, an index,
+// a slice, a dereference, a unary operand, a literal's elements, append's operands and those of errors.Join and
+// fmt.Errorf; another builtin's result holds nothing, and recover's is a leaf. Their leaves' trust test trusts a
+// constant of a type with no methods and a call of trusted. check trusts no open variable, and lenient every one.
 var analyzer = &analysis.Analyzer{
-	Name: "giventest",
-	Doc:  "reports where what check and lenient are given reaches an untrusted value",
-	Run:  run,
+	Name:     "giventest",
+	Doc:      "reports where what check and lenient are given reaches an untrusted value",
+	Run:      run,
+	Requires: []*analysis.Analyzer{given.Analyzer},
 }
 
 func run(pass *analysis.Pass) (any, error) {
+	index := pass.ResultOf[given.Analyzer].(*given.Index)
+	follow := func(x ast.Expr) ([]ast.Expr, bool) {
+		switch x := x.(type) {
+		case *ast.SliceExpr:
+			return []ast.Expr{x.X}, true
+		case *ast.IndexExpr:
+			return []ast.Expr{x.X}, true
+		case *ast.StarExpr:
+			return []ast.Expr{x.X}, true
+		case *ast.UnaryExpr:
+			return []ast.Expr{x.X}, true
+		case *ast.CompositeLit:
+			var elements []ast.Expr
+			for _, element := range x.Elts {
+				if kv, ok := element.(*ast.KeyValueExpr); ok {
+					element = kv.Value
+				}
+				elements = append(elements, element)
+			}
+			return elements, true
+		case *ast.CallExpr:
+			if tv := pass.TypesInfo.Types[x.Fun]; tv.IsType() && len(x.Args) == 1 {
+				return x.Args, transparent(tv.Type)
+			}
+			if b, ok := pass.TypesInfo.Uses[ident(x.Fun)].(*types.Builtin); ok {
+				if b.Name() == "append" {
+					return x.Args, true
+				}
+				return nil, b.Name() != "recover" // make, len and the rest hold none; recover is a leaf
+			}
+			return given.Operands(pass.TypesInfo, x)
+		}
+		return nil, false
+	}
 	leaf := func(x ast.Expr) bool {
 		if tv := pass.TypesInfo.Types[x]; tv.Value != nil {
-			_, basic := types.Unalias(tv.Type).(*types.Basic)
-			return basic
+			return transparent(tv.Type)
 		}
 		return callee(pass, x) == "trusted"
 	}
-	index := given.New(pass, pass.Files)
-	walks := map[string]given.Walk{
-		"check":   {Index: index, Leaf: leaf},
-		"lenient": {Index: index, Leaf: leaf, Open: true},
+	walks := map[string]*given.Walk{
+		"check":   {Index: index, Follow: follow, Leaf: leaf},
+		"lenient": {Index: index, Follow: follow, Leaf: leaf, Open: true},
 	}
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -53,6 +88,14 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
+func ident(x ast.Expr) *ast.Ident {
+	id, _ := ast.Unparen(x).(*ast.Ident)
+	return id
+}
+
+// transparent says a value of type t prints what it was made from: t has no methods, so no String or Error.
+func transparent(t types.Type) bool { return types.NewMethodSet(types.NewPointer(t)).Len() == 0 }
+
 // callee is the name of the function node calls, or "".
 func callee(pass *analysis.Pass, node ast.Node) string {
 	if call, ok := node.(*ast.CallExpr); ok {
@@ -65,5 +108,5 @@ func callee(pass *analysis.Pass, node ast.Node) string {
 
 func TestTheWalkReachesEveryLeafAValueIsGiven(t *testing.T) {
 	t.Parallel()
-	analysistest.Run(t, analysistest.TestData(), analyzer, "flow")
+	analysistest.Run(t, analysistest.TestData(), analyzer, "flow", "parts")
 }
