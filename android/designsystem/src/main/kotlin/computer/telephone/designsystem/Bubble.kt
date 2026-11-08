@@ -16,28 +16,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.TimelineRow
+import java.time.Instant
 
 // Bubble is one message in the timeline, as WhatsApp draws it (C150): an incoming one on the bubble step, lighter than
-// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). run is its place in a run of
-// one sender's messages, which the timeline works out (BubbleRun.of). Its corners are round, and tight
-// (Radius.bubbleJoined) on the sender's side where it touches the bubble above or below; the top one of a run's first
-// is the run's tail. Inside: the sender's name in a group, on a run's first bubble alone; the quote of a reply; the
-// words; and at the bottom end the time, the person's own status mark and the memory mark, on the words' last line when
-// they fit there. Its reactions sit under it; a failed send's mark, which retries, beside it. It sets the room above
-// itself, more before a run than inside one, so the timeline adds none, and its height comes from its content alone.
-// No shadow (R-9). onMemories shows a marked message's memories, and onRetry sends a failed one again.
+// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). row is the message as the core
+// gives it, and time its time as the timeline formats it ("09:41"). run is its place in a run of one sender's
+// messages, which the timeline works out (BubbleRun.of). Its corners are round, and tight (Radius.bubbleJoined) on the
+// sender's side where it touches the bubble above or below; the top one of a run's first is the run's tail. Inside: the
+// sender's name in a group, on a run's first bubble alone; the quote of a reply; the words; and at the bottom end the
+// time, the person's own status mark and the memory mark, on the words' last line when they fit there. Its reactions
+// sit under it; a failed send's mark, which retries, beside it. It sets the room above itself, more before a run than
+// inside one, so the timeline adds none, and its height comes from its content alone. No shadow (R-9).
 @Composable
 fun Bubble(
-    message: Message,
+    row: TimelineRow,
+    time: String,
     modifier: Modifier = Modifier,
     run: BubbleRun = BubbleRun.Alone,
-    onMemories: () -> Unit = {},
-    onRetry: (() -> Unit)? = null,
+    actions: BubbleActions = BubbleActions(),
 ) {
     val colors = TelephoneTheme.colors
-    val mine = message.mine
-    val failed = message.status == MessageStatus.FAILED_RETRYABLE || message.status == MessageStatus.FAILED_PERMANENT
+    val mine = row.fromMe
     Row(
         modifier =
             modifier
@@ -50,8 +52,8 @@ fun Bubble(
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (mine && failed) {
-            Retry(retryable = message.status == MessageStatus.FAILED_RETRYABLE, onRetry = onRetry)
+        if (mine && row.status.failed) {
+            Retry(retryable = row.status == MessageStatus.FAILED_RETRYABLE, onRetry = actions.onRetry)
         }
         Column(
             modifier = Modifier.weight(1f, fill = false),
@@ -59,34 +61,26 @@ fun Bubble(
             verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
         ) {
             MessageBody(
-                message = if (run.startsRun) message else message.copy(sender = null),
-                onMemories = onMemories,
+                row = if (run.startsRun) row else row.copy(senderName = ""),
+                time = time,
+                onMemories = actions.onMemories,
                 modifier =
                     Modifier
                         .background(if (mine) colors.accentMine else colors.surfaceConversationBubble, run.shape(mine))
                         .padding(horizontal = Tokens.Layout.bubblePadH, vertical = Tokens.Layout.bubblePadV),
             )
-            if (message.reactions.isNotEmpty()) {
-                Reactions(message.reactions, Modifier.padding(horizontal = Tokens.Layout.bubblePadH))
+            if (row.reactions.isNotEmpty()) {
+                Reactions(row.reactions, Modifier.padding(horizontal = Tokens.Layout.bubblePadH))
             }
         }
     }
 }
 
-// Message is what a message shows in its bubble, a suggestion group or the reply sheet. time is its time as the
-// timeline formats it ("09:41"); status is the person's own message's, for its ticks; sender is shown above the words,
-// as in a group.
-data class Message(
-    val text: String,
-    val time: String,
-    val mine: Boolean = false,
-    val status: MessageStatus? = null,
-    val sender: String? = null,
-    val quote: QuoteContent? = null,
-    val reactions: List<Reaction> = emptyList(),
-    val edited: Boolean = false,
-    val deleted: Boolean = false,
-    val memory: MemoryMark = MemoryMark.None,
+// What a person can do with a bubble: show a marked message's memories (onMemories), and send a failed one again
+// (onRetry), which a send that cannot be retried lacks.
+class BubbleActions(
+    val onMemories: () -> Unit = {},
+    val onRetry: (() -> Unit)? = null,
 )
 
 // Where a bubble is in a run of one sender's messages.
@@ -129,24 +123,22 @@ enum class BubbleRun {
     }
 }
 
-// One emoji people reacted with (CH-6), and how many did.
-data class Reaction(
-    val emoji: String,
-    val count: Int = 1,
-)
-
-// A message's memory mark (ME-4).
-enum class MemoryMark {
-    // The chat is in no Space: no mark, and no room for one.
-    None,
-
-    // The chat is in a Space and the message's memories are still being read: room for the mark, so it changes no line
-    // when it arrives.
-    Pending,
-
-    // The message has memories: the mark, which shows them.
-    Marked,
-}
+// A message row of text with nothing else, as a skeleton stands in for one and as the boards build theirs: no quote,
+// no reactions and no memory mark, sent at the epoch, whose time the bubble does not read.
+internal fun sampleRow(
+    text: String,
+    fromMe: Boolean = false,
+    status: MessageStatus = MessageStatus.READ,
+): TimelineRow =
+    TimelineRow(
+        key = text,
+        fromMe = fromMe,
+        text = text,
+        sentAt = Instant.EPOCH,
+        status = status,
+        quote = TimelineRow.Quote.Empty,
+        memory = MemoryMark.NONE,
+    )
 
 // A failed send's mark, beside the bubble as WhatsApp sets it: a retryable one sends again on a tap.
 @Composable
@@ -160,10 +152,11 @@ private fun Retry(
     }
 }
 
-// A message's reactions under its bubble (CH-6): up to three of the emoji used and, past one reaction, how many.
+// A message's reactions under its bubble (CH-6): the first emoji used, as many as Count.reactionsShown, and past one
+// reaction, how many.
 @Composable
 private fun Reactions(
-    reactions: List<Reaction>,
+    reactions: List<TimelineRow.Reaction>,
     modifier: Modifier = Modifier,
 ) {
     val colors = TelephoneTheme.colors
@@ -176,15 +169,12 @@ private fun Reactions(
                 .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5),
     ) {
-        reactions.take(MOST_REACTIONS).forEach { Text(it.emoji, style = Tokens.Typography.caption) }
+        reactions.take(Tokens.Count.reactionsShown).forEach { Text(it.emoji, style = Tokens.Typography.caption) }
         if (total > 1) {
             Text(formatCount(total), style = Tokens.Typography.caption, color = colors.textSecondary)
         }
     }
 }
-
-// How many reactions a bubble shows.
-private const val MOST_REACTIONS = 3
 
 @BoardPreviews
 @Composable
@@ -198,19 +188,18 @@ private fun BubblePreview() {
         Sample("In a group: the name on a run's first only, a quote, reactions, edited") { GroupSample() }
         Sample("Memories: marked, and room kept while they are read") {
             Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-                Bubble(Message("The meeting moved to Thursday at 3", "11:20", memory = MemoryMark.Marked))
-                Bubble(
-                    Message("Noted", "11:21", mine = true, status = MessageStatus.READ, memory = MemoryMark.Pending),
-                )
+                Bubble(sampleRow("The meeting moved to Thursday at 3").copy(memory = MemoryMark.MARKED), "11:20")
+                Bubble(sampleRow("Noted", fromMe = true).copy(memory = MemoryMark.PENDING), "11:21")
             }
         }
         Sample("Deleted, and failed") {
             Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-                Bubble(Message("", "12:00", deleted = true))
-                Bubble(Message("", "12:01", mine = true, status = MessageStatus.READ, deleted = true))
+                Bubble(sampleRow("").copy(deleted = true), "12:00")
+                Bubble(sampleRow("", fromMe = true).copy(deleted = true), "12:01")
                 Bubble(
-                    Message("See you there", "12:02", mine = true, status = MessageStatus.FAILED_RETRYABLE),
-                    onRetry = {},
+                    sampleRow("See you there", fromMe = true, status = MessageStatus.FAILED_RETRYABLE),
+                    "12:02",
+                    actions = BubbleActions(onRetry = {}),
                 )
             }
         }
@@ -220,32 +209,22 @@ private fun BubblePreview() {
 @Composable
 private fun RunSample() {
     Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Bubble(Message("Are we still on for lunch?", "09:38"), run = BubbleRun.First)
-        Bubble(Message("I can book the place near the station, they open at noon", "09:38"), run = BubbleRun.Last)
-        Bubble(Message("Yes!", "09:40", mine = true, status = MessageStatus.READ), run = BubbleRun.First)
-        Bubble(Message("Book it", "09:40", mine = true, status = MessageStatus.DELIVERED), run = BubbleRun.Middle)
-        Bubble(
-            Message("I'll be there at 12:15", "09:41", mine = true, status = MessageStatus.SENT),
-            run = BubbleRun.Middle,
-        )
-        Bubble(Message("Bringing the book", "09:41", mine = true, status = MessageStatus.PENDING), run = BubbleRun.Last)
+        Bubble(sampleRow("Are we still on for lunch?"), "09:38", run = BubbleRun.First)
+        Bubble(sampleRow("I can book the place near the station, they open at noon"), "09:38", run = BubbleRun.Last)
+        Bubble(sampleRow("Yes!", fromMe = true), "09:40", run = BubbleRun.First)
+        Bubble(sampleRow("Book it", fromMe = true, MessageStatus.DELIVERED), "09:40", run = BubbleRun.Middle)
+        Bubble(sampleRow("I'll be there at 12:15", fromMe = true, MessageStatus.SENT), "09:41", run = BubbleRun.Middle)
+        Bubble(sampleRow("Bringing the book", fromMe = true, MessageStatus.PENDING), "09:41", run = BubbleRun.Last)
     }
 }
 
 @Composable
 private fun LayoutSample() {
     Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Bubble(Message("Ok", "10:02"))
-        Bubble(Message("The table is booked for twelve, by the window, under my name", "10:03"))
-        Bubble(Message("We're on the second floor, take the lift on the left of the stairs", "10:04"))
-        Bubble(
-            Message(
-                "Short line,\nand a second",
-                "10:05",
-                mine = true,
-                status = MessageStatus.READ,
-            ),
-        )
+        Bubble(sampleRow("Ok"), "10:02")
+        Bubble(sampleRow("The table is booked for twelve, by the window, under my name"), "10:03")
+        Bubble(sampleRow("We're on the second floor, take the lift on the left of the stairs"), "10:04")
+        Bubble(sampleRow("Short line,\nand a second", fromMe = true), "10:05")
     }
 }
 
@@ -258,40 +237,37 @@ private fun StatusSample() {
             MessageStatus.DELIVERED,
             MessageStatus.READ,
             MessageStatus.FAILED_RETRYABLE,
-        ).forEach { Bubble(Message("On my way", "09:41", mine = true, status = it), onRetry = {}) }
+        ).forEach {
+            Bubble(sampleRow("On my way", fromMe = true, status = it), "09:41", actions = BubbleActions(onRetry = {}))
+        }
     }
 }
 
 @Composable
 private fun GroupSample() {
     Column(Modifier.padding(horizontal = Tokens.Layout.screenMarginList)) {
-        Bubble(Message("Dinner at 7", "18:02", sender = "Mum"), run = BubbleRun.First)
+        Bubble(sampleRow("Dinner at 7").copy(senderName = "Mum"), "18:02", run = BubbleRun.First)
         Bubble(
-            Message(
-                "Don't be late",
-                "18:02",
-                sender = "Mum",
-                reactions = listOf(Reaction("👍", count = 3), Reaction("❤️")),
+            sampleRow("Don't be late").copy(
+                senderName = "Mum",
+                reactions = listOf(TimelineRow.Reaction("👍", count = 3), TimelineRow.Reaction("❤️", count = 1)),
             ),
+            "18:02",
             run = BubbleRun.Last,
         )
         Bubble(
-            Message(
-                "On it",
-                "18:05",
-                mine = true,
-                status = MessageStatus.READ,
-                quote = QuoteContent("Mum", "Dinner at 7, don't be late"),
+            sampleRow("On it", fromMe = true).copy(
+                quote = TimelineRow.Quote.Message(senderName = "Mum", text = "Dinner at 7, don't be late"),
                 edited = true,
             ),
+            "18:05",
         )
         Bubble(
-            Message(
-                "Can someone pick up the cake? 🎂",
-                "18:06",
-                sender = "Daniel",
-                quote = QuoteContent("You", "On it"),
+            sampleRow("Can someone pick up the cake? 🎂").copy(
+                senderName = "Daniel",
+                quote = TimelineRow.Quote.Message(fromMe = true, text = "On it"),
             ),
+            "18:06",
         )
     }
 }

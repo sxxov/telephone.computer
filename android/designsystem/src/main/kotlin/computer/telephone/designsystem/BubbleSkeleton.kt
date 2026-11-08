@@ -15,7 +15,7 @@ fun BubbleSkeleton(
     lines: Int = 1,
 ) {
     Skeleton(active = true) {
-        Bubble(Message(if (lines > 1) LONG else SHORT, time = "00:00", mine = mine), modifier)
+        Bubble(sampleRow(if (lines > 1) LONG else SHORT, fromMe = mine), time = "00:00", modifier)
     }
 }
 

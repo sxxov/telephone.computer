@@ -24,9 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 
 // Composer is the bottom of a conversation (CH-8): Attach, the message field and Send. The field is the canvas's quiet
-// fill and grows line by line as the words do, up to six, keeping the corner it has at one line. Send is off while the
-// field is empty, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe to reply raises
-// the field's focus through focus (C151).
+// fill and grows line by line as the words do, up to Count.composerLines, keeping the corner it has at one line. Send
+// is off while the field is empty, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe
+// to reply raises the field's focus through focus (C151).
 @Composable
 fun Composer(
     state: TextFieldState,
@@ -62,8 +62,8 @@ fun Composer(
                     .then(focus?.let { Modifier.focusRequester(it) } ?: Modifier),
             textStyle = Tokens.Typography.body,
             placeholder = { Text(stringResource(R.string.ds_message), style = Tokens.Typography.body) },
-            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = MOST_LINES),
-            shape = RoundedCornerShape(Tokens.Size.hit / 2),
+            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = Tokens.Count.composerLines),
+            shape = fieldShape,
             colors = quietFieldColors(colors.surfaceConversationQuiet),
             contentPadding =
                 TextFieldDefaults.contentPaddingWithoutLabel(
@@ -90,8 +90,9 @@ fun Composer(
     }
 }
 
-// The most lines the field grows to before it scrolls.
-private const val MOST_LINES = 6
+// A quiet field's shape, the message field's and the reply strip's: a capsule's corner at one line, half the touch
+// target, kept as the field grows.
+internal val fieldShape = RoundedCornerShape(Tokens.Size.hit / 2)
 
 // A field on a quiet fill: no indicator line, the accent's cursor, and the secondary placeholder.
 @Composable

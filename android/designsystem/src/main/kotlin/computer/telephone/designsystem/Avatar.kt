@@ -27,11 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 
 // Avatar is a person's or a chat's picture in a circle, or, with no picture, their initials on the one monogram grey
-// everyone shares (C135). It keeps its size at every text size, as the system's avatars do, and is decoration: the
-// name beside it says who it is. name gives the initials when there is no picture.
+// everyone shares (C135), or a person symbol where the core gives none (a name with no letters, a phone number). It
+// keeps its size at every text size, as the system's avatars do, and is decoration: the name beside it says who it is.
 @Composable
 fun Avatar(
-    name: String,
+    initials: String,
     size: AvatarSize,
     modifier: Modifier = Modifier,
     picture: Painter? = null,
@@ -39,7 +39,7 @@ fun Avatar(
     val colors = TelephoneTheme.colors
     Box(modifier.clip(CircleShape)) {
         Monogram(
-            text = initials(name),
+            text = initials,
             symbol = Symbols.person,
             size = size.dp,
             ink = colors.contentAvatarInitials,
@@ -73,8 +73,8 @@ enum class AvatarSize(
     Header(Tokens.Size.avatarHeader),
 }
 
-// A monogram: its initials, or a symbol when the name has no letters (a phone number), at a fixed share of the
-// avatar, since the avatar does not grow with the text.
+// A monogram: its initials, or a symbol when it has none, at a share of the avatar (Share.monogram), since the avatar
+// does not grow with the text.
 @Composable
 internal fun Monogram(
     text: String,
@@ -91,26 +91,18 @@ internal fun Monogram(
         contentAlignment = Alignment.Center,
     ) {
         if (text.isEmpty()) {
-            Icon(symbol, contentDescription = null, tint = ink, modifier = Modifier.size(size * SYMBOL_SHARE))
+            Icon(
+                symbol,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(size * Tokens.Share.monogramSymbol),
+            )
         } else {
-            val points = with(LocalDensity.current) { (size * INITIALS_SHARE).toSp() }
+            val points = with(LocalDensity.current) { (size * Tokens.Share.monogramInitials).toSp() }
             Text(text, style = TextStyle(fontSize = points, fontWeight = FontWeight.SemiBold), color = ink)
         }
     }
 }
-
-// The initials' size and the symbol's, as shares of the avatar's.
-private const val INITIALS_SHARE = 0.4f
-private const val SYMBOL_SHARE = 0.45f
-
-// The initials a name gives: the first letter of its first two words that start with one, upper-cased.
-internal fun initials(name: String): String =
-    name
-        .split(' ')
-        .mapNotNull { word -> word.firstOrNull { it.isLetter() } }
-        .take(2)
-        .joinToString("")
-        .uppercase()
 
 @BoardPreviews
 @Composable
@@ -122,15 +114,15 @@ private fun AvatarPreview() {
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.item),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar("Aisyah Rahman", AvatarSize.ChatList)
-                Avatar("Wei Jie", AvatarSize.List)
-                Avatar("Daniel", AvatarSize.Bar)
-                Avatar("Nur Iman", AvatarSize.Header)
+                Avatar("AR", AvatarSize.ChatList)
+                Avatar("WJ", AvatarSize.List)
+                Avatar("D", AvatarSize.Bar)
+                Avatar("NI", AvatarSize.Header)
             }
         }
-        Sample("No letters in the name: a phone number") {
+        Sample("No initials: a name with no letters, such as a phone number") {
             Avatar(
-                "+60 12-345 6789",
+                "",
                 AvatarSize.ChatList,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
             )
@@ -148,7 +140,7 @@ private fun AvatarPreview() {
                     ),
                 )
             Avatar(
-                "Family",
+                "F",
                 AvatarSize.ChatList,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
                 picture = photo,

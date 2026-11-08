@@ -11,6 +11,7 @@
     <string name="ds_memories">Memories</string>
     <string name="ds_deleted_mine">You deleted this message</string>
     <string name="ds_deleted_theirs">This message was deleted</string>
+    <string name="ds_you">You</string>
     <string name="ds_edited">Edited %1$s</string>
     <string name="ds_attach">Attach</string>
     <string name="ds_send">Send</string>

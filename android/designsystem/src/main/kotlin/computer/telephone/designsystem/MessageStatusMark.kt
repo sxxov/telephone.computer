@@ -68,6 +68,10 @@ fun MessageStatusMark(
     }
 }
 
+// Whether sending the message failed, for good or for now: its mark is beside the bubble, with its Retry.
+internal val MessageStatus.failed: Boolean
+    get() = this == MessageStatus.FAILED_RETRYABLE || this == MessageStatus.FAILED_PERMANENT
+
 // What a status mark sits on, which decides its colours and its size.
 enum class MarkSurface {
     // The person's own bubble, beside its time.

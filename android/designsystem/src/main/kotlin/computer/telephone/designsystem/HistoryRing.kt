@@ -69,14 +69,15 @@ fun HistoryRing(
     }
 }
 
-// The ring's arms as shares of the whole, each held inside it.
+// The ring's arms as shares of the whole, and none of a chat with no history. The core keeps loaded and loading within
+// total.
 private class RingShares(
     total: Int,
     loaded: Int,
     loading: Int,
 ) {
-    val loaded = if (total > 0) (loaded.coerceAtLeast(0).toFloat() / total).coerceAtMost(1f) else 0f
-    val loading = if (total > 0) (loading.coerceAtLeast(0).toFloat() / total).coerceAtMost(1f - this.loaded) else 0f
+    val loaded = if (total > 0) loaded.toFloat() / total else 0f
+    val loading = if (total > 0) loading.toFloat() / total else 0f
 }
 
 // The ring starts at the top and turns clockwise, a whole turn in degrees.

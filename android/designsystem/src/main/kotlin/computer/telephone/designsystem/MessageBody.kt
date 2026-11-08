@@ -30,45 +30,47 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
-import computer.telephone.coreclient.MessageStatus
+import computer.telephone.coreclient.MemoryMark
+import computer.telephone.coreclient.TimelineRow
 import kotlin.math.ceil
 import kotlin.math.floor
 
 // MessageBody is what a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the
-// quote, the words and, at the bottom end, its meta, which WordsAndMeta lays out. fills makes it as wide as its
-// container, as in a suggestion group and the reply sheet, so its meta takes the container's end as a bubble's does.
+// quote, the words and, at the bottom end, its meta, which WordsAndMeta lays out. time is its time as the timeline
+// formats it. fills makes it as wide as its container, as in a suggestion group and the reply sheet, so its meta takes
+// the container's end as a bubble's does.
 @Composable
 internal fun MessageBody(
-    message: Message,
+    row: TimelineRow,
+    time: String,
     modifier: Modifier = Modifier,
     fills: Boolean = false,
     onMemories: () -> Unit = {},
 ) {
     val colors = TelephoneTheme.colors
-    val quiet = if (message.mine) colors.textOnMineSecondary else colors.textSecondary
-    val time =
-        (if (message.edited) stringResource(R.string.ds_edited, message.time) else message.time)
-            .replace(' ', NO_BREAK_SPACE)
+    val quiet = if (row.fromMe) colors.textOnMineSecondary else colors.textSecondary
+    val label = (if (row.edited) stringResource(R.string.ds_edited, time) else time).replace(' ', NO_BREAK_SPACE)
     val laid = remember { Laid() }
     BubbleColumn(fills = fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
-        message.sender?.let {
-            SkeletonText(it, Tokens.Typography.captionStrong, quiet, lines = 1..1)
+        if (row.senderName.isNotEmpty()) {
+            SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
         }
-        message.quote?.let {
+        val quote = row.quote
+        if (quote is TimelineRow.Quote.Message) {
             Quote(
-                it,
-                on = if (message.mine) QuoteSurface.Mine else QuoteSurface.Bubble,
+                quote,
+                on = if (row.fromMe) QuoteSurface.Mine else QuoteSurface.Bubble,
                 modifier =
                     Modifier.padding(
-                        top = if (message.sender == null) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
+                        top = if (row.senderName.isEmpty()) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
                         bottom = Tokens.Layout.bubbleQuoteToText,
                     ),
             )
         }
         WordsAndMeta(
             laid = laid,
-            words = { Words(message, quiet, laid) },
-            meta = { Meta(message, time, quiet, onMemories) },
+            words = { Words(row, quiet, laid) },
+            meta = { Meta(row, label, quiet, onMemories) },
         )
     }
 }
@@ -76,29 +78,29 @@ internal fun MessageBody(
 // The words: the message's, or the notice of a deleted one after its mark.
 @Composable
 private fun Words(
-    message: Message,
+    row: TimelineRow,
     quiet: Color,
     laid: Laid,
 ) {
     val colors = TelephoneTheme.colors
-    val notice = stringResource(if (message.mine) R.string.ds_deleted_mine else R.string.ds_deleted_theirs)
+    val notice = stringResource(if (row.fromMe) R.string.ds_deleted_mine else R.string.ds_deleted_theirs)
     val text =
         buildAnnotatedString {
-            if (message.deleted) {
+            if (row.deleted) {
                 withStyle(SpanStyle(color = quiet, fontStyle = FontStyle.Italic)) {
                     appendInlineContent(DELETED)
                     append(' ')
                     append(notice)
                 }
             } else {
-                append(message.text)
+                append(row.text)
             }
         }
     val em = Tokens.Typography.body.fontSize
     Text(
         text = text,
         style = Tokens.Typography.body,
-        color = if (message.mine) colors.textOnMine else colors.textPrimary,
+        color = if (row.fromMe) colors.textOnMine else colors.textPrimary,
         inlineContent =
             mapOf(
                 DELETED to
@@ -178,8 +180,8 @@ private fun lines(
 // failed send's mark is beside the bubble, with its Retry; its room here keeps the meta's width.
 @Composable
 private fun Meta(
-    message: Message,
-    time: String,
+    row: TimelineRow,
+    label: String,
     quiet: Color,
     onMemories: () -> Unit,
     modifier: Modifier = Modifier,
@@ -189,18 +191,17 @@ private fun Meta(
             Tokens.Typography.micro.fontSize
                 .toDp()
         }
-    val failed = message.status == MessageStatus.FAILED_RETRYABLE || message.status == MessageStatus.FAILED_PERMANENT
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        when (message.memory) {
-            MemoryMark.None -> {
+        when (row.memory) {
+            MemoryMark.NONE -> {
                 Unit
             }
 
-            MemoryMark.Pending -> {
+            MemoryMark.PENDING -> {
                 Spacer(Modifier.width(em))
             }
 
-            MemoryMark.Marked -> {
+            MemoryMark.MARKED -> {
                 Icon(
                     Symbols.autoAwesome,
                     contentDescription = stringResource(R.string.ds_memories),
@@ -209,14 +210,14 @@ private fun Meta(
                 )
             }
         }
-        val prefix = if (message.memory == MemoryMark.None) "" else NARROW_NO_BREAK_SPACE.toString()
-        SkeletonText(prefix + time, Tokens.Typography.micro, quiet, lines = 1..1)
-        val status = message.status
-        if (message.mine && status != null) {
-            if (failed) {
+        val prefix = if (row.memory == MemoryMark.NONE) "" else NARROW_NO_BREAK_SPACE.toString()
+        SkeletonText(prefix + label, Tokens.Typography.micro, quiet, lines = 1..1)
+        if (row.fromMe) {
+            // A skeleton keeps the mark's room, and draws no mark in it.
+            if (row.status.failed || skeletonActive()) {
                 Text(STATUS_ROOM, style = Tokens.Typography.micro, color = Color.Transparent)
             } else {
-                MessageStatusMark(status, MarkSurface.Mine)
+                MessageStatusMark(row.status, MarkSurface.Mine)
             }
         }
     }

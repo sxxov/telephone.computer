@@ -16,15 +16,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import computer.telephone.coreclient.TimelineRow
 
-// Quote is a quoted message (CH-5): a bar at its leading edge and the sender and a line of what they said, on a fill
-// one step from what it sits in, as wide as it is given. A reply's quote in its bubble, the reply strip's and a real
-// reply in the suggestions are all this.
+// Quote is a quoted message (CH-5): a bar at its leading edge and the sender, or You for the person's own, and a line
+// of what they said, on a fill one step from what it sits in, as wide as it is given. A reply's quote in its bubble,
+// the reply strip's and a real reply in the suggestions are all this.
 @Composable
 fun Quote(
-    content: QuoteContent,
+    quote: TimelineRow.Quote.Message,
     on: QuoteSurface,
     modifier: Modifier = Modifier,
 ) {
@@ -55,14 +57,14 @@ fun Quote(
                 .padding(horizontal = Tokens.Space.x2, vertical = Tokens.Space.x1),
         ) {
             Text(
-                content.sender,
+                if (quote.fromMe) stringResource(R.string.ds_you) else quote.senderName,
                 style = Tokens.Typography.captionStrong,
                 color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                content.text,
+                quote.text,
                 style = Tokens.Typography.caption,
                 color = ink,
                 maxLines = 1,
@@ -72,12 +74,6 @@ fun Quote(
         }
     }
 }
-
-// What a quote quotes.
-data class QuoteContent(
-    val sender: String,
-    val text: String,
-)
 
 // What a quote sits in, which decides its colours.
 enum class QuoteSurface {

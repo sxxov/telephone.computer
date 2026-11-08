@@ -18,17 +18,25 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import computer.telephone.coreclient.ChatKind
+import computer.telephone.coreclient.InboxPreview
+import computer.telephone.coreclient.InboxRow
 import computer.telephone.coreclient.MessageStatus
+import java.time.Instant
 
 // ChatListRow is one chat in the chat list, as WhatsApp lays it out (CH-1): the avatar, the source's name and the time
 // of the last activity, then two lines of the last message's preview, with the person's own ticks before it, and the
 // mute and pin marks and the unread count after it. It is always as tall as two preview lines, so a row never changes
 // height as its preview does, and its placeholder is the same row with its words and picture still arriving (C146):
-// the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too.
+// the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too. chat is
+// the chat as the core gives it, time its last activity as the chat list formats it ("09:41", "Yesterday"), and picture
+// its avatar, which the screen resolves.
 @Composable
 fun ChatListRow(
-    chat: ChatListItem,
+    chat: InboxRow,
+    time: String,
     modifier: Modifier = Modifier,
+    picture: Painter? = null,
     placeholder: Boolean = false,
 ) {
     val colors = TelephoneTheme.colors
@@ -42,14 +50,14 @@ fun ChatListRow(
         if (placeholder) {
             Box(Modifier.size(AvatarSize.ChatList.dp).background(colors.skeletonInk, CircleShape))
         } else {
-            Avatar(chat.title, AvatarSize.ChatList, picture = chat.picture)
+            Avatar(chat.initials, AvatarSize.ChatList, picture = picture)
         }
         Skeleton(active = placeholder) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Tokens.Space.x0_5)) {
                 if (stacked) {
                     SkeletonText(chat.title, Tokens.Typography.rowTitleStrong, colors.textPrimary, lines = 1..2)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Time(chat)
+                        Time(chat, time)
                         Spacer(Modifier.weight(1f))
                         Marks(chat, placeholder)
                     }
@@ -62,11 +70,11 @@ fun ChatListRow(
                             modifier = Modifier.weight(1f).padding(end = Tokens.Space.x2),
                             lines = 1..1,
                         )
-                        Time(chat)
+                        Time(chat, time)
                     }
                 }
                 Row(verticalAlignment = Alignment.Top) {
-                    Preview(chat.preview, Modifier.weight(1f))
+                    LastMessage(chat.preview, Modifier.weight(1f))
                     if (!stacked) Marks(chat, placeholder, Modifier.padding(start = Tokens.Space.x2))
                 }
             }
@@ -78,52 +86,65 @@ fun ChatListRow(
 @Composable
 fun ChatListRowSkeleton(modifier: Modifier = Modifier) {
     ChatListRow(
-        ChatListItem("Aisyah Rahman", "09:41", LastMessage("A preview as long as most of them are")),
+        sampleChat("Aisyah Rahman", "AR", samplePreview("A preview as long as most of them are")),
+        "09:41",
         modifier,
         placeholder = true,
     )
 }
 
-// What a chat list row shows of a chat. time is the last activity, as the chat list formats it ("09:41",
-// "Yesterday").
-data class ChatListItem(
-    val title: String,
-    val time: String,
-    val preview: LastMessage,
-    val unread: Int = 0,
-    val muted: Boolean = false,
-    val pinned: Boolean = false,
-    val picture: Painter? = null,
-)
+// A chat row with a title, its initials and a preview, and nothing else, as the skeleton row stands in for one and as
+// the board builds its rows: in no Space's order, last active at the epoch, whose time the row does not read.
+internal fun sampleChat(
+    title: String,
+    initials: String,
+    preview: InboxPreview,
+): InboxRow =
+    InboxRow(
+        key = title,
+        title = title,
+        kind = ChatKind.DIRECT,
+        preview = preview,
+        lastActivityAt = Instant.EPOCH,
+        initials = initials,
+    )
 
-// The last message, as a row previews it: sender is who sent it in a group, nil in a one-to-one chat and for the
-// person's own message; status is the person's own message's, for its ticks.
-data class LastMessage(
-    val text: String,
-    val sender: String? = null,
-    val status: MessageStatus? = null,
-)
+// A preview of someone's message, or with fromMe, of the person's own.
+internal fun samplePreview(
+    text: String,
+    fromMe: Boolean = false,
+    status: MessageStatus = MessageStatus.READ,
+): InboxPreview.Message = InboxPreview.Message(fromMe = fromMe, text = text, status = status)
 
 @Composable
-private fun Time(chat: ChatListItem) {
+private fun Time(
+    chat: InboxRow,
+    time: String,
+) {
     val colors = TelephoneTheme.colors
     SkeletonText(
-        chat.time,
+        time,
         Tokens.Typography.caption,
         if (chat.unread > 0 && !chat.muted) colors.textPrimary else colors.textSecondary,
         lines = 1..1,
     )
 }
 
+// The last message: the person's own ticks before it, and in a group who sent it.
 @Composable
-private fun Preview(
-    preview: LastMessage,
+private fun LastMessage(
+    preview: InboxPreview,
     modifier: Modifier = Modifier,
 ) {
+    val message = preview as? InboxPreview.Message
     Row(modifier) {
-        preview.status?.let { MessageStatusMark(it, MarkSurface.Page) }
+        if (message != null && message.fromMe) MessageStatusMark(message.status, MarkSurface.Page)
         SkeletonText(
-            preview.sender?.let { "$it: ${preview.text}" } ?: preview.text,
+            when {
+                message == null -> ""
+                message.senderName.isEmpty() -> message.text
+                else -> "${message.senderName}: ${message.text}"
+            },
             Tokens.Typography.supporting,
             TelephoneTheme.colors.textSecondary,
             lines = 2..2,
@@ -134,7 +155,7 @@ private fun Preview(
 // The mute and pin marks and the unread count. A chat still arriving has none to stand in for.
 @Composable
 private fun Marks(
-    chat: ChatListItem,
+    chat: InboxRow,
     placeholder: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -182,9 +203,10 @@ private fun ChatListRowPreview() {
     }
 }
 
-// Rows on the page's raised group, divided as the chat list divides them; null draws two skeleton rows.
+// Rows, each with its time, on the page's raised group, divided as the chat list divides them; null draws two skeleton
+// rows.
 @Composable
-private fun Rows(chats: List<ChatListItem>?) {
+private fun Rows(chats: List<Pair<InboxRow, String>>?) {
     Column(
         Modifier
             .background(TelephoneTheme.colors.surfacePlain)
@@ -193,37 +215,31 @@ private fun Rows(chats: List<ChatListItem>?) {
         val rows = chats ?: listOf(null, null)
         rows.forEachIndexed { index, chat ->
             if (index > 0) HorizontalDivider(color = TelephoneTheme.colors.lineSeparator)
-            if (chat == null) ChatListRowSkeleton() else ChatListRow(chat)
+            if (chat == null) ChatListRowSkeleton() else ChatListRow(chat.first, chat.second)
         }
     }
 }
 
 private val states =
     listOf(
-        ChatListItem(
+        sampleChat(
             "Aisyah Rahman",
-            "09:41",
-            LastMessage("Are we still on for lunch tomorrow? I can book the place near the station"),
-            unread = 3,
-        ),
-        ChatListItem("Wei Jie", "Yesterday", LastMessage("Sent you the slides", status = MessageStatus.READ)),
-        ChatListItem(
-            "Family",
-            "Tuesday",
-            LastMessage("Dinner at 7, don't be late", sender = "Mum"),
-            unread = 12,
-            muted = true,
-        ),
-        ChatListItem(
-            "+60 12-345 6789",
-            "08/11/2026",
-            LastMessage("Thanks!", status = MessageStatus.DELIVERED),
-            pinned = true,
-        ),
+            "AR",
+            samplePreview("Are we still on for lunch tomorrow? I can book the place near the station"),
+        ).copy(unread = 3) to "09:41",
+        sampleChat("Wei Jie", "WJ", samplePreview("Sent you the slides", fromMe = true)) to "Yesterday",
+        sampleChat("Family", "F", samplePreview("Dinner at 7, don't be late").copy(senderName = "Mum"))
+            .copy(kind = ChatKind.GROUP, unread = 12, muted = true) to "Tuesday",
+        sampleChat("+60 12-345 6789", "", samplePreview("Thanks!", fromMe = true, MessageStatus.DELIVERED))
+            .copy(pinned = true) to "08/11/2026",
     )
 
 private val sending =
     listOf(
-        ChatListItem("Daniel", "09:40", LastMessage("On my way", status = MessageStatus.PENDING)),
-        ChatListItem("Nur Iman", "09:12", LastMessage("See you", status = MessageStatus.FAILED_RETRYABLE)),
+        sampleChat("Daniel", "D", samplePreview("On my way", fromMe = true, MessageStatus.PENDING)) to "09:40",
+        sampleChat(
+            "Nur Iman",
+            "NI",
+            samplePreview("See you", fromMe = true, MessageStatus.FAILED_RETRYABLE),
+        ) to "09:12",
     )

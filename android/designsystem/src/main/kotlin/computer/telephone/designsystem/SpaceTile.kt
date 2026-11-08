@@ -8,69 +8,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
-// SpaceTile is a Space's icon: the first letter of its name on the Space's own colour (C135), or on the monogram grey
+// SpaceTile is a Space's icon: its initial on the Space's own colour (C135), fill and ink, or on the monogram grey
 // until it has one, at an avatar's size. It is decoration: the name beside it says which Space.
 @Composable
 fun SpaceTile(
-    name: String,
-    tint: SpaceTint?,
+    initial: String,
     size: AvatarSize,
     modifier: Modifier = Modifier,
+    fill: Color = TelephoneTheme.colors.contentAvatarFill,
+    ink: Color = TelephoneTheme.colors.contentAvatarInitials,
 ) {
-    val colors = TelephoneTheme.colors
     Row(modifier) {
-        Monogram(
-            text = initials(name).take(1),
-            symbol = Symbols.stacks,
-            size = size.dp,
-            ink = tint?.ink(colors) ?: colors.contentAvatarInitials,
-            fill = tint?.fill(colors) ?: colors.contentAvatarFill,
-        )
+        Monogram(text = initial, symbol = Symbols.stacks, size = size.dp, ink = ink, fill = fill)
     }
-}
-
-// The colours a Space may take.
-enum class SpaceTint {
-    Blue,
-    Orange,
-    Green,
-    Purple,
-    Pink,
-    Teal,
-    ;
-
-    internal fun fill(colors: TokenColors): Color =
-        when (this) {
-            Blue -> colors.contentSpaceBlueFill
-            Orange -> colors.contentSpaceOrangeFill
-            Green -> colors.contentSpaceGreenFill
-            Purple -> colors.contentSpacePurpleFill
-            Pink -> colors.contentSpacePinkFill
-            Teal -> colors.contentSpaceTealFill
-        }
-
-    internal fun ink(colors: TokenColors): Color =
-        when (this) {
-            Blue -> colors.contentSpaceBlueInk
-            Orange -> colors.contentSpaceOrangeInk
-            Green -> colors.contentSpaceGreenInk
-            Purple -> colors.contentSpacePurpleInk
-            Pink -> colors.contentSpacePinkInk
-            Teal -> colors.contentSpaceTealInk
-        }
 }
 
 @BoardPreviews
 @Composable
 private fun SpaceTilePreview() {
-    val names = listOf("Family", "Office", "Garden", "Studio", "Pals", "Team")
+    val colors = TelephoneTheme.colors
+    val tiles =
+        listOf(
+            Triple("F", colors.contentSpaceBlueFill, colors.contentSpaceBlueInk),
+            Triple("O", colors.contentSpaceOrangeFill, colors.contentSpaceOrangeInk),
+            Triple("G", colors.contentSpaceGreenFill, colors.contentSpaceGreenInk),
+            Triple("S", colors.contentSpacePurpleFill, colors.contentSpacePurpleInk),
+            Triple("P", colors.contentSpacePinkFill, colors.contentSpacePinkInk),
+            Triple("T", colors.contentSpaceTealFill, colors.contentSpaceTealInk),
+        )
     Board(Page.Screen) {
         Sample("Each colour, at the list size") {
             Row(
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.item),
             ) {
-                SpaceTint.entries.forEachIndexed { index, tint -> SpaceTile(names[index], tint, AvatarSize.List) }
+                tiles.forEach { (initial, fill, ink) -> SpaceTile(initial, AvatarSize.List, fill = fill, ink = ink) }
             }
         }
         Sample("No colour yet, and the header size") {
@@ -79,8 +51,13 @@ private fun SpaceTilePreview() {
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Layout.item),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SpaceTile("Book club", tint = null, AvatarSize.List)
-                SpaceTile("Family", SpaceTint.Green, AvatarSize.Header)
+                SpaceTile("B", AvatarSize.List)
+                SpaceTile(
+                    "F",
+                    AvatarSize.Header,
+                    fill = colors.contentSpaceGreenFill,
+                    ink = colors.contentSpaceGreenInk,
+                )
             }
         }
     }

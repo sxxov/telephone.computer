@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import computer.telephone.coreclient.TimelineRow
 
 // SuggestionGroup is a message worth replying to with its replies under it (SU-2): one unlabelled group that holds the
 // message, then a real reply if the source links one, then two suggestions, the first in full with its own Send and the
@@ -52,6 +53,7 @@ fun SuggestionGroup(
     ) {
         MessageBody(
             target.message,
+            target.time,
             fills = true,
             modifier =
                 Modifier
@@ -73,10 +75,12 @@ fun SuggestionGroup(
     }
 }
 
-// What a person is replying to: the message, and the real reply the source links to it, if any.
+// What a person is replying to: the message as the core gives it, and its time as the timeline formats it; and the real
+// reply the source links to it, if any, drawn as a quote.
 data class ReplyTarget(
-    val message: Message,
-    val realReply: QuoteContent? = null,
+    val message: TimelineRow,
+    val time: String,
+    val realReply: TimelineRow.Quote.Message? = null,
 )
 
 // What the person can do with suggested replies: fill the composer with one (onInsert), send the first of a group
@@ -168,7 +172,7 @@ private fun SuggestionGroupPreview() {
     Board(Page.Conversation) {
         Sample("Two suggestions: the first with Send, the second fading into the sheet") {
             SuggestionGroup(
-                ReplyTarget(Message("Are we still on for lunch tomorrow?", "09:38")),
+                ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
                 listOf("Yes! 12:15 at the usual place?", "Can we push it to Friday instead?"),
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),
@@ -177,8 +181,9 @@ private fun SuggestionGroupPreview() {
         Sample("A real reply first, in a group") {
             SuggestionGroup(
                 ReplyTarget(
-                    Message("Can someone pick up the cake?", "18:06", sender = "Daniel"),
-                    realReply = QuoteContent("You replied", "I'll get it on the way"),
+                    sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
+                    "18:06",
+                    realReply = TimelineRow.Quote.Message(fromMe = true, text = "I'll get it on the way"),
                 ),
                 listOf("I'll grab candles too", "What time should I be there?"),
                 actions,
@@ -187,7 +192,7 @@ private fun SuggestionGroupPreview() {
         }
         Sample("Suggestions still arriving") {
             SuggestionGroup(
-                ReplyTarget(Message("Did you see the email from the landlord?", "20:14")),
+                ReplyTarget(sampleRow("Did you see the email from the landlord?"), "20:14"),
                 suggestions = null,
                 actions,
                 Modifier.padding(horizontal = Tokens.Layout.screenMarginList),

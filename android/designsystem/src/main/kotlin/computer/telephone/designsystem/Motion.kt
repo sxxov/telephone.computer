@@ -143,7 +143,8 @@ private fun ContentSwitchPreview() {
 @Composable
 private fun SwitchedRow(arrived: Boolean) {
     ChatListRow(
-        ChatListItem("Aisyah Rahman", "09:41", LastMessage("See you at the station"), unread = 2),
+        sampleChat("Aisyah Rahman", "AR", samplePreview("See you at the station")).copy(unread = 2),
+        "09:41",
         Modifier
             .background(TelephoneTheme.colors.surfaceScreenRaised)
             .padding(horizontal = Tokens.Layout.screenMarginList),

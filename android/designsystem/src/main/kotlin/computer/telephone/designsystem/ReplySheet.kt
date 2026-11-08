@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import computer.telephone.coreclient.TimelineRow
 
 // ReplySheet takes over from a suggestion group, with the composer still under it (SU-3): the message, any real reply,
 // three options each with the line that says where it came from, and the Ask field, which asks for options of the
@@ -55,6 +56,7 @@ fun ReplySheet(
         Grabber(actions.onCollapse)
         MessageBody(
             target.message,
+            target.time,
             fills = true,
             modifier =
                 Modifier.padding(
@@ -65,7 +67,7 @@ fun ReplySheet(
         )
         target.realReply?.let { Quote(it, on = QuoteSurface.Bubble, modifier = Modifier.fillMaxWidth()) }
         Skeleton(active = options == null) {
-            val rows = options ?: List(SKELETON_OPTIONS) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
+            val rows = options ?: List(Tokens.Count.skeletonOptions) { ReplyOption(SKELETON_REPLY, SKELETON_SOURCE) }
             rows.forEachIndexed { index, option -> OptionRow(option, last = index == rows.lastIndex, actions) }
         }
         TextField(
@@ -151,8 +153,7 @@ private fun OptionRow(
     }
 }
 
-// What the sheet shows while its options arrive: three rows, each with a typical source line.
-private const val SKELETON_OPTIONS = 3
+// What the sheet shows while its options arrive: Count.skeletonOptions rows, each with a typical source line.
 private const val SKELETON_SOURCE = "From 2 memories"
 
 @BoardPreviews
@@ -162,7 +163,7 @@ private fun ReplySheetPreview() {
     Board(Page.Conversation) {
         Sample("Three options, each with where it came from") {
             ReplySheet(
-                ReplyTarget(Message("Are we still on for lunch tomorrow?", "09:38")),
+                ReplyTarget(sampleRow("Are we still on for lunch tomorrow?"), "09:38"),
                 listOf(
                     ReplyOption("Yes! 12:15 at the usual place?", "From 2 memories · Family"),
                     ReplyOption("Can we push it to Friday instead?", "From 1 memory · Family"),
@@ -175,8 +176,9 @@ private fun ReplySheetPreview() {
         Sample("A real reply, and the options still arriving") {
             ReplySheet(
                 ReplyTarget(
-                    Message("Can someone pick up the cake?", "18:06", sender = "Daniel"),
-                    realReply = QuoteContent("You replied", "I'll get it on the way"),
+                    sampleRow("Can someone pick up the cake?").copy(senderName = "Daniel"),
+                    "18:06",
+                    realReply = TimelineRow.Quote.Message(fromMe = true, text = "I'll get it on the way"),
                 ),
                 options = null,
                 rememberTextFieldState("make it shorter"),

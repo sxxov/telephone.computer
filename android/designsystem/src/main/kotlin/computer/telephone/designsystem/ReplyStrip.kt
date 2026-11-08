@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -20,14 +19,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import computer.telephone.coreclient.TimelineRow
 
 // ReplyStrip stands above the composer while the person replies to a message (SU-3): the quote, the count of suggested
 // replies when there are any, which reopens the reply sheet, and Close, which ends the reply. It is the only reply
-// indicator, on the canvas's quiet fill as the message field is. suggestions is how many suggested replies the message
-// has: 0 shows no count.
+// indicator, on the canvas's quiet fill and in the shape of the message field. quote is the message replied to, and
+// suggestions how many suggested replies it has: 0 shows no count.
 @Composable
 fun ReplyStrip(
-    quote: QuoteContent,
+    quote: TimelineRow.Quote.Message,
     onOpen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -38,7 +38,7 @@ fun ReplyStrip(
         modifier =
             modifier
                 .padding(horizontal = Tokens.Space.x3)
-                .background(colors.surfaceConversationQuiet, RoundedCornerShape(Tokens.Size.hit / 2))
+                .background(colors.surfaceConversationQuiet, fieldShape)
                 .padding(start = Tokens.Space.x2, top = Tokens.Space.x1, bottom = Tokens.Space.x1),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x1),
         verticalAlignment = Alignment.CenterVertically,
@@ -89,14 +89,18 @@ private fun ReplyStripPreview() {
     Board(Page.Conversation) {
         Sample("Replying, with three suggestions") {
             ReplyStrip(
-                QuoteContent("Aisyah Rahman", "Are we still on for lunch tomorrow?"),
+                TimelineRow.Quote.Message(senderName = "Aisyah Rahman", text = "Are we still on for lunch tomorrow?"),
                 onOpen = {},
                 onClose = {},
                 suggestions = 3,
             )
         }
         Sample("Replying, with none") {
-            ReplyStrip(QuoteContent("You", "I'll be there at 12:15"), onOpen = {}, onClose = {})
+            ReplyStrip(
+                TimelineRow.Quote.Message(fromMe = true, text = "I'll be there at 12:15"),
+                onOpen = {},
+                onClose = {},
+            )
         }
     }
 }
