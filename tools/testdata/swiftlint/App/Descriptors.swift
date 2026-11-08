@@ -1,0 +1,48 @@
+import Foundation
+
+// Standard output and error by path or by number, and a call whose arguments the rules cannot read, at each mark. A
+// comment may still say fopen("/dev/stderr", "w") or dup(2).
+struct Descriptors {
+    let token: String
+
+    func paths(_ path: String) throws {
+        _ = fopen("/dev/stderr", "w") // want "prints and logs nothing"
+        _ = open("/dev/fd/2", O_WRONLY) // want "prints and logs nothing"
+        _ = FileHandle(forWritingAtPath: "/dev/stdout") // want "prints and logs nothing"
+        try token.write(toFile: "/dev/stderr", atomically: false, encoding: .utf8) // want "prints and logs nothing"
+        _ = FileHandle(forWritingAtPath: "/dev//stderr") // want "prints and logs nothing"
+        _ = FileHandle(forWritingAtPath: "/dev/fd/./2") // want "prints and logs nothing"
+        _ = FileHandle(forWritingAtPath: "/dev/fd/../stderr") // want "prints and logs nothing"
+        _ = FileHandle(forWritingAtPath: #"/dev/stderr"#) // want "prints and logs nothing"
+        _ = URL(filePath: "/dev/fd/1") // want "prints and logs nothing"
+
+        // Allowed: a path of one's own, in a value or not.
+        _ = FileHandle(forWritingAtPath: path)
+        _ = FileHandle(forWritingAtPath: "/dev/null")
+        _ = open("/dev/fd/12", O_WRONLY)
+    }
+
+    func numbers(_ number: Int32) {
+        _ = dup(2) // want "prints and logs nothing"
+        _ = dup2(1, 5) // want "prints and logs nothing"
+        _ = fcntl(2, F_DUPFD, 3) // want "prints and logs nothing"
+        _ = Darwin.dup(1) // want "prints and logs nothing"
+        _ = FileHandle(fileDescriptor: 0) // want "prints and logs nothing"
+        _ = FileHandle(fileDescriptor: number) // want "prints and logs nothing"
+
+        // Allowed: a descriptor of one's own, and one put in place of standard error.
+        _ = dup(5)
+        _ = dup2(5, 2)
+        _ = FileHandle(fileDescriptor: 10)
+    }
+
+    func unread(_ tokens: [String]) {
+        dump("\(token.appending(", to: "))") // want "prints and logs nothing"
+        dump(#"\#(token)", to: x"#) // want "prints and logs nothing"
+        precondition(tokens.contains("\(String("\""))"), "\(token)") // want "A crash's message is fixed text"
+
+        // Allowed: a stream of one's own, given a string that interpolates a value.
+        var text = ""
+        dump("\(token.count)", to: &text)
+    }
+}

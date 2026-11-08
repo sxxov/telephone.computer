@@ -1,7 +1,7 @@
 import Foundation
 
 // Standard output and error, and syslog, written straight to, at each mark: Foundation alone brings every name below.
-// A comment may still say fputs(token, stderr), and a string may hold "/dev/stderr".
+// A comment may still say fputs(token, stderr), and a string may hold "stderr".
 struct Stdio {
     let token: String
 
