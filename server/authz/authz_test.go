@@ -287,8 +287,9 @@ func TestAnAssignmentFundsOnlyItsChat(t *testing.T) {
 	}
 	// no product code writes an empty chat key: requests' chat keys are 64 hex digits
 	if err := f.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO space_assignments (space_id, owner_id, chat_key, assigned_at) "+
-			"VALUES (?, ?, '', 5)", family, ben)
+		_, err := controldb.New(tx).AssignChat(ctx, controldb.AssignChatParams{
+			SpaceID: family, OwnerID: ben, ChatKey: "", AssignedAt: 5,
+		})
 		return err
 	}); err != nil {
 		t.Fatal(err)
