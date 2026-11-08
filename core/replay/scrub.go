@@ -1,7 +1,6 @@
 package replay
 
 import (
-	"encoding/binary"
 	"errors"
 	"math"
 	"strconv"
@@ -142,7 +141,8 @@ func (s *Scrubber) integer(n int64, f field, limit uint64) int64 {
 		return 0
 	case mapID:
 		if n < 0 {
-			return -int64(s.idNumber(magnitude(n), limit))
+			// A signed type holds one more negative value than positive: the least's magnitude is limit+1.
+			return -int64(s.idNumber(magnitude(n), min(limit, math.MaxInt64)+1))
 		}
 		return int64(s.idNumber(uint64(n), limit))
 	case rebaseTime:
@@ -181,19 +181,23 @@ func magnitude(n int64) uint64 {
 	return uint64(-(n + 1)) + 1
 }
 
-// idNumber maps an integer id as digits does a run of digits, so the same
-// number maps alike in an integer and in a JID or text; one that would not
-// fit its type maps to a keyed value that does. Zero, "unset", stays.
+// idNumber maps an integer id as digits does its decimal, so a number maps
+// alike in an integer and in a JID or text wherever that fits the integer's
+// type, limit being the largest value it holds. Where it does not fit, the
+// map walks on through the digit permutation until it does: a walk
+// restricted to the values a type holds is a permutation of them, so the ids
+// of a type still map one to one. Zero, "unset", stays, and nothing else
+// maps to it. An n above limit, which no walk returns to, is zeroed.
 func (s *Scrubber) idNumber(n, limit uint64) uint64 {
-	if n == 0 {
+	if n == 0 || n > limit {
 		return 0
 	}
 	decimal := strconv.FormatUint(n, 10)
-	mapped, err := strconv.ParseUint(s.digits(decimal), 10, 64)
-	if err != nil || mapped > limit || mapped == 0 {
-		mapped = binary.BigEndian.Uint64(s.keystream("number", decimal, 8))%limit + 1
+	for mapped := s.digits(decimal); ; mapped = s.digits(mapped) {
+		if value, err := strconv.ParseUint(mapped, 10, 64); err == nil && value <= limit {
+			return value
+		}
 	}
-	return mapped
 }
 
 // rebaseUnix moves a Unix time in seconds, milliseconds, microseconds or

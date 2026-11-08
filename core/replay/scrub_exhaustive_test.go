@@ -343,6 +343,29 @@ func sortedLines(set map[string]bool) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
+// A phone number planted in every integer field of 32 bits or more survives the scrub only in a field the reviewed
+// structure list names: a count, a length, a duration or an enumeration, whose value says nothing of a person. An id
+// maps and a time rebases, so neither may appear there. A field a whatsmeow bump adds, or a rule change that lets a
+// number through, shows up as a diff of the list, which the security engineer reviews.
+func TestAPhoneNumberSurvivesOnlyInAReviewedStructureField(t *testing.T) {
+	t.Parallel()
+	scrubber := NewScrubber(testKey, testBase)
+	f, out, err := filledAndScrubbed(shapePhone, scrubber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.phones) == 0 {
+		t.Fatal("no integer field took a phone number")
+	}
+	found, survived := tokens(out), map[string]bool{}
+	for phone, path := range f.phones {
+		if found[phone] {
+			survived[path] = true
+		}
+	}
+	goldentest.Check(t, "testdata/structure-fields.golden", sortedLines(survived))
+}
+
 func TestScrubIsDeterministicForAKeyAndDiffersAcrossKeys(t *testing.T) {
 	t.Parallel()
 	_, values, err := filledValues(shapeText)

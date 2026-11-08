@@ -20,7 +20,7 @@ import (
 // is unique, and it remembers the field each went into, so a test can say
 // where a survivor came from. Its shape decides what the strings look like.
 // The plants do not follow the scrubber's rules: every integer of 32 bits or
-// more holds a real time, whatever its name.
+// more holds a real time, whatever its name, or in shapePhone a phone number.
 type planter struct {
 	shape   fillShape
 	counter int
@@ -35,6 +35,8 @@ type planter struct {
 	users   []string
 	times   map[string]string
 	floats  []string
+	// phones are the phone-shaped integers shapePhone planted, by decimal, with their field's path.
+	phones map[string]string
 }
 
 type fillShape int
@@ -47,13 +49,19 @@ const (
 	shapeJID
 	// shapeText plants sentences with a mention and a phone number.
 	shapeText
+	// shapePhone plants tokens, as shapeToken does, and a phone number in every integer of 32 bits or more, so an
+	// integer field that keeps one shows itself.
+	shapePhone
 )
 
 // tokenPrefix starts every planted token, so a test finds them in output.
 const tokenPrefix = "Qv"
 
 func newPlanter(shape fillShape, depth int) *planter {
-	return &planter{shape: shape, depth: depth, planted: map[string]string{}, keep: map[string]bool{}, times: map[string]string{}}
+	return &planter{
+		shape: shape, depth: depth, planted: map[string]string{}, keep: map[string]bool{}, times: map[string]string{},
+		phones: map[string]string{},
+	}
 }
 
 func (p *planter) next() int {
@@ -84,7 +92,7 @@ func (p *planter) str(at field) string {
 		value = p.user() + "@s.whatsapp.net"
 	case shapeText:
 		value = fmt.Sprintf("Quokka%d tells @%s the code Zebra%d", p.next(), p.user(), p.next())
-	case shapeToken:
+	case shapeToken, shapePhone:
 		fallthrough
 	default:
 		value = p.token(at)
@@ -143,11 +151,26 @@ func (p *planter) integer(at field, bits int) int64 {
 	if bits < 32 {
 		return int64(p.next() % 100)
 	}
+	if p.shape == shapePhone {
+		return p.phone(at, bits)
+	}
 	unit := 0
 	if bits == 64 {
 		unit = p.counter % 4
 	}
 	n, _ := strconv.ParseInt(p.unix(at.path, unit), 10, 64)
+	return n
+}
+
+// phone plants a unique phone number that fits an integer of bits: a Malaysian mobile number in 64 bits
+// (60 19 and seven digits) and a nine-digit national number in 32, below every signed 32-bit limit.
+func (p *planter) phone(at field, bits int) int64 {
+	decimal := fmt.Sprintf("6019%07d", p.next())
+	if bits < 64 {
+		decimal = fmt.Sprintf("19%07d", p.next())
+	}
+	p.phones[decimal] = at.path
+	n, _ := strconv.ParseInt(decimal, 10, 64)
 	return n
 }
 

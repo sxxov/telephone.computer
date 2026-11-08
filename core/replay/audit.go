@@ -21,6 +21,8 @@ var (
 	keptFieldsList string
 	//go:embed testdata/size-fields.golden
 	sizeFieldsList string
+	//go:embed testdata/structure-fields.golden
+	structureFieldsList string
 )
 
 func lineSet(list string) map[string]bool {
@@ -39,6 +41,7 @@ func lineSet(list string) map[string]bool {
 // scrub cannot have written is an anomaly, listed in full.
 type audit struct {
 	kept, sizes map[string]bool
+	structure   map[string]bool // the integer fields where a phone number may survive as structure
 	anomalies   []string
 	tokens      map[string]int // "path value", kept verbatim
 	names       map[string]int // masked names
@@ -50,7 +53,7 @@ type audit struct {
 }
 
 func newAudit() *audit {
-	return &audit{kept: lineSet(keptFieldsList), sizes: lineSet(sizeFieldsList),
+	return &audit{kept: lineSet(keptFieldsList), sizes: lineSet(sizeFieldsList), structure: lineSet(structureFieldsList),
 		tokens: map[string]int{}, names: map[string]int{}, jids: map[string]int{}}
 }
 
@@ -118,23 +121,50 @@ func (a *audit) mapKey(key, path string) string {
 	return key
 }
 
+// integer checks an integer against the scrubber's own rule for it (integerRule), so which rule wins, a zeroed field
+// before an id's name, is decided in one place: a zeroed field holds 0, an id anything, and any other integer no real
+// time, unless the reviewed list makes its field a size.
 func (a *audit) integer(n int64, f field, limit uint64) int64 {
-	switch {
-	case n == 0:
-	case isZeroed(f):
+	switch integerRule(f, n, limit) {
+	case zeroValue:
 		a.notZero(f, strconv.FormatInt(n, 10))
-	case isIDName(f.name):
-	case limit >= math.MaxInt32 && readsAsRealTime(n) && (!a.sizes[f.path] || n >= maxSize):
-		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
+	case mapID:
+	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapName, mapSecret, fillText, rebaseTime, keepSize,
+		dropValue, nestedSync, errorKind:
+		a.realTime(n, f, limit)
+	default: // structure, which the scrub leaves as it is
+		a.realTime(n, f, limit)
+		if (n >= minPhoneNumber || n <= -minPhoneNumber) && !a.structure[f.path] {
+			a.flag(f.path, "a number of a phone number's length in a field off the reviewed structure list",
+				strconv.FormatInt(n, 10))
+		}
 	}
 	return n
 }
 
+// minPhoneNumber is the least integer the review reads as a phone number when the scrub left it as structure: nine
+// digits, a national number with its country code.
+const minPhoneNumber = 1e8
+
+// realTime flags n if it reads as a real time, unless the reviewed list makes its field a size and n is one.
+func (a *audit) realTime(n int64, f field, limit uint64) {
+	if limit >= math.MaxInt32 && readsAsRealTime(n) && (!a.sizes[f.path] || n >= maxSize) {
+		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
+	}
+}
+
+// unsigned is integer for an unsigned integer, by unsignedRule: one above every signed value is no time, and only a
+// zeroed field's is checked.
 func (a *audit) unsigned(n uint64, f field, limit uint64) uint64 {
 	if n <= math.MaxInt64 {
 		a.integer(int64(n), f, limit)
-	} else if isZeroed(f) {
+		return n
+	}
+	switch unsignedRule(f, n, limit) {
+	case zeroValue:
 		a.notZero(f, strconv.FormatUint(n, 10))
+	case keepToken, keepMIME, keepEmoji, emojiFiller, mapJID, mapID, mapName, mapSecret, fillText, rebaseTime,
+		keepSize, dropValue, nestedSync, errorKind:
 	}
 	return n
 }

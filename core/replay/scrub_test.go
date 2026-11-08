@@ -369,3 +369,20 @@ func TestAnErrorIsItsSentinelAndAServerErrorKeepsItsCode(t *testing.T) {
 		}
 	}
 }
+
+// The review holds a recording to the reviewed structure list too: an integer of a phone number's length that the
+// rules leave as it is passes only in a field the list names, so a field no plant reached cannot carry a number out.
+func TestTheReviewFlagsAPhoneSizedNumberOffTheStructureList(t *testing.T) {
+	t.Parallel()
+	checks := newAudit()
+	checks.integer(60190000001, field{path: "WACommon.Mention.length", name: "length"}, math.MaxInt64)
+	if len(checks.anomalies) != 0 {
+		t.Fatalf("a listed structure field was flagged: %v", checks.anomalies)
+	}
+	checks.integer(60190000001, field{path: "WACommon.Unlisted.count", name: "count"}, math.MaxInt64)
+	checks.integer(-60190000001, field{path: "WACommon.Unlisted.offset", name: "offset"}, math.MaxInt64)
+	checks.integer(99999999, field{path: "WACommon.Unlisted.small", name: "small"}, math.MaxInt64)
+	if len(checks.anomalies) != 2 || !strings.Contains(checks.anomalies[0], "a phone number's length") {
+		t.Errorf("two phone-sized numbers off the list and one shorter gave %v", checks.anomalies)
+	}
+}

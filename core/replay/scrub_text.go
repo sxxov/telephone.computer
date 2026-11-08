@@ -49,20 +49,6 @@ func (s *Scrubber) keystream(domain, value string, n int) []byte {
 	return out[:n]
 }
 
-// digits maps a run of ASCII digits to another run of the same length. A run
-// that does not start with 0 never maps to one that does.
-func (s *Scrubber) digits(run string) string {
-	stream := s.keystream("digits", run, len(run))
-	out := make([]byte, len(run))
-	for i := range out {
-		out[i] = '0' + stream[i]%10
-	}
-	if run[0] != '0' {
-		out[0] = '1' + stream[0]%9
-	}
-	return string(out)
-}
-
 // whatsAppOwnUser is whether a JID's user is one of WhatsApp's own, which a
 // scrub leaves as it is: its account ("0") and the status broadcast.
 func whatsAppOwnUser(user string) bool {
