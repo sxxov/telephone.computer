@@ -81,6 +81,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-50 | Refuse a tools test path that climbs out of its module | tooling-engineer | — | G4 | todo |
 | V2-51 | Name the timeline test and the jank harness in add-test | test-architect | V2-22 | G3 | todo |
 | V2-52 | Give each row that shows a person its initials | core-engineer | V2-23 | G3 | todo |
+| V2-53 | Rerun a tools test when the packages it loads change | tooling-engineer | — | G4 | todo |
+| V2-54 | Refuse a connection on the content path by its type | tooling-engineer | V2-32 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -651,12 +653,13 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Notes.** `LazyColumn(reverseLayout = true)` with `animateItem()`, `imePadding()` and `imeNestedScroll()`. Measure
   with Macrobenchmark `FrameTimingMetric`.
 
-  Merged at dbe873b6: the timeline, the jank harness on the fake stream, and the benchmark build's own app id. Left:
-  the configuration check that the measured app's id ends in `.benchmark`, since `CompilationMode.Full()` reinstalls
-  it (the security engineer's review), and the desugar_jdk_libs row in `third_party/LICENSING.md`. After V2-23
-  merges, the timeline converts to V2-23's components, with the art director's owed items: "Not sent" without the
-  failure status or Retry, words for status, a blank Waiting preview, the composer's underline and faint fill, text
-  Attach and Send, and a disabled Attach taking V2-23's fill.
+  Merged at dbe873b6 and 704dea83: the timeline, the jank harness on the fake stream, the benchmark build's own app
+  id, the check that the measured APK's id ends in `BENCHMARK_SUFFIX` (`CompilationMode.Full()` reinstalls it), and
+  the desugar_jdk_libs licence row. Left, after V2-23 merges: the timeline converts to V2-23's components, with the
+  art director's owed items ("Not sent" without the failure status or Retry, words for status, a blank Waiting
+  preview, the composer's underline and faint fill, text Attach and Send, and a disabled Attach taking V2-23's fill).
+  In the same round: the check also requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK` becomes
+  public so `android/app/build.gradle.kts` names it (conformance).
 - **Done when.** Jank is within the platform budget on the same stream.
 
 ### V2-23 · Build design system v1
@@ -817,6 +820,24 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   previews pass values. The core fills it from the person's display name, once, beside the code that sets the name.
   Cover names with one word, with emoji, in scripts without case, and empty.
 - **Done when.** Each row's `initials` is set in the core's tests for those cases, and neither app computes initials.
+
+### V2-53 · Rerun a tools test when the packages it loads change
+**Role** tooling-engineer · **RFC** [§10.3](architecture/rfc-v3.md#103-the-rule-ladder)
+- **Goal.** `mise run check` never passes a tools test on a result cached before the code it reads changed.
+- **Notes.** From V2-32's round 4: reimpl's `TestBoundsMatchShared` loads `shared/` through `go list`, which `go test`
+  does not track as the test's input, so a cached pass hid that `DefaultDial` was missing from `reimpl.Bounds`. Only
+  the gate, which runs uncached, would have caught it. Find every tools test that loads packages or reads files
+  outside its own testdata this way, and make each an input `go test` tracks, or run them uncached in `check`.
+- **Done when.** Changing a loaded package without touching the test makes the next `mise run check` rerun it.
+
+### V2-54 · Refuse a connection on the content path by its type
+**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** A socket the content path is handed is refused whatever function hands it over.
+- **Notes.** From V2-32's last security review: `nodisk` refuses named functions and fields, so a future export of a
+  listed module package that returns a dialer or a connection (as round 2's `direct.Dial` did) would pass. On
+  `scope.ContentPath`, refuse any value of type net.Conn, net.Listener or net.PacketConn, and any function value
+  returning one, with `// want` cases for each.
+- **Done when.** Each case is reported, and `mise run check` passes on today's server/llm and server/ingest.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
