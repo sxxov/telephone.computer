@@ -23,4 +23,12 @@ struct Modules {
         Swift
             .precondition(tokens.isEmpty, "the session is gone")
     }
+
+    func otherModules(_ tokens: [String]) {
+        // NSLog after any module's dot, or any value's: no value has a method of that name.
+        UIKit.NSLog("%@", token) // want "prints and logs nothing"
+        UIKit
+            .NSLog("%@", token) // want "prints and logs nothing"
+        _ = tokens.map(UIKit.NSLogv) // want "prints and logs nothing"
+    }
 }

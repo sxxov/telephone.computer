@@ -98,18 +98,19 @@ custom_rules:
   # own (it writes to standard output; its stream is its second argument, labelled to:, read only where its first
   # argument holds no raw string and no string inside an interpolation), and NSLog and NSLogv, called or passed as a
   # value, in backticks or through a module (Swift, Foundation or Darwin, its name spaced from its dot or on the line
-  # before), though a method of those names on a value, one declared, and an argument label are not; importing os or
-  # OSLog, whole or one symbol; and, wherever they are written, os's logging names (Logger, OSLog, OSLogStore,
-  # OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the only imports that bring
-  # those names into scope: Accelerate and MetricKit alone do too. Standard output and error, and syslog, are banned
-  # too, by the names Foundation brings: the streams and their descriptors, FileHandle's two, a descriptor 1 or 2
-  # written as a number to write, writev, pwrite, dup, dup2 or fcntl, a fileDescriptor: label given anything but a
-  # number of 3 or more, C's writers to them, vsyslog and Core Foundation's CFShow; standard_stream_path bans their
-  # paths. A stream of dump's own that writes to standard error is found where it writes.
+  # before), though a method of those names on a value, one declared, and an argument label are not, and NSLog and
+  # NSLogv after any dot too, UIKit.NSLog among them, since no value has a method of those names; importing os or OSLog,
+  # whole or one symbol; and, wherever they are written, os's logging names (Logger, OSLog, OSLogStore, OSSignposter,
+  # os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the only imports that bring those names into
+  # scope: Accelerate and MetricKit alone do too. Standard output and error, and syslog, are banned too, by the names
+  # Foundation brings: the streams and their descriptors, FileHandle's two, a descriptor 1 or 2 written as a number to
+  # write, writev, pwrite, dup, dup2 or fcntl, a fileDescriptor: label given anything but a number of 3 or more, C's
+  # writers to them, vsyslog and Core Foundation's CFShow; standard_stream_path bans their paths. A stream of dump's own
+  # that writes to standard error is found where it writes.
   print_or_log:
     name: Print or log
     regex: >-
-      (?=`?(?:print|debugPrint|dump|NSLog|write|pwrite|dup|fcntl))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))(?:`?(?:print|debugPrint)`?(?![\w`]|\s*:)|`?dump`?(?![\w`]|\s*:|\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++,\s*to\s*:)|`?NSLogv?`?(?![\w`]|\s*:)|`?(?:write|writev|pwrite|dup|dup2|fcntl)`?\s*\(\s*[12]\s*[,)])|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr)\b|\bfileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\b)
+      (?=`?(?:print|debugPrint|dump|write|pwrite|dup|fcntl))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)\s{0,100}\.\s{0,100}))(?:`?(?:print|debugPrint)`?(?![\w`]|\s*:)|`?dump`?(?![\w`]|\s*:|\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++,\s*to\s*:)|`?(?:write|writev|pwrite|dup|dup2|fcntl)`?\s*\(\s*[12]\s*[,)])|(?<![\w`]|func\s)`?NSLogv?`?(?![\w`]|\s*:)|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr)\b|\bfileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\b)
     excluded_match_kinds: *code
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error
