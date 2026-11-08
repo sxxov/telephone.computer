@@ -39,6 +39,9 @@ const (
 	// members run to some hundreds of kilobytes for a user with thousands of chats assigned one by one; the bound holds
 	// several times that, and keeps a broken server from making the core read without end.
 	answerBytesMax = 4 << 20
+	// deltaSecondsMax is the most delta-seconds, such as a max-age, that a cache counts: RFC 9111 §1.2.2 has it take
+	// 2^31 for any greater value, or one it cannot hold.
+	deltaSecondsMax = 1 << 31
 )
 
 // Client is the core's server client: the Connect clients generated from schema/api, over one HTTP client, each call
@@ -87,8 +90,7 @@ func (c *Client) GetState(ctx context.Context, etag string) (*apiv1.GetStateResp
 }
 
 // maxAge is how long an answer holds, as its Cache-Control's max-age names it (RFC 9111 §5.2.2.1): its delta-seconds,
-// digits only, up to 2^31 seconds, the most a cache need count; or 0, read again before the next use, when it names
-// none or no number.
+// digits only, up to deltaSecondsMax; or 0, read again before the next use, when it names none or no number.
 func maxAge(header http.Header) time.Duration {
 	for _, value := range header.Values("Cache-Control") {
 		for directive := range strings.SplitSeq(value, ",") {
@@ -101,7 +103,7 @@ func maxAge(header http.Header) time.Duration {
 			if err != nil && (!errors.Is(err, strconv.ErrRange) || strings.Trim(seconds, "0123456789") != "") {
 				return 0
 			}
-			return time.Duration(min(n, 1<<31)) * time.Second
+			return time.Duration(min(n, deltaSecondsMax)) * time.Second
 		}
 	}
 	return 0
