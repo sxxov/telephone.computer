@@ -103,7 +103,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		h2 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(newer), Context: wires(older)}))
 		h1 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(older)}))
 		accepted, err1 := answer(h2, pendingAfter(time.Minute))
-		down, err2 := refuse(h1, http.StatusServiceUnavailable, connect.CodeUnavailable, nil)
+		down, err2 := refuse(h1, connect.CodeUnavailable, nil)
 		retried, err3 := answer(h1, receipt)
 		acknowledged, err4 := answer(h2, receipt)
 		if err := errors.Join(err1, err2, err3, err4); err != nil {

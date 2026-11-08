@@ -95,9 +95,10 @@ func answer(at time.Time, res *apiv1.UploadWindowResponse) (httpstub.Exchange, e
 	if err != nil {
 		return httpstub.Exchange{}, err
 	}
-	response := httpstub.Response{Status: http.StatusServiceUnavailable,
-		Header: http.Header{"Content-Type": {"application/json"}},
-		Body:   fmt.Appendf(nil, `{"code":%q}`, connect.CodeUnavailable.String())}
+	response, err := httpstub.ConnectError(connect.NewError(connect.CodeUnavailable, errors.New("down")))
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
 	if res != nil {
 		b, err := proto.Marshal(res)
 		if err != nil {

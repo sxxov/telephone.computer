@@ -75,14 +75,15 @@ func answer(req *apiv1.UploadWindowRequest, res *apiv1.UploadWindowResponse) (ht
 		Header: http.Header{"Content-Type": {"application/proto"}}, Body: body})
 }
 
-// refuse is the server refusing an upload of req with code, in HTTP status, as Connect's protocol writes an error, and
-// with header's fields too.
-func refuse(req *apiv1.UploadWindowRequest, status int, code connect.Code, header http.Header,
-) (httpstub.Exchange, error) {
-	fields := http.Header{"Content-Type": {"application/json"}}
-	maps.Copy(fields, header)
-	return exchange(req, httpstub.Response{Status: status, Header: fields,
-		Body: fmt.Appendf(nil, `{"code":%q}`, code.String())})
+// refuse is the server refusing an upload of req with code, as Connect writes the error, with header's fields too.
+func refuse(req *apiv1.UploadWindowRequest, code connect.Code, header http.Header) (httpstub.Exchange, error) {
+	refused := connect.NewError(code, errors.New("refused"))
+	maps.Copy(refused.Meta(), header)
+	res, err := httpstub.ConnectError(refused)
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
+	return exchange(req, res)
 }
 
 // exchange is an upload of req answered by res.

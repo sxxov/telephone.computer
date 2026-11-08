@@ -28,7 +28,7 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		want := uploaded("M1", "M2", "M3")
 		accepted, err1 := answer(want, pendingAfter(time.Minute))
-		down, err2 := refuse(want, http.StatusServiceUnavailable, connect.CodeUnavailable, nil)
+		down, err2 := refuse(want, connect.CodeUnavailable, nil)
 		acknowledged, err3 := answer(want, receipt)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			t.Fatal(err)
@@ -84,10 +84,9 @@ func TestAWindowSurvivesARestartOfTheServerAndIsAcknowledgedOnce(t *testing.T) {
 	})
 }
 
-// answered is an upload of the window uploaded("M1") answered by res, or refused with code in status, with header.
+// answered is an upload of the window uploaded("M1") answered by res, or refused with code, with header.
 type answered struct {
 	res    *apiv1.UploadWindowResponse
-	status int
 	code   connect.Code
 	header http.Header
 }
@@ -96,7 +95,7 @@ func (a answered) exchange() (httpstub.Exchange, error) {
 	if a.res != nil {
 		return answer(uploaded("M1"), a.res)
 	}
-	return refuse(uploaded("M1"), a.status, a.code, a.header)
+	return refuse(uploaded("M1"), a.code, a.header)
 }
 
 func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
@@ -115,12 +114,11 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 			next: 30 * time.Second},
 		"no delay waits at least pendingMin":     {answer: &answered{res: pendingAfter(0)}, next: pendingMin},
 		"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: backoffMin},
-		"a refusal for quota waits its Retry-After": {answer: &answered{status: http.StatusTooManyRequests,
-			code: connect.CodeResourceExhausted, header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
-		"a server that is down waits a backoff": {answer: &answered{status: http.StatusServiceUnavailable,
-			code: connect.CodeUnavailable}, next: backoffMin},
-		"a revoked session leaves it due": {answer: &answered{status: http.StatusUnauthorized,
-			code: connect.CodeUnauthenticated}, code: connect.CodeUnauthenticated},
+		"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
+			header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
+		"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
+		"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
+			code: connect.CodeUnauthenticated},
 		"signed out, nothing is sent": {host: host{}, err: ErrSignedOut},
 		"a keychain that cannot be read sends nothing, and is not signed out": {host: host{token: "t", locked: true},
 			err: errLocked},
