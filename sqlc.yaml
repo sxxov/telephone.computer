@@ -27,6 +27,9 @@ sql:
         overrides:
           - column: message.status
             go_type: { import: telephone.computer/core/api/gen/core/v1, type: MessageStatus }
+          # Only the sanitizer makes a row's markup.
+          - column: message.markup
+            go_type: { import: telephone.computer/core/bridge/markup, type: HTML }
           - column: message.from_me
             go_type: bool
           - column: message.deleted

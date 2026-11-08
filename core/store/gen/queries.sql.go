@@ -10,6 +10,7 @@ import (
 	"database/sql"
 
 	core "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge/markup"
 )
 
 const account = `-- name: Account :one
@@ -297,7 +298,7 @@ UPDATE message SET text = ?, markup = ?, edited_ts = ? WHERE rowid = ?
 
 type EditMessageParams struct {
 	Text     string
-	Markup   string
+	Markup   markup.HTML
 	EditedTs int64
 	Rowid    int64
 }
@@ -319,7 +320,7 @@ WHERE chat_id = ?5 AND source_id = ?6 AND part = ?7
 
 type EditPartParams struct {
 	Text      string
-	Markup    string
+	Markup    markup.HTML
 	MediaJson string
 	EditedTs  int64
 	ChatID    int64
@@ -387,7 +388,7 @@ type InsertMessageParams struct {
 	Sender    string
 	FromMe    bool
 	Text      string
-	Markup    string
+	Markup    markup.HTML
 	ReplyTo   string
 	MediaJson string
 	Status    core.MessageStatus

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 
 	core "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge/markup"
 )
 
 type Account struct {
@@ -47,7 +48,7 @@ type Message struct {
 	Sender    string
 	FromMe    bool
 	Text      string
-	Markup    string
+	Markup    markup.HTML
 	ReplyTo   string
 	MediaJson string
 	Status    core.MessageStatus

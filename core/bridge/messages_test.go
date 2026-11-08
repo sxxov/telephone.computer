@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge/markup"
 	coredb "telephone.computer/core/store/gen"
 	"telephone.computer/shared/sqlitetest"
 )
@@ -111,7 +112,7 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 		"formatted text keeps only the markup the timeline draws": {
 			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, &event.MessageEventContent{MsgType: event.MsgText,
 				Body: "bold", Format: event.FormatHTML, FormattedBody: `<b onclick="x()">bold</b><script>x()</script>`})},
-			want:   []coredb.Message{with(received("m1", 1, "bold"), func(m *coredb.Message) { m.Markup = "<b>bold</b>" })},
+			want:   []coredb.Message{with(received("m1", 1, "bold"), func(m *coredb.Message) { m.Markup = markup.Of("<b>bold</b>") })},
 			unread: 1,
 		},
 		"an edit replaces the part's text": {

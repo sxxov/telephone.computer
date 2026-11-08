@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
+	"telephone.computer/core/bridge/markup"
 	coredb "telephone.computer/core/store/gen"
 )
 
@@ -26,28 +27,32 @@ func sourceID[T ~string](message T) sql.NullString {
 }
 
 // content is a message part's content as its row holds it.
-type content struct{ text, markup, media string }
+type content struct {
+	text   string
+	markup markup.HTML
+	media  string
+}
 
 // contentOf reads a part's Matrix content. A media part's text and markup are its caption's; its media is the
 // content's media fields in upstream's own encoding, which name the network's media by content URI.
 func contentOf(c *event.MessageEventContent) (content, error) {
 	if c.URL == "" && c.File == nil {
-		var markup string
+		var formatted markup.HTML
 		if c.Format == event.FormatHTML && c.FormattedBody != "" {
-			markup = Markup(c.FormattedBody)
+			formatted = markup.Of(c.FormattedBody)
 		}
-		return content{text: c.Body, markup: markup}, nil
+		return content{text: c.Body, markup: formatted}, nil
 	}
 	media, err := json.Marshal(&event.MessageEventContent{MsgType: c.MsgType, URL: c.URL, File: c.File, Info: c.Info,
 		FileName: c.GetFileName()})
 	if err != nil {
 		return content{}, err
 	}
-	var markup string
-	if formatted := c.GetFormattedCaption(); formatted != "" {
-		markup = Markup(formatted)
+	var formatted markup.HTML
+	if caption := c.GetFormattedCaption(); caption != "" {
+		formatted = markup.Of(caption)
 	}
-	return content{text: c.GetCaption(), markup: markup, media: string(media)}, nil
+	return content{text: c.GetCaption(), markup: formatted, media: string(media)}, nil
 }
 
 // insertPart writes a message part bridgev2 sent, unless the chat holds it already, and reports whether it wrote it.
