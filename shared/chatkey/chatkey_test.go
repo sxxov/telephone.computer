@@ -49,11 +49,15 @@ func TestOfMatchesTheKeysBothFormerImplementationsAgreedOn(t *testing.T) {
 	}
 }
 
-// The canonical ids of WhatsApp chats were computed by the server's former TypeScript canonicalChatId, which shared
-// only WhatsApp groups; the connectors share exactly those of WhatsApp's chats, so their ids stay.
+// The canonical ids of WhatsApp groups and direct chats were computed by the server's former TypeScript
+// canonicalChatId, which shared only WhatsApp groups, so their ids stay. mautrix-whatsapp also gives no receiver to a
+// Channel (an @newsletter chat), so a Channel is shared as bridgev2 makes it, where the former code kept it its chat
+// key. A direct chat's LID re-ID keeps its old room, and so its chat key, as a chat of its own.
 func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 	t.Parallel()
 	const group = "6aa036cebd4335029fde6d9e50674ad6c6533e90127f37b80cd7033af4ab335c"
+	// sha256 of "canonical_chat.v1", a NUL, then ["whatsapp",null,"120363000000000002@newsletter"].
+	const channel = "b1b5a90cdeaffd89108584550e94e21910109007d646f1ec30479ba15a553280"
 	cases := []struct {
 		name, network, accountID, conversationID string
 		shared                                   bool
@@ -63,6 +67,11 @@ func TestCanonicalIDSharesOnlyPortalsWithNoReceiver(t *testing.T) {
 		{
 			"the same WhatsApp group on another account", "whatsapp", "60198765432", "120363000000000001@g.us", true,
 			group,
+		},
+		{"a WhatsApp Channel", "whatsapp", "60123456789", "120363000000000002@newsletter", true, channel},
+		{
+			"the same WhatsApp Channel on another account", "whatsapp", "60198765432", "120363000000000002@newsletter",
+			true, channel,
 		},
 		{
 			"a WhatsApp direct chat is its chat key", "whatsapp", "60123456789", "60111111111@s.whatsapp.net", false,

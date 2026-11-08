@@ -36,6 +36,7 @@ type Chat struct {
 	LastSeq      int64
 	SortTs       int64
 	Capabilities string
+	Shared       bool
 }
 
 type Message struct {

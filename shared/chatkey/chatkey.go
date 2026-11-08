@@ -18,9 +18,10 @@ func Of(network, accountID, conversationID string) string {
 
 // CanonicalID is the conversation every participant shares, so members of one group on different accounts share its
 // suggestion targets and doorbells. Whether a conversation is shared is the network connector's call, which bridgev2
-// carries in the portal's key: shared is PortalKey.Receiver == "". A shared portal's id names the conversation itself,
-// the same for every member's login (a WhatsApp group's JID, a Messenger group's thread id), so it is named by its
-// network and portal id. A portal with a receiver is one login's view of a conversation, such as a direct chat, whose
+// carries in the portal's key: shared is PortalKey.Receiver == "". The core reads it from its chat row, where the
+// Matrix side writes it as it makes the chat's room, and never takes it from a client. A shared portal's id names the
+// conversation itself, the same for every member's login (a WhatsApp group's or Channel's JID, a Messenger group's
+// thread id), so it is named by its network and portal id. A portal with a receiver is one login's view of a conversation, such as a direct chat, whose
 // id is the other party and differs on each side, so it is its own chat key. Connectors give every portal a receiver
 // when the bridge's split_portals is set, which would share nothing.
 func CanonicalID(network, accountID, conversationID string, shared bool) string {

@@ -228,6 +228,7 @@ func (i *intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id
 			Title: ptr.Val(state.title), Avatar: ptr.Val(state.avatar),
 			// A room made with no features has none: json.Marshal never makes "".
 			Capabilities: cmp.Or(ptr.Val(state.capabilities), "{}"),
+			Shared:       key.Receiver == "",
 		})
 		return err
 	})

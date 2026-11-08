@@ -71,7 +71,7 @@ func (q *Queries) ArchiveChat(ctx context.Context, id int64) error {
 }
 
 const chat = `-- name: Chat :one
-SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities FROM chat WHERE key = ?
+SELECT id, "key", account_id, kind, title, avatar, pinned_rank, archived, muted_until, unread, marked_unread, last_seq, sort_ts, capabilities, shared FROM chat WHERE key = ?
 `
 
 // Chat is a chat's row, by its key.
@@ -93,6 +93,7 @@ func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
 		&i.LastSeq,
 		&i.SortTs,
 		&i.Capabilities,
+		&i.Shared,
 	)
 	return i, err
 }
@@ -971,9 +972,10 @@ func (q *Queries) UntagChat(ctx context.Context, id int64) error {
 }
 
 const upsertChat = `-- name: UpsertChat :one
-INSERT INTO chat (key, account_id, kind, title, avatar, capabilities) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO chat (key, account_id, kind, title, avatar, capabilities, shared) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (key) DO UPDATE SET
-  kind = excluded.kind, title = excluded.title, avatar = excluded.avatar, capabilities = excluded.capabilities
+  kind = excluded.kind, title = excluded.title, avatar = excluded.avatar, capabilities = excluded.capabilities,
+  shared = excluded.shared
 RETURNING id
 `
 
@@ -984,6 +986,7 @@ type UpsertChatParams struct {
 	Title        string
 	Avatar       string
 	Capabilities string
+	Shared       bool
 }
 
 // UpsertChat writes a chat as its room was made, and returns its id. A chat with the key keeps its id and rows, and
@@ -996,6 +999,7 @@ func (q *Queries) UpsertChat(ctx context.Context, arg UpsertChatParams) (int64, 
 		arg.Title,
 		arg.Avatar,
 		arg.Capabilities,
+		arg.Shared,
 	)
 	var id int64
 	err := row.Scan(&id)

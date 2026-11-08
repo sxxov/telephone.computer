@@ -14,9 +14,10 @@ UPDATE account SET state = @state, name = coalesce(nullif(CAST(@name AS TEXT), '
 -- UpsertChat writes a chat as its room was made, and returns its id. A chat with the key keeps its id and rows, and
 -- takes the new room's state.
 -- name: UpsertChat :one
-INSERT INTO chat (key, account_id, kind, title, avatar, capabilities) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO chat (key, account_id, kind, title, avatar, capabilities, shared) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (key) DO UPDATE SET
-  kind = excluded.kind, title = excluded.title, avatar = excluded.avatar, capabilities = excluded.capabilities
+  kind = excluded.kind, title = excluded.title, avatar = excluded.avatar, capabilities = excluded.capabilities,
+  shared = excluded.shared
 RETURNING id;
 
 -- name: SetChatTitle :exec

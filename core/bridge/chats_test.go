@@ -45,15 +45,19 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 		events []bridgev2.RemoteEvent
 		title  string
 		kind   string
+		shared bool
 	}{
 		"a group, which every login in it shares, is the chat of the login that saw it": {
-			key: family, info: bridgev2.ChatInfo{Name: &name}, title: name,
+			key: family, info: bridgev2.ChatInfo{Name: &name}, title: name, shared: true,
 		},
 		"a renamed group": {
 			key: family, info: bridgev2.ChatInfo{Name: &name},
 			events: []bridgev2.RemoteEvent{resynced(family, 2, bridgev2.ChatInfo{Name: &renamed})}, title: renamed,
+			shared: true,
 		},
-		"a DM": {key: dm, info: bridgev2.ChatInfo{Type: &dmType}, kind: string(database.RoomTypeDM)},
+		"a DM, whose portal has a receiver, is not shared": {
+			key: dm, info: bridgev2.ChatInfo{Type: &dmType}, kind: string(database.RoomTypeDM),
+		},
 	} {
 		t.Run(caseName, func(t *testing.T) {
 			t.Parallel()
@@ -78,6 +82,9 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 			if got.chat.Title != tc.title || got.chat.Kind != tc.kind || capabilities.GetID() != features.GetID() {
 				t.Errorf("title %q, kind %q, capabilities %s; want %q, %q and the network's features", got.chat.Title,
 					got.chat.Kind, got.chat.Capabilities, tc.title, tc.kind)
+			}
+			if got.chat.Shared != tc.shared {
+				t.Errorf("shared %t; want %t, which is the portal having no receiver", got.chat.Shared, tc.shared)
 			}
 		})
 	}
