@@ -16,6 +16,10 @@ const (
 	SetPushRegistrationRequest_TokenMinLen = 1
 	// SetPushRegistrationRequest_TokenMaxLen is the (buf.validate.field).string.max_len of token.
 	SetPushRegistrationRequest_TokenMaxLen = 4096
+	// SetPushRegistrationRequest_LoginMaxLen is the (buf.validate.field).string.max_len of login.
+	SetPushRegistrationRequest_LoginMaxLen = 43
+	// SetPushRegistrationRequest_ChallengeMaxLen is the (buf.validate.field).string.max_len of challenge.
+	SetPushRegistrationRequest_ChallengeMaxLen = 64
 )
 
 // ReportSetupRequest's bounds, as its fields' protovalidate rules state them.

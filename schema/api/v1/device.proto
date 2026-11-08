@@ -20,8 +20,15 @@ service DeviceService {
   rpc Revoke(DeviceServiceRevokeRequest) returns (DeviceServiceRevokeResponse) {
     option idempotency_level = IDEMPOTENT;
   }
-  // SetPushRegistration sets where the server rings the calling device, and gives it a new web push endpoint, which
-  // replaces the one before: the device registers it with each of its linked chat apps.
+  // SetPushRegistration sets where the server rings the calling device, and gives the login it names a new web push
+  // endpoint, which replaces that login's endpoint before. The server rings a gateway token only once the device has
+  // proven it holds it: a call with a token the device has not proven sends the token a challenge doorbell and answers
+  // unproven, with no endpoint, and the device calls again with the challenge the doorbell carries. A token is sent at
+  // most one challenge per 10 s, so a call within 10 s of the last sends none, and that one serves; a device that gets
+  // none calls again after that. A proven token rings only the device that proved it last: it leaves any other device
+  // that held it, another account's included, and that device's endpoints stop working. A token the gateway refuses
+  // answers FailedPrecondition, and so does a challenge that matches none sent to the token in the last minute: a
+  // restart forgets them, and the device calls again without one.
   rpc SetPushRegistration(SetPushRegistrationRequest) returns (SetPushRegistrationResponse);
   // ReportSetup tells the server how the calling device's setup is going (FR-2), with no content. The server logs each
   // step that is failing or past its time budget.
@@ -112,13 +119,46 @@ message SetPushRegistrationRequest {
       max_len: 4096
     }
   ];
+  // The login whose push channel the call gives an endpoint: the reference the core minted at random when it
+  // registered the channel, never the network's account id. Doorbells for that login name it (Doorbell.login). Empty
+  // for a call that only sets where the device is rung.
+  string login = 3 [
+    (privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER,
+    (buf.validate.field).string = {
+      max_len: 43
+      pattern: "^[A-Za-z0-9_-]*$"
+    }
+  ];
+  // The challenge a challenge doorbell carried to the token (Doorbell.challenge), echoed to prove the device holds
+  // it. Empty otherwise.
+  string challenge = 4 [
+    (privacy.v1.sensitivity) = SENSITIVITY_SECRET,
+    (buf.validate.field).string.max_len = 64
+  ];
 }
 
-// SetPushRegistrationResponse is the calling device's web push endpoint.
+// SetPushRegistrationResponse says whether the server rings the token yet, and gives the login its endpoint.
 message SetPushRegistrationResponse {
-  // The URL through which a chat app's web push reaches the device: <server>/push/<secret>. The server keeps only the
-  // secret's digest, and the endpoint the call before gave stops working.
+  // The URL through which the login's chat app's web push reaches the device: <server>/push/<secret>. The server keeps
+  // only the secret's digest, and the login's endpoint the call before gave stops working. Empty while the token is
+  // unproven, and for a call that names no login.
   string endpoint = 1 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
+  // Whether the device has proven it holds the token. Until it has, the server rings the token with nothing but the
+  // challenge doorbell this call sent, and gives no endpoint.
+  bool proven = 2;
+}
+
+// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which login's network has news, or nothing
+// for the server's own changes, and never anything of the network's push. It travels base64url-encoded, unpadded, in
+// its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the key "data",
+// which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+message Doorbell {
+  // The login whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login): wake that
+  // login alone. Empty for the server's own changes: read GetState and GetChatState again.
+  string login = 1 [(privacy.v1.sensitivity) = SENSITIVITY_IDENTIFIER];
+  // Set only on the challenge doorbell that SetPushRegistration sends a token the device has not proven it holds:
+  // call SetPushRegistration again with it.
+  string challenge = 2 [(privacy.v1.sensitivity) = SENSITIVITY_SECRET];
 }
 
 // SetupStep is one step of a device's first run (C131).

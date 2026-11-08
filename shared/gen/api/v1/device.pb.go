@@ -553,7 +553,14 @@ type SetPushRegistrationRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Gateway PushGateway            `protobuf:"varint,1,opt,name=gateway,proto3,enum=api.v1.PushGateway" json:"gateway,omitempty"`
 	// The device's token at the gateway.
-	Token         string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	Token string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// The login whose push channel the call gives an endpoint: the reference the core minted at random when it
+	// registered the channel, never the network's account id. Doorbells for that login name it (Doorbell.login). Empty
+	// for a call that only sets where the device is rung.
+	Login string `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`
+	// The challenge a challenge doorbell carried to the token (Doorbell.challenge), echoed to prove the device holds
+	// it. Empty otherwise.
+	Challenge     string `protobuf:"bytes,4,opt,name=challenge,proto3" json:"challenge,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -602,12 +609,30 @@ func (x *SetPushRegistrationRequest) GetToken() string {
 	return ""
 }
 
-// SetPushRegistrationResponse is the calling device's web push endpoint.
+func (x *SetPushRegistrationRequest) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *SetPushRegistrationRequest) GetChallenge() string {
+	if x != nil {
+		return x.Challenge
+	}
+	return ""
+}
+
+// SetPushRegistrationResponse says whether the server rings the token yet, and gives the login its endpoint.
 type SetPushRegistrationResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The URL through which a chat app's web push reaches the device: <server>/push/<secret>. The server keeps only the
-	// secret's digest, and the endpoint the call before gave stops working.
-	Endpoint      string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	// The URL through which the login's chat app's web push reaches the device: <server>/push/<secret>. The server keeps
+	// only the secret's digest, and the login's endpoint the call before gave stops working. Empty while the token is
+	// unproven, and for a call that names no login.
+	Endpoint string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	// Whether the device has proven it holds the token. Until it has, the server rings the token with nothing but the
+	// challenge doorbell this call sent, and gives no endpoint.
+	Proven        bool `protobuf:"varint,2,opt,name=proven,proto3" json:"proven,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -649,6 +674,73 @@ func (x *SetPushRegistrationResponse) GetEndpoint() string {
 	return ""
 }
 
+func (x *SetPushRegistrationResponse) GetProven() bool {
+	if x != nil {
+		return x.Proven
+	}
+	return false
+}
+
+// Doorbell is all a push from the server to a device holds (RFC §7.8, T6): which login's network has news, or nothing
+// for the server's own changes, and never anything of the network's push. It travels base64url-encoded, unpadded, in
+// its binary form, as the value of one key, "doorbell", in both FCM's data and APNs's payload: never the key "data",
+// which mautrix-whatsapp decodes as an object. The core decodes it from the payload the OS delivered.
+type Doorbell struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The login whose network pushed, by the reference the device gave it (SetPushRegistrationRequest.login): wake that
+	// login alone. Empty for the server's own changes: read GetState and GetChatState again.
+	Login string `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
+	// Set only on the challenge doorbell that SetPushRegistration sends a token the device has not proven it holds:
+	// call SetPushRegistration again with it.
+	Challenge     string `protobuf:"bytes,2,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Doorbell) Reset() {
+	*x = Doorbell{}
+	mi := &file_api_v1_device_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Doorbell) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Doorbell) ProtoMessage() {}
+
+func (x *Doorbell) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_device_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Doorbell.ProtoReflect.Descriptor instead.
+func (*Doorbell) Descriptor() ([]byte, []int) {
+	return file_api_v1_device_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Doorbell) GetLogin() string {
+	if x != nil {
+		return x.Login
+	}
+	return ""
+}
+
+func (x *Doorbell) GetChallenge() string {
+	if x != nil {
+		return x.Challenge
+	}
+	return ""
+}
+
 // SetupFact is one step of the device's setup, and where it stands.
 type SetupFact struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -664,7 +756,7 @@ type SetupFact struct {
 
 func (x *SetupFact) Reset() {
 	*x = SetupFact{}
-	mi := &file_api_v1_device_proto_msgTypes[8]
+	mi := &file_api_v1_device_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +768,7 @@ func (x *SetupFact) String() string {
 func (*SetupFact) ProtoMessage() {}
 
 func (x *SetupFact) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[8]
+	mi := &file_api_v1_device_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +781,7 @@ func (x *SetupFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupFact.ProtoReflect.Descriptor instead.
 func (*SetupFact) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{8}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SetupFact) GetStep() SetupStep {
@@ -730,7 +822,7 @@ type ReportSetupRequest struct {
 
 func (x *ReportSetupRequest) Reset() {
 	*x = ReportSetupRequest{}
-	mi := &file_api_v1_device_proto_msgTypes[9]
+	mi := &file_api_v1_device_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +834,7 @@ func (x *ReportSetupRequest) String() string {
 func (*ReportSetupRequest) ProtoMessage() {}
 
 func (x *ReportSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[9]
+	mi := &file_api_v1_device_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +847,7 @@ func (x *ReportSetupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportSetupRequest.ProtoReflect.Descriptor instead.
 func (*ReportSetupRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{9}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReportSetupRequest) GetFacts() []*SetupFact {
@@ -774,7 +866,7 @@ type ReportSetupResponse struct {
 
 func (x *ReportSetupResponse) Reset() {
 	*x = ReportSetupResponse{}
-	mi := &file_api_v1_device_proto_msgTypes[10]
+	mi := &file_api_v1_device_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +878,7 @@ func (x *ReportSetupResponse) String() string {
 func (*ReportSetupResponse) ProtoMessage() {}
 
 func (x *ReportSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_device_proto_msgTypes[10]
+	mi := &file_api_v1_device_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +891,7 @@ func (x *ReportSetupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportSetupResponse.ProtoReflect.Descriptor instead.
 func (*ReportSetupResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_device_proto_rawDescGZIP(), []int{10}
+	return file_api_v1_device_proto_rawDescGZIP(), []int{11}
 }
 
 var File_api_v1_device_proto protoreflect.FileDescriptor
@@ -821,12 +913,18 @@ const file_api_v1_device_proto_rawDesc = "" +
 	"\adevices\x18\x01 \x03(\v2\x0e.api.v1.DeviceR\adevices\"G\n" +
 	"\x1aDeviceServiceRevokeRequest\x12)\n" +
 	"\tdevice_id\x18\x01 \x01(\tB\f\xbaH\x05r\x03\xb0\x01\x01\x88\xb5\x18\x02R\bdeviceId\"\x1d\n" +
-	"\x1bDeviceServiceRevokeResponse\"~\n" +
+	"\x1bDeviceServiceRevokeResponse\"\xde\x01\n" +
 	"\x1aSetPushRegistrationRequest\x12:\n" +
 	"\agateway\x18\x01 \x01(\x0e2\x13.api.v1.PushGatewayB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\agateway\x12$\n" +
-	"\x05token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x02R\x05token\"?\n" +
+	"\x05token\x18\x02 \x01(\tB\x0e\xbaH\ar\x05\x10\x01\x18\x80 \x88\xb5\x18\x02R\x05token\x123\n" +
+	"\x05login\x18\x03 \x01(\tB\x1d\xbaH\x16r\x14\x18+2\x10^[A-Za-z0-9_-]*$\x88\xb5\x18\x02R\x05login\x12)\n" +
+	"\tchallenge\x18\x04 \x01(\tB\v\xbaH\x04r\x02\x18@\x88\xb5\x18\x04R\tchallenge\"W\n" +
 	"\x1bSetPushRegistrationResponse\x12 \n" +
-	"\bendpoint\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\bendpoint\"\xc6\x01\n" +
+	"\bendpoint\x18\x01 \x01(\tB\x04\x88\xb5\x18\x04R\bendpoint\x12\x16\n" +
+	"\x06proven\x18\x02 \x01(\bR\x06proven\"J\n" +
+	"\bDoorbell\x12\x1a\n" +
+	"\x05login\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x05login\x12\"\n" +
+	"\tchallenge\x18\x02 \x01(\tB\x04\x88\xb5\x18\x04R\tchallenge\"\xc6\x01\n" +
 	"\tSetupFact\x122\n" +
 	"\x04step\x18\x01 \x01(\x0e2\x11.api.v1.SetupStepB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x04step\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x12.api.v1.SetupStateB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x10\x01R\x05state\x128\n" +
@@ -882,7 +980,7 @@ func file_api_v1_device_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_device_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_api_v1_device_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_api_v1_device_proto_goTypes = []any{
 	(Platform)(0),                       // 0: api.v1.Platform
 	(PushGateway)(0),                    // 1: api.v1.PushGateway
@@ -896,29 +994,30 @@ var file_api_v1_device_proto_goTypes = []any{
 	(*DeviceServiceRevokeResponse)(nil), // 9: api.v1.DeviceServiceRevokeResponse
 	(*SetPushRegistrationRequest)(nil),  // 10: api.v1.SetPushRegistrationRequest
 	(*SetPushRegistrationResponse)(nil), // 11: api.v1.SetPushRegistrationResponse
-	(*SetupFact)(nil),                   // 12: api.v1.SetupFact
-	(*ReportSetupRequest)(nil),          // 13: api.v1.ReportSetupRequest
-	(*ReportSetupResponse)(nil),         // 14: api.v1.ReportSetupResponse
-	(*timestamppb.Timestamp)(nil),       // 15: google.protobuf.Timestamp
+	(*Doorbell)(nil),                    // 12: api.v1.Doorbell
+	(*SetupFact)(nil),                   // 13: api.v1.SetupFact
+	(*ReportSetupRequest)(nil),          // 14: api.v1.ReportSetupRequest
+	(*ReportSetupResponse)(nil),         // 15: api.v1.ReportSetupResponse
+	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
 }
 var file_api_v1_device_proto_depIdxs = []int32{
 	0,  // 0: api.v1.DeviceDescription.platform:type_name -> api.v1.Platform
 	4,  // 1: api.v1.Device.description:type_name -> api.v1.DeviceDescription
-	15, // 2: api.v1.Device.signed_in_at:type_name -> google.protobuf.Timestamp
+	16, // 2: api.v1.Device.signed_in_at:type_name -> google.protobuf.Timestamp
 	5,  // 3: api.v1.DeviceServiceListResponse.devices:type_name -> api.v1.Device
 	1,  // 4: api.v1.SetPushRegistrationRequest.gateway:type_name -> api.v1.PushGateway
 	2,  // 5: api.v1.SetupFact.step:type_name -> api.v1.SetupStep
 	3,  // 6: api.v1.SetupFact.state:type_name -> api.v1.SetupState
-	15, // 7: api.v1.SetupFact.since:type_name -> google.protobuf.Timestamp
-	12, // 8: api.v1.ReportSetupRequest.facts:type_name -> api.v1.SetupFact
+	16, // 7: api.v1.SetupFact.since:type_name -> google.protobuf.Timestamp
+	13, // 8: api.v1.ReportSetupRequest.facts:type_name -> api.v1.SetupFact
 	6,  // 9: api.v1.DeviceService.List:input_type -> api.v1.DeviceServiceListRequest
 	8,  // 10: api.v1.DeviceService.Revoke:input_type -> api.v1.DeviceServiceRevokeRequest
 	10, // 11: api.v1.DeviceService.SetPushRegistration:input_type -> api.v1.SetPushRegistrationRequest
-	13, // 12: api.v1.DeviceService.ReportSetup:input_type -> api.v1.ReportSetupRequest
+	14, // 12: api.v1.DeviceService.ReportSetup:input_type -> api.v1.ReportSetupRequest
 	7,  // 13: api.v1.DeviceService.List:output_type -> api.v1.DeviceServiceListResponse
 	9,  // 14: api.v1.DeviceService.Revoke:output_type -> api.v1.DeviceServiceRevokeResponse
 	11, // 15: api.v1.DeviceService.SetPushRegistration:output_type -> api.v1.SetPushRegistrationResponse
-	14, // 16: api.v1.DeviceService.ReportSetup:output_type -> api.v1.ReportSetupResponse
+	15, // 16: api.v1.DeviceService.ReportSetup:output_type -> api.v1.ReportSetupResponse
 	13, // [13:17] is the sub-list for method output_type
 	9,  // [9:13] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
@@ -937,7 +1036,7 @@ func file_api_v1_device_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_device_proto_rawDesc), len(file_api_v1_device_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

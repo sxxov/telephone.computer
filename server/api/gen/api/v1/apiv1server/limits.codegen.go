@@ -27,7 +27,7 @@ func BoundedCalls() iter.Seq2[string, int] { return maps.All(readBytesMax) }
 var readBytesMax = map[string]int{
 	apiv1connect.DeviceServiceListProcedure:                2,
 	apiv1connect.DeviceServiceRevokeProcedure:              232,
-	apiv1connect.DeviceServiceSetPushRegistrationProcedure: 24627,
+	apiv1connect.DeviceServiceSetPushRegistrationProcedure: 25297,
 	apiv1connect.DeviceServiceReportSetupProcedure:         2218,
 	apiv1connect.AuthServiceSignInProcedure:                25848,
 	apiv1connect.AuthServiceSignOutProcedure:               2,
