@@ -11,11 +11,15 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
+   A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
+   and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
 
 ## Reference
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
   `tools/analyzers/newmc/newmc_test.go#TestFixtures`. `tools/storecheck`: the arch test.
 - Kotlin rules: `android/lint/findings` and `tools/kotlinrules_test.go#TestKotlinRulesFindTheMarks`.
+- `tools/drill/build_test.go#TestADrillRehearsesHEADsCommitThroughout`: a tool's own test against the real tool, flyctl
+  at its pin, run offline; the remote commands go to `fixture.Runner`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` passes within 30 s.
