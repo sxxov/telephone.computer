@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"telephone.computer/shared/direct"
@@ -126,7 +127,7 @@ func compact(b []byte) []byte {
 // with its method, URL and body, or with its method and URL and whose check passes it when Checked made it, so
 // identical requests are answered in order and others in any order. A request that no exchange takes fails the test,
 // with each body the exchanges for its method and URL expect and each of their checks' reasons, and gets an error; so
-// does, when the test ends, an exchange never asked for.
+// does, when the test ends, an exchange never asked for. SentTo reads what each request was sent with.
 func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	t.Helper()
 	s := &stub{t: t, pending: slices.Clone(exchanges)}
@@ -134,13 +135,50 @@ func New(t testing.TB, exchanges ...Exchange) *http.Client {
 	return &http.Client{Transport: s}
 }
 
+// Sent is one request a client of New or Cassette was sent: when, and its Authorization header, which no exchange
+// matches, so a test reads the credential its code sends here.
+type Sent struct {
+	At            time.Time
+	Authorization string
+}
+
+// SentTo is each request c was sent so far, in order, whether or not an exchange took it. c is a client New or
+// Cassette returned: any other is a programming error, and SentTo panics.
+func SentTo(c *http.Client) []Sent {
+	k, ok := c.Transport.(interface{ kept() []Sent })
+	if !ok {
+		panic("httpstub: SentTo takes a client New or Cassette returned")
+	}
+	return k.kept()
+}
+
+// keeping keeps what SentTo reads of each request a transport is sent.
+type keeping struct {
+	keptMu sync.Mutex
+	sent   []Sent
+}
+
+func (k *keeping) keep(req *http.Request) {
+	k.keptMu.Lock()
+	defer k.keptMu.Unlock()
+	k.sent = append(k.sent, Sent{At: time.Now(), Authorization: req.Header.Get("Authorization")})
+}
+
+func (k *keeping) kept() []Sent {
+	k.keptMu.Lock()
+	defer k.keptMu.Unlock()
+	return slices.Clone(k.sent)
+}
+
 type stub struct {
+	keeping
 	t       testing.TB
 	mu      sync.Mutex
 	pending []Exchange
 }
 
 func (s *stub) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.keep(req)
 	body, err := read(req.Body)
 	if err != nil {
 		return nil, err

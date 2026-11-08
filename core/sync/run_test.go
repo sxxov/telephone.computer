@@ -17,19 +17,19 @@ import (
 )
 
 // running starts Run over s in the foreground for chatKey's chat, uploading through the strict stub of exchanges, and
-// returns its memory windows and the requests they make. stop ends Run, and returns once Run has.
-func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (windows *Sync, seen *bearers,
+// returns its memory windows and the stub. stop ends Run, and returns once Run has.
+func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (windows *Sync, stub *http.Client,
 	stop func(),
 ) {
-	seen = &bearers{next: httpstub.New(t, exchanges...).Transport}
-	windows = syncOf(s, seen, host{token: "t"})
+	stub = httpstub.New(t, exchanges...)
+	windows = syncOf(s, stub.Transport, host{token: "t"})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		windows.Run(ctx, func() []string { return []string{chatKey} })
 	}()
-	return windows, seen, func() {
+	return windows, stub, func() {
 		cancel()
 		<-done
 	}
@@ -61,7 +61,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		_, seen, stop := running(t, s, accepted, acknowledged, second)
+		_, stub, stop := running(t, s, accepted, acknowledged, second)
 		for _, step := range []struct {
 			name     string
 			at       time.Duration
@@ -82,7 +82,7 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 				}
 			}
 			synctest.Wait()
-			if got := seen.requests(); got != step.requests {
+			if got := len(httpstub.SentTo(stub)); got != step.requests {
 				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
 			}
 		}
@@ -113,7 +113,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{chatKey}, older, newer)); err != nil {
 			t.Fatal(err)
 		}
-		windows, seen, stop := running(t, s, accepted, down, retried, acknowledged)
+		windows, stub, stop := running(t, s, accepted, down, retried, acknowledged)
 		for _, step := range []struct {
 			name     string
 			at       time.Duration
@@ -130,7 +130,7 @@ func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
 				windows.Kick()
 			}
 			synctest.Wait()
-			if got := seen.requests(); got != step.requests {
+			if got := len(httpstub.SentTo(stub)); got != step.requests {
 				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
 			}
 		}
@@ -150,18 +150,18 @@ func TestAKickPassesAtOnce(t *testing.T) {
 		if err := s.Write(t.Context(), seeded([]string{chatKey})); err != nil {
 			t.Fatal(err)
 		}
-		windows, seen, stop := running(t, s, acknowledged)
+		windows, stub, stop := running(t, s, acknowledged)
 		synctest.Wait()
 		if err := arrive(t.Context(), s, arrived("M1")[0]); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := seen.requests(); got != 0 {
+		if got := len(httpstub.SentTo(stub)); got != 0 {
 			t.Fatalf("%d uploads before the kick, want none within the pace", got)
 		}
 		windows.Kick()
 		synctest.Wait()
-		if got := seen.requests(); got != 1 {
+		if got := len(httpstub.SentTo(stub)); got != 1 {
 			t.Errorf("%d uploads after the kick, want 1", got)
 		}
 		stop()

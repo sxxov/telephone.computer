@@ -39,6 +39,7 @@ const scrubbed = "[scrubbed]"
 
 // recorder sends each request to next, and keeps what was sent and answered.
 type recorder struct {
+	keeping
 	t         testing.TB
 	next      http.RoundTripper
 	mu        sync.Mutex
@@ -58,6 +59,7 @@ func recordTo(t testing.TB, file string, next http.RoundTripper) *http.Client {
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.keep(req)
 	body, err := read(req.Body)
 	if err != nil {
 		return nil, err

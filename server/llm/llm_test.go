@@ -57,17 +57,6 @@ var (
 	apiKey = sensitive.NewSecret("key")
 )
 
-// authorization keeps the Authorization header of each request it passes on to next.
-type authorization struct {
-	next http.RoundTripper
-	seen *[]string
-}
-
-func (a authorization) RoundTrip(req *http.Request) (*http.Response, error) {
-	*a.seen = append(*a.seen, req.Header.Get("Authorization"))
-	return a.next.RoundTrip(req)
-}
-
 // The gateway sends OpenAI its key as the bearer token, revealed there alone: printing the gateway, as a value or
 // inside one, shows no key.
 func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
@@ -79,13 +68,11 @@ func TestTheKeyGoesOnlyToOpenAI(t *testing.T) {
 	}
 	stub := httpstub.New(t, httpstub.Post(httpstub.ResponsesURL, requests[classifyRequest],
 		httpstub.Answer(t, "gpt-6-luna", noTargets)))
-	var seen []string
-	stub.Transport = authorization{next: stub.Transport, seen: &seen}
 	gateway := llm.New(stub, sensitive.NewSecret(key), (&ledger{}).record)
 	if _, err := gateway.Classify(t.Context(), call, classifyInput); err != nil {
 		t.Fatal(err)
 	}
-	if len(seen) != 1 || seen[0] != "Bearer "+key {
+	if seen := httpstub.SentTo(stub); len(seen) != 1 || seen[0].Authorization != "Bearer "+key {
 		t.Errorf("the requests carried %d Authorization headers, want one bearer of the key", len(seen))
 	}
 	for _, printed := range []string{

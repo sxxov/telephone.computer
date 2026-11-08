@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	gosync "sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,25 +14,13 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// bearers passes each request on to next, and keeps its Authorization header: httpstub matches no header.
-type bearers struct {
-	next http.RoundTripper
-	mu   gosync.Mutex
-	seen []string
-}
-
-func (b *bearers) RoundTrip(req *http.Request) (*http.Response, error) {
-	b.mu.Lock()
-	b.seen = append(b.seen, req.Header.Get("Authorization"))
-	b.mu.Unlock()
-	return b.next.RoundTrip(req)
-}
-
-// requests counts the requests passed on so far.
-func (b *bearers) requests() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.seen)
+// bearers is the Authorization each request stub was sent carried.
+func bearers(stub *http.Client) []string {
+	var out []string
+	for _, sent := range httpstub.SentTo(stub) {
+		out = append(out, sent.Authorization)
+	}
+	return out
 }
 
 func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
@@ -68,8 +55,8 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				seen := &bearers{next: httpstub.New(t, tc.exchanges...).Transport}
-				client := NewClient(&http.Client{Transport: seen}, server, tc.host.client())
+				stub := httpstub.New(t, tc.exchanges...)
+				client := NewClient(stub, server, tc.host.client())
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
@@ -81,8 +68,8 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				if took := time.Since(start).Truncate(time.Second); took != tc.took {
 					t.Errorf("the call took %v, want %v", took, tc.took)
 				}
-				if !slices.Equal(seen.seen, tc.bearers) {
-					t.Errorf("the requests carried %q, want %q", seen.seen, tc.bearers)
+				if got := bearers(stub); !slices.Equal(got, tc.bearers) {
+					t.Errorf("the requests carried %q, want %q", got, tc.bearers)
 				}
 			})
 		})

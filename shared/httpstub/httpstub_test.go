@@ -233,6 +233,40 @@ func TestARestartedServerAnswersFromItsNewStub(t *testing.T) {
 	}
 }
 
+// The stub keeps when each request came and the Authorization it carried, which no exchange matches, whether or not
+// an exchange took it.
+func TestTheStubKeepsWhatEachRequestWasSentWith(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		stubbed := &logtest.T{TB: t}
+		client := New(stubbed, exchange("GET", api, "", 200, ""))
+		start := time.Now()
+		for _, authorization := range []string{"Bearer one", "", "Bearer two"} {
+			req, err := http.NewRequestWithContext(t.Context(), "GET", api, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if authorization != "" {
+				req.Header.Set("Authorization", authorization)
+			}
+			if resp, err := client.Do(req); err == nil {
+				if _, err := read(resp.Body); err != nil {
+					t.Fatal(err)
+				}
+			}
+			time.Sleep(time.Minute)
+		}
+		want := []Sent{{At: start, Authorization: "Bearer one"}, {At: start.Add(time.Minute)},
+			{At: start.Add(2 * time.Minute), Authorization: "Bearer two"}}
+		if got := SentTo(client); !slices.Equal(got, want) {
+			t.Errorf("SentTo = %v; want %v", got, want)
+		}
+		if failures := stubbed.End(); len(failures) != 2 {
+			t.Errorf("failed with %q; want the two requests no exchange took", failures)
+		}
+	})
+}
+
 func TestACassetteWritesJSONBodiesAsJSONAndOthersAsText(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ body, encoded, read string }{

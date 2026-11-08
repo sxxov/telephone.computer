@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -39,25 +38,13 @@ const server = "https://api.telephone.test"
 // chatKey is the assigned chat whose one window each case uploads.
 const chatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
 
-// uploads passes each upload on to the strict stub, and keeps when it was sent, since the case began.
-type uploads struct {
-	next  http.RoundTripper
-	start time.Time
-	mu    sync.Mutex
-	at    []time.Duration
-}
-
-func (u *uploads) RoundTrip(req *http.Request) (*http.Response, error) {
-	u.mu.Lock()
-	u.at = append(u.at, time.Since(u.start))
-	u.mu.Unlock()
-	return u.next.RoundTrip(req)
-}
-
-func (u *uploads) sent() []time.Duration {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.at
+// uploadedAt is when each request stub was sent came, since start.
+func uploadedAt(stub *http.Client, start time.Time) []time.Duration {
+	var out []time.Duration
+	for _, sent := range httpstub.SentTo(stub) {
+		out = append(out, sent.At.Sub(start))
+	}
+	return out
 }
 
 // signedIn is the app as the platform host, signed in to our server, in UTC.
@@ -190,8 +177,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					}
 					exchanges = append(exchanges, e)
 				}
-				sent := &uploads{next: httpstub.New(t, exchanges...).Transport, start: a.start}
-				c.host, c.transport, c.assigned = signedIn(), sent, func() []string { return []string{chatKey} }
+				stub := httpstub.New(t, exchanges...)
+				c.host, c.transport, c.assigned = signedIn(), stub.Transport, func() []string { return []string{chatKey} }
 				url := server
 				if tc.noServer {
 					url = ""
@@ -206,7 +193,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				}
 				time.Sleep(time.Until(a.start.Add(time.Hour)))
 				synctest.Wait()
-				if got := sent.sent(); !slices.Equal(got, tc.uploads) {
+				if got := uploadedAt(stub, a.start); !slices.Equal(got, tc.uploads) {
 					errs = append(errs, fmt.Errorf("the window was uploaded at %v; want %v", got, tc.uploads))
 				}
 				if err := errors.Join(append(errs, ended(c, br))...); err != nil {
