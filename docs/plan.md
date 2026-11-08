@@ -220,6 +220,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     recorder (D6).
   - When a test outside `core/replay` first reads a seed case, the same change extends the review's sweep to the
     testdata of every package whose tests import `core/replay`.
+
+  Landed at 1df765c7: the player, its goldens, the recorder framework and the scrubber. Left, on a fresh branch from
+  main: the Noise-level fake (one fixed test root key, with `socket.URL` and `WACertPubKey` set once per process by
+  `sync.Once`), devclient, the tap, `newmc` in `analyzers.All`, the panic-constant lint, the recorder build and the
+  synthetic message-secret keys. At close, the security engineer extends product.md's T8 text to goldens.
 - **Done when.** A recorded seed case replays deterministically in `mise run check`, and the scrubber's tests run in
   v3.
 
@@ -543,21 +548,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 ### V2-42 · Report a real crash to Sentry with frames only
 **Role** server-engineer · **With** security-engineer (blocking), tooling-engineer (the `processes` exemption) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation) [§7.10](architecture/rfc-v3.md#710-deployment-and-operations)
 - **Goal.** A crash shows in Sentry with its frames and nothing else, not only as a restart.
-- **Notes.** This is proposal 0010 (`docs/proposals/0010-a-crash-monitor-keeps-only-frames.md`), as the chief
-  architect decided it with the security engineer's amendments:
-  - `server/cmd/server` starts `os.Args[0]` once, with one marker argument, after `harden.Process`, so the monitor never
-    runs as root. It is the only process product code starts, from one file the `processes` rule exempts;
-  - the monitor gets an empty environment (`Env` an empty slice, since nil inherits every secret), and its own fds 1
-    and 2 go to /dev/null. The parent calls `debug.SetCrashOutput` on a non-blocking pipe;
-  - the monitor takes nothing from the panic's first line, which can carry an error's text. It logs one Error line,
-    `crashed`, with the frames `shared/traceback` reads and a constant type;
-  - if Fly's init kills the orphaned monitor first, the roles swap: Fly's process is the monitor, and it starts the
-    server as its child;
-  - no_new_privs stays unset, on the security engineer's word: the image holds nothing an exec could gain privileges
-    from.
-
-  Landing adds §7.4's line and deletes 0010's file. It also drops "A crash leaves only its restart" from
-  `docs/product.md`'s T3 residual.
+- **Notes.** Merged at ce405b96: the crash monitor, `harden.Trimmed` checked by `sentry.New`, RFC §7.4's line and
+  §8.3's "Machine and build → server" row. Left: the drill from main, then the owner's look in Sentry.
 - **Done when.** The drill crashes a server for real on Fly (SIGQUIT from the agent, no hook), and Sentry shows one
   `crashed` event with frames and no text.
 
