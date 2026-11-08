@@ -135,3 +135,21 @@ class FixedException : Exception("the session is gone") {
 }
 
 typealias ReadFailedException = ReadException
+
+// A throwable whose name ends in Error, its message built, at each mark.
+fun errors(token: String): List<Throwable> =
+    listOf(
+        InternalError("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
+        OutOfMemoryError("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
+        LinkageError("session " + token), // want "^CrashMessage: \x22session \x22 \+ token may put"
+        java.lang.VirtualMachineError("session $token"), // want "^CrashMessage: \x22session \$token\x22 may put"
+        // Allowed: a throwable whose name ends in Error, its message fixed.
+        StateError("the session is gone"),
+    )
+
+// Allowed: a name that ends in Error says it is a throwable's.
+class StateError(
+    message: String,
+) : IllegalStateException(message)
+
+typealias ReadError = ReadException

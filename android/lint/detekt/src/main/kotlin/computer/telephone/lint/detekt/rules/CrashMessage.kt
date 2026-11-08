@@ -38,9 +38,9 @@ import org.jetbrains.kotlin.psi.ValueArgument
 // lambda that returns one; error and TODO are not passed as functions. A throwable's message is built with no template,
 // concatenation or format: in its constructor's arguments, its subclass's supertype or super(...) and this(...), and
 // its message or toString override, which is a literal. A throwable is no data class, whose toString prints every
-// property. It reads names, not types, as PrintOrLog does: a throwable is Throwable, Error, AssertionError,
-// NotImplementedError or a class whose name ends in Exception, so a throwable renamed by an import, a typealias or a
-// subclass to any other name is a finding too. Without types, a message held in a value is not seen: the name passed
+// property. It reads names, not types, as PrintOrLog does: a throwable is a class whose name ends in Throwable,
+// Exception or Error, so a throwable renamed by an import, a typealias or a subclass to any other name is a finding
+// too. Without types, a message held in a value is not seen: the name passed
 // to IllegalStateException(...) may be its cause.
 class CrashMessage(
     config: Config,
@@ -160,8 +160,9 @@ class CrashMessage(
         val kotlin = setOf("", "kotlin")
         val owners = mapOf("requireNonNull" to setOf("", "Objects", "java.util.Objects"))
 
-        // The throwables whose names do not end in Exception.
-        val throwables = setOf("Throwable", "Error", "AssertionError", "NotImplementedError")
+        // The endings of a throwable's name, as Throwable's own and its subclasses' are: Exception, and Error, as
+        // InternalError and OutOfMemoryError are, whose names say no more.
+        val throwables = listOf("Throwable", "Exception", "Error")
 
         // A throwable's members that give its message, and its toString, which the stack trace prints.
         val messages = setOf("message", "localizedMessage", "getMessage", "getLocalizedMessage", "toString")
@@ -215,10 +216,10 @@ class CrashMessage(
         fun throwable(classOrObject: KtClassOrObject?) =
             classOrObject?.superTypeListEntries.orEmpty().any { throwable(it.typeReference?.spelled()) }
 
-        // Whether a name, in full or not, is a throwable's: its last part a type's, one of throwables or an Exception.
+        // Whether a name, in full or not, is a throwable's: its last part a type's, with a throwable's ending.
         fun throwable(name: String?): Boolean {
             val last = name?.substringAfterLast('.') ?: return false
-            return last.firstOrNull()?.isUpperCase() == true && (last in throwables || last.endsWith("Exception"))
+            return last.firstOrNull()?.isUpperCase() == true && throwables.any { last.endsWith(it) }
         }
 
         // An element's code without its comments.
