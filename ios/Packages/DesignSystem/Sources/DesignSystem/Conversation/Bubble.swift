@@ -2,16 +2,29 @@ import CoreClient
 import SwiftUI
 
 /// Bubble is one message in the timeline, as WhatsApp draws it (C150): an incoming one on the bubble step, lighter than
-/// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). Its corners are round, and
-/// tight on the sender's side where it touches the bubble above or below, its top one the tail of a run. Inside: the
-/// sender's name in a group, the quote of a reply, the words, and at the bottom-right the time, the person's own ticks
-/// and the memory mark, on the words' last line when it has room. Its reactions sit under it; a failed send's mark,
-/// which retries, beside it. It sets the room above itself, so the timeline adds none, and its height comes from its
+/// the canvas (R-1), the person's own on the accent's mine role with its own ink (C135). run is its place in a run of
+/// one sender's messages, which the timeline works out (`Run(joinsAbove:joinsBelow:)`). Its corners are round, and
+/// tight (`Radius.bubbleJoined`) on the sender's side where it touches the bubble above or below; the top one of a
+/// run's first is the run's tail. Inside: the sender's name in a group, on a run's first bubble alone; the quote of a
+/// reply; the words; and at the bottom-right the time, the person's own status mark and the memory mark, on the words'
+/// last line when they fit there. Its reactions sit under it; a failed send's mark, which retries, beside it. It sets
+/// the room above itself, more before a run than inside one, so the timeline adds none, and its height comes from its
 /// content alone. No shadow (R-9).
 public struct Bubble: View {
     /// Where the bubble is in a run of one sender's messages.
     public enum Run: Sendable {
         case alone, first, middle, last
+
+        /// The place of a bubble that joins the one above it, the one below, both or neither: the timeline decides
+        /// which join, from their senders and times.
+        public init(joinsAbove: Bool, joinsBelow: Bool) {
+            switch (joinsAbove, joinsBelow) {
+            case (true, true): self = .middle
+            case (true, false): self = .last
+            case (false, true): self = .first
+            case (false, false): self = .alone
+            }
+        }
 
         var startsRun: Bool { self == .alone || self == .first }
         var endsRun: Bool { self == .alone || self == .last }
@@ -65,8 +78,8 @@ public struct Bubble: View {
         onRetry: (() -> Void)? = nil
     ) {
         message = MessageBody(
-            text: text, time: time, mine: mine, status: status, sender: sender, quote: quote, edited: edited,
-            deleted: deleted, memory: memory, onMemories: onMemories)
+            text: text, time: time, mine: mine, status: status, sender: run.startsRun ? sender : nil, quote: quote,
+            edited: edited, deleted: deleted, memory: memory, onMemories: onMemories)
         self.mine = mine
         self.status = status
         self.run = run
@@ -137,7 +150,8 @@ public struct Bubble: View {
 /// What a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the quote, the
 /// words and, at the bottom-right, its meta. The words end with an invisible copy of the meta, so the meta takes the
 /// last line's end when it has room and a line of its own when it has not, and the words' first wrap is their final
-/// one whatever the status that follows.
+/// one whatever the status that follows. SwiftUI tells a layout nothing of a text's lines, so the room is in the
+/// text, where Android's layout measures the last line; VoiceOver reads the words alone, and the meta once.
 struct MessageBody: View {
     let text: String
     let time: String
@@ -169,24 +183,30 @@ struct MessageBody: View {
             Text("\(words)\(metaRoom)")
                 .font(Tokens.Typography.body)
                 .foregroundStyle(mine ? .textOnMine : .textPrimary)
+                .accessibilityLabel(deleted ? Text(notice) : Text(verbatim: text))
         }
         .frame(maxWidth: fills ? .infinity : nil, alignment: .leading)
         .overlay(alignment: .bottomTrailing) { meta }
         .accessibilityElement(children: .combine)
     }
 
+    private var notice: String {
+        mine ? "You deleted this message" : "This message was deleted"
+    }
+
     private var words: Text {
         guard deleted else { return Text(verbatim: text) }
-        let notice = mine ? "You deleted this message" : "This message was deleted"
         return Text("\(Image(systemName: "nosign")) \(notice)")
             .italic()
             .foregroundStyle(mine ? .textOnMineSecondary : .textSecondary)
     }
 
-    /// The meta's room at the words' end: two en spaces apart from them, then the same runs the meta draws. The line
-    /// may break only before the runs, never inside them, so the room is whole on the last line, where the meta sits.
+    /// The meta's room at the words' end: two en spaces apart from them, then the runs the meta draws, the status's
+    /// first, so the room ends in the time: a text's lines are measured without the spaces they end in, which would
+    /// leave the mark over the words. The line may break only before the runs, never inside them, so the room is whole
+    /// on the last line, where the meta sits.
     private var metaRoom: Text {
-        Text("\u{2002}\u{2002}\(metaText)\(statusRoom)")
+        Text("\u{2002}\u{2002}\(statusRoom)\(metaText)")
             .font(Tokens.Typography.micro)
             .foregroundStyle(.clear)
     }
@@ -301,10 +321,32 @@ struct ReactionsCapsule: View {
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                 }
-                Sample("In a group: the sender's name, a quote, reactions, edited") {
+                Sample("The time beside the last line when it fits, under it when not; as wide as the longest line") {
                     VStack(spacing: 0) {
+                        Bubble(text: "Ok", time: "10:02", mine: false)
                         Bubble(
-                            text: "Dinner at 7, don't be late", time: "18:02", mine: false, sender: "Mum",
+                            text: "The table is booked for twelve, by the window, under my name", time: "10:03",
+                            mine: false)
+                        Bubble(
+                            text: "We're on the second floor, take the lift on the left of the stairs", time: "10:04",
+                            mine: false)
+                        Bubble(text: "Short line,\nand a second", time: "10:05", mine: true, status: .read)
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("One message at each status, the same width at every one") {
+                    VStack(spacing: 0) {
+                        ForEach([MessageStatus.pending, .sent, .delivered, .read, .failedRetryable], id: \.self) {
+                            Bubble(text: "On my way", time: "09:41", mine: true, status: $0, onRetry: {})
+                        }
+                    }
+                    .padding(.horizontal, Tokens.Layout.screenMarginList)
+                }
+                Sample("In a group: the name on a run's first only, a quote, reactions, edited") {
+                    VStack(spacing: 0) {
+                        Bubble(text: "Dinner at 7", time: "18:02", mine: false, run: .first, sender: "Mum")
+                        Bubble(
+                            text: "Don't be late", time: "18:02", mine: false, run: .last, sender: "Mum",
                             reactions: [.init("👍", count: 3), .init("❤️")])
                         Bubble(
                             text: "On it", time: "18:05", mine: true, status: .read,

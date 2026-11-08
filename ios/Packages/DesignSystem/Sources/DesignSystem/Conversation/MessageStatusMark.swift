@@ -33,12 +33,11 @@ public struct MessageStatusMark: View {
             .accessibilityLabel(label)
     }
 
-    /// The room the mark takes in a line of text, as a run of spaces: one and a half ems for the double tick, the
-    /// widest mark, and a thin space between it and the words: after the time in a bubble, before the preview in a chat
-    /// row.
-    /// A bubble lays the same run invisibly after its words, so the time and the mark never cover them. A line breaks
-    /// before none of these spaces, and the word joiner keeps the last from hanging off the line unmeasured.
-    static let room = Text(verbatim: "\u{2009}\u{2003}\u{2002}\u{2060}")
+    /// The room the mark takes in a line of text, as a run of no-break spaces: about one and a half ems for the double
+    /// tick, the widest mark, and a narrow space between it and the words: after the time in a bubble, before the
+    /// preview in a chat row. A bubble lays the same run invisibly after its words, so the time and the mark never
+    /// cover them. No line breaks inside it, or between it and what it touches.
+    static let room = Text(verbatim: "\u{202F}\u{2007}\u{2007}\u{00A0}")
 
     private var font: Font {
         switch surface {
