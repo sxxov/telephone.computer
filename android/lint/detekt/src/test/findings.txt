@@ -53,7 +53,10 @@ app/Logging.kt:10: PrintOrLog: import java.lang.Thread.dumpStack prints or logs:
 app/Logging.kt:111: PrintOrLog: android.util.LogPrinter(priority, tag) prints or logs: the app writes nothing to the device log
 app/Logging.kt:112: PrintOrLog: LogPrinter(priority, tag) prints or logs: the app writes nothing to the device log
 app/Logging.kt:113: PrintOrLog: java.util.logging.Logger(name, null) prints or logs: the app writes nothing to the device log
+app/Logging.kt:118: PrintOrLog: TimingLogger("tag", token).dumpToLog() prints or logs: the app writes nothing to the device log
+app/Logging.kt:119: PrintOrLog: android.util.TimingLogger("tag", token) prints or logs: the app writes nothing to the device log
 app/Logging.kt:11: PrintOrLog: import java.util.logging.* prints or logs: the app writes nothing to the device log
+app/Logging.kt:120: PrintOrLog: TimingLogger("tag", token) prints or logs: the app writes nothing to the device log
 app/Logging.kt:12: PrintOrLog: import java.util.logging.Logger prints or logs: the app writes nothing to the device log
 app/Logging.kt:13: PrintOrLog: import kotlin.io.println prints or logs: the app writes nothing to the device log
 app/Logging.kt:27: PrintOrLog: println(token) prints or logs: the app writes nothing to the device log
@@ -118,6 +121,9 @@ app/Routes.kt:60: PrintOrLog: "proc/self/fd/2" prints or logs: the app writes no
 app/Routes.kt:61: PrintOrLog: "dev/fd/2" prints or logs: the app writes nothing to the device log
 app/Routes.kt:62: PrintOrLog: "dev/stderr" prints or logs: the app writes nothing to the device log
 app/Routes.kt:63: PrintOrLog: "./dev/stdout" prints or logs: the app writes nothing to the device log
+app/Routes.kt:73: PrintOrLog: execv("/system/bin/log", arrayOf("log", token)) prints or logs: the app writes nothing to the device log
+app/Routes.kt:74: PrintOrLog: execve("/system/bin/log", arrayOf("log", token), arrayOf()) prints or logs: the app writes nothing to the device log
+app/Routes.kt:75: PrintOrLog: android.system.Os::execv prints or logs: the app writes nothing to the device log
 app/Routes.kt:8: PrintOrLog: import java.lang.ProcessBuilder as Processes prints or logs: the app writes nothing to the device log
 app/Sections.kt:15: PrintOrLog: Trace.beginSection("session $token") prints or logs: the app writes nothing to the device log
 app/Sections.kt:16: PrintOrLog: Trace.endSection() prints or logs: the app writes nothing to the device log

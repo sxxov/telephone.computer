@@ -23,16 +23,17 @@ import java.io.File
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
-// print, dumpStack, trace and ProcessBuilder on their own, printStackTrace and exec on any receiver, and any expression
-// that names a sink (System.out, System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and
-// EventLog, java.util.logging, android.os's Trace and androidx.tracing, whose sections a trace read off the device
-// names, and FileDescriptor.out and .err and ParcelFileDescriptor's fromFd and adoptFd, which reach standard output and
-// error, as does a string that holds their path; both reach logcat once the core is loaded, since gomobile redirects
-// them; and Runtime's exec and ProcessBuilder, whose process may write to the log itself), by its short name or written
-// out, however it is used. It finds a sink's class renamed too, by an import, a typealias or a subclass, since a call
-// through the new name spells no sink. A method named print on a value is not banned, as on iOS. It reads names, not
-// types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the detekt run (lint/detekt's
-// JavaExec) passes no --classpath.
+// print, dumpStack, trace, TimingLogger and ProcessBuilder on their own, printStackTrace, exec, execv and execve on any
+// receiver, and any expression that names a sink (System.out, System.err, Thread.dumpStack, kotlin.io's printers,
+// android.util's Log, LogPrinter, EventLog and TimingLogger, java.util.logging, android.os's Trace and
+// androidx.tracing, whose sections a trace read off the device names, and FileDescriptor.out and .err and
+// ParcelFileDescriptor's fromFd and adoptFd, which reach standard output and error, as does a string that holds their
+// path; both reach logcat once the core is loaded, since gomobile redirects them; and Runtime's exec,
+// android.system.Os's execv and execve, and ProcessBuilder, whose process may write to the log itself), by its short
+// name or written out, however it is used. It finds a sink's class renamed too, by an import, a typealias or a
+// subclass, since a call through the new name spells no sink. A method named print on a value is not banned, as on iOS.
+// It reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the
+// detekt run (lint/detekt's JavaExec) passes no --classpath.
 class PrintOrLog(
     config: Config,
 ) : Rule(config) {
@@ -123,19 +124,21 @@ class PrintOrLog(
     private companion object {
         const val MESSAGE = "prints or logs: the app writes nothing to the device log"
 
-        // Sinks called or referenced on any receiver, or none: a throwable's printStackTrace, and Runtime's exec, which
-        // a runtime held in a value or given by with(...) makes too.
-        val anyReceiver = setOf("printStackTrace", "exec")
+        // Sinks called or referenced on any receiver, or none: a throwable's printStackTrace, Runtime's exec, which a
+        // runtime held in a value or given by with(...) makes too, and android.system.Os's execv and execve, which
+        // replace the app's process with a program that may write to the log.
+        val anyReceiver = setOf("printStackTrace", "exec", "execv", "execve")
 
         // Sinks named alone, as when called or referenced with no receiver: kotlin.io's printers, Thread's static
         // dumpStack in a subclass of it, the trace of Compose's ui.util and of androidx.tracing, and android.util's
-        // LogPrinter and java.lang's ProcessBuilder, made. A value of one of these names, called, is one too.
-        val alone = setOf("println", "print", "dumpStack", "trace", "LogPrinter", "ProcessBuilder")
+        // LogPrinter and TimingLogger and java.lang's ProcessBuilder, made. A value of one of these names, called, is
+        // one too.
+        val alone = setOf("println", "print", "dumpStack", "trace", "LogPrinter", "TimingLogger", "ProcessBuilder")
 
         // Each sink by its short name and written out in full.
         val sinks =
             listOf("System.out", "System.err", "Thread.dumpStack").flatMap { listOf(it, "java.lang.$it") } +
-                listOf("Log", "LogPrinter", "EventLog").flatMap { listOf(it, "android.util.$it") } +
+                listOf("Log", "LogPrinter", "EventLog", "TimingLogger").flatMap { listOf(it, "android.util.$it") } +
                 listOf("FileDescriptor.out", "FileDescriptor.err").flatMap { listOf(it, "java.io.$it") } +
                 listOf("ParcelFileDescriptor.fromFd", "ParcelFileDescriptor.adoptFd").flatMap {
                     listOf(it, "android.os.$it")

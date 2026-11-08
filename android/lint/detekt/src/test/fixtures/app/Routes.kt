@@ -66,3 +66,11 @@ fun relative(token: String) {
     File("mydev/stderr").appendText(token)
     File("devices/stderr").appendText(token)
 }
+
+// The app's process image replaced through android.system.Os, by a program that may write to the device log, at each
+// mark.
+fun images(token: String) {
+    android.system.Os.execv("/system/bin/log", arrayOf("log", token)) // want "^PrintOrLog: execv\(\x22/system/bin/log\x22, arrayOf\(\x22log\x22, token\)\) prints"
+    android.system.Os.execve("/system/bin/log", arrayOf("log", token), arrayOf()) // want "^PrintOrLog: execve\(\x22/system/bin/log\x22, arrayOf\(\x22log\x22, token\), arrayOf\(\)\) prints"
+    val run: (String, Array<String>) -> Unit = android.system.Os::execv // want "^PrintOrLog: android.system.Os::execv prints"
+}

@@ -112,3 +112,11 @@ class Printing(priority: Int, tag: String) : android.util.LogPrinter(priority, t
 class Lines(priority: Int, tag: String) : LogPrinter(priority, tag) // want "^PrintOrLog: LogPrinter\(priority, tag\) prints"
 class Journal(name: String) : java.util.logging.Logger(name, null) // want "^PrintOrLog: java.util.logging.Logger\(name, null\) prints"
 class Job : Thread()
+
+// android.util's TimingLogger, which writes each split's label to logcat, made, written out or not, at each mark.
+fun timings(token: String) {
+    TimingLogger("tag", token).dumpToLog() // want "^PrintOrLog: TimingLogger\(\x22tag\x22, token\).dumpToLog\(\) prints"
+    val timings = android.util.TimingLogger("tag", token) // want "^PrintOrLog: android.util.TimingLogger\(\x22tag\x22, token\) prints"
+    val made = TimingLogger("tag", token) // want "^PrintOrLog: TimingLogger\(\x22tag\x22, token\) prints"
+    made.addSplit(token)
+}
