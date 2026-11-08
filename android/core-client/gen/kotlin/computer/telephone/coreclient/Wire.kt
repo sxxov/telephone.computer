@@ -10,6 +10,13 @@ internal fun <T> encode(value: T, codec: ProtoCodec<T>): ByteArray = ProtoWriter
 
 internal fun <T : Any> required(value: T?, field: String): T = value ?: throw CoreAPIException.Malformed("missing $field")
 
+// delimited splits a stream of messages, each after its length as a varint, as Go's protodelim writes them: each
+// message's bytes in order, for its codec or a transport to read. A length past the stream's end fails as Malformed.
+fun delimited(bytes: ByteArray): List<ByteArray> {
+    val r = ProtoReader(bytes)
+    return buildList { while (!r.atEnd()) add(r.lengthDelimited()) }
+}
+
 // ProtoCodec reads and writes one type in the protobuf wire format. Only generated code uses it.
 interface ProtoCodec<T> {
     fun read(r: ProtoReader): T
@@ -83,6 +90,14 @@ class ProtoReader internal constructor(private val bytes: ByteArray, private var
     fun <T> message(codec: ProtoCodec<T>): T {
         val n = length()
         return codec.read(ProtoReader(bytes, pos, pos + n)).also { pos += n }
+    }
+
+    internal fun atEnd(): Boolean = pos >= end
+
+    // The bytes after a length: a message field's, or one message of a delimited stream.
+    internal fun lengthDelimited(): ByteArray {
+        val n = length()
+        return bytes.copyOfRange(pos, pos + n).also { pos += n }
     }
 
     private fun varint(): Long {

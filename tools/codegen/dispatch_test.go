@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -66,7 +68,8 @@ func changes() *corev1.ObserveTimelineResponse {
 
 // wire.txt holds each value as the Go core encodes it, a line per value, sorted by name. A change to an encoding fails
 // here until `go test ./codegen -run TestWireBytesTheAppsDecode -update` rewrites the file, whose diff is reviewed and
-// whose values the apps' tests then decode.
+// whose values the apps' tests then decode. One line is a stream: delimited, the changes update and then the time zone
+// answer, each after its length as a varint, as protodelim writes them and the apps split them.
 func TestWireBytesTheAppsDecode(t *testing.T) {
 	t.Parallel()
 	values := map[string]proto.Message{
@@ -83,11 +86,28 @@ func TestWireBytesTheAppsDecode(t *testing.T) {
 		},
 		"time_zone": &corev1.TimeZoneResponse{Name: "UTC"},
 	}
+	lines := map[string]string{"delimited": delimitedHex(t, values["changes"], values["time_zone"])}
+	for name, m := range values {
+		lines[name] = goldentest.Hex(t, m)
+	}
 	var wire strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		fmt.Fprintf(&wire, "%s %s\n", name, goldentest.Hex(t, values[name]))
+	for _, name := range slices.Sorted(maps.Keys(lines)) {
+		fmt.Fprintf(&wire, "%s %s\n", name, lines[name])
 	}
 	goldentest.Check(t, "testdata/wire.txt", []byte(wire.String()))
+}
+
+// delimitedHex is ms as protodelim writes a stream of them, deterministically, in hex.
+func delimitedHex(t *testing.T, ms ...proto.Message) string {
+	t.Helper()
+	var b bytes.Buffer
+	opts := protodelim.MarshalOptions{MarshalOptions: proto.MarshalOptions{Deterministic: true}}
+	for _, m := range ms {
+		if _, err := opts.MarshalTo(&b, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return hex.EncodeToString(b.Bytes())
 }
 
 // core answers Send with a refusal and streams two updates for any timeline; its other methods are unbuilt.

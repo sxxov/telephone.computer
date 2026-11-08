@@ -89,6 +89,18 @@ class WireTest {
         }
     }
 
+    // The golden's stream is two messages after their lengths, as Go's protodelim writes them: the changes update, then
+    // the time zone answer. A stream cut short of its last length fails.
+    @Test
+    fun aDelimitedStreamSplitsIntoItsMessages() {
+        val stream = wire("delimited")
+        val messages = delimited(stream)
+        assertEquals(2, messages.size)
+        assertContentEquals(wire("changes"), messages[0])
+        assertContentEquals(wire("time_zone"), messages[1])
+        assertFailsWith<CoreAPIException.Malformed> { delimited(stream.copyOf(stream.size - 1)) }
+    }
+
     @Test
     fun aChangeOutsideTheRowsFailsDecoding() {
         val response = ObserveTimelineResponse(changes = listOf(RowChange.Update(row = 0)))
