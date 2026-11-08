@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
@@ -170,9 +172,9 @@ func newChecker(t *testing.T, exchanges ...httpstub.Exchange) *idtoken.Checker {
 		time.Time{}, httpstub.New(t, exchanges...), logging.New(logtest.New(t)))
 }
 
-// Every check refuses a token that fails it, each case in its own bubble with keys of its own, and says which check
-// failed without quoting the token. A token that passes names its account, its nonce claim, and how long that nonce
-// must stay taken.
+// Every check refuses a token that fails it, each case in its own bubble with keys of its own, as Unauthenticated
+// whose text, all the client reads, is the check's own: it says which check failed, and quotes neither the token nor
+// what go-jose said. A token that passes names its account, its nonce claim, and how long that nonce must stay taken.
 func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range checkCases {
@@ -193,6 +195,10 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 					t.Fatalf("Check = %v, want %v", err, tc.want)
 				}
 				if tc.want != nil {
+					if want := connect.NewError(connect.CodeUnauthenticated, tc.want); connect.CodeOf(err) !=
+						connect.CodeUnauthenticated || err.Error() != want.Error() {
+						t.Errorf("Check = %v (%s), want %v", err, connect.CodeOf(err), want)
+					}
 					if form, holds := logtest.Holds(err.Error()); holds {
 						t.Errorf("the error quotes the token, %s: %v", form, err)
 					}
@@ -207,6 +213,19 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A refusal of go-jose's that Check does not expect, which a later go-jose may word with what the token said, reaches
+// the client as ErrMalformed, and none of go-jose's text with it.
+func TestAnUnexpectedClaimsRefusalIsMalformed(t *testing.T) {
+	t.Parallel()
+	for _, refused := range []error{jwt.ErrInvalidID, fmt.Errorf("%w: %s", jwt.ErrInvalidClaims, logtest.Sentinel)} {
+		err := idtoken.Refusal(refused)
+		if want := connect.NewError(connect.CodeUnauthenticated, idtoken.ErrMalformed); !errors.Is(err,
+			idtoken.ErrMalformed) || connect.CodeOf(err) != connect.CodeUnauthenticated || err.Error() != want.Error() {
+			t.Errorf("Refusal(%v) = %v, want %v", refused, err, want)
+		}
 	}
 }
 

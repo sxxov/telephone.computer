@@ -19,6 +19,7 @@ import (
 	"slices"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
@@ -137,12 +138,14 @@ type claims struct {
 }
 
 // Check returns who token names, when it passes every check for provider at now, as the token of the device that
-// made nonce. Its error is one of the Err values, ErrUnavailable among them.
+// made nonce. A token that does not pass is refused with a *connect.Error of its own, Unauthenticated, wrapping the
+// Err value of the check it failed, whose text alone the client reads; the provider's keys out of reach answer
+// ErrUnavailable itself, which is no refusal.
 func (c *Checker) Check(ctx context.Context, p apiv1.Provider, token, nonce sensitive.Secret, now time.Time) (Identity,
 	error) {
 	prov, ok := c.providers[p]
 	if !ok {
-		return Identity{}, ErrNotOffered
+		return Identity{}, refused(ErrNotOffered)
 	}
 	return verify(ctx, prov, token, nonce, now, c.issuedAfter)
 }
@@ -154,7 +157,7 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	error) {
 	tok, err := jwt.ParseSigned(sensitive.RevealSecret(token), []jose.SignatureAlgorithm{prov.algorithm})
 	if err != nil || len(tok.Headers) != 1 {
-		return Identity{}, ErrMalformed
+		return Identity{}, refused(ErrMalformed)
 	}
 	var key any
 	if prov.key == nil {
@@ -164,10 +167,10 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	}
 	var cl claims
 	if tok.Claims(key, &cl) != nil {
-		return Identity{}, ErrSignature
+		return Identity{}, refused(ErrSignature)
 	}
 	if !slices.Contains(prov.issuers, cl.Issuer) {
-		return Identity{}, ErrIssuer
+		return Identity{}, refused(ErrIssuer)
 	}
 	if err := cl.ValidateWithLeeway(jwt.Expected{AnyAudience: prov.audiences, Time: now}, leeway); err != nil {
 		return Identity{}, refusal(err)
@@ -175,13 +178,13 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	made := digest.Sum(digest.SignInNonce, sensitive.RevealSecret(nonce))
 	switch {
 	case cl.Expiry == nil:
-		return Identity{}, ErrExpired
+		return Identity{}, refused(ErrExpired)
 	case cl.IssuedAt == nil || now.After(cl.IssuedAt.Time().Add(MaxAge)) || !cl.IssuedAt.Time().After(issuedAfter):
-		return Identity{}, ErrIssuedAt
+		return Identity{}, refused(ErrIssuedAt)
 	case subtle.ConstantTimeCompare([]byte(cl.Nonce), []byte(made)) != 1:
-		return Identity{}, ErrNonce
+		return Identity{}, refused(ErrNonce)
 	case cl.Subject == "":
-		return Identity{}, ErrSubject
+		return Identity{}, refused(ErrSubject)
 	}
 	until := cl.Expiry.Time().Add(leeway)
 	if aged := cl.IssuedAt.Time().Add(MaxAge); aged.Before(until) {
@@ -190,22 +193,26 @@ func verify(ctx context.Context, prov provider, token, nonce sensitive.Secret, n
 	return Identity{Subject: cl.Subject, Nonce: cl.Nonce, Until: until}, nil
 }
 
-// refusal is the Err value for go-jose's refusal of a token's claims. Check expects an audience and a time alone, so
-// go-jose refuses for no other reason.
+// refusal is Check's refusal for go-jose's refusal of a token's claims. Check expects an audience and a time alone, so
+// go-jose refuses for no other reason; one a later go-jose adds is ErrMalformed's, a token this server does not read,
+// and none of go-jose's text reaches the client.
 func refusal(err error) error {
 	switch {
 	case errors.Is(err, jwt.ErrInvalidAudience):
-		return ErrAudience
+		return refused(ErrAudience)
 	case errors.Is(err, jwt.ErrNotValidYet):
-		return ErrNotYetValid
+		return refused(ErrNotYetValid)
 	case errors.Is(err, jwt.ErrExpired):
-		return ErrExpired
+		return refused(ErrExpired)
 	case errors.Is(err, jwt.ErrIssuedInTheFuture):
-		return ErrIssuedAt
+		return refused(ErrIssuedAt)
 	default:
-		return err
+		return refused(ErrMalformed)
 	}
 }
+
+// refused refuses a token that failed the check why names, one of the Err values: a *connect.Error made for the call.
+func refused(why error) error { return connect.NewError(connect.CodeUnauthenticated, why) }
 
 // SignDev returns a dev provider token for subject, signed with key, issued at now, carrying the digest of nonce: what
 // the dev client, e2e tests and gate G1 sign in with on a dev or staging server.

@@ -47,7 +47,7 @@ func newKeySet(p apiv1.Provider, url string, client *http.Client, logger *slog.L
 }
 
 // key returns the key kid names. With no fresh set, which a fetch that fails leaves, it returns ErrUnavailable; a
-// fresh set without kid gives ErrUnknownKey.
+// fresh set without kid refuses the token with ErrUnknownKey.
 func (s *keySet) key(ctx context.Context, kid string) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,7 +71,7 @@ func (s *keySet) key(ctx context.Context, kid string) (any, error) {
 	if key, ok := s.keys[kid]; ok {
 		return key, nil
 	}
-	return nil, ErrUnknownKey
+	return nil, refused(ErrUnknownKey)
 }
 
 // fetch reads the provider's JWKS, keeping its RSA keys for signing RS256. It runs to its own deadline whatever

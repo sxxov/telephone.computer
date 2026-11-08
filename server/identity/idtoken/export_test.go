@@ -8,3 +8,6 @@ const (
 	RefetchAfter = refetchAfter
 	KeysBytesMax = keysBytesMax
 )
+
+// Refusal is the refusal Check answers for go-jose's refusal of a token's claims.
+var Refusal = refusal

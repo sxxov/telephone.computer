@@ -1,8 +1,17 @@
-// Package connecterror reports a *connect.Error shared between calls. Error.Meta returns the error's own header map,
-// which a handler changes in place, and Connect writes those headers on the answer of every call that returns the
-// error: on a shared one, headers one call set would reach every other call refused with it. So a refusal that many
-// calls share is a plain sentinel error, which each call wraps with connect.NewError where it returns it, and
-// errors.Is still finds the sentinel. Connect makes a new *connect.Error for every error it gives a call itself.
+// Package connecterror reports a *connect.Error shared between calls, and one whose text the code did not write.
+// Error.Meta returns the error's own header map, which a handler changes in place, and Connect writes those headers on
+// the answer of every call that returns the error: on a shared one, headers one call set would reach every other call
+// refused with it. So a refusal that many calls share is a plain sentinel error, which each call wraps with
+// connect.NewError where it returns it, and errors.Is still finds the sentinel. Connect makes a new *connect.Error for
+// every error it gives a call itself.
+//
+// The error a Connect error wraps is text its client reads, and the log keeps for an internal one (proposal 0009). So
+// it is constant text (text.go): a sentinel, a package-level variable typed error, declared with errors.New of a
+// constant or fmt.Errorf of constant text and never assigned again or addressed; errors.New of a constant; fmt.Errorf
+// whose format and operands are constants or constant text, as when it wraps a sentinel with %w; or a function's
+// variable, or a parameter of one of the package's unexported functions, given only those. An error a call returned,
+// such as a dependency's, which may quote what it was given, is no such text: the package maps it to a sentinel of
+// its own, as server/identity/idtoken maps go-jose's refusals.
 package connecterror
 
 import (
@@ -19,11 +28,13 @@ import (
 
 // Analyzer reports, in product code that is no test, a package-level variable whose type, or the type of the value it
 // is given, holds a *connect.Error, and a Connect error made as the package initializes, in a package-level
-// variable's value outside a function literal.
+// variable's value outside a function literal; and a Connect error made of what is no constant text, a sentinel
+// declared with what is none, and a sentinel assigned again or addressed.
 var Analyzer = &analysis.Analyzer{
 	Name: "connecterror",
 	Doc: "reports a *connect.Error shared between calls, whose headers would reach every call refused with it: keep " +
-		"a plain sentinel, and wrap it with connect.NewError in the call that returns it",
+		"a plain sentinel, and wrap it with connect.NewError in the call that returns it; and a Connect error whose " +
+		"text the code did not write as constant text",
 	Run: run,
 }
 
@@ -36,10 +47,12 @@ func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
 		return nil, nil
 	}
+	var files []*ast.File
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
 			continue
 		}
+		files = append(files, file)
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
 			if !ok || gen.Tok != token.VAR {
@@ -50,6 +63,7 @@ func run(pass *analysis.Pass) (any, error) {
 			}
 		}
 	}
+	checkTexts(pass, files)
 	return nil, nil
 }
 
