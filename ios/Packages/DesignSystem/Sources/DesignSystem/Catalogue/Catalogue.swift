@@ -11,7 +11,7 @@
 
         public static var boards: [CatalogueBoard] {
             [
-                CatalogueBoard("ChatRow", ChatRowBoard()),
+                CatalogueBoard("ChatListRow", ChatListRowBoard()),
                 CatalogueBoard("Avatar", AvatarBoard()),
                 CatalogueBoard("SpaceTile", SpaceTileBoard()),
                 CatalogueBoard("Pills", PillsBoard()),

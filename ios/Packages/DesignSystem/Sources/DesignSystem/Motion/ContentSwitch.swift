@@ -67,7 +67,7 @@ public struct ContentSwitch<Value: Hashable, Content: View>: View {
         }
 
         private func row(_ arrived: Bool) -> some View {
-            ChatRow(
+            ChatListRow(
                 title: "Aisyah Rahman", time: "09:41", preview: .init(text: "See you at the station"),
                 unread: 2, placeholder: !arrived
             )

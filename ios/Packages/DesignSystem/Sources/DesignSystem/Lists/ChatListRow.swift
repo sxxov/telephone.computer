@@ -1,12 +1,12 @@
 import CoreClient
 import SwiftUI
 
-/// ChatRow is one chat in the chat list, as WhatsApp lays it out (CH-1): the avatar, the source's name and the time of
-/// the last activity, then two lines of the last message's preview, with the person's own ticks before it, and the
-/// mute and pin marks and the unread count after it. It is always as tall as two preview lines, so a row never
+/// ChatListRow is one chat in the chat list, as WhatsApp lays it out (CH-1): the avatar, the source's name and the
+/// time of the last activity, then two lines of the last message's preview, with the person's own ticks before it,
+/// and the mute and pin marks and the unread count after it. It is always as tall as two preview lines, so a row never
 /// changes height as its preview does, and its placeholder is the same row with its words and picture still arriving
-/// (C146): the skeleton row, at its final size.
-public struct ChatRow: View {
+/// (C146): the skeleton row, at its final size. It is named apart from the core's ChatRow, which a screen imports too.
+public struct ChatListRow: View {
     /// The last message, as the row previews it.
     public struct Preview: Sendable {
         /// Who sent it, in a group; nil in a one-to-one chat and for the person's own message.
@@ -55,8 +55,8 @@ public struct ChatRow: View {
     }
 
     /// The placeholder row the list shows for a chat still arriving.
-    public static var skeleton: ChatRow {
-        ChatRow(
+    public static var skeleton: ChatListRow {
+        ChatListRow(
             title: "Aisyah Rahman", time: "09:41", preview: Preview(text: "A preview as long as most of them are"),
             placeholder: true)
     }
@@ -152,26 +152,26 @@ public struct ChatRow: View {
 }
 
 #if DEBUG
-    struct ChatRowBoard: BoardSource {
+    struct ChatListRowBoard: BoardSource {
         var board: Board {
             Board(page: .screen) {
                 Sample("Unread, from someone; then the person's own, read; muted; pinned") {
                     VStack(spacing: 0) {
-                        ChatRow(
+                        ChatListRow(
                             title: "Aisyah Rahman", time: "09:41",
                             preview: .init(
                                 text: "Are we still on for lunch tomorrow? I can book the place near the station"),
                             unread: 3)
                         Divider()
-                        ChatRow(
+                        ChatListRow(
                             title: "Wei Jie", time: "Yesterday",
                             preview: .init(text: "Sent you the slides", status: .read))
                         Divider()
-                        ChatRow(
+                        ChatListRow(
                             title: "Family", time: "Tuesday",
                             preview: .init(sender: "Mum", text: "Dinner at 7, don't be late"), unread: 12, muted: true)
                         Divider()
-                        ChatRow(
+                        ChatListRow(
                             title: "+60 12-345 6789", time: "08/11/2026",
                             preview: .init(text: "Thanks!", status: .delivered), pinned: true)
                     }
@@ -180,18 +180,18 @@ public struct ChatRow: View {
                 }
                 Sample("The skeleton row: a chat still arriving, at its final size") {
                     VStack(spacing: 0) {
-                        ChatRow.skeleton
+                        ChatListRow.skeleton
                         Divider()
-                        ChatRow.skeleton
+                        ChatListRow.skeleton
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
                     .background(.surfacePlain)
                 }
                 Sample("Sending, and failed") {
                     VStack(spacing: 0) {
-                        ChatRow(title: "Daniel", time: "09:40", preview: .init(text: "On my way", status: .pending))
+                        ChatListRow(title: "Daniel", time: "09:40", preview: .init(text: "On my way", status: .pending))
                         Divider()
-                        ChatRow(
+                        ChatListRow(
                             title: "Nur Iman", time: "09:12", preview: .init(text: "See you", status: .failedRetryable))
                     }
                     .padding(.horizontal, Tokens.Layout.screenMarginList)
@@ -201,5 +201,5 @@ public struct ChatRow: View {
         }
     }
 
-    #Preview("ChatRow") { ChatRowBoard() }
+    #Preview("ChatListRow") { ChatListRowBoard() }
 #endif
