@@ -20,6 +20,12 @@ type b03 struct{ last string }
 func (c *b03) keep(token sensitive.Secret) { c.last = sensitive.RevealSecret(token) }
 func (c *b03) B03(token sensitive.Secret)  { c.keep(token) } // want `a revealed secret goes where it may leave`
 
+// Q09 a secret kept in a long-lived map through an alias, by an unexported helper.
+type q09 struct{ seen map[string]bool }
+
+func (c *q09) keep(token sensitive.Secret) { m := c.seen; m[sensitive.RevealSecret(token)] = true }
+func (c *q09) Q09(token sensitive.Secret)  { c.keep(token) } // want `a revealed secret goes where it may leave`
+
 // B04 an error built from a secret, returned by a helper only called.
 func b04(token sensitive.Secret) error { return errors.New(sensitive.RevealSecret(token)) } // want `a revealed secret goes where it may leave`
 func B04(token sensitive.Secret) error { return b04(token) }
