@@ -448,6 +448,16 @@ func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
 	return err
 }
 
+const forgetUploads = `-- name: ForgetUploads :exec
+DELETE FROM upload WHERE chat_id = ?
+`
+
+// ForgetUploads forgets every window of a chat, unsent.
+func (q *Queries) ForgetUploads(ctx context.Context, chatID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetUploads, chatID)
+	return err
+}
+
 const insertMessage = `-- name: InsertMessage :one
 INSERT INTO message (
   chat_id, source_id, part, sort_ts, seq, sender, from_me, text, markup, reply_to, media_json, status, command_id
@@ -856,22 +866,24 @@ func (q *Queries) PinChat(ctx context.Context, id int64) error {
 }
 
 const plannedChats = `-- name: PlannedChats :many
-SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq
+SELECT c.id, c.key, c.last_seq, p.live_from, p.planned_seq, p.refused_version
 FROM chat AS c LEFT JOIN plan AS p ON p.chat_id = c.id
 WHERE c.key IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
 ORDER BY c.sort_ts DESC, c.id
 `
 
 type PlannedChatsRow struct {
-	ID         int64
-	Key        string
-	LastSeq    int64
-	LiveFrom   sql.NullInt64
-	PlannedSeq sql.NullInt64
+	ID             int64
+	Key            string
+	LastSeq        int64
+	LiveFrom       sql.NullInt64
+	PlannedSeq     sql.NullInt64
+	RefusedVersion sql.NullInt64
 }
 
 // PlannedChats is each chat of keys, a JSON array of the chat keys the server takes memory windows of (core/sync), the
-// most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan.
+// most recently active first, with where its plan stands: live_from and planned_seq are NULL before its first plan,
+// and refused_version is NULL unless the server refused the chat.
 func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChatsRow, error) {
 	rows, err := q.db.QueryContext(ctx, plannedChats, keys)
 	if err != nil {
@@ -887,6 +899,7 @@ func (q *Queries) PlannedChats(ctx context.Context, keys string) ([]PlannedChats
 			&i.LastSeq,
 			&i.LiveFrom,
 			&i.PlannedSeq,
+			&i.RefusedVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -946,6 +959,22 @@ func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error 
 		arg.SourceID,
 		arg.Part,
 	)
+	return err
+}
+
+const refuseChat = `-- name: RefuseChat :exec
+UPDATE plan SET planned_seq = 0, refused_version = CAST(?1 AS INTEGER) WHERE chat_id = ?2
+`
+
+type RefuseChatParams struct {
+	Version int64
+	ChatID  int64
+}
+
+// RefuseChat holds a chat the server refused a window of as in no active Space, under the version of the state that
+// listed it: it plans nothing until newer state lists it, then from its first row. ForgetUploads forgets its windows.
+func (q *Queries) RefuseChat(ctx context.Context, arg RefuseChatParams) error {
+	_, err := q.db.ExecContext(ctx, refuseChat, arg.Version, arg.ChatID)
 	return err
 }
 

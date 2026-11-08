@@ -42,10 +42,11 @@ func (s *Sync) plan(ctx context.Context, keys string) error {
 // reader, then writes its windows and moves the chat's plan to the seq it read through, and writes nothing when the
 // plan does not move, as while a send holds it. The pass's turn makes it the plan's one writer, and a row that changes
 // in between is uploaded as it stands then. The first plan of a chat starts it: its messages sent from then on are
-// live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet.
+// live, the older ones history. A full batch leaves its last message for the next, whose parts it may not hold yet. A
+// chat the server refused plans nothing.
 func (s *Sync) planChat(ctx context.Context, chat coredb.PlannedChatsRow, zone *time.Location) error {
 	started, liveFrom, after := chat.LiveFrom.Valid, chat.LiveFrom.Int64, chat.PlannedSeq.Int64
-	if started && after >= chat.LastSeq {
+	if started && after >= chat.LastSeq || chat.RefusedVersion.Valid {
 		return nil
 	}
 	for {

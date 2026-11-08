@@ -74,9 +74,10 @@ type Person struct {
 }
 
 type Plan struct {
-	ChatID     int64
-	LiveFrom   int64
-	PlannedSeq int64
+	ChatID         int64
+	LiveFrom       int64
+	PlannedSeq     int64
+	RefusedVersion sql.NullInt64
 }
 
 type Reaction struct {

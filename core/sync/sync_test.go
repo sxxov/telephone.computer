@@ -18,6 +18,7 @@ import (
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
 )
 
@@ -98,31 +99,45 @@ func (a answered) exchange() (httpstub.Exchange, error) {
 	return refuse(uploaded("M1"), a.code, a.header)
 }
 
+// summarised is a pending answer that asks for the window again after after, with the summary of its processing.
+func summarised(after time.Duration) *apiv1.UploadWindowResponse {
+	res := pendingAfter(after)
+	res.Summary = &apiv1.WindowSummary{Memories: 2, Replyable: []string{"M1"}}
+	return res
+}
+
+// answerCases are each answer the server gives an upload of uploaded("M1"), and what each leaves.
+var answerCases = map[string]struct {
+	host   host
+	answer *answered     // nil: nothing is sent
+	next   time.Duration // after the pass; 0 when none waits
+	err    error         // the pass's, which leaves the window due
+	code   connect.Code  // the pass's error's, which leaves the window due
+	held   bool          // the chat uploads nothing more, not even a message that arrives later
+}{
+	"a receipt forgets the window": {answer: &answered{res: receipt}},
+	"a chat in no active Space forgets its windows and uploads nothing more": {
+		answer: &answered{code: connect.CodePermissionDenied}, held: true,
+	},
+	"a window the server finds invalid is forgotten":        {answer: &answered{code: connect.CodeInvalidArgument}},
+	"a window the server refuses in its state is forgotten": {answer: &answered{code: connect.CodeFailedPrecondition}},
+	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: summarised(30 * time.Second)},
+		next: 30 * time.Second},
+	"no delay waits at least pendingMin":     {answer: &answered{res: pendingAfter(0)}, next: pendingMin},
+	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: backoffMin},
+	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
+		header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
+	"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
+	"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
+		code: connect.CodeUnauthenticated},
+	"signed out, nothing is sent": {host: host{}, err: ErrSignedOut},
+	"a keychain that cannot be read sends nothing, and is not signed out": {host: host{token: "t", locked: true},
+		err: errLocked},
+}
+
 func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 	t.Parallel()
-	summarised := pendingAfter(30 * time.Second)
-	summarised.Summary = &apiv1.WindowSummary{Memories: 2, Replyable: []string{"M1"}}
-	for name, tc := range map[string]struct {
-		host   host
-		answer *answered     // nil: nothing is sent
-		next   time.Duration // after the pass; 0 when none waits
-		err    error         // the pass's, which leaves the window due
-		code   connect.Code  // the pass's error's, which leaves the window due
-	}{
-		"a receipt forgets the window": {answer: &answered{res: receipt}},
-		"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: summarised},
-			next: 30 * time.Second},
-		"no delay waits at least pendingMin":     {answer: &answered{res: pendingAfter(0)}, next: pendingMin},
-		"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: backoffMin},
-		"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
-			header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},
-		"a server that is down waits a backoff": {answer: &answered{code: connect.CodeUnavailable}, next: backoffMin},
-		"a revoked session leaves it due": {answer: &answered{code: connect.CodeUnauthenticated},
-			code: connect.CodeUnauthenticated},
-		"signed out, nothing is sent": {host: host{}, err: ErrSignedOut},
-		"a keychain that cannot be read sends nothing, and is not signed out": {host: host{token: "t", locked: true},
-			err: errLocked},
-	} {
+	for name, tc := range answerCases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
@@ -151,6 +166,17 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					t.Fatalf("Pass = %v; want %v %v", err, tc.err, tc.code)
 				case !failed && tc.next == 0 && !next.IsZero(), tc.next != 0 && time.Until(next) != tc.next:
 					t.Errorf("the next upload is at %v, want in %v (0 for none)", next, tc.next)
+				}
+				if tc.held {
+					// A minute later another message arrives, and the next pass sends nothing.
+					time.Sleep(time.Minute)
+					if err := arrive(t.Context(), s, arrived("M1", "M2")[1]); err != nil {
+						t.Fatal(err)
+					}
+					next, err := syncOf(s, httpstub.New(t).Transport, h).Pass(t.Context(), []string{chatKey}, true)
+					if err != nil || !next.IsZero() {
+						t.Errorf("the next pass = %v, %v; want nothing to upload", next, err)
+					}
 				}
 				if !failed {
 					return
@@ -264,6 +290,36 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A chat the server refuses as in no active Space ends the pass, since the device's state is behind the server's: the
+// next chat's window, due still, waits for the next pass.
+func TestARefusedChatEndsThePass(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		quiet := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{quiet, chatKey}, arrived("M1")...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			_, err := inserted(t.Context(), q, quiet, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		refusal, err := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		anyWindow := func(http.Header, []byte) error { return nil }
+		stub := httpstub.New(t, httpstub.Checked(http.MethodPost, server+apiv1connect.ChatServiceUploadWindowProcedure,
+			anyWindow, refusal))
+		next, err := syncOf(s, stub.Transport, host{token: "t"}).Pass(t.Context(), []string{quiet, chatKey}, true)
+		if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now()) {
+			t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the other window due now", next, err, sent)
+		}
+	})
 }
 
 // Windows upload live before history, the most recently active chat first; a chat's live windows oldest first, and

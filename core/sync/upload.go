@@ -44,7 +44,7 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 		return err
 	}
 	for _, u := range due {
-		if err := s.uploadOne(ctx, u, foreground); errors.Is(err, errUnreachable) {
+		if err := s.uploadOne(ctx, u, foreground); errors.Is(err, errUnreachable) || errors.Is(err, errNotAssigned) {
 			return nil
 		} else if err != nil {
 			return err
@@ -53,16 +53,22 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 	return nil
 }
 
-// errUnreachable ends a pass whose upload could not reach the server: the next would fail alike.
-var errUnreachable = errors.New("the server cannot be reached")
+var (
+	// errUnreachable ends a pass whose upload could not reach the server: the next would fail alike.
+	errUnreachable = errors.New("the server cannot be reached")
+	// errNotAssigned ends a pass whose upload the server refused as of a chat in no active Space of the user's: the
+	// state the device holds is behind the server's, and the next upload may be refused alike.
+	errNotAssigned = errors.New("the server takes no windows of the chat")
+)
 
 // uploadOne uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
-// else keeps it until its next upload. A window with no message left to cite is forgotten unsent.
+// else keeps it until its next upload. A window with no message left to cite is forgotten unsent, and so is one the
+// server refuses as invalid or in its state, which no upload of the same messages changes.
 //
 // The answer decides when that is: when the server asked (asked), or after a backoff that doubles with each failure
 // in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
 // window would fail alike; an upload never made, because the pass ended or the device cannot authenticate, ends it
-// with the window as it was.
+// with the window as it was. A refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
 func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
@@ -81,8 +87,11 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 		return context.Cause(ctx)
 	case err != nil && (!errors.As(err, &refused) || refused.Code() == connect.CodeUnauthenticated):
 		return err
-	case err == nil && res.GetReceipt() != nil:
+	case err == nil && res.GetReceipt() != nil,
+		refused != nil && (refused.Code() == connect.CodeInvalidArgument || refused.Code() == connect.CodeFailedPrecondition):
 		return s.store.Write(ctx, func(q *coredb.Queries) error { return q.AcknowledgeUpload(ctx, u.ID) })
+	case refused != nil && refused.Code() == connect.CodePermissionDenied:
+		return s.refuseChat(ctx, u.ChatID)
 	}
 	if wait, named := asked(res, refused); named {
 		return s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -100,6 +109,21 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 		return errUnreachable
 	}
 	return nil
+}
+
+// refuseChat forgets every window of a chat the server refused as in no active Space of the user's, and holds the
+// chat, which plans nothing until newer state lists it (RefuseChat); then it ends the pass (errNotAssigned). No
+// window of the chat is sent again on the state that listed it.
+func (s *Sync) refuseChat(ctx context.Context, chatID int64) error {
+	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
+		if err := q.ForgetUploads(ctx, chatID); err != nil {
+			return err
+		}
+		return q.RefuseChat(ctx, coredb.RefuseChatParams{ChatID: chatID})
+	}); err != nil {
+		return err
+	}
+	return errNotAssigned
 }
 
 // asked is how long the server asked to wait before it is sent the window again, when it named a time: a pending

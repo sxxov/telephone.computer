@@ -11,7 +11,11 @@ CREATE TABLE plan (
   -- When planning the chat began: its messages sent since are live, and older ones history.
   live_from INTEGER NOT NULL,
   -- Every row of the chat with a seq at or below this is in a window, or is no message the server could cite.
-  planned_seq INTEGER NOT NULL DEFAULT 0
+  planned_seq INTEGER NOT NULL DEFAULT 0,
+  -- Set when the server refused a window of the chat as in no active Space of the user's: the version of the state
+  -- that listed it then. Its windows went with the refusal, and it plans nothing until newer state lists it again,
+  -- when it plans from its first row. NULL while the server takes its windows.
+  refused_version INTEGER
 ) STRICT;
 
 -- A window that has no receipt yet. Its row goes once the server acknowledges it.
