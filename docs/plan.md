@@ -68,7 +68,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-20 | Tell devices about changes | server-engineer | V2-13, V2-29 | G4 | in progress |
 | V2-21 | Spike the iOS timeline | chat-ux-engineer | V2-06 | G3 | in progress |
 | V2-22 | Spike the Android timeline | chat-ux-engineer | V2-06 | G3 | in progress |
-| V2-23 | Build design system v1 | chat-ux-engineer | V1-19 | G3 | in progress |
 | V2-24 | Generate snapshots from previews | app-test-engineer | V2-23 | G3 | todo |
 | V2-25 | Pass G2a and G3, then re-plan | delivery-lead | V2-05, V2-06, V2-07, V2-08, V2-09, V2-28, V2-21, V2-22, V2-23, V2-24 | **G2a, G3** | todo |
 | V2-26 | Prove the wake path without the Apple account | core-engineer | V2-03, V2-06, V2-12, V2-20, V2-33 | G2b prep | todo |
@@ -84,6 +83,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-53 | Rerun a tools test when the packages it loads change | tooling-engineer | — | G4 | todo |
 | V2-54 | Refuse a connection on the content path by its type | tooling-engineer | V2-32 | G4 | todo |
 | V2-55 | Name each type role's text style once, in the tokens | contracts-engineer | V2-23 | G3 | todo |
+| V2-57 | Compile the iOS packages in the gate | tooling-engineer | — | G3 | todo |
+| V2-58 | Send each timeline row's run from the core | core-engineer | V2-23 | G3 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -611,7 +612,8 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     test that an unassigned chat's memories are never read (T11's pending note);
   - from V2-23's conformance review: when suggestions land in `schema/core`, their type lands first, and the design
     system's hand-written option types (Android's `ReplyOption` in `ReplySheet.kt`, iOS's `Option` in
-    `ReplySheet.swift`) take it instead.
+    `ReplySheet.swift`) take it instead. The sheet's target comes with them from the core: today the Android
+  conversation picks the newest row from someone else itself (`ConversationScreen.kt`).
 - **Done when.** Evals pass, and each race test fails if its epoch or conditional write is removed.
 
 ### V2-20 · Tell devices about changes
@@ -653,30 +655,11 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 
   Merged at dbe873b6 and 704dea83: the timeline, the jank harness on the fake stream, the benchmark build's own app
   id, the check that the measured APK's id ends in `BENCHMARK_SUFFIX` (`CompilationMode.Full()` reinstalls it), and
-  the desugar_jdk_libs licence row. The conversion to V2-23's components moved into V2-23, which merges later
-  (review-conformance step 6); the art director's items owed on the first cuts go with them. Left: the check also
-  requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK` becomes public so `android/app/build.gradle.kts`
-  names it (conformance); after V2-23 merges, the jank run on the converted timeline, on a quiet host.
+  the desugar_jdk_libs licence row. V2-23 converted the timeline to its components and merged at 92e1e9a6; the art
+  director passed it. Left: the check also requires `BENCHMARK_SUFFIX.isNotEmpty()` (security), and `BENCHMARK`
+  becomes public so `android/app/build.gradle.kts` names it (conformance); then the jank run on the converted
+  timeline, on a quiet host. `TimelineJankBenchmark` compiles but has not run since the conversion.
 - **Done when.** Jank is within the platform budget on the same stream.
-
-### V2-23 · Build design system v1
-**Role** chat-ux-engineer · **With** art-director (blocking) · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system) [§6.4](architecture/rfc-v3.md#64-the-chat-timeline)
-- **Goal.** About 20 components per platform, with previews. Everything else is a system component.
-- **Notes.** Bubble, Composer, ReplySheet, pills, Avatar, Callout, EmptyState, the skeleton row, the Space tile and the
-  history ring. `ContentSwitch` owns motion, and lint bans ad-hoc animation outside it.
-
-  From V1-19's art director and contracts reviews, Android: Material's roles can't carry the owner's look alone, so
-  these components set their own colours, and the shared roles stay as V1-19 mapped them:
-  - the sheet passes `scrimColor = scrimModal`, since Material replaces the scrim's alpha with 0.32. Check where
-    AlertDialog's dim comes from;
-  - a selected chip or segment takes `accent.fill`. An unselected chip is a quiet fill with no outline, as v1's was;
-  - the FAB takes `accent.fill` and `text.onAccent`, with no shadow (C150);
-  - the unread badge takes the accent, not Material's error red (C135);
-  - menus use M3 Expressive's grouped menus, the search field `surface.screen.inset`, and cards
-    `surface.screen.raised`, as Material.kt's comment says;
-  - `TelephoneTheme` provides `TokenColors` through a CompositionLocal, for the roles Material's ColorScheme lacks;
-  - the chats title's type role is the inbox owner's call: today titleLarge (`heading`), not `screenTitle` (R-12).
-- **Done when.** Each component has previews in light, dark and the largest text, and the art director passed them.
 
 ### V2-24 · Generate snapshots from previews
 **Role** app-test-engineer · **RFC** [§9.3](architecture/rfc-v3.md#93-ui-verification) [§9.1](architecture/rfc-v3.md#91-tiers) (L3)
@@ -837,12 +820,30 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 - **Done when.** Each case is reported, and `mise run check` passes on today's server/llm and server/ingest.
 
 ### V2-55 · Name each type role's text style once, in the tokens
-**Role** contracts-engineer · **With** chat-ux-engineer · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system) [§8.4](architecture/rfc-v3.md#84-owners)
+**Role** contracts-engineer · **With** chat-ux-engineer · **RFC** [§6.5](architecture/rfc-v3.md#65-design-system) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
 - **Goal.** Which text style a type role scales with is written once, by `tools/codegen/tokens`.
 - **Notes.** From V2-23's conformance review: the iOS components pass `relativeTo:` by hand (`Pill.swift`,
   `UnreadBadge.swift`, `MessageStatusMark.swift`), restating which `UIFont.TextStyle` each role uses, which
   `Tokens.Typography` owns. Emit each role's text style from the generator, and convert every site in the same effort.
 - **Done when.** No `relativeTo:` under `ios/` names a text style by hand, and `mise run check` passes.
+
+### V2-57 · Compile the iOS packages in the gate
+**Role** tooling-engineer · **With** test-architect · **RFC** [§10.2](architecture/rfc-v3.md#102-one-task-runner) [§9.1](architecture/rfc-v3.md#91-tiers)
+- **Goal.** Swift that doesn't compile never reaches main.
+- **Notes.** From V2-23's round 3: a main-actor isolation error in `ios/Packages/DesignSystem` passed `mise run check`,
+  and only `test:ios-l3` caught it. The gate compiles Go and runs Android L3 but builds no Swift. Build the iOS
+  packages in the gate, beside Android L3, or in `check` if an incremental build fits its budget. Measure both.
+- **Done when.** A main-actor isolation error planted in `ios/Packages/DesignSystem` fails the gate, and the gate's
+  time is reported before and after.
+
+### V2-58 · Send each timeline row's run from the core
+**Role** core-engineer · **With** chat-ux-engineer, contracts-engineer · **RFC** [§6.4](architecture/rfc-v3.md#64-the-chat-timeline) [§8.4](architecture/rfc-v3.md#84-derived-values-have-one-owner)
+- **Goal.** Both apps group bubbles into the same runs, and two people with one name never share a run.
+- **Notes.** From V2-23's conformance review: the Android conversation decides which messages run together (the same
+  sender on the same local day) in `Timeline.kt`'s `runAt` and `joins`. It compares `senderName`, a display name,
+  because `TimelineRow` has no sender key, so two group members with the same name merge. The core carries the run's
+  position (or a sender key) on `TimelineRow`, schema first, before iOS's conversation needs it, and Android converts.
+- **Done when.** A core test covers two senders with one name and a day boundary, and no app code compares senders.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
