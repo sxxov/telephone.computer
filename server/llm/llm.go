@@ -78,11 +78,16 @@ func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
 }
 
+// connectTimeout is how long the gateway's transport tries to connect: half the shortest call's timeout
+// (embedTimeout's), so a host that does not answer fails the call as a transport failure with time to spare, not as a
+// timeout once DefaultTransport's longer connect has spent all of it.
+const connectTimeout = embedTimeout / 2
+
 // Transport is the gateway's connection to OpenAI, for the client its caller hands New: shared/direct's, with no
-// proxy, whatever the environment says, giving up connecting after 10 s, and with connections enough for the calls it
-// makes at once to one host.
+// proxy, whatever the environment says, giving up connecting after connectTimeout, and with connections enough for the
+// calls it makes at once to one host.
 func Transport() *http.Transport {
-	t := direct.Hasty(10 * time.Second)
+	t := direct.Hasty(connectTimeout)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
 }
