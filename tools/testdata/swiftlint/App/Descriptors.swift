@@ -91,4 +91,16 @@ struct Descriptors {
         // Allowed: a raw string's escape of a character that is not printable ASCII.
         _ = #"\#u{1F600}"#
     }
+
+    func dispatched() {
+        // Dispatch's write, whose descriptor is labelled toFileDescriptor:.
+        DispatchIO.write(
+            toFileDescriptor: 2, data: DispatchData.empty, runningHandlerOn: .main // want "prints and logs nothing"
+        ) { _, _ in }
+
+        // Allowed: a descriptor of one's own, a number of 3 or more alone.
+        DispatchIO.write(
+            toFileDescriptor: 3, data: DispatchData.empty, runningHandlerOn: .main
+        ) { _, _ in }
+    }
 }
