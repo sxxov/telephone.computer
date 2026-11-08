@@ -42,6 +42,7 @@ description: Write a test of product code: a Go unit or server test that fakes t
 - The harness: `shared/sqlitetest/sqlitetest.go#Template` (over `store.OpenControl`), `shared/logtest/logtest.go#Clean`
   (and `Holds`), `shared/httpstub/httpstub.go#Cassette` (and `Checked`), `shared/goldentest/goldentest.go#Check` (and
   `Hex`), `server/store/storetest` and `server/api/apitest`; `shared/sqltx/migrate_test.go#TestUp` on SQLite.
+- A handler's L4 test: `server/api/apitest/apitest.go#Admitted`, `server/authz/authztest`, `server/replica/replicatest`.
 - `android/core-client/src/test/kotlin/computer/telephone/coreclient/WireTest.kt#observedChangesApplyInOrder` (JUnit 5,
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
