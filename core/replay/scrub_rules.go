@@ -264,10 +264,12 @@ const zeroWidthJoiner = '‍'
 // isPictograph is an emoji's base: a symbol in the emoji blocks that is not
 // a letter, a digit, a regional indicator or a modifier.
 func isPictograph(r rune) bool {
-	inBlocks := (r >= 0x1F000 && r <= 0x1F0FF) || (r >= 0x1F200 && r <= 0x1FAFF) ||
-		(r >= 0x2600 && r <= 0x27BF) || (r >= 0x2B00 && r <= 0x2BFF)
-	return inBlocks && unicode.Is(unicode.So, r) && !isSkinTone(r)
+	return isEmoji(r) && !isEnclosedAlphanumeric(r) && unicode.Is(unicode.So, r) && !isSkinTone(r)
 }
+
+// isEnclosedAlphanumeric is the emoji block of enclosed letters and digits,
+// the regional indicators among them: they spell, so none is a pictograph.
+func isEnclosedAlphanumeric(r rune) bool { return r >= 0x1F100 && r <= 0x1F1FF }
 
 func isRegionalIndicator(r rune) bool { return r >= 0x1F1E6 && r <= 0x1F1FF }
 func isSkinTone(r rune) bool          { return r >= 0x1F3FB && r <= 0x1F3FF }

@@ -28,22 +28,35 @@ func keptRune(r rune) bool {
 // symbols that spell (circled letters, braille, enclosed letters) nor
 // invisible format characters (tags, direction marks) carry anything.
 func placeholder(r rune) rune {
-	switch {
-	case unicode.Is(unicode.Sm, r):
-		return '+'
-	case unicode.Is(unicode.Sc, r):
-		return '$'
-	case unicode.Is(unicode.Sk, r):
-		return '^'
-	case unicode.Is(unicode.So, r):
-		return '□'
-	case unicode.Is(unicode.Cf, r):
-		return '⁠'
+	for _, category := range placeholderCategories {
+		if unicode.Is(category.table, r) {
+			return category.placeholder
+		}
 	}
-	return '�'
+	return otherPlaceholder
 }
 
-var placeholders = map[rune]bool{'+': true, '$': true, '^': true, '□': true, '⁠': true, '�': true}
+// placeholderCategories are the categories placeholder keeps apart, each with
+// its stand-in: math, currency, modifier and other symbols, then format
+// characters (a word joiner, which shows nothing either).
+var placeholderCategories = []struct {
+	table       *unicode.RangeTable
+	placeholder rune
+}{
+	{unicode.Sm, '+'}, {unicode.Sc, '$'}, {unicode.Sk, '^'}, {unicode.So, '□'}, {unicode.Cf, '\u2060'},
+}
+
+// otherPlaceholder stands in for a rune of any other category.
+const otherPlaceholder = '\uFFFD'
+
+// placeholders are the runes placeholder writes.
+var placeholders = func() map[rune]bool {
+	written := map[rune]bool{otherPlaceholder: true}
+	for _, category := range placeholderCategories {
+		written[category.placeholder] = true
+	}
+	return written
+}()
 
 // filler is the stand-in for one rune of text.
 func filler(r rune) rune {
