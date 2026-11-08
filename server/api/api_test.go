@@ -168,9 +168,9 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	procedure := `"procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`
 	logtest.Clean(t, log,
 		`"msg":"`+logging.Panicked+`",`+procedure+`,"panic":"*errors.errorString","frames":[`,
-		// tests build without -trimpath, so the file's path is absolute here
-		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 /`,
-		`/server/api/api_test.go:`,
+		// tests build without -trimpath, and a frame's file is still its import path
+		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 `+
+			`telephone.computer/server/api/api_test.go:`,
 		`"msg":"call failed",`+procedure,
 		`"code":"internal","err":"internal: internal error"}`)
 	if strings.Contains(log.String(), "0x") {
@@ -262,8 +262,8 @@ func TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL(t *testing.T) {
 	ts.Close()
 
 	logtest.Clean(t, log, `"msg":"`+logging.Panicked+`","frames":[`,
-		`"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 /`,
-		`/server/api/api_test.go:`)
+		`"telephone.computer/server/api_test.TestAPanicInAPlainRouteIsLoggedWithoutItsValueOrURL.func1 `+
+			`telephone.computer/server/api/api_test.go:`)
 	if out := log.String(); strings.Contains(out, "127.0.0.1") || strings.Contains(out, "0x") {
 		t.Errorf("the log holds the client's address or argument words:\n%s", out)
 	}

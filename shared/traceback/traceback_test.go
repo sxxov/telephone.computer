@@ -1,7 +1,10 @@
 package traceback
 
 import (
+	"context"
+	"path"
 	"runtime/debug"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +33,10 @@ func stack(_ string, n int) []byte {
 // frames on lines of their own; only the real one, the last, is read. Inside it the runtime prints lines that are no
 // frame: how many frames of a deep stack it elided and, for a goroutine another thread runs as a process crashes, that
 // its stack is unavailable. Neither ends the frames, whose last is still where the goroutine was created; nor are a
-// crash's registers, which the runtime prints after the goroutine, frames.
+// crash's registers, which the runtime prints after the goroutine, frames. A goroutine's labels, which can hold
+// anything, Go prints quoted in its header, which is no frame. A build without -trimpath, as `go run` makes, prints
+// each file where the machine that built it keeps it, under a user's home; a frame keeps the file as -trimpath prints
+// it, its import path, under GOROOT, the repository or Go's module cache, or else its name alone.
 func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	t.Parallel()
 	forged := "\ngoroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
@@ -38,8 +44,10 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	created := shallow[len(shallow)-1] // where the test's goroutine was created
 	_, createdBy, _ := strings.Cut(string(stack("", 0)), "\ncreated by ")
 	deep := stack("", 120)
-	if !strings.Contains(string(deep), " frames elided...\n") {
-		t.Fatalf("the runtime elided no frame of 120 calls:\n%s", deep)
+	var labelled []byte
+	pprof.Do(t.Context(), pprof.Labels("k", logtest.Sentinel+forged), func(context.Context) { labelled = stack("", 0) })
+	if !strings.Contains(string(deep), " frames elided...\n") || !strings.Contains(string(labelled), logtest.Sentinel) {
+		t.Fatalf("the runtime elided no frame of 120 calls, or printed no label:\n%s\n%s", deep, labelled)
 	}
 	for name, tc := range map[string]struct {
 		traceback []byte
@@ -59,15 +67,32 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 				"unavailable\ncreated by " + createdBy + "\nr0      0x104\nlr      0x18575e1d0\n"),
 			holds: []string{created},
 		},
+		"a goroutine's labels reach no frame": {traceback: labelled, stacks: 1},
+		"a file is its import path": {traceback: stack("", 0), stacks: 1, holds: []string{
+			"runtime/debug.Stack runtime/debug/stack.go:",
+			"telephone.computer/shared/traceback.stack telephone.computer/shared/traceback/traceback_test.go:",
+		}},
+		"a file outside the build's own keeps no part of where it is": {
+			traceback: []byte("goroutine 1 [running]:\ngolang.org/x/sync/errgroup.(*Group).Wait(0x1)\n\t/Users/" +
+				logtest.Sentinel + "/go/pkg/mod/golang.org/x/sync@v0.24.0/errgroup/errgroup.go:56 +0x28\n" +
+				"main._Cfunc_f(0x1)\n\t/private/var/" + logtest.Sentinel + "/go-build1/b001/_cgo_gotypes.go:12 +0x1\n"),
+			holds: []string{
+				"golang.org/x/sync/errgroup.(*Group).Wait golang.org/x/sync@v0.24.0/errgroup/errgroup.go:56",
+				"main._Cfunc_f _cgo_gotypes.go:12",
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			frames := Frames(tc.traceback)
 			got := text(frames)
 			var stacks int
-			for _, frame := range got {
+			for i, frame := range got {
 				if strings.Contains(frame, "0x") || strings.HasSuffix(frame, ")") {
 					t.Errorf("frame %q keeps argument words or a pc offset", frame)
+				}
+				if path.IsAbs(frames[i].File) {
+					t.Errorf("frame %q keeps where the machine keeps its file", frame)
 				}
 				if strings.HasPrefix(frame, "telephone.computer/shared/traceback.stack ") &&
 					strings.Contains(frame, "traceback_test.go:") {

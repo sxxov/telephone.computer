@@ -1,10 +1,13 @@
 // Package traceback reads a goroutine traceback as Go prints it (debug.Stack, a crash, net/http's recovered panic)
-// into its frames: functions and lines, without the argument words Go prints beside each function. A tap's or a
-// handler's arguments can be raw values, which Go prints in hex, so the frames are all a log, an error report or a
-// crash output keeps of a traceback.
+// into its frames: functions and lines, without the argument words Go prints beside each function, and each file as
+// its import path, never where a machine keeps it. A tap's or a handler's arguments can be raw values, which Go prints
+// in hex, so the frames are all a log, an error report or a crash output keeps of a traceback.
 package traceback
 
 import (
+	"path"
+	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -57,7 +60,49 @@ func Frames(traceback []byte) []Frame {
 				f.File, f.Line = f.File[:colon], line
 			}
 		}
+		f.File = importPath(f.File)
 		out = append(out, f)
 	}
 	return out
+}
+
+// root is a directory a build finds files under, and the import path it stands for.
+type root struct{ dir, importPath string }
+
+// roots are where a build without -trimpath, as `go run` makes, finds its own files, which it then prints as they are
+// on the machine that built it, under a user's home: Go's packages, in GOROOT/src, and the repository's, each of whose
+// modules is named for its directory. A -trimpath build prints import paths already, and has none. Frames reads the
+// tracebacks of the process it runs in, or, for a crash, of the same binary, so this build's are a traceback's.
+var roots = func() []root {
+	var out []root
+	callers := make([]uintptr, 1)
+	runtime.Callers(0, callers) // runtime.Callers itself, in GOROOT/src/runtime
+	called, _ := runtime.CallersFrames(callers).Next()
+	if dir, ok := strings.CutSuffix(path.Dir(called.File), "runtime"); ok && dir != "" {
+		out = append(out, root{dir: dir})
+	}
+	_, own, _, _ := runtime.Caller(0)
+	repository, dir, _ := strings.Cut(reflect.TypeFor[Frame]().PkgPath(), "/") // telephone.computer, shared/traceback
+	if at, ok := strings.CutSuffix(path.Dir(own), dir); ok && at != repository+"/" {
+		out = append(out, root{dir: at, importPath: repository + "/"})
+	}
+	return out
+}()
+
+// importPath returns file as -trimpath prints it, its import path: under one of roots, or in Go's module cache. A file
+// elsewhere, such as one cgo generates, keeps its name alone.
+func importPath(file string) string {
+	for _, r := range roots {
+		if rest, ok := strings.CutPrefix(file, r.dir); ok {
+			return r.importPath + rest
+		}
+	}
+	const cache = "/pkg/mod/"
+	if at := strings.LastIndex(file, cache); at >= 0 {
+		return file[at+len(cache):]
+	}
+	if path.IsAbs(file) {
+		return path.Base(file)
+	}
+	return file
 }
