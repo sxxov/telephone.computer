@@ -1,7 +1,8 @@
 // Package newmc reports setting mautrix-whatsapp's connector.NewMC anywhere but the recorder's tap. NewMC is the hook
-// that hands every whatsmeow event, raw, to whoever sets it, before the connector changes it. Only v1's connector
-// runtime's mobile/recorder_tap.go may set it, and only while its //go:build line needs the recorder tag, so no release
-// build holds a tap.
+// that hands every whatsmeow event, raw, to whoever sets it, before the connector changes it. Only the recorder's tap
+// may set it: recorder_tap.go in the WhatsApp network package, core/networks/whatsapp, or in v1's connector runtime's
+// mobile until v1 is cut over, and only while its //go:build line needs the recorder tag, so no release build holds a
+// tap. The rule runs over v3 (analyzers.All) and v1 (analyzers.V1) alike.
 //
 // A file excluded from the build being checked (another tag, another GOOS) is read as syntax, so one run covers every
 // build; the type-checked files are matched by object, which a local name cannot fool.
@@ -14,7 +15,9 @@ import (
 	"go/types"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -26,12 +29,15 @@ const (
 	Connector = "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	// Hook is the hook's name.
 	Hook = "NewMC"
-	// TapPackage and TapFile are the one place that may set the hook.
-	TapPackage = "telephone.computer/connector-runtime/mobile"
-	TapFile    = "recorder_tap.go"
+	// TapFile is the file, in one of TapPackages, that alone may set the hook.
+	TapFile = "recorder_tap.go"
 	// Tag is the build tag the tap's file must need.
 	Tag = scope.RecorderTag
 )
+
+// TapPackages are the packages whose TapFile may set the hook: the WhatsApp network package, and v1's runtime until
+// its cutover.
+var TapPackages = []string{scope.Networks + "/whatsapp", "telephone.computer/connector-runtime/mobile"}
 
 // Analyzer reports an assignment to connector.NewMC, or its address taken, outside the recorder's tap.
 var Analyzer = &analysis.Analyzer{
@@ -83,13 +89,13 @@ func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 		}
 		return id.Name == Hook
 	}
-	allowed := pass.Pkg.Path() == TapPackage && filepath.Base(name) == TapFile
+	allowed := slices.Contains(TapPackages, pass.Pkg.Path()) && filepath.Base(name) == TapFile
 	needsTag := allowed && scope.RequiresTag(file, Tag)
 	report := func(at ast.Expr) {
 		switch {
 		case !allowed:
 			pass.Reportf(at.Pos(), "sets connector.NewMC, which sees every raw event: only %s in %s may, under the %s build tag",
-				TapFile, TapPackage, Tag)
+				TapFile, strings.Join(TapPackages, " or "), Tag)
 		case !needsTag:
 			pass.Reportf(at.Pos(), "sets connector.NewMC in a file whose //go:build line does not need the %s tag: "+
 				"release builds would hold the tap", Tag)

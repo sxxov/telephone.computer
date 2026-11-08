@@ -37,14 +37,14 @@ func TestEveryAnalyzerIsOn(t *testing.T) {
 	}
 }
 
-// The recorder's hook is guarded where it lives, in v1's connector runtime, and only there until the recorder moves
-// into v3: in All, the rule would report the tap at its v3 path.
-func TestV1(t *testing.T) {
+// The recorder's hook is guarded in both trees, each of which holds a tap until v1's cutover: v3's in the WhatsApp
+// network package, v1's in its connector runtime.
+func TestTheRecordersHookIsGuardedInBothTrees(t *testing.T) {
 	t.Parallel()
 	in := func(list []*analysis.Analyzer) bool {
 		return slices.ContainsFunc(list, func(a *analysis.Analyzer) bool { return a.Name == "newmc" })
 	}
-	if !in(analyzers.V1) || in(analyzers.All) {
-		t.Errorf("newmc in V1: %v, in All: %v; want it in V1 alone", in(analyzers.V1), in(analyzers.All))
+	if !in(analyzers.V1) || !in(analyzers.All) {
+		t.Errorf("newmc in V1: %v, in All: %v; want it in both", in(analyzers.V1), in(analyzers.All))
 	}
 }

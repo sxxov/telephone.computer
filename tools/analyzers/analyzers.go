@@ -30,6 +30,7 @@ var All = []*analysis.Analyzer{
 	interceptors.Analyzer,
 	layers.Analyzer,
 	networkname.Analyzer,
+	newmc.Analyzer,
 	nodisk.Analyzer,
 	nodocs.Analyzer,
 	nosleep.Analyzer,
@@ -41,8 +42,8 @@ var All = []*analysis.Analyzer{
 }
 
 // V1 are the analyzers that hold v1's connector runtime (packages/go.work), which is frozen but still ships: rules
-// that guard the owner's build, not v3's shape. newmc is here alone until the recorder moves into v3, where its tap
-// lives at another path and the rule joins All.
+// that guard the owner's build, not v3's shape. newmc is in both, since each tree holds a recorder's tap until v1's
+// cutover.
 var V1 = []*analysis.Analyzer{
 	newmc.Analyzer,
 }
