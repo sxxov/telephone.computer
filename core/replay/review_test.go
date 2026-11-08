@@ -316,6 +316,7 @@ func TestApproveNeedsACleanRecorderReport(t *testing.T) {
 		"a clean report":         cleanReport,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			path := replaytest.Stage(t, replaytest.Case(t, whatsApp, "app-send-audio"), report, ReportPath)
 			err := Approve(path, Approver)
 			clean := name == "a clean report"

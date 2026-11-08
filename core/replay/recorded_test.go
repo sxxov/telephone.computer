@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -46,6 +47,36 @@ func inlineHistory(value any) (*waHistorySync.HistorySync, error) {
 		return nil, nil
 	}
 	return DecodeHistory(blob)
+}
+
+// tally adds up what the cases held, by kind, as they run in parallel: each case counts into a map of its own and adds
+// it once its check is done.
+type tally struct {
+	mu   sync.Mutex
+	held map[string]int
+}
+
+func newTally() *tally { return &tally{held: map[string]int{}} }
+
+func (t *tally) add(counts map[string]int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for kind, n := range counts {
+		t.held[kind] += n
+	}
+}
+
+// missing are the kinds of want that no case held.
+func (t *tally) missing(want []string) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var missing []string
+	for _, kind := range want {
+		if t.held[kind] == 0 {
+			missing = append(missing, kind)
+		}
+	}
+	return missing
 }
 
 // lineAs is line i of a case recorded again, as T, the type the line had.

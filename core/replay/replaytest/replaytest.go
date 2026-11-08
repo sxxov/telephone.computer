@@ -93,18 +93,25 @@ func recordings(root string) ([]string, error) {
 	return paths, nil
 }
 
-// Each runs check on every committed recording (Cases), one subtest each, named by its path under the networks
-// folder.
+// Each runs check on every committed recording (Cases), each in a parallel subtest named by its path under the
+// networks folder, all under one subtest, "cases". It returns once every case has run, so a check across the cases can
+// follow it; one that counts across them counts per case and adds up under a lock.
 func Each(t *testing.T, check func(t *testing.T, path string)) {
 	t.Helper()
 	root := Root(t)
-	for _, path := range Cases(t) {
-		name, err := filepath.Rel(root, path)
-		if err != nil {
-			t.Fatal(err)
+	paths := Cases(t)
+	t.Run("cases", func(t *testing.T) {
+		for _, path := range paths {
+			name, err := filepath.Rel(root, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Run(filepath.ToSlash(name), func(t *testing.T) {
+				t.Parallel()
+				check(t, path)
+			})
 		}
-		t.Run(filepath.ToSlash(name), func(t *testing.T) { check(t, path) })
-	}
+	})
 }
 
 // Stage writes recording into a folder of its own, where a reviewer approves it, with the recorder's report beside it

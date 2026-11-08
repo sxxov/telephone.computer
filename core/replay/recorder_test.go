@@ -105,8 +105,10 @@ func TestTheSameCaseAndKeyGiveTheSameRecording(t *testing.T) {
 // held by some case.
 func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 	t.Parallel()
-	held := map[string]int{}
+	held := newTally()
 	replaytest.Each(t, func(t *testing.T, path string) {
+		counts := map[string]int{}
+		defer held.add(counts)
 		_, entries, err := readCase(path)
 		if err != nil {
 			t.Fatal(err)
@@ -136,15 +138,13 @@ func TestARecordedCaseKeepsItsReferences(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := pairsHeld(i, before, after, held); err != nil {
+			if err := pairsHeld(i, before, after, counts); err != nil {
 				t.Error(err)
 			}
 		}
 	})
-	for _, what := range []string{"send's chat", "receipt", "reply target", "quoted chat", "quoted copy", "inline history", "mapped LID"} {
-		if held[what] == 0 {
-			t.Errorf("no recorded case holds a %s", what)
-		}
+	for _, what := range held.missing([]string{"send's chat", "receipt", "reply target", "quoted chat", "quoted copy", "inline history", "mapped LID"}) {
+		t.Errorf("no recorded case holds a %s", what)
 	}
 }
 
@@ -269,8 +269,10 @@ func historyPairs(entries []Entry, i int) (map[string][2]string, error) {
 // media's MIME type and host; every receipt its type; every Matrix result its event and error.
 func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 	t.Parallel()
-	held := map[string]int{}
+	held := newTally()
 	replaytest.Each(t, func(t *testing.T, path string) {
+		counts := map[string]int{}
+		defer held.add(counts)
 		_, entries, err := readCase(path)
 		if err != nil {
 			t.Fatal(err)
@@ -283,15 +285,13 @@ func TestARecordedCaseKeepsItsShapes(t *testing.T) {
 			if err := sameShape(fmt.Sprintf("line %d", i), entries[i].Value, again[i].Value); err != nil {
 				t.Error(err)
 			}
-			if err := sameLine(i, entries[i], again, held); err != nil {
+			if err := sameLine(i, entries[i], again, counts); err != nil {
 				t.Error(err)
 			}
 		}
 	})
-	for _, what := range []string{"send", "media send", "receipt", "Matrix result"} {
-		if held[what] == 0 {
-			t.Errorf("no recorded case holds a %s", what)
-		}
+	for _, what := range held.missing([]string{"send", "media send", "receipt", "Matrix result"}) {
+		t.Errorf("no recorded case holds a %s", what)
 	}
 }
 
