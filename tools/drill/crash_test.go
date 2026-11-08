@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 
 	"telephone.computer/tools/internal/command"
+	"telephone.computer/tools/internal/fixture"
 )
 
 // crashedMachine is the drill machine whose log, as fly logs --no-tail printed it once its server had crashed and it
@@ -41,53 +41,46 @@ func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				fake := &stoppedFly{logged: tc.logged}
+				var ran []fixture.Ran
 				var out strings.Builder
-				f := &fly{app: app{Name: fixtureApp}, log: &out, runner: fake.run}
+				f := &fly{app: app{Name: fixtureApp}, log: &out, runner: stopped(fixture.Runner(t, &ran), tc.logged)}
 				err := crash(t.Context(), f, crashedMachine, "drill-agent", &out)
 				if tc.fails == "" && err != nil || tc.fails != "" && (err == nil || !strings.Contains(err.Error(), tc.fails)) {
 					t.Errorf("crash: %v; want an error saying %q (none if empty). It logged:\n%s", err, tc.fails, out.String())
 				}
-				started := slices.Index(fake.ran, "machine start "+crashedMachine)
-				serving := slices.Index(fake.ran, "ssh console --machine "+crashedMachine+" --quiet --command "+agentPath+
-					" wait -serving")
+				commands := commands(ran)
+				started := slices.IndexFunc(commands, func(c []string) bool {
+					return slices.Equal(c, []string{"fly", "machine", "start", crashedMachine, "--app", fixtureApp})
+				})
+				serving := slices.IndexFunc(commands, func(c []string) bool {
+					return slices.Contains(c, agentPath+" wait -serving")
+				})
 				if started < 0 || serving < started {
-					t.Errorf("ran %q; want the machine started again, then its server waited for", fake.ran)
+					t.Errorf("ran %q; want the machine started again, then its server waited for", commands)
 				}
 			})
 		})
 	}
 }
 
-// stoppedFly answers flyctl as Fly answers once a drill machine's server has crashed and the machine has stopped: the
-// agent's crash says what it did, fly logs --no-tail prints logged, and a log followed from before the crash prints
-// nothing, as on Fly when it starts too late. Every other agent command prints {}, and every other command nothing.
-// ran holds each command's arguments, without --app.
-type stoppedFly struct {
-	logged string
-	mu     sync.Mutex
-	ran    []string
-}
-
-func (s *stoppedFly) run(_ context.Context, spec command.Spec, _ string, args ...string) error {
-	if i := slices.Index(args, "--app"); i >= 0 {
-		args = slices.Delete(slices.Clone(args), i, i+2)
+// stopped is record (fixture.Runner), which also answers flyctl as Fly does once a drill machine's server has crashed
+// and the machine has stopped: the agent's crash says what it did, fly logs --no-tail prints logged, every other agent
+// command prints {}, and every other command nothing.
+func stopped(record command.Runner, logged string) command.Runner {
+	return func(ctx context.Context, spec command.Spec, name string, args ...string) error {
+		if err := record(ctx, spec, name, args...); err != nil || spec.Stdout == nil {
+			return err
+		}
+		var answer string
+		switch {
+		case slices.Contains(args, agentPath+" crash"):
+			answer = `{"Did":["sent SIGQUIT to the server"]}`
+		case slices.Contains(args, "--command"):
+			answer = "{}"
+		case args[0] == "logs" && slices.Contains(args, "--no-tail"):
+			answer = logged
+		}
+		_, err := io.WriteString(spec.Stdout, answer)
+		return err
 	}
-	s.mu.Lock()
-	s.ran = append(s.ran, strings.Join(args, " "))
-	s.mu.Unlock()
-	var answer string
-	switch {
-	case slices.Contains(args, agentPath+" crash"):
-		answer = `{"Did":["sent SIGQUIT to the server"]}`
-	case slices.Contains(args, "--command"):
-		answer = "{}"
-	case args[0] == "logs" && slices.Contains(args, "--no-tail"):
-		answer = s.logged
-	}
-	if spec.Stdout == nil {
-		return nil
-	}
-	_, err := io.WriteString(spec.Stdout, answer)
-	return err
 }

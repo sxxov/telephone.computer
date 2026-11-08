@@ -14,6 +14,9 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
    A file outside `tools/` by `tools/internal/fixture/outside.go#Outside`; only the gate rechecks a folder it walks.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
    and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
+   A tool that parses a command's output: wrap that Runner in a func that, once a command is recorded, writes its
+   answer to `spec.Stdout`: the real tool's, run offline, as `tools/drill/build_test.go#showing` does, or else a
+   canned one, as `tools/drill/crash_test.go#stopped` does.
 
 ## Reference
 - `tools/analyzers/nosleep/nosleep_test.go#TestNoSleep`; with build-excluded files,
