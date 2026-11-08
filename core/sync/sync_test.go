@@ -387,14 +387,3 @@ func TestALongHistoryPlansInBatchesEachMessageWhole(t *testing.T) {
 		}
 	})
 }
-
-func TestABackoffDoublesUpToAnHour(t *testing.T) {
-	t.Parallel()
-	for failures, want := range map[int64]time.Duration{
-		0: backoffMin, 1: 2 * backoffMin, 9: 512 * backoffMin, 10: backoffMax, 1 << 40: backoffMax,
-	} {
-		if got := backoff(failures); got != want {
-			t.Errorf("backoff(%d) = %v, want %v", failures, got, want)
-		}
-	}
-}

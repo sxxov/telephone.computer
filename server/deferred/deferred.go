@@ -14,6 +14,7 @@ import (
 	"time"
 
 	controldb "telephone.computer/server/store/control/gen"
+	"telephone.computer/shared/backoff"
 	"telephone.computer/shared/logging"
 	"telephone.computer/shared/sqltx"
 )
@@ -178,5 +179,5 @@ const BackoffMax = time.Hour
 // Backoff is how long work waits after its nth failure: Interval, doubling with each failure, at most BackoffMax. It
 // never gives up: work that cannot finish stays visible, and the deferred-queue age alert (RFC §7.10) finds it.
 func Backoff(failures int64) time.Duration {
-	return min(Interval<<min(failures-1, 6), BackoffMax)
+	return backoff.Doubling(Interval, BackoffMax, failures)
 }

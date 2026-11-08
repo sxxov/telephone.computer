@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/shared/backoff"
 	"telephone.computer/shared/direct"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 )
@@ -91,7 +92,7 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		return q.UploadFailed(ctx, coredb.UploadFailedParams{WindowKey: req.WindowKey,
-			NextAt: time.Now().Add(backoff(u.Failures)).UnixMilli(), ID: u.ID})
+			NextAt: time.Now().Add(backoff.Doubling(backoffMin, backoffMax, u.Failures+1)).UnixMilli(), ID: u.ID})
 	}); err != nil {
 		return err
 	}
@@ -113,10 +114,4 @@ func asked(res *apiv1.UploadWindowResponse, refused *connect.Error) (time.Durati
 		}
 	}
 	return 0, false
-}
-
-// backoff is the wait after a window's failed upload that follows failures failures in a row. Ten doublings pass
-// backoffMax, so the shift stops there.
-func backoff(failures int64) time.Duration {
-	return min(backoffMin<<min(failures, 10), backoffMax)
 }
