@@ -1,0 +1,66 @@
+package scope
+
+import (
+	"go/ast"
+	"go/build/constraint"
+	"slices"
+)
+
+// RecorderTag is the build tag of the recorder build: the only build that may hold a recorder's tap, or anything that
+// imports core/replay outside it, so no release build records.
+const RecorderTag = "recorder"
+
+// maxOtherTags bounds the other tags RequiresTag tries every combination of; a line with more is not provably tagged.
+const maxOtherTags = 16
+
+// RequiresTag reports whether file's //go:build line is false whenever tag is unset, whatever the other tags are: a
+// file that only a build with tag compiles. A file with no //go:build line requires no tag.
+func RequiresTag(file *ast.File, tag string) bool {
+	var expr constraint.Expr
+	for _, group := range file.Comments {
+		if group.Pos() >= file.Package {
+			break
+		}
+		for _, comment := range group.List {
+			if constraint.IsGoBuild(comment.Text) {
+				if parsed, err := constraint.Parse(comment.Text); err == nil {
+					expr = parsed
+				}
+			}
+		}
+	}
+	if expr == nil {
+		return false
+	}
+	others := otherTags(expr, tag, nil)
+	if len(others) > maxOtherTags {
+		return false
+	}
+	for set := range 1 << len(others) {
+		on := map[string]bool{}
+		for i, other := range others {
+			on[other] = set&(1<<i) != 0
+		}
+		if expr.Eval(func(name string) bool { return on[name] }) {
+			return false
+		}
+	}
+	return true
+}
+
+// otherTags appends expr's tags other than tag to seen, once each.
+func otherTags(expr constraint.Expr, tag string, seen []string) []string {
+	switch expr := expr.(type) {
+	case *constraint.TagExpr:
+		if expr.Tag != tag && !slices.Contains(seen, expr.Tag) {
+			seen = append(seen, expr.Tag)
+		}
+	case *constraint.NotExpr:
+		seen = otherTags(expr.X, tag, seen)
+	case *constraint.AndExpr:
+		seen = otherTags(expr.Y, tag, otherTags(expr.X, tag, seen))
+	case *constraint.OrExpr:
+		seen = otherTags(expr.Y, tag, otherTags(expr.X, tag, seen))
+	}
+	return seen
+}

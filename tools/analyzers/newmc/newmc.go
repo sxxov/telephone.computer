@@ -9,17 +9,17 @@ package newmc
 
 import (
 	"go/ast"
-	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+
+	"telephone.computer/tools/internal/scope"
 )
 
 const (
@@ -31,7 +31,7 @@ const (
 	TapPackage = "telephone.computer/connector-runtime/mobile"
 	TapFile    = "recorder_tap.go"
 	// Tag is the build tag the tap's file must need.
-	Tag = "recorder"
+	Tag = scope.RecorderTag
 )
 
 // Analyzer reports an assignment to connector.NewMC, or its address taken, outside the recorder's tap.
@@ -92,7 +92,7 @@ func check(pass *analysis.Pass, file *ast.File, name string, typed bool) {
 		return id.Name == Hook
 	}
 	allowed := pass.Pkg.Path() == TapPackage && filepath.Base(name) == TapFile
-	needsTag := allowed && requiresTag(file)
+	needsTag := allowed && scope.RequiresTag(file, Tag)
 	report := func(at ast.Expr) {
 		switch {
 		case !allowed:
@@ -140,55 +140,4 @@ func binding(file *ast.File) (local string, dot bool) {
 		}
 	}
 	return "", false
-}
-
-// requiresTag reports whether file's //go:build line is false whenever Tag is unset, whatever the other tags are.
-func requiresTag(file *ast.File) bool {
-	var expr constraint.Expr
-	for _, group := range file.Comments {
-		if group.Pos() >= file.Package {
-			break
-		}
-		for _, comment := range group.List {
-			if constraint.IsGoBuild(comment.Text) {
-				if parsed, err := constraint.Parse(comment.Text); err == nil {
-					expr = parsed
-				}
-			}
-		}
-	}
-	if expr == nil {
-		return false
-	}
-	others := tags(expr, nil)
-	if len(others) > 16 {
-		return false // too many tags to try every combination: not provably tagged
-	}
-	for set := range 1 << len(others) {
-		on := map[string]bool{}
-		for i, tag := range others {
-			on[tag] = set&(1<<i) != 0
-		}
-		if expr.Eval(func(tag string) bool { return on[tag] }) {
-			return false
-		}
-	}
-	return true
-}
-
-// tags appends expr's tags other than Tag to seen, once each.
-func tags(expr constraint.Expr, seen []string) []string {
-	switch expr := expr.(type) {
-	case *constraint.TagExpr:
-		if expr.Tag != Tag && !slices.Contains(seen, expr.Tag) {
-			seen = append(seen, expr.Tag)
-		}
-	case *constraint.NotExpr:
-		seen = tags(expr.X, seen)
-	case *constraint.AndExpr:
-		seen = tags(expr.Y, tags(expr.X, seen))
-	case *constraint.OrExpr:
-		seen = tags(expr.Y, tags(expr.X, seen))
-	}
-	return seen
 }

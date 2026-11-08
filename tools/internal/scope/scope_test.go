@@ -1,6 +1,7 @@
 package scope_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -163,5 +164,33 @@ func TestElements(t *testing.T) {
 		if got := scope.Elements(tc.t); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: Elements(%v) = %v; want %v", tc.name, tc.t, got, tc.want)
 		}
+	}
+}
+
+// A file requires a tag when no build without it compiles the file, whatever the other tags are.
+func TestRequiresTag(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{
+		"//go:build recorder":                                   true,
+		"//go:build recorder && !fake":                          true,
+		"//go:build ios && recorder":                            true,
+		"//go:build (recorder && ios) || (android && recorder)": true,
+		"//go:build recorder || fake":                           false,
+		"//go:build !fake":                                      false,
+		"//go:build !recorder":                                  false,
+		"//go:build ios || !recorder":                           false,
+		"// recorder":                                           false,
+	}
+	for line, wantTagged := range cases {
+		file, err := parser.ParseFile(token.NewFileSet(), "f.go", line+"\n\npackage f\n", parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := scope.RequiresTag(file, scope.RecorderTag); got != wantTagged {
+			t.Errorf("RequiresTag(%q) = %v; want %v", line, got, wantTagged)
+		}
+	}
+	if scope.RequiresTag(&ast.File{}, scope.RecorderTag) {
+		t.Error("a file with no constraint requires the tag")
 	}
 }
