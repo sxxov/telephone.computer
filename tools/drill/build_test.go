@@ -67,7 +67,7 @@ func TestADrillRehearsesHEADsCommitThroughout(t *testing.T) {
 	want := [][]string{
 		append([]string{"fly"}, flyctl.Show()...),
 		append([]string{"fly"}, flyctl.Rehearsal(commit)...),
-		{"go", "build", "-trimpath", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
+		{"go", "build", "-ldflags=-s -w", "-o", got.agent, "./tools/drill/agent"},
 	}
 	if commands := commands(ran); !slices.EqualFunc(commands, want, slices.Equal) {
 		t.Errorf("ran %q; want %q", commands, want)

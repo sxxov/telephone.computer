@@ -156,7 +156,8 @@ func prepare(ctx context.Context, repo string, run synthetic.Run, dir string, ou
 }
 
 // build pushes the server's image, built from tree, head's export, to app's registry as a rehearsal (flyctl.Rehearsal),
-// whose tag is never a release's, and builds the agent for a Fly machine from tree into dir.
+// whose tag is never a release's, and builds the agent for a Fly machine from tree into dir, with mise's GOFLAGS, as
+// everything mise builds is built: -trimpath among them.
 func build(ctx context.Context, tree string, head git.Commit, app, dir string, out io.Writer,
 	run command.Runner) (image, agent string, err error) {
 	start := time.Now()
@@ -165,7 +166,7 @@ func build(ctx context.Context, tree string, head git.Commit, app, dir string, o
 	}
 	agent = filepath.Join(dir, "drill-agent")
 	if err := run(ctx, command.Spec{Dir: tree, Env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
-		"go", "build", "-trimpath", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
+		"go", "build", "-ldflags=-s -w", "-o", agent, "./tools/drill/agent"); err != nil {
 		return "", "", err
 	}
 	image = flyctl.Image(app, flyctl.DrillTag(head))
