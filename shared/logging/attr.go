@@ -24,7 +24,8 @@ type Attrs struct{}
 // Attr makes the attributes the logger keeps.
 var Attr Attrs
 
-// Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input.
+// Name is a name the code chooses from its own constants, such as a deferred row's kind: never a request's input, a
+// user or a sender. tools/analyzers/logging refuses a Name converted from what is no constant.
 type Name string
 
 // made marks an attribute value Attr made, under the key its method chose, and says where an error report keeps it. It

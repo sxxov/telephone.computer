@@ -4,8 +4,9 @@
 // alike, since a key can be a value passed in the wrong place, and so is one Attr made whose key was renamed; the line
 // says how many it dropped. A shared/sensitive value prints [redacted] wherever it is.
 //
-// Messages are not filtered: they are constant strings. Errors are the one free text logged (Attr.Err), which holds
-// because errors are built without content: content travels in shared/sensitive values, and the generated
+// Messages are not filtered: they are constant strings, as tools/analyzers/logging holds them, with the Names and the
+// procedures Attr logs, and the logger kept from dependencies. Errors are the one free text logged (Attr.Err), which
+// holds because errors are built without content: content travels in shared/sensitive values, and the generated
 // handlers' codecs fix their decode errors.
 //
 // net/http logs through HTTPErrors, never the standard logger, and a panic anywhere is logged as frames: functions and
