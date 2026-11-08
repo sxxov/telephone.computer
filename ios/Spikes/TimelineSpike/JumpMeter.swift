@@ -45,17 +45,9 @@ final class JumpMeter {
     /// Opens the window of an update, before the model applies it to rows.
     func willApply(_ update: Observed<TimelineRow>, to rows: [TimelineRow]) {
         applied += 1
-        guard case .changes(let changed, let changes) = update else { return }
+        guard case .changes(let changed, let changes) = update, let keys = update.keys else { return }
         let kind = Self.kind(of: changes, rows: changed, before: rows)
-        var touched = Set<AnyHashable>()
-        for change in changes {
-            switch change {
-            case .insert(let insert): touched.insert(changed[Int(insert.row)].key)
-            case .update(let update): touched.insert(changed[Int(update.row)].key)
-            case .remove(let remove): touched.insert(remove.key)
-            case .move(let move): touched.insert(move.key)
-            }
-        }
+        let touched = Set(keys.touched.map(AnyHashable.init))
         open(kind: kind, touched: touched, follows: kind == "append" && last?.atBottom == true)
     }
 

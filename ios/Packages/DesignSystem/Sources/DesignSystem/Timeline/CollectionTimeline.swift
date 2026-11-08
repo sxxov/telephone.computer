@@ -1,3 +1,4 @@
+import CoreClient
 import SwiftUI
 import UIKit
 
@@ -5,6 +6,7 @@ import UIKit
 /// SwiftUI through UIHostingConfiguration, sized by its content, oldest at the top and never inverted (RFC 6.4). It
 /// is the one writer of its scroll position, chosen over a SwiftUI LazyVStack by the timeline spike's measurements
 /// (V2-21, ios/Spikes):
+/// - it shows its feed's updates, applying each one's changes as the core states them;
 /// - it opens at the newest row, the first snapshot whole;
 /// - a change that lands outside the viewport moves nothing visible: it applies without animation, and the content
 ///   offset moves by what changed above in the same layout pass;
@@ -12,13 +14,12 @@ import UIKit
 /// - at the bottom it stays there: when a change moves the bottom, it glides there on the glide spring (C150), from
 ///   where the change left what is visible, and a drag catches the glide where it is drawn;
 /// - when the viewport shrinks or grows (the keyboard, the reply sheet), the rows keep their place above its bottom.
-public struct CollectionTimeline<Row: Identifiable & Equatable, Cell: View>: UIViewRepresentable
-where Row.ID: Sendable {
-    let rows: [Row]
+public struct CollectionTimeline<Row: ObservedRow, Cell: View>: UIViewRepresentable {
+    let feed: TimelineFeed<Row>
     let cell: (Row) -> Cell
 
-    public init(rows: [Row], @ViewBuilder cell: @escaping (Row) -> Cell) {
-        self.rows = rows
+    public init(feed: TimelineFeed<Row>, @ViewBuilder cell: @escaping (Row) -> Cell) {
+        self.feed = feed
         self.cell = cell
     }
 
@@ -26,21 +27,25 @@ where Row.ID: Sendable {
 
     public func makeUIView(context: Context) -> UICollectionView {
         context.coordinator.cell = cell
-        return context.coordinator.make()
+        let view = context.coordinator.make()
+        context.coordinator.show(feed)
+        return view
     }
 
     public func updateUIView(_ view: UICollectionView, context: Context) {
         context.coordinator.cell = cell
-        context.coordinator.show(rows)
+        context.coordinator.show(feed)
     }
 
     /// Coordinator owns the collection view, its data source and its scroll position.
     public final class Coordinator: NSObject, UICollectionViewDelegate {
         var cell: ((Row) -> Cell)?
         private var view: AnchoredCollectionView?
-        private var source: UICollectionViewDiffableDataSource<Int, Row.ID>?
-        private var rows: [Row.ID: Row] = [:]
-        private var order: [Row.ID] = []
+        private var source: UICollectionViewDiffableDataSource<Int, String>?
+        private weak var feed: TimelineFeed<Row>?
+        private var rows: [String: Row] = [:]
+        /// The row at the top, before which a change inserts the rows it puts at the top.
+        private var first: String?
         /// The list's glides to the bottom, which UIKit does not count as scrolling.
         private let glide = ScrollGlide()
 
@@ -51,7 +56,7 @@ where Row.ID: Sendable {
             view.accessibilityIdentifier = "timeline"
             view.delegate = self
             view.willDrag = { [weak self] in self?.catchGlides() }
-            let registration = RowRegistration<Row.ID> { [weak self] cell, _, id in
+            let registration = RowRegistration<String> { [weak self] cell, _, id in
                 guard let self, let row = rows[id], let draw = self.cell else { return }
                 cell.contentConfiguration = UIHostingConfiguration { draw(row) }.margins(.all, 0)
             }
@@ -77,35 +82,87 @@ where Row.ID: Sendable {
             return UICollectionViewCompositionalLayout(section: section)
         }
 
-        /// Shows rows, keeping what is visible where it is unless the list is at the bottom.
-        func show(_ next: [Row]) {
-            guard let view, let source else { return }
-            var byID: [Row.ID: Row] = [:]
-            byID.reserveCapacity(next.count)
-            var changed: [Row.ID] = []
-            for row in next {
-                if let old = rows[row.id], old != row { changed.append(row.id) }
-                byID[row.id] = row
+        /// Shows a feed: its rows so far, then each update it sends.
+        func show(_ next: TimelineFeed<Row>) {
+            guard feed !== next else { return }
+            feed?.list = nil
+            feed = next
+            next.list = { [weak self] in self?.apply($0) }
+            if !next.rows.isEmpty { apply(.snapshot(next.rows)) }
+        }
+
+        /// Applies an update, keeping what is visible where it is unless the list is at the bottom. A snapshot replaces
+        /// the rows, as when the list opens, and shows the newest.
+        private func apply(_ update: Observed<Row>) {
+            guard let source else { return }
+            switch update {
+            case .snapshot(let all):
+                rows = Dictionary(all.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
+                first = all.first?.key
+                var snapshot = RowSnapshot()
+                snapshot.appendSections([0])
+                snapshot.appendItems(all.map(\.key))
+                view?.pinned = false
+                source.applySnapshotUsingReloadData(snapshot)
+                settleAtBottom()
+            case .changes(let changed, let changes):
+                guard let keys = update.keys else { return }
+                var snapshot = source.snapshot()
+                for change in changes {
+                    apply(change, rows: changed, to: &snapshot)
+                }
+                land(snapshot, Placement(keys, visible: visibleIDs()))
             }
-            let ids = next.map(\.id)
-            if ids == order && changed.isEmpty { return }
-            var snapshot = NSDiffableDataSourceSnapshot<Int, Row.ID>()
-            snapshot.appendSections([0])
-            snapshot.appendItems(ids)
-            snapshot.reconfigureItems(changed)
-            let opening = order.isEmpty
-            let place = Placement(before: order, after: ids, changed: changed, visible: visibleIDs())
-            let wasAtBottom = opening || view.pinned
+        }
+
+        /// Applies one change to the rows and to the snapshot, as the core states it.
+        private func apply(_ change: RowChange, rows changed: [Row], to snapshot: inout RowSnapshot) {
+            switch change {
+            case .insert(let insert):
+                let row = changed[Int(insert.row)]
+                rows[row.key] = row
+                place(row.key, after: insert.afterKey, in: &snapshot)
+            case .update(let update):
+                let row = changed[Int(update.row)]
+                rows[row.key] = row
+                snapshot.reconfigureItems([row.key])
+            case .remove(let remove):
+                rows[remove.key] = nil
+                if first == remove.key { first = nil }
+                snapshot.deleteItems([remove.key])
+                if first == nil { first = snapshot.itemIdentifiers.first }
+            case .move(let move):
+                if first == move.key {
+                    first = nil
+                    snapshot.deleteItems([move.key])
+                    first = snapshot.itemIdentifiers.first
+                } else {
+                    snapshot.deleteItems([move.key])
+                }
+                place(move.key, after: move.afterKey, in: &snapshot)
+            }
+        }
+
+        /// Puts a row after another, or at the top for the empty key.
+        private func place(_ key: String, after: String, in snapshot: inout RowSnapshot) {
+            if !after.isEmpty {
+                snapshot.insertItems([key], afterItem: after)
+            } else if let first {
+                snapshot.insertItems([key], beforeItem: first)
+            } else {
+                snapshot.appendItems([key], toSection: 0)
+            }
+            if after.isEmpty { first = key }
+        }
+
+        /// Lands an update's snapshot where the placement says, keeping what is visible where it is unless the list is
+        /// at the bottom.
+        private func land(_ snapshot: RowSnapshot, _ place: Placement) {
+            guard let view, let source else { return }
+            let wasAtBottom = view.pinned
             // The update moves the offset itself, from where it stands: unpinned, the view's layout passes during the
             // update leave the offset alone, rather than snap to the new bottom before the glide can start.
             view.pinned = false
-            rows = byID
-            order = ids
-            if opening {
-                source.applySnapshotUsingReloadData(snapshot)
-                settleAtBottom()
-                return
-            }
             // The view holds its offset while the update applies: the collection view would otherwise move it to fit
             // shorter content, in the update's own animation, and the list is the one writer of its position.
             view.holding = true
@@ -185,8 +242,9 @@ where Row.ID: Sendable {
             return view.contentOffset.y >= bottomOffset - 1
         }
 
-        /// The ids of the rows drawn on screen now or in the next 1/30 s of the list's glides, top first.
-        private func visibleIDs() -> [Row.ID] {
+        /// The ids of the rows drawn on screen now, or in the list's glides over the next 1/30 s (four frames at the
+        /// display's 120 Hz), top first.
+        private func visibleIDs() -> [String] {
             let now = CACurrentMediaTime()
             let drawn = viewport.offsetBy(dx: 0, dy: glide.trailing(at: now))
                 .union(viewport.offsetBy(dx: 0, dy: glide.trailing(at: now + 1.0 / 30)))
@@ -204,7 +262,7 @@ where Row.ID: Sendable {
 
         /// The rows the layout places in a part of the content, and their frames: the layout's answer, which holds
         /// between a change and the cells' next pass.
-        private func laidOut(in viewport: CGRect) -> [(Row.ID, CGRect)] {
+        private func laidOut(in viewport: CGRect) -> [(String, CGRect)] {
             guard let view, let source else { return [] }
             let attributes = view.collectionViewLayout.layoutAttributesForElements(in: viewport) ?? []
             return attributes.compactMap { item in
@@ -216,7 +274,7 @@ where Row.ID: Sendable {
         }
 
         /// A row's top, in points from the top of the viewport, or nil when it has no layout.
-        private func viewportTop(of id: Row.ID) -> CGFloat? {
+        private func viewportTop(of id: String) -> CGFloat? {
             guard let view, let path = source?.indexPath(for: id),
                 let attributes = view.layoutAttributesForItem(at: path)
             else { return nil }
@@ -228,29 +286,25 @@ where Row.ID: Sendable {
 /// RowRegistration configures a timeline cell for a row's id.
 private typealias RowRegistration<ID: Hashable> = UICollectionView.CellRegistration<UICollectionViewCell, ID>
 
-/// Placement is where an update lands against the rows on screen before it.
-struct Placement<ID: Hashable> {
-    /// The update inserts, removes or changes a row on screen, or inserts one between two rows on screen.
-    let inView: Bool
-    /// The update adds rows after the newest.
-    let appends: Bool
-    /// The topmost row on screen that the update keeps, which stays where it is when the update lands elsewhere.
-    let anchor: ID?
+/// RowSnapshot is the list's rows by key, as its data source shows them.
+private typealias RowSnapshot = NSDiffableDataSourceSnapshot<Int, String>
 
-    init(before: [ID], after: [ID], changed: [ID], visible: [ID]) {
-        let kept = Set(before).intersection(after)
+/// Placement is where an update lands against the rows on screen before it, from the keys its changes name.
+struct Placement {
+    /// The update inserts, removes, changes or moves a row on screen, or puts one between two rows on screen: after a
+    /// row on screen other than the lowest.
+    let inView: Bool
+    /// The topmost row on screen that the update keeps, which stays where it is when the update lands elsewhere.
+    let anchor: String?
+
+    init(_ keys: RowKeys, visible: [String]) {
         let onScreen = Set(visible)
-        let newIndex = Dictionary(after.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
-        let keptVisible = visible.filter(kept.contains).compactMap { newIndex[$0] }
-        var insertedInView = false
-        if let low = keptVisible.min(), let high = keptVisible.max() {
-            insertedInView = (low...high).contains { !kept.contains(after[$0]) }
-        }
-        let removedInView = visible.contains { !kept.contains($0) }
-        let changedInView = changed.contains(where: onScreen.contains)
-        inView = insertedInView || removedInView || changedInView
-        appends = before.last.map { last in after.last != last && kept.contains(last) } ?? !after.isEmpty
-        anchor = visible.first(where: kept.contains)
+        let lowest = visible.last
+        let between = keys.after.contains { $0 != lowest && onScreen.contains($0) }
+        inView =
+            between || !keys.removed.isDisjoint(with: onScreen) || !keys.changed.isDisjoint(with: onScreen)
+            || !keys.moved.isDisjoint(with: onScreen)
+        anchor = visible.first { !keys.removed.contains($0) }
     }
 }
 

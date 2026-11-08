@@ -2,10 +2,11 @@ import CoreClient
 import DesignSystem
 import SwiftUI
 
-/// TimelineModel holds the timeline as the stream gives it, telling the meter of each update before applying it.
+/// TimelineModel feeds the timeline to the list as the stream gives it, telling the meter of each update before the
+/// list applies it.
 @Observable
 final class TimelineModel {
-    private(set) var rows: [TimelineRow] = []
+    let feed = TimelineFeed<TimelineRow>()
     /// The stream has ended, as the preload does once it has given every update.
     private(set) var ended = false
     private let setup: Setup
@@ -14,20 +15,27 @@ final class TimelineModel {
         self.setup = setup
     }
 
-    /// Applies each update as it arrives; a preload shows the rows once the stream ends.
+    /// Sends each update as it arrives; a preload sends the rows whole once the stream ends.
     func observe() async {
         var list: [TimelineRow] = []
         do {
             for try await update in setup.core.observeTimeline(ObserveTimelineRequest()) {
-                setup.meter?.willApply(update, to: list)
-                update.apply(to: &list)
-                if !setup.preload { rows = list }
+                if setup.preload {
+                    update.apply(to: &list)
+                } else {
+                    send(update)
+                }
             }
         } catch {
             preconditionFailure("the fake stream failed to decode")
         }
-        rows = list
+        if setup.preload { send(.snapshot(list)) }
         ended = true
+    }
+
+    private func send(_ update: Observed<TimelineRow>) {
+        setup.meter?.willApply(update, to: feed.rows)
+        feed.send(update)
     }
 }
 
@@ -59,8 +67,8 @@ struct SpikeConversation: View {
 
     @ViewBuilder private var timeline: some View {
         switch setup.list {
-        case .collection: CollectionTimeline(rows: model.rows, cell: bubble)
-        case .stack: StackTimeline(rows: model.rows, places: setup.places, cell: bubble)
+        case .collection: CollectionTimeline(feed: model.feed, cell: bubble)
+        case .stack: StackTimeline(rows: model.feed.rows, places: setup.places, cell: bubble)
         }
     }
 
@@ -100,7 +108,7 @@ struct SpikeConversation: View {
 
     private var readout: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(model.rows.count) rows · \(setup.meter?.summary ?? "no meter")")
+            Text("\(model.feed.rows.count) rows · \(setup.meter?.summary ?? "no meter")")
                 .accessibilityIdentifier("meter")
             Text(model.ended ? "stream ended" : "streaming")
                 .accessibilityIdentifier("stream")
@@ -124,7 +132,8 @@ struct SpikeConversation: View {
 
     private func toggleSheet() {
         changeInset(replying == nil ? "sheet-open" : "sheet-close")
-        let next = replying == nil ? (model.rows.last(where: { !$0.fromMe }) ?? model.rows.last) : nil
+        let rows = model.feed.rows
+        let next = replying == nil ? (rows.last(where: { !$0.fromMe }) ?? rows.last) : nil
         withAnimation(.spring(Tokens.Motion.spatialDefault)) { replying = next }
     }
 
