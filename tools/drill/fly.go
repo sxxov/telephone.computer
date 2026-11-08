@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"telephone.computer/server/config"
@@ -207,6 +208,22 @@ func (f *fly) agent(ctx context.Context, machine string, out any, args ...string
 	}
 	lines := bytes.Split(bytes.TrimSpace(stdout), []byte("\n"))
 	return json.Unmarshal(lines[len(lines)-1], out)
+}
+
+// follow follows machine's log, as fly logs prints it, into logs until stop. stop waits for fly logs to end, so logs
+// are whole then, and fails if the machine logged a report Sentry did not take (lines.sent).
+func (f *fly) follow(ctx context.Context, machine string) (logs *lines, stop func() error) {
+	logs = &lines{}
+	following, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_ = command.Run(following, command.Spec{Stdout: logs}, "fly", "logs", "--app", f.app.Name, "--machine", machine)
+	})
+	return logs, func() error {
+		cancel()
+		wg.Wait()
+		return logs.sent()
+	}
 }
 
 // destroy removes machine and then volume, forgetting each once it is gone.

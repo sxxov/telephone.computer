@@ -20,7 +20,6 @@ import (
 	"telephone.computer/server/sentry"
 	"telephone.computer/shared/direct"
 	"telephone.computer/tools/drill/synthetic"
-	"telephone.computer/tools/internal/command"
 )
 
 // alertWait bounds how long the drill waits for a step's alerts: control.db's copy lags alert.ControlLag before the next
@@ -42,20 +41,10 @@ var steps = []struct {
 // alerts makes each alert fire once on machine, following its log, and prints the line each logged, which the server
 // also reported to Sentry. It undoes what it did to the volume, however it ends.
 func alerts(ctx context.Context, f *fly, machine string, out io.Writer) (err error) {
-	logs := &lines{}
-	following, stop := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	wg.Go(func() {
-		_ = command.Run(following, command.Spec{Stdout: logs}, "fly", "logs", "--app", f.app.Name, "--machine", machine)
-	})
+	logs, stop := f.follow(ctx, machine)
 	defer func() {
 		var undone synthetic.Provoked
-		err = errors.Join(err, f.agent(context.WithoutCancel(ctx), machine, &undone, "provoke", "-step", "undo"))
-		stop()
-		wg.Wait()
-		if line := logs.find(notSent); line != "" {
-			err = errors.Join(err, fmt.Errorf("a report was not sent to Sentry: %s", line))
-		}
+		err = errors.Join(err, f.agent(context.WithoutCancel(ctx), machine, &undone, "provoke", "-step", "undo"), stop())
 	}()
 	for _, s := range steps {
 		var p synthetic.Provoked
@@ -88,7 +77,7 @@ func alerts(ctx context.Context, f *fly, machine string, out io.Writer) (err err
 	return nil
 }
 
-// lines keeps what fly logs prints, for find.
+// lines keeps what fly logs prints, or a logger writes, for find.
 type lines struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -120,6 +109,14 @@ func (l *lines) find(s string) string {
 		}
 	}
 	return ""
+}
+
+// sent fails if a line says Sentry did not take a report (notSent), quoting the first.
+func (l *lines) sent() error {
+	if line := l.find(notSent); line != "" {
+		return fmt.Errorf("a report was not sent to Sentry: %s", line)
+	}
+	return nil
 }
 
 // deployment checks how the server is deployed beside machine's server: no volume of the app has Fly's scheduled
@@ -186,10 +183,7 @@ func report(ctx context.Context, a app, out io.Writer) error {
 		logging.Attr.Panic(reflect.TypeFor[forced]()), logging.Attr.Stack())
 	closing, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err = client.Close(closing)
-	if line := log.find(notSent); line != "" {
-		err = errors.Join(err, fmt.Errorf("the report was not sent to Sentry: %s", line))
-	}
+	err = errors.Join(client.Close(closing), log.sent())
 	if line := log.find(`"msg":"` + logging.Panicked + `"`); line == "" {
 		err = errors.Join(err, errors.New("the panic was not logged"))
 	}
