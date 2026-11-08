@@ -33,7 +33,7 @@ type encoded struct {
 }
 
 // forms are each window-long run of the sentinel in every form Holds finds: as is, in hex, and byte by byte as fmt's
-// verbs print a byte slice (hex, decimal, octal, binary, %c and %U), in any case and with any separators; and in
+// verbs print a byte slice (hex, decimal, octal, binary, %c, %U and %#U), in any case and with any separators; and in
 // base64, standard and URL-safe, at each of the three alignments a base64 stream may give it, as the full groups of
 // three bytes the run holds from that alignment on.
 var forms = sync.OnceValue(func() []encoded {
@@ -44,19 +44,20 @@ var forms = sync.OnceValue(func() []encoded {
 		bytewise := func(format string) string {
 			words := make([]string, len(run))
 			for j, b := range run {
-				words[j] = strings.ToLower(fmt.Sprintf(format, b))
+				words[j] = fmt.Sprintf(format, slices.Repeat([]any{b}, strings.Count(format, "%"))...)
 			}
-			return strings.Join(words, " ")
+			return squeeze(strings.Join(words, " "))
 		}
 		out = append(out,
-			encoded{"as is" + at, strings.ToLower(string(run)), true},
-			encoded{"in hex" + at, hex.EncodeToString(run), true},
+			encoded{"as is" + at, squeeze(string(run)), true},
+			encoded{"in hex" + at, squeeze(hex.EncodeToString(run)), true},
 			encoded{"in hex, byte by byte" + at, bytewise("%02x"), true},
 			encoded{"in decimal, byte by byte" + at, bytewise("%d"), true},
 			encoded{"in octal, byte by byte" + at, bytewise("%o"), true},
 			encoded{"in binary, byte by byte" + at, bytewise("%b"), true},
 			encoded{"as %c prints bytes" + at, bytewise("%c"), true},
-			encoded{"as %U prints bytes" + at, bytewise("u %04x"), true})
+			encoded{"as %U prints bytes" + at, bytewise("u %04x"), true},
+			encoded{"as %#U prints bytes" + at, bytewise("u %04x %c"), true})
 		for skip := range 3 {
 			aligned, from := run[skip:skip+(window-skip)/3*3], fmt.Sprintf(" from byte %d%s", skip, at)
 			out = append(out, encoded{"in base64" + from, base64.StdEncoding.EncodeToString(aligned), false},
@@ -67,14 +68,20 @@ var forms = sync.OnceValue(func() []encoded {
 })
 
 // squeeze is text lower-cased, with every run of characters that are not ASCII letters or digits made one space and
-// the 0x that starts a word dropped: so no width, separator, bracket or prefix fmt writes between a form's bytes, such
-// as %-12v's padding, %#v's commas or % #x's 0x, hides it.
+// the base prefix that starts a word dropped (0x, 0o, 0b, or the 0 of %#o): so no width, separator, bracket or prefix
+// fmt writes between a form's bytes, such as %-12v's padding, %#v's commas, % #x's 0x or %O's 0o, hides it. The folded
+// forms are squeezed the same way, so a word that only starts with 0 still matches.
 func squeeze(text string) string {
 	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	})
 	for i, word := range words {
-		words[i] = strings.TrimPrefix(word, "0x")
+		switch {
+		case len(word) > 2 && (strings.HasPrefix(word, "0x") || strings.HasPrefix(word, "0o") || strings.HasPrefix(word, "0b")):
+			words[i] = word[2:]
+		case len(word) > 1 && word[0] == '0':
+			words[i] = word[1:]
+		}
 	}
 	return strings.Join(words, " ")
 }
