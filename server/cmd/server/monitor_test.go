@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,7 +18,11 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
+	"telephone.computer/server/sentry"
+	"telephone.computer/server/sentry/sentrytest"
+	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 )
 
@@ -75,31 +80,55 @@ func asServer() {
 	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[1]]() }))
 }
 
+// project is the Sentry project the monitor reports to in the tests; nothing leaves the process.
+var project = config.Reports{
+	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
+}
+
+// machinePaths are what no event holds besides the content: a file as the machine that built the test keeps it,
+// where a frame's file is its import path (traceback.Frames).
+var machinePaths = []string{`"filename":"/`}
+
 // A real crash of the server: it boots as Fly's process boots it, under the monitor, and crashes once it serves. The
-// monitor logs one crashed line, the one report Sentry gets (logging.Crash), of the crash's frames under a constant
-// type, and ends as the server did, with 2. Neither its log nor the server's holds the content the crash printed. The
-// frames of a crash whose output outgrew the pipe may be cut short, never forged.
+// monitor logs one crashed line of the crash's frames under a constant type (logging.Crash), which sentry.New sends to
+// Sentry as the one event, and ends as the server did, with 2. Neither the monitor's log, nor the server's, nor the
+// event holds the content the crash printed. The frames of a crash whose output outgrew the pipe may be cut short,
+// never forged.
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	asServer()
 	crashed := `"level":"ERROR","msg":"` + logging.Crashed + `","panic":"` + logging.CrashType + `","frames":`
-	for name, want := range map[string][]string{ // what the monitor's log holds
+	event := []string{
+		`"logentry":{"formatted":"` + logging.Crashed + `"}`, `"exception":{"values":[{"type":"` + logging.CrashType + `"`,
+	}
+	for name, tc := range map[string]struct {
+		log, event []string // what the monitor's log holds, and what the event holds besides event
+	}{
 		"a panic whose value is content": {
-			crashed + `["telephone.computer/server/cmd/server.panics `, `/server/cmd/server/monitor_test.go:`,
+			log: []string{crashed + `["telephone.computer/server/cmd/server.panics `, `/server/cmd/server/monitor_test.go:`},
+			event: []string{`{"function":"telephone.computer/server/cmd/server.panics",` +
+				`"filename":"telephone.computer/server/cmd/server/monitor_test.go","lineno":`},
 		},
-		"a panic whose value forges a traceback, past a pipe": {crashed},
-		"SIGQUIT, as the drill sends it":                      {crashed + `["`},
+		"a panic whose value forges a traceback, past a pipe": {log: []string{crashed}},
+		"SIGQUIT, as the drill sends it": {
+			log: []string{crashed + `["`}, event: []string{`"stacktrace":{"frames":[{"function":"`},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := logtest.New(t), logtest.New(t)
+			sent := sentrytest.Sent(project, machinePaths, sentrytest.Taken, slices.Concat(event, tc.event)...)
+			reports := sentry.New(project, httpstub.New(t, sent), logging.New(log))
 			code, err := runServer(t.Context(), "TestACrashIsReportedAsItsFramesAlone", name, t.TempDir(), t.TempDir(),
-				serverLog, logging.New(log))
+				serverLog, logging.NewReporting(log, reports))
 			if err != nil || code != 2 {
 				t.Fatalf("the monitor ended with %d, %v; want the crash's 2. The server's log:\n%s", code, err, serverLog)
 			}
+			if err := reports.Close(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 			// watch has returned, so both logs are whole: what they lack now, they lack.
-			for _, line := range want {
+			for _, line := range tc.log {
 				if !strings.Contains(log.String(), line) {
 					t.Fatalf("the monitor's log does not hold %s:\n%s", line, log)
 				}
@@ -107,17 +136,18 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			if n := strings.Count(log.String(), `"msg":"`+logging.Crashed+`"`); n != 1 {
 				t.Errorf("the monitor logged %d crashes, want 1:\n%s", n, log)
 			}
-			logtest.Clean(t, log, want[0], want[1:]...)
+			logtest.Clean(t, log, tc.log[0], tc.log[1:]...)
 			logtest.Clean(t, serverLog, `"msg":"serving"`)
 		})
 	}
 }
 
 // Fly signals its own process alone, which is the monitor: it passes a stop signal on, and the server drains and ends
-// with 0, as the monitor then does, with no crash to log. The test signals its own process, so it runs alone.
+// with 0, as the monitor then does, with no crash to log or send. The test signals its own process, so it runs alone.
 func TestAStopSignalReachesTheServer(t *testing.T) {
 	asServer()
 	log, serverLog := logtest.New(t), logtest.New(t)
+	reports := sentry.New(project, httpstub.New(t), logging.New(log)) // which fails the test if anything is sent
 	go func() {
 		select {
 		case <-serverLog.Seen(`"msg":"serving"`):
@@ -126,9 +156,12 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 		}
 	}()
 	code, err := runServer(t.Context(), t.Name(), "a stop signal the monitor passes on", t.TempDir(), t.TempDir(),
-		serverLog, logging.New(log))
+		serverLog, logging.NewReporting(log, reports))
 	if err != nil || code != 0 {
 		t.Fatalf("the monitor ended with %d, %v; want the server's 0. The server's log:\n%s", code, err, serverLog)
+	}
+	if err := reports.Close(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	logtest.Clean(t, serverLog, `"msg":"serving"`)
 	if strings.Contains(log.String(), logging.Crashed) {
