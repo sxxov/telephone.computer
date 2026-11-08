@@ -16,9 +16,7 @@ import (
 // returns its findings, files relative to that folder. t fails on each finding no mark expects, and on each mark no
 // finding meets.
 //
-// Name a config by a path inside the test's module, through a symlink in its testdata/ when the file lives elsewhere
-// (tools/testdata/.golangci.yml). go test reruns a cached test when a file it read changes only if that file's path is
-// inside the module, so a config read from above the module would leave the test cached after a change.
+// Name a config from outside the test's module by Outside, so that go test reruns the test when the config changes.
 func Lint(t testing.TB, dir string, mark *regexp.Regexp, configs []string,
 	lint func(dir string) ([]baselines.Finding, error)) {
 	t.Helper()

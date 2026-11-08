@@ -11,6 +11,7 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
+   A file outside `tools/` by `tools/internal/fixture/outside.go#Outside`; only the gate rechecks a folder it walks.
    A command it can't run, such as a remote `fly deploy`: the tool takes a `tools/internal/command/command.go#Runner`,
    and the test gives it `tools/internal/fixture/runner.go#Runner`, which records each command and runs none.
 
