@@ -162,7 +162,7 @@ func (f *flow) returned(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn *t
 	}
 	results := fn.Signature().Results()
 	answer := func(m mark, i int) bool {
-		return m&^answered == 0 && (m == 0 || !holdsError(results.At(i).Type(), map[types.Type]bool{}))
+		return m&^answered == 0 && (m == 0 || !f.holdsError(results.At(i).Type()))
 	}
 	if len(ret.Results) == results.Len() {
 		return answer(f.taint(x), slices.Index(ret.Results, x))
@@ -382,9 +382,9 @@ func (f *flow) allowedForeign(x ast.Expr, stack []ast.Node) bool {
 		return true
 	case *ast.KeyValueExpr:
 		lit := stack[len(stack)-2].(*ast.CompositeLit)
-		return f.keeps(lit) || f.errs.holdsError(info.TypeOf(lit))
+		return f.keeps(lit) || f.holdsError(info.TypeOf(lit))
 	case *ast.CompositeLit:
-		return f.keeps(parent) || f.errs.holdsError(info.TypeOf(parent))
+		return f.keeps(parent) || f.holdsError(info.TypeOf(parent))
 	case *ast.SelectorExpr, *ast.BinaryExpr, *ast.UnaryExpr, *ast.ParenExpr, *ast.StarExpr, *ast.IndexExpr,
 		*ast.SliceExpr, *ast.TypeAssertExpr, *ast.ValueSpec, *ast.RangeStmt, *ast.ExprStmt, *ast.SwitchStmt,
 		*ast.TypeSwitchStmt, *ast.CaseClause, *ast.ReturnStmt, *ast.SendStmt, *ast.GoStmt, *ast.DeferStmt:

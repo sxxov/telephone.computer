@@ -20,50 +20,19 @@ func mine(obj types.Object) bool {
 
 // holdsError says a value of type t may hold an error: an error, a type that implements error, an interface that
 // may hold one (error, any, or one with an Error method), a tuple or what scope.Elements finds of one, or a struct
-// with such a field, through the content path's named types. Another package's struct is not looked into.
-func (e *errs) holdsError(t types.Type) bool { return holdsError(t, map[types.Type]bool{}) }
+// with such a field, through the content path's named types (tools/internal/holds, with errorLike and ownNamed).
+// Another package's struct is not looked into.
+func (x *index) holdsError(t types.Type) bool { return x.errors.In(t) != nil }
 
-func holdsError(t types.Type, seen map[types.Type]bool) bool {
-	if tuple, ok := t.(*types.Tuple); ok {
-		for v := range tuple.Variables() {
-			if holdsError(v.Type(), seen) {
-				return true
-			}
-		}
-		return false
-	}
-	for _, held := range scope.Elements(t) {
-		if seen[held] {
-			continue
-		}
-		seen[held] = true
-		if types.Implements(held, errorFace) || types.Implements(types.NewPointer(held), errorFace) {
-			return true
-		}
-		switch u := held.(type) {
-		case *types.Named:
-			face, ok := u.Underlying().(*types.Interface)
-			if mine(u.Obj()) && holdsError(u.Underlying(), seen) || !mine(u.Obj()) && ok && face.Empty() {
-				return true
-			}
-		case *types.TypeParam:
-			if holdsError(u.Underlying(), seen) {
-				return true
-			}
-		case *types.Interface:
-			if u.Empty() {
-				return true
-			}
-		case *types.Struct:
-			for field := range u.Fields() {
-				if holdsError(field.Type(), seen) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+// errorLike says t is an error or may be one: it, or a pointer to it, implements error, or it is an interface that
+// may hold any value (any, another package's named empty interface, or a type parameter any constrains).
+func errorLike(t types.Type) bool {
+	face, ok := t.Underlying().(*types.Interface)
+	return types.Implements(t, errorFace) || types.Implements(types.NewPointer(t), errorFace) || ok && face.Empty()
 }
+
+// ownNamed says holdsError looks into a named type: one of the content path's.
+func ownNamed(named *types.Named) bool { return mine(named.Obj()) }
 
 // clean says x holds no foreign error: the walk over what the package gives its values (given.Walk) reaches no
 // value the rule does not trust. The walk follows what follow names, and judges the rest by leaf.

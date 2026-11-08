@@ -7,13 +7,15 @@ import (
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
 
+	"telephone.computer/tools/internal/holds"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/scope"
 )
 
 // index is what the flow rule reads of one package outside its tests: its function declarations, the static calls
 // of its functions, the functions it uses other than by calling them, and its declared parameters, receivers and
-// named results. The error rule reads only its pass and files, and asks tools/internal/given the rest.
+// named results. The error rule reads only its pass and files, and asks tools/internal/given the rest. Both ask it
+// which types may hold an error (holdsError).
 type index struct {
 	pass  *analysis.Pass
 	files []*ast.File
@@ -27,6 +29,7 @@ type index struct {
 	params    map[*types.Var]param
 	receivers map[*types.Var]*types.Func
 	results   map[*types.Var]param
+	errors    *holds.Finder
 }
 
 type param struct {
@@ -40,7 +43,7 @@ func newIndex(pass *analysis.Pass) *index {
 	x := &index{
 		pass: pass, decls: map[*types.Func]*ast.FuncDecl{}, calls: map[*types.Func][]*ast.CallExpr{},
 		values: map[*types.Func]bool{}, params: map[*types.Var]param{}, receivers: map[*types.Var]*types.Func{},
-		results: map[*types.Var]param{},
+		results: map[*types.Var]param{}, errors: holds.New(errorLike, holds.Every, ownNamed),
 	}
 	called := map[*ast.Ident]bool{}
 	for _, file := range pass.Files {

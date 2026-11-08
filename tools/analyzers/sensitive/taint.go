@@ -234,7 +234,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 	case f.sender(fn):
 		return 0
 	case f.encoder(fn):
-		if f.content && !holdsError(t, map[types.Type]bool{}) {
+		if f.content && !f.holdsError(t) {
 			return revealed
 		}
 		return 0
@@ -243,7 +243,7 @@ func (f *flow) result(x ast.Expr, i int) mark {
 			return r[i]
 		}
 		return 0
-	case !isPure(fn), holdsError(t, map[types.Type]bool{}) && fn.Pkg().Path() != "errors":
+	case !isPure(fn), f.holdsError(t) && fn.Pkg().Path() != "errors":
 		return 0
 	case names.Number(t): // a count, an index, a number parsed: a fact, unless made of numbers that are not
 		var m mark
@@ -298,5 +298,5 @@ func (f *flow) foreign(x ast.Expr) bool {
 		return false
 	}
 	t := f.pass.TypesInfo.TypeOf(x)
-	return t != nil && f.errs.holdsError(t) && !f.errs.clean(x)
+	return t != nil && f.holdsError(t) && !f.errs.clean(x)
 }

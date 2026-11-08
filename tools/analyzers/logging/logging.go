@@ -74,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := &checker{
 		pass: pass, own: scope.Under(pass.Pkg.Path(), loggingPath), harness: scope.Under(pass.Pkg.Path(), scope.Harness...),
-		held: holds.New(isOwned, holds.Reflected), named: holds.New(isName, holds.Reflected),
+		held: holds.New(isOwned, holds.Reflected, holds.Through), named: holds.New(isName, holds.Reflected, holds.Through),
 	}
 	if slog := reached(pass.Pkg, slogPath, map[*types.Package]bool{}); slog != nil {
 		if logger, ok := slog.Scope().Lookup("Logger").(*types.TypeName); ok {

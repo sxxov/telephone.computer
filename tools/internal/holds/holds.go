@@ -1,7 +1,7 @@
 // Package holds says whether a value of a type is, or holds, a target type: through a pointer's, a slice's, an
 // array's, a channel's or a map's elements (scope.Elements), a struct's fields, an interface's embedded types and a
 // tuple's parts, at any depth, a named type through its underlying type. An analyzer that asks what a value may carry
-// asks it, with its own target and field rule.
+// asks it, with its own target, field rule and named-type rule.
 package holds
 
 import (
@@ -14,16 +14,22 @@ import (
 type Finder struct {
 	target func(types.Type) bool
 	field  func(*types.Var) bool
+	named  func(*types.Named) bool
 	found  map[types.Type]types.Type
 }
 
-// New returns a Finder of the types target reports, which looks into the struct fields field reports.
-func New(target func(types.Type) bool, field func(*types.Var) bool) *Finder {
-	return &Finder{target: target, field: field, found: map[types.Type]types.Type{}}
+// New returns a Finder of the types target reports, which looks into the struct fields field reports and into the
+// underlying type of the named types named reports. A named type it does not look into holds a target only if it is
+// one.
+func New(target func(types.Type) bool, field func(*types.Var) bool, named func(*types.Named) bool) *Finder {
+	return &Finder{target: target, field: field, named: named, found: map[types.Type]types.Type{}}
 }
 
 // Every is the field rule that looks into every field.
 func Every(*types.Var) bool { return true }
+
+// Through is the named-type rule that looks into every named type.
+func Through(*types.Named) bool { return true }
 
 // Reflected is the field rule that looks into the fields reflection reaches, as a decoder does: the exported ones,
 // and the embedded ones, whose exported fields are promoted.
@@ -60,6 +66,9 @@ func (f *Finder) in(t types.Type, seen map[types.Type]bool) types.Type {
 func (f *Finder) holds(t types.Type, seen map[types.Type]bool) types.Type {
 	if f.target(t) {
 		return types.Unalias(t)
+	}
+	if named, ok := types.Unalias(t).(*types.Named); ok && !f.named(named) {
+		return nil
 	}
 	var parts []types.Type
 	switch u := types.Unalias(t).Underlying().(type) {

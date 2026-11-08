@@ -53,7 +53,8 @@ func run(pass *analysis.Pass) (any, error) {
 	if !scope.Product(pass) {
 		return nil, nil
 	}
-	c := &checker{pass: pass, carry: holds.New(func(t types.Type) bool { return carrier(t) != "" }, holds.Every)}
+	carries := func(t types.Type) bool { return carrier(t) != "" }
+	c := &checker{pass: pass, carry: holds.New(carries, holds.Every, holds.Through)}
 	for _, file := range pass.Files {
 		if !scope.CodeFile(pass, file) {
 			continue

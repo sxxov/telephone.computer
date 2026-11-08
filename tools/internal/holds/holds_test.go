@@ -12,7 +12,8 @@ import (
 )
 
 // analyzer reports each declared type, and each type a function's result names, that holds a Target: "every" when
-// it does through any field, "reflected" through the fields reflection reaches.
+// it does through any field, "reflected" through the fields reflection reaches, "own" through any field but only the
+// package's own named types.
 var analyzer = &analysis.Analyzer{
 	Name: "holdstest",
 	Doc:  "reports the types that hold a Target",
@@ -27,7 +28,11 @@ func run(pass *analysis.Pass) (any, error) {
 	finders := []struct {
 		rule string
 		find *holds.Finder
-	}{{"every", holds.New(target, holds.Every)}, {"reflected", holds.New(target, holds.Reflected)}}
+	}{
+		{"every", holds.New(target, holds.Every, holds.Through)},
+		{"reflected", holds.New(target, holds.Reflected, holds.Through)},
+		{"own", holds.New(target, holds.Every, func(named *types.Named) bool { return named.Obj().Pkg() == pass.Pkg })},
+	}
 	for _, file := range pass.Files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			var at ast.Node

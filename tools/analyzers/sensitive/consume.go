@@ -99,10 +99,10 @@ func (f *flow) handedBack(x ast.Expr, ret *ast.ReturnStmt, stack []ast.Node, fn 
 	}
 	if len(ret.Results) == results.Len() {
 		i := slices.Index(ret.Results, x)
-		return !holdsError(results.At(i).Type(), map[types.Type]bool{}) || f.ownLiteral(x)
+		return !f.holdsError(results.At(i).Type()) || f.ownLiteral(x)
 	}
 	for i := range results.Len() { // return g(): each of its results
-		if f.result(x, i) != 0 && holdsError(results.At(i).Type(), map[types.Type]bool{}) {
+		if f.result(x, i) != 0 && f.holdsError(results.At(i).Type()) {
 			return false
 		}
 	}
