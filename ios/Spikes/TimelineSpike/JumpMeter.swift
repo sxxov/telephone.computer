@@ -64,12 +64,7 @@ final class JumpMeter {
         if frame.blank > max(0.5, tally.blank.largest) { note("blank \(Self.points(frame.blank)) pt", in: frame) }
         tally.blank.note(frame.blank)
         if !frame.atBottom { tally.history += 1 }
-        if frame.scrolling, last?.scrolling != true { scrollBegan = frame.time }
-        if let last, last.scrolling, !frame.scrolling {
-            let ms = Int(((frame.time - scrollBegan) * 1000).rounded())
-            tally.scrolls.append("\(Int((frame.content - frame.viewport.upperBound).rounded())) pt in \(ms) ms")
-        }
-        if frame.scrolling { scrolled = frame.time }
+        track(scrollIn: frame)
         if var open = window, !open.inView, open.touched.contains(where: { frame.rows[$0] != nil }) {
             open.inView = true
             window = open
@@ -89,6 +84,16 @@ final class JumpMeter {
         window = open
     }
 
+    /// Notes the user's scrolls: when each began, how far above the bottom it left the list, and its last frame.
+    private func track(scrollIn frame: TimelineFrame) {
+        if frame.scrolling, last?.scrolling != true { scrollBegan = frame.time }
+        if let last, last.scrolling, !frame.scrolling {
+            let elapsed = Int(((frame.time - scrollBegan) * 1000).rounded())
+            tally.scrolls.append("\(Int((frame.content - frame.viewport.upperBound).rounded())) pt in \(elapsed) ms")
+        }
+        if frame.scrolling { scrolled = frame.time }
+    }
+
     /// Judges the motion of the rows the open window leaves alone, from one frame to the next.
     private func between(_ before: TimelineFrame, _ after: TimelineFrame) {
         let touched = window?.touched ?? []
@@ -106,14 +111,7 @@ final class JumpMeter {
         guard let lowest = drawn.min(), let highest = drawn.max() else { return }
         pace = drawn.sorted()[drawn.count / 2]
         if before.scrolling || after.scrolling {
-            tally.tears.note(highest - lowest)
-            steps.append(pace)
-            if steps.count > 3 { steps.removeFirst() }
-            if steps.count == 3, abs(steps[1] - steps[0]) > 24, abs(steps[1] - steps[2]) > 24,
-                abs(steps[0] - steps[2]) < 12
-            {
-                tally.spikes += 1
-            }
+            scroll(tear: highest - lowest)
             return
         }
         steps = []
@@ -125,6 +123,19 @@ final class JumpMeter {
             tally.landed.note(moved)
             if moved > 0.5 { note("landed", moved: moved, before, after) }
         }
+    }
+
+    /// Judges a frame of the user's scroll: how far apart the visible rows moved (tear), and whether the step before
+    /// this one stood far out of the two around it, which agree (spike).
+    private func scroll(tear: CGFloat) {
+        tally.tears.note(tear)
+        steps.append(pace)
+        if steps.count > 3 { steps.removeFirst() }
+        if steps.count == 3, Self.spike(steps) { tally.spikes += 1 }
+    }
+
+    private static func spike(_ steps: [CGFloat]) -> Bool {
+        abs(steps[1] - steps[0]) > 24 && abs(steps[1] - steps[2]) > 24 && abs(steps[0] - steps[2]) < 12
     }
 
     private func note(_ what: String, moved: CGFloat, _ before: TimelineFrame, _ after: TimelineFrame) {
