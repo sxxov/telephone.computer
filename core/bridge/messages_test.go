@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -30,6 +31,35 @@ func sent(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.Even
 	return &simplevent.PreConvertedMessage{EventMeta: in(key, bridgev2.RemoteEventMessage, sender, n), ID: msg,
 		Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{Type: event.EventMessage,
 			Content: content}}}}
+}
+
+// albumParts are a message's parts of text, one per body, as a Meta photo album sends one message in parts.
+func albumParts(bodies ...string) *bridgev2.ConvertedMessage {
+	parts := make([]*bridgev2.ConvertedMessagePart, len(bodies))
+	for i, body := range bodies {
+		parts[i] = &bridgev2.ConvertedMessagePart{ID: albumPart(i), Type: event.EventMessage, Content: text(body)}
+	}
+	return &bridgev2.ConvertedMessage{Parts: parts}
+}
+
+// albumPart is the id of an album's ith part.
+func albumPart(i int) networkid.PartID { return networkid.PartID("p" + strconv.Itoa(i)) }
+
+// album is a message of a part per body that a sender sent to a chat at their nth time.
+func album(key networkid.PortalKey, msg networkid.MessageID, sender bridgev2.EventSender, n int,
+	bodies ...string,
+) *simplevent.PreConvertedMessage {
+	return &simplevent.PreConvertedMessage{EventMeta: in(key, bridgev2.RemoteEventMessage, sender, n), ID: msg,
+		Data: albumParts(bodies...)}
+}
+
+// receivedAlbum is the rows of an album Alice sent the user at her nth time.
+func receivedAlbum(msg string, n int, bodies ...string) []coredb.Message {
+	rows := make([]coredb.Message, len(bodies))
+	for i, body := range bodies {
+		rows[i] = with(received(msg, n, body), func(m *coredb.Message) { m.Part = string(albumPart(i)) })
+	}
+	return rows
 }
 
 // quoting is a message that quotes another.
@@ -97,6 +127,23 @@ func TestNetworkMessagesBecomePartsOfTheirChat(t *testing.T) {
 		"a contact's message is received and unread": {
 			events: []bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
 			want:   []coredb.Message{received("m1", 1, "hi")},
+			unread: 1,
+		},
+		"an album, one message in three parts, is one unread message": {
+			events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b", "c")},
+			want:   receivedAlbum("m1", 1, "a", "b", "c"),
+			unread: 1,
+		},
+		"a read leaves the albums after it one unread message each": {
+			events: []bridgev2.RemoteEvent{album(dm, "m1", alice, 1, "a", "b"), album(dm, "m2", alice, 2, "c", "d"),
+				readUpTo("m1", me, 3)},
+			want: append([]coredb.Message{with(received("m1", 1, "a"), func(m *coredb.Message) {
+				seen(m)
+				m.Part = string(albumPart(0))
+			}), with(received("m1", 1, "b"), func(m *coredb.Message) {
+				seen(m)
+				m.Part = string(albumPart(1))
+			})}, receivedAlbum("m2", 2, "c", "d")...),
 			unread: 1,
 		},
 		"the user's message from another device is theirs and sent": {

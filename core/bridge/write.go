@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
@@ -162,13 +163,16 @@ func readTo(ctx context.Context, q *coredb.Queries, chat int64, message, part st
 
 // arrivals are the parts a write added to a chat, which move its unread count and last activity.
 type arrivals struct {
-	// received are the sort times of the parts written that the user received.
-	received []int64
+	// received are the messages the user received that the write added parts of, by id.
+	received map[networkid.MessageID]receivedParts
 	newest   int64
 	// own is the newest part written that the user sent, if any, and ownTs its sort time.
 	own   *database.Message
 	ownTs int64
 }
+
+// receivedParts are a received message's parts a write added: their newest sort time, and how many.
+type receivedParts struct{ ts, parts int64 }
 
 // add counts a part written, by the user or to them.
 func (a *arrivals) add(part *database.Message, fromMe bool) {
@@ -176,15 +180,39 @@ func (a *arrivals) add(part *database.Message, fromMe bool) {
 	a.newest = max(a.newest, ts)
 	switch {
 	case !fromMe:
-		a.received = append(a.received, ts)
+		if a.received == nil {
+			a.received = map[networkid.MessageID]receivedParts{}
+		}
+		r := a.received[part.ID]
+		a.received[part.ID] = receivedParts{ts: max(r.ts, ts), parts: r.parts + 1}
 	case a.own == nil || ts >= a.ownTs:
 		a.own, a.ownTs = part, ts
 	}
 }
 
-// note adds the received parts no older than the chat's newest message to its unread count, and moves its last
-// activity. Older parts are history the user saw before. A part the user sent, from any device, reads the chat up to
-// it, as the source apps do.
+// unread is how many new messages the write added, the one place that decides what the unread count counts: a
+// message the user received, no older than the chat's newest before the write, of which the chat held no part before
+// it. A message counts once whatever its parts, as a Meta album sends one; reactions, edits, deletes and bridgev2's
+// notices add no part, so they never count. coredb's ReadChatTo recounts from a read point by the same rule.
+func (a *arrivals) unread(ctx context.Context, q *coredb.Queries, chat, activity int64) (int64, error) {
+	var n int64
+	for id, r := range a.received {
+		if r.ts < activity {
+			continue
+		}
+		held, err := q.MessageParts(ctx, coredb.MessagePartsParams{ChatID: chat, SourceID: sourceID(id)})
+		if err != nil {
+			return 0, err
+		}
+		if held == r.parts {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// note adds the new messages to the chat's unread count (unread), and moves its last activity. Older parts are history
+// the user saw before. A part the user sent, from any device, reads the chat up to it, as the source apps do.
 func (a *arrivals) note(ctx context.Context, q *coredb.Queries, chat int64) error {
 	if a.newest == 0 {
 		return nil
@@ -193,11 +221,9 @@ func (a *arrivals) note(ctx context.Context, q *coredb.Queries, chat int64) erro
 	if err != nil {
 		return err
 	}
-	var unread int64
-	for _, ts := range a.received {
-		if ts >= activity {
-			unread++
-		}
+	unread, err := a.unread(ctx, q, chat, activity)
+	if err != nil {
+		return err
 	}
 	if err := q.NoteMessages(ctx, coredb.NoteMessagesParams{ID: chat, Unread: unread, SortTs: a.newest}); err != nil {
 		return err

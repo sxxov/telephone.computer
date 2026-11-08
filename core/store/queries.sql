@@ -78,7 +78,7 @@ UPDATE chat SET muted_until = ? WHERE id = ?;
 -- name: MarkChatUnread :exec
 UPDATE chat SET marked_unread = ? WHERE id = ?;
 
--- NoteMessages adds a chat's newly received parts to its unread count, and moves its last activity to its newest.
+-- NoteMessages adds a chat's new messages to its unread count, and moves its last activity to its newest.
 -- name: NoteMessages :exec
 UPDATE chat SET unread = unread + @unread, sort_ts = max(sort_ts, CAST(@sort_ts AS INTEGER)) WHERE id = @id;
 
@@ -86,17 +86,22 @@ UPDATE chat SET unread = unread + @unread, sort_ts = max(sort_ts, CAST(@sort_ts 
 -- name: ChatKind :one
 SELECT kind FROM chat WHERE id = ?;
 
+-- MessageParts is how many parts of a message a chat holds.
+-- name: MessageParts :one
+SELECT count(*) FROM message WHERE chat_id = ? AND source_id = ?;
+
 -- ChatActivity is when a chat's newest message was sent, or 0.
 -- name: ChatActivity :one
 SELECT sort_ts FROM chat WHERE id = ?;
 
 -- ReadChatTo is a chat read up to one of its message parts, as its user read it on any device: it is no longer marked
--- unread, and its unread count is the parts it received after that one. A part it does not hold reads it all.
+-- unread, and its unread count is the messages it received after that one's, each once whatever its parts, as
+-- core/bridge's arrivals count them. A part it does not hold reads it all.
 -- name: ReadChatTo :exec
 UPDATE chat SET marked_unread = 0, unread = (
-  SELECT count(*) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
+  SELECT count(DISTINCT m.source_id) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
   WHERE m.chat_id = chat.id AND NOT m.from_me AND t.source_id = @source_id AND t.part = @part
-    AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
+    AND m.source_id <> t.source_id AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
 )
 WHERE id = @chat_id;
 

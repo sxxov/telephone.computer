@@ -433,6 +433,23 @@ func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) 
 	return err
 }
 
+const messageParts = `-- name: MessageParts :one
+SELECT count(*) FROM message WHERE chat_id = ? AND source_id = ?
+`
+
+type MessagePartsParams struct {
+	ChatID   int64
+	SourceID sql.NullString
+}
+
+// MessageParts is how many parts of a message a chat holds.
+func (q *Queries) MessageParts(ctx context.Context, arg MessagePartsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, messageParts, arg.ChatID, arg.SourceID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const muteChat = `-- name: MuteChat :exec
 UPDATE chat SET muted_until = ? WHERE id = ?
 `
@@ -457,7 +474,7 @@ type NoteMessagesParams struct {
 	ID     int64
 }
 
-// NoteMessages adds a chat's newly received parts to its unread count, and moves its last activity to its newest.
+// NoteMessages adds a chat's new messages to its unread count, and moves its last activity to its newest.
 func (q *Queries) NoteMessages(ctx context.Context, arg NoteMessagesParams) error {
 	_, err := q.db.ExecContext(ctx, noteMessages, arg.Unread, arg.SortTs, arg.ID)
 	return err
@@ -503,9 +520,9 @@ func (q *Queries) PinChat(ctx context.Context, id int64) error {
 
 const readChatTo = `-- name: ReadChatTo :exec
 UPDATE chat SET marked_unread = 0, unread = (
-  SELECT count(*) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
+  SELECT count(DISTINCT m.source_id) FROM message AS m JOIN message AS t ON t.chat_id = m.chat_id
   WHERE m.chat_id = chat.id AND NOT m.from_me AND t.source_id = ?1 AND t.part = ?2
-    AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
+    AND m.source_id <> t.source_id AND (m.sort_ts, m.seq) > (t.sort_ts, t.seq)
 )
 WHERE id = ?3
 `
@@ -517,7 +534,8 @@ type ReadChatToParams struct {
 }
 
 // ReadChatTo is a chat read up to one of its message parts, as its user read it on any device: it is no longer marked
-// unread, and its unread count is the parts it received after that one. A part it does not hold reads it all.
+// unread, and its unread count is the messages it received after that one's, each once whatever its parts, as
+// core/bridge's arrivals count them. A part it does not hold reads it all.
 func (q *Queries) ReadChatTo(ctx context.Context, arg ReadChatToParams) error {
 	_, err := q.db.ExecContext(ctx, readChatTo, arg.SourceID, arg.Part, arg.ChatID)
 	return err

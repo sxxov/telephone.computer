@@ -34,6 +34,12 @@ func TestAChatsHistoryArrivesInOneBatch(t *testing.T) {
 			want:   []coredb.Message{received("h1", 1, "a"), received("h2", 2, "b")},
 			unread: 2,
 		},
+		"an album in history is one unread message": {
+			history: bridgev2.FetchMessagesResponse{Messages: []*bridgev2.BackfillMessage{{ID: "h1", Sender: alice,
+				Timestamp: at(1), ConvertedMessage: albumParts("a", "b", "c")}}},
+			want:   receivedAlbum("h1", 1, "a", "b", "c"),
+			unread: 1,
+		},
 		"history the user read": {
 			history: bridgev2.FetchMessagesResponse{MarkRead: true, Messages: []*bridgev2.BackfillMessage{
 				past("h1", alice, 1, "a"), past("h2", alice, 2, "b")}},
