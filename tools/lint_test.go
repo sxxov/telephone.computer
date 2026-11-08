@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/parser"
-	"go/token"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -64,29 +62,18 @@ func TestEveryContentPathPackageHasARefusedImportInTheFixture(t *testing.T) {
 	}
 }
 
-// refusedImports counts the imports dir's files but its tests mark as refused by depguard's content-path list.
+// refusedImports counts the marks in dir's files but its tests that name depguard's content-path list. depguard
+// reports only at an import, so each such mark is on an import line.
 func refusedImports(dir string) (int, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	marks, err := driver.ReadMarks(dir, ".go", driver.SlashWant)
 	if err != nil {
 		return 0, err
 	}
-	fset, marked := token.NewFileSet(), 0
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly|parser.ParseComments)
-		if err != nil {
-			return 0, err
-		}
-		for _, group := range file.Comments {
-			text := group.Text()
-			for _, spec := range file.Imports {
-				if fset.Position(spec.End()).Line == fset.Position(group.Pos()).Line && strings.Contains(text, "want") &&
-					strings.Contains(text, "'content-path'") {
-					marked++
-				}
-			}
+	marked := 0
+	for at, pattern := range marks {
+		file, _, _ := strings.Cut(at, ":")
+		if !strings.HasSuffix(file, "_test.go") && strings.Contains(pattern.String(), "content-path") {
+			marked++
 		}
 	}
 	return marked, nil
