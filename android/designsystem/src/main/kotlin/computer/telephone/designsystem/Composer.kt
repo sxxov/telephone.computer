@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -21,12 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 
 // Composer is the bottom of a conversation (CH-8): Attach, the message field and Send. The field is the canvas's quiet
 // fill and grows line by line as the words do, up to Count.composerLines, keeping the corner it has at one line. Send
-// is off while the field is empty, and sending is always a tap on it; the composer has no refine button (SU-3). A swipe
-// to reply raises the field's focus through focus (C151).
+// is off while the field is empty, on the canvas's disabled fill so it stands no lighter than Attach, and sending is
+// always a tap on it; the composer has no refine button (SU-3). A swipe to reply raises the field's focus through
+// focus (C151).
 @Composable
 fun Composer(
     state: TextFieldState,
@@ -36,23 +39,20 @@ fun Composer(
     focus: FocusRequester? = null,
 ) {
     val colors = TelephoneTheme.colors
-    val canSend = state.text.isNotBlank()
     Row(
         modifier = modifier.padding(horizontal = Tokens.Space.x3),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x2),
         verticalAlignment = Alignment.Bottom,
     ) {
-        FilledIconButton(
-            onClick = onAttach,
-            modifier = Modifier.size(Tokens.Size.hit),
-            colors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.surfaceConversationQuiet,
-                    contentColor = colors.textPrimary,
-                ),
-        ) {
-            Icon(Symbols.add, contentDescription = stringResource(R.string.ds_attach))
-        }
+        ComposerButton(
+            Symbols.add,
+            stringResource(R.string.ds_attach),
+            onAttach,
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = colors.surfaceConversationQuiet,
+                contentColor = colors.textPrimary,
+            ),
+        )
         TextField(
             state = state,
             modifier =
@@ -73,20 +73,32 @@ fun Composer(
                     bottom = Tokens.Space.x3,
                 ),
         )
-        FilledIconButton(
-            onClick = onSend,
-            enabled = canSend,
-            modifier = Modifier.size(Tokens.Size.hit),
-            colors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.accentFill,
-                    contentColor = colors.textOnAccent,
-                    disabledContainerColor = colors.stateDisabledFill,
-                    disabledContentColor = colors.textDisabled,
-                ),
-        ) {
-            Icon(Symbols.arrowUpward, contentDescription = stringResource(R.string.ds_send))
-        }
+        ComposerButton(
+            Symbols.arrowUpward,
+            stringResource(R.string.ds_send),
+            onSend,
+            IconButtonDefaults.filledIconButtonColors(
+                containerColor = colors.accentFill,
+                contentColor = colors.textOnAccent,
+                disabledContainerColor = colors.stateDisabledOnCanvas,
+                disabledContentColor = colors.textDisabled,
+            ),
+            enabled = state.text.isNotBlank(),
+        )
+    }
+}
+
+// Attach or Send: a filled icon button of the touch target's size, its symbol at the standalone icon's.
+@Composable
+private fun ComposerButton(
+    symbol: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    colors: IconButtonColors,
+    enabled: Boolean = true,
+) {
+    FilledIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(Tokens.Size.hit), colors = colors) {
+        Icon(symbol, contentDescription = label, modifier = Modifier.size(standaloneIcon()))
     }
 }
 

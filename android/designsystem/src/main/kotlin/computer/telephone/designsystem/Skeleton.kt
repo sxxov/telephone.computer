@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -35,6 +36,21 @@ internal fun Skeleton(
 @ReadOnlyComposable
 internal fun skeletonActive(): Boolean = localSkeleton.current
 
+// SkeletonInk sets the bars' ink for its content: the skeleton's ink, or skeleton.onMine on the person's own bubble,
+// where the skeleton's ink would vanish into the near-black light bubble.
+@Composable
+internal fun SkeletonInk(
+    ink: Color,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(localSkeletonInk provides ink, content = content)
+}
+
+// The bars' ink where the content is: SkeletonInk's, or else the skeleton's ink.
+@Composable
+@ReadOnlyComposable
+internal fun skeletonInk(): Color = localSkeletonInk.current.takeOrElse { TelephoneTheme.colors.skeletonInk }
+
 // SkeletonText is a component's text: the system's Text, at most lines.last lines and, past them, an ellipsis, and at
 // least lines.first, so a row keeps its height; inside an active Skeleton, a bar in place of each line.
 @Composable
@@ -54,7 +70,7 @@ internal fun SkeletonText(
         maxLines = lines.last,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { laid.value = it },
-        modifier = modifier.skeleton(skeletonActive(), laid, TelephoneTheme.colors.skeletonInk),
+        modifier = modifier.skeleton(skeletonActive(), laid, skeletonInk()),
     )
 }
 
@@ -78,6 +94,9 @@ internal class Laid {
 
 // Whether the content is still arriving, which Skeleton provides.
 private val localSkeleton = compositionLocalOf { false }
+
+// The bars' ink, which SkeletonInk provides; unspecified outside one.
+private val localSkeletonInk = compositionLocalOf { Color.Unspecified }
 
 // One bar for each line, across its words and a little shorter than the line, so the bars of two lines stand apart.
 private fun DrawScope.bars(

@@ -38,7 +38,7 @@ fun HistoryRing(
     val value = stringResource(R.string.ds_history_value, formatCount(loaded), formatCount(total))
     Canvas(
         modifier
-            .size(Tokens.Size.iconStandalone)
+            .size(standaloneIcon())
             .clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = value

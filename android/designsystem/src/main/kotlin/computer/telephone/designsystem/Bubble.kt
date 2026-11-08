@@ -185,7 +185,7 @@ private fun Retry(
             Symbols.error,
             contentDescription = label,
             tint = TelephoneTheme.colors.statusFailure,
-            modifier = Modifier.size(Tokens.Size.iconStandalone),
+            modifier = Modifier.size(standaloneIcon()),
         )
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -132,15 +133,15 @@ private fun SuggestionRow(
             ) {
                 Box(
                     Modifier
-                        .size(Tokens.Size.iconStandalone)
-                        .background(colors.accentFill, CircleShape),
-                    contentAlignment = Alignment.Center,
+                        .size(standaloneIcon())
+                        .background(colors.accentFill, CircleShape)
+                        .padding(Tokens.Space.x1),
                 ) {
                     Icon(
                         Symbols.arrowUpward,
                         contentDescription = stringResource(R.string.ds_send),
                         tint = colors.textOnAccent,
-                        modifier = Modifier.size(Tokens.Space.x4),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }

@@ -1,9 +1,11 @@
 package computer.telephone.designsystem
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,9 +68,9 @@ fun Pill(
     )
 }
 
-// PillBar is the row of filter pills under the chat list's search field (R-7): it scrolls sideways, is at least the hit
-// target high with the pills centred in it, ends with the add button, and dissolves into its surface at its end while
-// more pills follow.
+// PillBar is the row of filter pills under the chat list's search field (R-7): as wide as its container, it scrolls
+// sideways, is at least the hit target high with the pills centred in it, ends with the add button, and dissolves into
+// its surface at its end while more pills follow, and only then.
 @Composable
 fun PillBar(
     addLabel: String,
@@ -77,11 +79,13 @@ fun PillBar(
     pills: @Composable RowScope.() -> Unit,
 ) {
     val colors = TelephoneTheme.colors
+    val scroll = rememberScrollState()
     Row(
         modifier =
             modifier
-                .fadeEnd()
-                .horizontalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .fadeEnd(scroll)
+                .horizontalScroll(scroll)
                 .heightIn(min = Tokens.Size.hit)
                 .padding(horizontal = Tokens.Layout.screenMarginList),
         horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x2),
@@ -102,19 +106,24 @@ fun PillBar(
     }
 }
 
-// The bar dissolves into its surface over its last stretch.
-private fun Modifier.fadeEnd() =
+// The bar dissolves into its surface over its last stretch while it can scroll on, and less as it nears its end, so
+// the last pill and the add button are whole once they are in view. It reads the scroll while it draws, so a scroll
+// redraws it and recomposes nothing.
+private fun Modifier.fadeEnd(scroll: ScrollState) =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = Tokens.Layout.chipBarEndFade.toPx()
-        drawRect(
-            Brush.horizontalGradient(
-                listOf(Color.Black, Color.Transparent),
-                startX = size.width - fade,
-                endX = size.width,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
+        val strength = ((scroll.maxValue - scroll.value) / fade).coerceIn(0f, 1f)
+        if (strength > 0f) {
+            drawRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Black.copy(alpha = 1f - strength)),
+                    startX = size.width - fade,
+                    endX = size.width,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
     }
 
 @BoardPreviews

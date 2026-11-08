@@ -1,9 +1,13 @@
 package computer.telephone.designsystem
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 // Symbols are the icons the app draws: Material Symbols, Rounded at weight 400, from Google's material-design-icons
 // repository (Apache 2.0), as the iOS app draws SF Symbols. The system has no catalogue of them, so each is its path,
@@ -274,6 +278,13 @@ object Symbols {
         )
     }
 }
+
+// The standalone icon's size (R-11), every icon button's glyph and the bar's: Size.iconStandalone, grown with the text
+// as iOS's glyph is, up to where the largest steps start, so it stays inside the button's touch target.
+@Composable
+@ReadOnlyComposable
+internal fun standaloneIcon(): Dp =
+    Tokens.Size.iconStandalone * LocalDensity.current.fontScale.coerceAtMost(LARGEST_STEPS_FONT_SCALE)
 
 // The grid a symbol's path is drawn on: the Material Symbols' 960 units, whose y runs up from the baseline, or the
 // older 24 units of a symbol the repository has only in that form.

@@ -78,6 +78,7 @@ fun ReplyStrip(
                 Symbols.close,
                 contentDescription = stringResource(R.string.ds_cancel_reply),
                 tint = colors.textSecondary,
+                modifier = Modifier.size(standaloneIcon()),
             )
         }
     }

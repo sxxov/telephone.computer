@@ -50,4 +50,4 @@ object TelephoneTheme {
 internal fun largestText(): Boolean = LocalDensity.current.fontScale >= LARGEST_STEPS_FONT_SCALE
 
 // The font scale the largest steps start at.
-private const val LARGEST_STEPS_FONT_SCALE = 1.5f
+internal const val LARGEST_STEPS_FONT_SCALE = 1.5f

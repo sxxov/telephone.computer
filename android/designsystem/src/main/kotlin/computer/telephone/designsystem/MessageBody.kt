@@ -38,7 +38,7 @@ import kotlin.math.floor
 // MessageBody is what a message shows inside its bubble, a suggestion group or the reply sheet: the sender's name, the
 // quote, the words and, at the bottom end, its meta, which WordsAndMeta lays out. time is its time as the timeline
 // formats it. fills makes it as wide as its container, as in a suggestion group and the reply sheet, so its meta takes
-// the container's end as a bubble's does.
+// the container's end as a bubble's does. As a skeleton, the person's own message draws its bars in skeleton.onMine.
 @Composable
 internal fun MessageBody(
     row: TimelineRow,
@@ -51,27 +51,29 @@ internal fun MessageBody(
     val quiet = if (row.fromMe) colors.textOnMineSecondary else colors.textSecondary
     val label = (if (row.edited) stringResource(R.string.ds_edited, time) else time).replace(' ', NO_BREAK_SPACE)
     val laid = remember { Laid() }
-    BubbleColumn(fills = fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
-        if (row.senderName.isNotEmpty()) {
-            SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
-        }
-        val quote = row.quote
-        if (quote is TimelineRow.Quote.Message) {
-            Quote(
-                quote,
-                on = if (row.fromMe) QuoteSurface.Mine else QuoteSurface.Bubble,
-                modifier =
-                    Modifier.padding(
-                        top = if (row.senderName.isEmpty()) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
-                        bottom = Tokens.Layout.bubbleQuoteToText,
-                    ),
+    SkeletonInk(if (row.fromMe) colors.skeletonOnMine else colors.skeletonInk) {
+        BubbleColumn(fills = fills, modifier = modifier.semantics(mergeDescendants = true) {}) {
+            if (row.senderName.isNotEmpty()) {
+                SkeletonText(row.senderName, Tokens.Typography.captionStrong, quiet, lines = 1..1)
+            }
+            val quote = row.quote
+            if (quote is TimelineRow.Quote.Message) {
+                Quote(
+                    quote,
+                    on = if (row.fromMe) QuoteSurface.Mine else QuoteSurface.Bubble,
+                    modifier =
+                        Modifier.padding(
+                            top = if (row.senderName.isEmpty()) Tokens.Space.x0 else Tokens.Layout.bubbleNameToQuote,
+                            bottom = Tokens.Layout.bubbleQuoteToText,
+                        ),
+                )
+            }
+            WordsAndMeta(
+                laid = laid,
+                words = { Words(row, quiet, laid) },
+                meta = { Meta(row, label, quiet, onMemories) },
             )
         }
-        WordsAndMeta(
-            laid = laid,
-            words = { Words(row, quiet, laid) },
-            meta = { Meta(row, label, quiet, onMemories) },
-        )
     }
 }
 
@@ -109,7 +111,7 @@ private fun Words(
                     },
             ),
         onTextLayout = { laid.value = it },
-        modifier = Modifier.skeleton(skeletonActive(), laid, colors.skeletonInk),
+        modifier = Modifier.skeleton(skeletonActive(), laid, skeletonInk()),
     )
 }
 
