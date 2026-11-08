@@ -4,8 +4,9 @@
 // through sensitive.RevealSecret (scope.SecretReaders), so a reveal anywhere else is reported; any other Reveal
 // function no package may call, until this analyzer names its readers. In those packages, a revealed value may only be
 // wrapped again, given to its encoder or consumer, or reduced to a fact (flow.go); and on the content path an error
-// made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go).
-// Reflection's way around the values is nounsafe's to report.
+// made outside it may print what it was given, so each must leave it wrapped in sensitive.NewErr (errs.go), and it
+// holds no generated code, whose errors that rule does not judge. Reflection's way around the values is nounsafe's to
+// report.
 package sensitive
 
 import (
@@ -35,13 +36,13 @@ var readers = map[string]struct {
 
 // Analyzer reports any use of a Reveal function or method of shared/sensitive outside the packages that may call it;
 // in those packages, each use of a revealed value that may let it out; and on the content path, each error that may
-// have been made outside it leaving it unwrapped.
+// have been made outside it leaving it unwrapped, and a generated package.
 var Analyzer = &analysis.Analyzer{
 	Name: "sensitive",
 	Doc: "reports revealing a shared/sensitive value outside its readers: raw content outside server/ingest and " +
 		"server/llm, a secret outside the packages that check or use a credential; in those packages, a revealed value " +
 		"going elsewhere than a new sensitive value, its encoder or consumer, or a fact; and in server/ingest and " +
-		"server/llm, an error made outside them leaving them without sensitive.NewErr",
+		"server/llm, an error made outside them leaving them without sensitive.NewErr, and generated code",
 	Run:      run,
 	Requires: []*analysis.Analyzer{given.Analyzer},
 }
@@ -57,10 +58,27 @@ func run(pass *analysis.Pass) (any, error) {
 	x := newIndex(pass)
 	var e *errs
 	if scope.Under(pass.Pkg.Path(), scope.ContentPath...) {
+		checkGenerated(pass)
 		e = checkErrors(x)
 	}
 	checkFlow(x, e)
 	return nil, nil
+}
+
+// checkGenerated reports a generated package (scope.Generated) on the content path, once, at the package clause of its
+// first file outside tests. The content path holds no generated code: the error rule judges the files given indexes,
+// which hold none, so an error a generator's code returned there would go unjudged.
+func checkGenerated(pass *analysis.Pass) {
+	if !scope.Generated(pass.Pkg.Path()) {
+		return
+	}
+	for _, file := range pass.Files {
+		if !scope.TestFile(pass, file) {
+			pass.Reportf(file.Package, "generated code on the content path, where the error rule does not judge it: "+
+				"the content path holds none, so generate it outside server/ingest and server/llm")
+			return
+		}
+	}
 }
 
 // checkReveals reports each Reveal function of shared/sensitive used outside the packages that may call it.

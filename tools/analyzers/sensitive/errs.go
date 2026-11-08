@@ -9,7 +9,8 @@ import (
 	"telephone.computer/tools/internal/given"
 )
 
-// The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests and generated code. An
+// The content path's errors (RFC §7.4, T7), in server/ingest and server/llm outside tests and generated code; the
+// content path holds no generated code, since the analyzer refuses a generated package there (checkGenerated). An
 // error made outside them may print what it was given, so the rule reports a return of a value that holds an error
 // (holdsError: an error, a type that implements error, an interface that may be one, or a content-path struct with
 // such a field) that may have been made elsewhere, unless sensitive.NewErr wraps it: what another package's function
