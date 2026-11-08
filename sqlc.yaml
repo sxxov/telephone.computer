@@ -65,6 +65,14 @@ sql:
             go_type: { import: telephone.computer/shared/gen/api/v1, type: SpaceColor }
           - column: spaces.history_paused
             go_type: bool
+          - column: store_subscriptions.store
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Store }
+          - column: store_subscriptions.plan
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Plan }
+          - column: store_subscriptions.status
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: SubscriptionStatus }
+          - column: store_events.store
+            go_type: { import: telephone.computer/shared/gen/api/v1, type: Store }
   # A tenant file (RFC §7.2). Its boolean columns are INTEGER in a STRICT table, read and written as bool.
   - engine: sqlite
     schema: [server/store/tenant, shared/sqltx/schema.sql]
@@ -88,5 +96,16 @@ sql:
       go:
         package: authzdb
         out: server/authz/internal/gen
+        omit_unused_structs: true
+        overrides: *control-overrides
+  # control.db's queries of the stores' subscriptions, server/billing's own, from whose rows it composes Subscription
+  # (RFC §7.7, §8.2).
+  - engine: sqlite
+    schema: [server/store/control, shared/sqltx/schema.sql]
+    queries: server/billing/queries.sql
+    gen:
+      go:
+        package: billingdb
+        out: server/billing/gen
         omit_unused_structs: true
         overrides: *control-overrides

@@ -128,6 +128,25 @@ type StateVersion struct {
 	Version int64
 }
 
+type StoreEvent struct {
+	Store      api.Store
+	ID         string
+	ReceivedAt int64
+}
+
+type StoreSubscription struct {
+	Store       api.Store
+	Ref         string
+	UserID      string
+	Product     string
+	Plan        api.Plan
+	Status      api.SubscriptionStatus
+	AccessUntil int64
+	PeriodStart int64
+	SaidAt      int64
+	SpaceID     sql.NullString
+}
+
 type User struct {
 	ID          string
 	Provider    api.Provider
