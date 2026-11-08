@@ -5,8 +5,7 @@
 // SQLite transaction), sensitive (raw content that never prints) and traceback (a goroutine traceback's frames, all a
 // log, an error report or a crash output keeps of one). A limit both sides apply lives, with its rationale, in the
 // package that owns its subject. No other implementation of these exists, in any language. The test harness lives here
-// too, for every module's tests (tools/internal/scope's Harness lists it): sqlitetest, httpstub, logtest and killtest
-// (a test killed in a child process as the operating system kills an app, with SIGKILL), with samples of their use in
-// testsamples. direct, the HTTP transport with no proxy that the server's clients and httpstub's recorder both take,
-// lives here for both.
+// too, for every module's tests (tools/internal/scope's Harness lists it), with samples of its use in testsamples.
+// direct, the HTTP transport with no proxy that the server's clients and httpstub's recorder both take, lives here for
+// both.
 package shared

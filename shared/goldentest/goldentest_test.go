@@ -17,34 +17,58 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// A message writes one line whatever its map's order, and the line decodes back to the message; one that does not
-// encode, such as a string that is not UTF-8, fails the test and writes nothing.
+// numbered is a message whose map holds n fields, which Go ranges over in a new order each time.
+func numbered(n int) *structpb.Struct {
+	s := &structpb.Struct{Fields: map[string]*structpb.Value{}}
+	for i := range n {
+		s.Fields[fmt.Sprint("field ", i)] = structpb.NewNumberValue(float64(i))
+	}
+	return s
+}
+
+// A message writes its encoding in lower-case hex, the same line on every call whatever its map's order, and the line
+// decodes back to the message. One that does not encode, such as a string that is not UTF-8, fails the test on each
+// call and writes nothing.
 func TestHexWritesAMessageAsOneLineThatDecodesBack(t *testing.T) {
 	t.Parallel()
-	fields := map[string]any{}
-	for i := range 16 {
-		fields[fmt.Sprint("field ", i)] = i
-	}
-	m, err := structpb.NewStruct(fields)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := Hex(t, m)
-	for range 20 {
-		if again := Hex(t, m); again != line {
-			t.Fatalf("Hex wrote %s, then %s", line, again)
-		}
-	}
-	b, err := hex.DecodeString(line)
-	back := &structpb.Struct{}
-	if err = errors.Join(err, proto.Unmarshal(b, back)); err != nil || !proto.Equal(back, m) {
-		t.Errorf("Hex's line decodes to %v, %v; want %v", back, err, m)
-	}
-
-	encoding := &logtest.T{TB: t}
-	line = Hex(encoding, wrapperspb.String("\xff"))
-	if failed := encoding.End(); line != "" || len(failed) != 1 {
-		t.Errorf("a message that does not encode wrote %q, and failed the test with %q; want nothing, once", line, failed)
+	const calls = 20
+	for name, tc := range map[string]struct {
+		m     proto.Message
+		want  string // the line; empty: any line that decodes back to m
+		fails bool   // m does not encode
+	}{
+		"a message, in lower-case hex": {m: wrapperspb.String("a"), want: "0a0161"},
+		"a map, whatever its order":    {m: numbered(16)},
+		"a string that is not UTF-8":   {m: wrapperspb.String("\xff"), fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			encoding := &logtest.T{TB: t}
+			var lines []string
+			for range calls {
+				if line := Hex(encoding, tc.m); !slices.Contains(lines, line) {
+					lines = append(lines, line)
+				}
+			}
+			failed := encoding.End()
+			if tc.fails {
+				if !slices.Equal(lines, []string{""}) || len(failed) != calls {
+					t.Errorf("%d calls wrote %q and failed the test %d times; want nothing, failing each", calls, lines,
+						len(failed))
+				}
+				return
+			}
+			if len(lines) != 1 || len(failed) > 0 {
+				t.Fatalf("%d calls wrote %q and failed the test with %q; want one line", calls, lines, failed)
+			}
+			b, err := hex.DecodeString(lines[0])
+			back := tc.m.ProtoReflect().New().Interface()
+			if err = errors.Join(err, proto.Unmarshal(b, back)); err != nil || !proto.Equal(back, tc.m) ||
+				tc.want != "" && lines[0] != tc.want {
+				t.Errorf("Hex wrote %s, which decodes to %v, %v; want %q, which decodes to %v", lines[0], back, err,
+					tc.want, tc.m)
+			}
+		})
 	}
 }
 
@@ -204,45 +228,60 @@ func TestCheckRefusesOutputThatHoldsContent(t *testing.T) {
 
 // -update writes the golden through a file beside it that is new, and its own: a symlink left beside the golden, as
 // a commit could leave one under the name a fixed temporary file would take, is not followed, and a write that fails
-// leaves nothing beside the golden that could be committed.
+// leaves nothing beside the golden that could be committed. Neither touches a file outside the golden's folder.
 func TestUpdateWritesThroughANewFileOfItsOwn(t *testing.T) {
 	t.Parallel()
-	t.Run("a symlink beside the golden is not followed", func(t *testing.T) {
-		t.Parallel()
-		dir, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "elsewhere.txt")
-		file := filepath.Join(dir, "golden.txt")
-		err := errors.Join(os.WriteFile(elsewhere, []byte("kept\n"), 0o600), os.Symlink(elsewhere, file+".update"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		checked := &logtest.T{TB: t}
-		check(checked, file, []byte("c\n"), true)
-		failed := checked.End()
-		kept, err := os.ReadFile(elsewhere)
-		golden, readErr := os.ReadFile(file)
-		info, statErr := os.Lstat(file)
-		if err = errors.Join(err, readErr, statErr); err != nil || len(failed) > 0 || string(kept) != "kept\n" ||
-			string(golden) != "c\n" {
-			t.Fatalf("-update failed with %q, %v; left the file the symlink names %q and the golden %q; want the "+
-				"golden written, and the other kept", failed, err, kept, golden)
-		}
-		if !info.Mode().IsRegular() {
-			t.Errorf("the golden is %v; want a file of its own", info.Mode())
-		}
-	})
-	t.Run("a write that fails leaves nothing beside the golden", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		file := filepath.Join(dir, "golden.txt")
-		if err := os.MkdirAll(filepath.Join(file, "in"), 0o700); err != nil { // a folder, which no file replaces
-			t.Fatal(err)
-		}
-		checked := &logtest.T{TB: t}
-		check(checked, file, []byte("c\n"), true)
-		failed := checked.End()
-		entries, err := os.ReadDir(dir)
-		if err != nil || len(failed) != 1 || len(entries) != 1 {
-			t.Errorf("-update failed with %q; left %v, %v; want one failure and only the folder", failed, entries, err)
-		}
-	})
+	for name, tc := range map[string]struct {
+		beside func(file, elsewhere string) error // what the golden's folder holds before -update
+		fails  bool                               // the write fails, and writes no golden
+		holds  []string                           // the folder's entries after
+	}{
+		"a symlink beside the golden is not followed": {
+			beside: func(file, elsewhere string) error { return os.Symlink(elsewhere, file+".update") },
+			holds:  []string{"golden.txt", "golden.txt.update"},
+		},
+		"a write that fails leaves nothing beside the golden": {
+			// a folder where the golden goes, which no file replaces
+			beside: func(file, _ string) error { return os.MkdirAll(filepath.Join(file, "in"), 0o700) },
+			fails:  true, holds: []string{"golden.txt"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, elsewhere := t.TempDir(), filepath.Join(t.TempDir(), "elsewhere.txt")
+			file := filepath.Join(dir, "golden.txt")
+			err := errors.Join(os.WriteFile(elsewhere, []byte("kept\n"), 0o600), tc.beside(file, elsewhere))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checked := &logtest.T{TB: t}
+			check(checked, file, []byte("c\n"), true)
+			if failed := checked.End(); len(failed) > 1 || tc.fails != (len(failed) == 1) {
+				t.Errorf("-update failed with %q; want it to fail once: %v", failed, tc.fails)
+			}
+			var holds []string
+			entries, err := os.ReadDir(dir)
+			for _, e := range entries {
+				holds = append(holds, e.Name())
+			}
+			kept, readErr := os.ReadFile(elsewhere)
+			if err = errors.Join(err, readErr); err != nil || !slices.Equal(holds, tc.holds) ||
+				string(kept) != "kept\n" {
+				t.Errorf("the folder holds %q, and the file outside it %q, %v; want %q, and it kept", holds, kept, err,
+					tc.holds)
+			}
+			if tc.fails {
+				return
+			}
+			golden, err := os.ReadFile(file)
+			info, statErr := os.Lstat(file)
+			var mode os.FileMode
+			if statErr == nil {
+				mode = info.Mode()
+			}
+			if err = errors.Join(err, statErr); err != nil || string(golden) != "c\n" || !mode.IsRegular() {
+				t.Errorf("the golden is %q, %v, of mode %v; want \"c\\n\" in a file of its own", golden, err, mode)
+			}
+		})
+	}
 }
