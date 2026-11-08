@@ -216,6 +216,22 @@ func TestEveryCheckRefusesATokenThatFailsIt(t *testing.T) {
 	}
 }
 
+// An identity holds until its Until, and refuses at a later clock reading as Check refuses an expired token:
+// Unauthenticated, saying the token has expired.
+func TestAnIdentityIsRefusedOncePastItsTime(t *testing.T) {
+	t.Parallel()
+	until := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	who := idtoken.Identity{Subject: logtest.Sentinel, Nonce: nonce, Until: until}
+	if err := who.ValidAt(until); err != nil {
+		t.Errorf("ValidAt(Until) = %v, want nil", err)
+	}
+	err := who.ValidAt(until.Add(time.Nanosecond))
+	if want := connect.NewError(connect.CodeUnauthenticated, idtoken.ErrExpired); !errors.Is(err, idtoken.ErrExpired) ||
+		connect.CodeOf(err) != connect.CodeUnauthenticated || err.Error() != want.Error() {
+		t.Errorf("ValidAt(after Until) = %v, want %v", err, want)
+	}
+}
+
 // A refusal of go-jose's that Check does not expect, which a later go-jose may word with what the token said, reaches
 // the client as ErrMalformed, and none of go-jose's text with it.
 func TestAnUnexpectedClaimsRefusalIsMalformed(t *testing.T) {

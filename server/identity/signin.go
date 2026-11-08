@@ -42,8 +42,8 @@ func (s *Service) SignIn(ctx context.Context, req apiv1server.SignInRequest) (*a
 		// sign-in that committed while this one waited read its clock earlier, so the nonces it forgot are of tokens
 		// already past their time then, and so at this reading.
 		now := time.Now()
-		if now.After(who.Until) {
-			return connect.NewError(connect.CodeUnauthenticated, idtoken.ErrExpired)
+		if err := who.ValidAt(now); err != nil {
+			return err
 		}
 		q := controldb.New(tx)
 		if err := q.ForgetSignInNonces(ctx, now.UnixMilli()); err != nil {

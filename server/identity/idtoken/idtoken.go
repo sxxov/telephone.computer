@@ -79,6 +79,15 @@ type Identity struct {
 	Until time.Time
 }
 
+// ValidAt refuses the token, as Check refuses an expired one, once now is past Until: a later clock reading than
+// Check's, such as the one a sign-in makes once it holds the writer that takes the nonce. Until then it is nil.
+func (i Identity) ValidAt(now time.Time) error {
+	if now.After(i.Until) {
+		return refused(ErrExpired)
+	}
+	return nil
+}
+
 // Checker checks the tokens of the providers a server offers.
 type Checker struct {
 	providers map[apiv1.Provider]provider
