@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -64,6 +65,35 @@ func TestEachOpenCopiesOneMadeTemplate(t *testing.T) {
 			var rows int
 			if err := b.QueryRow(`SELECT count(*) FROM row`).Scan(&rows); err != nil || rows != 0 {
 				t.Errorf("the other copy holds %d rows (%v); want its own empty table", rows, err)
+			}
+		})
+	}
+}
+
+// A seeded template's every copy holds what its opener made and the rows its seed wrote, which the seed writes once.
+func TestASeededTemplateHoldsItsSeedsRows(t *testing.T) {
+	t.Parallel()
+	for name, open := range map[string]func(context.Context, string) (*sql.DB, error){
+		"a rollback journal": rollback,
+		"a WAL":              wal,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var seeds atomic.Int32
+			tmpl := Seeded(open, func(ctx context.Context, db *sql.DB) error {
+				seeds.Add(1)
+				_, err := db.ExecContext(ctx, `INSERT INTO row VALUES ('seeded')`)
+				return err
+			})
+			for range 2 {
+				var rows int
+				if err := tmpl.Open(t).QueryRow(`SELECT count(*) FROM row WHERE x = 'seeded'`).Scan(&rows); err != nil ||
+					rows != 1 {
+					t.Errorf("a copy holds %d seeded rows (%v); want the seed's one", rows, err)
+				}
+			}
+			if n := seeds.Load(); n != 1 {
+				t.Errorf("the seed ran %d times; want once", n)
 			}
 		})
 	}

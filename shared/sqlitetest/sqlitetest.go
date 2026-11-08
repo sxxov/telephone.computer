@@ -30,7 +30,16 @@ type Template[T io.Closer] struct {
 // which migrates the file it opens, so a test runs under the product's driver, connection functions and pragmas. What
 // it makes depends on its path alone.
 func New[T io.Closer](open func(ctx context.Context, path string) (T, error)) *Template[T] {
-	return &Template[T]{open: open, bytes: sync.OnceValues(func() ([]byte, error) { return made(open) })}
+	return Seeded(open, nil)
+}
+
+// Seeded returns the template of the files open makes, as New does, holding the rows seed then writes to the file once,
+// over Mattn: rows every test of a package needs that no query of the product writes yet, such as a login's own id on
+// its network before the core's bridge records one. A nil seed writes none.
+func Seeded[T io.Closer](open func(ctx context.Context, path string) (T, error),
+	seed func(ctx context.Context, db *sql.DB) error,
+) *Template[T] {
+	return &Template[T]{open: open, bytes: sync.OnceValues(func() ([]byte, error) { return made(open, seed) })}
 }
 
 // Open returns a copy of the template in the test's temporary directory, opened by the template's opener, which the
@@ -88,9 +97,11 @@ func Migrated(t testing.TB, migrations fs.FS) *sql.DB {
 	return db
 }
 
-// made returns the bytes of the file open makes of an empty path, or nil when it makes none. The file is removed: a
-// template lives in memory.
-func made[T io.Closer](open func(ctx context.Context, path string) (T, error)) (b []byte, err error) {
+// made returns the bytes of the file open makes of an empty path, with what seed, when there is one, then writes to it
+// over Mattn, or nil when they make none. The file is removed: a template lives in memory.
+func made[T io.Closer](open func(ctx context.Context, path string) (T, error),
+	seed func(ctx context.Context, db *sql.DB) error,
+) (b []byte, err error) {
 	dir, err := os.MkdirTemp("", "sqlitetest")
 	if err != nil {
 		return nil, err
@@ -101,12 +112,23 @@ func made[T io.Closer](open func(ctx context.Context, path string) (T, error)) (
 		}
 	}()
 	path := filepath.Join(dir, "template.db")
-	db, err := open(context.Background(), path)
+	ctx := context.Background()
+	db, err := open(ctx, path)
 	if err != nil {
 		return nil, err
 	}
 	if err := db.Close(); err != nil {
 		return nil, err
+	}
+	if seed != nil {
+		// Closing the last connection writes a WAL's pages into the file, so the bytes hold the seed.
+		raw, err := Mattn(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		if err := errors.Join(seed(ctx, raw), raw.Close()); err != nil {
+			return nil, err
+		}
 	}
 	b, err = os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
