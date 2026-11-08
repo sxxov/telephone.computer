@@ -13,6 +13,7 @@ import (
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
+	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
 )
 
@@ -129,7 +130,7 @@ var errUnnamedSend = errors.New("bridgev2 named no part for a send the network t
 func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
 	named id.EventID,
 ) error {
-	pending, waiting := corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
+	pending, waiting := store.InFlight()
 	var failed corev1.MessageStatus
 	switch ms.Status {
 	case event.MessageStatusSuccess:
