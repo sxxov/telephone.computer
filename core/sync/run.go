@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -12,22 +13,28 @@ const commitPass = 10 * time.Second
 // Run runs passes while the app is in the foreground, and returns once ctx ends. It passes at once, then again when
 // the next window is due, when Kick is called, or after a commit to core.sqlite, at most once every commitPass: a
 // commit sooner than that waits out the rest. It reads the chats assigned (Refresh) before the first pass, before any
-// pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a Kick, after a
-// pass the server refused a chat in as in no active Space, and after a read that failed, which leaves the chats it
-// returned with its error. A pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed
-// stays on its windows.
+// pass once the answer it read stops holding (at once for a max-age of 0, so before each pass), after a Kick, and
+// after a pass the server refused a chat in as in no active Space. A read that fails assigns nothing, so no pass runs
+// on it: Run reads again after backoffMin, or sooner on a Kick or a commit, and, signed out, on a Kick or a commit
+// alone. A pass that fails runs again after backoffMin, or sooner on a Kick or a commit; what failed stays on its
+// windows.
 func (s *Sync) Run(ctx context.Context) {
 	var assigned Assigned // holds for no time, so the first pass reads the state
 	for {
 		// Taken before the pass, so a message written while it runs starts the next.
 		commit, began := s.store.NextCommit(), time.Now()
+		var read error
 		if s.stale.Swap(false) || !began.Before(assigned.until) {
-			var err error
-			if assigned, err = s.Refresh(ctx); err != nil {
-				assigned.until = time.Time{} // read again before the next pass
-			}
+			assigned, read = s.Refresh(ctx) // a failed read holds for no time, so the next pass reads again
 		}
-		next, err := s.Pass(ctx, assigned, true)
+		var next time.Time
+		var err error
+		switch {
+		case read == nil:
+			next, err = s.Pass(ctx, assigned, true)
+		case !errors.Is(read, ErrSignedOut):
+			err = read
+		}
 		if ctx.Err() != nil {
 			return
 		}

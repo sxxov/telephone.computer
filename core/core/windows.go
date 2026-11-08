@@ -49,20 +49,22 @@ func (c *Core) stopUploads(ctx context.Context) {
 
 // uploadPass reads the server's state, then runs one pass of the memory windows for the chats it assigns, within ctx,
 // away from the foreground, so no live upload waits for its summary, unless the core names no server. A read that
-// fails leaves the chats the state the device holds assigns, which the pass uploads all the same; signed out, there is
-// nothing to upload. It fails as the read or the pass does, unless ctx ended them: a pass that ran out of time did
-// what it could, and the next catches up the rest.
+// fails assigns nothing, so no pass runs on the state the device holds; signed out, there is nothing to upload. It
+// fails as the read or the pass does, unless ctx ended them: a pass that ran out of time did what it could, and the
+// next catches up the rest.
 func (c *Core) uploadPass(ctx context.Context) error {
 	windows := c.windows.Load()
 	if windows == nil {
 		return nil
 	}
 	assigned, err := windows.Refresh(ctx)
-	if errors.Is(err, coresync.ErrSignedOut) {
-		err = nil
+	switch {
+	case errors.Is(err, coresync.ErrSignedOut):
+		return nil
+	case err == nil:
+		_, err = windows.Pass(ctx, assigned, false)
 	}
-	_, passed := windows.Pass(ctx, assigned, false)
-	if err := errors.Join(err, passed); err != nil && ctx.Err() == nil {
+	if err != nil && ctx.Err() == nil {
 		return fmt.Errorf("wake: upload the memory windows: %w", err)
 	}
 	return nil

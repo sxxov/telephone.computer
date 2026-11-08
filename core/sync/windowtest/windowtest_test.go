@@ -54,7 +54,8 @@ func TestHostAnswersAsItsFieldsSay(t *testing.T) {
 }
 
 // The server's answers are what the core's client reads from them: a receipt, a delay, a refusal with its code and
-// fields, a state under its ETag, and Not Modified to a read naming that ETag, each with its max-age.
+// fields, a state under its ETag, and Not Modified to a read naming that ETag, each with its max-age; and a read that
+// failed.
 func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	t.Parallel()
 	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, WindowKey: "k"}
@@ -68,10 +69,11 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	refused, err3 := windowtest.Refuse(req, connect.CodeResourceExhausted, http.Header{"Retry-After": {"120"}})
 	state, err4 := windowtest.State("", paid, 90*time.Second)
 	unchanged, err5 := windowtest.State(tag, nil, time.Minute)
-	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+	failed, err6 := windowtest.StateFailed(http.StatusInternalServerError)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		t.Fatal(err)
 	}
-	stub := httpstub.New(t, answered, pending, refused, state, unchanged)
+	stub := httpstub.New(t, answered, pending, refused, state, unchanged, failed)
 	client := coresync.NewClient(stub.Transport, windowtest.Server, windowtest.Host{Token: "t"}.Client())
 	if got, err := client.UploadWindow(t.Context(), req); err != nil || !proto.Equal(got, windowtest.Receipt) {
 		t.Errorf("the first upload = %v, %v; want the receipt", got, err)
@@ -91,6 +93,9 @@ func TestTheClientReadsTheServersAnswers(t *testing.T) {
 	if got, etag, holds, err := client.GetState(t.Context(), etag); err != nil || got != nil || etag != tag ||
 		holds != time.Minute {
 		t.Errorf("the second read = %v, %q, %v, %v; want it unchanged for a minute", got, etag, holds, err)
+	}
+	if got, _, _, err := client.GetState(t.Context(), etag); err == nil {
+		t.Errorf("the third read = %v; want it failed", got)
 	}
 }
 

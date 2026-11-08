@@ -55,8 +55,8 @@ func (s *Sync) keys(ctx context.Context, a Assigned) (string, error) {
 // state of another user's than the held one's forgets every window and plan: they are the last user's, and none goes
 // to the next user's account. Not Modified is always the held user's: the ETag digests the whole answer, the user id
 // among it, so no other user's answer matches it. Either answer holds for the max-age it names, from now, its receipt.
-// A read that fails returns the chats the state the device holds assigns, holding for no time, with the error; signed
-// out, the device forgets that state with every window and plan (signedOut).
+// A read that fails assigns nothing, with the error, so no pass uploads on a state the server may have moved past; signed
+// out, the device forgets the state it holds with every window and plan (signedOut).
 func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	held, etag, err := s.held(ctx)
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *Sync) Refresh(ctx context.Context) (Assigned, error) {
 	case errors.Is(err, ErrSignedOut):
 		return Assigned{}, errors.Join(err, s.signedOut(ctx))
 	case err != nil:
-		return assignedBy(held, etag, time.Time{}), err
+		return Assigned{}, err
 	case state == nil:
 		return assignedBy(held, etag, until), nil
 	}

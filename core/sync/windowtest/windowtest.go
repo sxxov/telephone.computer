@@ -169,3 +169,14 @@ func State(etag string, state *apiv1.GetStateResponse, maxAge time.Duration) (ht
 	}
 	return httpstub.Checked(http.MethodGet, url, named, res), nil
 }
+
+// StateFailed is the server failing a read of its state, whatever its If-None-Match names, with an HTTP status and no
+// body, as a proxy in front of it may.
+func StateFailed(status int) (httpstub.Exchange, error) {
+	url, err := httpstub.GetURL(Server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
+	anyTag := func(http.Header, []byte) error { return nil }
+	return httpstub.Checked(http.MethodGet, url, anyTag, httpstub.Response{Status: status}), nil
+}

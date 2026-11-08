@@ -212,6 +212,50 @@ func TestARefusalReadsTheStateAgainBeforeTheNextUpload(t *testing.T) {
 	})
 }
 
+// A read of the server's state that fails assigns nothing, so Run passes on no state of the device's own: it reads
+// again backoffMin later. After a refusal of one chat, the other chat the held state funds sends no window on it before
+// the newer state, which funds neither, arrives.
+func TestAFailedReadPassesNothingAndReadsAgainAfterBackoffMin(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey, other}, arrived("M1")...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+			_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		paid := windowtest.Paid(7, windowtest.ChatKey, other)
+		tag, err := windowtest.ETag(paid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err1 := windowtest.State("", paid, time.Hour)
+		refusal, err2 := httpstub.ConnectError(connect.NewError(connect.CodePermissionDenied, errors.New("no Space")))
+		failed, err3 := windowtest.StateFailed(http.StatusInternalServerError)
+		lapsed, err4 := windowtest.State(tag, windowtest.Paid(8), time.Hour)
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		stub := httpstub.New(t, first, httpstub.Checked(http.MethodPost,
+			windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure,
+			func(http.Header, []byte) error { return nil }, refusal), failed, lapsed)
+		stop := started(t, syncOf(s, stub.Transport, windowtest.Host{Token: "t"}))
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		stop()
+		reads, uploads := windowtest.Sent(stub, start)
+		if want := []time.Duration{0, 0, backoffMin}; !slices.Equal(reads, want) || len(uploads) != 1 {
+			t.Errorf("the state was read at %v and windows uploaded at %v; want reads at %v and one upload", reads,
+				uploads, want)
+		}
+	})
+}
+
 // Run reads the server's state again before a pass once the answer it holds is older than its max-age, counted from
 // its receipt, a 200's and a 304's alike; a max-age of 0 has it read before each pass, those a commit starts included.
 // The window uploads again whenever the server asks, and each case says when the state was read and when the window

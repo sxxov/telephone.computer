@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -31,10 +32,10 @@ func ended(c *Core, br *bridgetest.Bridge) error {
 }
 
 // states is the server answering n reads of its state: the first with a state at version 1 whose one Space, paid for
-// with no end, assigns windowtest.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified;
-// then the uploads of seeded(sentAt)'s window, answered in turn from answers, each with its answer, or, when it is
-// nil, as Unavailable.
-func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
+// with no end, assigns windowtest.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified,
+// but the last when failLast, which fails; then the uploads of seeded(sentAt)'s window, answered in turn from answers,
+// each with its answer, or, when it is nil, as Unavailable.
+func states(n int, failLast bool, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
 	var out []httpstub.Exchange
 	paid := windowtest.Paid(1, windowtest.ChatKey)
 	tag, err := windowtest.ETag(paid)
@@ -47,6 +48,9 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 			etag, state = tag, nil
 		}
 		e, err := windowtest.State(etag, state, time.Minute)
+		if failLast && i == n-1 {
+			e, err = windowtest.StateFailed(http.StatusInternalServerError)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -101,6 +105,16 @@ type timed struct {
 	run step
 }
 
+// failing is s, which must fail.
+func failing(s step) step {
+	return func(c *Core, a, b *client) error {
+		if err := s(c, a, b); err == nil {
+			return errors.New("a step that must fail did not")
+		}
+		return nil
+	}
+}
+
 // Each case starts a core that names a server, unless it says none, with one assigned chat whose one window waits to
 // upload; sends it lifecycle calls, each at its time once the last has settled; and says when the window was
 // uploaded, over the hour after the case began. The server answers each upload in turn from answers (nil: it is down).
@@ -108,11 +122,17 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		noServer bool
-		reads    int // of the server's state
+		reads    int  // of the server's state
+		failLast bool // the last read fails
 		answers  []*apiv1.UploadWindowResponse
 		steps    []timed
 		uploads  []time.Duration
 	}{
+		"a refresh whose read fails uploads nothing on the state the device holds": {
+			reads: 2, failLast: true, answers: []*apiv1.UploadWindowResponse{pending},
+			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, failing(refresh(time.Minute))}},
+			uploads: []time.Duration{0},
+		},
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {
 			reads: 2, answers: []*apiv1.UploadWindowResponse{pending, windowtest.Receipt},
 			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, foreground}},
@@ -143,7 +163,7 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a, b := newClient(closed), newClient(closed)
 				sentAt := a.start.Add(-time.Hour)
-				exchanges, err := states(tc.reads, sentAt, tc.answers)
+				exchanges, err := states(tc.reads, tc.failLast, sentAt, tc.answers)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -186,7 +206,7 @@ func TestAWakesPassLeavesTheTurnFree(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, b := newClient(closed), newClient(closed)
 		sentAt := a.start.Add(-time.Hour)
-		exchanges, err := states(1, sentAt, []*apiv1.UploadWindowResponse{windowtest.Receipt})
+		exchanges, err := states(1, false, sentAt, []*apiv1.UploadWindowResponse{windowtest.Receipt})
 		if err != nil {
 			t.Fatal(err)
 		}
