@@ -106,7 +106,7 @@ func measure(ctx context.Context, f *fly, machine string, out io.Writer) {
 	var server bytes.Buffer
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		_ = command.Run(probing, command.Spec{Stdout: &server}, "fly", "ssh", "console", "--app", f.app.Name,
+		_ = f.runner(probing, command.Spec{Stdout: &server}, "fly", "ssh", "console", "--app", f.app.Name,
 			"--machine", machine, "--quiet", "--command", agentPath+" probe -addr "+synthetic.ProbeAddr)
 	})
 	host := f.app.Name + ".fly.dev"

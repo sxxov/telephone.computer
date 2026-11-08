@@ -81,7 +81,7 @@ func drill(ctx context.Context, run synthetic.Run, probes bool, out io.Writer) (
 		return err
 	}
 	image, replica, agent := r.image, r.replica, r.agent // from one commit (prepare)
-	f := &fly{app: r.app, log: out}
+	f := &fly{app: r.app, log: out, runner: command.Run}
 	purged := false
 	defer func() {
 		if cleanupErr := f.cleanup(); cleanupErr != nil {

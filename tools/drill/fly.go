@@ -92,8 +92,10 @@ func (a app) replica(run string) (string, error) {
 // fly runs flyctl against the app, recording every machine and volume it makes so the drill can remove them, and
 // whether a machine has booted, which writes to the drill's prefix.
 type fly struct {
-	app      app
-	log      io.Writer
+	app app
+	log io.Writer
+	// runner runs each flyctl command: command.Run, or a test's fake.
+	runner   command.Runner
 	machines []string
 	volumes  []string
 	booted   bool
@@ -101,9 +103,10 @@ type fly struct {
 
 func (f *fly) run(ctx context.Context, args ...string) ([]byte, error) {
 	start := time.Now()
-	out, err := command.Output(ctx, command.Spec{}, "fly", append(args, "--app", f.app.Name)...)
+	var out bytes.Buffer
+	err := f.runner(ctx, command.Spec{Stdout: &out}, "fly", append(args, "--app", f.app.Name)...)
 	_, _ = fmt.Fprintf(f.log, "  fly %s (%s)\n", strings.Join(args, " "), time.Since(start).Round(time.Second))
-	return out, err
+	return out.Bytes(), err
 }
 
 // volume creates a volume in the region as fly.toml's [mounts] makes the server's, sized and snapshotted alike, and
@@ -210,6 +213,15 @@ func (f *fly) agent(ctx context.Context, machine string, out any, args ...string
 	return json.Unmarshal(lines[len(lines)-1], out)
 }
 
+// kept returns the lines Fly keeps of machine's log, as fly logs --no-tail prints them, which a machine that has
+// stopped still has.
+func (f *fly) kept(ctx context.Context, machine string) (*lines, error) {
+	out, err := f.run(ctx, "logs", "--machine", machine, "--no-tail")
+	logs := &lines{}
+	_, _ = logs.Write(out)
+	return logs, err
+}
+
 // follow follows machine's log, as fly logs prints it, into logs until stop. stop waits for fly logs to end, so logs
 // are whole then, and fails if the machine logged a report Sentry did not take (lines.sent).
 func (f *fly) follow(ctx context.Context, machine string) (logs *lines, stop func() error) {
@@ -217,7 +229,7 @@ func (f *fly) follow(ctx context.Context, machine string) (logs *lines, stop fun
 	following, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		_ = command.Run(following, command.Spec{Stdout: logs}, "fly", "logs", "--app", f.app.Name, "--machine", machine)
+		_ = f.runner(following, command.Spec{Stdout: logs}, "fly", "logs", "--app", f.app.Name, "--machine", machine)
 	})
 	return logs, func() error {
 		cancel()

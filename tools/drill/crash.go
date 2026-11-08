@@ -26,14 +26,14 @@ const (
 	logWait = time.Minute
 )
 
-// crash crashes machine's server for real, with SIGQUIT from the agent and no hook in the server, following the
-// machine's log. The server's monitor must log one crashed line with frames, which Sentry takes (no "not sent" line,
-// which follow's stop checks once the phase ends), and end with the server's code, 2. What the event holds is the
-// monitor's tests'; this shows a real crash on Fly reaches Sentry. A drill machine never restarts, so it stops then,
-// and crash starts it again, uploads the agent onto its new root file system, and waits until its server serves.
-func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) (err error) {
-	logs, stop := f.follow(ctx, machine)
-	defer func() { err = errors.Join(err, stop()) }()
+// crash crashes machine's server for real, with SIGQUIT from the agent and no hook in the server. Once the machine has
+// stopped, it reads the log Fly keeps of it (fly.kept) until the crash's lines are there: a log followed from just
+// before the crash can start too late to see them, and a stopped machine logs nothing more. The server's monitor must
+// log one crashed line with frames, which Sentry takes (no "not sent" line), and end with the server's code, 2. What
+// the event holds is the monitor's tests'; this shows a real crash on Fly reaches Sentry. A drill machine never
+// restarts, so it stops then, and crash starts it again, uploads the agent onto its new root file system, and waits
+// until its server serves.
+func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) error {
 	var p synthetic.Provoked
 	if err := f.agent(ctx, machine, &p, "crash"); err != nil {
 		return err
@@ -43,17 +43,20 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) (e
 		return fmt.Errorf("the machine did not stop after the crash: %w", err)
 	}
 	stopped := time.Since(start)
+	logs, readErr := &lines{}, error(nil)
 	arriving, cancel := context.WithTimeout(ctx, logWait)
 	pollErr := synthetic.Poll(arriving, 5*time.Second, func() (bool, error) {
-		return logs.find(crashed) != "" && logs.find(mainExited) != "", nil
+		logs, readErr = f.kept(arriving, machine)
+		return readErr == nil && logs.find(crashed) != "" && logs.find(mainExited) != "", nil
 	})
 	cancel()
 	line, exited := logs.find(crashed), logs.find(mainExited)
 	_, _ = fmt.Fprintf(out, "crashed: %s; the machine stopped %s later\n  the monitor logged: %s\n  Fly logged: %s\n",
 		strings.Join(p.Did, "; "), stopped.Round(time.Second), cmp.Or(line, "no crashed line"), cmp.Or(exited, "no exit"))
-	var problems []error
+	problems := []error{logs.sent()}
 	if pollErr != nil {
-		problems = append(problems, fmt.Errorf("the crash's lines did not reach fly logs within %s: %w", logWait, pollErr))
+		problems = append(problems, fmt.Errorf("the crash's lines did not reach fly logs within %s: %w", logWait,
+			errors.Join(pollErr, readErr)))
 	}
 	if exited != "" && !strings.HasSuffix(exited, "code: 2") {
 		problems = append(problems, fmt.Errorf("the monitor did not end with the crash's code, 2: %s", exited))
