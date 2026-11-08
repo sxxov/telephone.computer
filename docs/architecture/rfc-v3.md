@@ -364,7 +364,8 @@ core/                         Go module telephone.computer/core
               whatsapp (v1), meta (Instagram and Messenger), then any bridgev2 connector
   sync/       window planner and upload queue, state and chat-state refresh, suggestions, setup facts (C131)
   notify/     the notification pass shared by the NSE and FCM entry points
-  replay/     the player (tests, e2e builds), the recorder framework the network taps plug into, and the scrubber
+  replay/     the player (tests, and app builds with the replay tag for the L6 journeys), the recorder framework
+              the network taps plug into (recorder tag), and the scrubber
   cmd/devclient/  a Mac CLI over the same core: link by pairing code, record (recorder tag), receive, upload (G1, debugging)
 third_party/patches/          upstream patches we carry, each with its upstream PR link; the audit counts them
 shared/                       Go module used by core and server: generated server-API types, searchtext, chat key,
@@ -1292,6 +1293,7 @@ answer for.
 | Entitlement and Space authorization (reads and writes) | `server/authz` (one door) | — |
 | Quota and usage presentation | `server`, returned computed in `GetState` | Core and UI display it |
 | Limits | Go constants with a rationale, in the owning package; exposed to the UI through the core | No hand copies |
+| What the code an analyzer sees names, where it lives, and what a variable is given | `tools/internal/names`, `tools/internal/scope`, `tools/internal/given` | No analyzer or audit metric derives one itself |
 
 ---
 
@@ -1363,7 +1365,8 @@ gate per batch, so the lock does not queue lanes for hours (the sibling's lesson
    test account exists (D6).
 5. **Protocol tests** keep today's Noise-level fake server for pairing, keepalive, half-open sockets ("stop reading for
    60 s"), reconnect and offline sync.
-6. **Device journeys** link a replay account, so UI flows run the real mapping. `fakeconnector` is deleted.
+6. **Device journeys** link a replay account in an app build with the `replay` tag, so UI flows run the real mapping;
+   no release build sets it or `recorder`. `fakeconnector` is deleted.
 7. **Accounts (D8).**
    - The test number's WhatsApp primary runs on a dedicated Android emulator (`telephone-wa-primary`). Our apps link to
      it as companion devices, on another emulator or on the iOS Simulator, so two-device e2e runs on one Mac.
@@ -1473,8 +1476,10 @@ marked test.
 ~300 lines gets a shrink-only baseline (`tools/baselines/<rule>.txt`), where a stale entry fails.
 
 **Meta-tests and changes.** A meta-test per language fails if a rule file exists but is not switched on. Lint
-configuration changes only through a proposal (§11.6), never to get past a failure. Closing another route to what a
-rule already forbids is not a change: it lands with its marked case, and the commit body names the rule it serves.
+configuration changes only through a proposal (§11.6), never to get past a failure. A planned ticket whose goal is a
+rule and that has a blocking reviewer is that rule's proposal, as is a blocking review that asks for one; each such
+rule lands with its marked case, and its commit body names the goal or review it serves. Closing another route to what
+a rule already forbids is not a change: it lands with its marked case, and the commit body names the rule it serves.
 Writing a repeated message once, by anchor, changes no rule either.
 
 ### 10.4 CI
@@ -1694,9 +1699,10 @@ docs/                     manifesto.md, team.md, product.md, architecture.md, de
 .claude/skills/           recipes;  .claude/agents/ the team's role definitions, including the conformance reviewer
 ```
 
-**Nothing built is committed.** `check:binaries` refuses compiled code and archives (Mach-O, ELF, PE, ar, zip and so
-jar, aar, apk and ipa, WebAssembly) in any file git lists. Build output goes under the ignored `.build/`; a file the
-repository must hold comes by its own proposal into `tools/binaries.Allowed`, which starts empty.
+**Nothing built or stored is committed.** `check:binaries` refuses, in any file git lists and whatever its name,
+compiled code, archives, and a SQLite database or write-ahead log, which holds what a device or the server stored (T8);
+`tools/binaries.Formats` lists the formats. Build output goes under the ignored `.build/`; a file the repository must
+hold comes by its own proposal into `tools/binaries.Allowed`, which starts empty.
 
 ---
 

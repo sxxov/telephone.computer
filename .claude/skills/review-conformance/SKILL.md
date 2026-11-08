@@ -28,10 +28,10 @@ description: Review a branch before it merges for a second implementation, a gua
 4. Checks on values in `core/`, `server/`, `shared/` are item 3 outside `tools/internal/scope/scope.go#Boundaries`
    (RFC §8.3) and `tools/internal/scope/scope.go#Harness` (tests only). A tool's own flags and files are its boundary.
 5. Each type, enum, route, limit or row that `schema/`, a `gen` folder, sqlc or a Go constant owns: a copy anywhere
-   but its declaration is item 4, a value restated in a message or comment too; fix: use or name it. A limit (RFC §8.4)
-   is any Go constant of ours that bounds a size, a count, a time or a rate: a timeout, an interval, a window, a backoff
-   or a cap. An upstream default that prose only describes is none; one our code computes with gets one constant of
-   ours, which every copy then names.
+   but its declaration is item 4, restated in a message or comment too; fix: use or name it. A limit (RFC §8.4) is any
+   Go constant of ours bounding a size, count, time or rate (a timeout, interval, window, backoff or cap). An upstream
+   default prose only describes is none; one our code computes with gets one constant of ours. An upstream export is
+   named where the copying package imports or links it, else in its comment (`tools/binaries/main.go#sqliteMagic`).
 6. With other diff files for the same gate, look in each for a second copy of what this branch adds (item 2). The
    branch that merges later converts, so write it against this branch only when the prompt's order merges it later.
 7. In the commits file (each hash, then its files, oldest first), each of these lands alone, before what needs it: a

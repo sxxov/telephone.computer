@@ -60,7 +60,8 @@ var Formats = slices.Concat(
 	},
 )
 
-// The numbers no package of the standard library exports.
+// The numbers no package of the standard library exports. modernc.org/sqlite/lib (lib below) exports SQLite's, but
+// importing it would compile SQLite into this check, so they are copied, each naming lib's constant.
 const (
 	magicFat64  uint32 = 0xcafebabf            // a universal Mach-O whose slices' offsets are 64-bit (FAT_MAGIC_64)
 	dosMagic           = "MZ"                  // a DOS header's, which a PE file starts with
@@ -69,9 +70,9 @@ const (
 	arMagic            = "!<arch>\n"           // an ar archive's, a static library's (.a)
 	zipMagic           = "PK\x03\x04"          // a zip archive's first local file header
 	wasmMagic          = "\x00asm"             // a WebAssembly module's binary encoding
-	sqliteMagic        = "SQLite format 3\x00" // a SQLite database's header string
-	walMagic           = "\x37\x7f\x06\x82"    // a SQLite write-ahead log's, whose checksums are little-endian
-	walMagicBig        = "\x37\x7f\x06\x83"    // a SQLite write-ahead log's, whose checksums are big-endian
+	sqliteMagic        = "SQLite format 3\x00" // a SQLite database's header string: lib.SQLITE_FILE_HEADER and a NUL
+	walMagic           = "\x37\x7f\x06\x82"    // a SQLite write-ahead log's, little-endian checksums: lib.WAL_MAGIC
+	walMagicBig        = "\x37\x7f\x06\x83"    // a SQLite write-ahead log's, big-endian checksums: lib.WAL_MAGIC | 1
 )
 
 // bothOrders is a format of each of magics, in big- and little-endian byte order.
