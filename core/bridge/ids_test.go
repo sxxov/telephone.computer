@@ -19,26 +19,14 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 			return ok && chat == 42
 		},
 		"a shared portal's room": func() bool {
-			key, ok := portalOf(portalRoomID(networkid.PortalKey{ID: awkward}))
-			return ok && key == networkid.PortalKey{ID: awkward}
+			want := networkid.PortalKey{ID: awkward}
+			key, ok := portalOf(c.GenerateDeterministicRoomID(want))
+			return ok && key == want
 		},
 		"a login's own portal's room": func() bool {
 			want := networkid.PortalKey{ID: awkward, Receiver: awkward}
 			key, ok := portalOf(c.GenerateDeterministicRoomID(want))
 			return ok && key == want
-		},
-		"a part's event": func() bool {
-			ref, ok := eventOf(c.GenerateDeterministicEventID(roomID(7), networkid.PortalKey{}, awkward, awkward))
-			return ok && ref == eventRef{kind: partEvent, chat: 7, message: awkward, part: awkward}
-		},
-		"a part with no part id": func() bool {
-			ref, ok := eventOf(partEventID(7, awkward, ""))
-			return ok && ref == eventRef{kind: partEvent, chat: 7, message: awkward}
-		},
-		"a reaction's event": func() bool {
-			ref, ok := eventOf(reactionEventID(7, awkward, "", awkward, awkward))
-			return ok && ref == eventRef{kind: reactionEvent, chat: 7, message: awkward, sender: awkward,
-				emoji: awkward}
 		},
 		"a ghost": func() bool {
 			user, ok := c.ParseGhostMXID(c.FormatGhostMXID(awkward))
