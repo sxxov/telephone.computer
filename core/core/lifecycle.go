@@ -56,6 +56,9 @@ type lifecycle struct {
 	connected bool
 	// offline is set while the OS reports no usable network.
 	offline bool
+	// uploads is the foreground's upload loop, from the Foreground that starts it until the Background or Close that
+	// stops it; nil while none runs.
+	uploads *uploading
 
 	// sent guards what a Foreground changes as the app sends it, before it waits for its turn.
 	sent struct {
@@ -130,15 +133,17 @@ func (c *Core) enter(ctx context.Context) bool {
 // leave gives the turn back.
 func (c *Core) leave() { <-c.life.turn }
 
-// Foreground ends every Background and Wake sent before it. It connects every login if they are not connected;
-// otherwise it probes every login at once, each within probeDeadline, and resets every connection at once if a probe
-// fails or runs out. It returns once every probe has passed or the reset is done. While the OS reports no network it
-// probes nothing: NetworkChanged resets the connections once the network returns.
+// Foreground ends every Background and Wake sent before it. It starts the upload loop of the memory windows, which
+// runs until the next Background (Sync.Run). It connects every login if they are not connected; otherwise it probes
+// every login at once, each within probeDeadline, and resets every connection at once if a probe fails or runs out. It
+// returns once every probe has passed or the reset is done. While the OS reports no network it probes nothing:
+// NetworkChanged resets the connections once the network returns.
 func (c *Core) Foreground(ctx context.Context, _ *corev1.ForegroundRequest) (*corev1.ForegroundResponse, error) {
 	c.sent(ctx, true)
 	c.enter(context.Background())
 	defer c.leave()
 	c.life.foreground = true
+	c.startUploads(ctx)
 	switch {
 	case !c.life.connected:
 		c.life.connected = true
@@ -166,12 +171,14 @@ func (c *Core) anyProbeFails(ctx context.Context) bool {
 	return failed.Load()
 }
 
-// Background keeps the connections for its grace, backgroundGrace, ending deadlineMargin before the request's deadline,
-// so a quick return to the app keeps them; then it disconnects every login and returns. A missing deadline reads as
-// 1970, as Wake's does, so a Background without one disconnects at once. Foreground ends the grace early, and the
-// connections stay; a Background sent before the latest Foreground does nothing, as does one whose deadline passes
-// while it waits for its turn. The outbox's flush, and the gate that holds SQLite transactions until the next
-// Foreground or Wake, are not built.
+// Background first stops the upload loop of the memory windows, waiting for it until deadlineMargin before the
+// request's deadline: away from the foreground a suspended app plans nothing, and a Wake uploads instead. Then it
+// keeps the connections for its grace, backgroundGrace, ending by then too, so a quick return to the app keeps them;
+// then it disconnects every login and returns. A missing deadline reads as 1970, as Wake's does, so a Background
+// without one disconnects at once. Foreground ends the grace early, and the connections stay; a Background sent
+// before the latest Foreground does nothing, as does one whose deadline passes while it waits for its turn. The
+// outbox's flush, the background uploader that takes pending windows, and the gate that holds SQLite transactions
+// until the next Foreground or Wake, are not built.
 func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*corev1.BackgroundResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
@@ -183,6 +190,7 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 		return &corev1.BackgroundResponse{}, nil
 	}
 	c.life.foreground = false
+	c.stopUploads(ctx)
 	if c.life.connected {
 		c.hold(ctx, backgroundGrace)
 	}
@@ -196,9 +204,11 @@ func (c *Core) Background(ctx context.Context, req *corev1.BackgroundRequest) (*
 // doorbell, connects every login for refreshFor and then disconnects them; it runs no background sync, which would
 // read a doorbell. In the foreground Wake does nothing. Outside it the core trusts no connection, since its timers
 // stop while the OS suspends it, so a login still marked connected is disconnected first: a connected client refuses
-// to connect again. Foreground ends a pass at once, and a refresh's connections stay. A Wake sent before the latest
-// Foreground does nothing, as does one whose deadline has passed, or passes while it waits for its turn; a missing
-// deadline reads as 1970. The notification pass and the memory windows are not built.
+// to connect again. Once that is done, Wake runs one pass of the memory windows in the time left: it plans what
+// arrived and uploads what is due, with no live upload waiting for its summary. Foreground ends a pass at once, and a
+// refresh's connections stay. A Wake sent before the latest Foreground does nothing, as does one whose deadline has
+// passed, or passes while it waits for its turn; a missing deadline reads as 1970. The notification pass is not
+// built.
 func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeResponse, error) {
 	ctx, end := c.preemptible(ctx, c.sent(ctx, false), req.GetDeadline().AsTime().Add(-deadlineMargin))
 	defer end()
@@ -218,12 +228,18 @@ func (c *Core) Wake(ctx context.Context, req *corev1.WakeRequest) (*corev1.WakeR
 		// The connections end when hold disconnects them, so they keep ctx's values alone.
 		c.connect(context.WithoutCancel(ctx))
 		c.hold(ctx, refreshFor)
-		return &corev1.WakeResponse{}, nil
-	}
-	if ul := c.login(doorbell); ul != nil {
-		if err := pass(ctx, ul, doorbell); err != nil {
+		if err := c.uploadPass(ctx); err != nil {
 			return nil, err
 		}
+		return &corev1.WakeResponse{}, nil
+	}
+	var synced error
+	if ul := c.login(doorbell); ul != nil {
+		synced = pass(ctx, ul, doorbell)
+	}
+	// What arrived before a background sync failed is planned and uploaded all the same.
+	if err := errors.Join(synced, c.uploadPass(ctx)); err != nil {
+		return nil, err
 	}
 	return &corev1.WakeResponse{}, nil
 }
@@ -305,23 +321,28 @@ func (c *Core) preemptible(ctx context.Context, sent uint64, until time.Time) (_
 }
 
 // NetworkChanged records the device's connectivity. Back online in the foreground, it resets every connection at once,
-// since a connection made on the old network is dead.
+// since a connection made on the old network is dead, and kicks the upload loop: each window a failed upload holds
+// back uploads at once.
 func (c *Core) NetworkChanged(_ context.Context, req *corev1.NetworkChangedRequest,
 ) (*corev1.NetworkChangedResponse, error) {
 	c.enter(context.Background())
 	defer c.leave()
 	c.life.offline = !req.GetOnline()
-	if req.GetOnline() && c.life.foreground && c.bridge != nil {
-		c.bridge.ResetNetworkConnections()
+	if req.GetOnline() && c.life.foreground {
+		if c.bridge != nil {
+			c.bridge.ResetNetworkConnections()
+		}
+		c.kickUploads()
 	}
 	return &corev1.NetworkChangedResponse{}, nil
 }
 
-// Close ends the core: it disconnects the logins and closes core.sqlite, so a test leaves nothing running. The core
-// takes no call after it.
+// Close ends the core: it stops the upload loop and waits for it, disconnects the logins and closes core.sqlite, so a
+// test leaves nothing running. The core takes no call after it.
 func (c *Core) Close() error {
 	c.enter(context.Background())
 	defer c.leave()
+	c.stopUploads(context.Background())
 	if c.life.connected {
 		c.disconnect()
 	}
