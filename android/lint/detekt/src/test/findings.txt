@@ -9,6 +9,9 @@ app/Crashes.kt:142: CrashMessage: "session $token" may put a value in a crash's 
 app/Crashes.kt:143: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:144: CrashMessage: "session " + token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:145: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:162: CrashMessage: ::IllegalStateException may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:163: CrashMessage: ::InternalError may put a value in a crash's message, which is fixed text, so no field reaches a crash report
+app/Crashes.kt:164: CrashMessage: ::Throwable may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:18: CrashMessage: "session $token" may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:19: CrashMessage: token may put a value in a crash's message, which is fixed text, so no field reaches a crash report
 app/Crashes.kt:20: CrashMessage: "session " + token may put a value in a crash's message, which is fixed text, so no field reaches a crash report

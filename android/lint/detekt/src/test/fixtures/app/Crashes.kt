@@ -153,3 +153,15 @@ class StateError(
 ) : IllegalStateException(message)
 
 typealias ReadError = ReadException
+
+// A throwable's constructor passed where a function goes, which makes a message of whatever it is given, at each mark.
+fun references(
+    tokens: List<String>,
+    causes: List<Throwable>,
+): List<Any?> =
+    tokens.map(::IllegalStateException) + // want "^CrashMessage: ::IllegalStateException may put"
+        tokens.map(::InternalError) + // want "^CrashMessage: ::InternalError may put"
+        tokens.map(::Throwable) + // want "^CrashMessage: ::Throwable may put"
+        // Allowed: a throwable's message read, and its class named.
+        causes.map(Throwable::message) +
+        listOf(IllegalStateException::class)

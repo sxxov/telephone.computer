@@ -35,13 +35,13 @@ import org.jetbrains.kotlin.psi.ValueArgument
 // CrashMessage: anywhere in the app, a crash's message is fixed text, so no secret or a message's text reaches a crash
 // report or the stack trace logcat prints (C21), as on iOS. A message error, TODO, Objects.requireNonNull or the lazy
 // message of check, require, checkNotNull, requireNotNull or assert takes is a string literal with no template, or a
-// lambda that returns one; error and TODO are not passed as functions. A throwable's message is built with no template,
-// concatenation or format: in its constructor's arguments, its subclass's supertype or super(...) and this(...), and
-// its message or toString override, which is a literal. A throwable is no data class, whose toString prints every
-// property. It reads names, not types, as PrintOrLog does: a throwable is a class whose name ends in Throwable,
-// Exception or Error, so a throwable renamed by an import, a typealias or a subclass to any other name is a finding
-// too. Without types, a message held in a value is not seen: the name passed
-// to IllegalStateException(...) may be its cause.
+// lambda that returns one; error, TODO and a throwable's constructor are not passed as functions. A throwable's message
+// is built with no template, concatenation or format: in its constructor's arguments, its subclass's supertype or
+// super(...) and this(...), and its message or toString override, which is a literal. A throwable is no data class,
+// whose toString prints every property. It reads names, not types, as PrintOrLog does: a throwable is a class whose
+// name ends in Throwable, Exception or Error, so a throwable renamed by an import, a typealias or a subclass to any
+// other name is a finding too. Without types, a message held in a value is not seen: the name passed to
+// IllegalStateException(...) may be its cause.
 class CrashMessage(
     config: Config,
 ) : Rule(config) {
@@ -68,11 +68,12 @@ class CrashMessage(
         }
     }
 
-    // ::error and ::TODO, passed where a function goes, make a message of whatever they are given.
+    // ::error and ::TODO, and a throwable's constructor, ::IllegalStateException, passed where a function goes, make a
+    // message of whatever they are given. Throwable::message reads one.
     override fun visitCallableReferenceExpression(expression: KtCallableReferenceExpression) {
         super.visitCallableReferenceExpression(expression)
         val name = expression.callableReference.getReferencedName()
-        if (expression.receiverExpression == null && messageAt[name] == 0) report(expression)
+        if (throwable(name) || (expression.receiverExpression == null && messageAt[name] == 0)) report(expression)
     }
 
     // class SessionException(token: String) : Exception("session $token").
