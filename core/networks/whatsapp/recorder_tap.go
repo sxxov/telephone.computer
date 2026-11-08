@@ -1,0 +1,198 @@
+//go:build recorder
+
+package whatsapp
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"maunium.net/go/mautrix/bridgev2"
+
+	"telephone.computer/core/replay"
+)
+
+// The recorder's tap (RFC §9.2, step 1), which only the recorder build compiles: what whatsmeow dispatches to a
+// connector's clients, below mautrix-whatsapp, and what the connector made of each Matrix event, written scrubbed as a
+// recording the player feeds back to the connector.
+//
+// Where it taps. mautrix-whatsapp adds its handler to each whatsmeow client first, and that handler hands every event
+// to the connector's MC hook (connector.NewMC, OnWhatsAppEvent) before anything else. After that it changes some
+// events in place (it decrypts reactions and poll votes into the event, and swaps a receipt's sender for its LID), and
+// a handler that fails stops whatsmeow's dispatch. A handler of ours, which could only be added after the connector's,
+// would record changed events, or none. The hook sees each event exactly as whatsmeow dispatched it, and its
+// OnMatrixEvent reports the connector's result for each Matrix event it handled.
+//
+// Only this file sets the hook (the newmc analyzer). The hook is handed the client's MSend and MSave, which would send
+// stats to WhatsApp and write into the login; the tap calls neither (the upstream analyzer).
+
+// keySize is the size of a recording's key for the scrubber's keyed hash.
+const keySize = 32
+
+// mcHook and mcClient are the hook and the client the connector hands it, spelled out as the connector declares them,
+// unexported, as mClient and mWAClient (mautrix-whatsapp's pkg/connector/mclient.go).
+type (
+	mcHook = interface {
+		OnMatrixEvent(any, time.Duration, error)
+		OnWhatsAppEvent(any)
+	}
+	mcClient = interface {
+		MSend(data []byte)
+		MSave(data json.RawMessage)
+	}
+)
+
+// taps are the recordings under way, by the connector whose clients they record.
+var taps = struct {
+	sync.Mutex
+	byConnector map[*wa.WhatsAppConnector]*Tap
+}{byConnector: map[*wa.WhatsAppConnector]*Tap{}}
+
+func init() {
+	wa.NewMC = newRecorderMC
+}
+
+// Tap is one recording of a connector's clients.
+type Tap struct {
+	connector *wa.WhatsAppConnector
+	recorder  *replay.Recorder
+	failures  atomic.Int64
+}
+
+// Record starts recording connector's clients into out: each event whatsmeow dispatches to them and the connector's
+// result for each Matrix event, scrubbed under the recording's own key, which is random and never written, so no
+// mapping can be reversed or linked to another recording. The connector calls the hook as a client connects, so a
+// client is recorded from its next connection: record before the logins connect. A connector records once at a time.
+func Record(connector *wa.WhatsAppConnector, out io.Writer) (*Tap, error) {
+	key := make([]byte, keySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	taps.Lock()
+	defer taps.Unlock()
+	if taps.byConnector[connector] != nil {
+		return nil, errors.New("whatsapp: the connector is recording already")
+	}
+	tap := &Tap{connector: connector, recorder: replay.NewRecorder(out, key, time.Now())}
+	taps.byConnector[connector] = tap
+	return tap, nil
+}
+
+// Close ends the recording, so a client that connects later is not tapped, and returns the recorder's report, which
+// the caller writes beside the recording (layout.ReportPath): what the scrub did, by field, and the observations the
+// tap lost (replay.FailuresKey), never a value. Close once the connector's clients have disconnected: one still
+// connected would go on writing to out.
+func (tap *Tap) Close() map[string]int {
+	taps.Lock()
+	delete(taps.byConnector, tap.connector)
+	taps.Unlock()
+	report := tap.recorder.Report()
+	report[replay.FailuresKey] = int(tap.failures.Load())
+	return report
+}
+
+// record writes one line. A failed write is counted in the report, as its content may not be logged.
+func (tap *Tap) record(kind string, value any) {
+	if tap.recorder.Record(kind, value) != nil {
+		tap.failures.Add(1)
+	}
+}
+
+// observe runs one observation into the tap. A call that panics (a scrubber bug on a value nobody foresaw) is not
+// recovered (proposal 0002): the panic goes on into whatsmeow's dispatch, which logs it and drops the event, or into
+// the connector's Matrix handler. On its way it leaves a withheld line where the observation should be (value names
+// its type only) and a count in the report, so the review lists the hole and Approve refuses the recording: a
+// recording with a hole is never committed. Should the withheld line be lost too, the next line's number shows the
+// gap, which Approve refuses as well.
+func (tap *Tap) observe(kind string, value any, call func()) {
+	returned := false
+	defer func() {
+		if !returned {
+			tap.failures.Add(1)
+			if tap.recorder.Withhold(kind, value, "panicked") != nil {
+				tap.failures.Add(1)
+			}
+		}
+	}()
+	call()
+	returned = true
+}
+
+// newRecorderMC is connector.NewMC, which the connector calls as each client connects, with that client, its own
+// *WhatsAppClient: a client of a connector that records gets a capture of that recording, and any other client a hook
+// that does nothing. Neither ever calls the client's MSend or MSave.
+func newRecorderMC(_ json.RawMessage, client mcClient) mcHook {
+	taps.Lock()
+	tap := taps.byConnector[client.(*wa.WhatsAppClient).Main]
+	taps.Unlock()
+	if tap == nil {
+		return idle{}
+	}
+	return capture{tap: tap}
+}
+
+// idle is the hook of a client no recording holds.
+type idle struct{}
+
+func (idle) OnMatrixEvent(any, time.Duration, error) {}
+func (idle) OnWhatsAppEvent(any)                     {}
+
+// capture is the hook of a recording connector's client.
+type capture struct {
+	tap *Tap
+}
+
+// OnWhatsAppEvent records an event as whatsmeow dispatched it.
+func (c capture) OnWhatsAppEvent(event any) {
+	c.tap.observe(replay.KindEvent, event, func() {
+		c.tap.record(replay.KindEvent, event)
+	})
+}
+
+// OnMatrixEvent records the connector's result for a Matrix event: its type and the error's kind. The event's content
+// is ours, not WhatsApp's.
+func (c capture) OnMatrixEvent(event any, _ time.Duration, err error) {
+	c.tap.observe(replay.KindMatrixResult, (*replay.MatrixResult)(nil), func() {
+		c.tap.record(replay.KindMatrixResult, &replay.MatrixResult{Event: matrixEventName(event), Error: replay.ErrorKind(err)})
+	})
+}
+
+// matrixEventName names a Matrix event's type in lower case, without its package ("matrixmessage"). bridgev2 declares
+// some events as aliases of one generic type (MatrixRoomMeta, MatrixEventBase), whose name they would share, so each
+// of those is named by its alias. With its type arguments a name would be no kept token (at most 40 letters, digits
+// and _.:-), and the scrub would rewrite it as text. A generic event bridgev2 adds after a bump is named by its generic
+// type until it is listed here.
+func matrixEventName(event any) string {
+	switch event.(type) {
+	case *bridgev2.MatrixRoomName:
+		return "matrixroomname"
+	case *bridgev2.MatrixRoomAvatar:
+		return "matrixroomavatar"
+	case *bridgev2.MatrixRoomTopic:
+		return "matrixroomtopic"
+	case *bridgev2.MatrixDisappearingTimer:
+		return "matrixdisappearingtimer"
+	case *bridgev2.MatrixMarkedUnread:
+		return "matrixmarkedunread"
+	case *bridgev2.MatrixMute:
+		return "matrixmute"
+	case *bridgev2.MatrixRoomTag:
+		return "matrixroomtag"
+	case *bridgev2.MatrixDeleteChat:
+		return "matrixdeletechat"
+	case *bridgev2.MatrixAcceptMessageRequest:
+		return "matrixacceptmessagerequest"
+	}
+	name := fmt.Sprintf("%T", event)
+	if open := strings.IndexByte(name, '['); open >= 0 {
+		name = name[:open]
+	}
+	return strings.ToLower(name[strings.LastIndexByte(name, '.')+1:])
+}
