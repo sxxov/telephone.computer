@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/bridgetest"
 	coredb "telephone.computer/core/store/gen"
+	"telephone.computer/core/sync/windowtest"
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
@@ -32,52 +32,44 @@ func ended(c *Core, br *bridgetest.Bridge) error {
 	return err
 }
 
-// server is our server's base URL, which the strict stub matches.
-const server = "https://api.telephone.test"
-
-// chatKey is the assigned chat whose one window each case uploads.
-const chatKey = "761be09ba247188ea422c78cad02893427589f8fde428069c8e14d6640572cb6"
-
 // uploadedAt is when each upload stub was sent came, since start.
 func uploadedAt(stub *http.Client, start time.Time) []time.Duration {
 	var out []time.Duration
 	for _, sent := range httpstub.SentTo(stub) {
-		if sent.URL == server+apiv1connect.ChatServiceUploadWindowProcedure {
+		if sent.URL == windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure {
 			out = append(out, sent.At.Sub(start))
 		}
 	}
 	return out
 }
 
-// states is the server answering n reads of its state, with HTTP GET: the first with a state at version 1 whose one
-// Space, paid for with no end, assigns chatKey's chat, and each after it, which names that state's ETag, with Not
-// Modified; then the uploads of seeded(sentAt)'s window, each answered in turn from answers (answer).
+// states is the server answering n reads of its state: the first with a state at version 1 whose one Space, paid for
+// with no end, assigns windowtest.ChatKey's chat, and each after it, which names that state's ETag, with Not Modified;
+// then the uploads of seeded(sentAt)'s window, answered in turn from answers, each with its answer, or, when it is
+// nil, as Unavailable.
 func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]httpstub.Exchange, error) {
-	body, err := proto.Marshal(&apiv1.GetStateResponse{StateVersion: 1,
-		Spaces: []*apiv1.Space{{Id: "s", Entitlement: &apiv1.Entitlement{}, Chats: []string{chatKey}}}})
-	if err != nil {
-		return nil, err
-	}
-	url, err := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
-	if err != nil {
-		return nil, err
-	}
 	var out []httpstub.Exchange
 	for i := range n {
-		etag, res := "", httpstub.Response{Status: http.StatusOK,
-			Header: http.Header{"Content-Type": {"application/proto"}, "Etag": {`"1"`}}, Body: body}
+		etag, state := "", windowtest.Paid(1, windowtest.ChatKey)
 		if i > 0 {
-			etag, res = `"1"`, httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {`"1"`}}}
+			etag, state = `"1"`, nil
 		}
-		out = append(out, httpstub.Checked(http.MethodGet, url, func(header http.Header, _ []byte) error {
-			if got := header.Get("If-None-Match"); got != etag {
-				return fmt.Errorf("If-None-Match is %q, want %q", got, etag)
-			}
-			return nil
-		}, res))
+		e, err := windowtest.State(etag, state)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
 	}
+	messages := []*apiv1.WindowMessage{{Id: "M1", SentAt: timestamppb.New(sentAt), Sender: "alice",
+		Parts: []*apiv1.WindowPart{{Text: "hi"}}}}
+	history := apiv1.WindowKind_WINDOW_KIND_HISTORY
+	req := &apiv1.UploadWindowRequest{ChatKey: windowtest.ChatKey, Kind: history, Messages: messages,
+		WindowKey: window.Key(windowtest.ChatKey, history, window.Sources(messages)), Self: []string{"me"}}
 	for _, res := range answers {
-		e, err := answer(sentAt, res)
+		e, err := windowtest.Refuse(req, connect.CodeUnavailable, nil)
+		if res != nil {
+			e, err = windowtest.Answer(req, res)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -86,23 +78,8 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 	return out, nil
 }
 
-// signedIn is the app as the platform host, signed in to our server, in UTC.
-func signedIn() corev1.PlatformHostService {
-	return corev1.NewPlatformHostServiceClient(func(procedure string, _ []byte) ([]byte, error) {
-		switch procedure {
-		case corev1.PlatformHostServiceReadSecretProcedure:
-			return proto.Marshal(&corev1.ReadSecretResponse{
-				Outcome: &corev1.ReadSecretResponse_Found_{Found: &corev1.ReadSecretResponse_Found{Value: "t"}},
-			})
-		case corev1.PlatformHostServiceTimeZoneProcedure:
-			return proto.Marshal(&corev1.TimeZoneResponse{Name: "UTC"})
-		}
-		return nil, fmt.Errorf("the tests' host does not answer %s", procedure)
-	})
-}
-
-// seeded writes an account whose own id is "me", the chat keyed chatKey, and its one message, M1, sent at, which is
-// history to the chat's first plan.
+// seeded writes an account whose own id is "me", the chat keyed windowtest.ChatKey, and its one message, M1, sent at,
+// which is history to the chat's first plan.
 func seeded(at time.Time) func(*coredb.Queries) error {
 	return func(q *coredb.Queries) error {
 		ctx := context.Background()
@@ -113,7 +90,8 @@ func seeded(at time.Time) func(*coredb.Queries) error {
 		if err := q.SetAccountSelf(ctx, coredb.SetAccountSelfParams{SelfID: "me", ID: account}); err != nil {
 			return err
 		}
-		chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: chatKey, AccountID: account, Capabilities: "{}"})
+		chat, err := q.UpsertChat(ctx, coredb.UpsertChatParams{Key: windowtest.ChatKey, AccountID: account,
+			Capabilities: "{}"})
 		if err != nil {
 			return err
 		}
@@ -124,38 +102,8 @@ func seeded(at time.Time) func(*coredb.Queries) error {
 	}
 }
 
-// answer is the server's answer to the upload of seeded(at)'s window: res, or, when res is nil, Unavailable.
-func answer(at time.Time, res *apiv1.UploadWindowResponse) (httpstub.Exchange, error) {
-	messages := []*apiv1.WindowMessage{{Id: "M1", SentAt: timestamppb.New(at), Sender: "alice",
-		Parts: []*apiv1.WindowPart{{Text: "hi"}}}}
-	history := apiv1.WindowKind_WINDOW_KIND_HISTORY
-	body, err := proto.Marshal(&apiv1.UploadWindowRequest{ChatKey: chatKey, Kind: history, Messages: messages,
-		WindowKey: window.Key(chatKey, history, window.Sources(messages)), Self: []string{"me"}})
-	if err != nil {
-		return httpstub.Exchange{}, err
-	}
-	response, err := httpstub.ConnectError(connect.NewError(connect.CodeUnavailable, errors.New("down")))
-	if err != nil {
-		return httpstub.Exchange{}, err
-	}
-	if res != nil {
-		b, err := proto.Marshal(res)
-		if err != nil {
-			return httpstub.Exchange{}, err
-		}
-		response = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}},
-			Body: b}
-	}
-	return httpstub.Exchange{Request: httpstub.Request{Method: http.MethodPost,
-		URL: server + apiv1connect.ChatServiceUploadWindowProcedure, Body: body}, Response: response}, nil
-}
-
-var (
-	receipt = &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Receipt{Receipt: &apiv1.WindowReceipt{}}}
-	// pending asks for the window again in a minute.
-	pending = &apiv1.UploadWindowResponse{Outcome: &apiv1.UploadWindowResponse_Pending{
-		Pending: &apiv1.WindowPending{RetryAfterMs: uint32(time.Minute / time.Millisecond)}}}
-)
+// pending asks for the window again in a minute.
+var pending = windowtest.PendingAfter(time.Minute)
 
 // timed is a step run at a time since the case began.
 type timed struct {
@@ -176,22 +124,22 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 		uploads  []time.Duration
 	}{
 		"Foreground uploads at once, and Background stops the uploads until the next Foreground": {
-			reads: 2, answers: []*apiv1.UploadWindowResponse{pending, receipt},
+			reads: 2, answers: []*apiv1.UploadWindowResponse{pending, windowtest.Receipt},
 			steps:   []timed{{0, foreground}, {0, background(0)}, {2 * time.Minute, foreground}},
 			uploads: []time.Duration{0, 2 * time.Minute},
 		},
 		"a refresh uploads once its connections are done": {
-			reads: 1, answers: []*apiv1.UploadWindowResponse{receipt},
+			reads: 1, answers: []*apiv1.UploadWindowResponse{windowtest.Receipt},
 			steps:   []timed{{0, refresh(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"a doorbell uploads once its login's connection is done": {
-			reads: 1, answers: []*apiv1.UploadWindowResponse{receipt},
+			reads: 1, answers: []*apiv1.UploadWindowResponse{windowtest.Receipt},
 			steps:   []timed{{0, withoutBackgroundSync}, {0, ring(time.Minute)}},
 			uploads: []time.Duration{refreshFor},
 		},
 		"back online, the state is read again, and a window a failed upload holds back uploads at once": {
-			reads: 2, answers: []*apiv1.UploadWindowResponse{nil, receipt},
+			reads: 2, answers: []*apiv1.UploadWindowResponse{nil, windowtest.Receipt},
 			steps:   []timed{{0, foreground}, {time.Second, network(true)}},
 			uploads: []time.Duration{0, time.Second},
 		},
@@ -215,8 +163,8 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				stub := httpstub.New(t, exchanges...)
-				c.host, c.transport = signedIn(), stub.Transport
-				url := server
+				c.host, c.transport = windowtest.Host{Token: "t"}.Client(), stub.Transport
+				url := windowtest.Server
 				if tc.noServer {
 					url = ""
 				}
