@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import computer.telephone.coreclient.MemoryMark
 import computer.telephone.coreclient.MessageStatus
 import computer.telephone.coreclient.TimelineRow
 import computer.telephone.designsystem.TelephoneTheme
@@ -192,6 +193,14 @@ class TimelineTest {
             key: String,
             mine: Boolean = false,
             status: MessageStatus = MessageStatus.READ,
-        ) = TimelineRow(key = key, fromMe = mine, text = key, sentAt = Instant.EPOCH, status = status)
+        ) = TimelineRow(
+            key = key,
+            fromMe = mine,
+            text = key,
+            sentAt = Instant.EPOCH,
+            status = status,
+            quote = TimelineRow.Quote.Empty,
+            memory = MemoryMark.NONE,
+        )
     }
 }

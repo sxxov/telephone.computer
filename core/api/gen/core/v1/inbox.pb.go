@@ -799,7 +799,9 @@ type InboxRow struct {
 	// The chat is archived.
 	Archived bool `protobuf:"varint,12,opt,name=archived,proto3" json:"archived,omitempty"`
 	// The chat is muted now.
-	Muted         bool `protobuf:"varint,13,opt,name=muted,proto3" json:"muted,omitempty"`
+	Muted bool `protobuf:"varint,13,opt,name=muted,proto3" json:"muted,omitempty"`
+	// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+	Initials      string `protobuf:"bytes,14,opt,name=initials,proto3" json:"initials,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -923,6 +925,13 @@ func (x *InboxRow) GetMuted() bool {
 		return x.Muted
 	}
 	return false
+}
+
+func (x *InboxRow) GetInitials() string {
+	if x != nil {
+		return x.Initials
+	}
+	return ""
 }
 
 // InboxPreview is a chat row's newest message, or that it has none.
@@ -1235,7 +1244,7 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	"\x14ObserveInboxResponse\x12\x1a\n" +
 	"\bsnapshot\x18\x01 \x01(\bR\bsnapshot\x12%\n" +
 	"\x04rows\x18\x02 \x03(\v2\x11.core.v1.InboxRowR\x04rows\x12,\n" +
-	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xd1\x03\n" +
+	"\achanges\x18\x03 \x03(\v2\x12.core.v1.RowChangeR\achanges\"\xf3\x03\n" +
 	"\bInboxRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05title\x12\x1c\n" +
@@ -1251,7 +1260,8 @@ const file_core_v1_inbox_proto_rawDesc = "" +
 	" \x01(\bR\fmarkedUnread\x12\x16\n" +
 	"\x06pinned\x18\v \x01(\bR\x06pinned\x12\x1a\n" +
 	"\barchived\x18\f \x01(\bR\barchived\x12\x14\n" +
-	"\x05muted\x18\r \x01(\bR\x05muted\"\xa8\x02\n" +
+	"\x05muted\x18\r \x01(\bR\x05muted\x12 \n" +
+	"\binitials\x18\x0e \x01(\tB\x04\x88\xb5\x18\x01R\binitials\"\xa8\x02\n" +
 	"\fInboxPreview\x129\n" +
 	"\amessage\x18\x01 \x01(\v2\x1d.core.v1.InboxPreview.MessageH\x00R\amessage\x123\n" +
 	"\x05empty\x18\x02 \x01(\v2\x1b.core.v1.InboxPreview.EmptyH\x00R\x05empty\x1a\x93\x01\n" +

@@ -23,6 +23,63 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// MemoryMark is whether a message shows that it has memories (ME-4).
+type MemoryMark int32
+
+const (
+	MemoryMark_MEMORY_MARK_UNSPECIFIED MemoryMark = 0
+	// The chat is in no Space: no mark, and no room kept for one.
+	MemoryMark_MEMORY_MARK_NONE MemoryMark = 1
+	// The chat is in a Space and the message's memories are still being read: room kept for the mark, so it moves no
+	// line when it arrives.
+	MemoryMark_MEMORY_MARK_PENDING MemoryMark = 2
+	// The message has memories, which its mark shows.
+	MemoryMark_MEMORY_MARK_MARKED MemoryMark = 3
+)
+
+// Enum value maps for MemoryMark.
+var (
+	MemoryMark_name = map[int32]string{
+		0: "MEMORY_MARK_UNSPECIFIED",
+		1: "MEMORY_MARK_NONE",
+		2: "MEMORY_MARK_PENDING",
+		3: "MEMORY_MARK_MARKED",
+	}
+	MemoryMark_value = map[string]int32{
+		"MEMORY_MARK_UNSPECIFIED": 0,
+		"MEMORY_MARK_NONE":        1,
+		"MEMORY_MARK_PENDING":     2,
+		"MEMORY_MARK_MARKED":      3,
+	}
+)
+
+func (x MemoryMark) Enum() *MemoryMark {
+	p := new(MemoryMark)
+	*p = x
+	return p
+}
+
+func (x MemoryMark) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MemoryMark) Descriptor() protoreflect.EnumDescriptor {
+	return file_core_v1_timeline_proto_enumTypes[0].Descriptor()
+}
+
+func (MemoryMark) Type() protoreflect.EnumType {
+	return &file_core_v1_timeline_proto_enumTypes[0]
+}
+
+func (x MemoryMark) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MemoryMark.Descriptor instead.
+func (MemoryMark) EnumDescriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0}
+}
+
 // MessageStatus is where a message stands, from the tap to the recipient reading it.
 type MessageStatus int32
 
@@ -83,11 +140,11 @@ func (x MessageStatus) String() string {
 }
 
 func (MessageStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_core_v1_timeline_proto_enumTypes[0].Descriptor()
+	return file_core_v1_timeline_proto_enumTypes[1].Descriptor()
 }
 
 func (MessageStatus) Type() protoreflect.EnumType {
-	return &file_core_v1_timeline_proto_enumTypes[0]
+	return &file_core_v1_timeline_proto_enumTypes[1]
 }
 
 func (x MessageStatus) Number() protoreflect.EnumNumber {
@@ -96,7 +153,7 @@ func (x MessageStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MessageStatus.Descriptor instead.
 func (MessageStatus) EnumDescriptor() ([]byte, []int) {
-	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0}
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{1}
 }
 
 // TimelineRow is one message as the conversation draws it. It carries everything its cell needs, so the first frame
@@ -114,7 +171,17 @@ type TimelineRow struct {
 	// When the message was sent.
 	SentAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=sent_at,json=sentAt,proto3" json:"sent_at,omitempty"`
 	// Where the message stands; for this account's messages, its ticks.
-	Status        MessageStatus `protobuf:"varint,6,opt,name=status,proto3,enum=core.v1.MessageStatus" json:"status,omitempty"`
+	Status MessageStatus `protobuf:"varint,6,opt,name=status,proto3,enum=core.v1.MessageStatus" json:"status,omitempty"`
+	// The message this one replies to, which its bubble quotes (CH-5), or none.
+	Quote *TimelineRow_Quote `protobuf:"bytes,7,opt,name=quote,proto3" json:"quote,omitempty"`
+	// The emoji people reacted with, each once with how many did (CH-6); empty for none.
+	Reactions []*TimelineRow_Reaction `protobuf:"bytes,8,rep,name=reactions,proto3" json:"reactions,omitempty"`
+	// Set when the sender edited the message after sending it.
+	Edited bool `protobuf:"varint,9,opt,name=edited,proto3" json:"edited,omitempty"`
+	// Set when the sender deleted the message for everyone; text is then empty.
+	Deleted bool `protobuf:"varint,10,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	// The message's memory mark (ME-4).
+	Memory        MemoryMark `protobuf:"varint,11,opt,name=memory,proto3,enum=core.v1.MemoryMark" json:"memory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -191,11 +258,287 @@ func (x *TimelineRow) GetStatus() MessageStatus {
 	return MessageStatus_MESSAGE_STATUS_UNSPECIFIED
 }
 
+func (x *TimelineRow) GetQuote() *TimelineRow_Quote {
+	if x != nil {
+		return x.Quote
+	}
+	return nil
+}
+
+func (x *TimelineRow) GetReactions() []*TimelineRow_Reaction {
+	if x != nil {
+		return x.Reactions
+	}
+	return nil
+}
+
+func (x *TimelineRow) GetEdited() bool {
+	if x != nil {
+		return x.Edited
+	}
+	return false
+}
+
+func (x *TimelineRow) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
+func (x *TimelineRow) GetMemory() MemoryMark {
+	if x != nil {
+		return x.Memory
+	}
+	return MemoryMark_MEMORY_MARK_UNSPECIFIED
+}
+
+// Quote is the message a reply quotes, or that it replies to none.
+type TimelineRow_Quote struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The quote.
+	//
+	// Types that are valid to be assigned to Quote:
+	//
+	//	*TimelineRow_Quote_Message_
+	//	*TimelineRow_Quote_Empty_
+	Quote         isTimelineRow_Quote_Quote `protobuf_oneof:"quote"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineRow_Quote) Reset() {
+	*x = TimelineRow_Quote{}
+	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineRow_Quote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineRow_Quote) ProtoMessage() {}
+
+func (x *TimelineRow_Quote) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineRow_Quote.ProtoReflect.Descriptor instead.
+func (*TimelineRow_Quote) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *TimelineRow_Quote) GetQuote() isTimelineRow_Quote_Quote {
+	if x != nil {
+		return x.Quote
+	}
+	return nil
+}
+
+func (x *TimelineRow_Quote) GetMessage() *TimelineRow_Quote_Message {
+	if x != nil {
+		if x, ok := x.Quote.(*TimelineRow_Quote_Message_); ok {
+			return x.Message
+		}
+	}
+	return nil
+}
+
+func (x *TimelineRow_Quote) GetEmpty() *TimelineRow_Quote_Empty {
+	if x != nil {
+		if x, ok := x.Quote.(*TimelineRow_Quote_Empty_); ok {
+			return x.Empty
+		}
+	}
+	return nil
+}
+
+type isTimelineRow_Quote_Quote interface {
+	isTimelineRow_Quote_Quote()
+}
+
+type TimelineRow_Quote_Message_ struct {
+	Message *TimelineRow_Quote_Message `protobuf:"bytes,1,opt,name=message,proto3,oneof"`
+}
+
+type TimelineRow_Quote_Empty_ struct {
+	Empty *TimelineRow_Quote_Empty `protobuf:"bytes,2,opt,name=empty,proto3,oneof"`
+}
+
+func (*TimelineRow_Quote_Message_) isTimelineRow_Quote_Quote() {}
+
+func (*TimelineRow_Quote_Empty_) isTimelineRow_Quote_Quote() {}
+
+// Reaction is one emoji people reacted to the message with.
+type TimelineRow_Reaction struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The emoji.
+	Emoji string `protobuf:"bytes,1,opt,name=emoji,proto3" json:"emoji,omitempty"`
+	// How many people reacted with it.
+	Count         uint32 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineRow_Reaction) Reset() {
+	*x = TimelineRow_Reaction{}
+	mi := &file_core_v1_timeline_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineRow_Reaction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineRow_Reaction) ProtoMessage() {}
+
+func (x *TimelineRow_Reaction) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineRow_Reaction.ProtoReflect.Descriptor instead.
+func (*TimelineRow_Reaction) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 1}
+}
+
+func (x *TimelineRow_Reaction) GetEmoji() string {
+	if x != nil {
+		return x.Emoji
+	}
+	return ""
+}
+
+func (x *TimelineRow_Reaction) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+// Message is the quoted message.
+type TimelineRow_Quote_Message struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its sender's display name, resolved by the core. Empty when from_me is set.
+	SenderName string `protobuf:"bytes,1,opt,name=sender_name,json=senderName,proto3" json:"sender_name,omitempty"`
+	// Set when this account sent it.
+	FromMe bool `protobuf:"varint,2,opt,name=from_me,json=fromMe,proto3" json:"from_me,omitempty"`
+	// Its text, or a media message's caption.
+	Text          string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineRow_Quote_Message) Reset() {
+	*x = TimelineRow_Quote_Message{}
+	mi := &file_core_v1_timeline_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineRow_Quote_Message) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineRow_Quote_Message) ProtoMessage() {}
+
+func (x *TimelineRow_Quote_Message) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineRow_Quote_Message.ProtoReflect.Descriptor instead.
+func (*TimelineRow_Quote_Message) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0, 0}
+}
+
+func (x *TimelineRow_Quote_Message) GetSenderName() string {
+	if x != nil {
+		return x.SenderName
+	}
+	return ""
+}
+
+func (x *TimelineRow_Quote_Message) GetFromMe() bool {
+	if x != nil {
+		return x.FromMe
+	}
+	return false
+}
+
+func (x *TimelineRow_Quote_Message) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// Empty says the message replies to none.
+type TimelineRow_Quote_Empty struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TimelineRow_Quote_Empty) Reset() {
+	*x = TimelineRow_Quote_Empty{}
+	mi := &file_core_v1_timeline_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TimelineRow_Quote_Empty) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TimelineRow_Quote_Empty) ProtoMessage() {}
+
+func (x *TimelineRow_Quote_Empty) ProtoReflect() protoreflect.Message {
+	mi := &file_core_v1_timeline_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TimelineRow_Quote_Empty.ProtoReflect.Descriptor instead.
+func (*TimelineRow_Quote_Empty) Descriptor() ([]byte, []int) {
+	return file_core_v1_timeline_proto_rawDescGZIP(), []int{0, 0, 1}
+}
+
 var File_core_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_core_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xe4\x01\n" +
+	"\x16core/v1/timeline.proto\x12\acore.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18privacy/v1/privacy.proto\"\xeb\x05\n" +
 	"\vTimelineRow\x12\x16\n" +
 	"\x03key\x18\x01 \x01(\tB\x04\x88\xb5\x18\x02R\x03key\x12%\n" +
 	"\vsender_name\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
@@ -203,7 +546,32 @@ const file_core_v1_timeline_proto_rawDesc = "" +
 	"\afrom_me\x18\x03 \x01(\bR\x06fromMe\x12\x18\n" +
 	"\x04text\x18\x04 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x123\n" +
 	"\asent_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x12.\n" +
-	"\x06status\x18\x06 \x01(\x0e2\x16.core.v1.MessageStatusR\x06status*\xa5\x02\n" +
+	"\x06status\x18\x06 \x01(\x0e2\x16.core.v1.MessageStatusR\x06status\x120\n" +
+	"\x05quote\x18\a \x01(\v2\x1a.core.v1.TimelineRow.QuoteR\x05quote\x12;\n" +
+	"\treactions\x18\b \x03(\v2\x1d.core.v1.TimelineRow.ReactionR\treactions\x12\x16\n" +
+	"\x06edited\x18\t \x01(\bR\x06edited\x12\x18\n" +
+	"\adeleted\x18\n" +
+	" \x01(\bR\adeleted\x12+\n" +
+	"\x06memory\x18\v \x01(\x0e2\x13.core.v1.MemoryMarkR\x06memory\x1a\xf8\x01\n" +
+	"\x05Quote\x12>\n" +
+	"\amessage\x18\x01 \x01(\v2\".core.v1.TimelineRow.Quote.MessageH\x00R\amessage\x128\n" +
+	"\x05empty\x18\x02 \x01(\v2 .core.v1.TimelineRow.Quote.EmptyH\x00R\x05empty\x1ac\n" +
+	"\aMessage\x12%\n" +
+	"\vsender_name\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
+	"senderName\x12\x17\n" +
+	"\afrom_me\x18\x02 \x01(\bR\x06fromMe\x12\x18\n" +
+	"\x04text\x18\x03 \x01(\tB\x04\x88\xb5\x18\x01R\x04text\x1a\a\n" +
+	"\x05EmptyB\a\n" +
+	"\x05quote\x1a<\n" +
+	"\bReaction\x12\x1a\n" +
+	"\x05emoji\x18\x01 \x01(\tB\x04\x88\xb5\x18\x01R\x05emoji\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\rR\x05count*p\n" +
+	"\n" +
+	"MemoryMark\x12\x1b\n" +
+	"\x17MEMORY_MARK_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10MEMORY_MARK_NONE\x10\x01\x12\x17\n" +
+	"\x13MEMORY_MARK_PENDING\x10\x02\x12\x16\n" +
+	"\x12MEMORY_MARK_MARKED\x10\x03*\xa5\x02\n" +
 	"\rMessageStatus\x12\x1e\n" +
 	"\x1aMESSAGE_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16MESSAGE_STATUS_PENDING\x10\x01\x12\"\n" +
@@ -228,21 +596,31 @@ func file_core_v1_timeline_proto_rawDescGZIP() []byte {
 	return file_core_v1_timeline_proto_rawDescData
 }
 
-var file_core_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_core_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_core_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_core_v1_timeline_proto_goTypes = []any{
-	(MessageStatus)(0),            // 0: core.v1.MessageStatus
-	(*TimelineRow)(nil),           // 1: core.v1.TimelineRow
-	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
+	(MemoryMark)(0),                   // 0: core.v1.MemoryMark
+	(MessageStatus)(0),                // 1: core.v1.MessageStatus
+	(*TimelineRow)(nil),               // 2: core.v1.TimelineRow
+	(*TimelineRow_Quote)(nil),         // 3: core.v1.TimelineRow.Quote
+	(*TimelineRow_Reaction)(nil),      // 4: core.v1.TimelineRow.Reaction
+	(*TimelineRow_Quote_Message)(nil), // 5: core.v1.TimelineRow.Quote.Message
+	(*TimelineRow_Quote_Empty)(nil),   // 6: core.v1.TimelineRow.Quote.Empty
+	(*timestamppb.Timestamp)(nil),     // 7: google.protobuf.Timestamp
 }
 var file_core_v1_timeline_proto_depIdxs = []int32{
-	2, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
-	0, // 1: core.v1.TimelineRow.status:type_name -> core.v1.MessageStatus
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	7, // 0: core.v1.TimelineRow.sent_at:type_name -> google.protobuf.Timestamp
+	1, // 1: core.v1.TimelineRow.status:type_name -> core.v1.MessageStatus
+	3, // 2: core.v1.TimelineRow.quote:type_name -> core.v1.TimelineRow.Quote
+	4, // 3: core.v1.TimelineRow.reactions:type_name -> core.v1.TimelineRow.Reaction
+	0, // 4: core.v1.TimelineRow.memory:type_name -> core.v1.MemoryMark
+	5, // 5: core.v1.TimelineRow.Quote.message:type_name -> core.v1.TimelineRow.Quote.Message
+	6, // 6: core.v1.TimelineRow.Quote.empty:type_name -> core.v1.TimelineRow.Quote.Empty
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_core_v1_timeline_proto_init() }
@@ -250,13 +628,17 @@ func file_core_v1_timeline_proto_init() {
 	if File_core_v1_timeline_proto != nil {
 		return
 	}
+	file_core_v1_timeline_proto_msgTypes[1].OneofWrappers = []any{
+		(*TimelineRow_Quote_Message_)(nil),
+		(*TimelineRow_Quote_Empty_)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_v1_timeline_proto_rawDesc), len(file_core_v1_timeline_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   1,
+			NumEnums:      2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

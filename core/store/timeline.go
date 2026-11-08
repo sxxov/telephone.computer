@@ -92,12 +92,15 @@ func RowidOf(key string) (int64, bool) {
 	return rowid, err == nil && rowKey(rowid) == key
 }
 
-// timelineRow is a message as the conversation draws it, keyed by its rowid.
+// timelineRow is a message as the conversation draws it, keyed by its rowid. The store holds no message's quote,
+// reactions or edits yet, and the server sends no memories, so every row quotes none and has no memory mark.
 func timelineRow(row coredb.TimelineAtOrBeforeRow) *corev1.TimelineRow {
 	senderName := row.SenderName
 	if row.FromMe {
 		senderName = ""
 	}
 	return &corev1.TimelineRow{Key: rowKey(row.Rowid), SenderName: senderName, FromMe: row.FromMe,
-		Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status}
+		Text: row.Text, SentAt: timestamppb.New(time.UnixMilli(row.SortTs)), Status: row.Status,
+		Quote:  &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}},
+		Memory: corev1.MemoryMark_MEMORY_MARK_NONE}
 }

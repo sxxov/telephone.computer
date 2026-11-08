@@ -14,6 +14,9 @@ CHECK (<column> IN ('phone_number', 'username', 'password', 'email', 'code', 'te
 -- core.v1.SyncState
 CHECK (<column> IN ('connecting', 'syncing', 'connected', 'waiting_for_network', 'reconnecting', 'logged_out', 'paused') /* enum core.v1.SyncState */)
 
+-- core.v1.MemoryMark
+CHECK (<column> IN ('none', 'pending', 'marked') /* enum core.v1.MemoryMark */)
+
 -- core.v1.MessageStatus
 CHECK (<column> IN ('pending', 'waiting_network', 'sent', 'delivered', 'read', 'failed_retryable', 'failed_permanent', 'unknown') /* enum core.v1.MessageStatus */)
 

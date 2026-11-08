@@ -160,6 +160,8 @@ message InboxRow {
   bool archived = 12;
   // The chat is muted now.
   bool muted = 13;
+  // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+  string initials = 14 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
 }
 
 // ChatKind is whether a chat is with one person or a group.

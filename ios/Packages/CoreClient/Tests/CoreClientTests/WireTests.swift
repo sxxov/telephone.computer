@@ -60,7 +60,7 @@ struct Transport: CoreTransport {
 
 /// The golden's update inserts "a" after "b", then removes "b": only applied in order does it leave just "a".
 @Test func observedChangesApplyInOrder() async throws {
-    var rows = [TimelineRow(key: "b", sentAt: Date(), status: .read)]
+    var rows = [TimelineRow(key: "b", sentAt: Date(), status: .read, quote: .empty, memory: .none)]
     for try await update in CoreAPIClient(transport: Transport()).observeTimeline(.init(chatKey: "c")) {
         update.apply(to: &rows)
     }

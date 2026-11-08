@@ -180,8 +180,10 @@ public struct InboxRow: ObservedRow {
     public var archived: Bool
     /// The chat is muted now.
     public var muted: Bool
+    /// The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+    public var initials: String
 
-    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, preview: InboxPreview, lastActivityAt: Date, unread: UInt32 = 0, markedUnread: Bool = false, pinned: Bool = false, archived: Bool = false, muted: Bool = false) {
+    public init(key: String = "", title: String = "", avatar: String = "", accountKey: String = "", networkName: String = "", kind: ChatKind, preview: InboxPreview, lastActivityAt: Date, unread: UInt32 = 0, markedUnread: Bool = false, pinned: Bool = false, archived: Bool = false, muted: Bool = false, initials: String = "") {
         self.key = key
         self.title = title
         self.avatar = avatar
@@ -195,6 +197,7 @@ public struct InboxRow: ObservedRow {
         self.pinned = pinned
         self.archived = archived
         self.muted = muted
+        self.initials = initials
     }
 }
 
@@ -449,6 +452,7 @@ extension InboxRow: ProtoMessage {
         var pinned: Bool = false
         var archived: Bool = false
         var muted: Bool = false
+        var initials: String = ""
         while let tag = try r.next() {
             switch tag.field {
             case 1: key = try r.string()
@@ -464,10 +468,11 @@ extension InboxRow: ProtoMessage {
             case 11: pinned = try r.bool()
             case 12: archived = try r.bool()
             case 13: muted = try r.bool()
+            case 14: initials = try r.string()
             default: try r.skip(tag.wire)
             }
         }
-        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.InboxRow.kind"), preview: try required(preview, "core.v1.InboxRow.preview"), lastActivityAt: try required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread: unread, markedUnread: markedUnread, pinned: pinned, archived: archived, muted: muted)
+        self.init(key: key, title: title, avatar: avatar, accountKey: accountKey, networkName: networkName, kind: try required(kind, "core.v1.InboxRow.kind"), preview: try required(preview, "core.v1.InboxRow.preview"), lastActivityAt: try required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread: unread, markedUnread: markedUnread, pinned: pinned, archived: archived, muted: muted, initials: initials)
     }
 
     func write(to w: inout ProtoWriter) {
@@ -484,12 +489,13 @@ extension InboxRow: ProtoMessage {
         w.bool(11, pinned)
         w.bool(12, archived)
         w.bool(13, muted)
+        w.string(14, initials)
     }
 }
 
 extension InboxRow: Redacting {
     public var customMirror: Mirror {
-        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted], displayStyle: .struct)
+        Mirror(self, children: ["key": Redacted(), "title": Redacted(), "avatar": Redacted(), "accountKey": Redacted(), "networkName": networkName, "kind": kind, "preview": preview, "lastActivityAt": lastActivityAt, "unread": unread, "markedUnread": markedUnread, "pinned": pinned, "archived": archived, "muted": muted, "initials": Redacted()], displayStyle: .struct)
     }
 }
 

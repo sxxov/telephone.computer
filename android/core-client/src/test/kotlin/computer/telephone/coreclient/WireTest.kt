@@ -61,7 +61,16 @@ class WireTest {
     @Test
     fun observedChangesApplyInOrder() =
         runTest {
-            val start = listOf(TimelineRow(key = "b", sentAt = Instant.now(), status = MessageStatus.READ))
+            val start =
+                listOf(
+                    TimelineRow(
+                        key = "b",
+                        sentAt = Instant.now(),
+                        status = MessageStatus.READ,
+                        quote = TimelineRow.Quote.Empty,
+                        memory = MemoryMark.NONE,
+                    ),
+                )
             val a =
                 TimelineRow(
                     key = "a",
@@ -69,6 +78,8 @@ class WireTest {
                     fromMe = true,
                     sentAt = Instant.ofEpochSecond(1234, 5),
                     status = MessageStatus.SENT,
+                    quote = TimelineRow.Quote.Empty,
+                    memory = MemoryMark.NONE,
                 )
             CoreAPIClient(Transport).observeTimeline(ObserveTimelineRequest(chatKey = "c")).test {
                 assertEquals(listOf(a), awaitItem().applyTo(start))

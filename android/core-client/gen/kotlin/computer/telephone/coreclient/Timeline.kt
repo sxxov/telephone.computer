@@ -5,6 +5,17 @@ package computer.telephone.coreclient
 
 import java.time.Instant
 
+// MemoryMark is whether a message shows that it has memories (ME-4).
+enum class MemoryMark(override val number: Int) : ProtoEnum {
+    // The chat is in no Space: no mark, and no room kept for one.
+    NONE(1),
+    // The chat is in a Space and the message's memories are still being read: room kept for the mark, so it moves no
+    // line when it arrives.
+    PENDING(2),
+    // The message has memories, which its mark shows.
+    MARKED(3),
+}
+
 // MessageStatus is where a message stands, from the tap to the recipient reading it.
 enum class MessageStatus(override val number: Int) : ProtoEnum {
     // Written from the tap; not yet handed to the network.
@@ -40,8 +51,113 @@ data class TimelineRow(
     val sentAt: Instant,
     // Where the message stands; for this account's messages, its ticks.
     val status: MessageStatus,
+    // The message this one replies to, which its bubble quotes (CH-5), or none.
+    val quote: TimelineRow.Quote,
+    // The emoji people reacted with, each once with how many did (CH-6); empty for none.
+    val reactions: List<TimelineRow.Reaction> = emptyList(),
+    // Set when the sender edited the message after sending it.
+    val edited: Boolean = false,
+    // Set when the sender deleted the message for everyone; text is then empty.
+    val deleted: Boolean = false,
+    // The message's memory mark (ME-4).
+    val memory: MemoryMark,
 ) : ObservedRow {
-    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status})"
+    override fun toString(): String = "TimelineRow(key=[redacted], senderName=[redacted], fromMe=${fromMe}, text=[redacted], sentAt=${sentAt}, status=${status}, quote=${quote}, reactions=${reactions}, edited=${edited}, deleted=${deleted}, memory=${memory})"
+
+    // Quote is the message a reply quotes, or that it replies to none.
+    sealed interface Quote {
+        // Message is the quoted message.
+        data class Message(
+            // Its sender's display name, resolved by the core. Empty when from_me is set.
+            val senderName: String = "",
+            // Set when this account sent it.
+            val fromMe: Boolean = false,
+            // Its text, or a media message's caption.
+            val text: String = "",
+        ) : Quote {
+            override fun toString(): String = "Message(senderName=[redacted], fromMe=${fromMe}, text=[redacted])"
+
+            companion object : ProtoCodec<TimelineRow.Quote.Message> {
+                override fun read(r: ProtoReader): TimelineRow.Quote.Message {
+                    var senderName = ""
+                    var fromMe = false
+                    var text = ""
+                    while (true) {
+                        val tag = r.next() ?: break
+                        when (tag ushr 3) {
+                            1 -> senderName = r.string()
+                            2 -> fromMe = r.bool()
+                            3 -> text = r.string()
+                            else -> r.skip(tag)
+                        }
+                    }
+                    return TimelineRow.Quote.Message(senderName = senderName, fromMe = fromMe, text = text)
+                }
+
+                override fun write(w: ProtoWriter, value: TimelineRow.Quote.Message) {
+                    w.string(1, value.senderName)
+                    w.bool(2, value.fromMe)
+                    w.string(3, value.text)
+                }
+            }
+        }
+
+        // Empty says the message replies to none.
+        data object Empty : Quote
+
+        companion object : ProtoCodec<TimelineRow.Quote> {
+            override fun read(r: ProtoReader): TimelineRow.Quote {
+                var value: TimelineRow.Quote? = null
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> value = r.message(TimelineRow.Quote.Message)
+                        2 -> { r.skip(tag); value = TimelineRow.Quote.Empty }
+                        else -> r.skip(tag)
+                    }
+                }
+                return required(value, "core.v1.TimelineRow.Quote.quote")
+            }
+
+            override fun write(w: ProtoWriter, value: TimelineRow.Quote) {
+                when (value) {
+                    is TimelineRow.Quote.Message -> w.message(1, value, TimelineRow.Quote.Message)
+                    TimelineRow.Quote.Empty -> w.empty(2)
+                }
+            }
+        }
+    }
+
+    // Reaction is one emoji people reacted to the message with.
+    data class Reaction(
+        // The emoji.
+        val emoji: String = "",
+        // How many people reacted with it.
+        val count: Int = 0,
+    ) {
+        override fun toString(): String = "Reaction(emoji=[redacted], count=${count})"
+
+        companion object : ProtoCodec<TimelineRow.Reaction> {
+            override fun read(r: ProtoReader): TimelineRow.Reaction {
+                var emoji = ""
+                var count = 0
+                while (true) {
+                    val tag = r.next() ?: break
+                    when (tag ushr 3) {
+                        1 -> emoji = r.string()
+                        2 -> count = r.uint32()
+                        else -> r.skip(tag)
+                    }
+                }
+                return TimelineRow.Reaction(emoji = emoji, count = count)
+            }
+
+            override fun write(w: ProtoWriter, value: TimelineRow.Reaction) {
+                w.string(1, value.emoji)
+                w.uint32(2, value.count)
+            }
+        }
+    }
 
     companion object : ProtoCodec<TimelineRow> {
         override fun read(r: ProtoReader): TimelineRow {
@@ -51,6 +167,11 @@ data class TimelineRow(
             var text = ""
             var sentAt: Instant? = null
             var status: MessageStatus? = null
+            var quote: TimelineRow.Quote? = null
+            val reactions = mutableListOf<TimelineRow.Reaction>()
+            var edited = false
+            var deleted = false
+            var memory: MemoryMark? = null
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -60,10 +181,15 @@ data class TimelineRow(
                     4 -> text = r.string()
                     5 -> sentAt = r.message(TimestampCodec)
                     6 -> status = r.enumValue(MessageStatus.entries)
+                    7 -> quote = r.message(TimelineRow.Quote)
+                    8 -> reactions += r.message(TimelineRow.Reaction)
+                    9 -> edited = r.bool()
+                    10 -> deleted = r.bool()
+                    11 -> memory = r.enumValue(MemoryMark.entries)
                     else -> r.skip(tag)
                 }
             }
-            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"))
+            return TimelineRow(key = key, senderName = senderName, fromMe = fromMe, text = text, sentAt = required(sentAt, "core.v1.TimelineRow.sent_at"), status = required(status, "core.v1.TimelineRow.status"), quote = required(quote, "core.v1.TimelineRow.quote"), reactions = reactions, edited = edited, deleted = deleted, memory = required(memory, "core.v1.TimelineRow.memory"))
         }
 
         override fun write(w: ProtoWriter, value: TimelineRow) {
@@ -73,6 +199,11 @@ data class TimelineRow(
             w.string(4, value.text)
             w.message(5, value.sentAt, TimestampCodec)
             w.enumValue(6, value.status)
+            w.message(7, value.quote, TimelineRow.Quote)
+            for (v in value.reactions) w.message(8, v, TimelineRow.Reaction)
+            w.bool(9, value.edited)
+            w.bool(10, value.deleted)
+            w.enumValue(11, value.memory)
         }
     }
 }

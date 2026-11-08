@@ -335,8 +335,10 @@ data class InboxRow(
     val archived: Boolean = false,
     // The chat is muted now.
     val muted: Boolean = false,
+    // The letters of the chat's name its letter avatar shows when it has no picture, worked out by the core.
+    val initials: String = "",
 ) : ObservedRow {
-    override fun toString(): String = "InboxRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, preview=${preview}, lastActivityAt=${lastActivityAt}, unread=${unread}, markedUnread=${markedUnread}, pinned=${pinned}, archived=${archived}, muted=${muted})"
+    override fun toString(): String = "InboxRow(key=[redacted], title=[redacted], avatar=[redacted], accountKey=[redacted], networkName=${networkName}, kind=${kind}, preview=${preview}, lastActivityAt=${lastActivityAt}, unread=${unread}, markedUnread=${markedUnread}, pinned=${pinned}, archived=${archived}, muted=${muted}, initials=[redacted])"
 
     companion object : ProtoCodec<InboxRow> {
         override fun read(r: ProtoReader): InboxRow {
@@ -353,6 +355,7 @@ data class InboxRow(
             var pinned = false
             var archived = false
             var muted = false
+            var initials = ""
             while (true) {
                 val tag = r.next() ?: break
                 when (tag ushr 3) {
@@ -369,10 +372,11 @@ data class InboxRow(
                     11 -> pinned = r.bool()
                     12 -> archived = r.bool()
                     13 -> muted = r.bool()
+                    14 -> initials = r.string()
                     else -> r.skip(tag)
                 }
             }
-            return InboxRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.InboxRow.kind"), preview = required(preview, "core.v1.InboxRow.preview"), lastActivityAt = required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread = unread, markedUnread = markedUnread, pinned = pinned, archived = archived, muted = muted)
+            return InboxRow(key = key, title = title, avatar = avatar, accountKey = accountKey, networkName = networkName, kind = required(kind, "core.v1.InboxRow.kind"), preview = required(preview, "core.v1.InboxRow.preview"), lastActivityAt = required(lastActivityAt, "core.v1.InboxRow.last_activity_at"), unread = unread, markedUnread = markedUnread, pinned = pinned, archived = archived, muted = muted, initials = initials)
         }
 
         override fun write(w: ProtoWriter, value: InboxRow) {
@@ -389,6 +393,7 @@ data class InboxRow(
             w.bool(11, value.pinned)
             w.bool(12, value.archived)
             w.bool(13, value.muted)
+            w.string(14, value.initials)
         }
     }
 }

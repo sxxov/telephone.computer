@@ -162,7 +162,7 @@ func TestObserveTimelineSendsTheNewestRowsThenKeyedChangesAsWritesCommit(t *test
 				Status: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED},
 		}
 		for i, row := range snapshot.GetRows() {
-			if want[i].SentAt = row.SentAt; row.SentAt.AsTime().UnixMilli() != int64(2000+1000*i) {
+			if unquoted(want[i]).SentAt = row.SentAt; row.SentAt.AsTime().UnixMilli() != int64(2000+1000*i) {
 				t.Errorf("row %s was sent at %v, want %d ms", row.Key, row.SentAt.AsTime(), 2000+1000*i)
 			}
 		}

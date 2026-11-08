@@ -94,6 +94,19 @@ func (x SyncState) Value() (driver.Value, error) { return storedValue(x, syncSta
 // Scan sets x from its stored name.
 func (x *SyncState) Scan(src any) error { return scanStored(x, src, syncStateStored) }
 
+// memoryMarkStored is each MemoryMark case's stored name, as the CHECK in enums.sql lists them.
+var memoryMarkStored = map[MemoryMark]string{
+	MemoryMark_MEMORY_MARK_NONE:    "none",
+	MemoryMark_MEMORY_MARK_PENDING: "pending",
+	MemoryMark_MEMORY_MARK_MARKED:  "marked",
+}
+
+// Value is x's stored name.
+func (x MemoryMark) Value() (driver.Value, error) { return storedValue(x, memoryMarkStored) }
+
+// Scan sets x from its stored name.
+func (x *MemoryMark) Scan(src any) error { return scanStored(x, src, memoryMarkStored) }
+
 // messageStatusStored is each MessageStatus case's stored name, as the CHECK in enums.sql lists them.
 var messageStatusStored = map[MessageStatus]string{
 	MessageStatus_MESSAGE_STATUS_PENDING:          "pending",

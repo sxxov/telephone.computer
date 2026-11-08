@@ -22,10 +22,17 @@ import (
 // after, so Diff is held to the code that applies it, not to a copy of it.
 const diffGolden = "../../tools/codegen/testdata/diff.txt"
 
-// row is a timeline row with a key and text, and the time and status every row carries.
+// row is a timeline row with a key and text, and the time, status, quote and memory mark every row carries.
 func row(key, text string) *corev1.TimelineRow {
-	return &corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
-		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT}
+	return unquoted(&corev1.TimelineRow{Key: key, Text: text, SentAt: timestamppb.New(time.Unix(1, 0)),
+		Status: corev1.MessageStatus_MESSAGE_STATUS_SENT})
+}
+
+// unquoted gives r what the core gives every row today: no quote and no memory mark.
+func unquoted(r *corev1.TimelineRow) *corev1.TimelineRow {
+	r.Quote = &corev1.TimelineRow_Quote{Quote: &corev1.TimelineRow_Quote_Empty_{Empty: &corev1.TimelineRow_Quote_Empty{}}}
+	r.Memory = corev1.MemoryMark_MEMORY_MARK_NONE
+	return r
 }
 
 // rows builds timeline rows from "key" or "key:text" specs, so a test can say a row's content changed.

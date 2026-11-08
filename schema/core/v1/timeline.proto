@@ -20,6 +20,58 @@ message TimelineRow {
   google.protobuf.Timestamp sent_at = 5;
   // Where the message stands; for this account's messages, its ticks.
   MessageStatus status = 6;
+  // The message this one replies to, which its bubble quotes (CH-5), or none.
+  Quote quote = 7;
+  // The emoji people reacted with, each once with how many did (CH-6); empty for none.
+  repeated Reaction reactions = 8;
+  // Set when the sender edited the message after sending it.
+  bool edited = 9;
+  // Set when the sender deleted the message for everyone; text is then empty.
+  bool deleted = 10;
+  // The message's memory mark (ME-4).
+  MemoryMark memory = 11;
+
+  // Quote is the message a reply quotes, or that it replies to none.
+  message Quote {
+    // The quote.
+    oneof quote {
+      Message message = 1;
+      Empty empty = 2;
+    }
+
+    // Message is the quoted message.
+    message Message {
+      // Its sender's display name, resolved by the core. Empty when from_me is set.
+      string sender_name = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+      // Set when this account sent it.
+      bool from_me = 2;
+      // Its text, or a media message's caption.
+      string text = 3 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    }
+
+    // Empty says the message replies to none.
+    message Empty {}
+  }
+
+  // Reaction is one emoji people reacted to the message with.
+  message Reaction {
+    // The emoji.
+    string emoji = 1 [(privacy.v1.sensitivity) = SENSITIVITY_CONTENT];
+    // How many people reacted with it.
+    uint32 count = 2;
+  }
+}
+
+// MemoryMark is whether a message shows that it has memories (ME-4).
+enum MemoryMark {
+  MEMORY_MARK_UNSPECIFIED = 0;
+  // The chat is in no Space: no mark, and no room kept for one.
+  MEMORY_MARK_NONE = 1;
+  // The chat is in a Space and the message's memories are still being read: room kept for the mark, so it moves no
+  // line when it arrives.
+  MEMORY_MARK_PENDING = 2;
+  // The message has memories, which its mark shows.
+  MEMORY_MARK_MARKED = 3;
 }
 
 // MessageStatus is where a message stands, from the tap to the recipient reading it.
