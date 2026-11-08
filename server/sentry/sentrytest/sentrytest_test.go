@@ -9,18 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
 	"telephone.computer/shared/httpstub"
 	"telephone.computer/shared/logtest"
 )
-
-// project is the Sentry project the test reports to; nothing leaves the process.
-var project = config.Reports{
-	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
-}
 
 // leak is what the test says no envelope may hold, besides the content.
 const leak = "tenants/5f0c9a3e.db"
@@ -32,15 +26,15 @@ func envelope(held string) string {
 		`,"logentry":{"formatted":"` + held + `"}}` + "\n"
 }
 
-// post sends body to the project's endpoint as server/sentry sends an envelope, with extra's headers too.
+// post sends body to sentrytest.Project's endpoint as server/sentry sends an envelope, with extra's headers too.
 func post(ctx context.Context, client *http.Client, extra http.Header, body string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, project.Endpoint, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sentrytest.Project.Endpoint, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
 	maps.Copy(req.Header, extra)
 	req.Header.Set("Content-Type", "application/x-sentry-envelope")
-	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+project.Key)
+	req.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key="+sentrytest.Project.Key)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err // the stub's refusal, which it also reports
@@ -67,7 +61,7 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		refused string // what the refusal says; empty when the envelope is taken
 	}{
 		"an event server/sentry sends": {send: func(ctx context.Context, client *http.Client) error {
-			reports := sentry.New(project, client, logging.New(io.Discard))
+			reports := sentry.New(sentrytest.Project, client, logging.New(io.Discard))
 			logging.NewReporting(io.Discard, reports).Error("server stopped")
 			return reports.Close(ctx)
 		}},
@@ -90,8 +84,8 @@ func TestSentTakesAnEventOnlyWhenItHoldsWhatItMustAndNothingItMayNot(t *testing.
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			stubbed := &logtest.T{TB: t}
-			client := httpstub.New(stubbed, sentrytest.Judged(project, []string{leak}, sentrytest.Taken, fingerprinted,
-				`"logentry":{"formatted":"server stopped"}`))
+			client := httpstub.New(stubbed, sentrytest.Judged(sentrytest.Project, []string{leak}, sentrytest.Taken,
+				fingerprinted, `"logentry":{"formatted":"server stopped"}`))
 			sendErr := tc.send(t.Context(), client)
 			reported := strings.Join(stubbed.End(), "\n")
 			switch {

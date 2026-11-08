@@ -22,7 +22,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"telephone.computer/server/config"
 	"telephone.computer/server/logging"
 	"telephone.computer/server/sentry"
 	"telephone.computer/server/sentry/sentrytest"
@@ -104,11 +103,6 @@ func asServer(t testing.TB) {
 	os.Exit(start([]string{serving}, func(k string) string { return env[k] }, func(net.Addr) { ends[args[0]]() }))
 }
 
-// project is the Sentry project the monitor reports to in the tests; nothing leaves the process.
-var project = config.Reports{
-	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
-}
-
 // leaks are what no event holds besides the content: a file as the machine that built the test keeps it, where a
 // frame's file is its import path (traceback.Frames), and a machine word, as the runtime prints an argument, a pc
 // offset or a register.
@@ -188,8 +182,9 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			log, serverLog := logtest.New(t), logtest.New(t)
-			sent := sentrytest.Judged(project, leaks, sentrytest.Taken, onlyFrames, slices.Concat(event, tc.event)...)
-			reports := sentry.New(project, httpstub.New(t, sent), logging.New(log))
+			sent := sentrytest.Judged(sentrytest.Project, leaks, sentrytest.Taken, onlyFrames,
+				slices.Concat(event, tc.event)...)
+			reports := sentry.New(sentrytest.Project, httpstub.New(t, sent), logging.New(log))
 			code, err := runServer(t.Context(), "TestACrashIsReportedAsItsFramesAlone", name, t.TempDir(), t.TempDir(),
 				serverLog, logging.NewReporting(log, reports))
 			if err != nil || code != 2 {
@@ -226,7 +221,8 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	os.Args[0] = "telephone-computer-no-such-binary"
 	t.Cleanup(func() { os.Args[0] = name })
 	log, serverLog := logtest.New(t), logtest.New(t)
-	reports := sentry.New(project, httpstub.New(t), logging.New(log)) // which fails the test if anything is sent
+	// httpstub.New(t) with no exchange fails the test if anything is sent
+	reports := sentry.New(sentrytest.Project, httpstub.New(t), logging.New(log))
 	go func() {
 		select {
 		case <-serverLog.Seen(`"msg":"serving"`):

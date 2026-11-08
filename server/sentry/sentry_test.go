@@ -27,9 +27,9 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
-// project is the Sentry project the tests report to; nothing leaves the process.
+// project is sentrytest's project, whose events the tests read as staging-v3's.
 var project = config.Reports{
-	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "staging-v3",
+	Endpoint: sentrytest.Project.Endpoint, Key: sentrytest.Project.Key, Environment: "staging-v3",
 }
 
 // tenantFile is a tenant file a failed call's error names, which no event may hold.

@@ -17,6 +17,12 @@ import (
 	"telephone.computer/shared/logtest"
 )
 
+// Project is the Sentry project a test reports to: its endpoint is Sentry's own, which only httpstub.New answers in a
+// test, so nothing leaves the process. A test whose events must name another environment sets its own.
+var Project = config.Reports{
+	Endpoint: "https://o0.ingest.us.sentry.io/api/1/envelope/", Key: "0123456789abcdef", Environment: "test",
+}
+
 // Taken is Sentry's answer to an envelope it takes.
 var Taken = httpstub.Response{Status: http.StatusOK}
 
