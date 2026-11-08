@@ -46,6 +46,9 @@ class TokenColors internal constructor(
     val surfaceConversationReply: Color,
     // A quiet fill on the canvas (the message field, a letter avatar, the reply strip): 4.5 L* below the canvas.
     val surfaceConversationQuiet: Color,
+    // A quote inside the person's own bubble: the bubble's ink, faint over its fill, where the reply step would be
+    // the brightest thing on the near-black bubble.
+    val surfaceConversationQuoteOnMine: Color,
     // A top app bar while content is under it: one step lighter than the page it sits on, in both looks.
     val surfaceBarScreen: Color,
     val surfaceBarModal: Color,
@@ -62,6 +65,9 @@ class TokenColors internal constructor(
     val textOnAccent: Color,
     // On the person's own message bubble (accent.mine): light in both appearances.
     val textOnMine: Color,
+    // A quieter line on the person's own bubble: its time, and its ticks until the message is read, when they take
+    // onMine (C135: a read message is told apart by strength, not by a hue). 4.5:1 or more on accent.mine.
+    val textOnMineSecondary: Color,
     // A quieter line on the accent fill: the count in the chosen pill.
     val textOnAccentSecondary: Color,
     // On a fill that is the same in light and dark: a network badge, the time on a photo.
@@ -131,6 +137,20 @@ class TokenColors internal constructor(
     val contentNetworkWhatsapp: Color,
     val contentNetworkInstagram: Color,
     val contentNetworkMessenger: Color,
+    // The colours a Space's icon may take (C135: Space icons keep their own colours), each a fill and the ink of the
+    // letter on it: a pale fill in light and a deep one in dark, the ink reading at 4.5:1 or more on it.
+    val contentSpaceBlueFill: Color,
+    val contentSpaceBlueInk: Color,
+    val contentSpaceOrangeFill: Color,
+    val contentSpaceOrangeInk: Color,
+    val contentSpaceGreenFill: Color,
+    val contentSpaceGreenInk: Color,
+    val contentSpacePurpleFill: Color,
+    val contentSpacePurpleInk: Color,
+    val contentSpacePinkFill: Color,
+    val contentSpacePinkInk: Color,
+    val contentSpaceTealFill: Color,
+    val contentSpaceTealInk: Color,
 )
 
 // The design tokens (RFC 6.5), from schema/design/tokens.yaml.
@@ -151,6 +171,7 @@ object Tokens {
             surfaceConversationBubble = Color(0xFFF2F2F2),
             surfaceConversationReply = Color(0xFFFFFFFF),
             surfaceConversationQuiet = Color(0xFFD9D9D9),
+            surfaceConversationQuoteOnMine = Color(0xFFFFFFFF).copy(alpha = 0.14f),
             surfaceBarScreen = Color(0xFFF2F2F2),
             surfaceBarModal = Color(0xFFF8F8F8),
             surfaceBarConversation = Color(0xFFF2F2F2),
@@ -160,6 +181,7 @@ object Tokens {
             textDisabled = Color(0xFF171717).copy(alpha = 0.38f),
             textOnAccent = Color(0xFFFFFFFF),
             textOnMine = Color(0xFFFFFFFF),
+            textOnMineSecondary = Color(0xFFFFFFFF).copy(alpha = 0.7f),
             textOnAccentSecondary = Color(0xFFFFFFFF).copy(alpha = 0.7f),
             textOnMedia = Color(0xFFFFFFFF),
             textOnDestructive = Color(0xFFFFFFFF),
@@ -193,6 +215,18 @@ object Tokens {
             contentNetworkWhatsapp = Color(0xFF168A4A),
             contentNetworkInstagram = Color(0xFFC1356F),
             contentNetworkMessenger = Color(0xFF0A6CF0),
+            contentSpaceBlueFill = Color(0xFFCBDBF3),
+            contentSpaceBlueInk = Color(0xFF24456E),
+            contentSpaceOrangeFill = Color(0xFFF5D3C0),
+            contentSpaceOrangeInk = Color(0xFF7A3E14),
+            contentSpaceGreenFill = Color(0xFFBCE4C6),
+            contentSpaceGreenInk = Color(0xFF1F5A2E),
+            contentSpacePurpleFill = Color(0xFFE7D3F0),
+            contentSpacePurpleInk = Color(0xFF5A2D78),
+            contentSpacePinkFill = Color(0xFFF4D1DA),
+            contentSpacePinkInk = Color(0xFF7A2323),
+            contentSpaceTealFill = Color(0xFFBAE1E5),
+            contentSpaceTealInk = Color(0xFF21505A),
         )
 
     // The colours of the dark appearance.
@@ -211,6 +245,7 @@ object Tokens {
             surfaceConversationBubble = Color(0xFF1C1C1C),
             surfaceConversationReply = Color(0xFF303030),
             surfaceConversationQuiet = Color(0xFF303030),
+            surfaceConversationQuoteOnMine = Color(0xFFFFFFFF).copy(alpha = 0.1f),
             surfaceBarScreen = Color(0xFF262626),
             surfaceBarModal = Color(0xFF303030),
             surfaceBarConversation = Color(0xFF262626),
@@ -220,6 +255,7 @@ object Tokens {
             textDisabled = Color(0xFFEDEDED).copy(alpha = 0.38f),
             textOnAccent = Color(0xFF0A0A0A),
             textOnMine = Color(0xFFEDEDED),
+            textOnMineSecondary = Color(0xFFEDEDED).copy(alpha = 0.6f),
             textOnAccentSecondary = Color(0xFF0A0A0A).copy(alpha = 0.6f),
             textOnMedia = Color(0xFFFFFFFF),
             textOnDestructive = Color(0xFF0A0A0A),
@@ -253,6 +289,18 @@ object Tokens {
             contentNetworkWhatsapp = Color(0xFF168A4A),
             contentNetworkInstagram = Color(0xFFC1356F),
             contentNetworkMessenger = Color(0xFF0A6CF0),
+            contentSpaceBlueFill = Color(0xFF2960AE),
+            contentSpaceBlueInk = Color(0xFFCCE1FF),
+            contentSpaceOrangeFill = Color(0xFFAA470E),
+            contentSpaceOrangeInk = Color(0xFFFFDFCC),
+            contentSpaceGreenFill = Color(0xFF2E7A45),
+            contentSpaceGreenInk = Color(0xFFCCFFDB),
+            contentSpacePurpleFill = Color(0xFF733B9B),
+            contentSpacePurpleInk = Color(0xFFEACCFF),
+            contentSpacePinkFill = Color(0xFFA3334F),
+            contentSpacePinkInk = Color(0xFFFFCCD9),
+            contentSpaceTealFill = Color(0xFF20777E),
+            contentSpaceTealInk = Color(0xFFCCFBFF),
         )
 
     // Type roles: a screen names a role, never a size or a weight. Strong is the role's emphasis: a heavier weight of the
@@ -335,8 +383,6 @@ object Tokens {
         // From the search field to what follows it, and from the header's last control to the list.
         val headerControlGap = 16.dp
         val headerToList = 16.dp
-        // The touch room the filter pills' bar keeps above and below its 32 pill: a 44 pt or 48 dp target.
-        val pillsBarRoom = 8.dp
         // How far the filter pills' bar dissolves into its surface at its trailing end while more pills follow.
         val chipBarEndFade = 56.dp
         // iOS: the soft edge under a header with a pinned search field, below the field.
@@ -361,6 +407,17 @@ object Tokens {
         val bottomToolbar = 0.dp
         // A field and the list it feeds are joined.
         val fieldToList = 0.dp
+        // A message bubble: the room around its words, the room it always leaves on the side away from its sender (so a long
+        // message stops at about 78% of the row, as WhatsApp's do), and the room above it, inside a run of one sender's
+        // messages and before a run. The bubble sets the room above itself, so the timeline adds none.
+        val bubblePadV = 9.dp
+        val bubblePadH = 13.dp
+        val bubbleFarSide = 64.dp
+        val bubbleRunGap = 2.dp
+        val bubbleBetweenRuns = 8.dp
+        // Inside the bubble: from the sender's name to the quote, and from the quote to the words.
+        val bubbleNameToQuote = 4.dp
+        val bubbleQuoteToText = 6.dp
     }
 
     // Corner radii, in points and dp. A capsule (buttons, icon buttons, search fields, pills, chips) is a shape, not a
@@ -388,6 +445,8 @@ object Tokens {
         // A bubble's outer corner, and one that touches a neighbouring bubble or is its tail.
         val bubble = 18.dp
         val bubbleJoined = 6.dp
+        // A quote inside a bubble: two rounder than the bubble's tight corner, so it sits concentric in the bubble's padding.
+        val quote = 8.dp
         // A photo tile in a group's row or a grid.
         val thumbnail = 8.dp
         // A card in the timeline beside the bubbles, its rows (inset by 6, so concentric with it), and the corner between
@@ -400,6 +459,30 @@ object Tokens {
         // The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
         // as it grows.
         val messageField = 24.dp
+    }
+
+    // Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A
+    // touch target is never a visual size.
+    object Size {
+        // The smallest touch target.
+        val hit = 48.dp
+        // An icon on its own (R-11): a bar's or an icon button's glyph, and the history ring. It grows with the text from
+        // this, its size at the default text size.
+        val iconStandalone = 24.dp
+        // An avatar, by where it is: leading a chat row, leading a plain list row, in a bar, heading a profile. It keeps its
+        // size at every text size, as the system's do.
+        val avatarChatRow = 56.dp
+        val avatarList = 40.dp
+        val avatarBar = 32.dp
+        val avatarHeader = 96.dp
+        // An unread count's capsule: its least height, which grows with its number's text.
+        val count = 20.dp
+        // A filter pill's capsule (R-7), centred in the pills bar, which takes the hit target's height (size.hit).
+        val pill = 32.dp
+        // The bar at a quote's leading edge.
+        val quoteBar = 3.dp
+        // The width of the history ring's arms, at the default text size.
+        val ringArm = 3.dp
     }
 
     // Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.

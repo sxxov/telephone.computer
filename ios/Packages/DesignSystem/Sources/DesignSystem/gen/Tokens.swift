@@ -35,6 +35,9 @@ nonisolated extension ShapeStyle where Self == Color {
     public static var surfaceConversationReply: Color { Palette.surfaceConversationReply }
     /// A quiet fill on the canvas (the message field, a letter avatar, the reply strip): 4.5 L* below the canvas.
     public static var surfaceConversationQuiet: Color { Palette.surfaceConversationQuiet }
+    /// A quote inside the person's own bubble: the bubble's ink, faint over its fill, where the reply step would be
+    /// the brightest thing on the near-black bubble.
+    public static var surfaceConversationQuoteOnMine: Color { Palette.surfaceConversationQuoteOnMine }
     // A top app bar while content is under it: one step lighter than the page it sits on, in both looks.
     public static var surfaceBarScreen: Color { Palette.surfaceBarScreen }
     public static var surfaceBarModal: Color { Palette.surfaceBarModal }
@@ -51,6 +54,9 @@ nonisolated extension ShapeStyle where Self == Color {
     public static var textOnAccent: Color { Palette.textOnAccent }
     /// On the person's own message bubble (accent.mine): light in both appearances.
     public static var textOnMine: Color { Palette.textOnMine }
+    /// A quieter line on the person's own bubble: its time, and its ticks until the message is read, when they take
+    /// onMine (C135: a read message is told apart by strength, not by a hue). 4.5:1 or more on accent.mine.
+    public static var textOnMineSecondary: Color { Palette.textOnMineSecondary }
     /// A quieter line on the accent fill: the count in the chosen pill.
     public static var textOnAccentSecondary: Color { Palette.textOnAccentSecondary }
     /// On a fill that is the same in light and dark: a network badge, the time on a photo.
@@ -117,6 +123,20 @@ nonisolated extension ShapeStyle where Self == Color {
     public static var contentNetworkWhatsapp: Color { Palette.contentNetworkWhatsapp }
     public static var contentNetworkInstagram: Color { Palette.contentNetworkInstagram }
     public static var contentNetworkMessenger: Color { Palette.contentNetworkMessenger }
+    // The colours a Space's icon may take (C135: Space icons keep their own colours), each a fill and the ink of the
+    // letter on it: a pale fill in light and a deep one in dark, the ink reading at 4.5:1 or more on it.
+    public static var contentSpaceBlueFill: Color { Palette.contentSpaceBlueFill }
+    public static var contentSpaceBlueInk: Color { Palette.contentSpaceBlueInk }
+    public static var contentSpaceOrangeFill: Color { Palette.contentSpaceOrangeFill }
+    public static var contentSpaceOrangeInk: Color { Palette.contentSpaceOrangeInk }
+    public static var contentSpaceGreenFill: Color { Palette.contentSpaceGreenFill }
+    public static var contentSpaceGreenInk: Color { Palette.contentSpaceGreenInk }
+    public static var contentSpacePurpleFill: Color { Palette.contentSpacePurpleFill }
+    public static var contentSpacePurpleInk: Color { Palette.contentSpacePurpleInk }
+    public static var contentSpacePinkFill: Color { Palette.contentSpacePinkFill }
+    public static var contentSpacePinkInk: Color { Palette.contentSpacePinkInk }
+    public static var contentSpaceTealFill: Color { Palette.contentSpaceTealFill }
+    public static var contentSpaceTealInk: Color { Palette.contentSpaceTealInk }
 }
 
 /// The colours above, each made once: a ShapeStyle's static member is computed on every read.
@@ -134,6 +154,7 @@ nonisolated private enum Palette {
     static let surfaceConversationBubble = dynamic(light: rgb(0xF2F2F2), dark: rgb(0x1C1C1C))
     static let surfaceConversationReply = dynamic(light: rgb(0xFFFFFF), dark: rgb(0x303030))
     static let surfaceConversationQuiet = dynamic(light: rgb(0xD9D9D9), dark: rgb(0x303030))
+    static let surfaceConversationQuoteOnMine = dynamic(light: rgb(0xFFFFFF, 0.14), dark: rgb(0xFFFFFF, 0.1))
     static let surfaceBarScreen = dynamic(light: rgb(0xF2F2F2), dark: rgb(0x262626))
     static let surfaceBarModal = dynamic(light: rgb(0xF8F8F8), dark: rgb(0x303030))
     static let surfaceBarConversation = dynamic(light: rgb(0xF2F2F2), dark: rgb(0x262626))
@@ -143,6 +164,7 @@ nonisolated private enum Palette {
     static let textDisabled = dynamic(light: rgb(0x3C3C3C, 0.6), dark: rgb(0xEBEBEB, 0.3))
     static let textOnAccent = dynamic(light: rgb(0xFFFFFF), dark: rgb(0x0A0A0A))
     static let textOnMine = dynamic(light: rgb(0xFFFFFF), dark: rgb(0xEDEDED))
+    static let textOnMineSecondary = dynamic(light: rgb(0xFFFFFF, 0.7), dark: rgb(0xEDEDED, 0.6))
     static let textOnAccentSecondary = dynamic(light: rgb(0xFFFFFF, 0.7), dark: rgb(0x0A0A0A, 0.6))
     static let textOnMedia = Color(uiColor: rgb(0xFFFFFF))
     static let textOnDestructive = Color(uiColor: rgb(0xFFFFFF))
@@ -175,6 +197,18 @@ nonisolated private enum Palette {
     static let contentNetworkWhatsapp = Color(uiColor: rgb(0x168A4A))
     static let contentNetworkInstagram = Color(uiColor: rgb(0xC1356F))
     static let contentNetworkMessenger = Color(uiColor: rgb(0x0A6CF0))
+    static let contentSpaceBlueFill = dynamic(light: rgb(0xCBDBF3), dark: rgb(0x2960AE))
+    static let contentSpaceBlueInk = dynamic(light: rgb(0x24456E), dark: rgb(0xCCE1FF))
+    static let contentSpaceOrangeFill = dynamic(light: rgb(0xF5D3C0), dark: rgb(0xAA470E))
+    static let contentSpaceOrangeInk = dynamic(light: rgb(0x7A3E14), dark: rgb(0xFFDFCC))
+    static let contentSpaceGreenFill = dynamic(light: rgb(0xBCE4C6), dark: rgb(0x2E7A45))
+    static let contentSpaceGreenInk = dynamic(light: rgb(0x1F5A2E), dark: rgb(0xCCFFDB))
+    static let contentSpacePurpleFill = dynamic(light: rgb(0xE7D3F0), dark: rgb(0x733B9B))
+    static let contentSpacePurpleInk = dynamic(light: rgb(0x5A2D78), dark: rgb(0xEACCFF))
+    static let contentSpacePinkFill = dynamic(light: rgb(0xF4D1DA), dark: rgb(0xA3334F))
+    static let contentSpacePinkInk = dynamic(light: rgb(0x7A2323), dark: rgb(0xFFCCD9))
+    static let contentSpaceTealFill = dynamic(light: rgb(0xBAE1E5), dark: rgb(0x20777E))
+    static let contentSpaceTealInk = dynamic(light: rgb(0x21505A), dark: rgb(0xCCFBFF))
 }
 
 /// The design tokens other than colours (RFC 6.5), from schema/design/tokens.yaml.
@@ -259,8 +293,6 @@ nonisolated public enum Tokens {
         /// From the search field to what follows it, and from the header's last control to the list.
         public static let headerControlGap: CGFloat = 16
         public static let headerToList: CGFloat = 16
-        /// The touch room the filter pills' bar keeps above and below its 32 pill: a 44 pt or 48 dp target.
-        public static let pillsBarRoom: CGFloat = 6
         /// How far the filter pills' bar dissolves into its surface at its trailing end while more pills follow.
         public static let chipBarEndFade: CGFloat = 16
         /// iOS: the soft edge under a header with a pinned search field, below the field.
@@ -285,6 +317,17 @@ nonisolated public enum Tokens {
         public static let bottomToolbar: CGFloat = 53
         /// A field and the list it feeds are joined.
         public static let fieldToList: CGFloat = 0
+        // A message bubble: the room around its words, the room it always leaves on the side away from its sender (so a long
+        // message stops at about 78% of the row, as WhatsApp's do), and the room above it, inside a run of one sender's
+        // messages and before a run. The bubble sets the room above itself, so the timeline adds none.
+        public static let bubblePadV: CGFloat = 9
+        public static let bubblePadH: CGFloat = 13
+        public static let bubbleFarSide: CGFloat = 64
+        public static let bubbleRunGap: CGFloat = 2
+        public static let bubbleBetweenRuns: CGFloat = 8
+        /// Inside the bubble: from the sender's name to the quote, and from the quote to the words.
+        public static let bubbleNameToQuote: CGFloat = 4
+        public static let bubbleQuoteToText: CGFloat = 6
     }
 
     /// Corner radii, in points and dp. A capsule (buttons, icon buttons, search fields, pills, chips) is a shape, not a
@@ -303,6 +346,8 @@ nonisolated public enum Tokens {
         /// A bubble's outer corner, and one that touches a neighbouring bubble or is its tail.
         public static let bubble: CGFloat = 18
         public static let bubbleJoined: CGFloat = 6
+        /// A quote inside a bubble: two rounder than the bubble's tight corner, so it sits concentric in the bubble's padding.
+        public static let quote: CGFloat = 8
         /// A photo tile in a group's row or a grid.
         public static let thumbnail: CGFloat = 12
         /// A card in the timeline beside the bubbles, its rows (inset by 6, so concentric with it), and the corner between
@@ -315,6 +360,30 @@ nonisolated public enum Tokens {
         /// The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
         /// as it grows.
         public static let messageField: CGFloat = 22
+    }
+
+    /// Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A
+    /// touch target is never a visual size.
+    nonisolated public enum Size {
+        /// The smallest touch target.
+        public static let hit: CGFloat = 44
+        /// An icon on its own (R-11): a bar's or an icon button's glyph, and the history ring. It grows with the text from
+        /// this, its size at the default text size.
+        public static let iconStandalone: CGFloat = 22
+        // An avatar, by where it is: leading a chat row, leading a plain list row, in a bar, heading a profile. It keeps its
+        // size at every text size, as the system's do.
+        public static let avatarChatRow: CGFloat = 52
+        public static let avatarList: CGFloat = 40
+        public static let avatarBar: CGFloat = 44
+        public static let avatarHeader: CGFloat = 96
+        /// An unread count's capsule: its least height, which grows with its number's text.
+        public static let count: CGFloat = 20
+        /// A filter pill's capsule (R-7), centred in the pills bar, which takes the hit target's height (size.hit).
+        public static let pill: CGFloat = 32
+        /// The bar at a quote's leading edge.
+        public static let quoteBar: CGFloat = 3
+        /// The width of the history ring's arms, at the default text size.
+        public static let ringArm: CGFloat = 2.5
     }
 
     /// Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.

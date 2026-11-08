@@ -56,6 +56,9 @@ color:
       reply: {light: 255, dark: 48}
       # A quiet fill on the canvas (the message field, a letter avatar, the reply strip): 4.5 L* below the canvas.
       quiet: {light: 217, dark: 48}
+      # A quote inside the person's own bubble: the bubble's ink, faint over its fill, where the reply step would be
+      # the brightest thing on the near-black bubble.
+      quoteOnMine: {light: [255, 0.14], dark: [255, 0.1]}
     # A top app bar while content is under it: one step lighter than the page it sits on, in both looks.
     bar:
       screen: &barRaised {light: 242, dark: 38}
@@ -76,6 +79,9 @@ color:
     onAccent: &onAccent {light: 255, dark: 10}
     # On the person's own message bubble (accent.mine): light in both appearances.
     onMine: {light: 255, dark: 237}
+    # A quieter line on the person's own bubble: its time, and its ticks until the message is read, when they take
+    # onMine (C135: a read message is told apart by strength, not by a hue). 4.5:1 or more on accent.mine.
+    onMineSecondary: {light: [255, 0.7], dark: [237, 0.6]}
     # A quieter line on the accent fill: the count in the chosen pill.
     onAccentSecondary: {light: [255, 0.7], dark: [10, 0.6]}
     # On a fill that is the same in light and dark: a network badge, the time on a photo.
@@ -163,6 +169,27 @@ color:
       whatsapp: {light: "#168A4A", dark: "#168A4A"}
       instagram: {light: "#C1356F", dark: "#C1356F"}
       messenger: {light: "#0A6CF0", dark: "#0A6CF0"}
+    # The colours a Space's icon may take (C135: Space icons keep their own colours), each a fill and the ink of the
+    # letter on it: a pale fill in light and a deep one in dark, the ink reading at 4.5:1 or more on it.
+    space:
+      blue:
+        fill: {light: "#CBDBF3", dark: "#2960AE"}
+        ink: {light: "#24456E", dark: "#CCE1FF"}
+      orange:
+        fill: {light: "#F5D3C0", dark: "#AA470E"}
+        ink: {light: "#7A3E14", dark: "#FFDFCC"}
+      green:
+        fill: {light: "#BCE4C6", dark: "#2E7A45"}
+        ink: {light: "#1F5A2E", dark: "#CCFFDB"}
+      purple:
+        fill: {light: "#E7D3F0", dark: "#733B9B"}
+        ink: {light: "#5A2D78", dark: "#EACCFF"}
+      pink:
+        fill: {light: "#F4D1DA", dark: "#A3334F"}
+        ink: {light: "#7A2323", dark: "#FFCCD9"}
+      teal:
+        fill: {light: "#BAE1E5", dark: "#20777E"}
+        ink: {light: "#21505A", dark: "#CCFBFF"}
 
 # Type roles: a screen names a role, never a size or a weight. Strong is the role's emphasis: a heavier weight of the
 # same style, never another size, or the same weight where the role's is its emphasis already.
@@ -244,8 +271,6 @@ layout:
   # From the search field to what follows it, and from the header's last control to the list.
   headerControlGap: *x4
   headerToList: *x4
-  # The touch room the filter pills' bar keeps above and below its 32 pill: a 44 pt or 48 dp target.
-  pillsBarRoom: {ios: *x1_5, android: *x2}
   # How far the filter pills' bar dissolves into its surface at its trailing end while more pills follow.
   chipBarEndFade: {ios: *x4, android: 56}
   # iOS: the soft edge under a header with a pinned search field, below the field.
@@ -270,6 +295,18 @@ layout:
   bottomToolbar: {ios: 53, android: 0}
   # A field and the list it feeds are joined.
   fieldToList: *x0
+  # A message bubble: the room around its words, the room it always leaves on the side away from its sender (so a long
+  # message stops at about 78% of the row, as WhatsApp's do), and the room above it, inside a run of one sender's
+  # messages and before a run. The bubble sets the room above itself, so the timeline adds none.
+  bubble:
+    padV: 9
+    padH: 13
+    farSide: 64
+    runGap: *x0_5
+    betweenRuns: *x2
+    # Inside the bubble: from the sender's name to the quote, and from the quote to the words.
+    nameToQuote: *x1
+    quoteToText: *x1_5
 
 # Corner radii, in points and dp. A capsule (buttons, icon buttons, search fields, pills, chips) is a shape, not a
 # radius, so it has no token here.
@@ -297,6 +334,8 @@ radius:
   # A bubble's outer corner, and one that touches a neighbouring bubble or is its tail.
   bubble: 18
   bubbleJoined: 6
+  # A quote inside a bubble: two rounder than the bubble's tight corner, so it sits concentric in the bubble's padding.
+  quote: 8
   # A photo tile in a group's row or a grid.
   thumbnail: {ios: 12, android: *small}
   # A card in the timeline beside the bubbles, its rows (inset by 6, so concentric with it), and the corner between
@@ -309,6 +348,30 @@ radius:
   # The composer's message field: a capsule at one line, half the touch target it is as tall as, and the same corner
   # as it grows.
   messageField: {ios: 22, android: 24}
+
+# Component sizes, in points and dp: what a control, an avatar or a mark draws at, by role, never per screen (R-11). A
+# touch target is never a visual size.
+size:
+  # The smallest touch target.
+  hit: {ios: 44, android: 48}
+  # An icon on its own (R-11): a bar's or an icon button's glyph, and the history ring. It grows with the text from
+  # this, its size at the default text size.
+  iconStandalone: {ios: 22, android: 24}
+  # An avatar, by where it is: leading a chat row, leading a plain list row, in a bar, heading a profile. It keeps its
+  # size at every text size, as the system's do.
+  avatar:
+    chatRow: {ios: 52, android: 56}
+    list: 40
+    bar: {ios: 44, android: 32}
+    header: 96
+  # An unread count's capsule: its least height, which grows with its number's text.
+  count: 20
+  # A filter pill's capsule (R-7), centred in the pills bar, which takes the hit target's height (size.hit).
+  pill: 32
+  # The bar at a quote's leading edge.
+  quoteBar: 3
+  # The width of the history ring's arms, at the default text size.
+  ringArm: {ios: 2.5, android: 3}
 
 # Springs, as Compose's spring(dampingRatio, stiffness) takes them, for a mass of 1; SwiftUI draws the same spring.
 # The system animates its own controls; what the design system animates uses these, and Reduce Motion swaps them for a
