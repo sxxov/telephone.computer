@@ -58,7 +58,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-32 | Close the content path's rule escapes | tooling-engineer | V2-14 | G1 | in progress |
 | V2-43 | Keep secrets and content out of crash messages | tooling-engineer | V2-31 | G4 | in progress |
 | V2-35 | Split the test recipe and record OpenAI's envelopes | test-architect | O-20 | G1 | waiting on O-20 |
-| V2-39 | Rerun each tools test when a file it reads from outside the module changes | test-architect | — | G1 | in progress |
 | V2-15 | Build `UploadWindow` | server-engineer | V2-13, V2-14, V2-31, V2-32 | G1 | in progress |
 | V2-16 | Build the memories API, deletes and edits | server-engineer | V2-15 | G1 | todo |
 | V2-17 | Write the processed-set and multi-device race tests | test-architect | V2-15, V2-16 | G1 | todo |
@@ -78,6 +77,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
 | V2-45 | Make the doorbell a sensitive identifier | core-engineer | V2-20 (its `Doorbell` message) | G2b prep | todo |
 | V2-46 | Report the goroutine that crashed, and every signal death | server-engineer | V2-42 | G5 | todo |
 | V2-47 | Strip messages from uncaught exceptions | android-engineer | V2-43 | G4 | todo |
+| V2-48 | Report the core's own writes to standard output and error | tooling-engineer | V2-32 | G4 | todo |
 | V3-01 | Build the iOS app shell | ios-engineer | V2-25 | G4 | todo |
 | V3-02 | Sign in on iOS | ftue-growth-specialist | V3-01, V2-12 | G4 | todo |
 | V3-03 | Link a network on iOS | ftue-growth-specialist | V3-01, V2-05 | G4 | todo |
@@ -591,8 +591,7 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
     `dump(_, to:)` into a standard-error stream, `vsyslog` and `CFShow`. SwiftLint's `to:` exemption for `dump` also
     passes `dump(["to:": token])`;
   - on Android, `FileDescriptor.out` and `.err`, which reach logcat once the core is loaded, since gomobile `dup3`s
-    fds 1 and 2. For the same reason the core's own `os.Stderr` and `os.Stdout` writes reach logcat (V2-32's
-    security review);
+    fds 1 and 2;
   - a suppression: detekt drops PrintOrLog's findings inside a declaration marked `@Suppress("PrintOrLog")`, and
     SwiftLint honours `swiftlint:disable`. Since a suppression silences whichever rule would report, the check sits
     outside both tools. It refuses `@Suppress` or `@SuppressWarnings` naming PrintOrLog, its rule set or "all", and
@@ -741,23 +740,6 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   the interim: OpenAI's answers are hand-built in `shared/httpstub/openai.go`.
 - **Done when.** No hand-built OpenAI envelope is left where a recorded one exists.
 
-### V2-39 · Rerun each tools test when a file it reads from outside the module changes
-**Role** test-architect · **With** tooling-engineer · **RFC** [§9.4](architecture/rfc-v3.md#94-rules)
-- **Goal.** `mise run check` never passes a tools test from go test's cache after a file it reads changes.
-- **Notes.** go test rechecks only the files a test opened inside its module. V2-38 gave `fixture.Lint`'s callers a
-  symlink each in `tools/testdata/`, with the reason in `fixture.Lint`'s doc. By the add-recipe recipe:
-  - add-test step 8 gains a line that names `fixture.Lint`'s doc rather than restating it: a single file from outside
-    `tools/` is read through a testdata symlink, and a folder walk is rechecked only by the gate's uncached run (go's
-    cache hashes a folder's own listing, and `WalkDir` doesn't follow a symlinked root);
-  - in the same effort, the single-file reads convert, each judged file or folder: `tools/tasks_test.go` (`mise.toml`),
-    `tools/storecheck/storecheck_test.go` (`sqlc.yaml`), `tools/breaking/main_test.go` (`buf.lock`),
-    `tools/workspace/workspace_test.go`, `tools/kotlinrules_test.go` and `tools/recipes/sample_test.go`;
-  - `tools/breaking`'s and `tools/sensitivity`'s tests need buf's module cache warm, and every `check:*` task runs
-    unordered. State that once, in the harness or as a task dependency;
-  - the tooling engineer's option: `fixture.Lint` refuses a config path that resolves outside its caller's module.
-- **Done when.** Changing only one of those files makes `mise run check` rerun its test, and add-test passes
-  `check:recipes`.
-
 ### V2-44 · Pin what the core ships with `go work sync`
 **Role** tooling-engineer · **With** security-engineer · **RFC** [§10.2](architecture/rfc-v3.md#102-one-task-runner)
 - **Goal.** A bump in `tools/` or `server/` never silently changes the core the apps ship.
@@ -797,6 +779,14 @@ The WhatsApp primary (O-1, done 2026-11-03) is `emulator-5584`: `mise run wa-pri
   trap runs no handler, and `NSSetUncaughtExceptionHandler` can't swap the reason, so those stay in T1's residual.
 - **Done when.** A test crash with a sentinel in its message leaves no sentinel in what the handler hands on, and
   T1's residual names only logcat and iOS.
+
+### V2-48 · Report the core's own writes to standard output and error
+**Role** tooling-engineer · **With** security-engineer (blocking) · **RFC** [§7.4](architecture/rfc-v3.md#74-content-handling-and-isolation)
+- **Goal.** A field the core holds can't reach logcat through the core's own stdout or stderr.
+- **Notes.** From V2-32's security review: gomobile `dup3`s fds 1 and 2 to logcat, so `os.Stderr.WriteString(x)` or
+  `fmt.Println(x)` in a package the apps link reaches the device's log. forbidigo refuses only the `print` builtins.
+  Report these as sinks in the content analyzer (V2-32's), for the core's packages the binds link, not `core/cmd/`.
+- **Done when.** A `// want` case for each write is reported, and `mise run check` passes on today's core.
 
 ## Sprint 3: the iOS slice (exit: G4), then Android
 
