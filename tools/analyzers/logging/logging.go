@@ -89,7 +89,7 @@ func run(pass *analysis.Pass) (any, error) {
 		switch {
 		case scope.GeneratedFile(pass, file):
 			c.checkGenerated(file)
-		case !scope.TestFile(pass, file):
+		case scope.CodeFile(pass, file):
 			files = append(files, file)
 		}
 	}

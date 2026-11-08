@@ -77,7 +77,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	var files []*ast.File
 	for _, file := range pass.Files {
-		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
+		if scope.CodeFile(pass, file) {
 			files = append(files, file)
 		}
 	}

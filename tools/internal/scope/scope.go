@@ -219,6 +219,12 @@ func GeneratedFile(pass *analysis.Pass, file *ast.File) bool {
 	return Generated(pass.Pkg.Path()) && ast.IsGenerated(file) || written(pass, file) && !remapped(pass, file)
 }
 
+// CodeFile reports whether file is the package's own code, which a rule that spares tests checks: neither a test
+// (TestFile) nor generated (GeneratedFile).
+func CodeFile(pass *analysis.Pass, file *ast.File) bool {
+	return !GeneratedFile(pass, file) && !TestFile(pass, file)
+}
+
 // CgoCopy reports whether file is cmd/cgo's copy of a hand-written file that imports C: a file the go command wrote
 // whose //line maps the package clause back to that file. The copy keeps the file's comments, maps every position
 // back to it, and turns import "C" into import _ "unsafe"; it stands for the hand-written file, so it is checked.

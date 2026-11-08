@@ -55,7 +55,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	c := &checker{pass: pass, carry: holds.New(func(t types.Type) bool { return carrier(t) != "" }, holds.Every)}
 	for _, file := range pass.Files {
-		if scope.GeneratedFile(pass, file) || scope.TestFile(pass, file) {
+		if !scope.CodeFile(pass, file) {
 			continue
 		}
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {

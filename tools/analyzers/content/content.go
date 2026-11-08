@@ -209,7 +209,7 @@ func run(pass *analysis.Pass) (any, error) {
 	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.through, Leaf: c.plain, Open: true}
 	var files []*ast.File
 	for _, file := range pass.Files {
-		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
+		if scope.CodeFile(pass, file) {
 			files = append(files, file)
 		}
 	}
