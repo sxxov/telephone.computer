@@ -45,13 +45,11 @@ func Frames(traceback []byte) []Frame {
 	lines := strings.Split(goroutine, "\n")[1:] // after the header
 	var out []Frame
 	for i := 1; i < len(lines); i++ {
-		if !strings.HasPrefix(lines[i], "\t") || strings.HasPrefix(lines[i-1], "\t") {
+		function, ok := functionOf(lines[i-1])
+		if !strings.HasPrefix(lines[i], "\t") || !ok {
 			continue // not a file's line, or one that follows no function's
 		}
-		f := Frame{Function: lines[i-1], File: strings.TrimPrefix(lines[i], "\t")}
-		if open := strings.LastIndexByte(f.Function, '('); open > 0 && strings.HasSuffix(f.Function, ")") {
-			f.Function = f.Function[:open]
-		}
+		f := Frame{Function: function, File: strings.TrimPrefix(lines[i], "\t")}
 		if offset := strings.LastIndex(f.File, " +0x"); offset >= 0 {
 			f.File = f.File[:offset]
 		}
@@ -64,6 +62,19 @@ func Frames(traceback []byte) []Frame {
 		out = append(out, f)
 	}
 	return out
+}
+
+// functionOf returns the function a frame's first line names, without its argument list, if the line is a function's:
+// a name followed by its arguments in parentheses, or where a goroutine was created. A line that is only an argument
+// list, as a crash whose output lost writes could leave, names none.
+func functionOf(line string) (string, bool) {
+	if strings.HasPrefix(line, "created by ") {
+		return line, true
+	}
+	if open := strings.LastIndexByte(line, '('); open > 0 && strings.HasSuffix(line, ")") {
+		return line[:open], true
+	}
+	return "", false
 }
 
 // root is a directory a build finds files under, and the import path it stands for.

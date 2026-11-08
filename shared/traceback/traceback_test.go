@@ -68,6 +68,8 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 			holds: []string{created},
 		},
 		"a goroutine's labels reach no frame": {traceback: labelled, stacks: 1},
+		"a frame's argument list without its function is no frame": {holds: []string{"main.f main.go:2"},
+			traceback: []byte("goroutine 1 [running]:\n(0xc000012345, 0x41)\n\tmain.go:1 +0x1\nmain.f(0x1)\n\tmain.go:2 +0x2\n")},
 		"a file is its import path": {traceback: stack("", 0), stacks: 1, holds: []string{
 			"runtime/debug.Stack runtime/debug/stack.go:",
 			"telephone.computer/shared/traceback.stack telephone.computer/shared/traceback/traceback_test.go:",
@@ -76,10 +78,8 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 			traceback: []byte("goroutine 1 [running]:\ngolang.org/x/sync/errgroup.(*Group).Wait(0x1)\n\t/Users/" +
 				logtest.Sentinel + "/go/pkg/mod/golang.org/x/sync@v0.24.0/errgroup/errgroup.go:56 +0x28\n" +
 				"main._Cfunc_f(0x1)\n\t/private/var/" + logtest.Sentinel + "/go-build1/b001/_cgo_gotypes.go:12 +0x1\n"),
-			holds: []string{
-				"golang.org/x/sync/errgroup.(*Group).Wait golang.org/x/sync@v0.24.0/errgroup/errgroup.go:56",
-				"main._Cfunc_f _cgo_gotypes.go:12",
-			},
+			holds: []string{"golang.org/x/sync/errgroup.(*Group).Wait golang.org/x/sync@v0.24.0/errgroup/errgroup.go:56",
+				"main._Cfunc_f _cgo_gotypes.go:12"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

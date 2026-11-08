@@ -33,17 +33,17 @@ const child = "monitor.child"
 
 // ends are how a server the monitor runs ends once it is serving, by case: each runs in the server.
 var ends = map[string]func(){
-	"a panic whose value is content":                      func() { go panics() },
-	"a panic whose value forges a traceback, past a pipe": func() { go forges() },
-	"SIGQUIT, as the drill sends it":                      func() { _ = syscall.Kill(os.Getpid(), syscall.SIGQUIT) },
-	"a stop signal the monitor passes on":                 func() {},
+	"a panic whose value is content":                       func() { go panics() },
+	"a panic whose value forges tracebacks, past the pipe": func() { go forges() },
+	"SIGQUIT, as the drill sends it":                       func() { _ = syscall.Kill(os.Getpid(), syscall.SIGQUIT) },
+	"a stop signal the monitor passes on":                  func() {},
 }
 
 // panics panics with the content as its value.
 func panics() { panic(errors.New(logtest.Sentinel)) }
 
 // forges panics with a value that forges goroutine headers over frames of content, larger than any pipe holds: the
-// monitor keeps only the end of a crash's output, and the runtime drops what the pipe has no room for.
+// runtime waits for the monitor to read it, and the monitor keeps only the end of a crash's output.
 func forges() {
 	forged := "\ngoroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1"
 	panic(strings.Repeat(forged, 4*crashBytes/len(forged)))
@@ -92,8 +92,8 @@ var machinePaths = []string{`"filename":"/`}
 // A real crash of the server: it boots as Fly's process boots it, under the monitor, and crashes once it serves. The
 // monitor logs one crashed line of the crash's frames under a constant type (logging.Crash), which sentry.New sends to
 // Sentry as the one event, and ends as the server did, with 2. Neither the monitor's log, nor the server's, nor the
-// event holds the content the crash printed. The frames of a crash whose output outgrew the pipe may be cut short,
-// never forged.
+// event holds the content the crash printed. A crash whose output outgrows the pipe waits for the monitor, which keeps
+// the end: the real frames, never those its value forges.
 func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 	t.Parallel()
 	asServer()
@@ -109,7 +109,9 @@ func TestACrashIsReportedAsItsFramesAlone(t *testing.T) {
 			event: []string{`{"function":"telephone.computer/server/cmd/server.panics",` +
 				`"filename":"telephone.computer/server/cmd/server/monitor_test.go","lineno":`},
 		},
-		"a panic whose value forges a traceback, past a pipe": {log: []string{crashed}},
+		"a panic whose value forges tracebacks, past the pipe": {
+			log: []string{crashed + `["telephone.computer/server/cmd/server.forges `},
+		},
 		"SIGQUIT, as the drill sends it": {
 			log: []string{crashed + `["`}, event: []string{`"stacktrace":{"frames":[{"function":"`},
 		},
@@ -169,9 +171,10 @@ func TestAStopSignalReachesTheServer(t *testing.T) {
 	}
 }
 
-// The crash pipe never holds up a crash: once keepCrashes has handed it to the runtime, which makes it blocking, a
-// write it has no room for fails at once, so a crash ends even when its output outgrows what the monitor has read.
-func TestTheCrashPipeNeverBlocksACrash(t *testing.T) {
+// The crash pipe loses no write of a crash: once keepCrashes has handed it to the runtime it stays blocking, so a write
+// the pipe has no room for waits for the monitor, which reads the pipe to its end and does nothing else. Were the
+// monitor gone, the write would fail at once, the pipe having no reader.
+func TestTheCrashPipeBlocks(t *testing.T) {
 	t.Parallel()
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -190,7 +193,7 @@ func TestTheCrashPipeNeverBlocksACrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if flags, err := unix.FcntlInt(uintptr(pipe), unix.F_GETFL, 0); err != nil || flags&unix.O_NONBLOCK == 0 {
-		t.Errorf("the crash pipe's flags are %#x, %v; want O_NONBLOCK", flags, err)
+	if flags, err := unix.FcntlInt(uintptr(pipe), unix.F_GETFL, 0); err != nil || flags&unix.O_NONBLOCK != 0 {
+		t.Errorf("the crash pipe's flags are %#x, %v; want no O_NONBLOCK", flags, err)
 	}
 }

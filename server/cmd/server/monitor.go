@@ -11,8 +11,6 @@ import (
 	"runtime/debug"
 	"syscall"
 
-	"golang.org/x/sys/unix"
-
 	"telephone.computer/server/logging"
 )
 
@@ -33,15 +31,14 @@ const crashFD = 3
 const crashBytes = 256 << 10
 
 // keepCrashes has the runtime print a crash to f, the crash pipe, as well as to standard error, which harden.Output
-// drops. The pipe never blocks the crash: what the runtime prints once the pipe is full is lost, so a crash always ends
-// the process, at worst with its frames cut short. Each line of a value the runtime prints is indented, so none can
-// forge the header of a goroutine whose frames logging.Crash would keep.
+// drops. The pipe stays blocking (SetCrashOutput makes it so, through f.Fd()): the runtime writes a frame's name, each
+// argument word and a value's every indent apart, and a pipe that dropped the writes it had no room for could leave an
+// argument list as a frame, or a value's line unindented. A full pipe waits instead for the monitor, which reads it to
+// its end and does nothing else; were the monitor gone, the write would fail at once, the pipe having no reader. Each
+// line of a value the runtime prints is indented, so none can forge the header of a goroutine whose frames
+// logging.Crash keeps.
 func keepCrashes(f *os.File) error {
-	err := debug.SetCrashOutput(f, debug.CrashOptions{}) // it makes the pipe blocking, through f.Fd()
-	if err == nil {
-		err = unix.SetNonblock(int(f.Fd()), true) // the flag is the pipe's, which the runtime's copy shares
-	}
-	return errors.Join(err, f.Close())
+	return errors.Join(debug.SetCrashOutput(f, debug.CrashOptions{}), f.Close())
 }
 
 // watch runs the server, os.Args[0] with args, its standard error stderr and its crash pipe on crashFD, and returns
