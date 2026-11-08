@@ -1,29 +1,28 @@
 package logging
 
 import (
-	"errors"
-	"go/types"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/analysis/analysistest"
+
+	"telephone.computer/shared/logtest"
 	"telephone.computer/tools/internal/scope"
 )
 
-// A package that reaches a shared/logging whose Attrs has no Err, as after a rename, fails the run rather than
-// refusing nothing; one that does not reach shared/logging is not checked.
+// The run on a package that reaches a shared/logging whose Attrs has no Err, as after a rename, fails rather than
+// refusing nothing; the run on one that does not reach shared/logging passes. Both are in a second root, whose
+// shared/logging is that renamed one, and logtest.T keeps what the run reports instead of failing the test.
 func TestTheCoreRuleFailsWhenSharedLoggingHasNoErr(t *testing.T) {
 	t.Parallel()
-	renamed := types.NewPackage(loggingPath, "logging")
-	attrs := types.NewTypeName(0, renamed, "Attrs", nil)
-	types.NewNamed(attrs, types.NewStruct(nil, nil), nil)
-	renamed.Scope().Insert(attrs)
-	core := types.NewPackage(scope.Root+"/core/client", "client")
-	core.SetImports([]*types.Package{renamed})
-	if fn, err := errMethod(core); fn != nil || !errors.Is(err, errNoErrMethod) {
-		t.Errorf("errMethod of a package reaching a shared/logging with no Attrs.Err = %v, %v; want nil, %v", fn, err,
-			errNoErrMethod)
-	}
-	alone := types.NewPackage(scope.Root+"/core/alone", "alone")
-	if fn, err := errMethod(alone); fn != nil || err != nil {
-		t.Errorf("errMethod of a package reaching no shared/logging = %v, %v; want nil, nil", fn, err)
+	run := &logtest.T{TB: t}
+	analysistest.Run(run, filepath.Join(analysistest.TestData(), "noerr"), Analyzer,
+		scope.Root+"/core/client", scope.Root+"/core/alone")
+	reports := run.End()
+	if len(reports) != 1 || !strings.Contains(reports[0], scope.Root+"/core/client: ") ||
+		!strings.HasSuffix(reports[0], errNoErrMethod.Error()) {
+		t.Errorf("the run over a shared/logging with no Attrs.Err reported %q; want one report, core/client's: %v",
+			reports, errNoErrMethod)
 	}
 }

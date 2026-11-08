@@ -8,6 +8,8 @@ description: Write a test of our tooling: a Go analyzer, a Kotlin rule, an arch 
 ## Steps
 1. A bug fix or a new rule starts here: mark what the test must find, and watch it fail.
 2. Analyzer: `analysistest`, `// want` marks in `testdata/src/<pkg>`; build-excluded files: `tools/driver/marks.go`.
+   A run that must fail: `analysistest.Run` with a recording `analysistest.Testing` (`shared/logtest#T`), over a
+   second root (`testdata/<case>/src`), asserting the error it records; `tools/analyzers/logging/core_test.go`.
 3. Arch test, a rule over the repository's files: a `tools/` package of tests only, each rule with cases that fail.
 4. A tool's own test: files by `tools/internal/fixture/fixture.go#Write`, a repository by `fixture.Repo`, a linter's
    fixture by `tools/internal/fixture/lint.go#Lint`, generated code from a go.work testdata (`tools/analyzers/content`).
