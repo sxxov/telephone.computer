@@ -28,17 +28,24 @@ func (f Frame) MarshalText() ([]byte, error) { return []byte(f.String()), nil }
 
 // Frames returns a goroutine traceback's frames, without the argument words Go prints beside each function or the pc
 // offset beside each line. Everything before the traceback's last goroutine header is dropped: net/http and the
-// runtime print the panic's value there, and a value could carry a header and frames of its own.
+// runtime print the panic's value there, and a value could carry a header and frames of its own. So is everything
+// after that goroutine's blank line, where the runtime prints a crash's registers. A frame is a function's line and,
+// indented, its file's: the runtime's other lines, how many frames it elided or that another thread holds the stack,
+// are passed over.
 func Frames(traceback []byte) []Frame {
 	text := "\n" + string(traceback)
 	start := strings.LastIndex(text, "\ngoroutine ")
 	if start < 0 {
 		return nil
 	}
-	lines := strings.Split(text[start+1:], "\n")[1:] // after the header
+	goroutine, _, _ := strings.Cut(text[start+1:], "\n\n")
+	lines := strings.Split(goroutine, "\n")[1:] // after the header
 	var out []Frame
-	for i := 0; i+1 < len(lines) && strings.HasPrefix(lines[i+1], "\t"); i += 2 {
-		f := Frame{Function: lines[i], File: strings.TrimPrefix(lines[i+1], "\t")}
+	for i := 1; i < len(lines); i++ {
+		if !strings.HasPrefix(lines[i], "\t") || strings.HasPrefix(lines[i-1], "\t") {
+			continue // not a file's line, or one that follows no function's
+		}
+		f := Frame{Function: lines[i-1], File: strings.TrimPrefix(lines[i], "\t")}
 		if open := strings.LastIndexByte(f.Function, '('); open > 0 && strings.HasSuffix(f.Function, ")") {
 			f.Function = f.Function[:open]
 		}

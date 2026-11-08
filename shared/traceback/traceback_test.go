@@ -2,6 +2,7 @@ package traceback
 
 import (
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,19 +27,38 @@ func stack(_ string, n int) []byte {
 }
 
 // net/http and the runtime print the panic's value before the stack, so a value can forge a traceback, header and
-// frames on lines of their own; only the real one, the last, is read.
+// frames on lines of their own; only the real one, the last, is read. Inside it the runtime prints lines that are no
+// frame: how many frames of a deep stack it elided and, for a goroutine another thread runs as a process crashes, that
+// its stack is unavailable. Neither ends the frames, whose last is still where the goroutine was created; nor are a
+// crash's registers, which the runtime prints after the goroutine, frames.
 func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 	t.Parallel()
 	forged := "\ngoroutine 1 [running]:\nmain." + logtest.Sentinel + "()\n\t" + logtest.Sentinel + ".go:1 +0x1\n"
+	shallow := text(Frames(stack("", 0)))
+	created := shallow[len(shallow)-1] // where the test's goroutine was created
+	_, createdBy, _ := strings.Cut(string(stack("", 0)), "\ncreated by ")
+	deep := stack("", 120)
+	if !strings.Contains(string(deep), " frames elided...\n") {
+		t.Fatalf("the runtime elided no frame of 120 calls:\n%s", deep)
+	}
 	for name, tc := range map[string]struct {
 		traceback []byte
-		stacks    int // the frames of stack the traceback holds, each kept; none means the traceback gives no frames
+		stacks    int      // the frames of stack the traceback holds, each kept
+		holds     []string // how frames it holds start; with no stacks, none means the traceback gives no frames
 	}{
 		"a frame keeps its function and line, without argument words": {traceback: stack(logtest.Sentinel, 2), stacks: 3},
 		"a traceback the panic value forges is ignored": {
 			traceback: []byte("http: panic serving 10.0.0.1:5: " + forged + "\n" + string(stack("", 0))), stacks: 1,
 		},
 		"a message without a traceback gives no frames": {traceback: []byte(logtest.Sentinel)},
+		"a deep stack's frames go on past those the runtime elides": {
+			traceback: deep, stacks: 97, holds: []string{created}, // its first 50 frames, and its last 50
+		},
+		"a goroutine another thread runs keeps where it was created": {
+			traceback: []byte("goroutine 9 gp=0x1 m=6 mp=0x2 [running]:\n\tgoroutine running on other thread; stack " +
+				"unavailable\ncreated by " + createdBy + "\nr0      0x104\nlr      0x18575e1d0\n"),
+			holds: []string{created},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -60,7 +80,12 @@ func TestFramesKeepTheRealTracebacksFunctionsAndLinesAlone(t *testing.T) {
 			if stacks != tc.stacks {
 				t.Errorf("found %d stack frames, want %d, in:\n%s", stacks, tc.stacks, strings.Join(got, "\n"))
 			}
-			if tc.stacks == 0 && frames != nil {
+			for _, want := range tc.holds {
+				if !slices.ContainsFunc(got, func(frame string) bool { return strings.HasPrefix(frame, want) }) {
+					t.Errorf("no frame starts %q, in:\n%s", want, strings.Join(got, "\n"))
+				}
+			}
+			if tc.stacks == 0 && len(tc.holds) == 0 && frames != nil {
 				t.Errorf("gave frames %q, want none", got)
 			}
 		})
