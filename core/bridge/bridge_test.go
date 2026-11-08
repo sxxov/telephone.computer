@@ -54,9 +54,15 @@ type network struct {
 	people map[networkid.UserID]bridgev2.UserInfo
 	// send answers a message the user sends from this device.
 	send func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error)
+	// read are the messages the user's reads in this app reached the network for, in turn. bridgev2 hands a read to
+	// the client in the call that queues it, so only that call's goroutine appends.
+	read []networkid.MessageID
 }
 
-var _ bridgev2.BackfillingNetworkAPI = client{}
+var (
+	_ bridgev2.BackfillingNetworkAPI         = client{}
+	_ bridgev2.ReadReceiptHandlingNetworkAPI = client{}
+)
 
 // client is a login's client of the test network.
 type client struct{ n *network }
@@ -94,6 +100,14 @@ func (c client) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessa
 	return c.n.send(msg)
 }
 
+func (c client) HandleMatrixReadReceipt(_ context.Context, receipt *bridgev2.MatrixReadReceipt) error {
+	if receipt.ExactMessage == nil {
+		return errors.New("a read of no message bridgev2 holds")
+	}
+	c.n.read = append(c.n.read, receipt.ExactMessage.ID)
+	return nil
+}
+
 func (c client) FetchMessages(context.Context, bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
 	history := c.n.history
 	return &history, nil
@@ -102,7 +116,9 @@ func (c client) FetchMessages(context.Context, bridgev2.FetchMessagesParams) (*b
 // bridged is a case's bridge: bridgev2 over a database of its own, with this side writing to core.sqlite, and the
 // user's login to the network, on which the case has the network send events.
 type bridged struct {
-	store  *store.Store
+	store *store.Store
+	// matrix is this side, which the core calls for what the user does in this app.
+	matrix *Connector
 	bridge *bridgetest.Bridge
 	login  *bridgev2.UserLogin
 	// errors is what bridgev2 and this side logged at error level, such as a write of this side's that failed.
@@ -120,8 +136,9 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 	error,
 ) {
 	logged := &logtest.Writer{}
+	matrix := New(s, logging.New(io.MultiWriter(logged, side)))
 	br, err := bridgetest.Start(ctx, bridgetest.Setup{
-		DB: upstream, Matrix: New(s, logging.New(io.MultiWriter(logged, side))),
+		DB: upstream, Matrix: matrix,
 		Network: &bridgetest.Network{ID: testNetwork,
 			Client: func(*bridgev2.UserLogin) bridgev2.NetworkAPI { return client{n} }},
 		Config: bridgeconfig.BridgeConfig{
@@ -143,7 +160,7 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 	if err != nil {
 		return nil, err
 	}
-	return &bridged{store: s, bridge: br, login: br.Logins[0], errors: logged}, nil
+	return &bridged{store: s, matrix: matrix, bridge: br, login: br.Logins[0], errors: logged}, nil
 }
 
 // send has the network send the events in turn, each of which bridgev2 handles before it returns, and fails if one

@@ -103,6 +103,60 @@ func TestReadsMoveTheChatsUnreadCountAndItsPartsStatus(t *testing.T) {
 	}
 }
 
+// A read in this app reads the chat here up to a part, as a read on another device does, and bridgev2 sends it to the
+// network as the read of that exact message.
+func TestAReadInThisAppReadsTheChatAndReachesTheNetwork(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		upTo     networkid.MessageID
+		statuses []corev1.MessageStatus // of m1 and m2, which Alice sent
+		unread   int64
+	}{
+		"up to the newest": {upTo: "m2", statuses: []corev1.MessageStatus{statusRead, statusRead}},
+		"up to an older message": {
+			upTo: "m1", statuses: []corev1.MessageStatus{statusRead, statusDelivered}, unread: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dmType := database.RoomTypeDM
+			n := &network{info: bridgev2.ChatInfo{Type: &dmType}}
+			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(b.bridge.Stop)
+			if err := b.send(sent(dm, "m1", alice, 1, text("a")), sent(dm, "m2", alice, 2, text("b"))); err != nil {
+				t.Fatal(err)
+			}
+			before, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := b.matrix.Read(t.Context(), before.chat.ID, string(tc.upTo), "", at(3)); err != nil {
+				t.Fatal(err)
+			}
+			if logged := b.errors.String(); logged != "" {
+				t.Fatalf("bridgev2 logged errors: %s", logged)
+			}
+			got, err := b.read(t.Context(), dm)
+			if err != nil {
+				t.Fatal(err)
+			}
+			statuses := make([]corev1.MessageStatus, len(got.parts))
+			for i, p := range got.parts {
+				statuses[i] = p.Status
+			}
+			if want := []networkid.MessageID{tc.upTo}; !reflect.DeepEqual(n.read, want) {
+				t.Errorf("the network was told of reads up to %v; want %v", n.read, want)
+			}
+			if !reflect.DeepEqual(statuses, tc.statuses) || got.chat.Unread != tc.unread {
+				t.Errorf("statuses %v, %d unread; want %v, %d", statuses, got.chat.Unread, tc.statuses, tc.unread)
+			}
+		})
+	}
+}
+
 // A delivery that fails to record is logged, and the line holds none of the message: not its body, its id or the
 // contact's id. bridgev2's event ids hold the message's ids, so this test, not the content analyzer, keeps them out.
 func TestADeliveryThatFailsToRecordLogsNoneOfTheMessage(t *testing.T) {
