@@ -213,8 +213,8 @@ func (i *intent) SetProfile(ctx context.Context, data any) error {
 		return fmt.Errorf("set profile: %w", err)
 	}
 	return i.person(ctx, "set profile", func(q *coredb.Queries, network, person string) error {
-		return q.SetPerson(ctx, coredb.SetPersonParams{Network: network, ID: person, Name: p.Displayname,
-			Pn: p.number(), Avatar: string(p.AvatarURL)})
+		return q.SetPerson(ctx, coredb.SetPersonParams{Network: network, ID: person, Name: p.matrix.DisplayName,
+			Pn: p.number(), Avatar: string(p.matrix.AvatarURL.CUString())})
 	})
 }
 
@@ -231,27 +231,26 @@ func (i *intent) person(ctx context.Context, what string,
 }
 
 // profile is what bridgev2 gives of a person's profile, all of it (SetProfile) or its extra meta
-// (SetExtraProfileMeta), as its JSON names them.
+// (SetExtraProfileMeta): the Matrix profile's fields, and Beeper's extra ones, their identifiers among them.
 type profile struct {
-	Displayname string              `json:"displayname"`
-	AvatarURL   id.ContentURIString `json:"avatar_url"`
-	event.BeeperProfileExtra
+	matrix mautrix.RespUserProfile
+	extra  event.BeeperProfileExtra
 }
 
-// profileOf reads a profile bridgev2 gives as any value that encodes as its JSON.
+// profileOf reads a profile bridgev2 gives as any value that encodes as its JSON, once as each of upstream's types.
 func profileOf(data any) (profile, error) {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return profile{}, err
 	}
 	var p profile
-	return p, json.Unmarshal(b, &p)
+	return p, errors.Join(json.Unmarshal(b, &p.matrix), json.Unmarshal(b, &p.extra))
 }
 
 // number is the person's phone number, from the first of their tel: identifiers, which bridgev2 sorts and keeps only
 // with phone_numbers_in_profile set; or "".
 func (p profile) number() string {
-	for _, identifier := range p.Identifiers {
+	for _, identifier := range p.extra.Identifiers {
 		if n, ok := strings.CutPrefix(identifier, "tel:"); ok {
 			return n
 		}
