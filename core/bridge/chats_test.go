@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -82,9 +83,10 @@ func TestAChatTakesItsRoomsNameKindAndFeatures(t *testing.T) {
 	}
 }
 
+// Each case runs in a bubble, whose clock starts at 2000-01-01 UTC: a mute ends a day later.
 func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 	t.Parallel()
-	later := time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+	later := time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)
 	for name, tc := range map[string]struct {
 		made     bridgev2.ChatInfo
 		events   []bridgev2.RemoteEvent
@@ -115,25 +117,56 @@ func TestTheNetworksTagsPinArchiveAndMuteTheChat(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: tc.made})
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.bridge.Stop)
-			if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
-				tc.events...)...); err != nil {
-				t.Fatal(err)
-			}
-			got, err := b.read(t.Context(), dm)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got.chat.PinnedRank.Valid != tc.pinned || got.chat.Archived != tc.archived ||
-				got.chat.MutedUntil != tc.muted {
-				t.Errorf("pinned %t, archived %t, muted until %d; want %t, %t, %d", got.chat.PinnedRank.Valid,
-					got.chat.Archived, got.chat.MutedUntil, tc.pinned, tc.archived, tc.muted)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: tc.made})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(b.bridge.Stop)
+				if err := b.send(append([]bridgev2.RemoteEvent{sent(dm, "m1", alice, 1, text("hi"))},
+					tc.events...)...); err != nil {
+					t.Fatal(err)
+				}
+				got, err := b.read(t.Context(), dm)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.chat.PinnedRank.Valid != tc.pinned || got.chat.Archived != tc.archived ||
+					got.chat.MutedUntil != tc.muted {
+					t.Errorf("pinned %t, archived %t, muted until %d; want %t, %t, %d", got.chat.PinnedRank.Valid,
+						got.chat.Archived, got.chat.MutedUntil, tc.pinned, tc.archived, tc.muted)
+				}
+			})
 		})
+	}
+}
+
+// bridgev2's TagRoom takes no tag order, so the chats sit by when each got its pinned tag, newest first: the lower
+// pinned rank sits higher. A chat pinned again keeps its place, and a new message moves no pin.
+func TestPinnedChatsSitByWhenEachGotItsPinnedTagNewestFirstSinceBridgev2GivesNoTagOrder(t *testing.T) {
+	t.Parallel()
+	pinned := tagged(PinnedTag, time.Time{})
+	b, err := start(t.Context(), coreSQLite.Open(t), sqlitetest.Empty.Open(t), &network{info: pinned})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.bridge.Stop)
+	if err := b.send(sent(dm, "m1", alice, 1, text("hi")), sent(family, "m2", alice, 2, text("hi")),
+		resynced(dm, 3, pinned), sent(dm, "m3", alice, 4, text("again"))); err != nil {
+		t.Fatal(err)
+	}
+	first, err := b.read(t.Context(), family)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := b.read(t.Context(), dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.chat.PinnedRank.Valid || !second.chat.PinnedRank.Valid ||
+		first.chat.PinnedRank.Int64 >= second.chat.PinnedRank.Int64 {
+		t.Errorf("the group, pinned last, has rank %+v and the DM %+v; want both pinned, the group first",
+			first.chat.PinnedRank, second.chat.PinnedRank)
 	}
 }
 
