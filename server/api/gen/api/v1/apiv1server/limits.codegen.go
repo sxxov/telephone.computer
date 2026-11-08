@@ -22,18 +22,18 @@ func BoundedCalls() iter.Seq2[string, int] { return maps.All(readBytesMax) }
 
 // readBytesMax is each bounded call's limit, from its request's protovalidate rules (tools/codegen's readLimit).
 // The calls with none, each with the field no rule bounds:
-//   - api.v1.DeviceService.Revoke: api.v1.DeviceServiceRevokeRequest.device_id bounds no length
 //   - api.v1.ChatService.UploadWindow: api.v1.UploadWindowRequest.self bounds no length
-//   - api.v1.SpaceService.Create: api.v1.SpaceServiceCreateRequest.space_id bounds no length
-//   - api.v1.SpaceService.Assign: api.v1.SpaceServiceAssignRequest.space_id bounds no length
-//   - api.v1.SpaceService.Unassign: api.v1.SpaceServiceUnassignRequest.space_id bounds no length
-//   - api.v1.SpaceService.SetSelectAll: api.v1.SetSelectAllRequest.space_id bounds no length
 var readBytesMax = map[string]int{
 	apiv1connect.DeviceServiceListProcedure:                2,
+	apiv1connect.DeviceServiceRevokeProcedure:              232,
 	apiv1connect.DeviceServiceSetPushRegistrationProcedure: 24627,
 	apiv1connect.DeviceServiceReportSetupProcedure:         2218,
 	apiv1connect.AuthServiceSignInProcedure:                25848,
 	apiv1connect.AuthServiceSignOutProcedure:               2,
+	apiv1connect.SpaceServiceCreateProcedure:               388692,
+	apiv1connect.SpaceServiceAssignProcedure:               388250,
+	apiv1connect.SpaceServiceUnassignProcedure:             388250,
+	apiv1connect.SpaceServiceSetSelectAllProcedure:         243,
 	apiv1connect.StateServiceGetStateProcedure:             2,
 }
 

@@ -30,7 +30,7 @@ func TestAReadLimitIsTheLargerOfTheLargestBinaryAndJSON(t *testing.T) {
 }
 
 // A request any field of which no rule bounds has no read limit, and the error names the field and why. An empty
-// request takes "{}", and a number its widest.
+// request takes "{}", a number its widest, and a UUID its 36 runes.
 func TestAReadLimitNeedsEveryFieldBounded(t *testing.T) {
 	t.Parallel()
 	const (
@@ -52,6 +52,9 @@ func TestAReadLimitNeedsEveryFieldBounded(t *testing.T) {
 			`type: TYPE_MESSAGE type_name: ".t.v1.Req" }`, "t.v1.Req holds itself"},
 		{"an empty request", "", "2"},
 		{"a number", field("a", 1, "TYPE_UINT32"), "16"}, // {"a":4294967295}
+		// {"a":"…"}: 36 runes of six bytes each as JSON, which a decoder that takes escapes reads as the UUID.
+		{"a UUID", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { uuid: true }`), "224"},
+		{"a UUID with a longer length", fmt.Sprintf(ruled, "LABEL_OPTIONAL", `string { uuid: true max_len: 64 }`), "224"},
 	} {
 		gen := plugin(t, fmt.Sprintf(request, tc.fields))
 		n, err := readLimit(gen.Files[len(gen.Files)-1].Messages[0].Desc)

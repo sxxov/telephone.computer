@@ -206,15 +206,22 @@ func valueSize(fd protoreflect.FieldDescriptor, rules *validate.FieldRules, seen
 	return size{}, unbounded(fd, "is a "+fd.Kind().String()+", which a server request does not hold")
 }
 
-// stringSize bounds a string by its rules' rune and byte lengths: as binary, utf8.UTFMax bytes a rune; as JSON, 6.
+// stringSize bounds a string by its rules' rune and byte lengths: as binary, utf8.UTFMax bytes a rune; as JSON, 6. A
+// UUID's rule bounds it as both: a UUID is uuidLen ASCII runes.
 func stringSize(fd protoreflect.FieldDescriptor, s *validate.StringRules) (size, error) {
 	runes := least(s.HasLen(), s.GetLen(), s.HasMaxLen(), s.GetMaxLen())
 	bytes := least(s.HasLenBytes(), s.GetLenBytes(), s.HasMaxBytes(), s.GetMaxBytes())
+	if s.GetUuid() {
+		runes, bytes = min(runes, uuidLen), min(bytes, uuidLen)
+	}
 	if runes == tooLarge && bytes == tooLarge {
 		return size{}, unbounded(fd, "bounds no length")
 	}
 	return lengthDelimited(min(utf8.UTFMax*runes, bytes), int64(len(`""`))+6*min(runes, bytes)), nil
 }
+
+// uuidLen is the length of the one form protovalidate's string.uuid passes: RFC 4122's, 32 hex digits and 4 hyphens.
+const uuidLen = 36
 
 // lengthDelimited is a value of n bytes as binary, after its length, and of json bytes as JSON.
 func lengthDelimited(n, json int64) size {

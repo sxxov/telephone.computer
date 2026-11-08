@@ -2,10 +2,14 @@ package fixture
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"maps"
 	"math"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +19,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"telephone.computer/server/api"
+	"telephone.computer/server/api/apitest"
+	"telephone.computer/shared/logging"
+	"telephone.computer/shared/window"
 	v1 "telephone.computer/tools/codegen/fixture/gen/fixture/v1"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1connect"
 	"telephone.computer/tools/codegen/fixture/gen/fixture/v1/fixturev1server"
@@ -141,5 +149,57 @@ func TestBoundedCallsAreTheCallsWithALimit(t *testing.T) {
 	want := map[string]int{fixturev1connect.EchoServiceBoundedProcedure: limit}
 	if got := maps.Collect(fixturev1server.BoundedCalls()); !maps.Equal(got, want) {
 		t.Errorf("BoundedCalls yields %v, want %v", got, want)
+	}
+}
+
+// reached is the fixture's Echo, counting the calls that reach it.
+type reached struct {
+	echo
+	calls *atomic.Int32
+}
+
+func (r reached) Echo(ctx context.Context, req fixturev1server.EchoRequest) (*v1.EchoResponse, error) {
+	r.calls.Add(1)
+	return r.echo.Echo(ctx, req)
+}
+
+// JSON carries a window's media base64-encoded, a third larger than the bytes. Through server/api's mux, a JSON body
+// holding a full window's media, padded to the limit every service shares, reaches the handler of a call with no
+// limit of its own: Echo, whose text and media no rule bounds, since every call of the server's API has one. One byte
+// more is refused before the handler runs.
+func TestAFullWindowFitsTheServersSharedLimitAsJSONAndOneByteMoreIsRefused(t *testing.T) {
+	t.Parallel()
+	if n, ok := fixturev1server.ReadBytesMax(fixturev1connect.EchoServiceEchoProcedure); ok {
+		t.Fatalf("Echo has a read limit of its own, %d: serve this test through a call that has none", n)
+	}
+	var calls atomic.Int32
+	mux := api.NewMux(logging.New(io.Discard), apitest.Open)
+	api.Mount(mux, fixturev1server.NewEchoServiceHandler, fixturev1server.EchoServer(reached{calls: &calls}))
+	ts := apitest.Serve(mux, logging.New(io.Discard))
+	defer ts.Close()
+	media := base64.StdEncoding.EncodeToString(make([]byte, window.MediaBytesMax))
+	frame := `{"media":"` + media + `","text":""}`
+	if len(frame) > api.RequestBytesMax {
+		t.Fatalf("a window's media as JSON is %d bytes, over the read limit of %d", len(frame), api.RequestBytesMax)
+	}
+	for _, tc := range []struct {
+		size   int
+		status int
+	}{{api.RequestBytesMax, http.StatusOK}, {api.RequestBytesMax + 1, http.StatusTooManyRequests}} {
+		body := frame[:len(frame)-2] + strings.Repeat("a", tc.size-len(frame)) + `"}`
+		res, err := ts.Client().Post(ts.URL+fixturev1connect.EchoServiceEchoProcedure, "application/json",
+			strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := res.Body.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != tc.status {
+			t.Errorf("a %d-byte body answered %s, want %d", len(body), res.Status, tc.status)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("the handler ran %d times, want once: for the body at the limit", n)
 	}
 }
