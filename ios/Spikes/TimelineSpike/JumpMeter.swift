@@ -6,22 +6,38 @@ import Observation
 /// JumpMeter judges, from a probe's frames, whether a visible row moved when it should not have (RFC 6.4, G3). Each
 /// update or viewport change opens a window, until the next one:
 /// - hold: a change that lands off the bottom, or anywhere while the user reads history, keeps the lowest visible row
-///   it leaves alone where it was above the viewport's bottom. Its largest drift over the window is the jump;
+///   it leaves alone where it was above the viewport's bottom, but for the glides the change starts. Its largest
+///   drift over the window is the jump;
 /// - follow: a change that appends while the list is at the bottom ends with the list at the bottom;
 /// - inset: the keyboard or the reply sheet keeps the lowest visible row where it was above the viewport's bottom.
 ///
-/// Between updates, at rest, no visible row moves at all (late: a row laid out a frame late). While scrolling, every
-/// visible row moves by the same amount (tear), and no one frame steps far out of the motion around it (spike).
-/// A window in which the user scrolls is skipped.
+/// The list's glide to the bottom is the one motion it makes by itself, so the meter judges two frames apart:
+/// - while the user scrolls, as drawn: every visible row moves by the same amount (tear), and no one frame steps far
+///   out of the motion around it (spike);
+/// - otherwise where the list stands, its glides set aside: a visible row the update leaves alone moves only by as
+///   far as the glides the update starts, which carry it there on their spring. When no update lands between the
+///   frames, no visible row moves at all (late); when one lands, a row that moves otherwise moved without animation
+///   (landed).
+///
+/// A window in which the user scrolls is skipped. An update that touches a row on screen (in view) moves its neighbours
+/// as the list animates it, which the meter cannot see: its drift is reported apart, as "<kind>-in-view", and its
+/// landing is not judged. Every jump it finds it records as an incident: what moved, how far, and what came before.
 @Observable
 final class JumpMeter {
     private(set) var summary = "measuring"
+    private(set) var incidents: [String] = []
 
     @ObservationIgnored private var last: TimelineProbe.Frame?
     @ObservationIgnored private var window: Window?
-    @ObservationIgnored private var fresh = false
     @ObservationIgnored private var steps: [CGFloat] = []
+    /// How far the rows moved as drawn between the last two frames, while the user scrolls.
+    @ObservationIgnored private var pace: CGFloat = 0
     @ObservationIgnored private var tally = Tally()
+    /// The last frame in which the user scrolled, and the first frame of the user's scroll under way.
+    @ObservationIgnored private var scrolled: CFTimeInterval = 0
+    @ObservationIgnored private var scrollBegan: CFTimeInterval = 0
+    /// The last window closed, for an incident after it.
+    @ObservationIgnored private var closed: Window?
 
     /// Opens the window of an update, before the model applies it to rows.
     func willApply(_ update: Observed<TimelineRow>, to rows: [TimelineRow]) {
@@ -45,67 +61,136 @@ final class JumpMeter {
     }
 
     func frame(_ frame: TimelineProbe.Frame) {
-        defer {
-            last = frame
-            fresh = false
-        }
+        defer { last = frame }
         tally.frames += 1
-        if let last, !fresh {
+        if !frame.atBottom { tally.history += 1 }
+        if frame.scrolling, last?.scrolling != true { scrollBegan = frame.time }
+        if let last, last.scrolling, !frame.scrolling {
+            let ms = Int(((frame.time - scrollBegan) * 1000).rounded())
+            tally.scrolls.append("\(Int((frame.content - frame.bottom).rounded())) pt in \(ms) ms")
+        }
+        if frame.scrolling { scrolled = frame.time }
+        if var open = window, !open.inView, open.touched.contains(where: { frame.rows[$0] != nil }) {
+            open.inView = true
+            window = open
+        }
+        var gap: CGFloat = 0
+        if let last {
+            if let presented = frame.presented {
+                // The render server presents a frame's viewport by the next one, so it stands at this frame's top or
+                // the last one's.
+                gap = min(abs(presented - frame.top), abs(presented - last.top))
+                if gap > max(50, tally.unmodelled.largest + 50) {
+                    note("unmodelled \(Self.points(gap)) pt", at: frame.time)
+                }
+                tally.unmodelled.note(gap)
+            }
             between(last, frame)
         }
         guard var open = window else { return }
-        if frame.scrolling && !open.follows { open.disturbed = true }
-        if !open.inView && open.touched.contains(where: { frame.rows[$0] != nil }) { open.inView = true }
+        if frame.scrolling { open.disturbed = true }
+        open.unmodelled = max(open.unmodelled, gap)
         if let anchor = open.anchor {
-            if let rise = frame.rise(of: anchor) {
-                open.drift = max(open.drift, abs(rise - open.rise))
+            if let rise = frame.standingRise(of: anchor) {
+                open.drift = max(open.drift, abs(rise - open.rise + frame.glided - open.start.glided))
             } else {
                 open.lost = true
             }
         }
         open.endedAtBottom = frame.atBottom
+        open.end = frame
         window = open
     }
 
-    /// Judges the motion between two frames with no update between them.
+    /// Judges the motion of the rows the open window leaves alone, from one frame to the next.
     private func between(_ before: TimelineProbe.Frame, _ after: TimelineProbe.Frame) {
-        var moves: [CGFloat] = []
-        for key in after.rows.keys {
+        let touched = window?.touched ?? []
+        let glide = after.glided - before.glided
+        var drawn: [CGFloat] = []
+        var standing: [CGFloat] = []
+        for key in after.rows.keys where !touched.contains(key) {
             if let now = after.rise(of: key), let then = before.rise(of: key) {
-                moves.append(now - then)
+                drawn.append(now - then)
+            }
+            if let now = after.standingRise(of: key), let then = before.standingRise(of: key) {
+                standing.append(now - then + glide)
             }
         }
-        guard let lowest = moves.min(), let highest = moves.max() else { return }
+        guard let lowest = drawn.min(), let highest = drawn.max() else { return }
+        pace = drawn.sorted()[drawn.count / 2]
         if before.scrolling || after.scrolling {
             tally.tears.note(highest - lowest)
-            steps.append(moves.sorted()[moves.count / 2])
+            steps.append(pace)
             if steps.count > 3 { steps.removeFirst() }
             if steps.count == 3, abs(steps[1] - steps[0]) > 24, abs(steps[1] - steps[2]) > 24,
                 abs(steps[0] - steps[2]) < 12
             {
                 tally.spikes += 1
             }
-        } else {
-            steps = []
-            tally.late.note(max(abs(lowest), abs(highest)))
+            return
+        }
+        steps = []
+        let moved = standing.map(abs).max() ?? 0
+        if after.updates == before.updates {
+            tally.late.note(moved)
+            if moved > 0.5 { note("late", moved: moved, before, after) }
+        } else if window?.inView != true {
+            tally.landed.note(moved)
+            if moved > 0.5 { note("landed", moved: moved, before, after) }
         }
     }
 
+    private func note(_ what: String, moved: CGFloat, _ before: TimelineProbe.Frame, _ after: TimelineProbe.Frame) {
+        let window = window.map { " (follows \($0.follows))" } ?? ""
+        note(
+            "\(what) \(Self.points(moved)) pt, top \(Self.points(after.top - before.top))"
+                + " bottom \(Self.points(after.bottom - before.bottom))"
+                + " content \(Self.points(after.content - before.content))"
+                + " trailing \(Self.points(before.trailing))>\(Self.points(after.trailing))"
+                + " glided \(Self.points(after.glided - before.glided))"
+                + " atBottom \(before.atBottom)>\(after.atBottom)\(window)",
+            at: after.time)
+    }
+
+    /// Records an incident with what came before it: the window open or last closed, and the last scroll.
+    private func note(_ incident: String, at time: CFTimeInterval) {
+        guard incidents.count < 16 else { return }
+        let since = { (moment: CFTimeInterval) in "\(Int(((time - moment) * 1000).rounded())) ms" }
+        let context =
+            if let window { "in \(window.kind) +\(since(window.opened))" } else if let closed {
+                "after \(closed.kind) +\(since(closed.opened))"
+            } else { "before any update" }
+        incidents.append("\(incident), \(context), scrolled \(scrolled > 0 ? since(scrolled) : "never") ago")
+    }
+
+    private static func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
+
     private func open(kind: String, touched: Set<AnyHashable>, follows: Bool) {
         close()
-        fresh = true
         guard let last else { return }
         let anchor = last.rows.filter { !touched.contains($0.key) }.max { $0.value.upperBound < $1.value.upperBound }
         window = Window(
-            kind: kind, follows: follows, touched: touched, anchor: anchor?.key,
-            rise: anchor.flatMap { last.rise(of: $0.key) } ?? 0, inView: touched.contains { last.rows[$0] != nil },
-            disturbed: last.scrolling, endedAtBottom: last.atBottom)
+            kind: kind, opened: last.time, start: last, end: last, follows: follows, touched: touched,
+            anchor: anchor?.key, rise: anchor.flatMap { last.standingRise(of: $0.key) } ?? 0,
+            inView: touched.contains { last.rows[$0] != nil }, disturbed: last.scrolling, endedAtBottom: last.atBottom)
     }
 
     private func close() {
         defer { window = nil }
-        guard let window else { return }
-        tally.record(window)
+        guard let window, let last else { return }
+        closed = window
+        if tally.record(window) {
+            let what =
+                window.follows
+                ? "follow missed the bottom" : window.lost ? "lost its row" : "moved \(Self.points(window.drift)) pt"
+            let (start, end) = (window.start, window.end)
+            note(
+                "\(window.kind) \(what), top \(Self.points(end.top - start.top))"
+                    + " bottom \(Self.points(end.bottom - start.bottom))"
+                    + " content \(Self.points(end.content - start.content))"
+                    + " unmodelled \(Self.points(window.unmodelled))",
+                at: last.time)
+        }
         summary = tally.description
     }
 
@@ -124,20 +209,26 @@ final class JumpMeter {
     }
 }
 
-/// Window is one update's or viewport change's measurement, until the next. An update that touches a row on screen
-/// (in view) moves its neighbours as the list animates it: its drift is reported apart, as "<kind>-in-view", and is no
-/// jump unless it was drawn without animation, which the meter cannot see.
+/// Window is one update's or viewport change's measurement, until the next.
 struct Window {
     let kind: String
+    /// The time of the last frame before the update or viewport change.
+    let opened: CFTimeInterval
+    /// The last frame before the window, and the last in it.
+    let start: TimelineProbe.Frame
+    var end: TimelineProbe.Frame
     let follows: Bool
     let touched: Set<AnyHashable>
     let anchor: AnyHashable?
+    /// The anchor's standing rise before the window.
     let rise: CGFloat
     var drift: CGFloat = 0
     var lost = false
     var inView: Bool
     var disturbed: Bool
     var endedAtBottom: Bool
+    /// The largest gap between the presented viewport and the drawn one in the window.
+    var unmodelled: CGFloat = 0
 }
 
 /// Tally counts what the meter judged, for the summary the UI test reads.
@@ -162,18 +253,38 @@ struct Tally: CustomStringConvertible {
     var follow = Count()
     var skipped = 0
     var late = Count()
+    var landed = Count()
     var tears = Count()
+    /// How far the presented viewport stood from the drawn one the probe reports, which a frame's glide explains.
+    var unmodelled = Count()
     var spikes = 0
+    /// The frames in which the list stood above the bottom, and where each of the user's scrolls left it: how far above
+    /// the bottom, and how long the scroll lasted.
+    var history = 0
+    var scrolls: [String] = []
 
-    mutating func record(_ window: Window) {
+    /// Counts a window, and answers whether it was a jump: a hold that moved, or a follow that missed. A window that
+    /// touched a row on screen is no jump, since the list animates it.
+    mutating func record(_ window: Window) -> Bool {
         if window.disturbed {
             skipped += 1
-        } else if window.follows {
-            follow.note(window.endedAtBottom ? 0 : 1)
-        } else {
-            let kind = window.inView ? window.kind + "-in-view" : window.kind
-            kinds[kind, default: Count()].note(window.lost ? .infinity : window.drift)
+            return false
         }
+        if window.follows {
+            follow.note(window.endedAtBottom ? 0 : 1)
+            return !window.endedAtBottom
+        }
+        let kind = window.inView ? window.kind + "-in-view" : window.kind
+        let drift = window.lost ? .infinity : window.drift
+        kinds[kind, default: Count()].note(drift)
+        return !window.inView && drift > 0.5
+    }
+
+    /// Holds that moved, follows that missed, and rows that moved late or stepped as an update landed: what the list
+    /// must never do.
+    var jumps: Int {
+        kinds.filter { !$0.key.hasSuffix("-in-view") }.values.map(\.moved).reduce(0, +) + follow.moved + late.moved
+            + landed.moved
     }
 
     var description: String {
@@ -182,9 +293,10 @@ struct Tally: CustomStringConvertible {
         }
         let kinds = kinds.keys.sorted().map { show($0, self.kinds[$0] ?? Count()) }
         let rest = [
-            show("follow-missed", follow), show("late", late), show("tear", tears), "spikes \(spikes)",
-            "skipped \(skipped)", "frames \(frames)",
+            show("follow-missed", follow), show("late", late), show("landed", landed), show("tear", tears),
+            "spikes \(spikes)", "skipped \(skipped)", show("unmodelled", unmodelled), "frames \(frames)",
+            "history \(history) frames", "scrolls [\(scrolls.joined(separator: ", "))]",
         ]
-        return (kinds + rest).joined(separator: "; ")
+        return (["jumps \(jumps)"] + kinds + rest).joined(separator: "; ")
     }
 }

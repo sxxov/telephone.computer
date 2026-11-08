@@ -59,16 +59,11 @@ struct SpikeConversation: View {
         }
     }
 
-    private func bubble(_ row: TimelineRow) -> SpikeBubble {
-        SpikeBubble(
-            text: row.text, sender: row.fromMe ? nil : row.senderName, mine: row.fromMe, time: row.sentAt,
-            ticks: row.fromMe ? Self.ticks[row.status] ?? .none : .none)
+    /// Each row is the design system's Bubble, alone: runs of one sender's messages come from the core (V2-58), and
+    /// would be passed here as the bubble's run.
+    private func bubble(_ row: TimelineRow) -> Bubble {
+        Bubble(row, time: row.sentAt.formatted(date: .omitted, time: .shortened))
     }
-
-    private static let ticks: [MessageStatus: SpikeBubble.Ticks] = [
-        .pending: .pending, .waitingNetwork: .pending, .sent: .sent, .delivered: .delivered, .read: .read,
-        .failedRetryable: .failed, .failedPermanent: .failed, .unknown: .pending,
-    ]
 
     private var bottom: some View {
         VStack(spacing: 0) {
@@ -108,6 +103,11 @@ struct SpikeConversation: View {
                 .accessibilityIdentifier("probe")
             Text(setup.pacer.summary)
                 .accessibilityIdentifier("pacer")
+            if let meter = setup.meter, !meter.incidents.isEmpty {
+                Text(meter.incidents.joined(separator: " | "))
+                    .lineLimit(1)
+                    .accessibilityIdentifier("incidents")
+            }
         }
         .font(Tokens.Typography.micro)
         .foregroundStyle(.textSecondary)

@@ -5,14 +5,21 @@ import XCTest
 ///   while the stream plays. The Simulator records no hitches for XCTest, so the app's frame pacer counts them too,
 ///   attached to the result as TIMELINE-HITCHES <list> <stream>;
 /// - jumps: the app's jump meter over the stream at the bottom, while reading history, and through the keyboard and
-///   the reply sheet. Its summary is attached to the result as TIMELINE-JUMPS <list>.
+///   the reply sheet. Its summary and incidents are attached to the result as TIMELINE-JUMPS <list>.
 @MainActor
 final class TimelineSpikeTests: XCTestCase {
     func testCollectionFlingsThroughTheLoadedChat() { flings(list: "collection", stream: "preload") }
     func testStackFlingsThroughTheLoadedChat() { flings(list: "stack", stream: "preload") }
     func testCollectionFlingsWhileTheStreamPlays() { flings(list: "collection", stream: "live") }
     func testStackFlingsWhileTheStreamPlays() { flings(list: "stack", stream: "live") }
-    func testCollectionHoldsWhatIsVisible() { jumps(list: "collection") }
+    /// The chosen list never jumps: no hold moves, no follow misses, nothing moves late. And a drag while it glides
+    /// at the bottom takes it into history: the first leaves it more than a screen above the bottom.
+    func testCollectionHoldsWhatIsVisible() {
+        let summary = jumps(list: "collection")
+        XCTAssertEqual(count(summary), 0)
+        XCTAssertGreaterThan(firstScroll(summary) ?? 0, 1000)
+    }
+    /// The other candidate's jumps are measured, not judged.
     func testStackHoldsWhatIsVisible() { jumps(list: "stack") }
 
     private func launch(list: String, stream: String, probe: Bool, interval: Int) -> (XCUIApplication, XCUIElement) {
@@ -61,7 +68,8 @@ final class TimelineSpikeTests: XCTestCase {
         return [1, 3, 5].map { words.indices.contains($0) ? Int(words[$0]) ?? 0 : 0 }
     }
 
-    private func jumps(list: String) {
+    @discardableResult
+    private func jumps(list: String) -> String {
         let (app, timeline) = launch(list: list, stream: "live", probe: true, interval: 100)
         sleep(12)
         timeline.swipeDown()
@@ -78,9 +86,24 @@ final class TimelineSpikeTests: XCTestCase {
         sleep(3)
         app.typeText("\n")
         sleep(3)
-        let summary = XCTAttachment(string: "keyboard=\(keyboard): \(app.staticTexts["probe"].label)")
+        let label = app.staticTexts["probe"].label
+        let incidents = app.staticTexts["incidents"]
+        let summary = XCTAttachment(
+            string: "keyboard=\(keyboard): \(label)\n" + (incidents.exists ? incidents.label : "no incidents"))
         summary.name = "TIMELINE-JUMPS \(list)"
         summary.lifetime = .keepAlways
         add(summary)
+        XCTAssertTrue(keyboard)
+        return label
+    }
+
+    /// How far above the bottom, in points, the user's first scroll left the list, from the meter's summary.
+    private func firstScroll(_ summary: String) -> Int? {
+        summary.components(separatedBy: "scrolls [").dropFirst().first?.split(separator: " ").first.flatMap { Int($0) }
+    }
+
+    /// The jumps the meter counted, from its summary.
+    private func count(_ summary: String) -> Int? {
+        summary.components(separatedBy: "jumps ").dropFirst().first?.split(separator: ";").first.flatMap { Int($0) }
     }
 }

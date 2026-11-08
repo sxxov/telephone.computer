@@ -181,8 +181,8 @@ run = "go run ./tools/faketimeline -o $FAKE_TIMELINE"
 # -only-testing:TimelineSpikeUITests/TimelineSpikeTests/<test> after -- to run one, about 3. Each test's numbers are in
 # its result bundle: the metrics, and the attachments TIMELINE-HITCHES and TIMELINE-JUMPS.
 [tasks."test:timeline-spike:ios"]
-description = "Measure the timeline spike's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Spikes): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter"
-depends = ["build:fake-timeline"]
+description = "Measure the timeline spike's two candidate lists over the fake stream on the iPhone 17 Simulator (ios/Spikes): XCTest's scroll, CPU and memory metrics, the app's frame pacer, and its jump meter, on a quiet host"
+depends = ["quiet-host", "build:fake-timeline"]
 run = "mkdir -p .build/ios-spikes && xcodegen generate --quiet --spec ios/Spikes/project.yml --project .build/ios-spikes && xcodebuild test -project .build/ios-spikes/Spikes.xcodeproj -scheme TimelineSpike -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/ios-spikes/derived"
 
 # The generated Swift client's tests. The Kotlin client's run in check:android's Gradle build, so check starts one.

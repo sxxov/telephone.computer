@@ -47,8 +47,13 @@ where Row.ID: Sendable {
         private var source: UICollectionViewDiffableDataSource<Int, Row.ID>?
         private var rows: [Row.ID: Row] = [:]
         private var order: [Row.ID] = []
-        /// Set while the list glides to the bottom itself, which UIKit does not count as scrolling.
-        private var gliding = false
+        /// The glides to the bottom under way: the update that started each, when it began, and how far it had to
+        /// travel (from where it started less where it ends). UIKit does not count them as scrolling. A glide that
+        /// starts while another runs adds to it, so the list glides until the last ends.
+        private var glides: [Glide] = []
+        /// How many updates the list has applied, and how far its glides have had to travel in all, for the probe.
+        private var updates = 0
+        private var glided: CGFloat = 0
 
         func make() -> UICollectionView {
             let view = AnchoredCollectionView(frame: .zero, collectionViewLayout: Self.layout())
@@ -67,14 +72,19 @@ where Row.ID: Sendable {
             return view
         }
 
-        /// One full-width row per item, as tall as its content; the estimate is a one-line bubble.
+        /// One full-width row per item, as tall as its content; the estimate is a one-line bubble. Each row sets the
+        /// room above itself, so the list adds none between them; it keeps the screen's margin at its sides.
         private static func layout() -> UICollectionViewLayout {
             let estimate = UIFont.preferredFont(forTextStyle: .body).lineHeight * 2 + Tokens.Space.x5
             let size = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1), heightDimension: .estimated(estimate))
             let group = NSCollectionLayoutGroup.vertical(
                 layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
-            return UICollectionViewCompositionalLayout(section: NSCollectionLayoutSection(group: group))
+            let section = NSCollectionLayoutSection(group: group)
+            section.contentInsets = NSDirectionalEdgeInsets(
+                top: Tokens.Space.x2, leading: Tokens.Layout.screenMarginList, bottom: Tokens.Space.x2,
+                trailing: Tokens.Layout.screenMarginList)
+            return UICollectionViewCompositionalLayout(section: section)
         }
 
         /// Shows rows, keeping what is visible where it is unless the list is at the bottom.
@@ -96,6 +106,7 @@ where Row.ID: Sendable {
             let opening = order.isEmpty
             let place = Placement(before: order, after: ids, changed: changed, visible: visibleIDs())
             let wasAtBottom = opening || view.pinned
+            updates += 1
             rows = byID
             order = ids
             if opening {
@@ -125,12 +136,14 @@ where Row.ID: Sendable {
             let end = view.contentOffset.y
             guard animated, abs(end - start) > 0.5 else { return }
             view.contentOffset.y = start
-            gliding = true
+            let update = updates
+            glides.append(Glide(update: update, began: CACurrentMediaTime(), distance: start - end))
+            glided += start - end
             let glide = Tokens.Motion.spatialGlide
             UIView.animate(springDuration: glide.duration, bounce: glide.bounce) {
                 view.contentOffset.y = end
             } completion: { [weak self] _ in
-                self?.gliding = false
+                self?.glides.removeAll { $0.update == update }
             }
         }
 
@@ -176,16 +189,31 @@ where Row.ID: Sendable {
 
         /// The ids of the rows on screen now, top first.
         private func visibleIDs() -> [Row.ID] {
-            laidOut().sorted { $0.1.minY < $1.1.minY }.map(\.0)
+            laidOut(in: viewport).sorted { $0.1.minY < $1.1.minY }.map(\.0)
         }
 
-        /// The rows the layout places in the viewport, and their frames in the content: the layout's answer, which
-        /// holds between a change and the cells' next pass.
-        private func laidOut() -> [(Row.ID, CGRect)] {
+        /// The viewport where the list stands, in its content: between the top bar and the composer.
+        private var viewport: CGRect {
+            guard let view else { return .zero }
+            let inset = view.adjustedContentInset
+            return CGRect(
+                x: 0, y: view.contentOffset.y + inset.top, width: view.bounds.width,
+                height: view.bounds.height - inset.top - inset.bottom)
+        }
+
+        /// How far the drawn viewport trails where the list stands at a moment: what its glides have still to
+        /// travel on their spring.
+        private func trailing(at time: CFTimeInterval) -> CGFloat {
+            let spring = Tokens.Motion.spatialGlide
+            return glides.reduce(0) { sum, glide in
+                sum + glide.distance * (1 - spring.value(target: 1, time: max(0, time - glide.began)))
+            }
+        }
+
+        /// The rows the layout places in a part of the content, and their frames: the layout's answer, which holds
+        /// between a change and the cells' next pass.
+        private func laidOut(in viewport: CGRect) -> [(Row.ID, CGRect)] {
             guard let view, let source else { return [] }
-            let viewport = CGRect(
-                x: 0, y: view.contentOffset.y + view.adjustedContentInset.top, width: view.bounds.width,
-                height: view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom)
             let attributes = view.collectionViewLayout.layoutAttributesForElements(in: viewport) ?? []
             return attributes.compactMap { item in
                 guard item.representedElementCategory == .cell, item.frame.intersects(viewport),
@@ -203,19 +231,33 @@ where Row.ID: Sendable {
             return attributes.frame.minY - view.contentOffset.y
         }
 
+        /// The list's frame at a display frame: the viewport where the list stands less what its glides have still
+        /// to travel, which is where it is drawn, and the rows the layout has there. Whether it is at the bottom is
+        /// where the list stands.
         func frame(at time: CFTimeInterval) -> TimelineProbe.Frame? {
             guard let view else { return nil }
-            let top = view.contentOffset.y + view.adjustedContentInset.top
-            let bottom = view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom
+            let trailing = trailing(at: time)
+            let drawn = viewport.offsetBy(dx: 0, dy: trailing)
             var places: [AnyHashable: ClosedRange<CGFloat>] = [:]
-            for (id, frame) in laidOut() {
+            for (id, frame) in laidOut(in: drawn) {
                 places[AnyHashable(id)] = frame.minY...frame.maxY
             }
-            let scrolling = view.isTracking || view.isDragging || view.isDecelerating || gliding
+            let presented = view.layer.presentation().map { $0.bounds.minY + view.adjustedContentInset.top }
             return TimelineProbe.Frame(
-                time: time, rows: places, top: top, bottom: bottom, scrolling: scrolling, atBottom: atBottom)
+                time: time, rows: places, top: drawn.minY, bottom: drawn.maxY,
+                scrolling: view.isTracking || view.isDragging || view.isDecelerating, trailing: trailing,
+                presented: presented, glided: glided, atBottom: atBottom, content: view.contentSize.height,
+                updates: updates)
         }
     }
+}
+
+/// Glide is one of the list's glides to the bottom: the update that started it, when it began, and how far it had to
+/// travel (from where it started less where it ends).
+private struct Glide {
+    let update: Int
+    let began: CFTimeInterval
+    let distance: CGFloat
 }
 
 /// RowRegistration configures a timeline cell for a row's id.

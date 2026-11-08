@@ -32,6 +32,8 @@ struct StackTimeline<Row: Identifiable & Equatable, Cell: View>: View where Row.
                 }
             }
             .scrollTargetLayout()
+            .padding(.horizontal, Tokens.Layout.screenMarginList)
+            .padding(.vertical, Tokens.Space.x2)
             .coordinateSpace(.named(StackPlaces.space))
         }
         .scrollPosition($position, anchor: .bottom)
@@ -47,6 +49,7 @@ struct StackTimeline<Row: Identifiable & Equatable, Cell: View>: View where Row.
             }
         }
         .animation(.spring(Tokens.Motion.spatialGlide), value: rows)
+        .onChange(of: rows) { places.updates += 1 }
         .onScrollGeometryChange(for: ScrollGeometry.self) {
             $0
         } action: { _, geometry in
@@ -70,6 +73,7 @@ final class StackPlaces {
     var rows: [AnyHashable: CGRect] = [:]
     var geometry: ScrollGeometry?
     var scrolling = false
+    var updates = 0
 
     func frame(at time: CFTimeInterval) -> TimelineProbe.Frame? {
         guard let geometry else { return nil }
@@ -82,7 +86,7 @@ final class StackPlaces {
         }
         return TimelineProbe.Frame(
             time: time, rows: visible, top: top, bottom: bottom, scrolling: scrolling,
-            atBottom: geometry.contentOffset.y >= highest - 1)
+            atBottom: geometry.contentOffset.y >= highest - 1, content: geometry.contentSize.height, updates: updates)
     }
 }
 
