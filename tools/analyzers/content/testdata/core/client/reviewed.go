@@ -44,3 +44,15 @@ func Reviewed(r *fixturev1.EchoRequest, c *fixturev1.Credential, z zerolog.Logge
 	z.Info().Str("t", x.s).Msg("x")                // C11 zerolog with a local struct's field
 	slog.Info("x", "t", strings.Fields(r.Text)[0]) // want `passes content field fixture.v1.EchoRequest.text to log/slog.Info`
 }
+
+type r2s string
+
+func (s r2s) Upper() string { return strings.ToUpper(string(s)) }
+
+// ReviewedAgain is the second round's forms of a literal called in place and a method's receiver, each reported.
+func ReviewedAgain(r *fixturev1.EchoRequest) {
+	log.Print(func() string { s := r.Text; return s }())          // want `passes content field fixture.v1.EchoRequest.text to log.Print, through s`
+	log.Print((func() string { return r.Text })())                // want `passes content field fixture.v1.EchoRequest.text to log.Print`
+	log.Print(r2s(r.Text).Upper())                                // want `passes content field fixture.v1.EchoRequest.text to log.Print`
+	log.Print(strings.NewReplacer("a", "b").Replace(r.GetText())) // want `passes content field fixture.v1.EchoRequest.text to log.Print`
+}
