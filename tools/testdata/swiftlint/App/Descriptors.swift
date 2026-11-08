@@ -55,4 +55,14 @@ struct Descriptors {
         _ = FileHandle(forWritingAtPath: "mydev/stderr")
         _ = FileHandle(forWritingAtPath: "devices/stderr")
     }
+
+    func computed() {
+        // A descriptor worked out from a number of 3 or more.
+        _ = FileHandle(fileDescriptor: 3 - 1) // want "prints and logs nothing"
+        _ = FileHandle(fileDescriptor: 10 / 5, closeOnDealloc: false) // want "prints and logs nothing"
+
+        // Allowed: a number of 3 or more, alone.
+        _ = FileHandle(fileDescriptor: 3, closeOnDealloc: true)
+        _ = FileHandle(fileDescriptor: 30)
+    }
 }
