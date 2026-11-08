@@ -217,10 +217,11 @@ func Switched(chat string) {
 	}
 }
 
-// Ranged: a range over a slice gives its key an index, which no expression shows.
+// Ranged: a range over a slice gives its key an index, which no expression shows, and lenient trusts.
 func Ranged(errs []error) {
 	for i := range errs {
 		check(i) // want `check is given i`
+		lenient(i)
 	}
 }
 

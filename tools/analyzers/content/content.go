@@ -41,6 +41,7 @@ import (
 
 	_ "telephone.computer/core/api/gen/core/all" // the core API's messages, so the registry holds their descriptors
 	_ "telephone.computer/shared/gen/api/all"    // the server API's messages, likewise
+	"telephone.computer/tools/internal/given"
 	"telephone.computer/tools/internal/names"
 	"telephone.computer/tools/internal/privacy"
 	"telephone.computer/tools/internal/scope"
@@ -51,7 +52,8 @@ var Analyzer = &analysis.Analyzer{
 	Name: "content",
 	Doc: "reports code that reads the content or secret fields of a server API or core API message, or prints or " +
 		"writes out a message that holds one",
-	Run: run,
+	Run:      run,
+	Requires: []*analysis.Analyzer{given.Analyzer},
 }
 
 // messages indexes every linked message by its Go type, "import/path.Name".
@@ -159,8 +161,8 @@ type checker struct {
 	// replay is set in core/replay (scope.Replay), which writes the protocol libraries' messages out to scrub them and
 	// never ships in a release build: its writes of an opaque message are not reported, but its sinks are.
 	replay bool
-	// locals are the local variables that hold a field code here may read (follow).
-	locals map[*types.Var]protoreflect.FieldDescriptor
+	// walk follows a local variable back to what it is given (local, in held.go).
+	walk given.Walk
 }
 
 // field names fd as the reports do: a content field, or a secret field.
@@ -203,15 +205,14 @@ func run(pass *analysis.Pass) (any, error) {
 		strict:   scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared"),
 		reader:   scope.Under(pass.Pkg.Path(), scope.SecretFields...),
 		replay:   scope.Under(pass.Pkg.Path(), scope.Replay),
-		locals:   map[*types.Var]protoreflect.FieldDescriptor{},
 	}
+	c.walk = given.Walk{Index: pass.ResultOf[given.Analyzer].(*given.Index), Follow: c.through, Leaf: c.plain, Open: true}
 	var files []*ast.File
 	for _, file := range pass.Files {
 		if !scope.GeneratedFile(pass, file) && !scope.TestFile(pass, file) {
 			files = append(files, file)
 		}
 	}
-	c.follow(files)
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {

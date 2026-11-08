@@ -15,8 +15,8 @@ import (
 // leave the value to the walk, which then
 // follows a function's variable, or one of the package's unexported fields, through each value it is given, and a call
 // of one of the package's functions, or of a function literal called in place, through each of its returns. An open
-// variable (Opened) may be given what the package does not show, which the walk trusts only when Open is set; it
-// follows the values the package shows either way. Anything else is a leaf, which Leaf says it trusts or not; nil
+// variable (Opened), and one given a value no expression shows, may hold what the package does not show, which the
+// walk trusts only when Open is set; it follows the values the package shows either way. Anything else is a leaf, which Leaf says it trusts or not; nil
 // holds nothing. A cycle of values given each other adds no leaf.
 type Walk struct {
 	*Index
@@ -139,8 +139,8 @@ func (w *Walk) all(x ast.Expr, key node, values []value) ast.Expr {
 	m.visiting[key], m.low = depth, unreached
 	var at ast.Expr
 	for _, v := range values {
-		if v.expr == nil {
-			at = x
+		if v.expr == nil { // a value no expression shows, which an Open walk trusts as it does an open variable's
+			at = pick(!w.Open, x)
 		} else {
 			at = w.untrusted(v)
 		}
