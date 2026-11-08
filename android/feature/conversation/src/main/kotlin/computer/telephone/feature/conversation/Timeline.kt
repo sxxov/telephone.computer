@@ -1,11 +1,13 @@
 package computer.telephone.feature.conversation
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import computer.telephone.coreclient.CoreAPI
 import computer.telephone.coreclient.MessageStatus
@@ -41,6 +45,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.isActive
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 // timelineRows is a chat's rows as the core streams them, oldest first: the complete first snapshot, then each update
 // applied to the rows before it. Nothing is emitted before the snapshot, so the first frame is complete (RFC 6.4).
@@ -70,6 +76,7 @@ internal fun Timeline(
     val newest = rows.lastOrNull()
     val follow = atNewest || rising || newest.isOwnSend()
     val count = rows.size
+    val time = rememberTimeFormat()
     LaunchedEffect(newest?.key) {
         if (!follow) return@LaunchedEffect
         rising = true
@@ -92,7 +99,7 @@ internal fun Timeline(
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.x1),
     ) {
         items(rows.asReversed(), key = { it.key }, contentType = { it.fromMe }) { row ->
-            Bubble(row, Modifier.animateItem())
+            Bubble(row, time, Modifier.animateItem())
         }
     }
 }
@@ -100,11 +107,28 @@ internal fun Timeline(
 // isOwnSend: the row is a send from this device, written from the tap and not yet handed to the network.
 private fun TimelineRow?.isOwnSend() = this != null && fromMe && status == MessageStatus.PENDING
 
-// Bubble is a first cut of design system v1's Bubble (V2-23): one message, the person's own at the end. Its height
-// comes from its content alone, and a status change keeps it, since the person's own bubble always holds its status.
+// rememberTimeFormat is how a row's time reads: the hour and minute in the device's zone, in the locale's order, on the
+// 12- or 24-hour clock the device is set to, as the source app shows it.
+@Composable
+private fun rememberTimeFormat(): DateTimeFormatter {
+    val locale = LocalConfiguration.current.locales[0]
+    val hours24 = DateFormat.is24HourFormat(LocalContext.current)
+    return remember(locale, hours24) {
+        val pattern = DateFormat.getBestDateTimePattern(locale, if (hours24) HOURS_24 else HOURS_12)
+        DateTimeFormatter.ofPattern(pattern, locale).withZone(ZoneId.systemDefault())
+    }
+}
+
+private const val HOURS_24 = "Hm"
+private const val HOURS_12 = "hm"
+
+// Bubble is a first cut of design system v1's Bubble (V2-23): one message, the person's own at the end, with its time
+// and, on the person's own, its status at the bottom end. Its height comes from its content alone, and a status change
+// keeps it, since the person's own bubble always holds its status.
 @Composable
 private fun Bubble(
     row: TimelineRow,
+    time: DateTimeFormatter,
     modifier: Modifier = Modifier,
 ) {
     val colors = TelephoneTheme.colors
@@ -127,13 +151,11 @@ private fun Bubble(
                 Text(row.senderName, style = Tokens.Typography.captionStrong, color = quiet)
             }
             Text(row.text, style = Tokens.Typography.body, color = ink)
-            if (row.fromMe) {
-                Text(
-                    stringResource(row.status.label()),
-                    modifier = Modifier.align(Alignment.End),
-                    style = Tokens.Typography.caption,
-                    color = quiet,
-                )
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.x1)) {
+                Text(time.format(row.sentAt), style = Tokens.Typography.caption, color = quiet)
+                if (row.fromMe) {
+                    Text(stringResource(row.status.label()), style = Tokens.Typography.caption, color = quiet)
+                }
             }
         }
     }

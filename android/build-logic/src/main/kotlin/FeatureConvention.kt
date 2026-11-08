@@ -21,10 +21,12 @@ class FeatureConvention : Plugin<Project> {
             extensions.configure<LibraryExtension> {
                 this.namespace = namespace
                 testOptions.unitTests.isIncludeAndroidResources = true
-                // Robolectric draws with the hardware renderer, so a snapshot is what a device shows. At API 36 it sets
-                // a FileDescriptor's descriptor through the JDK's SharedSecrets, which the JDK exports only when asked.
+                // Robolectric draws with the hardware renderer, so a snapshot is what a device shows, and in UTC, so a
+                // time draws the same on every host. At API 36 it sets a FileDescriptor's descriptor through the JDK's
+                // SharedSecrets, which the JDK exports only when asked.
                 testOptions.unitTests.all {
                     it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                    it.systemProperty("user.timezone", "UTC")
                     it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
                 }
             }
