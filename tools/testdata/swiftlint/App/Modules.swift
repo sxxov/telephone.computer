@@ -31,4 +31,16 @@ struct Modules {
             .NSLog("%@", token) // want "prints and logs nothing"
         _ = tokens.map(UIKit.NSLogv) // want "prints and logs nothing"
     }
+
+    func commented() {
+        // A comment between a module's name and its dot.
+        Swift // a note
+            .print(token) // want "prints and logs nothing"
+        Swift /* a note */ .print(token) // want "prints and logs nothing"
+        Swift // a note
+            // and another
+            .dump(self) // want "prints and logs nothing"
+        Swift /* a note */
+            .fatalError("\(token)") // want "A crash's message is fixed text"
+    }
 }
