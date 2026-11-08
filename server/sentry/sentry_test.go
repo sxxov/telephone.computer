@@ -69,7 +69,7 @@ func TestAFailedCallReachesSentryWithoutItsContent(t *testing.T) {
 			[][]string{{
 				`"logentry":{"formatted":"` + logging.Panicked + `"}`, procedure,
 				`"exception":{"values":[{"type":"*errors.errorString"`,
-				// tests build without -trimpath, and a frame's file is still its import path
+				// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 				`{"function":"telephone.computer/server/sentry_test.TestAFailedCallReachesSentryWithoutItsContent.func`,
 				`"filename":"telephone.computer/server/sentry/sentry_test.go","lineno":`, `"in_app":true}`,
 			}, {`"logentry":{"formatted":"call failed"}`, procedure, `"tags":{"code":"internal"}`}},

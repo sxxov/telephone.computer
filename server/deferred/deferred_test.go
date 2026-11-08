@@ -115,7 +115,7 @@ var ticking = map[string]struct {
 		ticks: []tick{{0, []string{keyed, "next"}}, {Backoff(1), []string{keyed}}}, left: map[string]int64{},
 		log: []string{
 			`"msg":"deferred work panicked","kind":"boom","panic":"*errors.errorString","frames":["`,
-			// tests build without -trimpath, and a frame's file is still its import path
+			// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 			` telephone.computer/server/deferred/deferred_test.go:`,
 			`"telephone.computer/server/deferred.(*Ticker).call telephone.computer/server/deferred/deferred.go:`,
 			`"msg":"deferred work failed","kind":"boom","attempts":1,"err":"the handler panicked"`,

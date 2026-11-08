@@ -168,7 +168,7 @@ func TestAPanicInACallIsLoggedWithoutItsValue(t *testing.T) {
 	procedure := `"procedure":"` + apiv1connect.StateServiceGetStateProcedure + `"`
 	logtest.Clean(t, log,
 		`"msg":"`+logging.Panicked+`",`+procedure+`,"panic":"*errors.errorString","frames":[`,
-		// tests build without -trimpath, and a frame's file is still its import path
+		// mise's GOFLAGS passes -trimpath, so a frame's file is its import path
 		`"telephone.computer/server/api_test.TestAPanicInACallIsLoggedWithoutItsValue.func1 `+
 			`telephone.computer/server/api/api_test.go:`,
 		`"msg":"call failed",`+procedure,

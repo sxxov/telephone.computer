@@ -27,7 +27,10 @@ ANDROID_NDK_VERSION = "27.1.12297006"
 # The lowest Android API level: gomobile binds the core for it, and it is Gradle's minSdk.
 ANDROID_MIN_SDK = "24"
 # SQLite's FTS5, which message and memory search use (shared/searchtext), sits behind mattn/go-sqlite3's build tag.
-GOFLAGS = "-tags=sqlite_fts5"
+# -trimpath has every build, `go run` and tests included, print a file as its import path, never where this machine
+# keeps it, under a user's home, as server/Dockerfile's build does: a traceback's frames carry the files to logs and
+# Sentry (shared/traceback), and the core's binds take these flags too.
+GOFLAGS = "-tags=sqlite_fts5 -trimpath"
 # The server an app build talks to: staging-v3. dev:ios and dev:android point it at the local server instead.
 TELEPHONE_SERVER = "https://telephone-computer-staging-v3.fly.dev"
 # The port the local server (dev:server) listens on, on this Mac.
@@ -195,7 +198,7 @@ description = "Bind the core into .build/core/Core.xcframework: arm64 for device
 extends = "bind"
 # The xcframework's Info.plist carries the stamp.
 outputs = [".build/core/Core.xcframework/Info.plist"]
-run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -trimpath -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
+run = "touch .build/core/ios.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=ios/arm64,iossimulator/arm64 $GOFLAGS -o .build/core/Core.xcframework ./core/api && touch -r .build/core/ios.bind .build/core/Core.xcframework/Info.plist"
 
 # Android devices with 16 KB memory pages load only a native library whose segments are 16 KB-aligned, and NDK 27's
 # linker aligns them to 4 KB unless asked, so the bind passes it max-page-size through Go's external linker flags.
@@ -206,7 +209,7 @@ description = "Bind the core into .build/core/core.aar: arm64 for phones and the
 extends = "bind"
 outputs = [".build/core/core.aar"]
 env = { ANDROID_NDK_HOME = "{{env.ANDROID_HOME}}/ndk/{{env.ANDROID_NDK_VERSION}}" }
-run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -trimpath -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
+run = "touch .build/core/android.bind && PATH={{config_root}}/.build/core/bin:$PATH gomobile bind -target=android/arm64 -androidapi=$ANDROID_MIN_SDK -javapkg=computer.telephone.core $GOFLAGS -ldflags=-extldflags=-Wl,-z,max-page-size=16384 -o .build/core/core.aar ./core/api && touch -r .build/core/android.bind .build/core/core.aar"
 
 [tasks."test:core-binding:ios"]
 description = "Run ios/Packages/CoreBinding's tests on the iPhone 17 Simulator: the Go core through Core.xcframework"
