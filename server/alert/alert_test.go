@@ -99,47 +99,55 @@ var control = sqlitetest.New(store.OpenControl)
 // Run first checks an Every after it starts, and then every Every. A set the replica has never copied lags from Run's
 // start, however long before it the replica was made: control.db's copy, never made, lags first at the first check
 // past ControlLag, by as long as Run has run. The data directory is not there, so every check logs that the volume's
-// use is unreadable.
+// use is unreadable, and the log holds nothing else but the lag.
 func TestRunChecksEveryEveryFromItsStart(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		log := logtest.New(t)
-		logger := logging.New(log)
-		dir := filepath.Join(t.TempDir(), "unmounted")
-		copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
-		ticker := deferred.New(control.Open(t), nil, logger)
-		time.Sleep(time.Hour) // the replica was made an hour before Run starts
-		ctx, cancel := context.WithCancel(t.Context())
-		ran := make(chan struct{})
-		go func() {
-			defer close(ran)
-			alert.Run(ctx, dir, copies, ticker, logger)
-		}()
-		count := func(phrase string) int { return strings.Count(log.String(), phrase) }
-		const unreadable = `"msg":"data volume use unreadable"`
-		lags := fmt.Sprintf(`"msg":%q,"set":%q`, alert.Lags, store.ControlName)
-
-		time.Sleep(alert.Every - time.Nanosecond)
-		synctest.Wait()
-		if out := log.String(); out != "" {
-			t.Fatalf("Run checked before an Every:\n%s", out)
-		}
-		time.Sleep(time.Nanosecond)
-		synctest.Wait()
-		if n := count(unreadable); n != 1 {
-			t.Fatalf("an Every after the start, %d checks, want 1:\n%s", n, log)
-		}
-
-		past := alert.ControlLag/alert.Every + 1 // the first check past control.db's lag
-		time.Sleep((past - 1) * alert.Every)
-		synctest.Wait()
-		lag := fmt.Sprintf(`%s,"age_s":%d}`, lags, past*alert.Every/time.Second)
-		if n, lagged := count(unreadable), count(lags); n != int(past) || lagged != 1 || count(lag) != 1 {
-			t.Errorf("at check %d, %d checks and %d lags; want one lag, %s:\n%s", past, n, lagged, lag, log)
-		}
-		cancel()
-		<-ran
-	})
+	past := alert.ControlLag/alert.Every + 1 // the first check past control.db's lag
+	lags := fmt.Sprintf(`"msg":%q,"set":%q`, alert.Lags, store.ControlName)
+	for name, tc := range map[string]struct {
+		run    time.Duration // how long Run has run
+		checks int
+		lag    string // the lag line the log holds; empty: none
+	}{
+		"one Every less 1 ns": {run: alert.Every - time.Nanosecond},
+		"one Every":           {run: alert.Every, checks: 1},
+		"the first check past ControlLag": {
+			run: past * alert.Every, checks: int(past),
+			lag: fmt.Sprintf(`%s,"age_s":%d}`, lags, past*alert.Every/time.Second),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				log := logtest.New(t)
+				logger := logging.New(log)
+				dir := filepath.Join(t.TempDir(), "unmounted")
+				copies := replica.New(config.Replica{Dir: t.TempDir()}, dir, logger)
+				ticker := deferred.New(control.Open(t), nil, logger)
+				time.Sleep(time.Hour) // the replica was made an hour before Run starts
+				ctx, cancel := context.WithCancel(t.Context())
+				ran := make(chan struct{})
+				go func() {
+					defer close(ran)
+					alert.Run(ctx, dir, copies, ticker, logger)
+				}()
+				time.Sleep(tc.run)
+				synctest.Wait()
+				out := log.String()
+				lines, checks := strings.Count(out, "\n"), strings.Count(out, `"msg":"data volume use unreadable"`)
+				lagged, wantLags := strings.Count(out, lags), 0
+				if tc.lag != "" {
+					wantLags = 1
+				}
+				if checks != tc.checks || lagged != wantLags || !strings.Contains(out, tc.lag) || lines != checks+lagged {
+					t.Errorf("after %v, %d checks, %d lags and %d lines; want %d checks and the lag %q:\n%s", tc.run,
+						checks, lagged, lines, tc.checks, tc.lag, out)
+				}
+				cancel()
+				<-ran
+			})
+		})
+	}
 }
 
 // Disk reads the use of the file system that holds a directory as a whole percent, and fails on a directory that does
