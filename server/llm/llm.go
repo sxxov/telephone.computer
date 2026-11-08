@@ -70,20 +70,17 @@ type Gateway struct {
 
 // New returns a gateway that sends through a copy of client with the API key, which it reveals only into a request's
 // header (authorize), and records usage to ledger. The copy follows no redirect: OpenAI sends none, and a request body
-// is never resent elsewhere. A client without a Transport gets the gateway's own, never net/http's default, which would
-// send content through any proxy HTTP_PROXY names.
+// is never resent elsewhere. The client carries its Transport, as validateonce holds every client to: Transport's, or
+// a test's stub.
 func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 	own := *client
 	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	if own.Transport == nil {
-		own.Transport = transport()
-	}
 	return &Gateway{client: &own, key: key, ledger: ledger, dims: EmbeddingDims}
 }
 
-// transport is the gateway's connection to OpenAI: shared/direct's, with no proxy, whatever the environment says, and
-// connections enough for the calls it makes at once to one host.
-func transport() *http.Transport {
+// Transport is the gateway's connection to OpenAI, for the client its caller hands New: shared/direct's, with no
+// proxy, whatever the environment says, and connections enough for the calls it makes at once to one host.
+func Transport() *http.Transport {
 	t := direct.Transport()
 	t.DialContext = direct.Dial(10 * time.Second)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64

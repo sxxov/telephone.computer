@@ -30,7 +30,7 @@ func main() {
 		say(os.Stderr, "%v\n", err)
 		os.Exit(2)
 	}
-	gateway := llm.New(&http.Client{}, sensitive.NewSecret(key), ledger)
+	gateway := llm.New(&http.Client{Transport: llm.Transport()}, sensitive.NewSecret(key), ledger)
 	os.Exit(run(context.Background(), os.Args[1:], gateway, key != "", os.Stdout, os.Stderr))
 }
 

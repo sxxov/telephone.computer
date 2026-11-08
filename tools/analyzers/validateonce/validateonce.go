@@ -8,9 +8,9 @@
 // any Go memory, a shared/sensitive value's hidden content included; and another process's entries are its secrets.
 // /dev/fd and /dev/core lead there too. A need comes by proposal; a path built at run time is a matter for review.
 //
-// Nor does product code outside a main package make an http.Client without a Transport: one sends through net/http's
-// default transport, which takes its proxy from the environment, so a request body could go wherever HTTP_PROXY
-// names. A main package may leave the Transport to the callee it hands the client to, as llm.New supplies its own.
+// Nor does product code, a main package's included, make an http.Client without a Transport: one sends through
+// net/http's default transport, which takes its proxy from the environment, so a request body could go wherever
+// HTTP_PROXY names. Every client carries shared/direct's.
 package validateonce
 
 import (
@@ -31,13 +31,13 @@ import (
 // Analyzer reports, in product code, protovalidate outside the boundaries; JSON decoding into a type of ours outside
 // the boundaries and the test harness, which decodes its own fixture files where they enter; reading the environment
 // outside server/config and main packages, TMPDIR through a temporary file or folder made without a folder outside the
-// harness too, whose files outlive a test; an http.Client made without a Transport outside main packages; and
-// anywhere, a constant path that leads into /proc.
+// harness too, whose files outlive a test; and anywhere, an http.Client made without a Transport and a constant path
+// that leads into /proc.
 var Analyzer = &analysis.Analyzer{
 	Name: "validateonce",
 	Doc: "reports protovalidate outside the boundaries, JSON decoding into product types outside them and the " +
 		"harness, reading the environment outside server/config and main packages, an http.Client without a " +
-		"Transport outside main packages, and constant paths into /proc",
+		"Transport, and constant paths into /proc",
 	Run: run,
 }
 
@@ -103,9 +103,7 @@ func run(pass *analysis.Pass) (any, error) {
 				}
 				markGiven(pass, node, given)
 			}
-			if !main {
-				checkClient(pass, node)
-			}
+			checkClient(pass, node)
 			return true
 		})
 		checkProc(pass, file)
@@ -155,7 +153,7 @@ func checkClient(pass *analysis.Pass, node ast.Node) {
 	}
 	if at != nil {
 		pass.Reportf(at.Pos(), "an http.Client without a Transport sends through net/http's default one, which takes "+
-			"its proxy from the environment: give it shared/direct's (only a main package may leave it to the callee)")
+			"its proxy from the environment: give it shared/direct's")
 	}
 }
 
