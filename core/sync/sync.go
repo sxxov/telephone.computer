@@ -48,8 +48,9 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
 // records the failure and is no error of the pass's; either leaves the rest due for the next pass. An upload the
-// device cannot authenticate, signed out, with a keychain it cannot read or with a session the server revoked, ends
-// the pass with its error and leaves the window as it was.
+// device cannot authenticate, with a keychain it cannot read or with a session the server revoked, ends the pass with
+// its error and leaves the window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window
+// and every chat's plan, the user's who signed out.
 func (s *Sync) Pass(ctx context.Context, chats []string, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:

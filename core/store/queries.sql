@@ -329,6 +329,14 @@ UPDATE plan SET planned_seq = 0, refused_version = CAST(@version AS INTEGER) WHE
 -- name: ForgetUploads :exec
 DELETE FROM upload WHERE chat_id = ?;
 
+-- ForgetEveryUpload and ForgetEveryPlan forget every window, unsent, and every chat's plan, those of a user who signed
+-- out: a chat the next user's state lists plans afresh, from its first row.
+-- name: ForgetEveryUpload :exec
+DELETE FROM upload;
+
+-- name: ForgetEveryPlan :exec
+DELETE FROM plan;
+
 -- UploadFailed records an upload that failed, and when to try again.
 -- name: UploadFailed :exec
 UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = failures + 1 WHERE id = @id;

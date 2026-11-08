@@ -292,6 +292,64 @@ func TestAWindowUploadsItsMessagesAsTheyStand(t *testing.T) {
 	}
 }
 
+// Signed out, the device forgets every window and every chat's plan, of the user who signed out: a chat the next user's
+// state lists plans afresh. A keychain it cannot read forgets nothing.
+func TestSignOutForgetsEveryWindowAndPlan(t *testing.T) {
+	t.Parallel()
+	other := "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
+	keys := `["` + chatKey + `","` + other + `"]`
+	for name, tc := range map[string]struct {
+		host   host
+		err    error
+		forgot bool
+	}{
+		"signed out":                     {host: host{}, err: ErrSignedOut, forgot: true},
+		"a keychain that cannot be read": {host: host{token: "t", locked: true}, err: errLocked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := coreSQLite.Open(t)
+				if err := s.Write(t.Context(), seeded([]string{chatKey, other}, arrived("M1")...)); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					_, err := inserted(t.Context(), q, other, line{id: "Q1", at: time.Now(), sender: alice, text: "hi"})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := syncOf(t, s, httpstub.New(t).Transport, host{token: "t"}).plan(t.Context(), keys); err != nil {
+					t.Fatal(err)
+				}
+				_, err := syncOf(t, s, httpstub.New(t).Transport, tc.host).Pass(t.Context(), []string{chatKey, other}, true)
+				if !errors.Is(err, tc.err) {
+					t.Fatalf("Pass = %v; want %v", err, tc.err)
+				}
+				var chats []coredb.PlannedChatsRow
+				var next int64
+				if err := s.Read(t.Context(), func(q *coredb.Queries) (err error) {
+					if chats, err = q.PlannedChats(t.Context(), keys); err != nil {
+						return err
+					}
+					next, err = q.NextUpload(t.Context(), keys)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				for _, chat := range chats {
+					if planned := chat.LiveFrom.Valid; planned == tc.forgot {
+						t.Errorf("chat %s planned: %t; want %t", chat.Key, planned, !tc.forgot)
+					}
+				}
+				if waits := next != 0; waits == tc.forgot {
+					t.Errorf("a window waits: %t; want %t", waits, !tc.forgot)
+				}
+			})
+		})
+	}
+}
+
 // A window carries rows of its own chat alone: one queued with another chat's row has nothing left to cite, and is
 // forgotten unsent.
 func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {

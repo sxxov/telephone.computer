@@ -26,7 +26,8 @@ const (
 )
 
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
-// After a Kick it first makes due each window a failed upload holds back.
+// After a Kick it first makes due each window a failed upload holds back. Signed out, it forgets every window and plan
+// (signedOut).
 func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -44,13 +45,27 @@ func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
 		return err
 	}
 	for _, u := range due {
-		if err := s.uploadOne(ctx, u, foreground); errors.Is(err, errUnreachable) || errors.Is(err, errNotAssigned) {
+		switch err := s.uploadOne(ctx, u, foreground); {
+		case errors.Is(err, errUnreachable), errors.Is(err, errNotAssigned):
 			return nil
-		} else if err != nil {
+		case errors.Is(err, ErrSignedOut):
+			return errors.Join(err, s.signedOut(ctx))
+		case err != nil:
 			return err
 		}
 	}
 	return nil
+}
+
+// signedOut forgets every window, unsent, and every chat's plan, in one write: they are the user's who signed out,
+// and no window of theirs goes to the next user's account. A chat the next user's state lists plans afresh.
+func (s *Sync) signedOut(ctx context.Context) error {
+	return s.store.Write(ctx, func(q *coredb.Queries) error {
+		if err := q.ForgetEveryUpload(ctx); err != nil {
+			return err
+		}
+		return q.ForgetEveryPlan(ctx)
+	})
 }
 
 var (

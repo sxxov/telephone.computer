@@ -448,6 +448,26 @@ func (q *Queries) FailPart(ctx context.Context, arg FailPartParams) error {
 	return err
 }
 
+const forgetEveryPlan = `-- name: ForgetEveryPlan :exec
+DELETE FROM plan
+`
+
+func (q *Queries) ForgetEveryPlan(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetEveryPlan)
+	return err
+}
+
+const forgetEveryUpload = `-- name: ForgetEveryUpload :exec
+DELETE FROM upload
+`
+
+// ForgetEveryUpload and ForgetEveryPlan forget every window, unsent, and every chat's plan, those of a user who signed
+// out: a chat the next user's state lists plans afresh, from its first row.
+func (q *Queries) ForgetEveryUpload(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetEveryUpload)
+	return err
+}
+
 const forgetUploads = `-- name: ForgetUploads :exec
 DELETE FROM upload WHERE chat_id = ?
 `
