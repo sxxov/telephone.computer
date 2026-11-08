@@ -104,13 +104,14 @@ custom_rules:
   # OSLogStore, OSSignposter, os_log, os_signpost) and MetricKit's mxSignpost. os and OSLog are not the only imports
   # that bring those names into scope: Accelerate and MetricKit alone do too. Standard output and error, and syslog, are
   # banned too, by the names Foundation brings: the streams and their descriptors, FileHandle's two, a descriptor 1 or 2
-  # written as a number to write, writev, pwrite, dup, dup2 or fcntl, a fileDescriptor: label given anything but a
-  # number of 3 or more, alone, C's writers to them, vsyslog and Core Foundation's CFShow; standard_stream_path bans
-  # their paths. A stream of dump's own that writes to standard error is found where it writes.
+  # written as a number to write, writev, pwrite, pwritev, dup, dup2 or fcntl, a fileDescriptor: label given anything
+  # but a number of 3 or more, alone, swift-system's FileDescriptor, C's writers to them, vsyslog and Core Foundation's
+  # CFShow; standard_stream_path bans their paths. A stream of dump's own that writes to standard error is found where
+  # it writes.
   print_or_log:
     name: Print or log
     regex: >-
-      (?=`?(?:print|debugPrint|dump|write|pwrite|dup|fcntl))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)(?:\s{1,100}|//[^\n]{0,150}|/\*[^*]{0,150}\*/){0,8}\.\s{0,100}))(?:`?(?:print|debugPrint)`?(?![\w`]|\s*:)|`?dump`?(?![\w`]|\s*:|\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++,\s*to\s*:)|`?(?:write|writev|pwrite|dup|dup2|fcntl)`?\s*\(\s*[12]\s*[,)])|(?<![\w`]|func\s)`?NSLogv?`?(?![\w`]|\s*:)|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr)\b|\bfileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\s*[,)])
+      (?=`?(?:print|debugPrint|dump|write|pwrite|dup|fcntl))(?:(?<![\w.`]|func\s)|(?<=\b(?:Swift|Foundation|Darwin)(?:\s{1,100}|//[^\n]{0,150}|/\*[^*]{0,150}\*/){0,8}\.\s{0,100}))(?:`?(?:print|debugPrint)`?(?![\w`]|\s*:)|`?dump`?(?![\w`]|\s*:|\s*\((?:[^()\[\]{}",#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+"|[(\[{](?:[^()\[\]{}"#]|"(?:[^"\\\n]|\\[^(\n]|\\\((?:[^()"\n]|\([^()"\n]*\))*+\))*+")*+[)\]}])*+[)\]}])*+[)\]}])++,\s*to\s*:)|`?(?:write|writev|pwrite|pwritev|dup|dup2|fcntl)`?\s*\(\s*[12]\s*[,)])|(?<![\w`]|func\s)`?NSLogv?`?(?![\w`]|\s*:)|\bimport\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?(?:os|OSLog)\b|\b(?:Logger|OSLog|OSLogStore|OSSignposter|os_log|os_signpost|mxSignpost|standardError|standardOutput|stderr|stdout|__stderrp|__stdoutp|STDERR_FILENO|STDOUT_FILENO|fdopen|putchar|puts|perror|psignal|herror|vprintf|vdprintf|vwarn|vwarnc|vwarnx|verr|verrc|verrx|vsyslog|CFShow|CFShowStr|FileDescriptor)\b|\bfileDescriptor\s*:(?!\s*(?:[3-9]|[1-9][0-9]+)\s*[,)])
     excluded_match_kinds: *code
     message: The app prints and logs nothing, so no secret or raw content reaches the device's log (C21)
     severity: error

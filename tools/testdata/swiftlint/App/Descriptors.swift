@@ -65,4 +65,11 @@ struct Descriptors {
         _ = FileHandle(fileDescriptor: 3, closeOnDealloc: true)
         _ = FileHandle(fileDescriptor: 30)
     }
+
+    func system() throws {
+        // swift-system's descriptors, and pwritev.
+        _ = FileDescriptor(rawValue: 2) // want "prints and logs nothing"
+        try FileDescriptor(rawValue: 1).writeAll(Data(token.utf8)) // want "prints and logs nothing"
+        _ = pwritev(2, nil, 0, 0) // want "prints and logs nothing"
+    }
 }
