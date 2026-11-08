@@ -38,6 +38,9 @@ layout:
 radius:
   material:
     small: {android: 8}
+size:
+  hit: {ios: 44, android: 48}
+  ringArm: 2.5
 motion:
   spatial:
     fast: {dampingRatio: 0.6, stiffness: 800}

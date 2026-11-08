@@ -75,6 +75,11 @@ object Tokens {
         val materialSmall = 8.dp
     }
 
+    object Size {
+        val hit = 48.dp
+        val ringArm = 2.5.dp
+    }
+
     object Motion {
         fun <T> spatialFast(): SpringSpec<T> = spring(dampingRatio = 0.6f, stiffness = 800f)
     }

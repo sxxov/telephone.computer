@@ -38,7 +38,7 @@ func TestTokensRefusedNamingTheToken(t *testing.T) {
 	t.Parallel()
 	run(t, map[string]struct{ src, want string }{
 		"an unknown family": {
-			"colour: {}", "t.yaml:1: colour: no such family: the families are color, layout, motion, radius, space, typography",
+			"colour: {}", "t.yaml:1: colour: no such family: the families are color, layout, motion, radius, size, space, typography",
 		},
 		"a family written twice":   {"space:\n  x1: 4\nspace:\n  x2: 8", "t.yaml:1: space is written twice, on lines 1 and 3"},
 		"a token written twice":    {"space:\n  x1: 4\n  x1: 5", "t.yaml:2: space: x1 is written twice, on lines 2 and 3"},

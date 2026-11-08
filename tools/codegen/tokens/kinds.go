@@ -29,6 +29,7 @@ var kinds = map[string]kind{
 	"space":  {what: "a length", shared: true, read: readLength},
 	"layout": {what: "a length", shared: true, read: readLength},
 	"radius": {what: "a length", shared: true, read: readLength},
+	"size":   {what: "a length", shared: true, read: readLength},
 	"motion": {what: "a spring", shapes: [2][]shape{ios: {springShape}, android: {springShape}}, shared: true,
 		read: readSpring},
 }
