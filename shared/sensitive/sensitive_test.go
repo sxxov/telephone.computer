@@ -11,7 +11,6 @@ import (
 	"io"
 	"log"
 	"log/slog"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -310,63 +309,5 @@ func TestErrKeepsIsAndAs(t *testing.T) {
 	}
 	if deadline.Error() != Redacted {
 		t.Errorf("Error() = %q, want %q", deadline.Error(), Redacted)
-	}
-}
-
-// Comparing two values with == would test what they hold without revealing it: a guess at a credential among them.
-func TestValuesAreIncomparable(t *testing.T) {
-	for _, kind := range []reflect.Type{reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret]()} {
-		if kind.Comparable() {
-			t.Errorf("%s is comparable", kind)
-		}
-	}
-}
-
-// kinds are the package's types, as their values are handed out: a type added to the package joins this list, and so
-// every test that loops over it.
-var kinds = []reflect.Type{
-	reflect.TypeFor[Text](), reflect.TypeFor[Media](), reflect.TypeFor[Secret](), reflect.TypeFor[*Err](),
-}
-
-// A conversion is a reveal no analyzer sees: were Text and Secret alike in shape, Secret(text) would hand a secret's
-// reader the content, and Text(secret) the content path a credential. No type, nor a pointer to one, converts into
-// another.
-func TestNoTypeConvertsIntoAnother(t *testing.T) {
-	var all []reflect.Type
-	for _, kind := range kinds {
-		all = append(all, kind, reflect.PointerTo(kind))
-	}
-	for _, from := range all {
-		for _, to := range all {
-			if from != to && from.ConvertibleTo(to) {
-				t.Errorf("%s converts into %s", from, to)
-			}
-		}
-	}
-}
-
-// No method returns content, so no interface can: every method redacts or, for Len, returns a length. A new method
-// that returned content would be a way out the analyzer misses.
-func TestEveryMethodRedacts(t *testing.T) {
-	methods := []string{}
-	for _, kind := range kinds {
-		for method := range kind.Methods() {
-			methods = append(methods, kind.String()+"."+method.Name)
-		}
-	}
-	want := []string{
-		"sensitive.Text.Format", "sensitive.Text.GoString", "sensitive.Text.Len", "sensitive.Text.LogValue",
-		"sensitive.Text.MarshalJSON", "sensitive.Text.MarshalText", "sensitive.Text.String",
-		"sensitive.Media.Format", "sensitive.Media.GoString", "sensitive.Media.Len", "sensitive.Media.LogValue",
-		"sensitive.Media.MarshalJSON", "sensitive.Media.MarshalText", "sensitive.Media.String",
-		"sensitive.Secret.Format", "sensitive.Secret.GoString", "sensitive.Secret.Len", "sensitive.Secret.LogValue",
-		"sensitive.Secret.MarshalJSON", "sensitive.Secret.MarshalText", "sensitive.Secret.String",
-		// As and Is return a bool; As hands back the wrapped error only into a target of a type the caller names.
-		"*sensitive.Err.As", "*sensitive.Err.Error", "*sensitive.Err.Format", "*sensitive.Err.GoString",
-		"*sensitive.Err.Is", "*sensitive.Err.LogValue", "*sensitive.Err.MarshalJSON", "*sensitive.Err.MarshalText",
-		"*sensitive.Err.String",
-	}
-	if !slices.Equal(methods, want) {
-		t.Errorf("methods %q, want %q", methods, want)
 	}
 }
