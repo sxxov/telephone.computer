@@ -14,5 +14,6 @@ func TestUpstream(t *testing.T) {
 		"telephone.computer/core/bridge",
 		"telephone.computer/core/networks/whatsapp",
 		"telephone.computer/core/networks/whatsapp/tap",
+		"telephone.computer/core/replay",
 	)
 }

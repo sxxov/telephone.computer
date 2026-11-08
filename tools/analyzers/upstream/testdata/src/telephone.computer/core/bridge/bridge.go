@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"go.mau.fi/util/dbutil"
-	"go.mau.fi/whatsmeow" // want `go.mau.fi/whatsmeow is a protocol client: only core/networks imports it`
+	"go.mau.fi/whatsmeow" // want `go.mau.fi/whatsmeow is a protocol client: only core/networks and core/replay import it`
 
 	"maunium.net/go/mautrix/bridgev2"
 )

@@ -1,6 +1,6 @@
 // Package upstream reports code that reaches around mautrix instead of using it as designed: upstream's Dangerous*
-// escape hatches, SQL against an upstream database, protocol clients imported outside core/networks, and the WhatsApp
-// connector's stats hooks.
+// escape hatches, SQL against an upstream database, protocol clients imported outside core/networks and core/replay,
+// and the WhatsApp connector's stats hooks.
 package upstream
 
 import (
@@ -16,12 +16,13 @@ import (
 )
 
 // Analyzer reports Dangerous* upstream APIs, raw SQL or raw handles on go.mau.fi/util/dbutil (the only way into an
-// upstream database), imports of protocol clients or connectors outside core/networks, and calls to the WhatsApp
-// connector's stats hooks.
+// upstream database), imports of protocol clients or connectors outside core/networks and core/replay, and calls to
+// the WhatsApp connector's stats hooks.
 var Analyzer = &analysis.Analyzer{
 	Name: "upstream",
-	Doc:  "reports Dangerous* upstream APIs, SQL on upstream databases, protocol clients outside core/networks and stats hooks",
-	Run:  run,
+	Doc: "reports Dangerous* upstream APIs, SQL on upstream databases, protocol clients outside core/networks and " +
+		"core/replay, and stats hooks",
+	Run: run,
 }
 
 const (
@@ -32,8 +33,8 @@ const (
 // upstreams are the module roots of mautrix and its protocol libraries.
 var upstreams = []string{"go.mau.fi", "maunium.net/go/mautrix"}
 
-// protocolClients are network-specific modules: protocol libraries and connectors. Only core/networks imports them;
-// everything else sees networks through bridgev2.
+// protocolClients are network-specific modules: protocol libraries and connectors. Only core/networks imports them,
+// and core/replay (scope.Replay), whose recordings are their events; everything else sees networks through bridgev2.
 var protocolClients = []string{"go.mau.fi/whatsmeow", "go.mau.fi/libsignal", "go.mau.fi/mautrix-"}
 
 // rawHandles are dbutil members that hand out a connection to run SQL on.
@@ -48,7 +49,7 @@ var statsHooks = map[string]string{
 
 func run(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
-		if !scope.Under(pass.Pkg.Path(), networks) {
+		if !scope.Under(pass.Pkg.Path(), networks, scope.Replay) {
 			checkImports(pass, file)
 		}
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -69,7 +70,7 @@ func checkImports(pass *analysis.Pass, file *ast.File) {
 		}
 		for _, client := range protocolClients {
 			if strings.HasPrefix(path, client) {
-				pass.Reportf(spec.Pos(), "%s is a protocol client: only core/networks imports it", path)
+				pass.Reportf(spec.Pos(), "%s is a protocol client: only core/networks and core/replay import it", path)
 			}
 		}
 	}
