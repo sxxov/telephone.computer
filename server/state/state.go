@@ -1,7 +1,9 @@
 // Package state serves StateService (RFC §7.8): the user-level state every device of a user shares, under a version
 // that moves only when the state does. The writes that change a user's state move their version to now in the same
 // transaction (server/spaces), so GetState reads the version and the state in one read transaction, and they agree.
-// A GET naming the current version as its ETag in If-None-Match answers 304 Not Modified after reading one row.
+// Which Spaces are paid for, and so what the server funds, changes with time alone too, as a paid period ends. So the
+// ETag names the earliest end the answer counts beside the version, and its max-age stops there: a lapse answers
+// anew, with no write to bump the version. A GET whose If-None-Match names the ETag answers 304 Not Modified.
 package state
 
 import (
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -22,8 +25,11 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// cacheControl keeps a user's state out of every shared cache, and has a client's cache ask again each time.
-const cacheControl = "private, no-cache"
+// MaxAge is the longest a device holds an answer before it asks again, when no paid period the answer counts ends
+// sooner. A write that changes the state rings the device's doorbell (RFC §7.8), and an upload the server no longer
+// funds is refused, which has the device ask again; this bounds how long a lost doorbell keeps a device from a change,
+// at one read of a few rows per device that uploads, each time.
+const MaxAge = 5 * time.Minute
 
 // Service serves StateService.
 type Service struct {
@@ -33,8 +39,8 @@ type Service struct {
 // New returns the Service over control.
 func New(control *sqltx.File) *Service { return &Service{control: control} }
 
-// GetState returns the caller's state with its version as the ETag, or Not Modified to a GET whose If-None-Match
-// names that version.
+// GetState returns the caller's state at now under its ETag and max-age, or Not Modified to a GET whose If-None-Match
+// names that ETag.
 func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (*apiv1.GetStateResponse, error) {
 	user := session.CallerOf(ctx).User
 	call, _ := connect.CallInfoForHandlerContext(ctx)
@@ -47,17 +53,20 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 		if err != nil {
 			return err
 		}
-		etag := ETag(uint64(version))
-		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
-			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cacheControl}})
-		}
-		spaces, err := authz.Spaces(ctx, tx, user)
+		now := time.Now()
+		view, err := authz.Spaces(ctx, tx, user, now)
 		if err != nil {
 			return err
 		}
-		res = &apiv1.GetStateResponse{StateVersion: uint64(version), UserId: user, Spaces: spaces}
+		etag, cache := ETag(uint64(version), view.Until), cacheControl(now, view.Until)
+		if call.HTTPMethod() == http.MethodGet && Matches(call.RequestHeader().Get("If-None-Match"), etag) {
+			return connect.NewNotModifiedError(http.Header{"Etag": {etag}, "Cache-Control": {cache}})
+		}
+		res = &apiv1.GetStateResponse{
+			StateVersion: uint64(version), UserId: user, Spaces: view.Spaces, Funded: view.Funded,
+		}
 		call.ResponseHeader().Set("Etag", etag)
-		call.ResponseHeader().Set("Cache-Control", cacheControl)
+		call.ResponseHeader().Set("Cache-Control", cache)
 		return nil
 	})
 	if err != nil {
@@ -66,8 +75,27 @@ func (s *Service) GetState(ctx context.Context, _ apiv1server.GetStateRequest) (
 	return res, nil
 }
 
-// ETag is the entity tag of the state at version: the version, quoted.
-func ETag(version uint64) string { return strconv.Quote(strconv.FormatUint(version, 10)) }
+// ETag is the entity tag of the state at version while until, the earliest end of a paid period it counts, is still
+// to come, or zero when none it counts ends: the version, then until in Unix milliseconds unless it is zero, quoted.
+// Given a version, until alone decides which Spaces are paid for, and so what is funded (authz.View), so the two name
+// the answer. Every user whose state never changed answers "0".
+func ETag(version uint64, until time.Time) string {
+	tag := strconv.FormatUint(version, 10)
+	if !until.IsZero() {
+		tag += "." + strconv.FormatInt(until.UnixMilli(), 10)
+	}
+	return strconv.Quote(tag)
+}
+
+// cacheControl keeps an answer out of every shared cache, and has a device hold it for MaxAge, or until until, the
+// earliest end of a paid period it counts, should that come sooner: in whole seconds rounded down, so never past it.
+func cacheControl(now, until time.Time) string {
+	age := MaxAge
+	if !until.IsZero() {
+		age = min(age, until.Sub(now))
+	}
+	return "private, max-age=" + strconv.FormatInt(int64(age/time.Second), 10)
+}
 
 // Matches reports whether the If-None-Match header value names etag, comparing weakly (RFC 9110 §13.1.2): a list of
 // tags, any of which may be weak, or "*".

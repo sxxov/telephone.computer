@@ -1,6 +1,6 @@
 // Package authz is the one door of Space authorization (RFC §7.6, §8.4). Check decides every action in a Space, once
 // per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
-// between them; Spaces is what a user sees of their own. No other package reads space_members or space_assignments:
+// between them; Spaces is what a user sees of their own at a moment, with what is funded of theirs then. No other package reads space_members or space_assignments:
 // the queries that read them are this package's own (queries.sql), generated into internal/gen, so Go's internal rule
 // lets no other package call them; and tools/authzcheck asks SQLite which tables each other control.db query reads.
 // The other packages write them, each write behind a Check, and learn of a write only how many rows it changed.

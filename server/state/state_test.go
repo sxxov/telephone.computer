@@ -2,13 +2,20 @@ package state_test
 
 import (
 	"context"
+	"database/sql"
 	"io"
+	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect"
 
+	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
@@ -16,6 +23,7 @@ import (
 	"telephone.computer/server/services"
 	"telephone.computer/server/state"
 	"telephone.computer/server/store"
+	controldb "telephone.computer/server/store/control/gen"
 	"telephone.computer/server/store/storetest"
 	"telephone.computer/shared/chatkey"
 	apiv1 "telephone.computer/shared/gen/api/v1"
@@ -28,18 +36,31 @@ import (
 // control is control.db as the server opens it.
 var control = sqlitetest.New(store.OpenControl)
 
-const space = "00000000-0000-4000-8000-00000000000a"
+// The tests' Spaces.
+const (
+	space  = "00000000-0000-4000-8000-00000000000a"
+	work   = "00000000-0000-4000-8000-00000000000c"
+	club   = "00000000-0000-4000-8000-00000000000d"
+	unpaid = "00000000-0000-4000-8000-00000000000e"
+)
 
-// serving is the configuration the tests' server serves under.
+// The tests' chats, one assigned to each Space.
+var chatA, chatB, chatC, chatU = chatkey.Of("testnet", "login", "a"), chatkey.Of("testnet", "login", "b"),
+	chatkey.Of("testnet", "login", "c"), chatkey.Of("testnet", "login", "u")
+
+// serving is the configuration the tests' server serves under: no payment bypass, so a test pays for each Space.
 var serving = config.Config{PublicURL: "https://server.test"}
 
-// serve starts every service over f, behind the gate, as the server serves them, and returns the server, which the
-// caller closes. It offers no identity provider: these tests' users sign in through storetest.
-func serve(f *sqltx.File) *httptest.Server {
+// mux is every service over f, behind the gate, as the server mounts them, logging nowhere. It offers no identity
+// provider: these tests' users sign in through storetest.
+func mux(f *sqltx.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
-	return apitest.Serve(services.Mux(f, tokens, (&replicatest.Landing{}).Landed, serving, logger), logger)
+	return services.Mux(f, tokens, (&replicatest.Landing{}).Landed, serving, logger)
 }
+
+// serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.
+func serve(f *sqltx.File) *httptest.Server { return apitest.Serve(mux(f), logging.New(io.Discard)) }
 
 // as is ctx for a call made with session, and the call's headers.
 func as(ctx context.Context, session string) (context.Context, connect.CallInfo) {
@@ -49,9 +70,9 @@ func as(ctx context.Context, session string) (context.Context, connect.CallInfo)
 }
 
 // getState is a device's GetState with session, sending etag as If-None-Match unless empty: the state, or nil when
-// unchanged, and the ETag it answered.
+// unchanged, and the answer's headers.
 func getState(ctx context.Context, client apiv1connect.StateServiceClient, session, etag string) (
-	*apiv1.GetStateResponse, string, error,
+	*apiv1.GetStateResponse, http.Header, error,
 ) {
 	ctx, call := as(ctx, session)
 	if etag != "" {
@@ -59,13 +80,74 @@ func getState(ctx context.Context, client apiv1connect.StateServiceClient, sessi
 	}
 	res, err := client.GetState(ctx, &apiv1.GetStateRequest{})
 	if connect.IsNotModifiedError(err) {
-		return nil, call.ResponseHeader().Get("Etag"), nil
+		return nil, call.ResponseHeader(), nil
 	}
-	return res, call.ResponseHeader().Get("Etag"), err
+	return res, call.ResponseHeader(), err
+}
+
+// maxAge is how long the answer with header holds, by its Cache-Control, which also keeps it out of shared caches;
+// -1 when it says otherwise.
+func maxAge(header http.Header) time.Duration {
+	seconds, ok := strings.CutPrefix(header.Get("Cache-Control"), "private, max-age=")
+	n, err := strconv.Atoi(seconds)
+	if !ok || err != nil {
+		return -1
+	}
+	return time.Duration(n) * time.Second
+}
+
+// create has the caller with session make the Space id, assigning chat, and turning their Select All on if selectAll.
+func create(ctx context.Context, client apiv1connect.SpaceServiceClient, session, id, chat string,
+	selectAll bool,
+) error {
+	ctx, _ = as(ctx, session)
+	_, err := client.Create(ctx, &apiv1.SpaceServiceCreateRequest{
+		SpaceId: id, Name: "Space " + id[len(id)-2:], Plan: apiv1.Plan_PLAN_TEAM,
+		Chats: &apiv1.Chats{Keys: []string{chat}}, SelectAll: selectAll,
+	})
+	return err
+}
+
+// lapsing has the caller with session make four Spaces, through client, whose paid periods end one by one from start:
+// space, paid for an hour, assigning chatA; work, for two, assigning chatB with their Select All on; club, for three,
+// assigning chatC; and unpaid, never paid for, assigning chatU.
+func lapsing(ctx context.Context, f *sqltx.File, client apiv1connect.SpaceServiceClient, session string,
+	start time.Time,
+) error {
+	for _, s := range []struct {
+		id, chat  string
+		selectAll bool
+		paid      time.Duration // from start; 0 for never
+	}{
+		{space, chatA, false, time.Hour}, {work, chatB, true, 2 * time.Hour}, {club, chatC, false, 3 * time.Hour},
+		{unpaid, chatU, false, 0},
+	} {
+		if err := create(ctx, client, session, s.id, s.chat, s.selectAll); err != nil {
+			return err
+		}
+		if s.paid > 0 {
+			if err := storetest.PaidUntil(ctx, f, s.id, start.Add(s.paid)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// paid is the Spaces state shows paid for, by id, oldest first.
+func paid(state *apiv1.GetStateResponse) []string {
+	var ids []string
+	for _, s := range state.GetSpaces() {
+		if s.GetEntitlement() != nil {
+			ids = append(ids, s.GetId())
+		}
+	}
+	return ids
 }
 
 // A device that holds the current ETag gets 304 Not Modified, and one whose state changed since gets the new state
-// under a new ETag, the version quoted. Another user's change leaves the caller's ETag as it was.
+// under a new ETag, the version quoted while no paid period ends. Another user's change leaves the caller's ETag as it
+// was.
 func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -83,42 +165,40 @@ func TestGetStateAnswersNotModifiedUntilTheStateChanges(t *testing.T) {
 		sessions[user] = token
 	}
 	ana := sessions["ana"]
-	first, etag, err := getState(ctx, states, ana, "")
+	first, header, err := getState(ctx, states, ana, "")
+	etag := header.Get("Etag")
 	if err != nil || first == nil || first.GetUserId() != "ana" || len(first.GetSpaces()) != 0 ||
-		etag != state.ETag(first.GetStateVersion()) {
+		etag != state.ETag(first.GetStateVersion(), time.Time{}) {
 		t.Fatalf("a first GetState = %v, ETag %q, %v; want ana's empty state under its version", first, etag, err)
 	}
-	if again, same, err := getState(ctx, states, ana, etag); err != nil || again != nil || same != etag {
-		t.Errorf("GetState with the current ETag = %v, ETag %q, %v; want Not Modified", again, same, err)
+	if again, header, err := getState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
+		t.Errorf("GetState with the current ETag = %v, ETag %q, %v; want Not Modified", again, header.Get("Etag"), err)
 	}
 
-	bens, _ := as(ctx, sessions["ben"])
-	if _, err := spacesClient.Create(bens, &apiv1.SpaceServiceCreateRequest{
-		SpaceId: "00000000-0000-4000-8000-00000000000b", Name: "Ben's", Plan: apiv1.Plan_PLAN_PERSONAL, SelectAll: true,
-	}); err != nil {
+	if err := create(ctx, spacesClient, sessions["ben"], "00000000-0000-4000-8000-00000000000b", chatB,
+		true); err != nil {
 		t.Fatal(err)
 	}
-	if again, same, err := getState(ctx, states, ana, etag); err != nil || again != nil || same != etag {
-		t.Errorf("after another user's change, ana's GetState = %v, ETag %q, %v; want Not Modified", again, same, err)
+	if again, header, err := getState(ctx, states, ana, etag); err != nil || again != nil || header.Get("Etag") != etag {
+		t.Errorf("after another user's change, ana's GetState = %v, ETag %q, %v; want Not Modified", again,
+			header.Get("Etag"), err)
 	}
 
-	anas, _ := as(ctx, ana)
-	if _, err := spacesClient.Create(anas, &apiv1.SpaceServiceCreateRequest{
-		SpaceId: space, Name: "Family", Plan: apiv1.Plan_PLAN_TEAM,
-		Chats: &apiv1.Chats{Keys: []string{chatkey.Of("testnet", "login", "a")}},
-	}); err != nil {
+	if err := create(ctx, spacesClient, ana, space, chatA, false); err != nil {
 		t.Fatal(err)
 	}
-	changed, newer, err := getState(ctx, states, ana, etag)
-	if err != nil || changed == nil || newer == etag || newer != state.ETag(changed.GetStateVersion()) ||
+	changed, header, err := getState(ctx, states, ana, etag)
+	newer := header.Get("Etag")
+	if err != nil || changed == nil || newer == etag || newer != state.ETag(changed.GetStateVersion(), time.Time{}) ||
 		changed.GetStateVersion() <= first.GetStateVersion() || len(changed.GetSpaces()) != 1 ||
 		changed.GetSpaces()[0].GetId() != space || len(changed.GetSpaces()[0].GetChats()) != 1 {
 		t.Fatalf("after ana's Create, GetState with the old ETag = %v, ETag %q, %v; want her Space under a later "+
 			"version", changed, newer, err)
 	}
-	if again, same, err := getState(ctx, states, ana, `"0", W/`+newer); err != nil || again != nil || same != newer {
+	if again, header, err := getState(ctx, states, ana, `"0", W/`+newer); err != nil || again != nil ||
+		header.Get("Etag") != newer {
 		t.Errorf("GetState with a list holding the current ETag, weak = %v, ETag %q, %v; want Not Modified", again,
-			same, err)
+			header.Get("Etag"), err)
 	}
 }
 
@@ -134,15 +214,154 @@ func TestGetStateOverPostAnswersTheState(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL)
-	res, etag, err := getState(ctx, post, token, state.ETag(0))
-	if err != nil || res == nil || etag != state.ETag(0) {
-		t.Errorf("GetState over POST with the current ETag = %v, ETag %q, %v; want the state", res, etag, err)
+	unchanged := state.ETag(0, time.Time{})
+	res, header, err := getState(ctx, post, token, unchanged)
+	if err != nil || res == nil || header.Get("Etag") != unchanged {
+		t.Errorf("GetState over POST with the current ETag = %v, ETag %q, %v; want the state", res, header.Get("Etag"),
+			err)
+	}
+}
+
+// A paid period's end changes GetState's answer and its ETag with no write: the ETag a device holds answers anew,
+// without the Space that lapsed and what it funded, under the same version. Select All is funded as Select All while
+// its Space is paid for, and a Space never paid for funds none of its chats. Each answer's max-age stops at the next
+// end, a 304's too.
+func TestALapseChangesTheAnswerAndItsETagWithNoWrite(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		f := control.Open(t)
+		ts := apitest.ServeInMemory(t, mux(f), logging.New(io.Discard))
+		states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
+		spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
+		ana, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		if err := lapsing(ctx, f, spacesClient, ana, start); err != nil {
+			t.Fatal(err)
+		}
+		var version uint64
+		etag := ""
+		for _, step := range []struct {
+			name      string
+			at        time.Duration // from start
+			anew      bool          // whether it answers the state, or Not Modified
+			paid      []string
+			selectAll bool
+			keys      []string
+			until     time.Duration // the earliest end it counts, from start; 0 for none
+			maxAge    time.Duration
+		}{
+			{"the first read", 0, true, []string{space, work, club}, true, nil, time.Hour, state.MaxAge},
+			{"again at once", 0, false, nil, false, nil, time.Hour, state.MaxAge},
+			{"90.5 s before the first end", time.Hour - 90500*time.Millisecond, false, nil, false, nil, time.Hour,
+				90 * time.Second},
+			{"once the first Space lapses, though Select All funds the same", time.Hour, true, []string{work, club},
+				true, nil, 2 * time.Hour, state.MaxAge},
+			{"once Select All's Space lapses", 2 * time.Hour, true, []string{club}, false, []string{chatC},
+				3 * time.Hour, state.MaxAge},
+			{"once the last end passes", 3 * time.Hour, true, nil, false, nil, 0, state.MaxAge},
+			{"later, with no end to come", 4 * time.Hour, false, nil, false, nil, 0, state.MaxAge},
+		} {
+			time.Sleep(time.Until(start.Add(step.at)))
+			res, header, err := getState(ctx, states, ana, etag)
+			if err != nil {
+				t.Fatalf("%s: %v", step.name, err)
+			}
+			until := time.Time{}
+			if step.until > 0 {
+				until = start.Add(step.until)
+			}
+			if !step.anew {
+				if res != nil || header.Get("Etag") != etag {
+					t.Errorf("%s: GetState with the ETag held = %v, ETag %q; want Not Modified", step.name, res,
+						header.Get("Etag"))
+				}
+			} else {
+				if version == 0 {
+					version = res.GetStateVersion()
+				}
+				if res == nil || res.GetStateVersion() != version || header.Get("Etag") == etag ||
+					header.Get("Etag") != state.ETag(version, until) {
+					t.Fatalf("%s: GetState with ETag %q = %v, ETag %q; want the state anew at version %d, under %s",
+						step.name, etag, res, header.Get("Etag"), version, state.ETag(version, until))
+				}
+				if !slices.Equal(paid(res), step.paid) || res.GetFunded().GetSelectAll() != step.selectAll ||
+					!slices.Equal(res.GetFunded().GetKeys(), step.keys) {
+					t.Errorf("%s: GetState shows %q paid for, funding %v; want %q paid for, Select All %v and keys %q",
+						step.name, paid(res), res.GetFunded(), step.paid, step.selectAll, step.keys)
+				}
+				etag = header.Get("Etag")
+			}
+			if got := maxAge(header); got != step.maxAge || step.until > 0 && got > time.Until(until) {
+				t.Errorf("%s: max-age %v; want %v, never past the earliest end, %v away", step.name, got, step.maxAge,
+					time.Until(until))
+			}
+		}
+	})
+}
+
+// An answer's max-age is MaxAge, or the time to the earliest end of a paid period it counts, in whole seconds rounded
+// down, whichever is less: never past that end. A period that ended counts for nothing, nor does one with no end.
+func TestMaxAgeNeverPassesTheEarliestEnd(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		ends []time.Duration // each Space's paid period, ending this long from now; 0 for no end
+		want time.Duration
+	}{
+		"no Space":                              {nil, state.MaxAge},
+		"a period with no end":                  {[]time.Duration{0}, state.MaxAge},
+		"the earliest end beyond MaxAge":        {[]time.Duration{3 * time.Hour, time.Hour}, state.MaxAge},
+		"the earliest end within MaxAge":        {[]time.Duration{3 * time.Hour, 90500 * time.Millisecond}, 90 * time.Second},
+		"an end under a second away":            {[]time.Duration{500 * time.Millisecond}, 0},
+		"an end that passed beside one to come": {[]time.Duration{-time.Hour, 90 * time.Second}, 90 * time.Second},
+		"no end beside one to come":             {[]time.Duration{0, 90 * time.Second}, 90 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				f := control.Open(t)
+				ts := apitest.ServeInMemory(t, mux(f), logging.New(io.Discard))
+				states := apiv1connect.NewStateServiceClient(ts.Client(), ts.URL, connect.WithHTTPGet())
+				spacesClient := apiv1connect.NewSpaceServiceClient(ts.Client(), ts.URL)
+				ana, _, err := storetest.SignedIn(ctx, f, "ana", apiv1.Provider_PROVIDER_DEV)
+				if err != nil {
+					t.Fatal(err)
+				}
+				earliest := time.Duration(0)
+				for i, end := range tc.ends {
+					id := "00000000-0000-4000-8000-0000000000" + strconv.Itoa(10+i)
+					if err := create(ctx, spacesClient, ana, id, chatA, false); err != nil {
+						t.Fatal(err)
+					}
+					if end == 0 {
+						err = f.Write(ctx, func(tx *sql.Tx) error { return controldb.New(tx).GrantEntitlement(ctx, id) })
+					} else {
+						err = storetest.PaidUntil(ctx, f, id, time.Now().Add(end))
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if end > 0 && (earliest == 0 || end < earliest) {
+						earliest = end
+					}
+				}
+				_, header, err := getState(ctx, states, ana, "")
+				if got := maxAge(header); err != nil || got != tc.want || earliest > 0 && got > earliest {
+					t.Errorf("max-age %v, %v; want %v, never past the earliest end, %v away", got, err, tc.want, earliest)
+				}
+			})
+		})
 	}
 }
 
 // If-None-Match names the ETag when any tag of its list does, weak or strong, or when it is "*".
 func TestMatches(t *testing.T) {
 	t.Parallel()
+	etag := state.ETag(7, time.Time{})
 	for header, want := range map[string]bool{
 		`"7"`:              true,
 		`W/"7"`:            true,
@@ -157,8 +376,8 @@ func TestMatches(t *testing.T) {
 	} {
 		t.Run(header, func(t *testing.T) {
 			t.Parallel()
-			if got := state.Matches(header, state.ETag(7)); got != want {
-				t.Errorf("Matches(%q, %s) = %v, want %v", header, state.ETag(7), got, want)
+			if got := state.Matches(header, etag); got != want {
+				t.Errorf("Matches(%q, %s) = %v, want %v", header, etag, got, want)
 			}
 		})
 	}

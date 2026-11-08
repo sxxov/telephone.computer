@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +179,73 @@ func TestCheckAdmitsEachActionOnlyWhenItsRuleHolds(t *testing.T) {
 	}
 }
 
+// seen is what user sees of their Spaces at the moment at, read through f.
+func seen(ctx context.Context, f *sqltx.File, user string, at time.Time) (v authz.View, err error) {
+	err = f.Read(ctx, func(tx *sql.Tx) (err error) {
+		v, err = authz.Spaces(ctx, tx, user, at)
+		return err
+	})
+	return v, err
+}
+
+// What a user's Spaces fund at a moment: Select All as Select All, else the chats they assigned to a Space paid for
+// then, each once; never a chat of a Space not paid for, or whose period has ended. The earliest end it counts is the
+// soonest a paid Space of theirs lapses.
+func TestSpacesFundsWhatPaidSpacesAssignAtThatMoment(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if err := spaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		user      string
+		at        time.Time
+		selectAll bool
+		keys      []string
+		until     time.Time
+	}{
+		"Select All is funded as Select All, not as a list": {ana, now, true, nil, until2100},
+		"once Select All's Space lapses, the chats assigned one by one": {ana, until2100, false, []string{shared},
+			time.Time{}},
+		"a Space not paid for, or lapsed, funds none of its chats": {ben, now, false, nil, time.Time{}},
+		"one in no Space is funded nothing":                        {eve, now, false, nil, time.Time{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			v, err := seen(t.Context(), f, tc.user, tc.at)
+			if err != nil || v.Funded.GetSelectAll() != tc.selectAll || !slices.Equal(v.Funded.GetKeys(), tc.keys) ||
+				!v.Until.Equal(tc.until) {
+				t.Errorf("at %v, %s's Spaces fund %v until %v, %v; want Select All %v, keys %q, until %v", tc.at, tc.user,
+					v.Funded, v.Until, err, tc.selectAll, tc.keys, tc.until)
+			}
+		})
+	}
+}
+
+// What a user's Spaces fund now is what Check admits Process for now, chat by chat.
+func TestWhatSpacesFundsIsWhatProcessAdmits(t *testing.T) {
+	t.Parallel()
+	f := control.Open(t)
+	if err := spaces(t.Context(), f); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{ana, ben, eve} {
+		v, err := seen(t.Context(), f, user, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, chat := range []string{shared, kept, bens} {
+			funded := v.Funded.GetSelectAll() || slices.Contains(v.Funded.GetKeys(), chat)
+			_, err := authztest.Check(t.Context(), f, user, authz.Process, authz.Resource{Chat: chat})
+			if admitted := err == nil; admitted != funded || err != nil && !errors.Is(err, authz.ErrNotFunded) {
+				t.Errorf("%s's Spaces fund %v, and Check(Process) of %s answers %v; want them to agree", user,
+					v.Funded, chat, err)
+			}
+		}
+	}
+}
+
 // What a user sees of their Spaces: each, oldest first, with every member, their own role and Select All, how long it
 // is paid for while it is, and only their own chats assigned one by one.
 func TestSpacesShowsAUserTheirOwn(t *testing.T) {
@@ -186,12 +254,9 @@ func TestSpacesShowsAUserTheirOwn(t *testing.T) {
 	if err := spaces(t.Context(), f); err != nil {
 		t.Fatal(err)
 	}
-	view := func(user string) (spaces []*apiv1.Space, err error) {
-		err = f.Read(t.Context(), func(tx *sql.Tx) (err error) {
-			spaces, err = authz.Spaces(t.Context(), tx, user)
-			return err
-		})
-		return spaces, err
+	view := func(user string) ([]*apiv1.Space, error) {
+		v, err := seen(t.Context(), f, user, time.Now())
+		return v.Spaces, err
 	}
 	bensView, err := view(ben)
 	if err != nil {
