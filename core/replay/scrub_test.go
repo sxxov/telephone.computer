@@ -221,7 +221,7 @@ func TestIntegersThatReadAsTimesAreRebasedAndIDsMap(t *testing.T) {
 	if image.GetFileLength() != 1_500_000_000 || image.GetHeight() == uint32(real.Unix()) {
 		t.Errorf("a 1.5 GB file's length became %d; a height of a time's size stayed %d", image.GetFileLength(), image.GetHeight())
 	}
-	if got := scrubber.integer(real.Unix(), field{path: "x.when", name: "when"}, 1<<31-1); got != 0 {
+	if got := scrubber.integer(real.Unix(), field{path: "x.when", name: "when"}, math.MaxInt32); got != 0 {
 		t.Errorf("a time in a signed 32-bit field became %d, which cannot be a rebased time", got)
 	}
 	if first, second := scrubber.integer(100012345678901, field{name: "whatsappBizAcctFbid"}, 1<<63-1),

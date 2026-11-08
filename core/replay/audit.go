@@ -148,7 +148,7 @@ const minPhoneNumber = 1e8
 
 // realTime flags n if it reads as a real time, unless the reviewed list makes its field a size and n is one.
 func (a *audit) realTime(n int64, f field, limit uint64) {
-	if limit >= math.MaxInt32 && readsAsRealTime(n) && (!a.sizes[f.path] || n >= maxSize) {
+	if limit >= minTimeLimit && readsAsRealTime(n) && (!a.sizes[f.path] || n >= maxSize) {
 		a.flag(f.path, "a number that reads as a real time", strconv.FormatInt(n, 10))
 	}
 }

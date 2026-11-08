@@ -62,7 +62,7 @@ func isSizeName(name string) bool {
 }
 
 // integerRule decides an integer's treatment. limit is the largest value its
-// type holds; an integer under 32 bits cannot be a time. The empty treatment
+// type holds; under minTimeLimit it cannot be a time. The empty treatment
 // is structure (a length, a count, an enumeration, a duration): it stays.
 func integerRule(f field, n int64, limit uint64) treatment {
 	switch {
@@ -72,9 +72,9 @@ func integerRule(f field, n int64, limit uint64) treatment {
 		return zeroValue
 	case isIDField(f):
 		return mapID
-	case isTimeField(f) && (n >= 1e8 || n <= -1e8):
+	case isTimeField(f) && (n >= minUnixSeconds || n <= -minUnixSeconds):
 		return rebaseTime
-	case limit < 1<<31-1 || !readsAsRealTime(n):
+	case limit < minTimeLimit || !readsAsRealTime(n):
 		return ""
 	case isSizeName(f.name) && n < maxSize:
 		return keepSize

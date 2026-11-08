@@ -22,6 +22,26 @@ var Epoch = time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC)
 // A real WhatsApp time falls between these years; a scrubbed one never does.
 const firstRealYear, lastRealYear = 2009, 2060
 
+// A Unix time's magnitude says its unit. A time in seconds is at least
+// minUnixSeconds, which is 1973: whatsmeow writes no earlier time but its
+// "unset", and a smaller integer is a duration, a count or a flag (-1 for
+// "forever"). Each finer unit starts a thousand times higher, where the
+// coarser one would reach past the year 5000. Nanoseconds end at
+// maxUnixNanos (2065): an integer above it reads as no time.
+const (
+	minUnixSeconds = 1e8
+	minUnixMillis  = 1e11
+	minUnixMicros  = 1e14
+	minUnixNanos   = 1e17
+	maxUnixNanos   = 3e18
+)
+
+// minTimeLimit is the least type limit (the largest value an integer type
+// holds) that can hold a time: a signed 32-bit integer's, whose seconds reach
+// 2038. An integer of a narrower type is never a time, so the scrub leaves
+// it and the review does not read it as one.
+const minTimeLimit = math.MaxInt32
+
 // Scrubber turns an observed value into a copy of the same type that is safe
 // to commit. Every string and bytes field is transformed unless a rule names
 // it a structural token and its value validates as one; identifiers and key
@@ -202,22 +222,23 @@ func (s *Scrubber) idNumber(n, limit uint64) uint64 {
 // times.
 func (s *Scrubber) rebaseUnix(n int64) (int64, bool) {
 	switch {
-	case n >= 1e8 && n < 1e11:
+	case n >= minUnixSeconds && n < minUnixMillis:
 		return Epoch.Unix() + n - s.base.Unix(), true
-	case n >= 1e11 && n < 1e14:
+	case n >= minUnixMillis && n < minUnixMicros:
 		return Epoch.UnixMilli() + n - s.base.UnixMilli(), true
-	case n >= 1e14 && n < 1e17:
+	case n >= minUnixMicros && n < minUnixNanos:
 		return Epoch.UnixMicro() + n - s.base.UnixMicro(), true
-	case n >= 1e17 && n < 3e18:
+	case n >= minUnixNanos && n < maxUnixNanos:
 		return Epoch.UnixNano() + n - s.base.UnixNano(), true
 	}
 	return n, false
 }
 
 // time moves a time onto Epoch, in UTC so no time zone survives. The zero
-// time and times before 1973 (whatsmeow's "unset") stay as they are.
+// time and times before minUnixSeconds (whatsmeow's "unset") stay as they
+// are.
 func (s *Scrubber) time(at time.Time, f field) time.Time {
-	if at.IsZero() || at.Unix() < 1e8 {
+	if at.IsZero() || at.Unix() < minUnixSeconds {
 		return at
 	}
 	s.note(rebaseTime, f.path)
