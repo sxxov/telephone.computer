@@ -41,9 +41,12 @@ var Bounds = map[string]string{
 	"ContextMessages": windowPkg,
 	"MediaBytesMax":   windowPkg,
 	"MessagesMax":     windowPkg,
+	"NameMax":         windowPkg,
 	"ParticipantsMax": windowPkg,
 	"QueryMaxLength":  searchtextPkg,
+	"TextMax":         windowPkg,
 	"TokensMax":       windowPkg,
+	"WaitMax":         windowPkg,
 }
 
 // MediaBytes is the 16 MiB media bound, however it is spelled.
