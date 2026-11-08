@@ -6,8 +6,10 @@
 package direct
 
 import (
+	"context"
 	"errors"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,6 +23,13 @@ func Transport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	return t
+}
+
+// Dial returns a dial function for a transport whose host must answer fast: it gives up connecting after timeout,
+// and keeps a connection alive as DefaultTransport's does. A client sets it as its transport's DialContext, so a
+// package that sends content needs no import of net, which would let it open any socket.
+func Dial(timeout time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
+	return (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second}).DialContext
 }
 
 // RetryAfter is how long an answer's standard Retry-After asks to wait: its delay-seconds, digits only (RFC 9110

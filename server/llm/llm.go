@@ -10,7 +10,6 @@ package llm
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"time"
 
@@ -86,7 +85,7 @@ func New(client *http.Client, key sensitive.Secret, ledger Ledger) *Gateway {
 // connections enough for the calls it makes at once to one host.
 func transport() *http.Transport {
 	t := direct.Transport()
-	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	t.DialContext = direct.Dial(10 * time.Second)
 	t.MaxIdleConns, t.MaxIdleConnsPerHost = 64, 64
 	return t
 }
