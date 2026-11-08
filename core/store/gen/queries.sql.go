@@ -1681,8 +1681,9 @@ type UploadPendingParams struct {
 	ID        int64
 }
 
-// UploadPending records that the server named when to upload a window again, under the key it was uploaded with: it
-// accepted the window with no receipt yet, or asked for it later.
+// UploadPending records when to upload a window again as a time the server named, under the key it was uploaded with:
+// it accepted the window with no receipt yet, asked for it later, or serves no uploads yet (Unimplemented), for which
+// the core waits its longest backoff.
 func (q *Queries) UploadPending(ctx context.Context, arg UploadPendingParams) error {
 	_, err := q.db.ExecContext(ctx, uploadPending, arg.WindowKey, arg.NextAt, arg.ID)
 	return err

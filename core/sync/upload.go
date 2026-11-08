@@ -26,8 +26,8 @@ const (
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
 // After a Kick it first makes due each window a failed upload holds back. A chat the server refuses as in no active
 // Space ends it, and has Run read the server's state before its next pass (stale): a newer state forgets each chat it
-// no longer assigns, so no other chat's window is refused alike. Signed out, it forgets every window and plan
-// (signedOut).
+// no longer assigns, so no other chat's window is refused alike. An upload that could not reach the server ends it with
+// errUnreachable, once the failure is recorded. Signed out, it forgets every window and plan (signedOut).
 func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) error {
 	if s.retry.Swap(false) {
 		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
@@ -47,8 +47,6 @@ func (s *Sync) upload(ctx context.Context, keys, etag string, foreground bool) e
 	}
 	for _, u := range due {
 		switch err := s.uploadOne(ctx, u, etag, foreground); {
-		case errors.Is(err, errUnreachable):
-			return nil
 		case errors.Is(err, errNotAssigned):
 			s.stale.Store(true)
 			return nil
@@ -98,9 +96,10 @@ var (
 // The answer decides when that is: when the server asked (asked), or after a backoff that doubles with each failure
 // in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
 // window would fail alike; so does a server that serves no uploads (Unimplemented, as before the memory pipeline
-// does), which waits backoffMax, so windows do not go over and over to a server that makes no memories of them. An
-// upload never made, because the pass ended or the device cannot authenticate, ends it with the window as it was. A
-// refusal of the chat as in no active Space holds it (refuseChat) and ends the pass.
+// does), which waits backoffMax, kept as a time the server named, so that neither the next pass nor a Kick sends
+// windows over and over to a server that makes no memories of them. An upload never made, because the pass ended or
+// the device cannot authenticate, ends it with the window as it was. A refusal of the chat as in no active Space
+// holds it (refuseChat) and ends the pass.
 func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, etag string, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
@@ -125,20 +124,20 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, etag strin
 	case refused != nil && refused.Code() == connect.CodePermissionDenied:
 		return s.refuseChat(ctx, u.ChatID, etag)
 	}
-	if wait, named := asked(res, refused); named {
-		return s.store.Write(ctx, func(q *coredb.Queries) error {
-			return q.UploadPending(ctx, coredb.UploadPendingParams{WindowKey: req.WindowKey,
-				NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
-		})
-	}
+	wait, named := asked(res, refused)
 	unserved := refused != nil && refused.Code() == connect.CodeUnimplemented
-	wait := backoff.Doubling(backoffMin, backoffMax, u.Failures+1)
-	if unserved {
-		wait = backoffMax
+	switch {
+	case unserved:
+		wait, named = backoffMax, true
+	case !named:
+		wait = backoff.Doubling(backoffMin, backoffMax, u.Failures+1)
 	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
-		return q.UploadFailed(ctx, coredb.UploadFailedParams{WindowKey: req.WindowKey,
-			NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
+		next := time.Now().Add(wait).UnixMilli()
+		if named {
+			return q.UploadPending(ctx, coredb.UploadPendingParams{WindowKey: req.WindowKey, NextAt: next, ID: u.ID})
+		}
+		return q.UploadFailed(ctx, coredb.UploadFailedParams{WindowKey: req.WindowKey, NextAt: next, ID: u.ID})
 	}); err != nil {
 		return err
 	}

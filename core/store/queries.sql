@@ -308,8 +308,9 @@ ORDER BY p.id;
 -- name: AcknowledgeUpload :exec
 DELETE FROM upload WHERE id = ?;
 
--- UploadPending records that the server named when to upload a window again, under the key it was uploaded with: it
--- accepted the window with no receipt yet, or asked for it later.
+-- UploadPending records when to upload a window again as a time the server named, under the key it was uploaded with:
+-- it accepted the window with no receipt yet, asked for it later, or serves no uploads yet (Unimplemented), for which
+-- the core waits its longest backoff.
 -- name: UploadPending :exec
 UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = 0 WHERE id = @id;
 

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -48,10 +49,12 @@ func New(s *store.Store, client *Client, host corev1.PlatformHostService) *Sync 
 // processing (liveWait), so its summary arrives in the answer.
 //
 // It ends early with ctx, which bounds every call it makes, and with an upload that cannot reach the server, which
-// records the failure and is no error of the pass's; either leaves the rest due for the next pass. An upload the
-// device cannot authenticate, with a keychain it cannot read or with a session the server revoked, ends the pass with
-// its error and leaves the window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window
-// and every chat's plan, the user's who signed out.
+// records the failure and is no error of the pass's; either leaves the rest due for the next pass. After an upload that
+// could not reach the server, that pass is due no sooner than backoffMin from now, so a server that is down or serves
+// no uploads meets one window a pass, never every window due back to back. An upload the device cannot authenticate,
+// with a keychain it cannot read or with a session the server revoked, ends the pass with its error and leaves the
+// window as it was. Signed out, it ends the pass with ErrSignedOut, and forgets every window and every chat's plan, the
+// user's who signed out.
 func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (time.Time, error) {
 	select {
 	case s.turn <- struct{}{}:
@@ -66,7 +69,9 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 	if err := s.plan(ctx, keys, assigned.etag); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.upload(ctx, keys, assigned.etag, foreground); err != nil {
+	err = s.upload(ctx, keys, assigned.etag, foreground)
+	unreachable := errors.Is(err, errUnreachable)
+	if err != nil && !unreachable {
 		return time.Time{}, err
 	}
 	var next int64
@@ -76,7 +81,11 @@ func (s *Sync) Pass(ctx context.Context, assigned Assigned, foreground bool) (ti
 	}); err != nil || next == 0 {
 		return time.Time{}, err
 	}
-	return time.UnixMilli(next), nil
+	due := time.UnixMilli(next)
+	if floor := time.Now().Add(backoffMin); unreachable && due.Before(floor) {
+		due = floor
+	}
+	return due, nil
 }
 
 // zone is the device's time zone, which the host names within hostDeadline, outside any transaction. A zone the

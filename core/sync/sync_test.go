@@ -499,14 +499,18 @@ func TestAWindowCarriesNoRowOfAnotherChat(t *testing.T) {
 }
 
 // A refusal the next window would meet alike ends the pass: the next chat's window, due still, waits for the next
-// pass. That is a chat in no active Space, since the device's state is behind the server's; a server that serves no
-// uploads yet; and a server that cannot be reached.
+// pass. That is a chat in no active Space, since the device's state is behind the server's, and the next pass, which
+// reads it again, is due at once; and a server that serves no uploads yet, or cannot be reached, whose next pass is due
+// backoffMin later, so the windows due go one a pass rather than back to back.
 func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 	t.Parallel()
-	for name, code := range map[string]connect.Code{
-		"a chat in no active Space":       connect.CodePermissionDenied,
-		"a server that serves no uploads": connect.CodeUnimplemented,
-		"a server that is down":           connect.CodeUnavailable,
+	for name, tc := range map[string]struct {
+		code connect.Code
+		next time.Duration // from the refusal
+	}{
+		"a chat in no active Space":       {code: connect.CodePermissionDenied},
+		"a server that serves no uploads": {code: connect.CodeUnimplemented, next: backoffMin},
+		"a server that is down":           {code: connect.CodeUnavailable, next: backoffMin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -521,7 +525,7 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				refusal, err := httpstub.ConnectError(connect.NewError(code, errors.New("refused")))
+				refusal, err := httpstub.ConnectError(connect.NewError(tc.code, errors.New("refused")))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -530,13 +534,39 @@ func TestARefusalTheNextWindowWouldMeetEndsThePass(t *testing.T) {
 					windowtest.Server+apiv1connect.ChatServiceUploadWindowProcedure, anyWindow, refusal))
 				next, err := syncOf(s, stub.Transport, windowtest.Host{Token: "t"}).Pass(t.Context(),
 					assigned(other, windowtest.ChatKey), true)
-				if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now()) {
-					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the other window due now", next, err,
-						sent)
+				if sent := len(httpstub.SentTo(stub)); err != nil || sent != 1 || !next.Equal(time.Now().Add(tc.next)) {
+					t.Errorf("Pass = %v, %v after %d uploads; want one upload, and the next pass due in %v", next, err,
+						sent, tc.next)
 				}
 			})
 		})
 	}
+}
+
+// A server that serves no uploads (Unimplemented) is sent the window again backoffMax later, a wait kept as one the
+// server named: a Kick, as when the device is back online, leaves it, so no return online sends every window again.
+func TestAKickLeavesTheWaitOfAServerThatServesNoUploads(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{windowtest.ChatKey}, arrived("M1")...)); err != nil {
+			t.Fatal(err)
+		}
+		unserved, err := windowtest.Refuse(uploaded("M1"), connect.CodeUnimplemented, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused := time.Now()
+		stub := httpstub.New(t, unserved)
+		windows := syncOf(s, stub.Transport, windowtest.Host{Token: "t"})
+		_, err1 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
+		windows.Kick()
+		next, err2 := windows.Pass(t.Context(), assigned(windowtest.ChatKey), true)
+		if err := errors.Join(err1, err2); err != nil || uploads(stub) != 1 || !next.Equal(refused.Add(backoffMax)) {
+			t.Errorf("after a Kick, Pass = %v, %v after %d uploads; want the one upload, and the window due in %v",
+				next, err, uploads(stub), backoffMax)
+		}
+	})
 }
 
 // Windows upload live before history, the most recently active chat first; a chat's live windows oldest first, and

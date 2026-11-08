@@ -47,7 +47,8 @@ func (s *Sync) Run(ctx context.Context) {
 
 // Kick starts Run's next pass at once, as when the device is back online, after Run reads the server's state again,
 // and makes the next pass, Run's or any other, upload at once each window a failed upload holds back: the failure was
-// most likely the network's. A window the server named a time for keeps it. Kick never waits.
+// most likely the network's. A window the server named a time for keeps it, and so does one a server that serves no
+// uploads holds back (uploadOne). Kick never waits.
 func (s *Sync) Kick() {
 	s.retry.Store(true)
 	s.stale.Store(true)
