@@ -38,6 +38,10 @@ gradlePlugin {
             id = "telephone.android.benchmark"
             implementationClass = "BenchmarkConvention"
         }
+        register("preview-snapshots") {
+            id = "telephone.android.preview-snapshots"
+            implementationClass = "PreviewSnapshotsConvention"
+        }
         register("jvm") {
             id = "telephone.jvm"
             implementationClass = "JvmConvention"

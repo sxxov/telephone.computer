@@ -44,7 +44,8 @@ description: Write a test of product code: a Go unit or server test that fakes t
   Turbine) and `ios/Packages/CoreClient/Tests/CoreClientTests/WireTests.swift#sendDecodesTheCoresAnswer` (Swift Testing)
   read what `tools/codegen/dispatch_test.go#TestWireBytesTheAppsDecode` and
   `core/store/diff_test.go#TestTheGoldenHoldsEachDiffTheAppsApply` write.
-- Android L3, Roborazzi: `android/build-logic/src/main/kotlin/FeatureConvention.kt`; `mise run test:android-l3`.
+- Android L3, Roborazzi: `android/build-logic/src/main/kotlin/PreviewSnapshotsConvention.kt`;
+  `mise run test:android-l3`.
 
 ## Done when
 - The test fails without the change and passes with it, and `mise run check` (client tests too) passes within 30 s.
