@@ -84,6 +84,9 @@ var values = []struct {
 	// fmt prints the outer error's Error() for every verb, %x as hex, which holds Redacted's bytes but not its text.
 	{"an Err wrapped again", fmt.Errorf("upstream: %w", failure), false},
 	{"an Err in a slice", []error{failure}, true},
+	// An error of a value type prints by reflection what it quotes, as xml's does an element's name from its input.
+	{"an Err held by value in an unexported field", struct{ failed Err }{*NewErr(
+		xml.UnmarshalError("expected element type <window> but have <" + textContent + ">")).(*Err)}, false},
 }
 
 func TestFormattingPrintsRedacted(t *testing.T) {

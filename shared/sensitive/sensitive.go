@@ -6,9 +6,10 @@
 // Wrapping is allowed anywhere. The only ways back are RevealText, RevealMedia and RevealSecret. They are functions,
 // not methods, so that no interface or type constraint can reach them: every unwrap names one of them. No method of
 // this package returns what a value holds; Len returns only a length. An Err is the one value that keeps another:
-// errors.Is and errors.As see the error it wraps, and errors.As hands it back to a target of its type or of any
-// interface it implements, such as interface{ Unwrap() error }, whose text then prints. Err is to refuse such targets
-// before raw content reaches the server.
+// errors.Is sees the error it wraps, and errors.As and errors.AsType hand it back only into a target of a concrete
+// type the caller names, such as *url.Error; a target of an interface, which names no type, is refused. A concrete
+// type's error may still quote content, in its text or its fields (a *strconv.NumError keeps its input), and only
+// review keeps code that names one from printing it.
 //
 // No two of the types share a shape, so none converts into another: a Text is never a Secret, nor a Secret a Text.
 //
@@ -26,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 )
 
 // Redacted is what every sensitive value prints, logs and encodes as.
@@ -132,7 +134,9 @@ func (secret Secret) Len() int { return len(RevealSecret(secret)) }
 // tell a deadline from a refusal without its text ever reaching a log. The zero Err wraps nothing.
 type Err struct {
 	redacted
-	err error
+	// wrapped is a closure for the reasons Text's reveal is: an error of a value type, such as xml.UnmarshalError,
+	// prints by reflection what it quotes, and == on two Errs would compare their errors.
+	wrapped func() error
 }
 
 // NewErr wraps err, which may quote content, or returns nil for a nil err.
@@ -140,14 +144,29 @@ func NewErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	return &Err{err: err}
+	return &Err{wrapped: func() error { return err }}
 }
 
 // Error implements error.
 func (*Err) Error() string { return Redacted }
 
 // Is reports whether the wrapped error is target, or wraps it, for errors.Is.
-func (e *Err) Is(target error) bool { return errors.Is(e.err, target) }
+func (e *Err) Is(target error) bool { return errors.Is(e.cause(), target) }
 
-// As finds the first error in the wrapped error's chain that matches target, for errors.As.
-func (e *Err) As(target any) bool { return errors.As(e.err, target) }
+// As finds the first error in the wrapped error's chain that matches target, for errors.As and errors.AsType, when
+// target, a non-nil pointer as they ensure, points to a concrete type. It refuses a pointer to an interface: that names
+// no type, and would take whichever error in the chain first has the interface's methods, whose text prints.
+func (e *Err) As(target any) bool {
+	if reflect.TypeOf(target).Elem().Kind() == reflect.Interface {
+		return false
+	}
+	return errors.As(e.cause(), target)
+}
+
+// cause is the wrapped error, or nil for the zero Err.
+func (e *Err) cause() error {
+	if e.wrapped == nil {
+		return nil
+	}
+	return e.wrapped()
+}
