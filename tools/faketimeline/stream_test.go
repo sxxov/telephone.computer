@@ -20,6 +20,10 @@ import (
 // coreSQLite is the template of the files the stream's chat is written into: migrated core.sqlite, by core/store.
 var coreSQLite = sqlitetest.New(store.Open)
 
+// testRows is what a test's chat grows to: enough rows for every kind of event, where the spikes' chat costs seconds
+// of CPU, as ObserveTimeline reads the whole chat again after each event.
+const testRows = 1000
+
 // The file decodes to the frames: a snapshot of the newest rows, then updates, none of them a snapshot, of every kind.
 // The chat they were observed from ends with exactly the rows asked for: a fresh ObserveTimeline's snapshot holds each
 // key once, in time order, and a name for every sender but the user.
@@ -29,9 +33,9 @@ func TestTheFileHoldsWhatTheStoreSentWhileTheChatGrewToItsRows(t *testing.T) {
 		seed uint64
 		rows int
 	}{
-		"the spikes' stream": {seed: spikeSeed, rows: spikeRows},
-		"another seed":       {seed: 7, rows: 1000},
-		"a small chat":       {seed: 3, rows: 2 * pageRows},
+		"the spikes' seed": {seed: spikeSeed, rows: testRows},
+		"another seed":     {seed: 7, rows: testRows},
+		"a small chat":     {seed: 3, rows: 2 * pageRows},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -92,7 +96,7 @@ func TestTheSameSeedWritesTheSameBytes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		file := func(seed uint64) []byte {
-			frames, err := Generate(t.Context(), coreSQLite.Open(t), seed, 1000)
+			frames, err := Generate(t.Context(), coreSQLite.Open(t), seed, testRows)
 			var b bytes.Buffer
 			if err := errors.Join(err, Write(&b, frames)); err != nil {
 				t.Fatal(err)
