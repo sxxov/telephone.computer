@@ -949,6 +949,17 @@ func (q *Queries) ReadPartsTo(ctx context.Context, arg ReadPartsToParams) error 
 	return err
 }
 
+const retryFailedUploads = `-- name: RetryFailedUploads :exec
+UPDATE upload SET next_at = ?1 WHERE failures > 0 AND next_at > ?1
+`
+
+// RetryFailedUploads makes each window a failed upload holds back due by now, as when the device is back online. A
+// window the server named a time for keeps it.
+func (q *Queries) RetryFailedUploads(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, retryFailedUploads, now)
+	return err
+}
+
 const searchMessages = `-- name: SearchMessages :many
 SELECT m.rowid FROM message AS m
 WHERE m.rowid IN (SELECT message_fts.rowid FROM message_fts WHERE message_fts.text MATCH ?1)
@@ -1500,8 +1511,8 @@ type UploadPendingParams struct {
 	ID        int64
 }
 
-// UploadPending records that the server accepted a window it has no receipt for yet, under the key it was uploaded
-// with, and when to upload it again.
+// UploadPending records that the server named when to upload a window again, under the key it was uploaded with: it
+// accepted the window with no receipt yet, or asked for it later.
 func (q *Queries) UploadPending(ctx context.Context, arg UploadPendingParams) error {
 	_, err := q.db.ExecContext(ctx, uploadPending, arg.WindowKey, arg.NextAt, arg.ID)
 	return err

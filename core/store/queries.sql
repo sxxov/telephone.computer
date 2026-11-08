@@ -309,10 +309,15 @@ ORDER BY p.id;
 -- name: AcknowledgeUpload :exec
 DELETE FROM upload WHERE id = ?;
 
--- UploadPending records that the server accepted a window it has no receipt for yet, under the key it was uploaded
--- with, and when to upload it again.
+-- UploadPending records that the server named when to upload a window again, under the key it was uploaded with: it
+-- accepted the window with no receipt yet, or asked for it later.
 -- name: UploadPending :exec
 UPDATE upload SET window_key = @window_key, next_at = @next_at, failures = 0 WHERE id = @id;
+
+-- RetryFailedUploads makes each window a failed upload holds back due by now, as when the device is back online. A
+-- window the server named a time for keeps it.
+-- name: RetryFailedUploads :exec
+UPDATE upload SET next_at = @now WHERE failures > 0 AND next_at > @now;
 
 -- UploadFailed records an upload that failed, and when to try again.
 -- name: UploadFailed :exec

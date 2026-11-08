@@ -25,7 +25,16 @@ const (
 )
 
 // upload uploads up to passUploads windows of the chats of keys that are due, in DueUploads' order, one at a time.
+// After a Kick it first makes due each window a failed upload holds back.
 func (s *Sync) upload(ctx context.Context, keys string, foreground bool) error {
+	if s.retry.Swap(false) {
+		if err := s.store.Write(ctx, func(q *coredb.Queries) error {
+			return q.RetryFailedUploads(ctx, time.Now().UnixMilli())
+		}); err != nil {
+			s.retry.Store(true)
+			return err
+		}
+	}
 	var due []coredb.DueUploadsRow
 	if err := s.store.Read(ctx, func(q *coredb.Queries) (err error) {
 		due, err = q.DueUploads(ctx, coredb.DueUploadsParams{Now: time.Now().UnixMilli(), Keys: keys, Limit: passUploads})
@@ -49,10 +58,10 @@ var errUnreachable = errors.New("the server cannot be reached")
 // uploadOne uploads u as its messages stand now, and records the answer: a receipt forgets the window, and anything
 // else keeps it until its next upload. A window with no message left to cite is forgotten unsent.
 //
-// The answer decides when that is: after the delay a pending answer names, at least pendingMin; after a refusal's
-// Retry-After; or after a backoff that doubles with each failure in a row. A failure to reach the server ends the pass
-// once it is recorded, since the next window would fail alike; an upload never made, because the pass ended or the
-// device cannot authenticate, ends it with the window as it was.
+// The answer decides when that is: when the server asked (asked), or after a backoff that doubles with each failure
+// in a row, which a Kick cuts short. A failure to reach the server ends the pass once it is recorded, since the next
+// window would fail alike; an upload never made, because the pass ended or the device cannot authenticate, ends it
+// with the window as it was.
 func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground bool) error {
 	req, err := s.store.Window(ctx, u)
 	if err != nil {
@@ -73,22 +82,16 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 		return err
 	case err == nil && res.GetReceipt() != nil:
 		return s.store.Write(ctx, func(q *coredb.Queries) error { return q.AcknowledgeUpload(ctx, u.ID) })
-	case err == nil && res.GetPending() != nil:
-		wait := max(time.Duration(res.GetPending().GetRetryAfterMs())*time.Millisecond, pendingMin)
+	}
+	if wait, named := asked(res, refused); named {
 		return s.store.Write(ctx, func(q *coredb.Queries) error {
 			return q.UploadPending(ctx, coredb.UploadPendingParams{WindowKey: req.WindowKey,
 				NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
 		})
 	}
-	wait := backoff(u.Failures)
-	if refused != nil && refused.Code() == connect.CodeResourceExhausted {
-		if after := direct.RetryAfter(refused.Meta()); after >= 0 {
-			wait = after
-		}
-	}
 	if err := s.store.Write(ctx, func(q *coredb.Queries) error {
 		return q.UploadFailed(ctx, coredb.UploadFailedParams{WindowKey: req.WindowKey,
-			NextAt: time.Now().Add(wait).UnixMilli(), ID: u.ID})
+			NextAt: time.Now().Add(backoff(u.Failures)).UnixMilli(), ID: u.ID})
 	}); err != nil {
 		return err
 	}
@@ -96,6 +99,20 @@ func (s *Sync) uploadOne(ctx context.Context, u coredb.DueUploadsRow, foreground
 		return errUnreachable
 	}
 	return nil
+}
+
+// asked is how long the server asked to wait before it is sent the window again, when it named a time: a pending
+// answer's delay, at least pendingMin, or a quota refusal's Retry-After. Neither is a failure.
+func asked(res *apiv1.UploadWindowResponse, refused *connect.Error) (time.Duration, bool) {
+	if pending := res.GetPending(); pending != nil {
+		return max(time.Duration(pending.GetRetryAfterMs())*time.Millisecond, pendingMin), true
+	}
+	if refused != nil && refused.Code() == connect.CodeResourceExhausted {
+		if after := direct.RetryAfter(refused.Meta()); after >= 0 {
+			return after, true
+		}
+	}
+	return 0, false
 }
 
 // backoff is the wait after a window's failed upload that follows failures failures in a row. Ten doublings pass

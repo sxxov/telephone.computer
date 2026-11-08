@@ -3,9 +3,12 @@ package sync
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"connectrpc.com/connect"
 
 	"telephone.computer/core/store"
 	coredb "telephone.computer/core/store/gen"
@@ -14,18 +17,21 @@ import (
 )
 
 // running starts Run over s in the foreground for chatKey's chat, uploading through the strict stub of exchanges, and
-// returns its memory windows and the requests they make. stop ends Run and returns what it returned.
+// returns its memory windows and the requests they make. stop ends Run, and returns once Run has.
 func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (windows *Sync, seen *bearers,
-	stop func() error,
+	stop func(),
 ) {
 	seen = &bearers{next: httpstub.New(t, exchanges...).Transport}
 	windows = syncOf(s, seen, host{token: "t"})
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- windows.Run(ctx, func() []string { return []string{chatKey} }) }()
-	return windows, seen, func() error {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		windows.Run(ctx, func() []string { return []string{chatKey} })
+	}()
+	return windows, seen, func() {
 		cancel()
-		return <-done
+		<-done
 	}
 }
 
@@ -80,9 +86,55 @@ func TestRunUploadsWhenDueAndPacesCommits(t *testing.T) {
 				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
 			}
 		}
-		if err := stop(); !errors.Is(err, context.Canceled) {
-			t.Errorf("Run = %v, want it to end with its context", err)
+		stop()
+	})
+}
+
+// A Kick, as when the network is back, makes a window a failed upload holds back due at once; one the server named a
+// time for keeps it.
+func TestAKickRetriesWhatAFailureHeldBack(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		older := line{id: "H1", at: start.Add(-48 * time.Hour), sender: alice, text: "earlier"}
+		newer := line{id: "H2", at: start.Add(-24 * time.Hour), sender: alice, text: "later"}
+		history := apiv1.WindowKind_WINDOW_KIND_HISTORY
+		// History uploads newest first: the server has no receipt for H2's window yet, and is down for H1's.
+		h2 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(newer), Context: wires(older)}))
+		h1 := sent(keyed(&apiv1.UploadWindowRequest{Kind: history, Messages: wires(older)}))
+		accepted, err1 := answer(h2, pendingAfter(time.Minute))
+		down, err2 := refuse(h1, http.StatusServiceUnavailable, connect.CodeUnavailable, nil)
+		retried, err3 := answer(h1, receipt)
+		acknowledged, err4 := answer(h2, receipt)
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
+			t.Fatal(err)
 		}
+		s := coreSQLite.Open(t)
+		if err := s.Write(t.Context(), seeded([]string{chatKey}, older, newer)); err != nil {
+			t.Fatal(err)
+		}
+		windows, seen, stop := running(t, s, accepted, down, retried, acknowledged)
+		for _, step := range []struct {
+			name     string
+			at       time.Duration
+			kick     bool
+			requests int // so far
+		}{
+			{name: "the first pass uploads both", requests: 2},
+			{name: "back online, the window the server was down for uploads at once", at: time.Second, kick: true,
+				requests: 3},
+			{name: "the other uploads when the server asked", at: time.Minute, requests: 4},
+		} {
+			time.Sleep(time.Until(start.Add(step.at)))
+			if step.kick {
+				windows.Kick()
+			}
+			synctest.Wait()
+			if got := seen.requests(); got != step.requests {
+				t.Fatalf("%s: %d uploads so far, want %d", step.name, got, step.requests)
+			}
+		}
+		stop()
 	})
 }
 
@@ -112,8 +164,6 @@ func TestAKickPassesAtOnce(t *testing.T) {
 		if got := seen.requests(); got != 1 {
 			t.Errorf("%d uploads after the kick, want 1", got)
 		}
-		if err := stop(); !errors.Is(err, context.Canceled) {
-			t.Errorf("Run = %v, want it to end with its context", err)
-		}
+		stop()
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync/atomic"
 	"time"
 	_ "time/tzdata" // the zones the device names: iOS has no zoneinfo Go can read
 
@@ -30,6 +31,8 @@ type Sync struct {
 	turn chan struct{}
 	// kick holds a token while a Kick waits for Run.
 	kick chan struct{}
+	// retry is set from a Kick until the next pass makes what failures held back due.
+	retry atomic.Bool
 }
 
 // New returns the memory windows of core.sqlite, uploaded through client. host names the device's time zone, in which
