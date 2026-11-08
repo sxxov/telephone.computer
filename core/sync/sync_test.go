@@ -141,7 +141,6 @@ var answerCases = map[string]struct {
 	"a window the server refuses in its state is forgotten": {answer: &answered{code: connect.CodeFailedPrecondition}},
 	"a summary without a receipt keeps it for the delay asked": {answer: &answered{res: summarised(30 * time.Second)},
 		next: 30 * time.Second},
-	"no delay waits at least pendingMin":     {answer: &answered{res: pendingAfter(0)}, next: pendingMin},
 	"an answer with neither waits a backoff": {answer: &answered{res: unanswered}, next: backoffMin},
 	"a refusal for quota waits its Retry-After": {answer: &answered{code: connect.CodeResourceExhausted,
 		header: http.Header{"Retry-After": {"120"}}}, next: 2 * time.Minute},

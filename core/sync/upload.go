@@ -17,8 +17,6 @@ const (
 	// liveWait is how long a live upload in the foreground waits for its processing (RFC §7.3), so its summary
 	// arrives in the answer: within window.WaitMax.
 	liveWait = 20 * time.Second
-	// pendingMin is the soonest a window the server has no receipt for uploads again, whatever the server asks.
-	pendingMin = time.Second
 	// backoffMin is the wait after a window's first failed upload, which doubles with each failure in a row up to
 	// backoffMax.
 	backoffMin = 5 * time.Second
@@ -142,10 +140,10 @@ func (s *Sync) refuseChat(ctx context.Context, chatID int64) error {
 }
 
 // asked is how long the server asked to wait before it is sent the window again, when it named a time: a pending
-// answer's delay, at least pendingMin, or a quota refusal's Retry-After. Neither is a failure.
+// answer's delay, which the schema holds to at least a second, or a quota refusal's Retry-After. Neither is a failure.
 func asked(res *apiv1.UploadWindowResponse, refused *connect.Error) (time.Duration, bool) {
 	if pending := res.GetPending(); pending != nil {
-		return max(time.Duration(pending.GetRetryAfterMs())*time.Millisecond, pendingMin), true
+		return time.Duration(pending.GetRetryAfterMs()) * time.Millisecond, true
 	}
 	if refused != nil && refused.Code() == connect.CodeResourceExhausted {
 		if after := direct.RetryAfter(refused.Meta()); after >= 0 {
