@@ -26,8 +26,9 @@ type texts struct {
 
 var errorType = types.Universe.Lookup("error").Type()
 
-// checkTexts reports, in files, each Connect error made of what is no constant text, each sentinel declared with what
-// is none, and each sentinel assigned again or addressed, through which it may be.
+// checkTexts reports, in files, each Connect error made of what is no constant text, a constructor taken as a value,
+// whose calls no rule sees, each sentinel declared with what is none, and each sentinel assigned again or addressed,
+// through which it may be.
 func checkTexts(pass *analysis.Pass, files []*ast.File) {
 	t := &texts{pass: pass, given: map[*types.Var][]ast.Expr{}, open: map[*types.Var]bool{}, visiting: map[*types.Var]bool{}}
 	params := map[*types.Func][]*types.Var{}
@@ -54,9 +55,16 @@ func checkTexts(pass *analysis.Pass, files []*ast.File) {
 				}
 			}
 		}
+		called := map[*ast.Ident]bool{} // the identifiers that name a call's function
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch node := node.(type) {
+			case *ast.Ident:
+				if fn, ok := pass.TypesInfo.Uses[node].(*types.Func); ok && constructors[names.Full(fn)] && !called[node] {
+					pass.Reportf(node.Pos(), "connect.%s taken as a value makes a Connect error whose text no rule sees: "+
+						"call it, with constant text", fn.Name())
+				}
 			case *ast.CallExpr:
+				called[names.Ident(node.Fun)] = true
 				fn := typeutil.Callee(pass.TypesInfo, node)
 				if constructors[names.Full(fn)] && len(node.Args) == 2 && !t.constant(node.Args[1]) {
 					pass.Reportf(node.Args[1].Pos(), "connect.%s's error is text the client reads, or for an internal "+

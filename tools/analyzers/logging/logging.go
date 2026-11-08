@@ -3,8 +3,8 @@
 // generated code, this analyzer closes the routes around them:
 //   - a message is a constant, a literal or a named one, as alert.DiskFull is. Each *slog.Logger method that takes one,
 //     and each interface method of the same name and signature, is called with a constant and never taken as a value;
-//     slog.NewRecord's message and a slog.Record's are constants too. Only server/logging, whose handlers pass on the
-//     records its logger made, may give a record another record's message;
+//     slog.NewRecord, never taken as a value, takes a constant too, and a slog.Record's message is one. Only
+//     server/logging, whose handlers pass on the records its logger made, may give a record another record's message;
 //   - a logging.Name, which Attr.Kind and Attr.Set log and an error report keeps as a tag, is converted only from a
 //     constant, so it names what the code chose and never a user or a sender;
 //   - no decoder or scanner writes a Name, a Spec or a record (decoded.go): none, nor a pointer, map or slice that holds
@@ -25,7 +25,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
@@ -89,6 +88,8 @@ func run(pass *analysis.Pass) (any, error) {
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			c.checkConverted(node, stack)
 			switch node := node.(type) {
+			case *ast.Ident:
+				c.checkIdent(node, stack)
 			case *ast.SelectorExpr:
 				c.checkSelector(node, stack)
 			case *ast.CallExpr:
@@ -130,13 +131,6 @@ func reached(pkg *types.Package, path string, seen map[*types.Package]bool) *typ
 		}
 	}
 	return nil
-}
-
-// dependency reports whether pkgPath is a package of a module outside the repository and the standard library, whose
-// import paths start with a domain.
-func dependency(pkgPath string) bool {
-	first, _, _ := strings.Cut(pkgPath, "/")
-	return strings.Contains(first, ".") && !scope.Under(pkgPath, scope.Root)
 }
 
 // is reports whether t is, or points to, the type pkgPath.name.
@@ -195,12 +189,26 @@ func (c *checker) checkSelector(sel *ast.SelectorExpr, stack []ast.Node) {
 		fn.Name())
 }
 
-// called reports whether sel is the function a call calls, through parentheses.
-func called(sel *ast.SelectorExpr, stack []ast.Node) bool {
-	var child ast.Expr = sel
+// checkIdent reports slog.NewRecord taken as a value, whose message no call shows.
+func (c *checker) checkIdent(id *ast.Ident, stack []ast.Node) {
+	if fn, ok := c.pass.TypesInfo.Uses[id].(*types.Func); ok && names.Full(fn) == slogPath+".NewRecord" &&
+		!called(id, stack) {
+		c.pass.Reportf(id.Pos(), "slog.NewRecord taken as a value makes a record whose message no rule sees: call it, "+
+			"with a constant message")
+	}
+}
+
+// called reports whether expr is the function a call calls, through parentheses and a package's name.
+func called(expr ast.Expr, stack []ast.Node) bool {
+	child := expr
 	for i := len(stack) - 1; i >= 0; i-- {
 		switch parent := stack[i].(type) {
 		case *ast.ParenExpr:
+			child = parent
+		case *ast.SelectorExpr:
+			if parent.Sel != child {
+				return false
+			}
 			child = parent
 		case *ast.CallExpr:
 			return parent.Fun == child
@@ -261,27 +269,6 @@ func (c *checker) recordMessage(expr ast.Expr) bool {
 	return c.own && ok && c.field(sel, slogPath, "Record") == "Message"
 }
 
-// madeByLogging reports whether expr is what a function of server/logging returns.
-func (c *checker) madeByLogging(expr ast.Expr) bool {
-	call, ok := ast.Unparen(expr).(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	fn, ok := typeutil.Callee(c.pass.TypesInfo, call).(*types.Func)
-	return ok && fn.Pkg() != nil && fn.Pkg().Path() == loggingPath
-}
-
-// loggerType reports whether a value of type t logs: a *slog.Logger, a *log.Logger or a slog.Handler.
-func (c *checker) loggerType(t types.Type) bool {
-	if t == nil {
-		return false
-	}
-	if _, basic := t.Underlying().(*types.Basic); basic {
-		return false
-	}
-	return is(t, slogPath, "Logger") || is(t, "log", "Logger") || c.handler != nil && types.Implements(t, c.handler)
-}
-
 // field returns the name of the field sel selects when it is one of pkgPath.typeName's own, through embedding, or "".
 func (c *checker) field(sel *ast.SelectorExpr, pkgPath, typeName string) string {
 	selection := c.pass.TypesInfo.Selections[sel]
@@ -306,19 +293,6 @@ func (c *checker) field(sel *ast.SelectorExpr, pkgPath, typeName string) string 
 		}
 	}
 	return ""
-}
-
-// dependencyField returns the package and name of the field sel selects when a dependency declares it, or "".
-func (c *checker) dependencyField(sel *ast.SelectorExpr) string {
-	selection := c.pass.TypesInfo.Selections[sel]
-	if selection == nil || selection.Kind() != types.FieldVal {
-		return ""
-	}
-	v := selection.Obj().(*types.Var)
-	if v.Pkg() == nil || !dependency(v.Pkg().Path()) {
-		return ""
-	}
-	return v.Pkg().Path() + "." + v.Name()
 }
 
 func (c *checker) reportSpec(pos token.Pos) {
