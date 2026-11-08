@@ -48,10 +48,8 @@ where Row.ID: Sendable {
         private var source: UICollectionViewDiffableDataSource<Int, Row.ID>?
         private var rows: [Row.ID: Row] = [:]
         private var order: [Row.ID] = []
-        /// The glides to the bottom under way: the update that started each, when it began, and how far it had to
-        /// travel (from where it started less where it ends). UIKit does not count them as scrolling. A glide that
-        /// starts while another runs adds to it, so the list glides until the last ends.
-        private var glides: [Glide] = []
+        /// The list's glides to the bottom, which UIKit does not count as scrolling.
+        private let glide = ScrollGlide()
         /// How many updates the list has applied, and how far its glides have had to travel in all, for the probe.
         private var updates = 0
         private var glided: CGFloat = 0
@@ -147,31 +145,16 @@ where Row.ID: Sendable {
             settleAtBottom()
             let end = view.contentOffset.y
             guard abs(end - start) > 0.5 else { return }
-            view.contentOffset.y = start
-            let update = updates
-            let began = CACurrentMediaTime()
-            let before = Set(view.layer.animationKeys() ?? [])
-            let glide = Tokens.Motion.spatialGlide
-            UIView.animate(springDuration: glide.duration, bounce: glide.bounce, options: .allowUserInteraction) {
-                view.contentOffset.y = end
-            } completion: { [weak self] _ in
-                self?.glides.removeAll { $0.update == update }
-            }
-            let keys = (view.layer.animationKeys() ?? []).filter { !before.contains($0) }
-            glides.append(Glide(update: update, began: began, distance: start - end, keys: keys))
+            glide.glide(view, from: start, to: end)
             glided += start - end
         }
 
-        /// A drag that starts while the list glides catches it where it is drawn, as a drag catches a fling: the
-        /// glides stop, and the drag moves the rows from there.
+        /// A drag that starts while the list glides catches it where it is drawn, and the drag moves the rows from
+        /// there.
         private func catchGlides() {
-            guard let view, !glides.isEmpty, let drawn = view.layer.presentation()?.bounds.minY else { return }
+            guard let view else { return }
             view.pinned = false
-            for key in glides.flatMap(\.keys) {
-                view.layer.removeAnimation(forKey: key)
-            }
-            glides = []
-            view.contentOffset.y = drawn
+            glide.catchGlides(view)
         }
 
         /// Puts the newest row at the bottom before the first frame draws: the rows there size themselves once laid
@@ -217,8 +200,8 @@ where Row.ID: Sendable {
         /// The ids of the rows drawn on screen now or in the next 1/30 s of the list's glides, top first.
         private func visibleIDs() -> [Row.ID] {
             let now = CACurrentMediaTime()
-            let drawn = viewport.offsetBy(dx: 0, dy: trailing(at: now))
-                .union(viewport.offsetBy(dx: 0, dy: trailing(at: now + 1.0 / 30)))
+            let drawn = viewport.offsetBy(dx: 0, dy: glide.trailing(at: now))
+                .union(viewport.offsetBy(dx: 0, dy: glide.trailing(at: now + 1.0 / 30)))
             return laidOut(in: drawn).sorted { $0.1.minY < $1.1.minY }.map(\.0)
         }
 
@@ -229,15 +212,6 @@ where Row.ID: Sendable {
             return CGRect(
                 x: 0, y: view.contentOffset.y + inset.top, width: view.bounds.width,
                 height: view.bounds.height - inset.top - inset.bottom)
-        }
-
-        /// How far the drawn viewport trails where the list stands at a moment: what its glides have still to
-        /// travel on their spring.
-        private func trailing(at time: CFTimeInterval) -> CGFloat {
-            let spring = Tokens.Motion.spatialGlide
-            return glides.reduce(0) { sum, glide in
-                sum + glide.distance * (1 - spring.value(target: 1, time: max(0, time - glide.began)))
-            }
         }
 
         /// The rows the layout places in a part of the content, and their frames: the layout's answer, which holds
@@ -266,7 +240,7 @@ where Row.ID: Sendable {
         /// where the list stands.
         func frame(at time: CFTimeInterval) -> TimelineProbe.Frame? {
             guard let view else { return nil }
-            let trailing = trailing(at: time)
+            let trailing = glide.trailing(at: time)
             let drawn = viewport.offsetBy(dx: 0, dy: trailing)
             var places: [AnyHashable: ClosedRange<CGFloat>] = [:]
             for (id, frame) in laidOut(in: drawn) {
@@ -280,15 +254,6 @@ where Row.ID: Sendable {
                 updates: updates)
         }
     }
-}
-
-/// Glide is one of the list's glides to the bottom: the update that started it, when it began, how far it had to travel
-/// (from where it started less where it ends), and its animations on the view's layer.
-private struct Glide {
-    let update: Int
-    let began: CFTimeInterval
-    let distance: CGFloat
-    let keys: [String]
 }
 
 /// RowRegistration configures a timeline cell for a row's id.

@@ -1,6 +1,7 @@
 import SwiftUI
+import UIKit
 
-// Motion of a feature's own, at each mark. A comment may still say withAnimation or .transition.
+// Motion of a feature's own, at each mark. A comment may still say withAnimation, .transition or UIView.animate.
 struct Motion: View {
     @State private var open = false
 
@@ -30,5 +31,15 @@ struct Motion: View {
                 Text("c")
             } keyframes: { _ in }
         }
+    }
+
+    // UIKit's and Core Animation's own motion, at each mark.
+    func move(_ view: UIView, over duration: TimeInterval, to alpha: CGFloat) {
+        UIView.animate(withDuration: duration) { view.alpha = alpha } // want "never its own animation"
+        UIView.animate(springDuration: duration) { view.alpha = alpha } // want "never its own animation"
+        let fade = UIViewPropertyAnimator(duration: duration, curve: .easeOut) // want "never its own animation"
+        fade.startAnimation()
+        view.layer.add(CABasicAnimation(keyPath: "opacity"), forKey: "fade") // want "never its own animation"
+        view.layer.add(CASpringAnimation(keyPath: "position"), forKey: "move") // want "never its own animation"
     }
 }
