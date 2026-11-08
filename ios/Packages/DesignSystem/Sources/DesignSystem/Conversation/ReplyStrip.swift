@@ -53,7 +53,7 @@ public struct ReplyStrip: View {
         }
         .padding(.leading, Tokens.Space.x2)
         .padding(.vertical, Tokens.Space.x1)
-        .glassEffect(.regular, in: .rect(cornerRadius: Tokens.Radius.messageField))
+        .glassEffect(.regular, in: .rect(cornerRadius: hit / 2))
         .padding(.horizontal, Tokens.Space.x3)
     }
 }

@@ -71,7 +71,7 @@ public struct Composer: View {
             .padding(.horizontal, Tokens.Space.x4)
             .padding(.vertical, Tokens.Space.x2)
             .frame(minHeight: hit)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Tokens.Radius.messageField))
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: hit / 2))
         if let focus {
             field.focused(focus)
         } else {
