@@ -32,7 +32,8 @@ const (
 // log one crashed line with frames, which Sentry takes (no "not sent" line), and end with the server's code, 2. What
 // the event holds is the monitor's tests'; this shows a real crash on Fly reaches Sentry. A drill machine never
 // restarts, so it stops then, and crash starts it again, uploads the agent onto its new root file system, and waits
-// until its server serves.
+// until its server serves, whatever the checks found: the drill's purge runs on it next. When it cannot, the drill
+// names the prefix it leaves behind.
 func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) error {
 	var p synthetic.Provoked
 	if err := f.agent(ctx, machine, &p, "crash"); err != nil {
@@ -64,10 +65,7 @@ func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) er
 	if n := logs.count(`"msg":"` + logging.Crashed + `"`); n > 1 {
 		problems = append(problems, fmt.Errorf("the monitor logged %d crashes, want 1", n))
 	}
-	if err := errors.Join(problems...); err != nil {
-		return err
-	}
-	return again(ctx, f, machine, agent)
+	return errors.Join(errors.Join(problems...), again(ctx, f, machine, agent))
 }
 
 // again starts machine once its server has crashed, puts the agent back on it, and waits until the server serves.

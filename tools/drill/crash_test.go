@@ -20,20 +20,23 @@ const crashedMachine = "0123456789abcd"
 
 // A drill machine's crash is read from the log Fly keeps for the machine once it has stopped (fly logs --no-tail), not
 // from a log followed from just before the crash, which on Fly can start too late to see the crash's lines: a stopped
-// machine logs nothing more. With the monitor's crashed line and Fly's exit with code 2 there, the crash passes. Then
-// crash starts the machine again and waits until its server serves, so the drill's purge can run on it.
+// machine logs nothing more. With the monitor's crashed line and Fly's exit with code 2 there, the crash passes; with
+// Fly's exit alone, it fails. Either way crash then starts the machine again and waits until its server serves, so the
+// drill's purge still runs on it.
 func TestACrashIsReadFromTheStoppedMachinesLog(t *testing.T) {
 	t.Parallel()
 	recorded, err := os.ReadFile(filepath.Join("testdata", "crashed.log"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, flys, _ := strings.Cut(string(recorded), "\n") // the crashed line is the first
 	for _, tc := range []struct {
 		name   string
 		logged string // what fly logs --no-tail prints
 		fails  string // what crash's error says, or "" when it passes
 	}{
 		{name: "the monitor's crashed line and Fly's exit", logged: string(recorded)},
+		{name: "Fly's exit alone", logged: flys, fails: "the crash's lines did not reach fly logs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
