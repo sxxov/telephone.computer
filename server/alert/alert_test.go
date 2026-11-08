@@ -76,7 +76,7 @@ func TestEachAlertFiresPastItsLimit(t *testing.T) {
 				}
 				return start.Add(-*offset)
 			}
-			status := replica.Status{Passes: map[string]replica.Pass{
+			status := replica.Status{Passes: map[logging.Name]replica.Pass{
 				store.ControlName:  {Through: through(tc.state.control)},
 				replica.TenantsSet: {Through: through(tc.state.tenants)},
 			}}

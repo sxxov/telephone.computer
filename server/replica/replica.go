@@ -73,7 +73,7 @@ const (
 // set is files a pass copies together, on its own schedule.
 type set struct {
 	// name is what the log and the status call the files.
-	name string
+	name logging.Name
 	// marker is the file, in the data directory, whose modification time is the start of the last pass, and which
 	// holds the replica's location that pass copied to.
 	marker string
@@ -121,7 +121,7 @@ type Replica struct {
 	mu     sync.Mutex
 	status Status
 	// begun counts each set's passes begun, by set name: the numbers of Pass.ThroughPass.
-	begun map[string]int
+	begun map[logging.Name]int
 	// passed is closed, and replaced, as each pass ends.
 	passed chan struct{}
 }
@@ -130,7 +130,7 @@ type Replica struct {
 func New(c config.Replica, dir string, logger *slog.Logger) *Replica {
 	r := &Replica{
 		bucket: newBucket(c), location: c.String(), dir: dir, logger: logger, nudge: make(chan struct{}, 1),
-		status: Status{Passes: map[string]Pass{}}, begun: map[string]int{}, passed: make(chan struct{}),
+		status: Status{Passes: map[logging.Name]Pass{}}, begun: map[logging.Name]int{}, passed: make(chan struct{}),
 	}
 	for _, s := range sets {
 		r.status.Passes[s.name] = Pass{}
@@ -151,7 +151,7 @@ func (r *Replica) Run(ctx context.Context) {
 			defer ticker.Stop()
 			for {
 				if err := r.pass(ctx, s); err != nil && ctx.Err() == nil {
-					r.logger.Error("replication failed", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Err(err))
+					r.logger.Error("replication failed", logging.Attr.Set(s.name), logging.Attr.Err(err))
 				}
 				if !r.tick(ctx, s, ticker) {
 					return
@@ -293,11 +293,11 @@ func (r *Replica) pass(ctx context.Context, s set) error {
 	r.status.Passes[s.name] = p
 	r.mu.Unlock()
 	if copied.Files > 0 {
-		r.logger.Info("replicated", logging.Attr.Set(logging.Name(s.name)), logging.Attr.Files(copied.Files),
+		r.logger.Info("replicated", logging.Attr.Set(s.name), logging.Attr.Files(copied.Files),
 			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
 	}
 	if copied.Files > 0 && s.slow > 0 && copied.Took > s.slow {
-		r.logger.Error(SlowPass, logging.Attr.Set(logging.Name(s.name)),
+		r.logger.Error(SlowPass, logging.Attr.Set(s.name),
 			logging.Attr.Bytes(copied.Bytes), logging.Attr.Elapsed(copied.Took))
 	}
 	if copyErr != nil {

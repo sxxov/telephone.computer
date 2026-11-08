@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"telephone.computer/shared/logging"
 )
 
 // Status is what the replica has done since the boot.
 type Status struct {
 	// Passes is each set's replication, by set name: every set, a zero Pass until its first.
-	Passes map[string]Pass
+	Passes map[logging.Name]Pass
 }
 
 // Pass is a set's replication. Through is when the last pass that copied every file it tried began, so every change

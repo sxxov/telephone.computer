@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"telephone.computer/server/store"
+	"telephone.computer/shared/logging"
 )
 
 // LandedWithin bounds Landed's wait: the pass it asks for and, should that one fail, the scheduled pass after it.
@@ -54,7 +55,7 @@ func (r *Replica) Landed(ctx context.Context) error {
 }
 
 // begin counts a pass of the set named name as begun, before it reads any file, and returns its number.
-func (r *Replica) begin(name string) int {
+func (r *Replica) begin(name logging.Name) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.begun[name]++
