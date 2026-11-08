@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -122,7 +123,8 @@ func readers(ctx context.Context, db *sql.DB, file string) ([]string, error) {
 const controlSchema = "server/store/control"
 
 // controlQueries returns the queries paths, a file or a folder each, of every entry of config, a sqlc.yaml, whose
-// schema is control.db's: each set of methods sqlc makes over control.db.
+// schema is control.db's, however the entry spells it: the folder or a migration in it. Each is a set of methods sqlc
+// makes over control.db.
 func controlQueries(config []byte) ([]string, error) {
 	entries, err := sqlcconfig.Parse(config)
 	if err != nil {
@@ -130,20 +132,20 @@ func controlQueries(config []byte) ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if slices.Contains(e.Schema, controlSchema) {
+		if slices.ContainsFunc(e.Schema, func(s string) bool { return scope.Within(path.Clean(s), controlSchema) }) {
 			out = append(out, e.Queries...)
 		}
 	}
 	return out, nil
 }
 
-// sqlFiles returns the queries files at path: the file, or each .sql file of the folder, as sqlc reads a folder.
-func sqlFiles(path string) ([]string, error) {
-	info, err := os.Stat(path)
+// sqlFiles returns the queries files that at names: the file, or each .sql file of the folder, as sqlc reads one.
+func sqlFiles(at string) ([]string, error) {
+	info, err := os.Stat(at)
 	if err != nil || !info.IsDir() {
-		return []string{path}, err
+		return []string{at}, err
 	}
-	return filepath.Glob(filepath.Join(path, "*.sql"))
+	return filepath.Glob(filepath.Join(at, "*.sql"))
 }
 
 // No query of an entry of sqlc.yaml over control.db reads space_members or space_assignments, as SQLite reports what
@@ -162,8 +164,8 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 	}
 	db := sqlitetest.Migrated(t, control.Migrations)
 	doorReads := 0
-	for _, path := range paths {
-		files, err := sqlFiles(filepath.Join("..", "..", filepath.FromSlash(path)))
+	for _, listed := range paths {
+		files, err := sqlFiles(filepath.Join("..", "..", filepath.FromSlash(listed)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,14 +176,14 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 			}
 			found, err := readers(t.Context(), db, string(text))
 			if err != nil {
-				t.Fatalf("%s: %v", path, err)
+				t.Fatalf("%s: %v", listed, err)
 			}
-			if strings.HasPrefix(path, door+"/") {
+			if strings.HasPrefix(listed, door+"/") {
 				doorReads += len(found)
 				continue
 			}
 			for _, f := range found {
-				t.Errorf("%s: %s, which only %s reads: move the query to %s/queries.sql, behind authz.Check", path, f,
+				t.Errorf("%s: %s, which only %s reads: move the query to %s/queries.sql, behind authz.Check", listed, f,
 					door, door)
 			}
 		}
@@ -192,7 +194,8 @@ func TestNoControlQueryReadsMembershipOrAssignment(t *testing.T) {
 }
 
 // Each entry of sqlc.yaml over control.db's schema is listed, the door's and any new one's among them, whether it
-// names its schema as a list or alone; an entry over another database's schema is not.
+// names its schema as a list or alone, and as ./ before it, a slash after it or one migration in it; an entry over
+// another database's schema, or a folder whose name only starts the same, is not.
 func TestEveryEntryOverControlIsListed(t *testing.T) {
 	t.Parallel()
 	got, err := controlQueries([]byte(`version: "2"
@@ -205,12 +208,20 @@ sql:
     queries: server/authz/queries.sql
   - schema: server/store/control
     queries: [server/billing/queries.sql, server/billing/more]
+  - schema: [./server/store/control, shared/sqltx/schema.sql]
+    queries: server/dotted/queries.sql
+  - schema: server/store/control/
+    queries: server/slashed/queries.sql
+  - schema: [server/store/control/0001_baseline.sql]
+    queries: server/baseline/queries.sql
   - schema: [server/store/tenant, shared/sqltx/schema.sql]
     queries: server/store/tenant/queries.sql
+  - schema: server/store/control_old
+    queries: server/old/queries.sql
 `))
 	want := []string{
 		"server/store/control/queries.sql", "server/authz/queries.sql", "server/billing/queries.sql",
-		"server/billing/more",
+		"server/billing/more", "server/dotted/queries.sql", "server/slashed/queries.sql", "server/baseline/queries.sql",
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("controlQueries = %q, %v; want %q", got, err, want)
