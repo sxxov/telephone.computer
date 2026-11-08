@@ -15,6 +15,7 @@ Checked on 2026-11-03 against the licence files of the revisions v1's `go.mod` p
 | `go.mau.fi/mautrix-whatsapp`, `go.mau.fi/mautrix-meta` | AGPL-3.0. `LICENSE.exceptions` lets Beeper embed them and Element ship server bundles, and no one else | Any app that embeds them is AGPL-covered. No exception reaches us (L02) |
 | `go.mau.fi/libsignal`, which whatsmeow needs | GPL-3.0, a fork of RadicalApp's libsignal-protocol-go | Every WhatsApp build is GPL-covered. An exception route needs this code's copyright holders too, not only the mautrix developers |
 | `go.mau.fi/whatsmeow`, `maunium.net/go/mautrix` (bridgev2) | MPL-2.0 | File-level: everyone who receives a build gets the source of the MPL files in it, our changes included (MPL-2.0 §3.2), whatever route D9 takes. See [MPL-2.0 files](#mpl-20-files-we-carry-or-change) |
+| `com.android.tools:desugar_jdk_libs` at the revision `android/gradle/libs.versions.toml` pins (core library desugaring) | GPL-2.0 with the Classpath Exception, as its POM declares; checked on 2026-11-08 | Ships in every Android build: AGP dexes its backports of the Java library (`java.time` among them) into the APK. The Classpath Exception lets the app that links it keep its own terms, so it adds no GPL coverage; its own code stays GPL-2.0: its licence text and copyright notices travel with every copy (§1), and its source terms (§3) apply to it in every build we give out |
 
 ## Revisions (L01)
 
