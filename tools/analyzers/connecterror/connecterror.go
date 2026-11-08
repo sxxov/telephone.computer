@@ -5,7 +5,7 @@
 // connect.NewError where it returns it, and errors.Is still finds the sentinel. Connect makes a new *connect.Error for
 // every error it gives a call itself.
 //
-// The error a Connect error wraps is text its client reads, and the log keeps for an internal one (proposal 0009). So
+// The error a Connect error wraps is text its client reads, and the log keeps for an internal one (RFC §7.4). So
 // it is constant text (text.go): a sentinel, a package-level variable typed error, declared with errors.New of a
 // constant or fmt.Errorf of constant text and never assigned again or addressed; errors.New of a constant; fmt.Errorf
 // whose format and operands are constants or constant text, as when it wraps a sentinel with %w; or a function's

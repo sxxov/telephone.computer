@@ -155,7 +155,7 @@ linters:
         # The server logs through the *slog.Logger it is given, whose messages tools/analyzers/logging holds constant.
         # slog's own Debug, Info, Warn, Error, Log and LogAttrs, and Default's logger, log through the default instead,
         # which logging.SetDefault reduces to one constant line only once main has run; and logging.SetDefault is the
-        # one place that sets it (proposal 0009). The exclusions below hold both to the server's code, tests aside.
+        # one place that sets it (RFC §7.4). The exclusions below hold both to the server's code, tests aside.
         - pattern: ^slog\.((Debug|Info|Warn|Error)(Context)?|Log|LogAttrs|Default)$
           pkg: ^log/slog$
           msg: the server logs through the *slog.Logger it is given, never through slog's default

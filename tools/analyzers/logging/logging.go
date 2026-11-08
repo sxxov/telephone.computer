@@ -1,4 +1,4 @@
-// Package logging holds what the server's log lines carry to text its code wrote (proposal 0009). server/logging keeps
+// Package logging holds what the server's log lines carry to text its code wrote (RFC §7.4). server/logging keeps
 // only the attributes its Attr makes, and an error report only what those place in it; in server/, outside tests and
 // generated code, this analyzer closes the routes around them:
 //   - a message is a constant, a literal or a named one, as alert.DiskFull is. Each *slog.Logger method that takes one,

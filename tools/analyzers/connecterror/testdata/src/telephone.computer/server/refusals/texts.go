@@ -45,7 +45,7 @@ func Constant(code connect.Code) []error {
 	}
 }
 
-// Requested builds a Connect error from what the request carried: the escapes 0009 names.
+// Requested builds a Connect error from what the request carried, or from what a call returned.
 func Requested(chat string, n int) []error {
 	_, err := strconv.Atoi(chat)
 	return []error{

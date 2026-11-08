@@ -14,7 +14,7 @@
 // with protojson's or prototext's Format or Marshal or with encoding/json, which do too. A message whose type the code
 // does not name, such as a proto.Message or a type parameter only messages satisfy, may hold either: it goes to none
 // of those sinks, nor does what one of those writers wrote of it, through the conversions and variables it passes
-// (proposal 0009). A fact (a bool or a number, such as a length or a comparison) may be passed. The core may read and
+// (RFC §7.4). A fact (a bool or a number, such as a length or a comparison) may be passed. The core may read and
 // write its own requests' content and secrets. Generated code and tests are not judged; nor is a hand-written value
 // that wraps a message, nor a field that reaches a sink through a function's parameter or a struct's field.
 //
