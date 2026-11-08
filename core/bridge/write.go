@@ -8,7 +8,6 @@ import (
 
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
-	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -56,35 +55,6 @@ func contentOf(c *event.MessageEventContent) (content, error) {
 		formatted = markup.Of(caption)
 	}
 	return content{text: c.GetCaption(), markup: formatted, media: string(media)}, nil
-}
-
-// insertPart writes a message part bridgev2 sent, unless the chat holds it already, and reports whether it wrote it.
-// fromMe is bridgev2's decision that the user's own login sent it, from this device or another.
-func insertPart(ctx context.Context, q *coredb.Queries, chat int64, meta *database.Message,
-	c *event.MessageEventContent, fromMe bool,
-) (bool, error) {
-	body, err := contentOf(c)
-	if err != nil {
-		return false, err
-	}
-	status := corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
-	if fromMe {
-		status = corev1.MessageStatus_MESSAGE_STATUS_SENT
-	}
-	_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: chat, SourceID: sourceID(meta.ID),
-		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
-		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID), MediaJson: body.media,
-		Status: status})
-	if !errors.Is(err, sql.ErrNoRows) {
-		return err == nil, err
-	}
-	// No row came back: the chat holds the part already, or there is no such chat and the part has nowhere to go.
-	if _, err := q.ChatActivity(ctx, chat); errors.Is(err, sql.ErrNoRows) {
-		return false, errNoChat
-	} else if err != nil {
-		return false, err
-	}
-	return false, nil
 }
 
 // errNoChat is a part for a chat whose row is gone, such as one the user deleted while bridgev2 kept its portal.
@@ -208,73 +178,76 @@ func readTo(ctx context.Context, q *coredb.Queries, chat int64, message, part st
 		Was: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
 }
 
-// arrivals are the parts a write added to a chat, which move its unread count and last activity.
+// arrivals are the parts a write adds to a chat, which move its unread count and last activity.
 type arrivals struct {
-	// received are the messages the user received that the write added parts of, by id.
-	received map[networkid.MessageID]receivedParts
-	newest   int64
+	chat int64
+	// before is where the chat's timeline ended before the write: its newest message's time and its last seq. Every
+	// part the write adds is after it, and every part the chat held is at or before it.
+	before coredb.ChatEndRow
+	newest int64
 	// own is the newest part written that the user sent, if any, and ownTs its sort time.
 	own   *database.Message
 	ownTs int64
 }
 
-// receivedParts are a received message's parts a write added: their newest sort time, and how many.
-type receivedParts struct{ ts, parts int64 }
+// arrivalsIn starts a write of parts to a chat, which must exist: a part for a chat whose row is gone has nowhere to
+// go.
+func arrivalsIn(ctx context.Context, q *coredb.Queries, chat int64) (arrivals, error) {
+	end, err := q.ChatEnd(ctx, chat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return arrivals{}, errNoChat
+	}
+	return arrivals{chat: chat, before: end}, err
+}
 
-// add counts a part written, by the user or to them.
-func (a *arrivals) add(part *database.Message, fromMe bool) {
-	ts := part.Timestamp.UnixMilli()
+// insert writes a message part bridgev2 sent, unless the chat holds it already, and counts it. fromMe is bridgev2's
+// decision that the user's own login sent it, from this device or another.
+func (a *arrivals) insert(ctx context.Context, q *coredb.Queries, meta *database.Message, c *event.MessageEventContent,
+	fromMe bool,
+) error {
+	body, err := contentOf(c)
+	if err != nil {
+		return err
+	}
+	status := corev1.MessageStatus_MESSAGE_STATUS_DELIVERED
+	if fromMe {
+		status = corev1.MessageStatus_MESSAGE_STATUS_SENT
+	}
+	_, err = q.InsertMessage(ctx, coredb.InsertMessageParams{ChatID: a.chat, SourceID: sourceID(meta.ID),
+		Part: string(meta.PartID), SortTs: meta.Timestamp.UnixMilli(), Sender: string(meta.SenderID), FromMe: fromMe,
+		Text: body.text, Markup: body.markup, ReplyTo: string(meta.ReplyTo.MessageID), MediaJson: body.media,
+		Status: status})
+	if errors.Is(err, sql.ErrNoRows) {
+		// No row came back: the chat, which exists, holds the part already.
+		return nil
+	} else if err != nil {
+		return err
+	}
+	ts := meta.Timestamp.UnixMilli()
 	a.newest = max(a.newest, ts)
-	switch {
-	case !fromMe:
-		if a.received == nil {
-			a.received = map[networkid.MessageID]receivedParts{}
-		}
-		r := a.received[part.ID]
-		a.received[part.ID] = receivedParts{ts: max(r.ts, ts), parts: r.parts + 1}
-	case a.own == nil || ts >= a.ownTs:
-		a.own, a.ownTs = part, ts
+	if fromMe && (a.own == nil || ts >= a.ownTs) {
+		a.own, a.ownTs = meta, ts
 	}
+	return nil
 }
 
-// unread is how many new messages the write added, by the rule coredb's UnreadAfter owns: a message the user received,
-// no older than the chat's newest before the write, of which the chat held no part before it, once whatever its parts.
-func (a *arrivals) unread(ctx context.Context, q *coredb.Queries, chat, activity int64) (int64, error) {
-	var n int64
-	for id, r := range a.received {
-		if r.ts < activity {
-			continue
-		}
-		held, err := q.MessageParts(ctx, coredb.MessagePartsParams{ChatID: chat, SourceID: sourceID(id)})
-		if err != nil {
-			return 0, err
-		}
-		if held == r.parts {
-			n++
-		}
-	}
-	return n, nil
-}
-
-// note adds the new messages to the chat's unread count (unread), and moves its last activity. Older parts are history
-// the user saw before. A part the user sent, from any device, reads the chat up to it, as the source apps do.
-func (a *arrivals) note(ctx context.Context, q *coredb.Queries, chat int64) error {
+// note adds the new messages to the chat's unread count, those received after where its timeline ended before the
+// write (coredb's UnreadAfter), and moves its last activity. Older parts are history the user saw before. A part the
+// user sent, from any device, reads the chat up to it, as the source apps do.
+func (a *arrivals) note(ctx context.Context, q *coredb.Queries) error {
 	if a.newest == 0 {
 		return nil
 	}
-	activity, err := q.ChatActivity(ctx, chat)
+	unread, err := q.UnreadAfter(ctx, coredb.UnreadAfterParams{ChatID: a.chat, SortTs: a.before.SortTs,
+		Seq: a.before.LastSeq})
 	if err != nil {
 		return err
 	}
-	unread, err := a.unread(ctx, q, chat, activity)
-	if err != nil {
+	if err := q.NoteMessages(ctx, coredb.NoteMessagesParams{ID: a.chat, Unread: unread, SortTs: a.newest}); err != nil {
 		return err
 	}
-	if err := q.NoteMessages(ctx, coredb.NoteMessagesParams{ID: chat, Unread: unread, SortTs: a.newest}); err != nil {
-		return err
-	}
-	if a.own == nil || a.ownTs < activity {
+	if a.own == nil || a.ownTs < a.before.SortTs {
 		return nil
 	}
-	return readTo(ctx, q, chat, string(a.own.ID), string(a.own.PartID))
+	return readTo(ctx, q, a.chat, string(a.own.ID), string(a.own.PartID))
 }

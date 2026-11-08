@@ -98,16 +98,22 @@ func (q *Queries) Chat(ctx context.Context, key string) (Chat, error) {
 	return i, err
 }
 
-const chatActivity = `-- name: ChatActivity :one
-SELECT sort_ts FROM chat WHERE id = ?
+const chatEnd = `-- name: ChatEnd :one
+SELECT sort_ts, last_seq FROM chat WHERE id = ?
 `
 
-// ChatActivity is when a chat's newest message was sent, or 0.
-func (q *Queries) ChatActivity(ctx context.Context, id int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, chatActivity, id)
-	var sort_ts int64
-	err := row.Scan(&sort_ts)
-	return sort_ts, err
+type ChatEndRow struct {
+	SortTs  int64
+	LastSeq int64
+}
+
+// ChatEnd is where a chat's timeline ends: when its newest message was sent, and the seq of its last part written.
+// Every part the chat holds is at or before it, and every part written next is after it.
+func (q *Queries) ChatEnd(ctx context.Context, id int64) (ChatEndRow, error) {
+	row := q.db.QueryRowContext(ctx, chatEnd, id)
+	var i ChatEndRow
+	err := row.Scan(&i.SortTs, &i.LastSeq)
+	return i, err
 }
 
 const chatKind = `-- name: ChatKind :one
@@ -431,23 +437,6 @@ type MarkChatUnreadParams struct {
 func (q *Queries) MarkChatUnread(ctx context.Context, arg MarkChatUnreadParams) error {
 	_, err := q.db.ExecContext(ctx, markChatUnread, arg.MarkedUnread, arg.ID)
 	return err
-}
-
-const messageParts = `-- name: MessageParts :one
-SELECT count(*) FROM message WHERE chat_id = ? AND source_id = ?
-`
-
-type MessagePartsParams struct {
-	ChatID   int64
-	SourceID sql.NullString
-}
-
-// MessageParts is how many parts of a message a chat holds.
-func (q *Queries) MessageParts(ctx context.Context, arg MessagePartsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, messageParts, arg.ChatID, arg.SourceID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const muteChat = `-- name: MuteChat :exec

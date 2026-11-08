@@ -211,7 +211,10 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 	}
 	ids := make([]id.EventID, len(req.Events))
 	err := c.write(ctx, "batch send", func(q *coredb.Queries) error {
-		var arrived arrivals
+		arrived, err := arrivalsIn(ctx, q, chat)
+		if err != nil {
+			return err
+		}
 		var last *database.Message
 		for i, evt := range req.Events {
 			ids[i] = evt.ID
@@ -222,13 +225,9 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				if !ok || !timeline(evt.Type) {
 					continue
 				}
-				fromMe := extra.MessageMeta.IsDoublePuppeted
-				inserted, err := insertPart(ctx, q, chat, extra.MessageMeta, content, fromMe)
-				if err != nil {
+				if err := arrived.insert(ctx, q, extra.MessageMeta, content,
+					extra.MessageMeta.IsDoublePuppeted); err != nil {
 					return err
-				}
-				if inserted {
-					arrived.add(extra.MessageMeta, fromMe)
 				}
 				last = extra.MessageMeta
 			case extra.ReactionMeta != nil:
@@ -237,7 +236,7 @@ func (c *Connector) BatchSend(ctx context.Context, room id.RoomID, req *mautrix.
 				}
 			}
 		}
-		if err := arrived.note(ctx, q, chat); err != nil {
+		if err := arrived.note(ctx, q); err != nil {
 			return err
 		}
 		if req.MarkReadBy == "" || last == nil {

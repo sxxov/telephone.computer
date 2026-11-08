@@ -86,13 +86,10 @@ UPDATE chat SET unread = unread + @unread, sort_ts = max(sort_ts, CAST(@sort_ts 
 -- name: ChatKind :one
 SELECT kind FROM chat WHERE id = ?;
 
--- MessageParts is how many parts of a message a chat holds.
--- name: MessageParts :one
-SELECT count(*) FROM message WHERE chat_id = ? AND source_id = ?;
-
--- ChatActivity is when a chat's newest message was sent, or 0.
--- name: ChatActivity :one
-SELECT sort_ts FROM chat WHERE id = ?;
+-- ChatEnd is where a chat's timeline ends: when its newest message was sent, and the seq of its last part written.
+-- Every part the chat holds is at or before it, and every part written next is after it.
+-- name: ChatEnd :one
+SELECT sort_ts, last_seq FROM chat WHERE id = ?;
 
 -- UnreadAfter is the one rule of a chat's unread count: the messages it received after a position in its timeline,
 -- each once whatever its parts, as a Meta album sends one. A message counts when the user received it rather than

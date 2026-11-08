@@ -83,13 +83,14 @@ func (i *intent) SendMessage(ctx context.Context, room id.RoomID, evtType event.
 			if !timeline(evtType) {
 				return nil
 			}
-			inserted, err := insertPart(ctx, q, chat, meta, parsed, i.user)
-			if err != nil || !inserted {
+			arrived, err := arrivalsIn(ctx, q, chat)
+			if err != nil {
 				return err
 			}
-			var arrived arrivals
-			arrived.add(meta, i.user)
-			return arrived.note(ctx, q, chat)
+			if err := arrived.insert(ctx, q, meta, parsed, i.user); err != nil {
+				return err
+			}
+			return arrived.note(ctx, q)
 		}
 		if meta := extra.MessageMeta; meta != nil {
 			// A network message of a kind the timeline does not show, such as a poll vote.
