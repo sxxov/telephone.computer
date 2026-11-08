@@ -3,14 +3,8 @@
 # controls draw. XcodeGen writes Catalogue.xcodeproj from this file, ignored as the app's project is. It is apart from
 # project.yml because it needs no bound core, and it is a debug build alone, as the boards are.
 name: Catalogue
-options:
-  deploymentTarget:
-    iOS: "26.0"
-settings:
-  base:
-    ARCHS: arm64
-    SWIFT_VERSION: "6.0"
-    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+include:
+  - base.yml
 packages:
   DesignSystem:
     path: Packages/DesignSystem

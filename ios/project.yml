@@ -2,17 +2,8 @@
 # and nothing edits them by hand. mise run build:ios builds for the Simulator against staging-v3, and mise run dev:ios
 # against the local server, both named in mise.toml's [env].
 name: Telephone
-options:
-  deploymentTarget:
-    iOS: "26.0"
-settings:
-  base:
-    # build:core:ios binds the core for arm64 alone, on devices and on the Simulator, so the app builds for it alone.
-    ARCHS: arm64
-    # Swift 6 checks concurrency strictly. UI code runs on the main actor unless it says otherwise, as in DesignSystem
-    # and Features.
-    SWIFT_VERSION: "6.0"
-    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+include:
+  - base.yml
 packages:
   CoreBinding:
     path: Packages/CoreBinding

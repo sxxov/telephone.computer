@@ -1,0 +1,13 @@
+# What every iOS XcodeGen spec builds with: the app's (project.yml), the catalogue's (catalogue.yml) and the spikes'
+# (Spikes/project.yml) each include it.
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    # build:core:ios binds the core for arm64 alone, on devices and on the Simulator, so every build is for it alone.
+    ARCHS: arm64
+    # Swift 6 checks concurrency strictly. UI code runs on the main actor unless it says otherwise, as in DesignSystem
+    # and Features.
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
