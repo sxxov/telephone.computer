@@ -1,4 +1,6 @@
 // The app: the process's entry points over the feature modules, linking the bound core through core-binding.
+import com.android.build.api.variant.BuildConfigField
+
 plugins {
     id("telephone.android.application")
 }
@@ -26,24 +28,18 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
-        // The jank harness's build (android/benchmark): release as it ships, signed with the debug key, profileable,
-        // and with src/benchmark's activity, which plays the fake timeline stream into the conversation. Its own id
-        // keeps it beside the debug app, whose data a run's install and uninstall would otherwise take. The stream is
-        // mise.toml's FAKE_TIMELINE, an asset of the folder it is in, by the name TIMELINE_ASSET.
-        create("benchmark") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".benchmark"
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += "release"
-            buildConfigField("String", "TIMELINE_ASSET", "\"${timeline.name}\"")
-        }
     }
 }
 
+// The jank harness's build (android/benchmark) is the benchmark build type the application convention makes from
+// release, under its own id. Its src/benchmark adds the activity that plays the fake timeline stream into the
+// conversation, and here it gets that stream: mise.toml's FAKE_TIMELINE, an asset of the folder it is in, by the name
+// TIMELINE_ASSET.
 // launchDebug installs the debug app on the device ANDROID_SERIAL names and opens it, for dev:android.
 androidComponents {
     onVariants(selector().withBuildType("benchmark")) { variant ->
         variant.sources.assets?.addStaticSourceDirectory(timeline.parent)
+        variant.buildConfigFields?.put("TIMELINE_ASSET", BuildConfigField("String", "\"${timeline.name}\"", null))
     }
     val adb = sdkComponents.adb
     onVariants(selector().withBuildType("debug")) { variant ->
