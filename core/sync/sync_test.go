@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	apiv1 "telephone.computer/shared/gen/api/v1"
 	"telephone.computer/shared/gen/api/v1/apiv1connect"
 	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/logtest"
 )
 
 // The device is the durable queue: a window the server accepted outlives the server's restart, which loses its run,
@@ -97,6 +99,18 @@ func (a answered) exchange() (httpstub.Exchange, error) {
 		return answer(uploaded("M1"), a.res)
 	}
 	return refuse(uploaded("M1"), a.code, a.header)
+}
+
+// carrying is the answer to an upload of any window that carries the sentinel.
+func (a answered) carrying() (httpstub.Exchange, error) {
+	e, err := a.exchange()
+	carries := func(_ http.Header, body []byte) error {
+		if !bytes.Contains(body, []byte(logtest.Sentinel)) {
+			return errors.New("the window does not carry the sentinel")
+		}
+		return nil
+	}
+	return httpstub.Checked(e.Request.Method, e.Request.URL, carries, e.Response), err
 }
 
 // summarised is a pending answer that asks for the window again after after, with the summary of its processing.
@@ -190,6 +204,59 @@ func TestEachAnswerDecidesWhenTheWindowUploadsNext(t *testing.T) {
 					[]string{chatKey}, true)
 				if err != nil || !next.IsZero() {
 					t.Errorf("the next pass = %v, %v; want the window acknowledged", next, err)
+				}
+			})
+		})
+	}
+}
+
+// No error a pass ends with holds a message's text, a participant's name or the session token, whatever the server
+// answers (answerCases) and whatever the host does.
+func TestNoErrorOfAPassHoldsContentOrTheToken(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		host   host
+		answer *answered
+	}{"a host's answer with no outcome": {host: host{unset: true}}}
+	for name, tc := range answerCases {
+		cases[name] = struct {
+			host   host
+			answer *answered
+		}{tc.host, tc.answer}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var exchanges []httpstub.Exchange
+				if tc.answer != nil {
+					e, err := tc.answer.carrying()
+					if err != nil {
+						t.Fatal(err)
+					}
+					exchanges = append(exchanges, e)
+				}
+				s := coreSQLite.Open(t)
+				said := line{id: "M1", at: time.Now(), sender: alice, text: logtest.Sentinel}
+				if err := s.Write(t.Context(), seeded([]string{chatKey}, said)); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Write(t.Context(), func(q *coredb.Queries) error {
+					return q.SetPerson(t.Context(), coredb.SetPersonParams{Network: testNetwork, ID: alice,
+						Name: logtest.Sentinel})
+				}); err != nil {
+					t.Fatal(err)
+				}
+				h := tc.host
+				if h.token != "" || tc.answer != nil {
+					h.token = "session-" + logtest.Sentinel
+				}
+				_, err := syncOf(t, s, httpstub.New(t, exchanges...).Transport, h).Pass(t.Context(), []string{chatKey}, true)
+				if err == nil {
+					return
+				}
+				if form, held := logtest.Holds(fmt.Sprintf("%v %+v %#v", err, err, err)); held {
+					t.Errorf("the pass's error holds the sentinel, %s: %v", form, err)
 				}
 			})
 		})
