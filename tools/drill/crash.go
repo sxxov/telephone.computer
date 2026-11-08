@@ -28,9 +28,9 @@ const (
 
 // crash crashes machine's server for real, with SIGQUIT from the agent and no hook in the server, following the
 // machine's log. The server's monitor must log one crashed line with frames, which Sentry takes (no "not sent" line,
-// which follow's stop checks once the phase ends), and end with the server's code, 2. What the event holds is the monitor's tests'; this shows a real crash on Fly
-// reaches Sentry. A drill machine never restarts, so it stops then, and crash starts it again, uploads the agent onto
-// its new root file system, and waits until its server serves.
+// which follow's stop checks once the phase ends), and end with the server's code, 2. What the event holds is the
+// monitor's tests'; this shows a real crash on Fly reaches Sentry. A drill machine never restarts, so it stops then,
+// and crash starts it again, uploads the agent onto its new root file system, and waits until its server serves.
 func crash(ctx context.Context, f *fly, machine, agent string, out io.Writer) (err error) {
 	logs, stop := f.follow(ctx, machine)
 	defer func() { err = errors.Join(err, stop()) }()

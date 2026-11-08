@@ -28,11 +28,11 @@ func (f Frame) String() string {
 func (f Frame) MarshalText() ([]byte, error) { return []byte(f.String()), nil }
 
 // Frames returns a goroutine traceback's frames, without the argument words Go prints beside each function or the pc
-// offset and frame pointers beside each line. Everything before the traceback's last goroutine header is dropped: net/http and the
-// runtime print the panic's value there, and a value could carry a header and frames of its own. So is everything
-// after that goroutine's blank line, where the runtime prints a crash's registers. A frame is a function's line and,
-// indented, its file's: the runtime's other lines, how many frames it elided or that another thread holds the stack,
-// are passed over.
+// offset and frame pointers beside each line. Everything before the traceback's last goroutine header is dropped:
+// net/http and the runtime print the panic's value there, and a value could carry a header and frames of its own. So
+// is everything after that goroutine's blank line, where the runtime prints a crash's registers. A frame is a
+// function's line and, indented, its file's: the runtime's other lines, how many frames it elided or that another
+// thread holds the stack, are passed over.
 func Frames(traceback []byte) []Frame {
 	text := "\n" + string(traceback)
 	start := strings.LastIndex(text, "\ngoroutine ")
