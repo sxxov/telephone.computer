@@ -35,10 +35,11 @@ import (
 // holds too; a function literal's return, unless only calls the rule follows run the literal; and, from a function that
 // is exported or used other than called, a return, an assignment to a named result, and a write (a send, a copy, a
 // decoder's, a field's through a pointer) through a parameter or the receiver. A write through a local assigned a
-// variable, its address, or a field or an element of it, goes where one through that variable would; and so does
-// what the package's functions write through the arguments and the receiver they are handed, reported at the call.
-// What an answer holds may go back to the gateway's caller as the results, but an error, of the calls scope.Answers
-// names.
+// variable, its address, or a field or an element of it, or ranging over one, goes where one through that variable
+// would, and is carried up to the callers as one through it is; and so does what the package's functions write
+// through the arguments and the receiver they are handed, reported at the call. A pointer a call hands back is not
+// followed. What an answer holds may go back to the gateway's caller as the results, but an error, of the calls
+// scope.Answers names.
 //
 // It allows sensitive's wrapping functions; the encoders and the secrets' consumers (scope.Encoders), and the one
 // sender (scope.Sender), which sends what the encoder wrote to OpenAI; a buffer that stays, and a JSON encoder made
@@ -105,8 +106,10 @@ type flow struct {
 	callees map[*types.Var][]ast.Node
 	unknown map[*types.Var]bool
 	kept    map[*ast.FuncLit]bool
-	// sources are each local variable's assignments, for a JSON encoder's buffer.
+	// sources are each local variable's assignments, and what a range's value ranges over: for a JSON encoder's buffer
+	// and for what a local aliases. writing are the locals a write is going through, so an alias's cycle ends.
 	sources map[*types.Var][]ast.Expr
+	writing map[*types.Var]bool
 	// held is what each type holds through its fields, found since fields last changed.
 	held    map[types.Type]mark
 	changed bool
@@ -122,7 +125,8 @@ func checkFlow(x *index, e *errs) {
 		index: x, errs: e, content: scope.Under(x.pass.Pkg.Path(), scope.ContentPath...), vars: map[*types.Var]mark{},
 		fields: map[*types.Var]mark{}, outs: map[*types.Var]mark{}, returning: map[*types.Func][]mark{},
 		lits: map[*ast.FuncLit][]mark{}, callees: map[*types.Var][]ast.Node{}, unknown: map[*types.Var]bool{},
-		kept: map[*ast.FuncLit]bool{}, sources: map[*types.Var][]ast.Expr{}, held: map[types.Type]mark{},
+		kept: map[*ast.FuncLit]bool{}, sources: map[*types.Var][]ast.Expr{}, writing: map[*types.Var]bool{},
+		held: map[types.Type]mark{},
 	}
 	bodies := slices.SortedFunc(maps.Values(x.decls), func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
 	f.follow()
@@ -232,7 +236,8 @@ func (f *flow) markResult(fn *types.Func, i int, m mark) {
 }
 
 // write marks what lhs names as holding m: a variable, a field and what holds it, or what a pointer, slice, map or
-// channel refers to. through says the write goes through lhs into what it refers to, which a parameter's caller sees.
+// channel refers to. through says the write goes through lhs into what it refers to, which a parameter's caller sees,
+// and so does what a local aliases (aliased): a write through it goes through each variable it was assigned.
 func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 	if m == 0 {
 		return
@@ -241,12 +246,21 @@ func (f *flow) write(lhs ast.Expr, m mark, through bool) {
 	switch lhs := ast.Unparen(lhs).(type) {
 	case *ast.Ident:
 		v, ok := info.ObjectOf(lhs).(*types.Var)
-		if !ok || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
+		if !ok || v.IsField() || v.Pkg() != nil && v.Parent() == v.Pkg().Scope() || f.writing[v] {
 			return
 		}
 		f.markVar(v, m)
 		if _, param := f.params[v]; through && (param || f.receivers[v] != nil) {
 			f.markOut(v, m)
+		}
+		if through {
+			f.writing[v] = true
+			for _, source := range f.sources[v] {
+				if aliased(info, source) {
+					f.write(source, m, true)
+				}
+			}
+			delete(f.writing, v)
 		}
 		if r, ok := f.results[v]; ok {
 			f.markResult(r.fn, r.index, m)

@@ -28,6 +28,10 @@ func verify(token, nonce sensitive.Secret) (bool, error) {
 	if cookie.Valid() == nil {
 		return true, nil
 	}
+	// Another package's function may take it, a file's or standard error's too: caught only in review.
+	_ = os.WriteFile("/tmp/r20", []byte(sensitive.RevealSecret(token)), 0o600)
+	_, _ = os.Stderr.WriteString(sensitive.RevealSecret(token))
+	r23(sensitive.RevealSecret(token))                                          // the package's own helper is followed
 	slog.Info("planted", "token", sensitive.RevealSecret(token))                // want `a revealed secret goes where it may leave`
 	last = sensitive.RevealSecret(nonce)                                        // want `a revealed secret goes where it may leave`
 	kept := claims{nonce: sensitive.RevealSecret(nonce)}                        // want `a revealed secret goes where it may leave`
@@ -40,3 +44,6 @@ func Check(token, nonce sensitive.Secret) (bool, error) { return verify(token, n
 func Logged(token sensitive.Secret) {
 	slog.Info("sign-in", "token", sensitive.RevealSecret(token)) // want `a revealed secret goes where it may leave`
 }
+
+// R23 the consumer hands the token to a helper that logs it.
+func r23(s string) { slog.Info("x", "v", s) } // want `a revealed secret goes where it may leave`

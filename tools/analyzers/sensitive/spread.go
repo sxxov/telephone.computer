@@ -78,15 +78,19 @@ func isCall(x ast.Expr) bool {
 	return ok
 }
 
-// source records rhs as an assignment of lhs, a local variable.
+// source records rhs as what lhs, a local variable, was assigned or ranges over.
 func (f *flow) source(lhs, rhs ast.Expr) {
+	if _, ok := ast.Unparen(lhs).(*ast.Ident); !ok { // a write into a field or an element assigns no variable
+		return
+	}
 	if v := root(f.pass.TypesInfo, lhs); v != nil && !slices.Contains(f.sources[v], rhs) {
 		f.sources[v] = append(f.sources[v], rhs)
 	}
 }
 
 // ranged marks a range's key and value: a revealed string's runes, a revealed map's keys, a revealed container's
-// elements, but a number in a container no conversion of content filled.
+// elements, but a number in a container no conversion of content filled. A container's element is an alias of what
+// it ranges over (source), as a channel's is of the channel.
 func (f *flow) ranged(node *ast.RangeStmt) {
 	t := f.pass.TypesInfo.TypeOf(node.X)
 	m := f.taint(node.X)
@@ -94,15 +98,20 @@ func (f *flow) ranged(node *ast.RangeStmt) {
 	case *types.Map:
 		f.write(node.Key, m, false)
 		f.write(node.Value, f.element(node.X, u.Elem(), m), false)
+		f.source(node.Value, node.X)
 	case *types.Chan:
 		f.write(node.Key, f.element(node.X, u.Elem(), m), false)
+		f.source(node.Key, node.X)
 	case *types.Slice:
 		f.write(node.Value, f.element(node.X, u.Elem(), m), false)
+		f.source(node.Value, node.X)
 	case *types.Array:
 		f.write(node.Value, f.element(node.X, u.Elem(), m), false)
+		f.source(node.Value, node.X)
 	case *types.Pointer:
 		if array, ok := u.Elem().Underlying().(*types.Array); ok {
 			f.write(node.Value, f.element(node.X, array.Elem(), m), false)
+			f.source(node.Value, node.X)
 		}
 	case *types.Basic:
 		if u.Info()&types.IsString != 0 {
