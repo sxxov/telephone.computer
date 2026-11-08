@@ -20,9 +20,6 @@ import (
 	"telephone.computer/shared/httpstub"
 )
 
-// stateURL is GetState's URL as the client calls it, with HTTP GET.
-const stateURL = server + apiv1connect.StateServiceGetStateProcedure + "?connect=v1&base64=1&encoding=proto&message="
-
 // other is a second chat of the account's.
 const other = "9f2b4c1d0e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c"
 
@@ -38,20 +35,26 @@ func assigned(keys ...string) Assigned { return assignedBy(paid(1, keys...), tim
 // stated is the server answering a GetState whose If-None-Match names etag ("" for none) with state, under its
 // version's ETag, or, when state is nil, with Not Modified.
 func stated(etag string, state *apiv1.GetStateResponse) (httpstub.Exchange, error) {
+	url, err := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	if err != nil {
+		return httpstub.Exchange{}, err
+	}
 	named := func(header http.Header, _ []byte) error {
 		if got := header.Get("If-None-Match"); got != etag {
 			return fmt.Errorf("If-None-Match is %q, want %q", got, etag)
 		}
 		return nil
 	}
-	if state == nil {
-		return httpstub.Checked(http.MethodGet, stateURL, named,
-			httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}), nil
+	res := httpstub.Response{Status: http.StatusNotModified, Header: http.Header{"Etag": {etag}}}
+	if state != nil {
+		body, err := proto.Marshal(state)
+		if err != nil {
+			return httpstub.Exchange{}, err
+		}
+		res = httpstub.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"},
+			"Etag": {strconv.Quote(strconv.FormatUint(state.GetStateVersion(), 10))}}, Body: body}
 	}
-	body, err := proto.Marshal(state)
-	return httpstub.Checked(http.MethodGet, stateURL, named, httpstub.Response{Status: http.StatusOK,
-		Header: http.Header{"Content-Type": {"application/proto"},
-			"Etag": {strconv.Quote(strconv.FormatUint(state.GetStateVersion(), 10))}}, Body: body}), err
+	return httpstub.Checked(http.MethodGet, url, named, res), nil
 }
 
 func TestTheChatsAssignedAreThoseOfSpacesPaidForNow(t *testing.T) {

@@ -58,7 +58,10 @@ func states(n int, sentAt time.Time, answers []*apiv1.UploadWindowResponse) ([]h
 	if err != nil {
 		return nil, err
 	}
-	url := server + apiv1connect.StateServiceGetStateProcedure + "?connect=v1&base64=1&encoding=proto&message="
+	url, err := httpstub.GetURL(server, apiv1connect.StateServiceGetStateProcedure, &apiv1.GetStateRequest{})
+	if err != nil {
+		return nil, err
+	}
 	var out []httpstub.Exchange
 	for i := range n {
 		etag, res := "", httpstub.Response{Status: http.StatusOK,
