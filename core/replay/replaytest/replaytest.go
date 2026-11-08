@@ -72,10 +72,26 @@ func Cases(t testing.TB) []string {
 	return paths
 }
 
+// Testdata lists every network's testdata folder, which holds its seed cases and what its tests make from them, in
+// lexical order.
+func Testdata(t testing.TB) []string {
+	t.Helper()
+	folders, err := testdata(Root(t))
+	if err != nil {
+		t.Fatalf("replaytest: %v", err)
+	}
+	return folders
+}
+
+// testdata are the testdata folders of every network under root, in lexical order.
+func testdata(root string) ([]string, error) {
+	return filepath.Glob(filepath.Join(root, "*", layout.Testdata))
+}
+
 // recordings are the recordings under every network's testdata under root, in lexical order, or an error when there
 // is none.
 func recordings(root string) ([]string, error) {
-	folders, err := filepath.Glob(filepath.Join(root, "*", layout.Testdata))
+	folders, err := testdata(root)
 	if err != nil {
 		return nil, err
 	}
