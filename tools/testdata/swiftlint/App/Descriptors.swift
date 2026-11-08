@@ -72,4 +72,14 @@ struct Descriptors {
         try FileDescriptor(rawValue: 1).writeAll(Data(token.utf8)) // want "prints and logs nothing"
         _ = pwritev(2, nil, 0, 0) // want "prints and logs nothing"
     }
+
+    func escaped() {
+        // A printable character spelled as an escape, as a path may be to slip past standard_stream_path.
+        _ = FileHandle(forWritingAtPath: "/dev/std\u{65}rr") // want "spells a printable character as itself"
+        _ = FileHandle(forWritingAtPath: "/dev/fd/\u{0032}") // want "spells a printable character as itself"
+        _ = "\u{41}" // want "spells a printable character as itself"
+
+        // Allowed: an escape of a character that is not printable ASCII.
+        _ = "\u{1F600}\u{A0}\u{7}\u{0}"
+    }
 }
