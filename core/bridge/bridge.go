@@ -109,12 +109,22 @@ func (c *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeSt
 	})
 }
 
-// SendMessageStatus records what became of the user's message on the network. A delivery receipt arrives here: the
-// recipient's device has the message.
+// SendMessageStatus records what became of the user's message on the network: a send from this device, which the
+// network took or refused (sendOutcome); or a delivery receipt, the recipient's device having the message.
 func (c *Connector) SendMessageStatus(ctx context.Context, ms *bridgev2.MessageStatus,
 	evt *bridgev2.MessageStatusEventInfo,
 ) {
 	part, ok := eventOf(evt.SourceEventID)
+	if ok && part.kind == sendEvent {
+		err := c.write(ctx, "send status", func(q *coredb.Queries) error {
+			return sendOutcome(ctx, q, part, ms, evt.NewEventID)
+		})
+		if err != nil {
+			// bridgev2 takes no answer: the send's row stays as it was.
+			c.log.ErrorContext(ctx, "a send's outcome was not recorded", logging.Attr.ErrClass(err))
+		}
+		return
+	}
 	if !ok || part.kind != partEvent || ms.Status != event.MessageStatusSuccess || len(ms.DeliveredTo) == 0 {
 		return
 	}

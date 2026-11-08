@@ -28,6 +28,10 @@ func TestEachIDThisSideMintsNamesWhatItWasMintedFor(t *testing.T) {
 			key, ok := portalOf(c.GenerateDeterministicRoomID(want))
 			return ok && key == want
 		},
+		"a send from this device": func() bool {
+			send, ok := eventOf(SendEventID(42, 7))
+			return ok && send == eventRef{kind: sendEvent, chat: 42, rowid: 7}
+		},
 		"a ghost": func() bool {
 			user, ok := c.ParseGhostMXID(c.FormatGhostMXID(awkward))
 			return ok && user == awkward
@@ -65,8 +69,9 @@ func TestAnIDThisSideNeverMintedNamesNothing(t *testing.T) {
 			_, ok := eventOf(partEventID(7, awkward, awkward)[:10])
 			return ok
 		},
-		"the user":       func() bool { _, ok := c.ParseGhostMXID(UserID); return ok },
-		"the bridge bot": func() bool { _, ok := c.ParseGhostMXID(botID); return ok },
+		"a send of no row": func() bool { _, ok := eventOf(SendEventID(42, 0)); return ok },
+		"the user":         func() bool { _, ok := c.ParseGhostMXID(UserID); return ok },
+		"the bridge bot":   func() bool { _, ok := c.ParseGhostMXID(botID); return ok },
 		"another server's ghost": func() bool {
 			_, ok := c.ParseGhostMXID(id.NewUserID("ghost_a", "example.org"))
 			return ok

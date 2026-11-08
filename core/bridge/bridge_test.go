@@ -52,6 +52,8 @@ type network struct {
 	history bridgev2.FetchMessagesResponse
 	// people are the profiles of the network's users, as the network gives them.
 	people map[networkid.UserID]bridgev2.UserInfo
+	// send answers a message the user sends from this device.
+	send func(*bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error)
 }
 
 var _ bridgev2.BackfillingNetworkAPI = client{}
@@ -83,10 +85,13 @@ func (c client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFe
 	return &features
 }
 
-func (c client) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
+func (c client) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse,
 	error,
 ) {
-	return nil, errors.ErrUnsupported
+	if c.n.send == nil {
+		return nil, errors.ErrUnsupported
+	}
+	return c.n.send(msg)
 }
 
 func (c client) FetchMessages(context.Context, bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
@@ -125,6 +130,11 @@ func startLogging(ctx context.Context, s *store.Store, upstream *sql.DB, n *netw
 			Backfill:       bridgeconfig.BackfillConfig{Enabled: true, MaxInitialMessages: 50},
 			// A person's number reaches their row only through the tel: identifiers bridgev2 keeps with this set.
 			PhoneNumbersInProfile: true,
+			// A send's part is named by the event id this side generates for it, which its row is keyed by.
+			OutgoingMessageReID: true,
+			Permissions: bridgeconfig.PermissionConfig{
+				string(UserID): &bridgeconfig.Permissions{SendEvents: true, Login: true},
+			},
 		},
 		Log:    zerolog.New(logged).Level(zerolog.ErrorLevel),
 		User:   UserID,

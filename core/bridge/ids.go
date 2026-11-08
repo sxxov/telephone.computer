@@ -100,6 +100,7 @@ func portalOf(room id.RoomID) (networkid.PortalKey, bool) {
 const (
 	partEvent     = "p" // a message part: its chat, network message id and part id
 	reactionEvent = "r" // a reaction: its chat, message id, part id, sender and emoji id
+	sendEvent     = "c" // a send from this device: its chat and its row's rowid
 	otherEvent    = "x" // anything else, which no row is keyed by: random
 )
 
@@ -108,6 +109,15 @@ type eventRef struct {
 	kind                         string
 	chat                         int64
 	message, part, sender, emoji string
+	// rowid is a send's row, which no network id names until the network takes it.
+	rowid int64
+}
+
+// SendEventID is the event id of a send from this device, which the outbox gives the message event it queues for
+// bridgev2 (Bridge.QueueMatrixEvent): the chat and the rowid of the send's row, which bridgev2 names in the send's
+// message status (Connector.SendMessageStatus).
+func SendEventID(chat, rowid int64) id.EventID {
+	return id.EventID("$" + sendEvent + strconv.FormatInt(chat, 10) + separator + strconv.FormatInt(rowid, 10))
 }
 
 // partEventID is the event id of a message part, the key of its row.
@@ -143,6 +153,7 @@ func eventOf(evt id.EventID) (eventRef, bool) {
 		n = 2
 	case reactionEvent:
 		n = 4
+	case sendEvent:
 	default:
 		return eventRef{}, false
 	}
@@ -153,6 +164,10 @@ func eventOf(evt id.EventID) (eventRef, bool) {
 	chat, err := strconv.ParseInt(chatText, 10, 64)
 	if err != nil || chat <= 0 {
 		return eventRef{}, false
+	}
+	if kind == sendEvent {
+		rowid, err := strconv.ParseInt(rest, 10, 64)
+		return eventRef{kind: kind, chat: chat, rowid: rowid}, err == nil && rowid > 0
 	}
 	f, ok := fields(rest, n)
 	if !ok {

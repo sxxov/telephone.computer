@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	corev1 "telephone.computer/core/api/gen/core/v1"
 	"telephone.computer/core/bridge/markup"
@@ -147,6 +149,41 @@ func readBy(ctx context.Context, q *coredb.Queries, chat int64, reader string, t
 	return q.ReadPartsTo(ctx, coredb.ReadPartsToParams{ChatID: chat, FromMe: true, SourceID: sourceID(target.message),
 		Part: target.part, Read: corev1.MessageStatus_MESSAGE_STATUS_READ,
 		Was: corev1.MessageStatus_MESSAGE_STATUS_SENT, OrWas: corev1.MessageStatus_MESSAGE_STATUS_DELIVERED})
+}
+
+// errUnnamedSend is a send the network took that bridgev2 named no part for: it does with outgoing_message_re_id set.
+var errUnnamedSend = errors.New("bridgev2 named no part for a send the network took")
+
+// sendOutcome records what became of a send from this device, as bridgev2's message status says. A send the network
+// took takes the network's message and part ids, from the event id bridgev2 names its part by, the one this side
+// generates for it (outgoing_message_re_id), and is sent. One it refused fails, for now or for good, with the reason's
+// code alone: the status's message and error can quote the network's text. Any other status changes nothing.
+func sendOutcome(ctx context.Context, q *coredb.Queries, send eventRef, ms *bridgev2.MessageStatus,
+	named id.EventID,
+) error {
+	pending, waiting := corev1.MessageStatus_MESSAGE_STATUS_PENDING, corev1.MessageStatus_MESSAGE_STATUS_WAITING_NETWORK
+	var failed corev1.MessageStatus
+	switch ms.Status {
+	case event.MessageStatusSuccess:
+		part, ok := eventOf(named)
+		if !ok || part.kind != partEvent || part.chat != send.chat {
+			return errUnnamedSend
+		}
+		return q.SentPart(ctx, coredb.SentPartParams{SourceID: sourceID(part.message), Part: part.part,
+			Sent: corev1.MessageStatus_MESSAGE_STATUS_SENT, Rowid: send.rowid, ChatID: send.chat, Pending: pending,
+			Waiting: waiting})
+	case event.MessageStatusRetriable:
+		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_RETRYABLE
+	case event.MessageStatusFail:
+		failed = corev1.MessageStatus_MESSAGE_STATUS_FAILED_PERMANENT
+	case event.MessageStatusPending:
+		// The network has yet to answer.
+		return nil
+	default:
+		return nil
+	}
+	return q.FailPart(ctx, coredb.FailPartParams{Status: failed, Failure: string(ms.ErrorReason), Rowid: send.rowid,
+		ChatID: send.chat, Pending: pending, Waiting: waiting})
 }
 
 // readTo is the user's read up to a part, on any device: the chat's unread count and mark, and the status of the
