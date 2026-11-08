@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"errors"
 	"go/ast"
 	"go/types"
 
@@ -9,12 +10,13 @@ import (
 	"telephone.computer/tools/internal/scope"
 )
 
-// What code the core runs logs of an error: its class alone (logging.Attr.ErrClass), never its text, which can name a
-// person. forbidigo refuses Attr.Err by its name in core/ and shared/ (.golangci.yml); this closes the ways round the
-// name there, but in shared/logging, which defines Err, tests included and generated code aside: any selection of
-// Attrs's Err method, through a type that embeds Attrs too, any conversion of a value whose methods include it to an
-// interface or a type parameter (converted), whose method set a type assertion could give Err back from, and any type
-// argument whose methods include it, which a generic body could reach Err through as well.
+// What code the core runs logs of an error: its class alone (logging.Attr.ErrClass), never its text (Attr.Err),
+// which can name a person, as whatsmeow's JIDs do. In core/ and shared/, but shared/logging, which defines Err, tests
+// included and generated code aside, this is the whole refusal of Err, by its type rather than its name: any selection
+// of Attrs's Err method, however the package or the type is named, through a type that embeds Attrs too; any
+// conversion of a value whose methods include it to an interface or a type parameter (converted), whose method set a
+// type assertion could give Err back from; and any type argument whose methods include it, which a generic body could
+// reach Err through as well.
 
 // coreRuns reports whether a package at path runs in the core: core/, and shared/, whose code cannot know whether the
 // core or the server called it.
@@ -24,11 +26,12 @@ func coreRuns(path string) bool {
 
 // checkErrText reports, in pass's files but generated ones, each selection of logging.Attrs.Err, each conversion of a
 // value whose methods include it, and each instance of a generic function or type with a type argument whose methods
-// do, which no value shows.
-func checkErrText(pass *analysis.Pass) {
-	errText := errMethod(pass.Pkg)
+// do, which no value shows. It fails when the package reaches shared/logging but finds no Attrs.Err there, which would
+// leave it refusing nothing.
+func checkErrText(pass *analysis.Pass) error {
+	errText, err := errMethod(pass.Pkg)
 	if errText == nil {
-		return
+		return err
 	}
 	for _, file := range pass.Files {
 		if scope.GeneratedFile(pass, file) {
@@ -59,19 +62,26 @@ func checkErrText(pass *analysis.Pass) {
 			return true
 		})
 	}
+	return nil
 }
 
-// errMethod is logging.Attrs's Err method, when pkg reaches shared/logging, or nil.
-func errMethod(pkg *types.Package) *types.Func {
+// errNoErrMethod says shared/logging no longer declares the method the core's rule refuses, by the name it asks.
+var errNoErrMethod = errors.New("shared/logging declares no Attrs.Err: rename the core's error rule " +
+	"(tools/analyzers/logging/core.go) with it, or it refuses nothing")
+
+// errMethod is logging.Attrs's Err method when pkg reaches shared/logging, or nil when it does not; and
+// errNoErrMethod when it does and finds none.
+func errMethod(pkg *types.Package) (*types.Func, error) {
 	logging := reached(pkg, loggingPath, map[*types.Package]bool{})
 	if logging == nil {
-		return nil
+		return nil, nil
 	}
-	attrs, ok := logging.Scope().Lookup("Attrs").(*types.TypeName)
-	if !ok {
-		return nil
+	if attrs, ok := logging.Scope().Lookup("Attrs").(*types.TypeName); ok {
+		if fn := method(attrs.Type(), "Err"); fn != nil {
+			return fn, nil
+		}
 	}
-	return method(attrs.Type(), "Err")
+	return nil, errNoErrMethod
 }
 
 // method is the method named name in the method set of a value of type t, promoted through embedded fields, or nil.

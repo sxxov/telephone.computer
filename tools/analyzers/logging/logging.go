@@ -19,8 +19,8 @@
 //     method is called.
 //
 // In code the core runs, core/ and shared/ but shared/logging, tests included, it holds an error to being logged by
-// its class alone (core.go). The log package, slog's package-level logging functions and Attr.Err by its name are
-// depguard's and forbidigo's to refuse (.golangci.yml).
+// its class alone (core.go). The log package and slog's package-level logging functions are depguard's and
+// forbidigo's to refuse (.golangci.yml).
 package logging
 
 import (
@@ -74,7 +74,9 @@ type checker struct {
 
 func run(pass *analysis.Pass) (any, error) {
 	if coreRuns(pass.Pkg.Path()) {
-		checkErrText(pass)
+		if err := checkErrText(pass); err != nil {
+			return nil, err
+		}
 	}
 	if !scope.Under(pass.Pkg.Path(), scope.Root+"/server", scope.Root+"/shared") {
 		return nil, nil

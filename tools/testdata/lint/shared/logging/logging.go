@@ -1,5 +1,5 @@
-// Package logging is laid out as shared/logging is: the one place that sets slog's default logger, and whose own tests
-// check Attr.Err. The rules leave it both.
+// Package logging is laid out as shared/logging is, the one place that sets slog's default logger: the rule leaves it
+// that.
 package logging
 
 import "log/slog"

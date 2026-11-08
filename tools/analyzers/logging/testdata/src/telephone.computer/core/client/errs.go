@@ -7,14 +7,16 @@ import (
 	"telephone.computer/shared/logging"
 )
 
-// The ways round forbidigo's refusal of Attr.Err by name, in code the core runs: any selection of Attrs's Err, through
-// a type that embeds Attrs too, and any conversion of a type whose methods include it to an interface or a type
-// parameter, whose method set an assertion could give Err back from.
+// Every way code the core runs could log an error's text through Attr.Err: any selection of Attrs's Err, however the
+// package, the type or the value is named, through a type that embeds Attrs too; any conversion of a type whose
+// methods include it to an interface or a type parameter, whose method set an assertion could give Err back from; and
+// any type argument whose methods include it.
 type (
 	embedded struct{ logging.Attrs }
 	pointed  struct{ *logging.Attrs }
 	shadowed struct{ logging.Attrs }
 	errer    interface{ Err(error) slog.Attr }
+	aliased  = logging.Attrs
 )
 
 // Err is shadowed's own, which hides the one it embeds.
@@ -35,7 +37,10 @@ func Errors(logger *slog.Logger, err error) {
 	logger.Error("failed", pointed{&logging.Attr}.Err(err)) // want `selects logging.Attrs.Err`
 	logger.Error("failed", embedded{}.Attrs.Err(err))       // want `selects logging.Attrs.Err`
 	errOf := logging.Attrs.Err                              // want `selects logging.Attrs.Err`
-	_ = errOf
+	byValue := logging.Attrs{}.Err                          // want `selects logging.Attrs.Err`
+	byPointer := (*logging.Attrs).Err                       // want `selects logging.Attrs.Err`
+	logger.Error("failed", aliased{}.Err(err))              // want `selects logging.Attrs.Err`
+	_, _, _ = errOf, byValue, byPointer
 	logger.Error("failed", shadowed{}.Err(err))
 
 	var face errer = logging.Attr    // want `converts logging.Attrs, whose methods include logging.Attrs.Err, to client.errer`
@@ -47,5 +52,6 @@ func Errors(logger *slog.Logger, err error) {
 	_ = asserted[shadowed](err)
 	var mine errer = shadowed{}
 	attrs := logging.Attr
-	_, _, _, _ = face, anything, mine, attrs
+	logger.Error("failed", attrs.Err(err)) // want `selects logging.Attrs.Err`
+	_, _, _ = face, anything, mine
 }

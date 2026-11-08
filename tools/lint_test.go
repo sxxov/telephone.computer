@@ -5,15 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/types"
-	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
-
-	"golang.org/x/tools/go/packages"
 
 	"telephone.computer/tools/baselines"
 	"telephone.computer/tools/driver"
@@ -44,73 +39,6 @@ func TestLintRulesOnTheFixture(t *testing.T) {
 	}
 	config := fixture.Outside(t, ".golangci.yml")
 	fixture.Lint(t, filepath.Join("testdata", "lint"), driver.SlashWant, []string{config}, lint)
-}
-
-// The fixture's stand-in for telephone.computer/shared (testdata/lint/standin) copies the declarations of
-// shared/logging that its cases call, the ones .golangci.yml's forbidigo pattern names by string. Each is one
-// shared/logging declares, of the same type, with each method of the same signature: renaming Attrs or Err there
-// fails here, rather than leaving the pattern matching nothing while the fixture passes against its copy.
-func TestTheLintFixturesStandInDeclaresWhatSharedDeclares(t *testing.T) {
-	t.Parallel()
-	mode := packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo // from source
-	shared, err := packages.Load(&packages.Config{Mode: mode}, scope.Root+"/shared/logging")
-	if err != nil {
-		t.Fatal(err)
-	}
-	copied, err := packages.Load(&packages.Config{Mode: mode, Dir: filepath.Join("testdata", "lint", "standin"),
-		Env: append(os.Environ(), "GOWORK=off")}, "./logging")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, pkg := range slices.Concat(shared, copied) {
-		if len(pkg.Errors) > 0 || pkg.Types == nil {
-			t.Fatalf("%s: %v", pkg.PkgPath, pkg.Errors)
-		}
-	}
-	want, got := shared[0].Types.Scope(), copied[0].Types.Scope()
-	for _, name := range got.Names() {
-		standIn, declared := got.Lookup(name), want.Lookup(name)
-		if declared == nil {
-			t.Errorf("the stand-in declares %s, which shared/logging does not", name)
-			continue
-		}
-		_, isType := standIn.(*types.TypeName)
-		g, w := shape(standIn.Type()), shape(declared.Type())
-		if isType { // a named type's name is the same in both: what it declares is its underlying type and methods
-			g, w = shape(standIn.Type().Underlying()), shape(declared.Type().Underlying())
-		}
-		if g != w {
-			t.Errorf("the stand-in's %s is %s; shared/logging's is %s", name, g, w)
-		}
-		named, ok := standIn.Type().(*types.Named)
-		if !isType || !ok {
-			continue
-		}
-		for method := range named.Methods() {
-			real, _, _ := types.LookupFieldOrMethod(declared.Type(), true, declared.Pkg(), method.Name())
-			if real == nil {
-				t.Errorf("the stand-in's %s has %s, which shared/logging's does not", name, method.Name())
-			} else if g, w := shape(method.Type()), shape(real.Type()); g != w {
-				t.Errorf("the stand-in's %s.%s is %s; shared/logging's is %s", name, method.Name(), g, w)
-			}
-		}
-	}
-}
-
-// shape is a type as Go writes it, with a signature's parameter names left out, which a copy need not keep.
-func shape(t types.Type) string {
-	sig, ok := t.(*types.Signature)
-	if !ok {
-		return types.TypeString(t, nil)
-	}
-	tuple := func(vars *types.Tuple) string {
-		var each []string
-		for v := range vars.Variables() {
-			each = append(each, types.TypeString(v.Type(), nil))
-		}
-		return "(" + strings.Join(each, ", ") + ")"
-	}
-	return "func" + tuple(sig.Params()) + " " + tuple(sig.Results())
 }
 
 // depguard's content-path list names its packages in files globs, apart from scope.ContentPath. Each package of
