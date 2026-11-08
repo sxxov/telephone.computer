@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/replica/replicatest"
@@ -29,7 +30,8 @@ func TestEveryServiceOfTheAPIIsMountedBehindTheGate(t *testing.T) {
 	t.Parallel()
 	logger := logging.New(io.Discard)
 	f := control.Open(t)
-	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger), (&replicatest.Landing{}).Landed,
+	mux := services.Mux(f, idtoken.New(config.Identity{}, time.Time{}, nil, logger),
+		billing.New(config.Billing{}, f, nil, nil, logger), (&replicatest.Landing{}).Landed,
 		config.Config{PublicURL: "https://server.test"}, logger)
 	ts := apitest.Serve(mux, logger)
 	t.Cleanup(ts.Close)

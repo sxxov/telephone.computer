@@ -45,7 +45,10 @@ type fact struct {
 	user string
 	// product is the store's product id: Apple's, or Play's subscription product and base plan, "<product>/<base plan>".
 	product string
-	state   apiv1.SubscriptionStatus
+	// plan is the plan product pays for, as STORE_PRODUCTS lists it: the server's reading, not the store's, unspecified
+	// until the service finds the product among those it sells.
+	plan  apiv1.Plan
+	state apiv1.SubscriptionStatus
 	// accessUntil is when the subscription's access ends, or ended: never later than at once it stopped paying.
 	accessUntil time.Time
 	// periodStart is when the billing period it is in began, from which a Space's usage counts (BI-4).

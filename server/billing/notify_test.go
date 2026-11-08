@@ -1,0 +1,280 @@
+package billing
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"telephone.computer/server/api/gen/api/v1/apiv1server"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/httpstub"
+	"telephone.computer/shared/sqltx"
+)
+
+const day = 24 * time.Hour
+
+// appleStep is a notification Apple posts at an offset from the test's start, and what the subscription and family
+// are once it is applied: the row's status and when its access ends, as offsets too.
+type appleStep struct {
+	name              string
+	id, kind, subtype string
+	at, expires       time.Duration
+	grace, revoked    time.Duration // 0 for none
+	status            apiv1.SubscriptionStatus
+	until             time.Duration
+	paid              bool // whether family is paid for after it
+	unchanged         bool // the step changes nothing: an older word, or a redelivery
+}
+
+// appleSteps take one subscription through every App Store state, in the order Apple might say them.
+var appleSteps = []appleStep{
+	{name: "renewed", id: "n1", kind: "DID_RENEW", at: -5 * time.Hour, expires: 40 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE, until: 40 * day, paid: true},
+	{name: "an older expiry", id: "n0", kind: "EXPIRED", subtype: "VOLUNTARY", at: -6 * time.Hour, expires: 10 * day,
+		unchanged: true},
+	{name: "in a grace period", id: "n2", kind: "DID_FAIL_TO_RENEW", subtype: "GRACE_PERIOD", at: -4 * time.Hour,
+		expires: 40 * day, grace: 56 * day, status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE, until: 56 * day,
+		paid: true},
+	{name: "the grace period over", id: "n3", kind: "GRACE_PERIOD_EXPIRED", at: -3 * time.Hour, expires: 40 * day,
+		grace: 56 * day, status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED, until: -3 * time.Hour},
+	{name: "recovered", id: "n4", kind: "DID_RENEW", subtype: "BILLING_RECOVERY", at: -2 * time.Hour, expires: 70 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE, until: 70 * day, paid: true},
+	{name: "refunded", id: "n5", kind: "REFUND", at: -time.Hour, expires: 70 * day, revoked: -time.Hour,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED, until: -time.Hour},
+	{name: "the recovery again", id: "n4", kind: "DID_RENEW", subtype: "BILLING_RECOVERY", at: -2 * time.Hour,
+		expires: 70 * day, unchanged: true},
+	{name: "revoked", id: "n6", kind: "REVOKE", at: -30 * time.Minute, expires: 70 * day, revoked: -30 * time.Minute,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED, until: -30 * time.Minute},
+}
+
+// Each App Store notification moves the subscription to the state it says, and the Space it pays for with it: paid
+// for while the subscription gives access, unpaid once it stops. An older word, or a redelivery, changes nothing.
+func TestAppleNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, err := linked(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(day) // the steps come after the purchase
+		now := time.Now()
+		before, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range appleSteps {
+			tx := AppleTransaction(bundle, apple1, product, ana, now.Add(-20*day), now.Add(step.expires), now.Add(step.at))
+			if step.revoked != 0 {
+				tx["revocationDate"] = now.Add(step.revoked).UnixMilli()
+			}
+			var renewal map[string]any
+			if step.grace != 0 {
+				renewal = map[string]any{"originalTransactionId": apple1, "signedDate": now.Add(step.at).UnixMilli(),
+					"gracePeriodExpiresDate": now.Add(step.grace).UnixMilli()}
+			}
+			body := appleBody(step.id, step.kind, step.subtype, now.Add(step.at), tx, renewal, 0)
+			if status := b.post(b.s.AppleWebhook, body, ""); status != 200 {
+				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
+			}
+			after, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := fmt.Sprintf("PLAN_TEAM %s until %d said %d space %s", step.status, now.Add(step.until).UnixMilli(),
+				now.Add(step.at).UnixMilli(), family)
+			if step.unchanged && after != before {
+				t.Fatalf("%s: the subscription is %q; want it unchanged, %q", step.name, after, before)
+			}
+			if !step.unchanged && !strings.HasPrefix(after, want+" ") {
+				t.Fatalf("%s: the subscription is %q; want %q", step.name, after, want)
+			}
+			if paid, err := b.paid(t.Context(), ben, family); err != nil ||
+				!step.unchanged && strings.HasSuffix(paid, " unpaid") == step.paid {
+				t.Errorf("%s: ben sees family %q, %v; want it paid for: %v", step.name, paid, err, step.paid)
+			}
+			time.Sleep(time.Second)
+			before = after
+		}
+		rechecks, err := b.rechecks(t.Context())
+		want := fmt.Sprintf("STORE_APP_STORE/%s at %d", apple1, now.Add(70*day).UnixMilli())
+		if err != nil || len(rechecks) != 1 || rechecks[0] != want {
+			t.Errorf("rechecks %q, %v; want the last paying step's, %q", rechecks, err, want)
+		}
+	})
+}
+
+// playStep is a Play notification, the purchase Play answers once it arrives, and the subscription's state after:
+// paying until the purchase expires, or stopped when the step ran.
+type playStep struct {
+	name, id     string
+	kind, voided int // a subscription notification's type, or 1 for a refund's voided purchase
+	state        string
+	expires      time.Duration // from the test's start
+	status       apiv1.SubscriptionStatus
+	redelivery   bool // the id was applied before: Play is not asked
+}
+
+// playSteps take one subscription through every Play state.
+var playSteps = []playStep{
+	{name: "renewed", id: "m1", kind: 2, state: "SUBSCRIPTION_STATE_ACTIVE", expires: 60 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE},
+	{name: "the renewal again", id: "m1", redelivery: true},
+	{name: "cancelled, to end at its period's end", id: "m2", kind: 3, state: "SUBSCRIPTION_STATE_CANCELED",
+		expires: 60 * day, status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE},
+	{name: "in a grace period", id: "m3", kind: 6, state: "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", expires: 63 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_GRACE},
+	{name: "on hold", id: "m4", kind: 5, state: "SUBSCRIPTION_STATE_ON_HOLD", expires: 63 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_LAPSED},
+	{name: "recovered", id: "m5", kind: 1, state: "SUBSCRIPTION_STATE_ACTIVE", expires: 90 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_ACTIVE},
+	{name: "refunded", id: "m6", voided: 1, state: "SUBSCRIPTION_STATE_ACTIVE", expires: 90 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REFUNDED},
+	{name: "revoked", id: "m7", kind: 12, state: "SUBSCRIPTION_STATE_EXPIRED", expires: 90 * day,
+		status: apiv1.SubscriptionStatus_SUBSCRIPTION_STATUS_REVOKED},
+}
+
+// Each Play notification moves the subscription to the state Play then reports, or a refund or revocation imposes,
+// and its Space with it; a redelivery changes nothing and costs no call to Play.
+func TestPlayNotificationsMoveTheSubscriptionAndItsSpace(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		exchanges := append(playAnswers(200, "SUBSCRIPTION_STATE_ACTIVE")(start), googleKeys())
+		for _, step := range playSteps {
+			if !step.redelivery {
+				exchanges = append(exchanges, purchaseRead(purchaseToken, 200,
+					playBody(step.state, "team", ana, start.Add(step.expires), nil)))
+			}
+		}
+		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, httpstub.New(t, exchanges...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
+			SpaceId: family, Purchase: playBought(start),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		before, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range playSteps {
+			time.Sleep(time.Minute)
+			now := time.Now()
+			n := PlayChanged(packageName, purchaseToken, step.kind)
+			if step.voided != 0 {
+				n = map[string]any{"packageName": packageName, "voidedPurchaseNotification": map[string]any{
+					"purchaseToken": purchaseToken, "orderId": "GPA.1", "productType": 1, "refundType": 1}}
+			}
+			if status := b.post(b.s.GoogleWebhook, mustPush(step.id, n), pushToken(now, pushAudience)); status != 200 {
+				t.Fatalf("%s: the webhook answers %d, want 200", step.name, status)
+			}
+			after, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			until := now
+			if paying(step.status) {
+				until = start.Add(step.expires)
+			}
+			want := fmt.Sprintf("PLAN_TEAM %s until %d said %d space %s ", step.status, until.UnixMilli(),
+				now.UnixMilli(), family)
+			if step.redelivery && after != before || !step.redelivery && !strings.HasPrefix(after, want) {
+				t.Fatalf("%s: the subscription is %q; want %q, or as it was for a redelivery", step.name, after, want)
+			}
+			before = after
+		}
+	})
+}
+
+// A Play purchase that replaces another, an upgrade, pays for the Space the one it replaces paid for, with its own
+// plan; the replaced purchase lapsing leaves the Space paid for by the new one.
+func TestAPlayUpgradePaysForTheSpaceOfThePurchaseItReplaces(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		const upgraded = "token-of-the-upgrade"
+		b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) }, httpstub.New(t,
+			tokenExchange(now, "ya29.a"),
+			purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "personal", ana, now.Add(month), nil)),
+			googleKeys(),
+			purchaseRead(upgraded, 200, playBody("SUBSCRIPTION_STATE_ACTIVE", "team", ana, now.Add(2*month),
+				map[string]any{"linkedPurchaseToken": purchaseToken})),
+			purchaseRead(purchaseToken, 200, playBody("SUBSCRIPTION_STATE_EXPIRED", "personal", ana, now.Add(month), nil)),
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
+			SpaceId: family, Purchase: playBought(now),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for i, token := range []string{upgraded, purchaseToken} {
+			push := mustPush(fmt.Sprint("u", i), PlayChanged(packageName, token, []int{4, 13}[i]))
+			if status := b.post(b.s.GoogleWebhook, push, pushToken(now, pushAudience)); status != 200 {
+				t.Fatalf("push %d answers %d, want 200", i, status)
+			}
+		}
+		want := fmt.Sprintf("PLAN_TEAM until %d", now.Add(2*month).UnixMilli())
+		if paid, err := b.paid(t.Context(), ben, family); err != nil || paid != want {
+			t.Errorf("family is %q, %v; want %q", paid, err, want)
+		}
+		old, err := b.state(t.Context(), apiv1.Store_STORE_GOOGLE_PLAY, purchaseToken)
+		if err != nil || !strings.HasPrefix(old, "PLAN_PERSONAL SUBSCRIPTION_STATUS_LAPSED") {
+			t.Errorf("the replaced purchase is %q, %v; want it lapsed", old, err)
+		}
+	})
+}
+
+// Notifications applied at once, as Apple's retries and new notifications arrive together, leave the subscription as
+// the newest says, whatever order they commit in.
+func TestNotificationsAtOnceLeaveTheNewestWord(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		b, err := linked(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour) // the notifications come after the purchase
+		now := time.Now()
+		const notifications = 8
+		var wg sync.WaitGroup
+		statuses := make([]int, notifications)
+		for i := range notifications {
+			at := now.Add(time.Duration(i-notifications) * time.Minute)
+			tx := AppleTransaction(bundle, apple1, product, ana, now.Add(-day), now.Add(time.Duration(30+i)*day), at)
+			body := appleBody(fmt.Sprint("race-", i), "DID_RENEW", "", at, tx, nil, 0)
+			wg.Go(func() { statuses[i] = b.post(b.s.AppleWebhook, body, "") })
+		}
+		wg.Wait()
+		got, err := b.state(t.Context(), apiv1.Store_STORE_APP_STORE, apple1)
+		want := fmt.Sprintf("PLAN_TEAM SUBSCRIPTION_STATUS_ACTIVE until %d said %d", now.Add(37*day).UnixMilli(),
+			now.Add(-time.Minute).UnixMilli())
+		if err != nil || !strings.HasPrefix(got, want) || fmt.Sprint(statuses) != "[200 200 200 200 200 200 200 200]" {
+			t.Errorf("the subscription is %q, %v, answering %v; want %q, all 200", got, err, statuses, want)
+		}
+		paid, err := b.paid(t.Context(), ben, family)
+		if err != nil || paid != fmt.Sprintf("PLAN_TEAM until %d", now.Add(37*day).UnixMilli()) {
+			t.Errorf("family is %q, %v; want it paid for as the newest says", paid, err)
+		}
+	})
+}
+
+// linked is a bench whose App Store subscription apple1, bought by ana now, active for a month, pays for family.
+func linked(t *testing.T) (*bench, error) {
+	now := time.Now()
+	b, err := newBench(t.Context(), func() *sqltx.File { return control.Open(t) },
+		httpstub.New(t, appleAnswers(apple1, product, ana)(now)...))
+	if err != nil {
+		return nil, err
+	}
+	_, err = b.s.VerifyPurchase(b.ana, apiv1server.VerifyPurchaseRequest{
+		SpaceId: family, Purchase: appleBought(apple1, product, ana, signed)(now),
+	})
+	return b, err
+}

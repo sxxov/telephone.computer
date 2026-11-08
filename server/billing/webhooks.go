@@ -1,0 +1,173 @@
+package billing
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	billingdb "telephone.computer/server/billing/gen"
+	"telephone.computer/server/identity/idtoken"
+	apiv1 "telephone.computer/shared/gen/api/v1"
+	"telephone.computer/shared/logging"
+)
+
+// webhookBytesMax bounds a webhook's body, as v1 did: well above an App Store notification, which carries two signed
+// records with their chains, about 16 KiB, and above a Pub/Sub push.
+const webhookBytesMax = 64 << 10
+
+// eventsKept is how long a notification's id is kept to recognise a redelivery: past Apple's retries, over 3 days,
+// and Pub/Sub's, 7.
+const eventsKept = 30 * 24 * time.Hour
+
+// AppleWebhook serves POST /webhooks/apple, an App Store Server Notification v2. It answers 200 once the notification
+// is applied, or when it changes nothing here, so Apple sends it no more; 400 for a body that is not one, 413 for one
+// over webhookBytesMax, 401 for one Apple did not sign; and 503 while the App Store is off or control.db cannot take
+// it, which Apple sends again later.
+func (s *Service) AppleWebhook(w http.ResponseWriter, r *http.Request) {
+	const store = apiv1.Store_STORE_APP_STORE
+	if s.apple == nil {
+		s.answer(r.Context(), w, store, http.StatusServiceUnavailable, errStoreOff)
+		return
+	}
+	body, status := read(w, r)
+	var payload struct {
+		SignedPayload string `json:"signedPayload"`
+	}
+	if status == 0 && (json.Unmarshal(body, &payload) != nil || payload.SignedPayload == "") {
+		status = http.StatusBadRequest
+	}
+	if status != 0 {
+		s.answer(r.Context(), w, store, status, ErrMalformed)
+		return
+	}
+	now := time.Now()
+	n, err := s.apple.notification(payload.SignedPayload, now)
+	switch {
+	case errors.Is(err, ErrChain) || errors.Is(err, ErrSignature) || errors.Is(err, ErrFuture):
+		s.answer(r.Context(), w, store, http.StatusUnauthorized, err)
+	case errors.Is(err, ErrEnvironment):
+		s.answer(r.Context(), w, store, http.StatusOK, err) // Apple's, from an environment the server does not take
+	case err != nil:
+		s.answer(r.Context(), w, store, http.StatusBadRequest, err)
+	case !n.ok:
+		s.answer(r.Context(), w, store, http.StatusOK, nil)
+	default:
+		status, err := s.apply(r.Context(), n.id, n.fact, now)
+		s.answer(r.Context(), w, store, status, err)
+	}
+}
+
+// GoogleWebhook serves POST /webhooks/google, a Pub/Sub push of a Play Real-time Developer Notification. It answers
+// as AppleWebhook does, 401 for a push without Pub/Sub's token for the subscription, and 503 too while Google's keys,
+// or the Play Developer API that the purchase is read from, are out of reach; Pub/Sub pushes it again later.
+func (s *Service) GoogleWebhook(w http.ResponseWriter, r *http.Request) {
+	const store = apiv1.Store_STORE_GOOGLE_PLAY
+	ctx := r.Context()
+	if s.play == nil {
+		s.answer(ctx, w, store, http.StatusServiceUnavailable, errStoreOff)
+		return
+	}
+	now := time.Now()
+	if err := s.pushes.Check(ctx, r.Header.Get("Authorization"), now); err != nil {
+		status := http.StatusUnauthorized
+		if errors.Is(err, idtoken.ErrUnavailable) {
+			status = http.StatusServiceUnavailable
+		}
+		s.answer(ctx, w, store, status, err)
+		return
+	}
+	body, status := read(w, r)
+	if status != 0 {
+		s.answer(ctx, w, store, status, ErrMalformed)
+		return
+	}
+	c, err := s.play.notification(body)
+	if err != nil || !c.ok {
+		s.answer(ctx, w, store, statusOf(err), err)
+		return
+	}
+	var seen bool
+	if err := s.control.Read(ctx, func(tx *sql.Tx) (err error) {
+		seen, err = billingdb.New(tx).StoreEventSeen(ctx, billingdb.StoreEventSeenParams{Store: store, ID: c.id})
+		return err
+	}); err != nil || seen {
+		s.answer(ctx, w, store, statusOf(err), err) // a redelivery costs no call to Play
+		return
+	}
+	f, found, err := s.playCurrent(ctx, c.token, c.override, now)
+	switch {
+	case errors.Is(err, ErrPending) || err == nil && !found:
+		s.answer(ctx, w, store, http.StatusOK, err) // Play notifies again once there is a subscription to apply
+	case err != nil:
+		s.answer(ctx, w, store, http.StatusServiceUnavailable, err)
+	default:
+		status, err := s.apply(ctx, c.id, f, now)
+		s.answer(ctx, w, store, status, err)
+	}
+}
+
+// apply records a notification's fact in one transaction at now: its id, then the fact, unless the id was recorded
+// before, and drops the ids past eventsKept. A fact of a product the server does not sell changes nothing. It returns
+// the status the webhook answers.
+func (s *Service) apply(ctx context.Context, id string, f fact, now time.Time) (int, error) {
+	var sold bool
+	if f.plan, sold = s.plan(f); !sold {
+		return http.StatusOK, errProduct
+	}
+	err := s.control.Write(ctx, func(tx *sql.Tx) error {
+		q := billingdb.New(tx)
+		fresh, err := q.RecordStoreEvent(ctx, billingdb.RecordStoreEventParams{
+			Store: f.store, ID: id, ReceivedAt: now.UnixMilli(),
+		})
+		if err != nil || fresh == 0 {
+			return err
+		}
+		if _, _, err := record(ctx, tx, f, now); err != nil {
+			return err
+		}
+		return q.ForgetStoreEvents(ctx, now.Add(-eventsKept).UnixMilli())
+	})
+	return statusOf(err), err
+}
+
+// read reads a webhook's body, and the status that refuses it, or 0: 413 for one over webhookBytesMax, 400 for one cut
+// short.
+func read(w http.ResponseWriter, r *http.Request) ([]byte, int) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, webhookBytesMax))
+	var tooLong *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLong):
+		return nil, http.StatusRequestEntityTooLarge
+	case err != nil:
+		return nil, http.StatusBadRequest
+	}
+	return body, 0
+}
+
+// statusOf is the status a webhook answers after err: 200 for none, 400 for a body that is not the store's shape, and
+// 503 for any other, control.db's, which the store sends again later.
+func statusOf(err error) int {
+	switch {
+	case err == nil:
+		return http.StatusOK
+	case errors.Is(err, ErrMalformed):
+		return http.StatusBadRequest
+	}
+	return http.StatusServiceUnavailable
+}
+
+// answer answers a webhook of store with status, logging why it was not applied, when err says.
+func (s *Service) answer(ctx context.Context, w http.ResponseWriter, store apiv1.Store, status int, err error) {
+	w.WriteHeader(status)
+	switch {
+	case status == http.StatusServiceUnavailable && !errors.Is(err, errStoreOff) &&
+		!errors.Is(err, ErrStoreUnavailable) && !errors.Is(err, idtoken.ErrUnavailable):
+		s.logger.ErrorContext(ctx, "store notification not recorded", logging.Attr.Store(store), logging.Attr.Err(err))
+	case err != nil:
+		s.logger.WarnContext(ctx, "store notification not applied", logging.Attr.Store(store), logging.Attr.Err(err))
+	}
+}

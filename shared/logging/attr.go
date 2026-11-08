@@ -157,6 +157,11 @@ func (Attrs) Offered(providers []apiv1.Provider) slog.Attr {
 	return attr("offered", slog.AnyValue(names), unreported)
 }
 
+// Store is an app store, by its enum name.
+func (Attrs) Store(s apiv1.Store) slog.Attr {
+	return attr("store", slog.StringValue(s.String()), asTag)
+}
+
 // Step is a step of a device's setup, by its enum name.
 func (Attrs) Step(s apiv1.SetupStep) slog.Attr {
 	return attr("step", slog.StringValue(s.String()), asTag)

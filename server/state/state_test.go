@@ -17,6 +17,7 @@ import (
 
 	"telephone.computer/server/api"
 	"telephone.computer/server/api/apitest"
+	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/identity/idtoken"
 	"telephone.computer/server/replica/replicatest"
@@ -56,7 +57,8 @@ var serving = config.Config{PublicURL: "https://server.test"}
 func mux(f *sqltx.File) *api.Mux {
 	logger := logging.New(io.Discard)
 	tokens := idtoken.New(config.Identity{}, time.Time{}, nil, logger)
-	return services.Mux(f, tokens, (&replicatest.Landing{}).Landed, serving, logger)
+	bills := billing.New(config.Billing{}, f, nil, nil, logger)
+	return services.Mux(f, tokens, bills, (&replicatest.Landing{}).Landed, serving, logger)
 }
 
 // serve starts mux's server on loopback, as the server serves it, and returns it; the caller closes it.

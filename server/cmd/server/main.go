@@ -25,6 +25,7 @@ import (
 
 	"telephone.computer/server/alert"
 	"telephone.computer/server/api"
+	"telephone.computer/server/billing"
 	"telephone.computer/server/config"
 	"telephone.computer/server/deferred"
 	"telephone.computer/server/harden"
@@ -141,9 +142,11 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	logger.Info("migrated", logging.Attr.Files(data.Tenants), logging.Attr.Applied(data.Applied),
 		logging.Attr.Erased(data.Erased))
 
-	tokens := idtoken.New(cfg.Identity, restoredAt, &http.Client{Transport: direct.Transport()}, logger)
+	client := &http.Client{Transport: direct.Transport()}
+	tokens := idtoken.New(cfg.Identity, restoredAt, client, logger)
 	logger.Info("identity", logging.Attr.Offered(tokens.Offered()))
-	mux := services.Mux(data.Control, tokens, copies.Landed, cfg, logger)
+	bills := billing.New(cfg.Billing, data.Control, billing.AppleRoots(), client, logger)
+	mux := services.Mux(data.Control, tokens, bills, copies.Landed, cfg, logger)
 	mux.Handle("GET /healthz", api.Healthz(data.Marker, boot, func() string { return copies.Status().String() }, logger))
 
 	listener, err := net.Listen("tcp", cfg.Addr)
@@ -156,7 +159,7 @@ func run(ctx context.Context, cfg config.Config, logger *slog.Logger, ready func
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ticker := deferred.New(data.Control, nil, logger)
+	ticker := deferred.New(data.Control, map[logging.Name]deferred.Handler{billing.Recheck: bills.Recheck}, logger)
 	wg.Go(func() { ticker.Run(ctx) })
 	wg.Go(func() { copies.Run(ctx) })
 	wg.Go(func() { alert.Run(ctx, cfg.DataDir, copies, ticker, logger) })
