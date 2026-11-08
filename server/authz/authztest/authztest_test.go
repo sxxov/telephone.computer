@@ -62,11 +62,11 @@ func TestCheckAnswersAsAuthzDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := authz.Resource{Space: family, Owner: "ana", Chat: chat}
-	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, r)
+	g, err := authztest.Check(ctx, f, "ana", authz.ReadMemories, r, time.Now())
 	if want := (authz.Grant{Space: family, Role: apiv1.Role_ROLE_OWNER}); err != nil || g != want {
 		t.Errorf("ana's read = %+v, %v; want %+v", g, err, want)
 	}
-	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r)
+	_, err = authztest.Check(ctx, f, "eve", authz.ReadMemories, r, time.Now())
 	if connect.CodeOf(err) != connect.CodePermissionDenied || !errors.Is(err, authz.ErrNotShared) {
 		t.Errorf("eve's read = %v; want PermissionDenied, %v", err, authz.ErrNotShared)
 	}

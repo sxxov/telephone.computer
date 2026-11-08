@@ -20,18 +20,16 @@ type View struct {
 	// Funded is what Check admits Process for at that moment: Select All, when the user's is on in a Space paid for,
 	// or else the chats they assigned one by one to one.
 	Funded *apiv1.FundedChats
-	// Until is the earliest end of a paid period the view counts, zero when none it counts has an end. Given the rows
-	// it read, which a write changes only with the user's state version, Until alone decides which Spaces are paid for
-	// and so what is funded: a Space is paid for while its end is unset or at Until or later.
+	// Until is the earliest end of a paid period the view counts, zero when none it counts has an end.
 	Until time.Time
 }
 
-// Spaces returns what user sees at now of the Spaces they are a member of, reading through tx. It decides nothing
-// Check does not: a member sees their Spaces' members and their own assignments alone, and what is funded is what
-// Check admits Process for at now, a paid Space's chats, as FundingSpace counts them.
+// Spaces returns what user sees at now of the Spaces they are a member of, reading through tx. It decides nothing:
+// a member sees their Spaces' members and their own assignments alone, and which Spaces are paid for, and what they
+// fund, are the rows of Funding that Check reads too.
 func Spaces(ctx context.Context, tx *sql.Tx, user string, now time.Time) (View, error) {
 	q := authzdb.New(tx)
-	rows, err := q.UserSpaces(ctx, authzdb.UserSpacesParams{UserID: user, Now: now.UnixMilli()})
+	rows, err := q.UserSpaces(ctx, user)
 	if err != nil {
 		return View{}, err
 	}
@@ -43,21 +41,14 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string, now time.Time) (View, 
 	if err != nil {
 		return View{}, err
 	}
+	funding, err := q.Funding(ctx, authzdb.FundingParams{UserID: user, Now: now.UnixMilli()})
+	if err != nil {
+		return View{}, err
+	}
 	v := View{Spaces: make([]*apiv1.Space, 0, len(rows)), Funded: &apiv1.FundedChats{}}
 	byID := make(map[string]*apiv1.Space, len(rows))
 	for _, row := range rows {
 		s := &apiv1.Space{Id: row.ID, Name: row.Name, Plan: row.Plan, Role: row.Role, SelectAll: row.SelectAllSince > 0}
-		if row.Paid {
-			s.Entitlement = &apiv1.Entitlement{}
-			v.Funded.SelectAll = v.Funded.SelectAll || s.SelectAll
-			if row.Until.Valid {
-				until := time.UnixMilli(row.Until.Int64)
-				s.Entitlement.Until = timestamppb.New(until)
-				if v.Until.IsZero() || until.Before(v.Until) {
-					v.Until = until
-				}
-			}
-		}
 		v.Spaces = append(v.Spaces, s)
 		byID[row.ID] = s
 	}
@@ -67,13 +58,29 @@ func Spaces(ctx context.Context, tx *sql.Tx, user string, now time.Time) (View, 
 		})
 	}
 	for _, a := range assigned {
-		s := byID[a.SpaceID]
-		s.Chats = append(s.Chats, a.ChatKey)
-		if s.Entitlement != nil && !v.Funded.SelectAll {
-			v.Funded.Keys = append(v.Funded.Keys, a.ChatKey)
-		}
+		byID[a.SpaceID].Chats = append(byID[a.SpaceID].Chats, a.ChatKey)
 	}
-	slices.Sort(v.Funded.Keys)
-	v.Funded.Keys = slices.Compact(v.Funded.Keys)
+	var keys []string
+	for _, row := range funding {
+		if row.ChatKey != "" {
+			keys = append(keys, row.ChatKey)
+			continue
+		}
+		// the Space's own row: it is paid for now
+		paid := &apiv1.Entitlement{}
+		if row.Until.Valid {
+			until := time.UnixMilli(row.Until.Int64)
+			paid.Until = timestamppb.New(until)
+			if v.Until.IsZero() || until.Before(v.Until) {
+				v.Until = until
+			}
+		}
+		byID[row.SpaceID].Entitlement = paid
+		v.Funded.SelectAll = v.Funded.SelectAll || funds(row, "") // the row funds every chat, a chat named by none too
+	}
+	if !v.Funded.SelectAll {
+		slices.Sort(keys)
+		v.Funded.Keys = slices.Compact(keys)
+	}
 	return v, nil
 }

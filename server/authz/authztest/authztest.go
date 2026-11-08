@@ -11,13 +11,13 @@ import (
 	"telephone.computer/shared/sqltx"
 )
 
-// Check runs authz.Check for actor's action on r in a read transaction of control.db, open as control, and returns
-// its Grant or its refusal.
-func Check(ctx context.Context, control *sqltx.File, actor string, action authz.Action, r authz.Resource) (
-	g authz.Grant, err error,
-) {
+// Check runs authz.Check for actor's action on r at the moment at in a read transaction of control.db, open as
+// control, and returns its Grant or its refusal.
+func Check(ctx context.Context, control *sqltx.File, actor string, action authz.Action, r authz.Resource,
+	at time.Time,
+) (g authz.Grant, err error) {
 	err = control.Read(ctx, func(tx *sql.Tx) (err error) {
-		g, err = authz.Check(ctx, tx, actor, action, r)
+		g, err = authz.Check(ctx, tx, actor, action, r, at)
 		return err
 	})
 	return g, err

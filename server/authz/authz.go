@@ -1,9 +1,11 @@
 // Package authz is the one door of Space authorization (RFC §7.6, §8.4). Check decides every action in a Space, once
-// per request, inside the transaction that acts on the decision, so no change to membership or assignment can slip
-// between them; Spaces is what a user sees of their own at a moment, with what is funded of theirs then. No other package reads space_members or space_assignments:
-// the queries that read them are this package's own (queries.sql), generated into internal/gen, so Go's internal rule
-// lets no other package call them; and tools/authzcheck asks SQLite which tables each other control.db query reads.
-// The other packages write them, each write behind a Check, and learn of a write only how many rows it changed.
+// per request, at the moment its caller gives, inside the transaction that acts on the decision, so no change to
+// membership or assignment can slip between them; Spaces is what a user sees of their own at a moment, with what is
+// funded of theirs then. Whether a Space is paid for, and what it funds, is decided once, by the Funding query, which
+// both read. No other package reads space_members or space_assignments: the queries that read them are this
+// package's own (queries.sql), generated into internal/gen, so Go's internal rule lets no other package call them; and
+// tools/authzcheck asks SQLite which tables each other control.db query reads. The other packages write them, each
+// write behind a Check, and learn of a write only how many rows it changed.
 //
 // A refusal is a *connect.Error made for its call: PermissionDenied, or AlreadyExists for a Space id that is someone
 // else's. It says what would change the answer, and quotes nothing beyond the action. A Space that does not exist is
@@ -14,6 +16,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -68,27 +71,36 @@ var (
 	ErrSpaceTaken = errors.New("a Space with that id is someone else's: make a new id")
 )
 
-// Check decides whether actor may do action on r, at this moment, reading through tx, the transaction that then acts
-// on the decision. A refusal is a *connect.Error; any other error is the database's.
-func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource) (Grant, error) {
+// Check decides whether actor may do action on r at now, reading through tx, the transaction that then acts on the
+// decision. A refusal is a *connect.Error; any other error is the database's.
+func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resource, now time.Time) (Grant, error) {
 	q := authzdb.New(tx)
 	switch action {
 	case ReadMemories:
-		readable, err := q.Readable(ctx, authzdb.ReadableParams{
-			SpaceID: r.Space, Reader: actor, Owner: r.Owner, ChatKey: r.Chat, Now: time.Now().UnixMilli(),
-		})
-		if err != nil || !readable {
-			return Grant{}, refused(err, connect.CodePermissionDenied, ErrNotShared)
-		}
-		return membership(ctx, q, actor, r.Space)
-	case Process:
-		space, err := q.FundingSpace(ctx, authzdb.FundingSpaceParams{
-			Owner: actor, ChatKey: r.Chat, Now: time.Now().UnixMilli(),
-		})
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: r.Owner, Now: now.UnixMilli()})
 		if err != nil {
-			return Grant{}, refused(err, connect.CodePermissionDenied, ErrNotFunded)
+			return Grant{}, err
 		}
-		return membership(ctx, q, actor, space)
+		if !slices.ContainsFunc(rows, func(row authzdb.FundingRow) bool {
+			return row.SpaceID == r.Space && funds(row, r.Chat)
+		}) {
+			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
+		}
+		g, err := membership(ctx, q, actor, r.Space)
+		if errors.Is(err, ErrNotMember) {
+			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotShared)
+		}
+		return g, err
+	case Process:
+		rows, err := q.Funding(ctx, authzdb.FundingParams{UserID: actor, Now: now.UnixMilli()})
+		if err != nil {
+			return Grant{}, err
+		}
+		first := slices.IndexFunc(rows, func(row authzdb.FundingRow) bool { return funds(row, r.Chat) })
+		if first < 0 {
+			return Grant{}, connect.NewError(connect.CodePermissionDenied, ErrNotFunded)
+		}
+		return membership(ctx, q, actor, rows[first].SpaceID)
 	case Create:
 		g, err := membership(ctx, q, actor, r.Space)
 		switch {
@@ -108,6 +120,14 @@ func Check(ctx context.Context, tx *sql.Tx, actor string, action Action, r Resou
 		return membership(ctx, q, actor, r.Space)
 	}
 	panic("authz: no such action")
+}
+
+// funds reports whether a row of Funding funds chat: it is its Space's own row, with Select All on, or it names chat.
+func funds(row authzdb.FundingRow, chat string) bool {
+	if row.ChatKey == "" {
+		return row.Since > 0
+	}
+	return row.ChatKey == chat
 }
 
 // membership is actor's Grant in space, refusing one who is no member.

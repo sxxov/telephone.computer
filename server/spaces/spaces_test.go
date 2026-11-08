@@ -51,7 +51,8 @@ func signedIn(ctx context.Context, f *sqltx.File, user string, provider apiv1.Pr
 
 // reads is whether user may read, through the test Space, the memories they keep of chat: authz's answer.
 func reads(ctx context.Context, f *sqltx.File, user, chat string) (bool, error) {
-	_, err := authztest.Check(ctx, f, user, authz.ReadMemories, authz.Resource{Space: space, Owner: user, Chat: chat})
+	r := authz.Resource{Space: space, Owner: user, Chat: chat}
+	_, err := authztest.Check(ctx, f, user, authz.ReadMemories, r, time.Now())
 	if connect.CodeOf(err) == connect.CodePermissionDenied && errors.Is(err, authz.ErrNotShared) {
 		return false, nil
 	}
