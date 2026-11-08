@@ -115,6 +115,19 @@ app/Routes.kt:4: PrintOrLog: import android.os.ParcelFileDescriptor as Parcels p
 app/Routes.kt:56: PrintOrLog: typealias Parcel = android.os.ParcelFileDescriptor prints or logs: the app writes nothing to the device log
 app/Routes.kt:5: PrintOrLog: import android.os.ParcelFileDescriptor.adoptFd prints or logs: the app writes nothing to the device log
 app/Routes.kt:8: PrintOrLog: import java.lang.ProcessBuilder as Processes prints or logs: the app writes nothing to the device log
+app/Sections.kt:15: PrintOrLog: Trace.beginSection("session $token") prints or logs: the app writes nothing to the device log
+app/Sections.kt:16: PrintOrLog: Trace.endSection() prints or logs: the app writes nothing to the device log
+app/Sections.kt:17: PrintOrLog: android.os.Trace.beginAsyncSection(token, 0) prints or logs: the app writes nothing to the device log
+app/Sections.kt:18: PrintOrLog: androidx.tracing.Trace.beginSection(token) prints or logs: the app writes nothing to the device log
+app/Sections.kt:19: PrintOrLog: trace(token) { token.length } prints or logs: the app writes nothing to the device log
+app/Sections.kt:20: PrintOrLog: Trace::beginSection prints or logs: the app writes nothing to the device log
+app/Sections.kt:21: PrintOrLog: ::trace prints or logs: the app writes nothing to the device log
+app/Sections.kt:22: PrintOrLog: androidx.compose.ui.util.trace(token) { token.length } prints or logs: the app writes nothing to the device log
+app/Sections.kt:3: PrintOrLog: import android.os.Trace prints or logs: the app writes nothing to the device log
+app/Sections.kt:4: PrintOrLog: import androidx.compose.ui.util.trace prints or logs: the app writes nothing to the device log
+app/Sections.kt:5: PrintOrLog: import androidx.compose.ui.util.trace as section prints or logs: the app writes nothing to the device log
+app/Sections.kt:6: PrintOrLog: import androidx.tracing.Trace as Tracing prints or logs: the app writes nothing to the device log
+app/Sections.kt:7: PrintOrLog: import androidx.tracing.traceAsync prints or logs: the app writes nothing to the device log
 app/Streams.kt:15: PrintOrLog: FileDescriptor.err prints or logs: the app writes nothing to the device log
 app/Streams.kt:16: PrintOrLog: FileDescriptor.out prints or logs: the app writes nothing to the device log
 app/Streams.kt:17: PrintOrLog: java.io.FileDescriptor.err prints or logs: the app writes nothing to the device log

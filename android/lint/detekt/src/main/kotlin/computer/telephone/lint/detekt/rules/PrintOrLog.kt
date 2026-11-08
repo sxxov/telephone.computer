@@ -23,15 +23,16 @@ import java.io.File
 
 // PrintOrLog: anywhere in the app, nothing prints or logs, so no secret or a message's text reaches logcat or a crash
 // report (C21); the app has no logger that keeps them out. It finds each import, call and reference of a sink: println,
-// print, dumpStack and ProcessBuilder on their own, printStackTrace and exec on any receiver, and any expression that
-// names a sink (System.out, System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and
-// EventLog, java.util.logging, and FileDescriptor.out and .err and ParcelFileDescriptor's fromFd and adoptFd, which
-// reach standard output and error, as does a string that holds their path; both reach logcat once the core is loaded,
-// since gomobile redirects them; and Runtime's exec and ProcessBuilder, whose process may write to the log itself), by
-// its short name or written out, however it is used. It finds a sink's class renamed too, by an import, a typealias or
-// a subclass, since a call through the new name spells no sink. A method named print on a value is not banned, as on
-// iOS. It reads names, not types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the
-// detekt run (lint/detekt's JavaExec) passes no --classpath.
+// print, dumpStack, trace and ProcessBuilder on their own, printStackTrace and exec on any receiver, and any expression
+// that names a sink (System.out, System.err, Thread.dumpStack, kotlin.io's printers, android.util's Log, LogPrinter and
+// EventLog, java.util.logging, android.os's Trace and androidx.tracing, whose sections a trace read off the device
+// names, and FileDescriptor.out and .err and ParcelFileDescriptor's fromFd and adoptFd, which reach standard output and
+// error, as does a string that holds their path; both reach logcat once the core is loaded, since gomobile redirects
+// them; and Runtime's exec and ProcessBuilder, whose process may write to the log itself), by its short name or written
+// out, however it is used. It finds a sink's class renamed too, by an import, a typealias or a subclass, since a call
+// through the new name spells no sink. A method named print on a value is not banned, as on iOS. It reads names, not
+// types: style>ForbiddenMethodCall would match by type, but it needs type resolution, and the detekt run (lint/detekt's
+// JavaExec) passes no --classpath.
 class PrintOrLog(
     config: Config,
 ) : Rule(config) {
@@ -127,8 +128,9 @@ class PrintOrLog(
         val anyReceiver = setOf("printStackTrace", "exec")
 
         // Sinks named alone, as when called or referenced with no receiver: kotlin.io's printers, Thread's static
-        // dumpStack in a subclass of it, and android.util's LogPrinter and java.lang's ProcessBuilder, made.
-        val alone = setOf("println", "print", "dumpStack", "LogPrinter", "ProcessBuilder")
+        // dumpStack in a subclass of it, the trace of Compose's ui.util and of androidx.tracing, and android.util's
+        // LogPrinter and java.lang's ProcessBuilder, made. A value of one of these names, called, is one too.
+        val alone = setOf("println", "print", "dumpStack", "trace", "LogPrinter", "ProcessBuilder")
 
         // Each sink by its short name and written out in full.
         val sinks =
@@ -138,6 +140,7 @@ class PrintOrLog(
                 listOf("ParcelFileDescriptor.fromFd", "ParcelFileDescriptor.adoptFd").flatMap {
                     listOf(it, "android.os.$it")
                 } +
+                listOf("Trace", "android.os.Trace", "androidx.tracing", "androidx.compose.ui.util.trace") +
                 listOf("kotlin.io.print", "kotlin.io.println", "java.util.logging", "java.lang.ProcessBuilder") + alone
 
         // Whether a name is a sink's, or a member reached through one.

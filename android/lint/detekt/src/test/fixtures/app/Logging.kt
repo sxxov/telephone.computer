@@ -53,9 +53,9 @@ class Session(
         listOf(token).forEach(Log::v) // want "^PrintOrLog: Log::v prints"
         listOf(token).forEach { Log.w(TAG, it) } // want "^PrintOrLog: Log.w\(TAG, it\) prints"
         listOf(token).forEach(printer::print)
-        val trace: () -> Unit = Thread::dumpStack // want "^PrintOrLog: Thread::dumpStack prints"
+        val dump: () -> Unit = Thread::dumpStack // want "^PrintOrLog: Thread::dumpStack prints"
         try {
-            trace()
+            dump()
         } catch (caught: IllegalStateException) {
             caught.printStackTrace() // want "^PrintOrLog: printStackTrace\(\) prints"
         }
