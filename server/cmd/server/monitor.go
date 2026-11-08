@@ -60,7 +60,7 @@ func watch(ctx context.Context, args []string, stderr *os.File, logger *slog.Log
 	server := exec.CommandContext(ctx, binary, args...)
 	server.Stderr, server.ExtraFiles = stderr, []*os.File{write}
 	stops := make(chan os.Signal, 1)
-	signal.Notify(stops, syscall.SIGTERM, os.Interrupt)
+	signal.Notify(stops, stopSignals...)
 	defer signal.Stop(stops)
 	if err := server.Start(); err != nil {
 		return 1, errors.Join(err, write.Close())

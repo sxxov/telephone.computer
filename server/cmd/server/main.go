@@ -37,6 +37,10 @@ import (
 	"telephone.computer/shared/direct"
 )
 
+// stopSignals stop the server, which drains first: Fly's SIGTERM, and SIGINT from a terminal. The monitor passes each
+// on to the server, since Fly signals its own process alone.
+var stopSignals = []os.Signal{syscall.SIGTERM, os.Interrupt}
+
 // killTimeout is how long Fly waits after the stop signal before it kills the process: its default
 // kill_timeout, which server/fly.toml leaves unset.
 const killTimeout = 5 * time.Second
@@ -84,7 +88,7 @@ func start(args []string, getenv func(string) string, ready func(net.Addr)) int 
 		logger = logging.NewReporting(logs, reports)
 		logging.SetDefault(logger)
 		if server {
-			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+			ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 			err = run(ctx, cfg, logger, ready)
 			stop()
 		} else {
