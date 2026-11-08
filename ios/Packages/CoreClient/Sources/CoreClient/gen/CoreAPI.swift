@@ -324,9 +324,13 @@ public struct FakeCoreAPI: CoreAPI {
 /// PlatformHostService is how the core reaches what only the app can do. The app answers it, the other way round from
 /// every other service here: the plugin gives Swift and Kotlin a PlatformHost protocol and its dispatcher, and the core
 /// a Go client. The core calls it from its own goroutines, and a method may block, or hop to the main thread, until it
-/// has its answer.
+/// has its answer. The core bounds each call by its caller's deadline and never waits on one inside a write transaction
+/// (RFC §5.5): a call that runs out is abandoned and its late answer dropped, so every method is safe to repeat. An
+/// implementation builds its errors without the value it read or wrote.
 public protocol PlatformHost: Sendable {
-    /// ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android).
+    /// ReadSecret reads a secret from the keychain (iOS) or the Keystore-backed store (Android). A store that cannot be
+    /// read, such as a keychain before the device's first unlock, fails the call: it never answers Missing, which the core
+    /// takes to mean signed out.
     func readSecret(_ request: ReadSecretRequest) throws -> ReadSecretResponse
     /// WriteSecret writes a secret there, replacing any value it had. The keychain item is
     /// AfterFirstUnlockThisDeviceOnly, so the Notification Service Extension reads it too, and no backup holds it (C102).
