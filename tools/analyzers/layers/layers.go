@@ -1,7 +1,8 @@
 // Package layers reports imports that cross the workspace's layers. In a go.work workspace every module can import
 // every other, so the layering is a rule: shared imports neither the core nor the server, the core and the server never
 // import each other, and nothing ships the tools or the evals, which run the server's model calls on their datasets.
-// The test harness is a layer too: only tests import it. A package of ours in no module the layers name, as a new
+// The test harness is a layer too: only tests import it. So is the recorder: outside core/replay, only tests and files
+// that only the recorder build compiles import it, so no release build records. A package of ours in no module the layers name, as a new
 // go.work module would hold, is in no layer and no product rule's scope, so the product modules may not import it: a
 // new module comes by proposal, which places it.
 //
@@ -33,7 +34,8 @@ import (
 var Analyzer = &analysis.Analyzer{
 	Name: "layers",
 	Doc: "reports imports across the workspace's layers: shared, then the core and the server, with tools beside; " +
-		"of a module in no layer; the test harness outside tests; and Connect handlers or codecs made outside the " +
+		"of a module in no layer; the test harness outside tests; core/replay outside tests and the recorder build; " +
+		"and Connect handlers or codecs made outside the " +
 		"generated server packages",
 	Run: run,
 }
@@ -77,6 +79,11 @@ func run(pass *analysis.Pass) (any, error) {
 			if !test && !harness && scope.Under(path, scope.Harness...) {
 				pass.Reportf(spec.Pos(), "only tests may import %s: the harness decodes fixture files unchecked, so no "+
 					"product input may pass through it", path)
+			}
+			if !test && scope.Under(path, scope.Replay) && !scope.Under(pass.Pkg.Path(), scope.Replay) &&
+				!scope.RequiresTag(file, scope.RecorderTag) {
+				pass.Reportf(spec.Pos(), "%s records: outside it, only a file that needs the %s build tag may import "+
+					"it, so no release build holds a recorder", path, scope.RecorderTag)
 			}
 		}
 		checkServing(pass, file)
