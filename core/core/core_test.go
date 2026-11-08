@@ -9,20 +9,25 @@ import (
 	corev1 "telephone.computer/core/api/gen/core/v1"
 )
 
-// Start opens core.sqlite in a data directory that exists, and fails when the directory does not exist.
-func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
+// Start opens core.sqlite in a data directory that exists, and fails when the directory does not exist, or, opening
+// nothing, when the server it names is not one the core may call.
+func TestStartFailsOnAMissingDirectoryOrAServerOverPlainHTTP(t *testing.T) {
 	t.Parallel()
+	existing := func(t *testing.T) string { return t.TempDir() }
 	for name, tc := range map[string]struct {
 		dir     func(t *testing.T) string
+		server  string
 		started bool
 	}{
-		"an existing directory": {func(t *testing.T) string { return t.TempDir() }, true},
-		"a missing directory":   {func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }, false},
+		"an existing directory":    {dir: existing, started: true},
+		"a missing directory":      {dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }},
+		"our server":               {dir: existing, server: "https://api.telephone.test", started: true},
+		"a server over plain http": {dir: existing, server: "http://api.telephone.test"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			c := New(nil)
-			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t)})
+			_, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: tc.dir(t), ServerUrl: tc.server})
 			if s := c.store.Load(); s != nil {
 				t.Cleanup(func() {
 					if err := s.Close(); err != nil {
@@ -32,6 +37,9 @@ func TestStartFailsWhenTheDataDirectoryDoesNotExist(t *testing.T) {
 			}
 			if started := err == nil; started != tc.started {
 				t.Errorf("Start's error %v; want started %t", err, tc.started)
+			}
+			if opened := c.store.Load() != nil; opened != tc.started {
+				t.Errorf("Start opened core.sqlite: %t; want %t", opened, tc.started)
 			}
 		})
 	}

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"time"
 
 	"connectrpc.com/connect"
@@ -37,12 +39,49 @@ type Client struct {
 	chat apiv1connect.ChatServiceClient
 }
 
-// NewClient returns the client of the server at baseURL (StartRequest.server_url) over hc, whose transport is
-// shared/direct's in the core and the strict stub's in tests. Each call reads the session token through host, within
-// its own deadline.
-func NewClient(hc *http.Client, baseURL string, host corev1.PlatformHostService) *Client {
+// NewClient returns the client of the server at baseURL (StartRequest.server_url) over transport, which is
+// shared/direct's in the core and the strict stub's in tests. It calls a server servable allows alone, and follows no
+// redirect: Connect would send the request again, the window and the session token with it, wherever one pointed,
+// over plain http too. Each call reads the session token through host, within its own deadline.
+func NewClient(transport http.RoundTripper, baseURL string, host corev1.PlatformHostService) (*Client, error) {
+	if err := servable(baseURL, devServer); err != nil {
+		return nil, err
+	}
+	hc := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 	opts := connect.WithInterceptors(session(host))
-	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts)}
+	return &Client{chat: apiv1connect.NewChatServiceClient(hc, baseURL, opts)}, nil
+}
+
+// emulatorHost is the address at which an Android emulator reaches its host's loopback.
+var emulatorHost = netip.AddrFrom4([4]byte{10, 0, 2, 2})
+
+// servable fails unless the core may call the server at baseURL: over https, or, in a dev build (dev), over plain
+// http to the host's loopback, by name, by address, or as an Android emulator reaches it (emulatorHost). Nothing else
+// keeps the core's calls off plain http: its net/http is outside both iOS's App Transport Security and Android's
+// cleartext policy.
+func servable(baseURL string, dev bool) error {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return fmt.Errorf("the server's URL: %w", err)
+	}
+	if u.Host == "" {
+		return errors.New("the server's URL names no host")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	if !dev || u.Scheme != "http" {
+		return fmt.Errorf("the server's URL is %s, not https", u.Scheme)
+	}
+	if host := u.Hostname(); host != "localhost" {
+		addr, err := netip.ParseAddr(host)
+		if err != nil || !addr.Unmap().IsLoopback() && addr != emulatorHost {
+			return errors.New("a dev build calls a server over plain http on its own host alone")
+		}
+	}
+	return nil
 }
 
 // UploadWindow hands the server one window (RFC §7.3), within a deadline sized to the request: callOverhead, the

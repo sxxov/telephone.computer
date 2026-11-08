@@ -22,7 +22,7 @@ func running(t *testing.T, s *store.Store, exchanges ...httpstub.Exchange) (wind
 	stop func(),
 ) {
 	stub = httpstub.New(t, exchanges...)
-	windows = syncOf(s, stub.Transport, host{token: "t"})
+	windows = syncOf(t, s, stub.Transport, host{token: "t"})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {

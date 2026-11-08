@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
+	"testing"
 	"time"
 
 	"connectrpc.com/connect"
@@ -131,8 +132,12 @@ func (h host) client() corev1.PlatformHostService {
 }
 
 // syncOf is the memory windows of s, uploaded to the server over transport, as the device signed in as h.
-func syncOf(s *store.Store, transport http.RoundTripper, h host) *Sync {
-	return New(s, NewClient(&http.Client{Transport: transport}, server, h.client()), h.client())
+func syncOf(t testing.TB, s *store.Store, transport http.RoundTripper, h host) *Sync {
+	client, err := NewClient(transport, server, h.client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(s, client, h.client())
 }
 
 // line is a message of one part in a chat, as a test states it: written by the network as row, carried in a window as

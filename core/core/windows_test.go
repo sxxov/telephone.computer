@@ -184,9 +184,10 @@ func TestTheLifecycleDrivesTheMemoryWindows(t *testing.T) {
 				if tc.noServer {
 					url = ""
 				}
-				var errs []error
-				_, err = c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: url})
-				errs = append(errs, err, c.store.Load().Write(t.Context(), seeded(sentAt)))
+				if _, err := c.Start(t.Context(), &corev1.StartRequest{DataDirectory: dir, ServerUrl: url}); err != nil {
+					t.Fatal(errors.Join(err, ended(c, br)))
+				}
+				errs := []error{c.store.Load().Write(t.Context(), seeded(sentAt))}
 				for _, s := range tc.steps {
 					time.Sleep(time.Until(a.start.Add(s.at)))
 					errs = append(errs, s.run(c, a, b))

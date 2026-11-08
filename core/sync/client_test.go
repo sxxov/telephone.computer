@@ -56,7 +56,10 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				stub := httpstub.New(t, tc.exchanges...)
-				client := NewClient(stub, server, tc.host.client())
+				client, err := NewClient(stub.Transport, server, tc.host.client())
+				if err != nil {
+					t.Fatal(err)
+				}
 				start := time.Now()
 				got, err := client.UploadWindow(t.Context(), req)
 				switch {
@@ -73,5 +76,64 @@ func TestTheClientCallsWithTheSessionWithinItsDeadline(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestTheClientCallsAServerOverTLSAloneButADevBuildsOnItsHost(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		url          string
+		release, dev bool // whether a release build, and a dev build (servable's dev), call the server at url
+	}{
+		{url: "https://api.telephone.test", release: true, dev: true},
+		{url: "https://127.0.0.1:8443/api", release: true, dev: true},
+		{url: "http://localhost:8080", dev: true},
+		{url: "http://127.0.0.1:8080", dev: true},
+		{url: "http://[::1]:8080", dev: true},
+		// The Android emulator's alias for its host's loopback.
+		{url: "http://10.0.2.2:8080", dev: true},
+		{url: "http://api.telephone.test"},
+		{url: "http://192.168.1.22:8080"},
+		{url: "http://10.0.2.3:8080"},
+		{url: "http://localhost.telephone.test"},
+		{url: "ws://localhost:8080"},
+		{url: "https://"},
+		{url: "api.telephone.test"},
+		{url: ""},
+	} {
+		for dev, want := range map[bool]bool{false: tc.release, true: tc.dev} {
+			if err := servable(tc.url, dev); (err == nil) != want {
+				t.Errorf("servable(%q, dev %v) = %v; want the server called: %v", tc.url, dev, err, want)
+			}
+		}
+	}
+	// This build is a dev build only under the devserver tag.
+	_, err := NewClient(httpstub.New(t).Transport, "http://localhost:8080", host{}.client())
+	if (err == nil) != devServer {
+		t.Errorf("NewClient over plain http to localhost = %v; want it built only in a dev build (%v)", err, devServer)
+	}
+}
+
+func TestTheClientFollowsNoRedirect(t *testing.T) {
+	t.Parallel()
+	req := upload("3EB0A1")
+	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		// The server's own host over plain http, to which Go would send the Authorization a redirect carried.
+		moved, err := exchange(req, httpstub.Response{Status: status,
+			Header: http.Header{"Location": {"http://api.telephone.test/api.v1.ChatService/UploadWindow"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stub := httpstub.New(t, moved)
+		client, err := NewClient(stub.Transport, server, host{token: "t"}.client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := client.UploadWindow(t.Context(), req); err == nil {
+			t.Errorf("an upload answered %d = %v; want an error", status, got)
+		}
+		if sent := len(httpstub.SentTo(stub)); sent != 1 {
+			t.Errorf("an upload answered %d sent %d requests; want 1", status, sent)
+		}
 	}
 }
